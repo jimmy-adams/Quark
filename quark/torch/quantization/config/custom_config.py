@@ -1,0 +1,85 @@
+from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType
+from quark.torch.quantization.observer.observer import MinMaxObserver, PerChannelMinMaxObserver
+
+# Bfloat16 config
+BFLOAT16_SPEC = QuantizationSpec(dtype=Dtype.bfloat16,
+                                 observer_cls=MinMaxObserver)
+
+# Per tensor config
+INT4_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int4,
+                                        qscheme=QSchemeType.per_tensor,
+                                        observer_cls=MinMaxObserver,
+                                        symmetric=True,
+                                        scale_type=ScaleType.float,
+                                        rount_method=8,
+                                        is_dynamic=False)
+
+INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                        qscheme=QSchemeType.per_tensor,
+                                        observer_cls=MinMaxObserver,
+                                        symmetric=True,
+                                        scale_type=ScaleType.float,
+                                        rount_method=8,
+                                        is_dynamic=False)
+
+INT8_PER_TENSER_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                                qscheme=QSchemeType.per_tensor,
+                                                observer_cls=MinMaxObserver,
+                                                symmetric=True,
+                                                scale_type=ScaleType.float,
+                                                rount_method=8,
+                                                is_dynamic=True)
+
+FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                       qscheme=QSchemeType.per_tensor,
+                                       observer_cls=MinMaxObserver,
+                                       is_dynamic=False)
+
+DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG = QuantizationConfig(
+    input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+
+DEFAULT_WINT4_PER_TENSOR_CONFIG = QuantizationConfig(
+    weight=INT4_PER_TENSER_SPEC)
+
+DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG = QuantizationConfig(
+    input_tensors=INT8_PER_TENSER_SPEC, weight=INT8_PER_TENSER_SPEC)
+
+DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(
+    input_tensors=INT8_PER_TENSER_DYNAMIC_SPEC,
+    weight=INT8_PER_TENSER_DYNAMIC_SPEC)
+
+DEFAULT_WINT4_ABFLOAT16_PER_TENSOR_CONFIG = QuantizationConfig(
+    input_tensors=BFLOAT16_SPEC, weight=INT4_PER_TENSER_SPEC)
+
+DEFAULT_WBFLOAT16_ABFLOAT16_PER_TENSOR_CONFIG = QuantizationConfig(
+    input_tensors=BFLOAT16_SPEC, weight=BFLOAT16_SPEC)
+
+# Per Channel Config
+
+INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
+                                         observer_cls=PerChannelMinMaxObserver,
+                                         symmetric=True,
+                                         scale_type=ScaleType.float,
+                                         rount_method=8,
+                                         qscheme=QSchemeType.per_channel,
+                                         ch_axis=1,
+                                         is_dynamic=False)
+
+INT8_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                         observer_cls=PerChannelMinMaxObserver,
+                                         symmetric=True,
+                                         scale_type=ScaleType.float,
+                                         rount_method=8,
+                                         qscheme=QSchemeType.per_channel,
+                                         ch_axis=1,
+                                         is_dynamic=False)
+
+DEFAULT_WINT4_PER_CHANNEL_CONFIG = QuantizationConfig(
+    weight=INT4_PER_CHANNEL_SPEC)
+
+DEFAULT_WINT4_ABFLOAT16_PER_CHANNEL_CONFIG = QuantizationConfig(
+    input_tensors=BFLOAT16_SPEC, weight=INT4_PER_CHANNEL_SPEC)
+
+DEFAULT_WINT8_AINT8_PER_CHANNEL_CONFIG = QuantizationConfig(
+    input_tensors=INT8_PER_CHANNEL_SPEC, weight=INT8_PER_CHANNEL_SPEC)
