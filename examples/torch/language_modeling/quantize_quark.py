@@ -1,5 +1,6 @@
 import torch
 import argparse
+from tqdm import tqdm
 from dataclasses import replace
 from datasets import load_dataset
 from torch.utils.data import DataLoader
@@ -83,7 +84,7 @@ def get_config(args):
                 quant_config.global_quant_config.input_tensors = replace(
                     quant_config.global_quant_config.input_tensors,
                     group_size=args.group_size)
-                
+
         if args.quant_algo == 'awq' and args.w_dtype == 'int4':
             quant_config.algo_config = AWQConfig
     else:
@@ -155,9 +156,8 @@ def ppl_eval(model, dataloader, device=None):
     nlls = []
     model.seqlen = MAX_SEQ_LEN
     nsamples = len(dataloader)
-    for idx, data in enumerate(dataloader):
+    for data in tqdm(dataloader):
         model(data)
-        print(f"Evaluation of : {idx} / {nsamples}")
         lm_logits = model(data)['logits']
         shift_logits = lm_logits[:, :-1, :].contiguous()
         shift_labels = data[:, 1:]
@@ -168,7 +168,7 @@ def ppl_eval(model, dataloader, device=None):
         neg_log_likelihood = loss.float() * model.seqlen
         nlls.append(neg_log_likelihood)
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * model.seqlen))
-    print("Perplexity: {}".format(ppl.item()))
+    print("\nPerplexity: {}".format(ppl.item()))
 
 
 def get_calib_dataloader(data="cnn_dailymail",
@@ -221,7 +221,7 @@ def main(args):
         quant_config = get_config(args)
 
     # 3. Define calibration dataloader
-    print("\nLoading calibration dataset ...")
+    print("\nLoading dataset ...")
     calib_dataloader = get_calib_dataloader(
         tokenizer=tokenizer,
         batch_size=args.batch_size,

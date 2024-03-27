@@ -4,4 +4,5 @@ CUDA_VISIBLE_DEVICES=2 python3 quantize_quark.py --model_dir /group/ossdphi_algo
                                                  --a_dtype bfloat16 \
                                                  --calib_size 2 \
                                                  --export_onnx True \
+                                                 --do_quantize True \
                                                  --do_eval True
