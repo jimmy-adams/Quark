@@ -111,11 +111,10 @@ class AwqProcessor(BaseAlgoProcessor):
 
             # [STEP 4]: Quantize weights
             self._apply_quant(named_linears)
-            
+
             self.modules[i] = self.modules[i].cpu()
             clear_memory()
 
-        
         self.inps = None
         clear_memory()
 

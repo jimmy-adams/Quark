@@ -79,9 +79,9 @@ class AMDTorchQuantizer:
 
         # step3[optional]: apply advanced quant algo such as gptq/awq ...
         for module in self.model.modules():
-                if isinstance(module, FakeQuantize):
-                    module.disable_fake_quant()
-                    module.disable_observer()
+            if isinstance(module, FakeQuantize):
+                module.disable_fake_quant()
+                module.disable_observer()
 
         if self.config.algo_config is not None:
             self.apply_advanced_quant_algo(dataloader)

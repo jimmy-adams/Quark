@@ -15,7 +15,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Tuple, Type, Union
+from typing import Any, Tuple, Union
+# from typing import Dict, Optional, Type
 
 import torch
 import torch.nn as nn
@@ -26,9 +27,10 @@ import torch.nn as nn
 # from pytorch_nndct.pt2e.quantization.llm.utils.calib_data import (
 #     CalibDataDesc, default_awq_calib_data, default_gptq_calib_data,
 #     default_smooth_calib_data)
-from quark.torch.algorithm.processor import BaseAlgoProcessor
+# from quark.torch.algorithm.processor import BaseAlgoProcessor
 
-from transformers import PretrainedConfig, PreTrainedModel, PreTrainedTokenizer
+# from transformers import PretrainedConfig, PreTrainedTokenizer
+from transformers import PreTrainedModel
 from transformers.generation.utils import GenerateOutput
 from transformers.modeling_outputs import CausalLMOutputWithPast
 
