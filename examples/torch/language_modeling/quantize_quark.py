@@ -13,7 +13,7 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WINT4_ABFLOAT16_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WBFLOAT16_ABFLOAT16_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG, \
-                                                        DEFAULT_WINT4_PER_CHANNEL_CONFIG,\
+                                                        DEFAULT_WINT4_PER_CHANNEL_CONFIG, \
                                                         DEFAULT_WINT8_AINT8_PER_CHANNEL_CONFIG
 
 MAX_SEQ_LEN = 2048

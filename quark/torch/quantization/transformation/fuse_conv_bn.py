@@ -26,11 +26,14 @@ def fuse_conv_bn_inplace(conv: nn.Module, bn: nn.Module) -> None:
     bn_var = bn.running_var
     eps = bn.eps
 
-    fused_conv_weight = conv_weight * (bn_weight / torch.sqrt(bn_var + eps)).view(-1, 1, 1, 1)
+    fused_conv_weight = conv_weight * (
+        bn_weight / torch.sqrt(bn_var + eps)).view(-1, 1, 1, 1)
     if conv_bias is None:
-        conv.bias = torch.nn.Parameter(bn_bias - bn_mean * (bn_weight / torch.sqrt(bn_var + eps)))
+        conv.bias = torch.nn.Parameter(bn_bias - bn_mean *
+                                       (bn_weight / torch.sqrt(bn_var + eps)))
     else:
-        conv.bias.data = (conv_bias - bn_mean) * (bn_weight / torch.sqrt(bn_var + eps)) + bn_bias
+        conv.bias.data = (conv_bias - bn_mean) * (
+            bn_weight / torch.sqrt(bn_var + eps)) + bn_bias
 
     conv.weight.data = fused_conv_weight
 
@@ -47,7 +50,7 @@ if __name__ == "__main__":
     float_model.cuda()
     float_model.eval()
     model.eval()
-    model.cuda()        
+    model.cuda()
 
     example_input = torch.randn(1, 3, 224, 224).cuda()
     tracer = NNModuleTracer()

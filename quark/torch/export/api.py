@@ -136,7 +136,7 @@ class AMDTorchExporter:
             if isinstance(module, FakeQuantize):
                 module.disable_observer()
                 module.enable_fake_quant()
-        onnx_path = str(self.export_dir / f"quark_model.onnx")
+        onnx_path = str(self.export_dir / f"quark_model.onnx")  # noqa: F541
         torch.onnx.export(model.eval(),
                           input_args,
                           onnx_path,

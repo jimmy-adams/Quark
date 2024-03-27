@@ -35,7 +35,6 @@ class TracerTensor(torch.Tensor):
     def __init__(self, elem, proxy):
         self.proxy = proxy
 
-
     @classmethod
     def __torch_function__(cls, func, types, args=(), kwargs=None):
 
@@ -140,4 +139,3 @@ class NNModuleTracer(Tracer):
             root(*args, **kwargs)
 
         return self.graph
-

@@ -63,7 +63,7 @@ AlgoConfig = Union[SmoothQuantConfig, AWQConfig, GPTQConfig]
 @dataclass(eq=True, frozen=True)
 class QuantizationSpec:
     """
-    Defines the specification for quantizing tensors within a model. 
+    Defines the specification for quantizing tensors within a model.
     """
 
     ###################################################################################################

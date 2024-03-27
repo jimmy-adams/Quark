@@ -24,6 +24,6 @@ ignore =
     # flake8-simplify code styles
     SIM102,SIM103,SIM106,SIM112,
 
-exclude = 
+exclude =
     setup.py,
     __init__.py
