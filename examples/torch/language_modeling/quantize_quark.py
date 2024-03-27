@@ -71,7 +71,7 @@ def get_config(args):
         if args.w_dtype == 'int8' and args.a_dtype == "int8":
             quant_config = Config(
                 global_quant_config=DEFAULT_WINT8_AINT8_PER_CHANNEL_CONFIG, )
-        elif args.w_dtype == 'int4':
+        elif args.w_dtype == 'int4' and args.a_dtype is None:
             quant_config = Config(
                 global_quant_config=DEFAULT_WINT4_PER_CHANNEL_CONFIG, )
         if args.group_size > 1:
@@ -83,6 +83,9 @@ def get_config(args):
                 quant_config.global_quant_config.input_tensors = replace(
                     quant_config.global_quant_config.input_tensors,
                     group_size=args.group_size)
+                
+        if args.quant_algo == 'awq' and args.w_dtype == 'int4':
+            quant_config.algo_config = AWQConfig
     else:
         raise ValueError(
             "No matching config, please set quant config manually")
@@ -132,7 +135,7 @@ def get_model(ckpt_path, dtype="fp16", device="cuda"):
 
     model_dtype = next(model.parameters()).dtype
     if dtype != model_dtype:
-        print(f"[QUARK][WARNING] The manually set model data type is {dtype}, "
+        print(f"[WARNING] The manually set model data type is {dtype}, "
               f"but the data type of the HuggingFace model is {model_dtype}.")
 
     return model
@@ -175,10 +178,8 @@ def get_calib_dataloader(data="cnn_dailymail",
                          block_size=512,
                          device=None):
     if data == "pileval":
-        dataset = load_dataset(
-            "json",
-            data_files="https://the-eye.eu/public/AI/pile/val.jsonl.zst",
-            split="train")
+        dataset = load_dataset("mit-han-lab/pile-val-backup",
+                               split="validation")
         dataset = dataset["text"][:calib_size]
     elif data == "cnn_dailymail":
         dataset = load_dataset("cnn_dailymail", name="3.0.0", split="train")
@@ -210,7 +211,7 @@ def get_calib_dataloader(data="cnn_dailymail",
 def main(args):
 
     # 1. Define original model
-    print("\n[Quark] Loading model ...")
+    print("\nLoading model ...")
     model = get_model(args.model_dir, args.dtype, args.device)
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, model_type=model_type)
@@ -220,7 +221,7 @@ def main(args):
         quant_config = get_config(args)
 
     # 3. Define calibration dataloader
-    print("\n[Quark] Loading calibration dataset ...")
+    print("\nLoading calibration dataset ...")
     calib_dataloader = get_calib_dataloader(
         tokenizer=tokenizer,
         batch_size=args.batch_size,
@@ -230,16 +231,16 @@ def main(args):
 
     # 4. In-place replacement with quantized modules in model
     if args.do_quantize:
-        print("\n[Quark] Quantizing ...")
         from quark.torch import AMDTorchQuantizer
         quantizer = AMDTorchQuantizer(quant_config)
         model = quantizer.quantize_model(model, calib_dataloader)
 
     # 5. Export .json and .safetensors
     if args.export_safetensors and args.w_dtype == 'fp8':
-        print("\n[Quark] Exporting json and safetensors...")
+        print("\nExporting json and safetensors...")
         with torch.inference_mode():
             export_path = args.output_dir
+
             from quark.torch import AMDTorchExporter
             exporter = AMDTorchExporter(export_path)
             exporter.export_model_config(
@@ -251,18 +252,19 @@ def main(args):
                 export_vllm_config=False)
 
     if args.export_onnx:
-        print("\n[Quark] Exporting onnx graph...")
+        print("\nExporting onnx graph...")
         with torch.inference_mode():
             export_path = args.output_dir
-            from quark.torch import AMDTorchExporter
-            exporter = AMDTorchExporter(export_path)
             batch_iter = iter(calib_dataloader)
             input_args = next(batch_iter)
+
+            from quark.torch import AMDTorchExporter
+            exporter = AMDTorchExporter(export_path)
             exporter.export_onnx_model(model, input_args)
 
     # 6. (Optional) Model Evaluation
     if args.do_eval:
-        print("\n[Quark] Evaluating ...")
+        print("\nEvaluating ...")
         ppl_eval(model, calib_dataloader, device=args.device)
 
 
