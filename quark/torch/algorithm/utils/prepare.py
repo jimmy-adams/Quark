@@ -16,7 +16,7 @@ from __future__ import annotations
 import torch
 from typing import List, Tuple, Any, Dict, TYPE_CHECKING
 import torch.nn as nn
-from quark.torch.algorithm.utils.module import get_device, move_to_device
+from quark.torch.algorithm.utils.module import get_device
 from quark.torch.algorithm.utils.utils import clear_memory
 if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM

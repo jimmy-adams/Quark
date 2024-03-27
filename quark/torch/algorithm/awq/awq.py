@@ -23,7 +23,6 @@ from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_linears
 from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
 # from pytorch_nndct.pt2e.quantization.fake_quantize import PTQFakeQuantize
-from torch.ao.quantization import PerChannelMinMaxObserver
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 import functools
 from collections import defaultdict
