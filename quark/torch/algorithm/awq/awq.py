@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import List, Dict, Any, Optional, Tuple, Union, cast, TYPE_CHECKING
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader
+# from torch.utils.data import DataLoader
 from tqdm import tqdm
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_linears

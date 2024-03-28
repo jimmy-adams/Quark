@@ -181,7 +181,7 @@ class AMDTorchQuantizer:
         self.device = self.model.device
 
         from quark.torch.algorithm.utils.calib_data import (
-            CalibDataDesc, default_awq_calib_data, default_gptq_calib_data,
+            default_awq_calib_data, default_gptq_calib_data,
             default_smooth_calib_data)
         from transformers import AutoTokenizer
 
