@@ -200,7 +200,7 @@ class AMDTorchQuantizer:
             calib_data = default_gptq_calib_data
         elif self.config.algo_config.name == "awq":
             calib_data = default_awq_calib_data
-        elif self.config.algo_config.name == "smooth":
+        elif self.config.algo_config.name == "smoothquant":
             calib_data = default_smooth_calib_data
         assert calib_data
 

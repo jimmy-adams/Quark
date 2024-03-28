@@ -6,7 +6,7 @@ from datasets import load_dataset
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.torch.quantization.config.config import QuantizationConfig, Config, AWQConfig
+from quark.torch.quantization.config.config import QuantizationConfig, Config, AWQConfig, SmoothQuantConfig
 from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT4_PER_TENSOR_CONFIG, \
@@ -57,9 +57,6 @@ def get_config(args, model_type=None):
                 "Current quant config combo is not supported. Need to set quant config manually!"
             )
 
-        if args.quant_algo == 'awq':
-            quant_config.algo_config = AWQConfig
-
         if args.kv_cache_dtype is not None:
             if args.kv_cache_dtype == "fp8":
                 KV_CACHE_CFG = {
@@ -94,8 +91,11 @@ def get_config(args, model_type=None):
                     quant_config.global_quant_config.input_tensors,
                     group_size=args.group_size)
 
-        if args.quant_algo == 'awq' and args.w_dtype == 'int4':
-            quant_config.algo_config = AWQConfig
+        if args.quant_algo in ['awq', 'smoothquant'] and args.w_dtype == 'int4':
+            if args.quant_algo == 'awq':
+                quant_config.algo_config = AWQConfig
+            elif args.quant_algo == 'smoothquant':
+                quant_config.algo_config = SmoothQuantConfig
             from quark.torch.quantization.api import set_tokenizer
             set_tokenizer(args.model_dir)
     else:
@@ -324,7 +324,7 @@ def main(args):
 
     # 6. (Optional) Model Evaluation
     if args.do_eval:
-        print("\nEvaluating with Wikitext...")
+        print("\nEvaluating ...")
         if args.quant_algo is None:
             ppl_eval(model, calib_dataloader, device=args.device)
         else:
@@ -380,7 +380,7 @@ if __name__ == "__main__":
     parser.add_argument("--quant_algo",
                         help="Quantization Algorithms.",
                         default=None,
-                        choices=["awq", None])
+                        choices=["awq", "smoothquant", None])
     parser.add_argument("--do_quantize", type=bool, default=False)
     parser.add_argument("--export_safetensors", type=bool, default=False)
     parser.add_argument("--export_onnx", type=bool, default=False)

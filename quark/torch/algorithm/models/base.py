@@ -21,7 +21,7 @@ from typing import Dict, Optional, Type
 import torch
 import torch.nn as nn
 from quark.torch.algorithm.awq import AwqProcessor
-#                                                      SmoothQuantProcessor)
+from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.quantization.config.config import AlgoConfig
 # from pytorch_nndct.pt2e.quantization.llm.gptq import GptqQuantProcessor
 from quark.torch.algorithm.utils.calib_data import (CalibDataDesc,
@@ -68,7 +68,7 @@ class BaseQuantModelForCausalLM(nn.Module):
         quantizer_cls_map: Dict[str, Type[BaseAlgoProcessor]] = {
             "awq": AwqProcessor,
             # "gptq": GptqQuantProcessor,
-            # "smooth_quant": SmoothQuantProcessor
+            "smoothquant": SmoothQuantProcessor
         }
 
         if calib_data is None:
@@ -76,7 +76,7 @@ class BaseQuantModelForCausalLM(nn.Module):
                 calib_data = default_gptq_calib_data
             elif self.algo_config.name == "awq":
                 calib_data = default_awq_calib_data
-            elif self.algo_config.name == "smooth":
+            elif self.algo_config.name == "smoothquant":
                 calib_data = default_smooth_calib_data
         assert calib_data
         if (quantizer_cls := quantizer_cls_map.get(self.algo_config.name,

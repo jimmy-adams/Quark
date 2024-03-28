@@ -23,7 +23,7 @@ from quark.torch.algorithm.awq.awq import AwqProcessor
 
 @dataclass
 class SmoothQuantConfig:
-    name: str = "smooth_quant"
+    name: str = "smoothquant"
     alpha: int = 1
     scale_clamp_min: float = 1e-3
 
