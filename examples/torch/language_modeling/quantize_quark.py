@@ -96,7 +96,7 @@ def get_config(args, model_type=None):
 
         if args.quant_algo == 'awq' and args.w_dtype == 'int4':
             quant_config.algo_config = AWQConfig
-            from quark.torch.quantization.api import set_tokenizer, get_tokenizer
+            from quark.torch.quantization.api import set_tokenizer
             set_tokenizer(args.model_dir)
     else:
         raise ValueError(
@@ -207,6 +207,7 @@ def ppl_eval_wikitext2_for_algo(model, testenc, dev):
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * model.seqlen))
     print("\nPerplexity: {}".format(ppl.item()))
 
+
 @torch.no_grad()
 def ppl_eval(model, dataloader, device=None):
     if device == 'auto':
@@ -227,6 +228,7 @@ def ppl_eval(model, dataloader, device=None):
         nlls.append(neg_log_likelihood)
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * model.seqlen))
     print("\nPerplexity: {}".format(ppl.item()))
+
 
 def get_calib_dataloader(data="cnn_dailymail",
                          tokenizer=None,
@@ -280,7 +282,7 @@ def main(args):
     # 3. Define calibration dataloader
     print("\nLoading dataset ...")
     calib_dataloader = get_calib_dataloader(
-        data = args.dataset,
+        data=args.dataset,
         tokenizer=tokenizer,
         batch_size=args.batch_size,
         calib_size=args.calib_size,
@@ -326,14 +328,16 @@ def main(args):
         if args.quant_algo is None:
             ppl_eval(model, calib_dataloader, device=args.device)
         else:
-            tokenizer = AutoTokenizer.from_pretrained(args.model_dir, use_fast=False)
+            tokenizer = AutoTokenizer.from_pretrained(args.model_dir,
+                                                      use_fast=False)
             _, testenc = get_wikitext2(
-            tokenizer,
-            nsamples=128,
-            seed=10,
-            seqlen=2048,
+                tokenizer,
+                nsamples=128,
+                seed=10,
+                seqlen=2048,
             )
             ppl_eval_wikitext2_for_algo(model, testenc, args.device)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -342,7 +346,7 @@ if __name__ == "__main__":
                         required=True)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dtype", help="Model data type.", default="float16")
-    parser.add_argument("--dataset", 
+    parser.add_argument("--dataset",
                         help="Dataset for calibration",
                         default="cnn_dailymail",
                         choices=["cnn_dailymail", "pileval", "wikitext"])
