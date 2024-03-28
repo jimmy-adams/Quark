@@ -59,15 +59,17 @@ DEFAULT_WBFLOAT16_ABFLOAT16_PER_TENSOR_CONFIG = QuantizationConfig(
     input_tensors=BFLOAT16_SPEC, weight=BFLOAT16_SPEC)
 
 # Per Channel Config
-
+import torch
 INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                          observer_cls=PerChannelMinMaxObserver,
-                                         symmetric=True,
+                                         symmetric=False,
                                          scale_type=ScaleType.float,
                                          rount_method=8,
                                          qscheme=QSchemeType.per_channel,
-                                         ch_axis=1,
-                                         is_dynamic=False)
+                                         ch_axis=0,
+                                         is_dynamic=False,
+                                         quant_max=15,
+                                         quant_min=0)
 
 INT8_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                          observer_cls=PerChannelMinMaxObserver,
@@ -75,7 +77,7 @@ INT8_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                          scale_type=ScaleType.float,
                                          rount_method=8,
                                          qscheme=QSchemeType.per_channel,
-                                         ch_axis=1,
+                                         ch_axis=0,
                                          is_dynamic=False)
 
 DEFAULT_WINT4_PER_CHANNEL_CONFIG = QuantizationConfig(

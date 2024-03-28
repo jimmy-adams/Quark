@@ -27,6 +27,16 @@ from quark.torch.utils.log import DebugLogger, ScreenLogger
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
+# TODO delete temp_tokenizer
+TEMP_TOKENIZER = None
+
+def set_tokenizer(new_value):
+    global TEMP_TOKENIZER
+    TEMP_TOKENIZER = new_value
+
+def get_tokenizer():
+    return TEMP_TOKENIZER
+
 
 class AMDTorchQuantizer:
     """
@@ -73,7 +83,7 @@ class AMDTorchQuantizer:
                 if not reset:
                     module_configs[name] = self.config.global_quant_config
         # Inplace replace
-        for name, module in named_modules.items():
+        for name, module in tqdm(named_modules.items()):
             if name in module_configs:
                 qlinear_module = QuantLinear.from_float(
                     module, module_configs[name])
@@ -102,9 +112,10 @@ class AMDTorchQuantizer:
                     module.disable_fake_quant()
 
             # TODO: Refactor weight only quantization
-            for data in dataloader:
-                self.model(data)
-                break
+            if self.config.algo_config is None:
+                for data in dataloader:
+                    self.model(data)
+                    break
             logger.info("Weight only quantization end.")
         else:
             logger.info("Calibration start.")
@@ -120,7 +131,8 @@ class AMDTorchQuantizer:
         # step5[optional]: do evaluation, turn on quantize
         for module in self.model.modules():
             if isinstance(module, FakeQuantize):
-                module.enable_fake_quant()
+                module.disable_observer()
+                # module.enable_fake_quant()
         return self.model
 
     def init_config(self):
@@ -165,13 +177,31 @@ class AMDTorchQuantizer:
     def apply_advanced_quant_algo(self, dataloader):
         logger.info("Advanced algorithm start.")
         self.device = self.model.device
+
+        from quark.torch.algorithm.utils.calib_data import (
+            CalibDataDesc, default_awq_calib_data, default_gptq_calib_data,
+            default_smooth_calib_data)
+        from transformers import AutoTokenizer
+
         from quark.torch.algorithm.models.llama import LlamaForCausalLMConfig
-        algo_model = LlamaForCausalLMConfig(model=self.model,
-                                            model_type="model_type",
-                                            is_quantized=False)
-        algo_processor = self.config.algo_config.algo_processor(
-            algo_model, self.model, self.config.algo_config, dataloader)
-        algo_processor.apply()
+        tokenizer = AutoTokenizer.from_pretrained(TEMP_TOKENIZER, use_fast=False)
+
+        self.model = LlamaForCausalLMConfig(model=self.model,
+                                    model_type='llama',
+                                    is_quantized=False,
+                                    config=self.model.config,
+                                    algo_config=self.config.algo_config)
+        
+        if self.config.algo_config.name == "gptq":
+            calib_data = default_gptq_calib_data
+        elif self.config.algo_config.name == "awq":
+            calib_data = default_awq_calib_data
+        elif self.config.algo_config.name == "smooth":
+            calib_data = default_smooth_calib_data
+        assert calib_data
+
+        self.model.quantize(tokenizer, calib_data=calib_data)
+
         self.model = self.model.cpu()
         self.model = self.model.to(self.device)
         logger.info("Advanced algorithm end.")

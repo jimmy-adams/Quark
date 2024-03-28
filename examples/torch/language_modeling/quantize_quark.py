@@ -20,6 +20,7 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WINT8_PER_TENSOR_CONFIG
 
 MAX_SEQ_LEN = 2048
+ARGS = None
 
 
 def get_config(args, model_type=None):
@@ -95,6 +96,8 @@ def get_config(args, model_type=None):
 
         if args.quant_algo == 'awq' and args.w_dtype == 'int4':
             quant_config.algo_config = AWQConfig
+            from quark.torch.quantization.api import set_tokenizer, get_tokenizer
+            set_tokenizer(args.model_dir)
     else:
         raise ValueError(
             "No matching config, please set quant config manually")
@@ -161,6 +164,49 @@ def get_model_type(model):
     return None
 
 
+def get_wikitext2(tokenizer, nsamples, seed, seqlen):
+    traindata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='train')
+    testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
+
+    trainenc = tokenizer("\n\n".join(traindata['text']), return_tensors='pt')
+    testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
+
+    import random
+    random.seed(seed)
+    trainloader = []
+    for _ in range(nsamples):
+        i = random.randint(0, trainenc.input_ids.shape[1] - seqlen - 1)
+        j = i + seqlen
+        inp = trainenc.input_ids[:, i:j]
+        tar = inp.clone()
+        tar[:, :-1] = -100
+        trainloader.append((inp, tar))
+    return trainloader, testenc
+
+
+@torch.no_grad()
+def ppl_eval_wikitext2_for_algo(model, testenc, dev):
+    model.seqlen = 2048
+    testenc = testenc.input_ids
+    nsamples = testenc.numel() // model.seqlen
+
+    testenc = testenc.to(dev)
+    nlls = []
+    for i in range(nsamples):
+        batch = testenc[:, (i * model.seqlen):((i + 1) * model.seqlen)].to(dev)
+        lm_logits = model(batch)['logits']
+        shift_logits = lm_logits[:, :-1, :].contiguous()
+        shift_labels = testenc[:,
+                               (i * model.seqlen):((i + 1) * model.seqlen)][:,
+                                                                            1:]
+        loss_fct = torch.nn.CrossEntropyLoss()
+        loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)),
+                        shift_labels.view(-1))
+        neg_log_likelihood = loss.float() * model.seqlen
+        nlls.append(neg_log_likelihood)
+    ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * model.seqlen))
+    print("\nPerplexity: {}".format(ppl.item()))
+
 @torch.no_grad()
 def ppl_eval(model, dataloader, device=None):
     if device == 'auto':
@@ -181,7 +227,6 @@ def ppl_eval(model, dataloader, device=None):
         nlls.append(neg_log_likelihood)
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * model.seqlen))
     print("\nPerplexity: {}".format(ppl.item()))
-
 
 def get_calib_dataloader(data="cnn_dailymail",
                          tokenizer=None,
@@ -235,6 +280,7 @@ def main(args):
     # 3. Define calibration dataloader
     print("\nLoading dataset ...")
     calib_dataloader = get_calib_dataloader(
+        data = args.dataset,
         tokenizer=tokenizer,
         batch_size=args.batch_size,
         calib_size=args.calib_size,
@@ -276,9 +322,18 @@ def main(args):
 
     # 6. (Optional) Model Evaluation
     if args.do_eval:
-        print("\nEvaluating ...")
-        ppl_eval(model, calib_dataloader, device=args.device)
-
+        print("\nEvaluating with Wikitext...")
+        if args.quant_algo is None:
+            ppl_eval(model, calib_dataloader, device=args.device)
+        else:
+            tokenizer = AutoTokenizer.from_pretrained(args.model_dir, use_fast=False)
+            _, testenc = get_wikitext2(
+            tokenizer,
+            nsamples=128,
+            seed=10,
+            seqlen=2048,
+            )
+            ppl_eval_wikitext2_for_algo(model, testenc, args.device)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -287,6 +342,10 @@ if __name__ == "__main__":
                         required=True)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dtype", help="Model data type.", default="float16")
+    parser.add_argument("--dataset", 
+                        help="Dataset for calibration",
+                        default="cnn_dailymail",
+                        choices=["cnn_dailymail", "pileval", "wikitext"])
     parser.add_argument("--qformat",
                         help="Quantization format.",
                         default="fp8",
@@ -334,5 +393,6 @@ if __name__ == "__main__":
         default=1,
     )
     args = parser.parse_args()
+    ARGS = args
 
     main(args)

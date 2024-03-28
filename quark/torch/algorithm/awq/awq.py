@@ -22,14 +22,16 @@ from tqdm import tqdm
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_linears
 from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
+from quark.torch.algorithm.utils.calib_data import get_calib_samples, CalibDataDesc
 # from pytorch_nndct.pt2e.quantization.fake_quantize import PTQFakeQuantize
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 import functools
 from collections import defaultdict
-from transformers import PreTrainedModel
+from transformers import PreTrainedModel, PreTrainedTokenizer
 if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 from quark.torch.algorithm.processor import BaseAlgoProcessor
+
 
 __all__ = ["AwqProcessor"]
 
@@ -40,13 +42,13 @@ class AwqProcessor(BaseAlgoProcessor):
             self,
             awq_model: BaseQuantModelForCausalLM,
             model: PreTrainedModel,
-            #  tokenizer: PreTrainedTokenizer,
+            tokenizer: PreTrainedTokenizer,
             quant_algo_config: Any,
-            calib_data: DataLoader) -> None:
+            calib_data: CalibDataDesc) -> None:
         # assert isinstance(quant_algo_config, AWQConfig)
         self.awq_model = awq_model
         self.model = model
-        # self.tokenizer = tokenizer
+        self.tokenizer = tokenizer
         self.w_bit = quant_algo_config.bit
         self.group_size = quant_algo_config.group_size
         self.sym = quant_algo_config.sym
@@ -71,6 +73,7 @@ class AwqProcessor(BaseAlgoProcessor):
     #     return fake_quantize
 
     def apply(self) -> None:
+        flag = 0
         for i in tqdm(range(len(self.modules)), desc="AWQ"):
             # Move module and inputs to correct device
             common_device = next(self.modules[i].parameters()).device
@@ -106,16 +109,19 @@ class AwqProcessor(BaseAlgoProcessor):
             clip_list = append_str_prefix(
                 clip_list,
                 get_op_name(self.model, self.modules[i]) + ".")
-            clear_memory()
+            # clear_memory()
 
             # [STEP 4]: Quantize weights
             self._apply_quant(named_linears)
 
-            self.modules[i] = self.modules[i].cpu()
-            clear_memory()
+            # if flag == 3:
+            #     break
+            # flag += 1
+        #     self.modules[i] = self.modules[i].cpu()
+        #     clear_memory()
 
-        self.inps = None
-        clear_memory()
+        # self.inps = None
+        # clear_memory()
 
     @torch.no_grad()
     def _search_best_scale(
@@ -195,13 +201,12 @@ class AwqProcessor(BaseAlgoProcessor):
             scales_view = scales.view(1, -1).to(device)
 
             # Q(W * s)
-            # for fc in linears2scale:
-            #     fc.weight.mul_(scales_view)
-            #     # fc.weight.data = self.pseudo_quantize_tensor(
-            #     #     fc.weight.data) / scales_view
-            #     fc.weight.data = fc.weight.data / scales_view
+            for fc in linears2scale:
+                fc.weight.mul_(scales_view)
+                fc.weight.data = self.pseudo_quantize_tensor(fc) / scales_view
 
             # W * X
+                
             int_w_output = module2inspect(x, **kwargs)
             if isinstance(int_w_output, tuple):
                 int_w_output = int_w_output[0]
@@ -238,7 +243,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 continue
 
             named_linears[name].cuda()
-            max_val = self._compute_best_clip(named_linears[name].weight,
+            max_val = self._compute_best_clip(named_linears[name],
                                               input_feat[name])
             clip_list.append((name, max_val))
 
@@ -248,11 +253,12 @@ class AwqProcessor(BaseAlgoProcessor):
 
     @torch.no_grad()
     def _compute_best_clip(self,
-                           w: torch.Tensor,
+                           named_linears: torch.nn.Linear,
                            input_feat: torch.Tensor,
                            n_grid: int = 20,
                            max_shrink: float = 0.5,
                            n_sample_token: int = 512) -> torch.Tensor:
+        w = named_linears.weight
         assert w.dim() == 2
         # w           [co, ci]      -> [co, 1, n_group, group size]
         # input_feat  [n_token, ci] -> [1, n_token, n_group, group size]
@@ -283,7 +289,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 min_val = -max_val
                 cur_w = torch.clamp(w, min_val, max_val)
                 q_w = cur_w
-                # q_w = self.pseudo_quantize_tensor(cur_w)
+                q_w = self.pseudo_quantize_tensor_weight(cur_w, named_linears)
                 cur_out = (input_feat * q_w).sum(dim=-1)
 
                 # co, 1, n_group, 1
@@ -333,42 +339,100 @@ class AwqProcessor(BaseAlgoProcessor):
         return input_feat
 
     @torch.no_grad()
-    def pseudo_quantize_tensor(
+    def pseudo_quantize_tensor_weight(
         self,
         w: torch.Tensor,
+        linear_layer: nn.Linear,
         get_scale_zp: bool = False
     ) -> Union[torch.Tensor, Tuple[torch.Tensor, ...]]:
+        from quark.torch.quantization.tensor_quantize import FakeQuantize
         org_w_shape = w.shape
         if self.group_size > 0:
             assert org_w_shape[-1] % self.group_size == 0
             w = w.reshape(-1, self.group_size)
         assert w.dim() == 2
 
-        fake_quantize = self.fake_quantize.to(w.dtype)
-        w_q = fake_quantize(w)
+        
+        # fake_quantize = self.fake_quantize.to(w.dtype)
+        for module in linear_layer.modules():
+            if isinstance(module, FakeQuantize):
+                module.enable_observer()
+                module.enable_fake_quant()
+        w_q = linear_layer._weight_quantizer(w)
+        # w_q = fake_quantize(w)
+        # print(linear_layer.weight.data)
+        # print(w_q)
+        # print(linear_layer.weight.data.sum())
+        # print(w_q.sum())
+        
         w_q = w_q.reshape(org_w_shape)
-        zero = self.fake_quantize.zero_point.clone().view(w_q.shape[0], -1)
-        scale = self.fake_quantize.scale.clone().view(w_q.shape[0], -1)
-        self.fake_quantize.activation_post_process.reset_min_max_vals()
-        self.fake_quantize.activation_post_process.cuda()
+        linear_layer._weight_quantizer.activation_post_process.reset_min_max_vals()
+        linear_layer._weight_quantizer.activation_post_process.cuda()
+        for module in linear_layer.modules():
+            if isinstance(module, FakeQuantize):
+                module.disable_observer()
+                module.disable_fake_quant()
         if get_scale_zp:
-            return w_q, scale.view(w_q.shape[0],
-                                   -1), zero.view(w_q.shape[0], -1)
+            linear_layer.weight.data = w_q
+            # scale.view(w_q.shape[0],-1), zero.view(w_q.shape[0], -1)
+            return
+        else:
+            return cast(torch.Tensor, w_q)
+    
+    @torch.no_grad()
+    def pseudo_quantize_tensor(
+        self,
+        linear_layer: nn.Linear,
+        get_scale_zp: bool = False
+    ) -> Union[torch.Tensor, Tuple[torch.Tensor, ...]]:
+        from quark.torch.quantization.tensor_quantize import FakeQuantize
+        w = linear_layer.weight.data
+        org_w_shape = w.shape
+        if self.group_size > 0:
+            assert org_w_shape[-1] % self.group_size == 0
+            w = w.reshape(-1, self.group_size)
+        assert w.dim() == 2
+
+        
+        # fake_quantize = self.fake_quantize.to(w.dtype)
+        for module in linear_layer.modules():
+            if isinstance(module, FakeQuantize):
+                module.enable_observer()
+                module.enable_fake_quant()
+        w_q = linear_layer._weight_quantizer(w)
+        
+        w_q = w_q.reshape(org_w_shape)
+        linear_layer._weight_quantizer.activation_post_process.reset_min_max_vals()
+        linear_layer._weight_quantizer.activation_post_process.cuda()
+        for module in linear_layer.modules():
+            if isinstance(module, FakeQuantize):
+                module.disable_observer()
+                module.disable_fake_quant()
+
+        if get_scale_zp:
+            linear_layer.weight.data = w_q
+            return
         else:
             return cast(torch.Tensor, w_q)
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
         modules = self.awq_model.get_model_layers(self.model)
-        # samples = get_calib_samples(self.calib_data, self.tokenizer)
+        samples = get_calib_samples(self.calib_data, self.tokenizer)
 
-        # batch_inps = [sample['input_ids'] for sample in samples]
-        # batch_inps = torch.cat(batch_inps, dim=0)
-        # batched_samples = {}
-        # batched_samples['input_ids'] = batch_inps
-        # for k, v in samples[0].items():
-        #     if k == 'input_ids':
-        #         continue
-        #     batched_samples[k] = v
+        batch_inps = [sample['input_ids'] for sample in samples]
+        batch_inps = torch.cat(batch_inps, dim=0)
+        batched_samples = {}
+        batched_samples['input_ids'] = batch_inps
+        for k, v in samples[0].items():
+            if k == 'input_ids':
+                continue
+            batched_samples[k] = v
+        modules, layer_kwargs, inputs = cache_model_inps(
+            self.awq_model, self.model, modules, [batched_samples])
+        return modules, layer_kwargs, inputs[0]
+    
+    def init_quant_with_dataloader(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
+        modules = self.awq_model.get_model_layers(self.model)
         modules, layer_kwargs, inputs = cache_model_inps(
             self.awq_model, self.model, modules, self.calib_data)
         return modules, layer_kwargs, inputs[0]
@@ -377,6 +441,4 @@ class AwqProcessor(BaseAlgoProcessor):
         for name, linear_layer in named_linears.items():
             # NOTE: small regression in perplexity if linear layer uses .cpu().float()
             linear_layer = linear_layer.cuda().half()
-
-            # linear_layer.weight.data, scales, zeros = self.pseudo_quantize_tensor(
-            #     linear_layer.weight.data, get_scale_zp=True)
+            self.pseudo_quantize_tensor(linear_layer, get_scale_zp=True)
