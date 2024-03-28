@@ -22,8 +22,9 @@ from quark.torch.quantization.config.config_verification import init_quantizatio
 from quark.torch.quantization.transformation.model_transformation import set_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantize
-from quark.torch.utils.log import ScreenLogger
+from quark.torch.utils.log import DebugLogger, ScreenLogger
 
+in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
 
@@ -48,6 +49,7 @@ class AMDTorchQuantizer:
 
         # step2: prepare quantizable model, in-place replace linear or other types which need quantization
         # setup  quant config per layer
+        logger.info("In-place OPs replacement start.")
         named_modules = dict(self.model.named_modules(remove_duplicate=False))
         module_configs: Dict[str, QuantizationConfig] = {}
         for name, module in named_modules.items():
@@ -76,6 +78,8 @@ class AMDTorchQuantizer:
                 qlinear_module = QuantLinear.from_float(
                     module, module_configs[name])
                 set_op_by_name(self.model, name, qlinear_module)
+                in_place_replace_ops.debug(name)        
+        logger.info("In-place OPs replacement end.")
 
         # step3[optional]: apply advanced quant algo such as gptq/awq ...
         for module in self.model.modules():
@@ -98,7 +102,7 @@ class AMDTorchQuantizer:
                     module.disable_fake_quant()
 
             # TODO: Refactor weight only quantization
-            for idx, data in enumerate(dataloader):
+            for data in dataloader:
                 self.model(data)
                 break
             logger.info("Weight only quantization end.")
