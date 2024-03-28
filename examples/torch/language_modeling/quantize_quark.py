@@ -22,7 +22,7 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
 MAX_SEQ_LEN = 2048
 
 
-def get_config(args, model_type = None):
+def get_config(args, model_type=None):
 
     if args.qscheme == 'per_tensor':
         if args.w_dtype == 'fp8' and args.a_dtype == 'fp8':
@@ -42,8 +42,7 @@ def get_config(args, model_type = None):
                 )
         elif args.w_dtype == 'int8' and args.a_dtype is None:
             quant_config = Config(
-                global_quant_config=DEFAULT_WINT8_PER_TENSOR_CONFIG,
-            )
+                global_quant_config=DEFAULT_WINT8_PER_TENSOR_CONFIG, )
         elif args.w_dtype == 'int4' and args.a_dtype == "bfloat16":
             quant_config = Config(
                 global_quant_config=DEFAULT_WINT4_ABFLOAT16_PER_TENSOR_CONFIG,
@@ -99,11 +98,10 @@ def get_config(args, model_type = None):
     else:
         raise ValueError(
             "No matching config, please set quant config manually")
-    
+
     if model_type == "llama":
         EXCLUDE_LAYERS = ["lm_head"]
-        quant_config = replace(quant_config,
-                    exclude=EXCLUDE_LAYERS)
+        quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     return quant_config
 

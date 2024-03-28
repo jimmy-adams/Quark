@@ -78,7 +78,7 @@ class AMDTorchQuantizer:
                 qlinear_module = QuantLinear.from_float(
                     module, module_configs[name])
                 set_op_by_name(self.model, name, qlinear_module)
-                in_place_replace_ops.debug(name)        
+                in_place_replace_ops.debug(name)
         logger.info("In-place OPs replacement end.")
 
         # step3[optional]: apply advanced quant algo such as gptq/awq ...

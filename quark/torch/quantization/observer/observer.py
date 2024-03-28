@@ -179,7 +179,7 @@ class PerChannelMinMaxObserver(UniformQuantizationObserverBase):
 
     def forward(self, x_orig):
         return self._forward(x_orig)
-    
+
     def _forward(self, x_orig):
         self.device = x_orig.device
         if x_orig.numel() == 0:
