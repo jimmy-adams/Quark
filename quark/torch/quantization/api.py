@@ -30,9 +30,11 @@ logger = ScreenLogger(__name__)
 # TODO delete temp_tokenizer
 TEMP_TOKENIZER = None
 
+
 def set_tokenizer(new_value):
     global TEMP_TOKENIZER
     TEMP_TOKENIZER = new_value
+
 
 def get_tokenizer():
     return TEMP_TOKENIZER
@@ -184,14 +186,16 @@ class AMDTorchQuantizer:
         from transformers import AutoTokenizer
 
         from quark.torch.algorithm.models.llama import LlamaForCausalLMConfig
-        tokenizer = AutoTokenizer.from_pretrained(TEMP_TOKENIZER, use_fast=False)
+        tokenizer = AutoTokenizer.from_pretrained(TEMP_TOKENIZER,
+                                                  use_fast=False)
 
-        self.model = LlamaForCausalLMConfig(model=self.model,
-                                    model_type='llama',
-                                    is_quantized=False,
-                                    config=self.model.config,
-                                    algo_config=self.config.algo_config)
-        
+        self.model = LlamaForCausalLMConfig(
+            model=self.model,
+            model_type='llama',
+            is_quantized=False,
+            config=self.model.config,
+            algo_config=self.config.algo_config)
+
         if self.config.algo_config.name == "gptq":
             calib_data = default_gptq_calib_data
         elif self.config.algo_config.name == "awq":

@@ -24,9 +24,10 @@ from quark.torch.algorithm.awq import AwqProcessor
 #                                                      SmoothQuantProcessor)
 from quark.torch.quantization.config.config import AlgoConfig
 # from pytorch_nndct.pt2e.quantization.llm.gptq import GptqQuantProcessor
-from quark.torch.algorithm.utils.calib_data import (
-    CalibDataDesc, default_awq_calib_data, default_gptq_calib_data,
-    default_smooth_calib_data)
+from quark.torch.algorithm.utils.calib_data import (CalibDataDesc,
+                                                    default_awq_calib_data,
+                                                    default_gptq_calib_data,
+                                                    default_smooth_calib_data)
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 
 from transformers import PretrainedConfig, PreTrainedTokenizer
@@ -37,14 +38,9 @@ from transformers.modeling_outputs import CausalLMOutputWithPast
 
 class BaseQuantModelForCausalLM(nn.Module):
 
-    def __init__(
-        self,
-        model: PreTrainedModel,
-        model_type: str,
-        is_quantized: bool,
-        config: PretrainedConfig,
-        algo_config: AlgoConfig
-    ) -> None:
+    def __init__(self, model: PreTrainedModel, model_type: str,
+                 is_quantized: bool, config: PretrainedConfig,
+                 algo_config: AlgoConfig) -> None:
         super().__init__()
         self.model = model
         self.model_type = model_type

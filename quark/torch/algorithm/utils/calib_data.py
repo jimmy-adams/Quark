@@ -59,11 +59,9 @@ CalibDataSetType = List[Dict[str, torch.Tensor]]
 
 
 def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
-                seqlen: int, 
-                data_file: str) -> CalibDataSetType:
+                seqlen: int, data_file: str) -> CalibDataSetType:
 
-    dataset = load_dataset("mit-han-lab/pile-val-backup",
-                            split="validation")
+    dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation")
 
     dataset = dataset.shuffle(seed=seed)
     samples = []
@@ -121,21 +119,18 @@ def get_wikitext2(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
 
 
 def get_c4(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
-           seqlen: int, 
-           data_file: str) -> Tuple[CalibDataSetType, Any]:
+           seqlen: int, data_file: str) -> Tuple[CalibDataSetType, Any]:
 
     traindata = load_dataset(
         'allenai/c4',
         'allenai--c4',
         data_files={'train': 'en/c4-train.00000-of-01024.json.gz'},
         split='train')
-    valdata = load_dataset('allenai/c4',
-                            'allenai--c4',
-                            data_files={
-                                'validation':
-                                'en/c4-validation.00000-of-00008.json.gz'
-                            },
-                            split='validation')
+    valdata = load_dataset(
+        'allenai/c4',
+        'allenai--c4',
+        data_files={'validation': 'en/c4-validation.00000-of-00008.json.gz'},
+        split='validation')
 
     import random
     random.seed(seed)
@@ -193,12 +188,10 @@ def get_calib_samples(
     elif data_desc.dataset_name == "pileval":
         data_path = ""
         traindataset = get_pileval(tokenizer, data_desc.nsamples,
-                                   data_desc.seed, data_desc.seqlen,
-                                   data_path)
+                                   data_desc.seed, data_desc.seqlen, data_path)
     elif data_desc.dataset_name == "c4":
         data_path = ""
         traindataset, _ = get_c4(tokenizer, data_desc.nsamples, data_desc.seed,
-                                 data_desc.seqlen,
-                                 data_path)
+                                 data_desc.seqlen, data_path)
 
     return traindataset

@@ -32,19 +32,14 @@ if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 
-
 __all__ = ["AwqProcessor"]
 
 
 class AwqProcessor(BaseAlgoProcessor):
 
-    def __init__(
-            self,
-            awq_model: BaseQuantModelForCausalLM,
-            model: PreTrainedModel,
-            tokenizer: PreTrainedTokenizer,
-            quant_algo_config: Any,
-            calib_data: CalibDataDesc) -> None:
+    def __init__(self, awq_model: BaseQuantModelForCausalLM,
+                 model: PreTrainedModel, tokenizer: PreTrainedTokenizer,
+                 quant_algo_config: Any, calib_data: CalibDataDesc) -> None:
         # assert isinstance(quant_algo_config, AWQConfig)
         self.awq_model = awq_model
         self.model = model
@@ -206,7 +201,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 fc.weight.data = self.pseudo_quantize_tensor(fc) / scales_view
 
             # W * X
-                
+
             int_w_output = module2inspect(x, **kwargs)
             if isinstance(int_w_output, tuple):
                 int_w_output = int_w_output[0]
@@ -352,7 +347,6 @@ class AwqProcessor(BaseAlgoProcessor):
             w = w.reshape(-1, self.group_size)
         assert w.dim() == 2
 
-        
         # fake_quantize = self.fake_quantize.to(w.dtype)
         for module in linear_layer.modules():
             if isinstance(module, FakeQuantize):
@@ -364,9 +358,10 @@ class AwqProcessor(BaseAlgoProcessor):
         # print(w_q)
         # print(linear_layer.weight.data.sum())
         # print(w_q.sum())
-        
+
         w_q = w_q.reshape(org_w_shape)
-        linear_layer._weight_quantizer.activation_post_process.reset_min_max_vals()
+        linear_layer._weight_quantizer.activation_post_process.reset_min_max_vals(
+        )
         linear_layer._weight_quantizer.activation_post_process.cuda()
         for module in linear_layer.modules():
             if isinstance(module, FakeQuantize):
@@ -378,7 +373,7 @@ class AwqProcessor(BaseAlgoProcessor):
             return
         else:
             return cast(torch.Tensor, w_q)
-    
+
     @torch.no_grad()
     def pseudo_quantize_tensor(
         self,
@@ -393,16 +388,16 @@ class AwqProcessor(BaseAlgoProcessor):
             w = w.reshape(-1, self.group_size)
         assert w.dim() == 2
 
-        
         # fake_quantize = self.fake_quantize.to(w.dtype)
         for module in linear_layer.modules():
             if isinstance(module, FakeQuantize):
                 module.enable_observer()
                 module.enable_fake_quant()
         w_q = linear_layer._weight_quantizer(w)
-        
+
         w_q = w_q.reshape(org_w_shape)
-        linear_layer._weight_quantizer.activation_post_process.reset_min_max_vals()
+        linear_layer._weight_quantizer.activation_post_process.reset_min_max_vals(
+        )
         linear_layer._weight_quantizer.activation_post_process.cuda()
         for module in linear_layer.modules():
             if isinstance(module, FakeQuantize):
@@ -430,8 +425,9 @@ class AwqProcessor(BaseAlgoProcessor):
         modules, layer_kwargs, inputs = cache_model_inps(
             self.awq_model, self.model, modules, [batched_samples])
         return modules, layer_kwargs, inputs[0]
-    
-    def init_quant_with_dataloader(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
+
+    def init_quant_with_dataloader(
+            self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
         modules = self.awq_model.get_model_layers(self.model)
         modules, layer_kwargs, inputs = cache_model_inps(
             self.awq_model, self.model, modules, self.calib_data)

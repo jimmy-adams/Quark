@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 from transformers import PreTrainedModel
 
+
 def cache_model_inps(
     quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel,
     modules: nn.ModuleList, samples: List[Dict[str, Any]]
@@ -72,7 +73,6 @@ def cache_model_inps(
     del samples
     modules[0] = modules[0].module  # restore
     # inps = inps[0]
-    
 
     modules[0] = modules[0].cpu()
     quant_model.move_embed(model, "cpu")
@@ -84,6 +84,7 @@ def cache_model_inps(
             "cuda")
 
     return modules, layer_kwargs, inps
+
 
 def cache_model_inps_with_dataloader(
     quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel,
