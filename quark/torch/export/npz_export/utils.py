@@ -1,6 +1,5 @@
-from dataclasses import fields, is_dataclass
 import torch
-from .config import LINEAR_COLUMN, LinearConfig, ModelConfig
+from .config import ModelConfig
 
 
 def get_world_size() -> int:

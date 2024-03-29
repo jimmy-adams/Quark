@@ -236,7 +236,7 @@ def main(args):
         model = quantizer.quantize_model(model, calib_dataloader)
 
     # 5. Export .json and .safetensors
-    #if args.export_safetensors and args.w_dtype == 'fp8':
+    # if args.export_safetensors and args.w_dtype == 'fp8':
     if args.export_safetensors:
         print("\n[Quark] Exporting json and safetensors...")
         with torch.inference_mode():

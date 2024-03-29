@@ -1,5 +1,5 @@
+
 from .config import LAYERNORM_RMS, ModelConfig
-from collections import namedtuple
 
 MODEL_NAME_TO_HF_ARCH_MAP = {
     "chatglm": "ChatGLMForCausalLM",

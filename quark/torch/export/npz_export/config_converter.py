@@ -2,7 +2,6 @@ import math
 from typing import List
 
 import torch
-import torch.nn as nn
 
 from . import QUANTIZATION_INT4_AWQ, QUANTIZATION_W4A8_AWQ
 from .utils import get_rank, get_world_size
@@ -40,18 +39,12 @@ class ConfigConverter:
     def _get_model_metadata_config_and_vocab(self):
         # Get model metadata configurations
         if hasattr(self.model, "config"):
-            # Huggingface or Megatron models
             self.model_metadata_config = self.model.config.__dict__
             if hasattr(self.model, "vocab_size"):
-                # Megatron case
                 self.vocab_size = self.model.vocab_size
             else:
                 # Huggingface case
                 self.vocab_size = self.model.config.vocab_size
-        elif hasattr(self.model, "cfg"):
-            # MegatronGPTModel
-            self.model_metadata_config = dict(self.model.cfg)
-            self.vocab_size = self.model.tokenizer.vocab_size
         else:
             raise ValueError(
                 "Cannot find valid model metadata config in model")

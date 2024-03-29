@@ -11,7 +11,6 @@ except Exception:
     )
     pass
 
-#from quark.torch.quantization.tensor_quantize import FakeQuantize
 from .utils import get_rank, get_world_size
 from .config import (
     KV_CACHE_FP8,
@@ -24,7 +23,6 @@ from .config import (
     QUANTIZATION_INT4_AWQ,
     QUANTIZATION_INT8_SQ,
     QUANTIZATION_NONE,
-    QUANTIZATION_W4A8_AWQ,
     AttentionConfig,
     DecoderLayerConfig,
     EmbeddingConfig,
@@ -167,7 +165,6 @@ def build_embedding_config(mod: nn.Module,
         chunk(ModelConfigUtils.pad_weights(weight, world_size),
               world_size,
               dim=0)[rank])
-
 
 def build_layernorm_config(mod: nn.Module,
                            dtype: torch.dtype) -> LayernormConfig:

@@ -225,12 +225,6 @@ class ModelConfigUtils:
             # Apply asymmetric quantization with int4x2 format.
             out_dim = weight.size(0)
             in_dim = weight.size(1)
-            #import ipdb; ipdb.set_trace()
-            # if out_dim == 11008:
-            #     import ipdb; ipdb.set_trace()
-            if weights_scaling_factor.dim() == 1:
-                weights_scaling_factor = weights_scaling_factor.unsqueeze(1)
-                weights_scaling_factor = weights_scaling_factor.repeat(1, 2)
             block_size = in_dim // weights_scaling_factor.size(1)
             int8_tensor = ((weight /
                             weights_scaling_factor[:,

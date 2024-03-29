@@ -15,7 +15,6 @@
 
 import json
 import tempfile
-import traceback
 from pathlib import Path
 from typing import Union, List
 
