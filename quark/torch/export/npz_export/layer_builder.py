@@ -35,31 +35,39 @@ from .config import (
 )
 from .config_utils import ModelConfigUtils
 
+
 def is_linear(module: nn.Module) -> bool:
     """Returns whether the module is a linear layer."""
     return any(
         [k in type(module).__name__ for k in ["Linear", "Conv1D", "NormHead"]])
 
+
 def is_embedding(module: nn.Module) -> bool:
     """Returns whether the module is an embedding layer."""
-    return "Embedding" in type(module).__name__ and "Rotary" not in type(module).__name__
+    return "Embedding" in type(module).__name__ and "Rotary" not in type(
+        module).__name__
+
 
 def is_layernorm(module: nn.Module) -> bool:
     """Returns whether the module is a layernorm layer."""
     module_name = type(module).__name__
     return any(norm in module_name for norm in ["LayerNorm", "RMSNorm"])
 
+
 def is_decoder_list(module: nn.Module) -> bool:
     """Returns whether the module is a decoder list."""
     return type(module) == nn.ModuleList
+
 
 def is_attention(module: nn.Module) -> bool:
     """Returns whether the module is an attention layer."""
     return "Attention" in type(module).__name__
 
+
 def is_mlp(module: nn.Module) -> bool:
     """Returns whether the module is an MLP layer."""
     return "MLP" in type(module).__name__
+
 
 def check_model_compatibility(
         mods: List[nn.Module]) -> Tuple[bool, bool, bool]:
@@ -74,10 +82,12 @@ def check_model_compatibility(
         elif is_layernorm(mod):
             num_ln_layers += 1
     return (
-        num_emb_layers == 1 or num_emb_layers == 2 and num_decoders == 1 and num_ln_layers >= 1 and num_ln_layers <= 2,
+        num_emb_layers == 1 or num_emb_layers == 2 and num_decoders == 1
+        and num_ln_layers >= 1 and num_ln_layers <= 2,
         num_emb_layers > 1,
         num_ln_layers > 1,
     )
+
 
 def get_transformer_layers(model: nn.Module) -> List[nn.Module]:
     """Returns the root module of the transformer model."""
@@ -145,14 +155,22 @@ def get_transformer_layers(model: nn.Module) -> List[nn.Module]:
 
     return [m for m in model.children()]
 
-def build_embedding_config(
-        mod: nn.Module, dtype: torch.dtype, norm_const: float = 1) -> EmbeddingConfig:
+
+def build_embedding_config(mod: nn.Module,
+                           dtype: torch.dtype,
+                           norm_const: float = 1) -> EmbeddingConfig:
     assert is_embedding(mod)
     rank, world_size = get_rank(), get_world_size()
     weight = mod.weight.detach().to(dtype) * norm_const
-    return EmbeddingConfig(weight=weight if "Parallel" in mod.__class__.__name__ else torch.chunk(ModelConfigUtils.pad_weights(weight, world_size), world_size, dim=0)[rank])
+    return EmbeddingConfig(
+        weight=weight if "Parallel" in mod.__class__.__name__ else torch.
+        chunk(ModelConfigUtils.pad_weights(weight, world_size),
+              world_size,
+              dim=0)[rank])
 
-def build_layernorm_config(mod: nn.Module, dtype: torch.dtype) -> LayernormConfig:
+
+def build_layernorm_config(mod: nn.Module,
+                           dtype: torch.dtype) -> LayernormConfig:
     assert is_layernorm(mod)
 
     layernorm_type = LAYERNORM_DEFAULT
@@ -167,8 +185,8 @@ def build_layernorm_config(mod: nn.Module, dtype: torch.dtype) -> LayernormConfi
 
     config = LayernormConfig(
         weight=weight.type(dtype),
-        bias=(mod.bias.detach().type(dtype) if hasattr(mod, "bias")
-              and mod.bias is not None else None),
+        bias=(mod.bias.detach().type(dtype)
+              if hasattr(mod, "bias") and mod.bias is not None else None),
         layernorm_type=layernorm_type,
     )
 
@@ -180,15 +198,17 @@ def build_layernorm_config(mod: nn.Module, dtype: torch.dtype) -> LayernormConfi
 
     return config
 
+
 def _weights_plus_one(mod: nn.Module) -> bool:
     return any(name in mod.__class__.__name__ for name in ["LayerNorm1P", "GemmaRMSNorm"]) \
             or (hasattr(mod, "zero_centered_gamma") and mod.zero_centered_gamma)
+
 
 def get_scaling_factor(quantizer) -> torch.Tensor:
     """Returns scaling factor from the quantizer as torch.Tensor."""
     if quantizer is None or (not quantizer.is_enabled):
         return None
-    
+
     if quantizer.scale is not None and len(quantizer.scale) > 0:
         return quantizer.scale
 
@@ -780,6 +800,7 @@ def _split_fused_qkv_weight_and_scaling(
 
     return q_w, k_w, v_w
 
+
 def _get_quantization(decoder_layer) -> str:
     """Gets the quantization string."""
     for _, decoder_sub_module in decoder_layer.named_children():
@@ -790,7 +811,8 @@ def _get_quantization(decoder_layer) -> str:
                         return QUANTIZATION_NONE
                     w_quantizer = layer.weight_quantizer
                     if w_quantizer.num_bits == 4:
-                        assert (w_quantizer.block_sizes > 0), "Invalid block_sizes"
+                        assert (w_quantizer.block_sizes
+                                > 0), "Invalid block_sizes"
                         return QUANTIZATION_INT4_AWQ
                     elif w_quantizer.num_bits == 8:
                         return QUANTIZATION_INT8_SQ

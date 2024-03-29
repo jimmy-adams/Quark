@@ -44,7 +44,7 @@ class AMDTorchExporter:
                             inference_tensor_parallel: int = 0,
                             export_tensorrt_llm_config: bool = False):
         """Exports json and safetensors files and save to the export_dir."""
-        converter = ConfigConverter(model=model, 
+        converter = ConfigConverter(model=model,
                                     decoder_type=decoder_type,
                                     dtype=dtype)
         converter.convert()
@@ -70,8 +70,8 @@ class AMDTorchExporter:
         weights_path = self.export_dir / f"rank{rank}.safetensors"
         save_file(weights, weights_path)
 
-        print("\n[Quark] Quantized model exported to {} successfully.".
-                format(self.export_dir))
+        print("\n[Quark] Quantized model exported to {} successfully.".format(
+            self.export_dir))
 
     def export_onnx_model(
             self,

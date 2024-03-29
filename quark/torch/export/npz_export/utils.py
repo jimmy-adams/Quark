@@ -1,7 +1,7 @@
-
 from dataclasses import fields, is_dataclass
 import torch
 from .config import LINEAR_COLUMN, LinearConfig, ModelConfig
+
 
 def get_world_size() -> int:
     """Safe method to get world size."""
@@ -11,6 +11,7 @@ def get_world_size() -> int:
         print("torch.distributed not initialized, assuming single world_size.")
         return 1
 
+
 def get_rank() -> int:
     """Safe method to get local rank."""
     if torch.distributed.is_initialized():
@@ -18,7 +19,8 @@ def get_rank() -> int:
     else:
         print("torch.distributed not initialized, assuming single world_size.")
         return 0
-    
+
+
 def pad_embedding_lm_head(model_config: ModelConfig, padding_factor: int = 64):
     """Pad lm_head and embedding as multiples of 64 for AWQ quantization."""
     vocab_size = model_config.vocab_size

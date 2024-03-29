@@ -22,6 +22,7 @@ LAYERNORM_RMS = "rms"
 
 CURRENT_VERSION = 0.1
 
+
 @dataclass
 class BaseConfig:
     """Base class for all configurations."""
@@ -37,6 +38,7 @@ class BaseConfig:
     def hidden_size(self, value):
         self._hidden_size = value
 
+
 @dataclass
 class EmbeddingConfig(BaseConfig):
     """The embedding layer config."""
@@ -46,6 +48,7 @@ class EmbeddingConfig(BaseConfig):
     def local_vocab_size(self):
         """Infers the vocab_size from the embedding layer weights shape."""
         return self.weight.shape[0]
+
 
 # LayernormConfig remains unchanged
 @dataclass
@@ -210,7 +213,9 @@ class ModelConfig(BaseConfig):
     @property
     def vocab_size_padded(self):
         """Returns the padded vocab_size of the model rounds to the tensor_parallel."""
-        return int(math.ceil(self.vocab_size / self.tensor_parallel) * self.tensor_parallel)
+        return int(
+            math.ceil(self.vocab_size / self.tensor_parallel) *
+            self.tensor_parallel)
 
     @property
     def hidden_size(self):

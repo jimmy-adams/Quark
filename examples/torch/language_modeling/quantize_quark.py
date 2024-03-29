@@ -243,11 +243,10 @@ def main(args):
             export_path = args.output_dir
             from quark.torch import AMDTorchExporter
             exporter = AMDTorchExporter(export_path)
-            exporter.export_model_config(
-                model,
-                model_type,
-                getattr(torch, args.dtype),
-                export_tensorrt_llm_config=False)
+            exporter.export_model_config(model,
+                                         model_type,
+                                         getattr(torch, args.dtype),
+                                         export_tensorrt_llm_config=False)
 
     if args.export_onnx:
         print("\n[Quark] Exporting onnx graph...")
@@ -287,14 +286,16 @@ if __name__ == "__main__":
     parser.add_argument("--output_dir", default="exported_model")
     parser.add_argument("--tp_size", type=int, default=1)
     parser.add_argument("--pp_size", type=int, default=1)
-    parser.add_argument("--w_dtype",
-                        help="Weight dtype.",
-                        default=None,
-                        choices=["int4", "int8", "fp8", "bfloat16", "int4_awq", None])
-    parser.add_argument("--a_dtype",
-                        help="Activation dtype.",
-                        default=None,
-                        choices=["int4", "int8", "fp8", "bfloat16", "int4_awq", None])
+    parser.add_argument(
+        "--w_dtype",
+        help="Weight dtype.",
+        default=None,
+        choices=["int4", "int8", "fp8", "bfloat16", "int4_awq", None])
+    parser.add_argument(
+        "--a_dtype",
+        help="Activation dtype.",
+        default=None,
+        choices=["int4", "int8", "fp8", "bfloat16", "int4_awq", None])
     parser.add_argument("--kv_cache_dtype",
                         help="KV Cache dtype.",
                         default=None,
