@@ -72,7 +72,7 @@ class FakeQuantizeBase(ABC, nn.Module):
 
     @property
     def is_enabled(self):
-        return self.observer_enabled[0] == 1 or self.fake_quant_enabled[1] == 1
+        return self.observer_enabled[0].item() == 1 or self.fake_quant_enabled[0].item() == 1
 
 
 def _get_num_bits(dtype):
@@ -149,7 +149,6 @@ class FakeQuantize(FakeQuantizeBase):
                 X = X.to(quant_dtype)
                 X = X.to(origin_type)
         elif self.dtype in [Dtype.int4, Dtype.int8]:
-
             if self.observer_enabled[0] == 1:
                 self.activation_post_process(X.detach())
                 _scale, _zero_point = self.calculate_qparams()
@@ -159,9 +158,13 @@ class FakeQuantize(FakeQuantizeBase):
                     self.scale.resize_(_scale.shape)
                     self.zero_point.resize_(_zero_point.shape)
                 self.scale.copy_(_scale)
-                self.zero_point.copy_(_zero_point).to(self.device)
+                self.zero_point.copy_(_zero_point)
                 self.scale = self.scale.to(self.device)
                 self.zero_point = self.zero_point.to(self.device)
+
+                # TODO refactor datatype
+                self.scale = self.scale.to(torch.float16)
+                self.zero_point = self.zero_point.to(torch.int32)
 
             if self.fake_quant_enabled[0] == 1:
                 if self.is_dynamic:
@@ -187,10 +190,10 @@ class FakeQuantize(FakeQuantizeBase):
                     X = torch.fake_quantize_per_channel_affine(
                         X, self.scale, self.zero_point, self.ch_axis,
                         self.quant_min, self.quant_max)
-                elif self.qscheme == QSchemeType.per_group:
-                    X = torch.fake_quantize_per_group_affine(
-                        X, self.scale, self.zero_point, self.ch_axis,
-                        self.quant_min, self.quant_max)
+
+                    # X = (X / self.scale.unsqueeze(1)).round() * self.scale.unsqueeze(1)
+                    # X = (X / self.scale.max()).round() * self.scale.max()
+                    # X = X.half()
                 else:
                     ValueError(f"Do not support QSchema as {self.qscheme}")
         elif self.dtype == Dtype.fp8_e4m3:

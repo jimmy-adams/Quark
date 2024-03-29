@@ -47,7 +47,7 @@ class CustomFormatter(logging.Formatter):
     GREEN = "\033[32m"
     YELLOW = "\033[33m"
     RESET = "\033[0m"
-    default_fmt = "[VAIQ_%(levelname)s]: %(message)s"
+    default_fmt = "\n[QUARK-%(levelname)s]: %(message)s"
     FORMATS = {
         logging.ERROR: RED + default_fmt + RESET,
         logging.WARNING: YELLOW + default_fmt + RESET,

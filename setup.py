@@ -137,7 +137,9 @@ def check_env_args():
 def clean_install_info():
     try:
         for dir_name in [
-                'build', 'dist', "quark" + '.egg-info',
+                'build',
+                'dist',
+                "quark" + '.egg-info',
         ]:
             if os_path_exists(dir_name):
                 shutil.rmtree(dir_name)
@@ -152,13 +154,9 @@ def build_config_setup():
     install_requires = []
     if not DEVELOP:
         install_requires += [
-            "transformers==4.37.2",
-            "accelerate",
-            "sentencepiece",
-            "protobuf",
-            "datasets",
-            "evaluate>=0.4.0"
-            ]
+            "transformers==4.37.2", "accelerate", "sentencepiece", "protobuf",
+            "datasets", "evaluate>=0.4.0"
+        ]
     extensions = []
     if not BDIST:
         cmdclass = {"install": install, "develop": develop}
@@ -202,18 +200,20 @@ if __name__ == '__main__':
         f.write(f"__version__ = '{version}'\n")
         f.write(f"git_version = '{sha}'\n")
 
-    setup(name=package_name,
-          version=brief_version,
-          description="A library Quark in pytorch",
-          url="fill in later",
-          author="AMD Compression Team",
-          author_email="wei.luo@amd.com, xinjun.niu@amd.com, k.wang@amd.com, zhaofeng.zhang@amd.com",
-          license="AMD",
-          packages=find_packages(),
-          ext_modules=extensions,
-          cmdclass=cmdclass,
-          install_requires=install_requires,
-          python_requires='>=3.6.8')
+    setup(
+        name=package_name,
+        version=brief_version,
+        description="A library Quark in pytorch",
+        url="fill in later",
+        author="AMD Compression Team",
+        author_email=
+        "wei.luo@amd.com, xinjun.niu@amd.com, k.wang@amd.com, zhaofeng.zhang@amd.com",
+        license="AMD",
+        packages=find_packages(),
+        ext_modules=extensions,
+        cmdclass=cmdclass,
+        install_requires=install_requires,
+        python_requires='>=3.6.8')
 
     if BDIST:
         print(f"Building wheel {package_name}--{version}")

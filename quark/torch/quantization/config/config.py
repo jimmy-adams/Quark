@@ -18,12 +18,12 @@ from dataclasses import dataclass, field
 from typing import Union, Optional, Dict, List, Type
 from quark.torch.quantization.observer.observer import ObserverBase
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType
-# from quark.torch.quantization.algorithm import BaseAlgoProcessor, AwqAlgoProcessor
+from quark.torch.algorithm.awq.awq import AwqProcessor
 
 
 @dataclass
 class SmoothQuantConfig:
-    name: str = "smooth_quant"
+    name: str = "smoothquant"
     alpha: int = 1
     scale_clamp_min: float = 1e-3
 
@@ -42,7 +42,7 @@ class AWQConfig:
     bit: int = 4  # The bit width for weights, default is 4 bits.
     sym: bool = False  # If symmetric quantization, default is False.
     group_size: int = 128  # The size of the group for grouped quantization, default is 128.
-    # algo_processor: BaseAlgoProcessor = AwqAlgoProcessor
+    algo_processor: AwqProcessor = AwqProcessor
 
 
 @dataclass
@@ -63,7 +63,7 @@ AlgoConfig = Union[SmoothQuantConfig, AWQConfig, GPTQConfig]
 @dataclass(eq=True, frozen=True)
 class QuantizationSpec:
     """
-    Defines the specification for quantizing tensors within a model. 
+    Defines the specification for quantizing tensors within a model.
     """
 
     ###################################################################################################

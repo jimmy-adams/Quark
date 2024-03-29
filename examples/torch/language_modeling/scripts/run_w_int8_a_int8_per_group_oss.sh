@@ -6,4 +6,4 @@ CUDA_VISIBLE_DEVICES=5 python3 quantize_quark.py --model_dir /group/ossdphi_algo
                                                  --qscheme per_channel \
                                                  --group_size 2 \
                                                  --do_quantize True \
-                                                 --do_eval True 
+                                                 --do_eval True

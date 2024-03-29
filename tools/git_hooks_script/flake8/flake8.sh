@@ -8,5 +8,3 @@ if [ "$2" = "PUSH" ]; then
         exit 1
     fi
 fi
-
-

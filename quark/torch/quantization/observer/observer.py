@@ -19,7 +19,7 @@ import torch.nn as nn
 import torch
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QuantizationSpec
-from quark.torch.quantization.config.type import Dtype, ScaleType
+from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.config.qparams_method import QParamsMethod, FP8QuantMethod, IntQuantMethod
 from quark.torch.quantization.nn.utils import check_min_max_valid
 from quark.torch.quantization.utils import calculate_qmin_qmax
@@ -45,7 +45,15 @@ class ObserverBase(ABC, nn.Module):
 
 class UniformQuantizationObserverBase(ObserverBase):
 
-    def _calculate_qparams(self, min_val, max_val):
+    def _calculate_qparams(
+            self, min_val: torch.Tensor,
+            max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+
+        # TODO setup eps when init and eps.dtype
+        if not isinstance(self.eps, torch.Tensor):
+            self.eps = torch.Tensor([1.0014e-05
+                                     ]).to(min_val.device).to(torch.float16)
+
         if not check_min_max_valid(min_val, max_val):
             return torch.tensor([1.0],
                                 device=min_val.device.type), torch.tensor(
@@ -63,21 +71,48 @@ class UniformQuantizationObserverBase(ObserverBase):
                                  dtype=torch.int64,
                                  device=device)
 
+        # if (self.qscheme == torch.per_tensor_symmetric
+        #         or self.qscheme == torch.per_channel_symmetric):
         if self.symmetric:
-            if self.scale_type == ScaleType.float:
-                max_val_pos = torch.max(-min_val_neg, max_val_pos)
-                scale = max_val_pos / (float(quant_max - quant_min) / 2)
-                scale = torch.where(scale > self.eps, scale,
-                                    torch.ones_like(scale))
+            max_val_pos = torch.max(-min_val_neg, max_val_pos)
+            scale = max_val_pos / (float(quant_max - quant_min) / 2)
 
-        else:
-            scale = (max_val_pos - min_val_neg) / float(quant_max - quant_min)
+            scale = torch.max(scale, self.eps)
+        # TODO:delete torch.scheme
+        elif self.qscheme == torch.per_channel_affine_float_qparams:
+            scale = (max_val - min_val) / float(quant_max - quant_min)
             scale = torch.where(scale > self.eps, scale,
                                 torch.ones_like(scale))
-
+            # We use the quantize function
+            # xq = Round(Xf * inv_scale + zero_point),
+            # setting zero_point to (-1 * min *inv_scale) we get
+            # Xq = Round((Xf - min) * inv_scale)
+            zero_point = -1 * min_val / scale
+        else:
+            scale = (max_val_pos - min_val_neg) / float(quant_max - quant_min)
+            # TODO: reset eps's device
+            self.eps = self.eps.to(scale.device)
+            scale = torch.max(scale, self.eps)
             zero_point = quant_min - torch.round(min_val_neg / scale).to(
                 torch.int)
             zero_point = torch.clamp(zero_point, quant_min, quant_max)
+
+        # For scalar values, cast them to Tensors of size 1 to keep the shape
+        # consistent with default values in FakeQuantize.
+        if len(scale.shape) == 0:
+            # TODO: switch to scale.item() after adding JIT support
+            scale = torch.tensor([float(scale)],
+                                 dtype=scale.dtype,
+                                 device=device)
+        if len(zero_point.shape) == 0:
+            # TODO: switch to zero_point.item() after adding JIT support
+            zero_point = torch.tensor([int(zero_point)],
+                                      dtype=zero_point.dtype,
+                                      device=device)
+            if self.qscheme == torch.per_channel_affine_float_qparams:
+                zero_point = torch.tensor([float(zero_point)],
+                                          dtype=zero_point.dtype,
+                                          device=device)
 
         return scale, zero_point
 
@@ -92,14 +127,17 @@ class MinMaxObserver(UniformQuantizationObserverBase):
                  qspec: Optional[QuantizationSpec] = None,
                  eps=torch.finfo(torch.float32).eps) -> None:
         super().__init__()
-        self.register_buffer("min_val", torch.tensor(float("inf")))
-        self.register_buffer("max_val", torch.tensor(float("-inf")))
+        self.register_buffer("min_val",
+                             torch.tensor(float("inf")).to(torch.float16))
+        self.register_buffer("max_val",
+                             torch.tensor(float("-inf")).to(torch.float16))
 
         self._q_params_method = q_params_method
         self.qspec = qspec
         self.symmetric = qspec.symmetric
         self.scale_type = qspec.scale_type
         self.eps = eps
+        self.qscheme = qspec.qscheme
         self.quant_min, self.quant_max = qspec.quant_min, qspec.quant_max
         self.has_customized_qrange = qspec.has_customized_qrange
         if self.quant_min is None or self.quant_max is None:
@@ -153,8 +191,11 @@ class PerChannelMinMaxObserver(UniformQuantizationObserverBase):
                  qspec: Optional[QuantizationSpec] = None,
                  eps=torch.finfo(torch.float32).eps) -> None:
         super().__init__()
-        self.register_buffer("min_val", torch.tensor(float("inf")))
-        self.register_buffer("max_val", torch.tensor(float("-inf")))
+        # TODO: check min_val.dtype
+        self.register_buffer("min_val",
+                             torch.tensor(float("inf"), dtype=torch.float16))
+        self.register_buffer("max_val",
+                             torch.tensor(float("-inf"), dtype=torch.float16))
 
         self._q_params_method = q_params_method
         self.qspec = qspec
@@ -163,6 +204,7 @@ class PerChannelMinMaxObserver(UniformQuantizationObserverBase):
         self.eps = eps
         self.ch_axis = qspec.ch_axis
         self.group_size = qspec.group_size
+        self.qscheme = qspec.qscheme
 
         self.quant_min, self.quant_max = qspec.quant_min, qspec.quant_max
         if self.quant_min is None or self.quant_max is None:
@@ -178,6 +220,38 @@ class PerChannelMinMaxObserver(UniformQuantizationObserverBase):
         return obs
 
     def forward(self, x_orig):
+        return self._forward(x_orig)
+
+    def _forward(self, x_orig):
+        self.device = x_orig.device
+        if x_orig.numel() == 0:
+            return x_orig
+        x = x_orig.detach()  # avoid keeping autograd tape
+        min_val = self.min_val.to(self.device)
+        max_val = self.max_val.to(self.device)
+        x_dim = x.size()
+
+        new_axis_list = [i for i in range(len(x_dim))]  # noqa: C416
+        new_axis_list[self.ch_axis] = 0
+        new_axis_list[0] = self.ch_axis
+        y = x.permute(new_axis_list)
+        # Need to match dtype of min/max because the updates to buffers
+        # are done in place and types need to match for comparisons
+        y = y.to(self.min_val.dtype)
+        y = torch.flatten(y, start_dim=1)
+        if min_val.numel() == 0 or max_val.numel() == 0:
+            min_val, max_val = torch.aminmax(y, dim=1)
+        else:
+            min_val_cur, max_val_cur = torch.aminmax(y, dim=1)
+            min_val = torch.min(min_val_cur, min_val)
+            max_val = torch.max(max_val_cur, max_val)
+        self.min_val.resize_(min_val.shape)
+        self.max_val.resize_(max_val.shape)
+        self.min_val.copy_(min_val)
+        self.max_val.copy_(max_val)
+        return x_orig
+
+    def forward_per_group(self, x_orig):
         self.device = x_orig.device
         if x_orig.numel() == 0:
             return x_orig
@@ -235,5 +309,5 @@ class PerChannelMinMaxObserver(UniformQuantizationObserverBase):
 
     def reset_min_max_vals(self) -> None:
         """Resets the min/max values."""
-        self.min_val = torch.rand(0, )
-        self.max_val = torch.rand(0, )
+        self.min_val = torch.tensor(float("inf")).to(torch.float16)
+        self.max_val = torch.tensor(float("-inf")).to(torch.float16)

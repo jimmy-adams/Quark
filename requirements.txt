@@ -1,8 +1,8 @@
+accelerate
+datasets
+evaluate==0.4.0
+protobuf
+sentencepiece
 torch==2.2.0
 torchvision==0.17.0
 transformers==4.37.2
-accelerate
-sentencepiece
-protobuf
-datasets
-evaluate==0.4.0

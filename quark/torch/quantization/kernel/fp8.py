@@ -73,7 +73,7 @@ class OFP8:
                  tensor: torch.Tensor,
                  to_dtype="e4m3",
                  debug=False) -> torch.Tensor:
-        """ only supports e4m3 currently 
+        """ only supports e4m3 currently
             does not support e5m2 yet """
         tensor.requires_grad = False
         src_config = cls.CONFIG[cls.TORCH_MAP[tensor.dtype]['config']]
@@ -116,7 +116,7 @@ class OFP8:
                    tensor: torch.Tensor,
                    scale=None,
                    to_dtype=torch.float) -> torch.Tensor:
-        """ fp8 -> fp32 r bf16 or fp16 
+        """ fp8 -> fp32 r bf16 or fp16
          currently only support e4m3 as input """
         # print("dequantize ", "-"*20)
 

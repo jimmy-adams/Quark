@@ -1,0 +1,40 @@
+repos:
+-   repo: meta
+    hooks:
+    -   id: check-hooks-apply
+    -   id: check-useless-excludes
+
+-   repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.0.1
+    hooks:
+    -   id: check-added-large-files
+    -   id: check-yaml
+    -   id: end-of-file-fixer
+    -   id: mixed-line-ending
+        args: [--fix=lf]
+    -   id: requirements-txt-fixer
+    -   id: trailing-whitespace
+
+-   repo: https://github.com/google/yapf
+    rev: v0.40.2
+    hooks:
+    -   id: yapf
+
+-   repo: local
+    hooks:
+    -   id: check-pdb-statement
+        name: check-pdb-statement
+        language: python
+        entry: ./tools/git_hooks_script/check_pdb/check_pdb.py
+
+-   repo: https://github.com/pycqa/flake8
+    rev: 7.0.0
+    hooks:
+    -   id: flake8
+        args: ['--config=./tools/git_hooks_script/flake8/flake8_config']
+
+#-   repo: https://github.com/pre-commit/mirrors-mypy
+#    rev: v1.9.0
+#    hooks:
+#    -   id: mypy
+#        args: ['--config-file=./tools/git_hooks_script/mypy/mypy.ini']

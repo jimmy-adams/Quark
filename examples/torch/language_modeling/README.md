@@ -1,7 +1,7 @@
 #  Llama2 FP8 Quantization using Quark
 
 This document provides examples of quantizing and exporting the Llama2 models with an FP8(e4m3fn) format and a scaled FP8 KV cache using Quark.
-  
+
 ## Preparation
 
 1. Install Anaconda by following this [guide](https://www.anaconda.com/). Then create and activate a conda enviroment using the command below:

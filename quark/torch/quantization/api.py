@@ -14,6 +14,7 @@
 # limitations under the License.
 import fnmatch
 import torch
+from tqdm import tqdm
 from typing import Dict
 from dataclasses import fields
 from quark.torch.quantization.config.config import Config, QuantizationConfig
@@ -21,6 +22,22 @@ from quark.torch.quantization.config.config_verification import init_quantizatio
 from quark.torch.quantization.transformation.model_transformation import set_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.utils.log import DebugLogger, ScreenLogger
+
+in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
+logger = ScreenLogger(__name__)
+
+# TODO delete temp_tokenizer
+TEMP_TOKENIZER = None
+
+
+def set_tokenizer(new_value):
+    global TEMP_TOKENIZER
+    TEMP_TOKENIZER = new_value
+
+
+def get_tokenizer():
+    return TEMP_TOKENIZER
 
 
 class AMDTorchQuantizer:
@@ -33,14 +50,19 @@ class AMDTorchQuantizer:
         self.is_all_dynamic = None
         self.is_weight_only = None
         self.init_config()
+        self.model = None
+        self.device = None
 
     def quantize_model(self, model, dataloader=None):
+
+        self.model = model
 
         # step1[optional]: pre quant optimization
 
         # step2: prepare quantizable model, in-place replace linear or other types which need quantization
         # setup  quant config per layer
-        named_modules = dict(model.named_modules(remove_duplicate=False))
+        logger.info("In-place OPs replacement start.")
+        named_modules = dict(self.model.named_modules(remove_duplicate=False))
         module_configs: Dict[str, QuantizationConfig] = {}
         for name, module in named_modules.items():
             if isinstance(module, torch.nn.Linear):
@@ -63,38 +85,60 @@ class AMDTorchQuantizer:
                 if not reset:
                     module_configs[name] = self.config.global_quant_config
         # Inplace replace
-        for name, module in named_modules.items():
+        for name, module in tqdm(named_modules.items()):
             if name in module_configs:
                 qlinear_module = QuantLinear.from_float(
                     module, module_configs[name])
-                set_op_by_name(model, name, qlinear_module)
+                set_op_by_name(self.model, name, qlinear_module)
+                in_place_replace_ops.debug(name)
+        logger.info("In-place OPs replacement end.")
 
         # step3[optional]: apply advanced quant algo such as gptq/awq ...
-        # if self.config.algo_config is not None:
-        #     self.apply_advanced_quant_algo(model, dataloader)
+        for module in self.model.modules():
+            if isinstance(module, FakeQuantize):
+                module.disable_fake_quant()
+                module.disable_observer()
 
-        # step4[optional]: do calibration, weight-only(wo) don't need calibration
+        if self.config.algo_config is not None:
+            self.apply_advanced_quant_algo(dataloader)
+
+        # step4[optional]: do calibration
         # just calib, turn off quantize
         if self.is_all_dynamic is True:
-            print("\n[Quark] Dynamic quantization, so there is no calibration")
-        else:
-            print("\n[Quark] Calibration start.")
-            for module in model.modules():
+            logger.info("Dynamic quantization, no calibration.")
+        elif self.is_weight_only is True:
+            logger.info("Weight only quantization start.")
+            for module in self.model.modules():
                 if isinstance(module, FakeQuantize):
+                    module.enable_observer()
                     module.disable_fake_quant()
 
-            for idx, data in enumerate(dataloader):
-                print(f"calibration iter: {idx}")
-                model(data)
-            print("\n[Quark] Calibration end.")
+            # TODO: Refactor weight only quantization
+            if self.config.algo_config is None:
+                for data in dataloader:
+                    self.model(data)
+                    break
+            logger.info("Weight only quantization end.")
+        else:
+            logger.info("Calibration start.")
+            for module in self.model.modules():
+                if isinstance(module, FakeQuantize):
+                    module.enable_observer()
+                    module.disable_fake_quant()
+
+            for data in tqdm(dataloader):
+                self.model(data)
+            logger.info("Calibration end.")
 
         # step5[optional]: do evaluation, turn on quantize
-        for module in model.modules():
+        for module in self.model.modules():
             if isinstance(module, FakeQuantize):
-                module.enable_fake_quant()
-        return model
+                module.disable_observer()
+                # module.enable_fake_quant()
+        return self.model
 
     def init_config(self):
+        logger.info("Configuration checking start.")
         config = self.config
         verify_quantization_spec(config)
 
@@ -121,5 +165,47 @@ class AMDTorchQuantizer:
                     if is_dynamic is False:
                         self.is_all_dynamic is False
 
-    def apply_advanced_quant_algo(self):
-        pass
+        config_parsing_result = ''
+        if self.is_weight_only:
+            config_parsing_result = 'weight only'
+        elif self.is_all_dynamic:
+            config_parsing_result = 'dynamic'
+        else:
+            config_parsing_result = 'static'
+        logger.info(
+            f"Configuration checking end. The configuration is effective. This is {config_parsing_result} quantization."
+        )
+
+    def apply_advanced_quant_algo(self, dataloader):
+        logger.info("Advanced algorithm start.")
+        self.device = self.model.device
+
+        from quark.torch.algorithm.utils.calib_data import (
+            default_awq_calib_data, default_gptq_calib_data,
+            default_smooth_calib_data)
+        from transformers import AutoTokenizer
+
+        from quark.torch.algorithm.models.llama import LlamaForCausalLMConfig
+        tokenizer = AutoTokenizer.from_pretrained(TEMP_TOKENIZER,
+                                                  use_fast=False)
+
+        self.model = LlamaForCausalLMConfig(
+            model=self.model,
+            model_type='llama',
+            is_quantized=False,
+            config=self.model.config,
+            algo_config=self.config.algo_config)
+
+        if self.config.algo_config.name == "gptq":
+            calib_data = default_gptq_calib_data
+        elif self.config.algo_config.name == "awq":
+            calib_data = default_awq_calib_data
+        elif self.config.algo_config.name == "smoothquant":
+            calib_data = default_smooth_calib_data
+        assert calib_data
+
+        self.model.quantize(tokenizer, calib_data=calib_data)
+
+        self.model = self.model.cpu()
+        self.model = self.model.to(self.device)
+        logger.info("Advanced algorithm end.")
