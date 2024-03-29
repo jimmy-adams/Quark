@@ -25,10 +25,10 @@ if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import \
         BaseQuantModelForCausalLM
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.calib_data import (
-    CalibDataDesc, get_calib_samples)
-from quark.torch.algorithm.utils.module import (
-    get_device, get_named_linears, get_op_name, move_to_device)
+from quark.torch.algorithm.utils.calib_data import (CalibDataDesc,
+                                                    get_calib_samples)
+from quark.torch.algorithm.utils.module import (get_device, get_named_linears,
+                                                get_op_name, move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 from quark.torch.quantization.utils import clear_memory
 from tqdm import tqdm

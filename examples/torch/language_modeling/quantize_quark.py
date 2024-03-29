@@ -91,7 +91,8 @@ def get_config(args, model_type=None):
                     quant_config.global_quant_config.input_tensors,
                     group_size=args.group_size)
 
-        if args.quant_algo in ['awq', 'smoothquant'] and args.w_dtype == 'int4':
+        if args.quant_algo in ['awq', 'smoothquant'
+                               ] and args.w_dtype == 'int4':
             if args.quant_algo == 'awq':
                 quant_config.algo_config = AWQConfig
             elif args.quant_algo == 'smoothquant':

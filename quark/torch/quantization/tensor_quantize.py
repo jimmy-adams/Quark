@@ -72,7 +72,7 @@ class FakeQuantizeBase(ABC, nn.Module):
 
     @property
     def is_enabled(self):
-        return self.observer_enabled[0] == 1 or self.fake_quant_enabled[1] == 1
+        return self.observer_enabled[0].item() == 1 or self.fake_quant_enabled[0].item() == 1
 
 
 def _get_num_bits(dtype):
