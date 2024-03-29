@@ -236,7 +236,8 @@ def main(args):
         model = quantizer.quantize_model(model, calib_dataloader)
 
     # 5. Export .json and .safetensors
-    if args.export_safetensors and args.w_dtype == 'fp8':
+    #if args.export_safetensors and args.w_dtype == 'fp8':
+    if args.export_safetensors:
         print("\n[Quark] Exporting json and safetensors...")
         with torch.inference_mode():
             export_path = args.output_dir
@@ -246,9 +247,7 @@ def main(args):
                 model,
                 model_type,
                 getattr(torch, args.dtype),
-                inference_tensor_parallel=args.tp_size,
-                inference_pipeline_parallel=args.pp_size,
-                export_vllm_config=False)
+                export_tensorrt_llm_config=False)
 
     if args.export_onnx:
         print("\n[Quark] Exporting onnx graph...")
@@ -291,11 +290,11 @@ if __name__ == "__main__":
     parser.add_argument("--w_dtype",
                         help="Weight dtype.",
                         default=None,
-                        choices=["int4", "int8", "fp8", "bfloat16", None])
+                        choices=["int4", "int8", "fp8", "bfloat16", "int4_awq", None])
     parser.add_argument("--a_dtype",
                         help="Activation dtype.",
                         default=None,
-                        choices=["int4", "int8", "fp8", "bfloat16", None])
+                        choices=["int4", "int8", "fp8", "bfloat16", "int4_awq", None])
     parser.add_argument("--kv_cache_dtype",
                         help="KV Cache dtype.",
                         default=None,

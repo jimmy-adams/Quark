@@ -63,7 +63,7 @@ INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                          scale_type=ScaleType.float,
                                          rount_method=8,
                                          qscheme=QSchemeType.per_channel,
-                                         ch_axis=1,
+                                         ch_axis=0,
                                          is_dynamic=False)
 
 INT8_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int8,
@@ -72,7 +72,7 @@ INT8_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                          scale_type=ScaleType.float,
                                          rount_method=8,
                                          qscheme=QSchemeType.per_channel,
-                                         ch_axis=1,
+                                         ch_axis=0,
                                          is_dynamic=False)
 
 DEFAULT_WINT4_PER_CHANNEL_CONFIG = QuantizationConfig(

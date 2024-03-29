@@ -11,9 +11,9 @@ except Exception:
     )
     pass
 
-from quark.torch.quantization.tensor_quantize import FakeQuantize, SequentialFakeQuantize
-from .distribute import get_rank, get_world_size
-from .model_config import (
+#from quark.torch.quantization.tensor_quantize import FakeQuantize
+from .utils import get_rank, get_world_size
+from .config import (
     KV_CACHE_FP8,
     KV_CACHE_INT8,
     LAYERNORM_DEFAULT,
@@ -33,38 +33,51 @@ from .model_config import (
     MLPConfig,
     QKVConfig,
 )
-from .model_config_utils import pad_weights
+from .config_utils import ModelConfigUtils
 
+def is_linear(module: nn.Module) -> bool:
+    """Returns whether the module is a linear layer."""
+    return any(
+        [k in type(module).__name__ for k in ["Linear", "Conv1D", "NormHead"]])
+
+def is_embedding(module: nn.Module) -> bool:
+    """Returns whether the module is an embedding layer."""
+    return "Embedding" in type(module).__name__ and "Rotary" not in type(module).__name__
+
+def is_layernorm(module: nn.Module) -> bool:
+    """Returns whether the module is a layernorm layer."""
+    module_name = type(module).__name__
+    return any(norm in module_name for norm in ["LayerNorm", "RMSNorm"])
+
+def is_decoder_list(module: nn.Module) -> bool:
+    """Returns whether the module is a decoder list."""
+    return type(module) == nn.ModuleList
+
+def is_attention(module: nn.Module) -> bool:
+    """Returns whether the module is an attention layer."""
+    return "Attention" in type(module).__name__
+
+def is_mlp(module: nn.Module) -> bool:
+    """Returns whether the module is an MLP layer."""
+    return "MLP" in type(module).__name__
 
 def check_model_compatibility(
-        module_list: List[nn.Module]) -> Tuple[bool, bool, bool]:
-    """Returns whether the list of modules is compatible with the export logic.
-
-    And if positional embedding and embedding layernorm exists.
-
-    We assumes the model to be assembled with one or two embedding layers,
-    a ModuleList of transformer decoders,
-    and a final layernorm with optional embedding layernorm.
-    Otherwise it will not be supported.
-    """
-    num_embeddings = 0
-    num_module_list = 0
-    num_layer_norm = 0
-    for module in module_list:
-        if is_embedding(module):
-            num_embeddings += 1
-        elif is_decoder_list(module):
-            num_module_list += 1
-        elif is_layernorm(module):
-            num_layer_norm += 1
-
+        mods: List[nn.Module]) -> Tuple[bool, bool, bool]:
+    num_emb_layers = 0
+    num_decoders = 0
+    num_ln_layers = 0
+    for mod in mods:
+        if is_embedding(mod):
+            num_emb_layers += 1
+        elif is_decoder_list(mod):
+            num_decoders += 1
+        elif is_layernorm(mod):
+            num_ln_layers += 1
     return (
-        1 <= num_embeddings and num_embeddings <= 2 and num_module_list == 1
-        and 1 <= num_layer_norm and num_layer_norm <= 2,
-        num_embeddings > 1,
-        num_layer_norm > 1,
+        num_emb_layers == 1 or num_emb_layers == 2 and num_decoders == 1 and num_ln_layers >= 1 and num_ln_layers <= 2,
+        num_emb_layers > 1,
+        num_ln_layers > 1,
     )
-
 
 def get_transformer_layers(model: nn.Module) -> List[nn.Module]:
     """Returns the root module of the transformer model."""
@@ -132,120 +145,60 @@ def get_transformer_layers(model: nn.Module) -> List[nn.Module]:
 
     return [m for m in model.children()]
 
-
-def is_linear(module: nn.Module) -> bool:
-    """Returns whether the module is a linear layer."""
-    return any(
-        [k in type(module).__name__ for k in ["Linear", "Conv1D", "NormHead"]])
-
-
-def is_embedding(module: nn.Module) -> bool:
-    """Returns whether the module is an embedding layer."""
-    return "Embedding" in type(module).__name__ and "Rotary" not in type(
-        module).__name__
-
-
 def build_embedding_config(
-        module: nn.Module,
-        dtype: torch.dtype,
-        normalization_constant: float = 1) -> EmbeddingConfig:
-    """Builds the embedding config from the module."""
-    assert is_embedding(module)
+        mod: nn.Module, dtype: torch.dtype, norm_const: float = 1) -> EmbeddingConfig:
+    assert is_embedding(mod)
+    rank, world_size = get_rank(), get_world_size()
+    weight = mod.weight.detach().to(dtype) * norm_const
+    return EmbeddingConfig(weight=weight if "Parallel" in mod.__class__.__name__ else torch.chunk(ModelConfigUtils.pad_weights(weight, world_size), world_size, dim=0)[rank])
 
-    world_size = get_world_size()
-    rank = get_rank()
-
-    # Special case for chatglm
-    if hasattr(module, "word_embeddings"):
-        module = module.word_embeddings
-
-    weight = module.weight.detach().type(dtype)
-    normalized_weight = weight * normalization_constant
-    if "Parallel" in type(module).__name__:
-        local_weight = normalized_weight
-    else:
-        padded_weight = pad_weights(normalized_weight, get_world_size())
-        local_weight = torch.chunk(padded_weight, world_size, dim=0)[rank]
-    return EmbeddingConfig(weight=local_weight, )
-
-
-def is_layernorm(module: nn.Module) -> bool:
-    """Returns whether the module is a layernorm layer."""
-    module_name = type(module).__name__
-    return any(norm in module_name for norm in ["LayerNorm", "RMSNorm"])
-
-
-def build_layernorm_config(module: nn.Module,
-                           dtype: torch.dtype) -> LayernormConfig:
-    """Builds the layernorm config from the module."""
-    assert is_layernorm(module)
+def build_layernorm_config(mod: nn.Module, dtype: torch.dtype) -> LayernormConfig:
+    assert is_layernorm(mod)
 
     layernorm_type = LAYERNORM_DEFAULT
-    if "RMS" in type(module).__name__:
+    if "RMS" in mod.__class__.__name__:
         layernorm_type = LAYERNORM_RMS
 
-    weight = module.weight.detach()
-
-    def _weights_plus_one(module):
-        if any(name in type(module).__name__
-               for name in ["LayerNorm1P", "GemmaRMSNorm"]):
-            return True
-
-        if hasattr(module,
-                   "zero_centered_gamma") and module.zero_centered_gamma:
-            return True
-
-        return False
-
-    if _weights_plus_one(module):
+    weight = mod.weight.detach()
+    if _weights_plus_one(mod):
         # megatron layernorm's weight needs to be updated.
         print("Layernorm weights = weights + 1")
         weight = weight.float() + 1.0
 
     config = LayernormConfig(
         weight=weight.type(dtype),
-        bias=(module.bias.detach().type(dtype) if hasattr(module, "bias")
-              and module.bias is not None else None),
+        bias=(mod.bias.detach().type(dtype) if hasattr(mod, "bias")
+              and mod.bias is not None else None),
         layernorm_type=layernorm_type,
     )
 
     # TODO: handle the nemo llama eps config.
     for eps_key in ["eps", "variance_epsilon"]:
-        if hasattr(module, eps_key):
-            config.eps = getattr(module, eps_key)
+        if hasattr(mod, eps_key):
+            config.eps = getattr(mod, eps_key)
             break
 
     return config
 
+def _weights_plus_one(mod: nn.Module) -> bool:
+    return any(name in mod.__class__.__name__ for name in ["LayerNorm1P", "GemmaRMSNorm"]) \
+            or (hasattr(mod, "zero_centered_gamma") and mod.zero_centered_gamma)
 
-def is_decoder_list(module: nn.Module) -> bool:
-    """Returns whether the module is a decoder list."""
-    return type(module) == nn.ModuleList
-
-
-def is_attention(module: nn.Module) -> bool:
-    """Returns whether the module is an attention layer."""
-    return "Attention" in type(module).__name__
-
-
-def is_mlp(module: nn.Module) -> bool:
-    """Returns whether the module is an MLP layer."""
-    return "MLP" in type(module).__name__
-
-
-def get_scaling_factor(quantizer: FakeQuantize) -> torch.Tensor:
+def get_scaling_factor(quantizer) -> torch.Tensor:
     """Returns scaling factor from the quantizer as torch.Tensor."""
     if quantizer is None or (not quantizer.is_enabled):
         return None
+    
+    if quantizer.scale is not None and len(quantizer.scale) > 0:
+        return quantizer.scale
 
-    amax = quantizer.export_amax()
-    if amax is None:
+    max_val = quantizer.export_amax()
+    if max_val is None:
         return None
 
-    # vllm uses float as the scaling_factors.
-    scaling_factor = amax.float() / quantizer.maxbound
+    # Calculate the scaling factor based on the max value of the observer
+    scaling_factor = max_val.float() / quantizer.maxbound
 
-    # vllm assumes the scaling_factor is an 1D array.
     if scaling_factor.dim() == 0:
         scaling_factor = scaling_factor.unsqueeze(0)
     elif scaling_factor.dim() == 2:
@@ -254,6 +207,7 @@ def get_scaling_factor(quantizer: FakeQuantize) -> torch.Tensor:
         raise NotImplementedError(
             f"scaling factor shape {scaling_factor.shape} not supported")
 
+    # Ensure the scaling factor is positive
     assert torch.all(
         scaling_factor > 0), f"scaling factor {scaling_factor} not positive."
 
@@ -268,13 +222,6 @@ def get_activation_scaling_factor(module: nn.Module) -> torch.Tensor:
 
 def get_weight_scaling_factor(module: nn.Module) -> torch.Tensor:
     """Returns the weight scaling factor."""
-    # module.weight_quantizer could be a TensorQuantizer (for algorithms except W4A8) or
-    # a SequentialQuantizer (for W4A8). In the latter case, we need to get the scaling factor from the
-    # first quantizer of the SequentialQuantizer instance.
-
-    if hasattr(module, "weight_quantizer") and isinstance(
-            module.weight_quantizer, SequentialFakeQuantize):
-        return get_scaling_factor(module.weight_quantizer[0])
     return (get_scaling_factor(module.weight_quantizer) if hasattr(
         module, "weight_quantizer") else None)
 
@@ -566,7 +513,6 @@ def build_mlp_config(module: nn.Module, decoder_type,
 
         return False
 
-    # TODO: We may want to refactor these keywords/model mapping
     fc_keywords = set(
         ["c_fc", "fc_in", "gate_proj", "dense_h_to_4h", "linear_fc1", "w2"])
     proj_keywords = set([
@@ -707,14 +653,6 @@ def build_decoder_config(
         if k in model_metadata_config:
             config.rotary_pct = model_metadata_config[k]
 
-    # for k in ["alibi"]:
-    #     if k in model_metadata_config:
-    #         config.use_alibi = model_metadata_config[k]
-
-    # for k in ["new_decoder_architecture"]:
-    #     if k in model_metadata_config:
-    #         config.new_decoder_architecture = model_metadata_config[k]
-
     for k in ["apply_residual_connection_post_layernorm"]:
         if k in model_metadata_config:
             config.apply_residual_connection_post_layernorm = model_metadata_config[
@@ -784,23 +722,7 @@ def _split_fused_qkv_weight_and_scaling(
     is_scaling_factor: bool = False,
     keep_channel_order: bool = False,
 ):
-    """Reorder the qkv weight for spliting QKV weights.
-
-    The shape of the fused QKV weights in HF is different from the shape that
-    TRT-LLM requires. In particular, the weight of HF consists of interleaved
-    q, k, v head weights, while that of TRT-LLM is contigous.
-        HF     : [q1, k1, v1, ..., qh, kh, vh]
-        TRT-LLM: [q1, ..., qh, k1, ..., kh, v1, vh]
-    where qi, vi, ki are weight vectors corresponding to attention head i.
-    It's similar to multi/grouped query attention cases.
-    if keep_channel_order
-        HF     : [q1, ..., qh, k1, ..., kh, v1, ..., vh]
-        TRT-LLM: [q1, ..., qh, k1, ..., kh, v1, ..., vh]
-    """
-    # Query types and expected kv heads.
-    #  - Conventional MHA: num_heads = num_kv_heads
-    #  - Multi-Query Attention: num_kv_heads = 1
-    #  - Grouped-Query Attention: num_heads % num_kv_heads = 0
+    """Reorder the qkv weight for spliting QKV weights."""
     num_kv_heads = num_kv_heads if num_kv_heads else num_heads
     assert (
         num_heads % num_kv_heads == 0
@@ -858,70 +780,6 @@ def _split_fused_qkv_weight_and_scaling(
 
     return q_w, k_w, v_w
 
-
-def get_weights_scaling_factor(weight, group_size):
-    """Calculate the weight scaling facotrs for a given group size."""
-    [n, k] = weight.shape
-    if k % group_size != 0:
-        raise NotImplementedError(
-            "Weight shape is not divisible for block size for block quantiation."
-        )
-    weight = weight.reshape(n, k // group_size, group_size)
-    amax = weight.abs().max(dim=-1)[0]
-
-    weights_scaling_factor = amax / 7.0
-
-    # Let's filter the zeros in the scaling factor if the weights are zero
-    # to avoid the divided-by-zero error..
-    weights_scaling_factor[weights_scaling_factor == 0] = 1.0
-
-    return weights_scaling_factor
-
-
-def re_smooth_and_get_scale(
-    merged_weights: torch.Tensor,
-    pre_quant_scales: List[torch.Tensor],
-    ranks: int,
-    group_size: int,
-    avg_pre_quant_scale: torch.Tensor = None,
-):
-    """Resmooths weights from a single or multiple ranks.
-
-    Args:
-        merged_weights: Merged weights from ranks.
-        pre_quant_scales: List of pre-quantization scales for each rank.
-        ranks: Number of ranks.
-        group_size: Group size of the quantization block.
-        avg_pre_quant_scale (optional): If not provided, weights will be resmoothed using
-            the average of pre_quant_scales.
-
-    Returns:
-        weights: Resmoothed weights.
-        weight_scaling_factors: Resmoothed scaling factors.
-        avg_pre_quant_scale: Calculated average of the quantization scale.
-    """
-    if avg_pre_quant_scale is None:
-        avg_pre_quant_scale = torch.stack(pre_quant_scales).mean(dim=0)
-
-    assert (len(pre_quant_scales) > 0
-            and avg_pre_quant_scale.numel() == merged_weights.shape[1]
-            ), "Shape of pre_quant_scales and weights do not match."
-    weights = torch.chunk(merged_weights, ranks, dim=0)
-
-    scales = []
-    new_weights = []
-    for i, p_scaling_factor in enumerate(pre_quant_scales):
-        # De smooth & Re smooth
-        weight = (weights[i] * p_scaling_factor.type(weights[i].dtype) /
-                  avg_pre_quant_scale.type(weights[i].dtype))
-        new_weights.append(weight)
-        scale = get_weights_scaling_factor(weight, group_size)
-        scales.append(scale)
-
-    return torch.cat(new_weights, dim=0), torch.cat(scales,
-                                                    dim=0), avg_pre_quant_scale
-
-
 def _get_quantization(decoder_layer) -> str:
     """Gets the quantization string."""
     for _, decoder_sub_module in decoder_layer.named_children():
@@ -931,20 +789,8 @@ def _get_quantization(decoder_layer) -> str:
                     if not hasattr(layer, "weight_quantizer"):
                         return QUANTIZATION_NONE
                     w_quantizer = layer.weight_quantizer
-                    if isinstance(w_quantizer, SequentialFakeQuantize):
-                        assert (len(w_quantizer) == 2
-                                and w_quantizer[0].num_bits == 4
-                                and w_quantizer[1].num_bits
-                                == (4, 3)), "Unsupported quantizer"
-                        assert (w_quantizer[0].block_sizes
-                                and len(w_quantizer[0].block_sizes) == 1
-                                and w_quantizer[0].block_sizes[-1]
-                                > 0), "Invalid block_sizes"
-                        return QUANTIZATION_W4A8_AWQ
                     if w_quantizer.num_bits == 4:
-                        assert (len(w_quantizer.block_sizes) > 0
-                                and w_quantizer.block_sizes[-1]
-                                > 0), "Invalid block_sizes"
+                        assert (w_quantizer.block_sizes > 0), "Invalid block_sizes"
                         return QUANTIZATION_INT4_AWQ
                     elif w_quantizer.num_bits == 8:
                         return QUANTIZATION_INT8_SQ

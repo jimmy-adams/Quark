@@ -4,6 +4,7 @@ from typing import List, Union
 
 import torch
 
+# Quantization and other constants
 QUANTIZATION_NONE = ""
 QUANTIZATION_FP8 = "fp8"
 QUANTIZATION_INT8_SQ = "int8_sq"
@@ -21,11 +22,24 @@ LAYERNORM_RMS = "rms"
 
 CURRENT_VERSION = 0.1
 
+@dataclass
+class BaseConfig:
+    """Base class for all configurations."""
+    quantization: str = QUANTIZATION_NONE
+    eps: float = 1e-5
+
+    @property
+    def hidden_size(self):
+        """Returns the hidden size based on the first layer if available."""
+        return self._hidden_size
+
+    @hidden_size.setter
+    def hidden_size(self, value):
+        self._hidden_size = value
 
 @dataclass
-class EmbeddingConfig:
+class EmbeddingConfig(BaseConfig):
     """The embedding layer config."""
-
     weight: torch.Tensor = None
 
     @property
@@ -33,14 +47,9 @@ class EmbeddingConfig:
         """Infers the vocab_size from the embedding layer weights shape."""
         return self.weight.shape[0]
 
-    @property
-    def hidden_size(self):
-        """Infers the hidden_size from the embedding layer weights shape."""
-        return self.weight.shape[1]
-
-
+# LayernormConfig remains unchanged
 @dataclass
-class LayernormConfig:
+class LayernormConfig(BaseConfig):
     """The layernorm layer config."""
 
     weight: torch.Tensor = None
@@ -50,7 +59,7 @@ class LayernormConfig:
 
 
 @dataclass
-class LinearConfig:
+class LinearConfig(BaseConfig):
     """The linear layer config."""
     weight: torch.Tensor = None
     bias: torch.Tensor = None
@@ -59,7 +68,7 @@ class LinearConfig:
 
 
 @dataclass
-class QKVConfig:
+class QKVConfig(BaseConfig):
     """The QKV layer config."""
 
     q: LinearConfig = None
@@ -135,21 +144,17 @@ class QKVConfig:
 
 
 @dataclass
-class AttentionConfig:
+class AttentionConfig(BaseConfig):
     """The attention layer config."""
-
-    # QKV can either be stored as splitted (for easier postprocessing)
-    # or merged (for TRT LLM export)
     qkv: Union[QKVConfig, LinearConfig] = None
     dense: LinearConfig = None
     kv_cache_scaling_factor: torch.Tensor = None
     kv_cache_dtype: str = None
-
     rotary_dim: int = -math.inf
 
 
 @dataclass
-class MLPConfig:
+class MLPConfig(BaseConfig):
     """The MLP layer config."""
 
     fc: LinearConfig = None
@@ -159,28 +164,20 @@ class MLPConfig:
 
 
 @dataclass
-class DecoderLayerConfig:
+class DecoderLayerConfig(BaseConfig):
     """The decoder layer config."""
-
-    quantization: str = QUANTIZATION_NONE
-
     decoder_type: str = ""
     input_layernorm: LayernormConfig = None
     mlp_layernorm: LayernormConfig = None
     attention: AttentionConfig = None
     post_layernorm: LayernormConfig = None
     mlp: MLPConfig = None
-
     num_attention_heads: int = 0
-    # Supporting different attention_head_size per layer.
     attention_head_size: int = None
-
     num_kv_heads: int = 0
     max_position_embeddings: int = 0
     rotary_pct: float = 0
     parallel_attention: bool = False
-
-    # chatglm variants
     apply_residual_connection_post_layernorm: bool = False
     use_cache: bool = True
     model_name: str = ""
@@ -189,60 +186,31 @@ class DecoderLayerConfig:
     @property
     def hidden_size(self):
         """Returns the hidden size of the transformer model."""
-        return self.mlp.fc.weight.shape[1]
-
-    @property
-    def ffn_hidden_size_local(self):
-        """Returns the ffn hidden size of the transformer model."""
-        if self.quantization not in [
-                QUANTIZATION_INT4_AWQ, QUANTIZATION_W4A8_AWQ
-        ]:
-            return self.mlp.fc.weight.shape[0]
-        return self.mlp.fc.weight.shape[0] * 2
+        return self.attention.hidden_size if self.attention else self.input_layernorm.hidden_size
 
 
 @dataclass
-class ModelConfig:
-    """The full LLM model config that includes the full information needed for vllm engine building.
-
-    This class includes all the fields that vllm supports, but not all of the fields are required.
-    pipeline_parallel > 1 is only supported for vLLM checkpoint.
-    """
-
-    version: float = 0.0
-
-    # Global metadata
-    quantization: str = QUANTIZATION_NONE
+class ModelConfig(BaseConfig):
+    """The full LLM model config."""
+    version: float = CURRENT_VERSION
     dtype: str = "float16"
     vocab_size: int = 0
-
-    # Parallel metadata
     rank: int = 0
     tensor_parallel: int = 1
     pipeline_parallel: int = 1
-
-    # Model structure and weights
     vocab_embedding: EmbeddingConfig = None
     positional_embedding: EmbeddingConfig = None
     ln_embed: LayernormConfig = None
     layers: List[DecoderLayerConfig] = field(default_factory=list)
-
-    # Deprecated, will be replaced by ln_f to match vllm
     final_layernorm: LayernormConfig = None
-
     ln_f: LayernormConfig = None
-
     lm_head: LinearConfig = None
     share_embedding_table: bool = False
 
     @property
     def vocab_size_padded(self):
         """Returns the padded vocab_size of the model rounds to the tensor_parallel."""
-
-        def _pad_vocab_size(vocab_size, tp_size):
-            return int(math.ceil(vocab_size / tp_size) * tp_size)
-
-        return _pad_vocab_size(self.vocab_size, self.tensor_parallel)
+        return int(math.ceil(self.vocab_size / self.tensor_parallel) * self.tensor_parallel)
 
     @property
     def hidden_size(self):
