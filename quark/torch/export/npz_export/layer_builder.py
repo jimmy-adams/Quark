@@ -166,6 +166,7 @@ def build_embedding_config(mod: nn.Module,
               world_size,
               dim=0)[rank])
 
+
 def build_layernorm_config(mod: nn.Module,
                            dtype: torch.dtype) -> LayernormConfig:
     assert is_layernorm(mod)
