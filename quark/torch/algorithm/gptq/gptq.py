@@ -27,8 +27,6 @@ if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import \
         BaseQuantModelForCausalLM
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.calib_data import (CalibDataDesc,
-                                                    get_calib_samples)
 from quark.torch.algorithm.utils.module import (get_device, get_named_linears,
                                                 move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps
@@ -247,13 +245,12 @@ class GPTQ:
 class GptqProcessor(BaseAlgoProcessor):
 
     def __init__(self, gptq_model: BaseQuantModelForCausalLM,
-                 model: PreTrainedModel, tokenizer: PreTrainedTokenizer,
-                 quant_algo_config: AlgoConfig, calib_data: CalibDataDesc,
+                 model: PreTrainedModel,
+                 quant_algo_config: AlgoConfig, 
                  data_loader) -> None:
         # assert isinstance(quant_algo_config, GPTQConfig)
         self.gptq_model = gptq_model
         self.model = model
-        self.tokenizer = tokenizer
         self.w_bit = quant_algo_config.bit
         self.group_size = quant_algo_config.group_size
         self.sym = quant_algo_config.sym
@@ -263,22 +260,12 @@ class GptqProcessor(BaseAlgoProcessor):
         self.static_groups = quant_algo_config.static_groups
         self.true_sequential = quant_algo_config.true_sequential
         # seqlen = getattr(self.model.config,  self.gptq_model.max_new_tokens_key)
-        # self.calib_data = calib_data.update({"seqlen": seqlen})
-        self.calib_data = calib_data
         self.data_loader = data_loader
         self.modules, self.module_kwargs, self.inps = self.init_quant()
 
     def init_quant(
             self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
         modules = self.gptq_model.get_model_layers(self.model)
-        samples = get_calib_samples(self.calib_data, self.tokenizer,
-                                    self.data_loader)
-
-        batch_inps = [sample['input_ids'] for sample in self.data_loader]
-        batch_inps1 = [sample['input_ids'] for sample in samples]
-        batch_inps = torch.cat(batch_inps, dim=0)
-        batch_inps1 = torch.cat(batch_inps1, dim=0)
-        are_equal = torch.all(torch.eq(batch_inps, batch_inps1))
 
         modules, layer_kwargs, inputs = cache_model_inps(
             self.gptq_model, self.model, modules, self.data_loader)

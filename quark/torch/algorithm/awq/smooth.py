@@ -25,14 +25,12 @@ if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import \
         BaseQuantModelForCausalLM
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.calib_data import (CalibDataDesc,
-                                                    get_calib_samples)
 from quark.torch.algorithm.utils.module import (get_device, get_named_linears,
                                                 get_op_name, move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 from quark.torch.quantization.utils import clear_memory
 from tqdm import tqdm
-from transformers import PreTrainedModel, PreTrainedTokenizer
+from transformers import PreTrainedModel
 
 CPU = torch.device("cpu")
 CUDA = torch.device("cuda")
@@ -41,13 +39,11 @@ CUDA = torch.device("cuda")
 class SmoothQuantProcessor(BaseAlgoProcessor):
 
     def __init__(self, smooth_model: BaseQuantModelForCausalLM,
-                 model: PreTrainedModel, tokenizer: PreTrainedTokenizer,
+                 model: PreTrainedModel,
                  quant_algo_config: SmoothQuantConfig,
-                 calib_data: CalibDataDesc, data_loader) -> None:
+                 data_loader) -> None:
         self.smooth_model = smooth_model
         self.model = model
-        self.tokenizer = tokenizer
-        self.calib_data = calib_data
         self.data_loader = data_loader
         self.alpha = quant_algo_config.alpha
         self.clamp_min = quant_algo_config.scale_clamp_min
@@ -180,15 +176,6 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
     def init_quant(
             self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
         modules = self.smooth_model.get_model_layers(self.model)
-        samples = get_calib_samples(self.calib_data, self.tokenizer,
-                                    self.data_loader)
-
-        batch_inps = [sample['input_ids'] for sample in self.data_loader]
-        batch_inps1 = [sample['input_ids'] for sample in samples]
-        batch_inps = torch.cat(batch_inps, dim=0)
-        batch_inps1 = torch.cat(batch_inps1, dim=0)
-        are_equal = torch.all(torch.eq(batch_inps, batch_inps1))
-
         modules, layer_kwargs, inputs = cache_model_inps(
             self.smooth_model, self.model, modules, self.data_loader)
         return modules, layer_kwargs, inputs

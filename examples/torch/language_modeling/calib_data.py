@@ -39,29 +39,13 @@ class CalibDataDesc:
     def update(self, attr: Dict[str, Any]) -> CalibDataDesc:
         return replace(self, **attr)
 
-
-default_gptq_calib_data = CalibDataDesc(nsamples=128,
-                                        seqlen=2048,
-                                        dataset_name="wikitext")
-
-default_awq_calib_data = CalibDataDesc(nsamples=128,
-                                       seqlen=512,
-                                       seed=42,
-                                       dataset_name="pileval")
-
-default_smooth_calib_data = CalibDataDesc(nsamples=128,
-                                          seqlen=512,
-                                          seed=42,
-                                          dataset_name="pileval")
-
 CalibDataSetType = List[Dict[str, torch.Tensor]]
 
 
 def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
-                seqlen: int, data_loader) -> CalibDataSetType:
+                seqlen: int) -> CalibDataSetType:
 
     dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation")
-
     dataset = dataset.shuffle(seed=seed)
     samples = []
     n_run = 0
@@ -117,64 +101,8 @@ def get_wikitext2(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
     return traindataset, testenc
 
 
-def get_c4(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
-           seqlen: int, data_file: str) -> Tuple[CalibDataSetType, Any]:
-
-    traindata = load_dataset(
-        'allenai/c4',
-        'allenai--c4',
-        data_files={'train': 'en/c4-train.00000-of-01024.json.gz'},
-        split='train')
-    valdata = load_dataset(
-        'allenai/c4',
-        'allenai--c4',
-        data_files={'validation': 'en/c4-validation.00000-of-00008.json.gz'},
-        split='validation')
-
-    import random
-    random.seed(seed)
-    traindataset = []
-    for _ in range(nsamples):
-        while True:
-            i = random.randint(0, len(traindata) - 1)
-            trainenc = tokenizer(traindata[i]['text'], return_tensors='pt')
-            if trainenc.input_ids.shape[1] >= seqlen + 1:
-                break
-        i = random.randint(0, trainenc.input_ids.shape[1] - seqlen - 1)
-        j = i + seqlen
-        inp = trainenc.input_ids[:, i:j]
-        attention_mask = torch.ones_like(inp)
-        traindataset.append({
-            'input_ids': inp,
-            'attention_mask': attention_mask
-        })
-
-    import random
-    random.seed(0)
-    valenc = []
-    for _ in range(256):
-        while True:
-            i = random.randint(0, len(valdata) - 1)
-            tmp = tokenizer(valdata[i]['text'], return_tensors='pt')
-            if tmp.input_ids.shape[1] >= seqlen + 1:
-                break
-        i = random.randint(0, tmp.input_ids.shape[1] - seqlen - 1)
-        j = i + seqlen
-        valenc.append(tmp.input_ids[:, i:j])
-    valenc = torch.hstack(valenc)
-
-    class TokenizerWrapper:
-
-        def __init__(self, input_ids: torch.Tensor) -> None:
-            self.input_ids = input_ids
-
-    wrapped_valenc = TokenizerWrapper(valenc)
-
-    return traindataset, wrapped_valenc
-
-
-def get_calib_samples(data_desc: CalibDataDesc, tokenizer: PreTrainedTokenizer,
-                      data_loader) -> CalibDataSetType:
+def get_calib_samples(data_desc: CalibDataDesc, tokenizer: PreTrainedTokenizer
+                      ) -> CalibDataSetType:
     if data_desc.dataset_name == "wikitext":
         traindataset, _ = get_wikitext2(
             tokenizer,
@@ -183,13 +111,7 @@ def get_calib_samples(data_desc: CalibDataDesc, tokenizer: PreTrainedTokenizer,
             data_desc.seqlen,
         )
     elif data_desc.dataset_name == "pileval":
-        data_path = ""
         traindataset = get_pileval(tokenizer, data_desc.nsamples,
-                                   data_desc.seed, data_desc.seqlen,
-                                   data_loader)
-    elif data_desc.dataset_name == "c4":
-        data_path = ""
-        traindataset, _ = get_c4(tokenizer, data_desc.nsamples, data_desc.seed,
-                                 data_desc.seqlen, data_path)
+                                   data_desc.seed, data_desc.seqlen)
 
     return traindataset

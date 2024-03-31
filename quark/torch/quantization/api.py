@@ -27,18 +27,6 @@ from quark.torch.utils.log import DebugLogger, ScreenLogger
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
-# TODO delete temp_tokenizer
-TEMP_TOKENIZER = None
-
-
-def set_tokenizer(new_value):
-    global TEMP_TOKENIZER
-    TEMP_TOKENIZER = new_value
-
-
-def get_tokenizer():
-    return TEMP_TOKENIZER
-
 
 class AMDTorchQuantizer:
     """
@@ -180,31 +168,30 @@ class AMDTorchQuantizer:
         logger.info("Advanced algorithm start.")
         self.device = self.model.device
 
-        from quark.torch.algorithm.utils.calib_data import (
-            default_awq_calib_data, default_gptq_calib_data,
-            default_smooth_calib_data)
-        from transformers import AutoTokenizer
-
+        from quark.torch.algorithm.models.opt import OptForCausalLMConfig
         from quark.torch.algorithm.models.llama import LlamaForCausalLMConfig
-        tokenizer = AutoTokenizer.from_pretrained(TEMP_TOKENIZER,
-                                                  use_fast=False)
+        from quark.torch.algorithm.models.mistral import MistralForCausalLMConfig
+        from quark.torch.algorithm.models.falcon import FalconForCausalLMConfig
 
-        self.model = LlamaForCausalLMConfig(
+        _MODEL_MAP = {
+            "OPTForCausalLM": OptForCausalLMConfig,
+            "LlamaForCausalLM": LlamaForCausalLMConfig,
+            "MistralForCausalLM": MistralForCausalLMConfig,
+            "FalconForCausalLM": FalconForCausalLMConfig
+        }
+
+        model_type = self.model.__class__.__name__
+        if model_type not in _MODEL_MAP:
+            raise NotImplementedError(f"{model_type} is not supported yet")
+
+        self.model = _MODEL_MAP[model_type](
             model=self.model,
             model_type='llama',
             is_quantized=False,
             config=self.model.config,
             algo_config=self.config.algo_config)
 
-        if self.config.algo_config.name == "gptq":
-            calib_data = default_gptq_calib_data
-        elif self.config.algo_config.name == "awq":
-            calib_data = default_awq_calib_data
-        elif self.config.algo_config.name == "smoothquant":
-            calib_data = default_smooth_calib_data
-        assert calib_data
-
-        self.model.quantize(tokenizer, dataloader, calib_data=calib_data)
+        self.model.quantize(dataloader)
 
         self.model = self.model.cpu()
         self.model = self.model.to(self.device)

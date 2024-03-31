@@ -24,10 +24,6 @@ from quark.torch.algorithm.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.quantization.config.config import AlgoConfig
 from quark.torch.algorithm.gptq import GptqProcessor
-from quark.torch.algorithm.utils.calib_data import (CalibDataDesc,
-                                                    default_awq_calib_data,
-                                                    default_gptq_calib_data,
-                                                    default_smooth_calib_data)
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 
 from transformers import PretrainedConfig, PreTrainedTokenizer
@@ -62,30 +58,20 @@ class BaseQuantModelForCausalLM(nn.Module):
 
     @torch.no_grad()
     def quantize(self,
-                 tokenizer: PreTrainedTokenizer,
-                 data_loader,
-                 calib_data: Optional[CalibDataDesc] = None) -> None:
+                 data_loader) -> None:
 
         quantizer_cls_map: Dict[str, Type[BaseAlgoProcessor]] = {
             "awq": AwqProcessor,
             "gptq": GptqProcessor,
             "smoothquant": SmoothQuantProcessor
         }
-
-        if calib_data is None:
-            if self.algo_config.name == "gptq":
-                calib_data = default_gptq_calib_data
-            elif self.algo_config.name == "awq":
-                calib_data = default_awq_calib_data
-            elif self.algo_config.name == "smoothquant":
-                calib_data = default_smooth_calib_data
-        assert calib_data
+        
         if (quantizer_cls := quantizer_cls_map.get(self.algo_config.name,
                                                    None)) is None:
             raise NotImplementedError(
                 f"{self.algo_config.name} is not supported.")
 
-        quantizer = quantizer_cls(self, self.model, tokenizer,
-                                  self.algo_config, calib_data, data_loader)
+        quantizer = quantizer_cls(self, self.model,
+                                  self.algo_config, data_loader)
         quantizer.apply()
         self.is_quantized = True

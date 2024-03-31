@@ -21,8 +21,9 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_SMOOTH_QUANT_CONFIG, \
                                                         DEFAULT_GPTQ_CONFIG
 
+from calib_data import get_calib_samples, CalibDataDesc
+
 MAX_SEQ_LEN = 2048
-ARGS = None
 
 
 def get_config(args, model_type=None):
@@ -102,8 +103,6 @@ def get_config(args, model_type=None):
                 quant_config = DEFAULT_SMOOTH_QUANT_CONFIG
             elif args.quant_algo == 'gptq':
                 quant_config = DEFAULT_GPTQ_CONFIG
-            from quark.torch.quantization.api import set_tokenizer
-            set_tokenizer(args.model_dir)
     else:
         raise ValueError(
             "No matching config, please set quant config manually")
@@ -197,48 +196,21 @@ def ppl_eval(model, testenc, dev):
 def get_calib_dataloader(data="pileval",
                          tokenizer=None,
                          batch_size=1,
-                         calib_size=512,
-                         block_size=512,
-                         device=None):
-    # if data == "pileval":
-    #     dataset = load_dataset("mit-han-lab/pile-val-backup",
-    #                            split="validation")
-    #     dataset = dataset.shuffle(seed=42)
-    #     dataset = dataset["text"][:calib_size]
-
-    # elif data == "cnn_dailymail":
-    #     dataset = load_dataset("cnn_dailymail", name="3.0.0", split="train")
-    #     dataset = dataset["article"][:calib_size]
-    # elif data == "wikitext":
-    #     dataset = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
-    #     dataset = dataset["text"][:calib_size]
-    # else:
-    #     raise NotImplementedError
-
-    # batch_encoded = tokenizer("\n\n".join(dataset), return_tensors='pt')
-    # if device == 'auto':
-    #     batch_encoded = batch_encoded.to("cuda")
-    # elif device:
-    #     batch_encoded = batch_encoded.to(device)
-    # batch_encoded = batch_encoded["input_ids"]
-
-    from calib_data import get_calib_samples, CalibDataDesc
-
+                         calib_size=128,
+                         seqlen = 2048):
     if data == "pileval":
-        data = CalibDataDesc(nsamples=128,
-                             seqlen=512,
+        data = CalibDataDesc(nsamples=calib_size,
+                             seqlen=seqlen,
                              seed=42,
                              dataset_name="pileval")
-
     elif data == "wikitext":
-        data = CalibDataDesc(nsamples=128,
-                             seqlen=2048,
+        data = CalibDataDesc(nsamples=calib_size,
+                             seqlen=seqlen,
                              dataset_name="wikitext")
     else:
         raise NotImplementedError
 
-    samples = get_calib_samples(data, tokenizer, 1)
-
+    samples = get_calib_samples(data, tokenizer)
     calib_dataloader = DataLoader(samples, batch_size=None, shuffle=False)
 
     return calib_dataloader
@@ -263,7 +235,7 @@ def main(args):
         tokenizer=tokenizer,
         batch_size=args.batch_size,
         calib_size=args.calib_size,
-        device=args.device,
+        seqlen=args.seqlen,
     )
 
     # 4. In-place replacement with quantized modules in model
@@ -280,13 +252,10 @@ def main(args):
 
             from quark.torch import AMDTorchExporter
             exporter = AMDTorchExporter(export_path)
-            exporter.export_model_config(
-                model,
-                model_type,
-                getattr(torch, args.dtype),
-                inference_tensor_parallel=args.tp_size,
-                inference_pipeline_parallel=args.pp_size,
-                export_vllm_config=False)
+            exporter.export_model_config(model,
+                                         model_type,
+                                         getattr(torch, args.dtype),
+                                         export_tensorrt_llm_config=False)
 
     if args.export_onnx:
         print("\nExporting onnx graph...")
@@ -364,7 +333,12 @@ if __name__ == "__main__":
         help="Group size of per_group_quantization",
         default=1,
     )
+    parser.add_argument(
+        "--seqlen",
+        type=int,
+        help="Group size of per_group_quantization",
+        default=2048,
+    )
     args = parser.parse_args()
-    ARGS = args
 
     main(args)
