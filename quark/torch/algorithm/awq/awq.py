@@ -25,7 +25,7 @@ from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 import functools
 from collections import defaultdict
-from transformers import PreTrainedModel, PreTrainedTokenizer
+from transformers import PreTrainedModel
 if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 from quark.torch.algorithm.processor import BaseAlgoProcessor
@@ -36,8 +36,7 @@ __all__ = ["AwqProcessor"]
 class AwqProcessor(BaseAlgoProcessor):
 
     def __init__(self, awq_model: BaseQuantModelForCausalLM,
-                 model: PreTrainedModel,
-                 quant_algo_config: Any,
+                 model: PreTrainedModel, quant_algo_config: Any,
                  data_loader) -> None:
         # assert isinstance(quant_algo_config, AWQConfig)
         self.awq_model = awq_model

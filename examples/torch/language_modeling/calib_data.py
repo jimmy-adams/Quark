@@ -39,6 +39,7 @@ class CalibDataDesc:
     def update(self, attr: Dict[str, Any]) -> CalibDataDesc:
         return replace(self, **attr)
 
+
 CalibDataSetType = List[Dict[str, torch.Tensor]]
 
 
@@ -101,8 +102,8 @@ def get_wikitext2(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
     return traindataset, testenc
 
 
-def get_calib_samples(data_desc: CalibDataDesc, tokenizer: PreTrainedTokenizer
-                      ) -> CalibDataSetType:
+def get_calib_samples(data_desc: CalibDataDesc,
+                      tokenizer: PreTrainedTokenizer) -> CalibDataSetType:
     if data_desc.dataset_name == "wikitext":
         traindataset, _ = get_wikitext2(
             tokenizer,

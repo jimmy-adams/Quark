@@ -197,7 +197,7 @@ def get_calib_dataloader(data="pileval",
                          tokenizer=None,
                          batch_size=1,
                          calib_size=128,
-                         seqlen = 2048):
+                         seqlen=2048):
     if data == "pileval":
         data = CalibDataDesc(nsamples=calib_size,
                              seqlen=seqlen,

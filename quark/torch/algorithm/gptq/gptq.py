@@ -31,7 +31,7 @@ from quark.torch.algorithm.utils.module import (get_device, get_named_linears,
                                                 move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 from tqdm import tqdm
-from transformers import PreTrainedModel, PreTrainedTokenizer
+from transformers import PreTrainedModel
 
 from .quantizer import Quantizer
 
@@ -245,8 +245,7 @@ class GPTQ:
 class GptqProcessor(BaseAlgoProcessor):
 
     def __init__(self, gptq_model: BaseQuantModelForCausalLM,
-                 model: PreTrainedModel,
-                 quant_algo_config: AlgoConfig, 
+                 model: PreTrainedModel, quant_algo_config: AlgoConfig,
                  data_loader) -> None:
         # assert isinstance(quant_algo_config, GPTQConfig)
         self.gptq_model = gptq_model

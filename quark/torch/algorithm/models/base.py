@@ -16,7 +16,7 @@
 from __future__ import annotations
 
 from typing import Any, Tuple, Union
-from typing import Dict, Optional, Type
+from typing import Dict, Type
 
 import torch
 import torch.nn as nn
@@ -26,7 +26,7 @@ from quark.torch.quantization.config.config import AlgoConfig
 from quark.torch.algorithm.gptq import GptqProcessor
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 
-from transformers import PretrainedConfig, PreTrainedTokenizer
+from transformers import PretrainedConfig
 from transformers import PreTrainedModel
 from transformers.generation.utils import GenerateOutput
 from transformers.modeling_outputs import CausalLMOutputWithPast
@@ -57,21 +57,20 @@ class BaseQuantModelForCausalLM(nn.Module):
             return self.model.generate(*args, **kwargs)
 
     @torch.no_grad()
-    def quantize(self,
-                 data_loader) -> None:
+    def quantize(self, data_loader) -> None:
 
         quantizer_cls_map: Dict[str, Type[BaseAlgoProcessor]] = {
             "awq": AwqProcessor,
             "gptq": GptqProcessor,
             "smoothquant": SmoothQuantProcessor
         }
-        
+
         if (quantizer_cls := quantizer_cls_map.get(self.algo_config.name,
                                                    None)) is None:
             raise NotImplementedError(
                 f"{self.algo_config.name} is not supported.")
 
-        quantizer = quantizer_cls(self, self.model,
-                                  self.algo_config, data_loader)
+        quantizer = quantizer_cls(self, self.model, self.algo_config,
+                                  data_loader)
         quantizer.apply()
         self.is_quantized = True

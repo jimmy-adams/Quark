@@ -39,8 +39,7 @@ CUDA = torch.device("cuda")
 class SmoothQuantProcessor(BaseAlgoProcessor):
 
     def __init__(self, smooth_model: BaseQuantModelForCausalLM,
-                 model: PreTrainedModel,
-                 quant_algo_config: SmoothQuantConfig,
+                 model: PreTrainedModel, quant_algo_config: SmoothQuantConfig,
                  data_loader) -> None:
         self.smooth_model = smooth_model
         self.model = model
