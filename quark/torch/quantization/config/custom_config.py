@@ -1,4 +1,4 @@
-from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType
 from quark.torch.quantization.observer.observer import MinMaxObserver, PerChannelMinMaxObserver
 
@@ -91,3 +91,22 @@ DEFAULT_WINT8_PER_CHANNEL_CONFIG = QuantizationConfig(
 
 DEFAULT_WINT8_AINT8_PER_CHANNEL_CONFIG = QuantizationConfig(
     input_tensors=INT8_PER_CHANNEL_SPEC, weight=INT8_PER_CHANNEL_SPEC)
+
+# Default AWQ Config
+DEFAULT_AWQ_INT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
+                                         observer_cls=PerChannelMinMaxObserver,
+                                         symmetric=False,
+                                         scale_type=ScaleType.float,
+                                         rount_method=8,
+                                         qscheme=QSchemeType.per_group,
+                                         ch_axis=0,
+                                         is_dynamic=False,
+                                         quant_max=15,
+                                         quant_min=0)
+
+DEFAULT_AWQ_WINT4_PER_GROUP_CONFIG = QuantizationConfig(
+    weight=DEFAULT_AWQ_INT4_PER_GROUP_ASYM_SPEC)
+
+DEFAULT_AWQ_CONFIG = Config(
+                global_quant_config=DEFAULT_AWQ_WINT4_PER_GROUP_CONFIG, 
+                algo_config=AWQConfig)

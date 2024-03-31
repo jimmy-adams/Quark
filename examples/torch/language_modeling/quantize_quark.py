@@ -17,7 +17,8 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WINT4_PER_CHANNEL_CONFIG, \
                                                         DEFAULT_WINT8_AINT8_PER_CHANNEL_CONFIG, \
                                                         DEFAULT_WINT8_PER_CHANNEL_CONFIG, \
-                                                        DEFAULT_WINT8_PER_TENSOR_CONFIG
+                                                        DEFAULT_WINT8_PER_TENSOR_CONFIG, \
+                                                        DEFAULT_AWQ_CONFIG
 
 MAX_SEQ_LEN = 2048
 ARGS = None
@@ -25,6 +26,7 @@ ARGS = None
 
 def get_config(args, model_type=None):
 
+    quant_config = None
     if args.qscheme == 'per_tensor':
         if args.w_dtype == 'fp8' and args.a_dtype == 'fp8':
             quant_config = Config(
@@ -90,11 +92,10 @@ def get_config(args, model_type=None):
                 quant_config.global_quant_config.input_tensors = replace(
                     quant_config.global_quant_config.input_tensors,
                     group_size=args.group_size)
-
-        if args.quant_algo in ['awq', 'smoothquant'
-                               ] and args.w_dtype == 'int4':
+    elif args.qscheme == 'per_group':
+        if args.quant_algo in ['awq', 'smoothquant'] and args.w_dtype == 'int4':
             if args.quant_algo == 'awq':
-                quant_config.algo_config = AWQConfig
+                quant_config = DEFAULT_AWQ_CONFIG
             elif args.quant_algo == 'smoothquant':
                 quant_config.algo_config = SmoothQuantConfig
             from quark.torch.quantization.api import set_tokenizer
@@ -165,28 +166,8 @@ def get_model_type(model):
     return None
 
 
-def get_wikitext2(tokenizer, nsamples, seed, seqlen):
-    traindata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='train')
-    testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
-
-    trainenc = tokenizer("\n\n".join(traindata['text']), return_tensors='pt')
-    testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
-
-    import random
-    random.seed(seed)
-    trainloader = []
-    for _ in range(nsamples):
-        i = random.randint(0, trainenc.input_ids.shape[1] - seqlen - 1)
-        j = i + seqlen
-        inp = trainenc.input_ids[:, i:j]
-        tar = inp.clone()
-        tar[:, :-1] = -100
-        trainloader.append((inp, tar))
-    return trainloader, testenc
-
-
 @torch.no_grad()
-def ppl_eval_wikitext2_for_algo(model, testenc, dev):
+def ppl_eval(model, testenc, dev):
     model.seqlen = 2048
     testenc = testenc.input_ids
     nsamples = testenc.numel() // model.seqlen
@@ -203,28 +184,6 @@ def ppl_eval_wikitext2_for_algo(model, testenc, dev):
         loss_fct = torch.nn.CrossEntropyLoss()
         loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)),
                         shift_labels.view(-1))
-        neg_log_likelihood = loss.float() * model.seqlen
-        nlls.append(neg_log_likelihood)
-    ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * model.seqlen))
-    print("\nPerplexity: {}".format(ppl.item()))
-
-
-@torch.no_grad()
-def ppl_eval(model, dataloader, device=None):
-    if device == 'auto':
-        device = "cuda"
-    nlls = []
-    model.seqlen = MAX_SEQ_LEN
-    nsamples = len(dataloader)
-    for data in tqdm(dataloader):
-        model(data)
-        lm_logits = model(data)['logits']
-        shift_logits = lm_logits[:, :-1, :].contiguous()
-        shift_labels = data[:, 1:]
-        loss_fct = torch.nn.CrossEntropyLoss()
-
-        loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)),
-                        shift_labels.contiguous().view(-1))
         neg_log_likelihood = loss.float() * model.seqlen
         nlls.append(neg_log_likelihood)
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * model.seqlen))
@@ -250,11 +209,7 @@ def get_calib_dataloader(data="cnn_dailymail",
     else:
         raise NotImplementedError
 
-    batch_encoded = tokenizer.batch_encode_plus(dataset,
-                                                return_tensors="pt",
-                                                padding=True,
-                                                truncation=True,
-                                                max_length=block_size)
+    batch_encoded = tokenizer("\n\n".join(dataset), return_tensors='pt')
     if device == 'auto':
         batch_encoded = batch_encoded.to("cuda")
     elif device:
@@ -297,7 +252,6 @@ def main(args):
         model = quantizer.quantize_model(model, calib_dataloader)
 
     # 5. Export .json and .safetensors
-    # if args.export_safetensors and args.w_dtype == 'fp8':
     if args.export_safetensors:
         print("\nExporting json and safetensors...")
         with torch.inference_mode():
@@ -305,10 +259,13 @@ def main(args):
 
             from quark.torch import AMDTorchExporter
             exporter = AMDTorchExporter(export_path)
-            exporter.export_model_config(model,
-                                         model_type,
-                                         getattr(torch, args.dtype),
-                                         export_tensorrt_llm_config=False)
+            exporter.export_model_config(
+                model,
+                model_type,
+                getattr(torch, args.dtype),
+                inference_tensor_parallel=args.tp_size,
+                inference_pipeline_parallel=args.pp_size,
+                export_vllm_config=False)
 
     if args.export_onnx:
         print("\nExporting onnx graph...")
@@ -324,18 +281,9 @@ def main(args):
     # 6. (Optional) Model Evaluation
     if args.do_eval:
         print("\nEvaluating ...")
-        if args.quant_algo is None:
-            ppl_eval(model, calib_dataloader, device=args.device)
-        else:
-            tokenizer = AutoTokenizer.from_pretrained(args.model_dir,
-                                                      use_fast=False)
-            _, testenc = get_wikitext2(
-                tokenizer,
-                nsamples=128,
-                seed=10,
-                seqlen=2048,
-            )
-            ppl_eval_wikitext2_for_algo(model, testenc, args.device)
+        testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
+        testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
+        ppl_eval(model, testenc, args.device)
 
 
 if __name__ == "__main__":
@@ -364,16 +312,14 @@ if __name__ == "__main__":
     parser.add_argument("--output_dir", default="exported_model")
     parser.add_argument("--tp_size", type=int, default=1)
     parser.add_argument("--pp_size", type=int, default=1)
-    parser.add_argument(
-        "--w_dtype",
-        help="Weight dtype.",
-        default=None,
-        choices=["int4", "int8", "fp8", "bfloat16", "int4_awq", None])
-    parser.add_argument(
-        "--a_dtype",
-        help="Activation dtype.",
-        default=None,
-        choices=["int4", "int8", "fp8", "bfloat16", "int4_awq", None])
+    parser.add_argument("--w_dtype",
+                        help="Weight dtype.",
+                        default=None,
+                        choices=["int4", "int8", "fp8", "bfloat16", None])
+    parser.add_argument("--a_dtype",
+                        help="Activation dtype.",
+                        default=None,
+                        choices=["int4", "int8", "fp8", "bfloat16", None])
     parser.add_argument("--kv_cache_dtype",
                         help="KV Cache dtype.",
                         default=None,
@@ -390,7 +336,7 @@ if __name__ == "__main__":
     parser.add_argument("--qscheme",
                         help="Quantization scheme.",
                         default='per_tensor',
-                        choices=["per_tensor", "per_channel"])
+                        choices=["per_tensor", "per_channel", "per_group"])
     parser.add_argument(
         "--group_size",
         type=int,

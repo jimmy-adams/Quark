@@ -150,6 +150,7 @@ class FakeQuantize(FakeQuantizeBase):
                 X = X.to(quant_dtype)
                 X = X.to(origin_type)
         elif self.dtype in [Dtype.int4, Dtype.int8]:
+            # Do observation
             if self.observer_enabled[0] == 1:
                 self.activation_post_process(X.detach())
                 _scale, _zero_point = self.calculate_qparams()
@@ -167,6 +168,7 @@ class FakeQuantize(FakeQuantizeBase):
                 self.scale = self.scale.to(torch.float16)
                 self.zero_point = self.zero_point.to(torch.int32)
 
+            # Do fake quantize
             if self.fake_quant_enabled[0] == 1:
                 if self.is_dynamic:
                     min_val_cur, max_val_cur = torch.aminmax(X)
@@ -187,7 +189,7 @@ class FakeQuantize(FakeQuantizeBase):
                     X = torch.fake_quantize_per_tensor_affine(
                         X, self.scale, self.zero_point, self.quant_min,
                         self.quant_max)
-                elif self.qscheme == QSchemeType.per_channel:
+                elif self.qscheme in [QSchemeType.per_channel, QSchemeType.per_group]:
                     X = torch.fake_quantize_per_channel_affine(
                         X, self.scale, self.zero_point, self.ch_axis,
                         self.quant_min, self.quant_max)
