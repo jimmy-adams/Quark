@@ -194,7 +194,7 @@ def ppl_eval(model, testenc, dev):
     print("\nPerplexity: {}".format(ppl.item()))
 
 
-def get_calib_dataloader(data="cnn_dailymail",
+def get_calib_dataloader(data="pileval",
                          tokenizer=None,
                          batch_size=1,
                          calib_size=512,
@@ -316,8 +316,8 @@ if __name__ == "__main__":
     parser.add_argument("--dtype", help="Model data type.", default="float16")
     parser.add_argument("--dataset",
                         help="Dataset for calibration",
-                        default="cnn_dailymail",
-                        choices=["cnn_dailymail", "pileval", "wikitext"])
+                        default="pileval",
+                        choices=["pileval", "wikitext"])
     parser.add_argument("--qformat",
                         help="Quantization format.",
                         default="fp8",
