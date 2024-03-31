@@ -43,11 +43,13 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
     def __init__(self, smooth_model: BaseQuantModelForCausalLM,
                  model: PreTrainedModel, tokenizer: PreTrainedTokenizer,
                  quant_algo_config: SmoothQuantConfig,
-                 calib_data: CalibDataDesc) -> None:
+                 calib_data: CalibDataDesc,
+                 data_loader) -> None:
         self.smooth_model = smooth_model
         self.model = model
         self.tokenizer = tokenizer
         self.calib_data = calib_data
+        self.data_loader = data_loader
         self.alpha = quant_algo_config.alpha
         self.clamp_min = quant_algo_config.scale_clamp_min
         self.modules, self.module_kwargs, self.inps = self.init_quant()
@@ -181,8 +183,17 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         modules = self.smooth_model.get_model_layers(self.model)
         samples = get_calib_samples(
             self.calib_data,
-            tokenizer=self.tokenizer,
+            self.tokenizer,
+            self.data_loader
         )
+
+        batch_inps = [sample['input_ids'] for sample in self.data_loader]
+        batch_inps1 = [sample['input_ids'] for sample in samples]
+        batch_inps = torch.cat(batch_inps, dim=0)
+        batch_inps1 = torch.cat(batch_inps1, dim=0)
+        are_equal = torch.all(torch.eq(batch_inps, batch_inps1))
+
+
         modules, layer_kwargs, inputs = cache_model_inps(
-            self.smooth_model, self.model, modules, samples)
+            self.smooth_model, self.model, modules, self.data_loader)
         return modules, layer_kwargs, inputs

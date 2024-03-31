@@ -204,7 +204,7 @@ class AMDTorchQuantizer:
             calib_data = default_smooth_calib_data
         assert calib_data
 
-        self.model.quantize(tokenizer, calib_data=calib_data)
+        self.model.quantize(tokenizer, dataloader, calib_data=calib_data)
 
         self.model = self.model.cpu()
         self.model = self.model.to(self.device)

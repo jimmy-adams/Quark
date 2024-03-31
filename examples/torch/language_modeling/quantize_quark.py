@@ -17,7 +17,9 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WINT8_AINT8_PER_CHANNEL_CONFIG, \
                                                         DEFAULT_WINT8_PER_CHANNEL_CONFIG, \
                                                         DEFAULT_WINT8_PER_TENSOR_CONFIG, \
-                                                        DEFAULT_AWQ_CONFIG
+                                                        DEFAULT_AWQ_CONFIG, \
+                                                        DEFAULT_SMOOTH_QUANT_CONFIG, \
+                                                        DEFAULT_GPTQ_CONFIG
 
 MAX_SEQ_LEN = 2048
 ARGS = None
@@ -92,12 +94,14 @@ def get_config(args, model_type=None):
                     quant_config.global_quant_config.input_tensors,
                     group_size=args.group_size)
     elif args.qscheme == 'per_group':
-        if args.quant_algo in ['awq', 'smoothquant'
+        if args.quant_algo in ['awq', 'smoothquant', 'gptq'
                                ] and args.w_dtype == 'int4':
             if args.quant_algo == 'awq':
                 quant_config = DEFAULT_AWQ_CONFIG
             elif args.quant_algo == 'smoothquant':
-                quant_config.algo_config = SmoothQuantConfig
+                quant_config = DEFAULT_SMOOTH_QUANT_CONFIG
+            elif args.quant_algo == 'gptq':
+                quant_config = DEFAULT_GPTQ_CONFIG
             from quark.torch.quantization.api import set_tokenizer
             set_tokenizer(args.model_dir)
     else:
@@ -196,28 +200,49 @@ def get_calib_dataloader(data="cnn_dailymail",
                          calib_size=512,
                          block_size=512,
                          device=None):
+    # if data == "pileval":
+    #     dataset = load_dataset("mit-han-lab/pile-val-backup",
+    #                            split="validation")
+    #     dataset = dataset.shuffle(seed=42)
+    #     dataset = dataset["text"][:calib_size]
+        
+    # elif data == "cnn_dailymail":
+    #     dataset = load_dataset("cnn_dailymail", name="3.0.0", split="train")
+    #     dataset = dataset["article"][:calib_size]
+    # elif data == "wikitext":
+    #     dataset = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
+    #     dataset = dataset["text"][:calib_size]
+    # else:
+    #     raise NotImplementedError
+
+    # batch_encoded = tokenizer("\n\n".join(dataset), return_tensors='pt')
+    # if device == 'auto':
+    #     batch_encoded = batch_encoded.to("cuda")
+    # elif device:
+    #     batch_encoded = batch_encoded.to(device)
+    # batch_encoded = batch_encoded["input_ids"]
+
+    from calib_data import get_calib_samples
+
+    from quark.torch.algorithm.utils.calib_data import get_calib_samples, CalibDataDesc
+
     if data == "pileval":
-        dataset = load_dataset("mit-han-lab/pile-val-backup",
-                               split="validation")
-        dataset = dataset["text"][:calib_size]
-    elif data == "cnn_dailymail":
-        dataset = load_dataset("cnn_dailymail", name="3.0.0", split="train")
-        dataset = dataset["article"][:calib_size]
+        data = CalibDataDesc(nsamples=128,
+                                       seqlen=512,
+                                       seed=42,
+                                       dataset_name="pileval")
+
     elif data == "wikitext":
-        dataset = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
-        dataset = dataset["text"][:calib_size]
+        data = CalibDataDesc(nsamples=128,
+                                        seqlen=2048,
+                                        dataset_name="wikitext")
     else:
         raise NotImplementedError
 
-    batch_encoded = tokenizer("\n\n".join(dataset), return_tensors='pt')
-    if device == 'auto':
-        batch_encoded = batch_encoded.to("cuda")
-    elif device:
-        batch_encoded = batch_encoded.to(device)
-    batch_encoded = batch_encoded["input_ids"]
+    samples = get_calib_samples(data, tokenizer, 1)
 
-    calib_dataloader = DataLoader(batch_encoded,
-                                  batch_size=batch_size,
+    calib_dataloader = DataLoader(samples,
+                                  batch_size=None,
                                   shuffle=False)
 
     return calib_dataloader
@@ -327,7 +352,7 @@ if __name__ == "__main__":
     parser.add_argument("--quant_algo",
                         help="Quantization Algorithms.",
                         default=None,
-                        choices=["awq", "smoothquant", None])
+                        choices=["awq", "smoothquant", "gptq", None])
     parser.add_argument("--do_quantize", type=bool, default=False)
     parser.add_argument("--export_safetensors", type=bool, default=False)
     parser.add_argument("--export_onnx", type=bool, default=False)

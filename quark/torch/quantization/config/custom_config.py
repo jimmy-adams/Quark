@@ -1,4 +1,4 @@
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType
 from quark.torch.quantization.observer.observer import MinMaxObserver, PerChannelMinMaxObserver
 
@@ -111,3 +111,11 @@ DEFAULT_AWQ_WINT4_PER_GROUP_CONFIG = QuantizationConfig(
 DEFAULT_AWQ_CONFIG = Config(
     global_quant_config=DEFAULT_AWQ_WINT4_PER_GROUP_CONFIG,
     algo_config=AWQConfig)
+
+DEFAULT_SMOOTH_QUANT_CONFIG = Config(
+    global_quant_config=DEFAULT_AWQ_WINT4_PER_GROUP_CONFIG,
+    algo_config=SmoothQuantConfig)
+
+DEFAULT_GPTQ_CONFIG = Config(
+    global_quant_config=DEFAULT_AWQ_WINT4_PER_GROUP_CONFIG,
+    algo_config=GPTQConfig)

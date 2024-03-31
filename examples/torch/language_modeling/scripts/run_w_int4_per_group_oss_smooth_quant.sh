@@ -2,9 +2,9 @@ CUDA_VISIBLE_DEVICES=4 python3 quantize_quark.py --model_dir /group/ossdphi_algo
                                                  --output_dir output_dir \
                                                  --w_dtype int4 \
                                                  --calib_size 4 \
-                                                 --qscheme per_channel \
+                                                 --qscheme per_group \
                                                  --group_size 128 \
                                                  --do_quantize True \
                                                  --do_eval True \
                                                  --quant_algo smoothquant \
-                                                 --dataset wikitext
+                                                 --dataset pileval

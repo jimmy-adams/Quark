@@ -23,7 +23,7 @@ import torch.nn as nn
 from quark.torch.algorithm.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.quantization.config.config import AlgoConfig
-# from pytorch_nndct.pt2e.quantization.llm.gptq import GptqQuantProcessor
+from quark.torch.algorithm.gptq import GptqProcessor
 from quark.torch.algorithm.utils.calib_data import (CalibDataDesc,
                                                     default_awq_calib_data,
                                                     default_gptq_calib_data,
@@ -63,11 +63,12 @@ class BaseQuantModelForCausalLM(nn.Module):
     @torch.no_grad()
     def quantize(self,
                  tokenizer: PreTrainedTokenizer,
+                 data_loader,
                  calib_data: Optional[CalibDataDesc] = None) -> None:
 
         quantizer_cls_map: Dict[str, Type[BaseAlgoProcessor]] = {
             "awq": AwqProcessor,
-            # "gptq": GptqQuantProcessor,
+            "gptq": GptqProcessor,
             "smoothquant": SmoothQuantProcessor
         }
 
@@ -85,6 +86,6 @@ class BaseQuantModelForCausalLM(nn.Module):
                 f"{self.algo_config.name} is not supported.")
 
         quantizer = quantizer_cls(self, self.model, tokenizer,
-                                  self.algo_config, calib_data)
+                                  self.algo_config, calib_data, data_loader)
         quantizer.apply()
         self.is_quantized = True

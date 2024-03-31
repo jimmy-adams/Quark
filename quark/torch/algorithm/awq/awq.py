@@ -23,7 +23,6 @@ from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_linears
 from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
 from quark.torch.algorithm.utils.calib_data import get_calib_samples, CalibDataDesc
-# from pytorch_nndct.pt2e.quantization.fake_quantize import PTQFakeQuantize
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 import functools
 from collections import defaultdict
@@ -39,7 +38,9 @@ class AwqProcessor(BaseAlgoProcessor):
 
     def __init__(self, awq_model: BaseQuantModelForCausalLM,
                  model: PreTrainedModel, tokenizer: PreTrainedTokenizer,
-                 quant_algo_config: Any, calib_data: CalibDataDesc) -> None:
+                 quant_algo_config: Any, 
+                 calib_data: CalibDataDesc,
+                 data_loader) -> None:
         # assert isinstance(quant_algo_config, AWQConfig)
         self.awq_model = awq_model
         self.model = model
@@ -49,7 +50,9 @@ class AwqProcessor(BaseAlgoProcessor):
         self.sym = quant_algo_config.sym
         # self.version = version
         self.calib_data = calib_data
+        self.data_loader = data_loader
         self.modules, self.module_kwargs, self.inps = self.init_quant()
+        
         # self.fake_quantize = self.init_fake_quantize()
 
     # def init_fake_quantize(self) -> PTQFakeQuantize:
@@ -412,13 +415,17 @@ class AwqProcessor(BaseAlgoProcessor):
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
         modules = self.awq_model.get_model_layers(self.model)
-        samples = get_calib_samples(self.calib_data, self.tokenizer)
+        # samples = get_calib_samples(self.calib_data, self.tokenizer, self.data_loader)
 
-        batch_inps = [sample['input_ids'] for sample in samples]
+        batch_inps = [sample['input_ids'] for sample in self.data_loader]
+        # batch_inps1 = [sample['input_ids'] for sample in samples]
         batch_inps = torch.cat(batch_inps, dim=0)
+        # batch_inps1 = torch.cat(batch_inps1, dim=0)
         batched_samples = {}
         batched_samples['input_ids'] = batch_inps
-        for k, v in samples[0].items():
+        data_loader_iter = iter(self.data_loader)
+        first_batch = next(data_loader_iter)
+        for k, v in first_batch.items():
             if k == 'input_ids':
                 continue
             batched_samples[k] = v
