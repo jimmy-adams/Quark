@@ -1,12 +1,11 @@
 import torch
 import argparse
-from tqdm import tqdm
 from dataclasses import replace
 from datasets import load_dataset
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.torch.quantization.config.config import QuantizationConfig, Config, AWQConfig, SmoothQuantConfig
+from quark.torch.quantization.config.config import QuantizationConfig, Config, SmoothQuantConfig
 from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT4_PER_TENSOR_CONFIG, \
@@ -93,7 +92,8 @@ def get_config(args, model_type=None):
                     quant_config.global_quant_config.input_tensors,
                     group_size=args.group_size)
     elif args.qscheme == 'per_group':
-        if args.quant_algo in ['awq', 'smoothquant'] and args.w_dtype == 'int4':
+        if args.quant_algo in ['awq', 'smoothquant'
+                               ] and args.w_dtype == 'int4':
             if args.quant_algo == 'awq':
                 quant_config = DEFAULT_AWQ_CONFIG
             elif args.quant_algo == 'smoothquant':

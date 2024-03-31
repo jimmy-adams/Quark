@@ -189,7 +189,9 @@ class FakeQuantize(FakeQuantizeBase):
                     X = torch.fake_quantize_per_tensor_affine(
                         X, self.scale, self.zero_point, self.quant_min,
                         self.quant_max)
-                elif self.qscheme in [QSchemeType.per_channel, QSchemeType.per_group]:
+                elif self.qscheme in [
+                        QSchemeType.per_channel, QSchemeType.per_group
+                ]:
                     X = torch.fake_quantize_per_channel_affine(
                         X, self.scale, self.zero_point, self.ch_axis,
                         self.quant_min, self.quant_max)
