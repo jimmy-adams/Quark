@@ -5,7 +5,7 @@ from datasets import load_dataset
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.torch.quantization.config.config import QuantizationConfig, Config, SmoothQuantConfig
+from quark.torch.quantization.config.config import QuantizationConfig, Config
 from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT4_PER_TENSOR_CONFIG, \
@@ -205,7 +205,7 @@ def get_calib_dataloader(data="cnn_dailymail",
     #                            split="validation")
     #     dataset = dataset.shuffle(seed=42)
     #     dataset = dataset["text"][:calib_size]
-        
+
     # elif data == "cnn_dailymail":
     #     dataset = load_dataset("cnn_dailymail", name="3.0.0", split="train")
     #     dataset = dataset["article"][:calib_size]
@@ -222,28 +222,24 @@ def get_calib_dataloader(data="cnn_dailymail",
     #     batch_encoded = batch_encoded.to(device)
     # batch_encoded = batch_encoded["input_ids"]
 
-    from calib_data import get_calib_samples
-
-    from quark.torch.algorithm.utils.calib_data import get_calib_samples, CalibDataDesc
+    from calib_data import get_calib_samples, CalibDataDesc
 
     if data == "pileval":
         data = CalibDataDesc(nsamples=128,
-                                       seqlen=512,
-                                       seed=42,
-                                       dataset_name="pileval")
+                             seqlen=512,
+                             seed=42,
+                             dataset_name="pileval")
 
     elif data == "wikitext":
         data = CalibDataDesc(nsamples=128,
-                                        seqlen=2048,
-                                        dataset_name="wikitext")
+                             seqlen=2048,
+                             dataset_name="wikitext")
     else:
         raise NotImplementedError
 
     samples = get_calib_samples(data, tokenizer, 1)
 
-    calib_dataloader = DataLoader(samples,
-                                  batch_size=None,
-                                  shuffle=False)
+    calib_dataloader = DataLoader(samples, batch_size=None, shuffle=False)
 
     return calib_dataloader
 

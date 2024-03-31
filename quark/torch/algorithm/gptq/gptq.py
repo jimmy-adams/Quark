@@ -22,15 +22,15 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, cast, TYPE_CHECKI
 import torch
 import torch.nn as nn
 import transformers
-from quark.torch.quantization.config.config import AlgoConfig, GPTQConfig
+from quark.torch.quantization.config.config import AlgoConfig
 if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import \
         BaseQuantModelForCausalLM
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.calib_data import (
-    CalibDataDesc, get_calib_samples)
-from quark.torch.algorithm.utils.module import (
-    get_device, get_named_linears, move_to_device)
+from quark.torch.algorithm.utils.calib_data import (CalibDataDesc,
+                                                    get_calib_samples)
+from quark.torch.algorithm.utils.module import (get_device, get_named_linears,
+                                                move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 from tqdm import tqdm
 from transformers import PreTrainedModel, PreTrainedTokenizer
@@ -66,7 +66,6 @@ class GPTQ:
         self.quantizer = Quantizer()
         self.inp1: Optional[torch.Tensor] = None
         self.out1: Optional[torch.Tensor] = None
-        
 
     def add_batch(self, inp: torch.Tensor, out: torch.Tensor) -> None:
         assert self.H is not None
@@ -249,8 +248,7 @@ class GptqProcessor(BaseAlgoProcessor):
 
     def __init__(self, gptq_model: BaseQuantModelForCausalLM,
                  model: PreTrainedModel, tokenizer: PreTrainedTokenizer,
-                 quant_algo_config: AlgoConfig,
-                 calib_data: CalibDataDesc,
+                 quant_algo_config: AlgoConfig, calib_data: CalibDataDesc,
                  data_loader) -> None:
         # assert isinstance(quant_algo_config, GPTQConfig)
         self.gptq_model = gptq_model
@@ -273,12 +271,8 @@ class GptqProcessor(BaseAlgoProcessor):
     def init_quant(
             self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
         modules = self.gptq_model.get_model_layers(self.model)
-        samples = get_calib_samples(
-            self.calib_data,
-            self.tokenizer,
-            self.data_loader
-        )
-        
+        samples = get_calib_samples(self.calib_data, self.tokenizer,
+                                    self.data_loader)
 
         batch_inps = [sample['input_ids'] for sample in self.data_loader]
         batch_inps1 = [sample['input_ids'] for sample in samples]

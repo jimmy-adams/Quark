@@ -22,7 +22,7 @@ from tqdm import tqdm
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_linears
 from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
-from quark.torch.algorithm.utils.calib_data import get_calib_samples, CalibDataDesc
+from quark.torch.algorithm.utils.calib_data import CalibDataDesc
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 import functools
 from collections import defaultdict
@@ -38,8 +38,7 @@ class AwqProcessor(BaseAlgoProcessor):
 
     def __init__(self, awq_model: BaseQuantModelForCausalLM,
                  model: PreTrainedModel, tokenizer: PreTrainedTokenizer,
-                 quant_algo_config: Any, 
-                 calib_data: CalibDataDesc,
+                 quant_algo_config: Any, calib_data: CalibDataDesc,
                  data_loader) -> None:
         # assert isinstance(quant_algo_config, AWQConfig)
         self.awq_model = awq_model
@@ -52,7 +51,7 @@ class AwqProcessor(BaseAlgoProcessor):
         self.calib_data = calib_data
         self.data_loader = data_loader
         self.modules, self.module_kwargs, self.inps = self.init_quant()
-        
+
         # self.fake_quantize = self.init_fake_quantize()
 
     # def init_fake_quantize(self) -> PTQFakeQuantize:

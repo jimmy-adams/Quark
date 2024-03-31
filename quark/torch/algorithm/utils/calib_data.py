@@ -59,7 +59,7 @@ CalibDataSetType = List[Dict[str, torch.Tensor]]
 
 def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
                 seqlen: int, data_loader) -> CalibDataSetType:
-    
+
     dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation")
 
     dataset = dataset.shuffle(seed=seed)
@@ -173,11 +173,8 @@ def get_c4(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
     return traindataset, wrapped_valenc
 
 
-def get_calib_samples(
-    data_desc: CalibDataDesc,
-    tokenizer: PreTrainedTokenizer,
-    data_loader
-) -> CalibDataSetType:
+def get_calib_samples(data_desc: CalibDataDesc, tokenizer: PreTrainedTokenizer,
+                      data_loader) -> CalibDataSetType:
     if data_desc.dataset_name == "wikitext":
         traindataset, _ = get_wikitext2(
             tokenizer,
@@ -188,7 +185,8 @@ def get_calib_samples(
     elif data_desc.dataset_name == "pileval":
         data_path = ""
         traindataset = get_pileval(tokenizer, data_desc.nsamples,
-                                   data_desc.seed, data_desc.seqlen, data_loader)
+                                   data_desc.seed, data_desc.seqlen,
+                                   data_loader)
     elif data_desc.dataset_name == "c4":
         data_path = ""
         traindataset, _ = get_c4(tokenizer, data_desc.nsamples, data_desc.seed,
