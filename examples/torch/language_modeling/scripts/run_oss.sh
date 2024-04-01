@@ -6,16 +6,14 @@ echo -n "Without Quantization"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --calib_size 512 \
-                          --do_eval True
+                          --skip_quantization
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int4 Per Tensor"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --w_dtype int4 \
-                          --calib_size 512 \
-                          --do_quantize True \
-                          --do_eval True
+                          --calib_size 512
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int4 Per Group"
@@ -24,9 +22,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --w_dtype int4 \
                           --calib_size 512 \
                           --qscheme per_channel \
-                          --group_size 2 \
-                          --do_quantize True \
-                          --do_eval True
+                          --group_size 2
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int4 A Bfloat16 Per Tensor"
@@ -34,9 +30,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --w_dtype int4 \
                           --a_dtype bfloat16 \
-                          --calib_size 512 \
-                          --do_quantize True \
-                          --do_eval True
+                          --calib_size 512
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int8 A Int8 Per Tensor"
@@ -44,9 +38,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --w_dtype int8 \
                           --a_dtype int8 \
-                          --calib_size 512 \
-                          --do_quantize True \
-                          --do_eval True
+                          --calib_size 512 
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int8 A Int8 Per Group"
@@ -56,19 +48,15 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --a_dtype int8 \
                           --calib_size 512 \
                           --qscheme per_channel \
-                          --group_size 2 \
-                          --do_quantize True \
-                          --do_eval True
+                          --group_size 2 
 
 echo -n "--------------------------------------------\n"
-echo -n "W Int8 A Int8 Per Dynamic"
+echo -n "W Int8 A Int8 Dynamic"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --w_dtype int8 \
                           --a_dtype int8 \
                           --calib_size 512 \
-                          --do_quantize True \
-                          --do_eval True \
                           --dynamic_quantization True
 
 echo -n "--------------------------------------------\n"
@@ -79,6 +67,4 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --a_dtype fp8 \
                           --kv_cache_dtype fp8 \
                           --calib_size 512 \
-                          --do_quantize True \
-                          --do_eval True \
                           --export_safetensors True

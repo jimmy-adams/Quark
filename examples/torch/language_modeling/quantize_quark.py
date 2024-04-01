@@ -23,8 +23,6 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
 
 from calib_data import get_calib_samples, CalibDataDesc
 
-MAX_SEQ_LEN = 2048
-
 
 def get_config(args, model_type=None):
 
@@ -98,7 +96,7 @@ MODEL_NAME_PATTERN_MAP = {
 }
 
 
-def get_tokenizer(ckpt_path, max_seq_len=MAX_SEQ_LEN, model_type=None):
+def get_tokenizer(ckpt_path, max_seq_len=2048, model_type=None):
     print(f"Initializing tokenizer from {ckpt_path}")
     tokenizer = AutoTokenizer.from_pretrained(ckpt_path,
                                               model_max_length=max_seq_len,
@@ -147,6 +145,7 @@ def get_model_type(model):
 
 @torch.no_grad()
 def ppl_eval(model, testenc, dev):
+    # Set sequence length as 2048 for wikitext dataset evaluation
     model.seqlen = 2048
     testenc = testenc.input_ids
     nsamples = testenc.numel() // model.seqlen
@@ -186,10 +185,10 @@ def main(args):
     print("\nLoading model ...")
     model = get_model(args.model_dir, args.dtype, args.device)
     model_type = get_model_type(model)
-    tokenizer = get_tokenizer(args.model_dir, model_type=model_type)
+    tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
 
     # 2. Set quantization configuration
-    if args.do_quantize:
+    if not args.skip_quantization:
         quant_config = get_config(args, model_type=model_type)
 
     # 3. Define calibration dataloader
@@ -198,11 +197,11 @@ def main(args):
                                             tokenizer=tokenizer,
                                             batch_size=args.batch_size,
                                             calib_size=args.calib_size,
-                                            seqlen=args.seqlen,
+                                            seqlen=args.seq_len,
                                             device=args.device)
 
     # 4. In-place replacement with quantized modules in model
-    if args.do_quantize:
+    if not args.skip_quantization:
         from quark.torch import AMDTorchQuantizer
         quantizer = AMDTorchQuantizer(quant_config)
         model = quantizer.quantize_model(model, calib_dataloader)
@@ -232,7 +231,7 @@ def main(args):
             exporter.export_onnx_model(model, input_args)
 
     # 6. (Optional) Model Evaluation
-    if args.do_eval:
+    if not args.skip_evaluation:
         print("\nEvaluating ...")
         testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
         testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
@@ -242,15 +241,15 @@ def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model_dir", help="Specify where the HuggingFace model is", required=True)
+    parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext"])
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dtype", help="Model data type.", default="float16")
-    parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext"])
-    parser.add_argument("--qformat", help="Quantization format.", default="fp8", choices=["fp8", "int8"])
+    parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
+
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
     parser.add_argument("--calib_size", help="Number of samples for calibration.", type=int, default=512)
     parser.add_argument("--output_dir", default="exported_model")
-    parser.add_argument("--tp_size", type=int, default=1)
-    parser.add_argument("--pp_size", type=int, default=1)
+
     parser.add_argument("--w_dtype",
                         help="Weight dtype.",
                         default=None,
@@ -264,27 +263,19 @@ if __name__ == "__main__":
                         help="Quantization Algorithms.",
                         default=None,
                         choices=["awq", "smoothquant", "gptq", None])
-    parser.add_argument("--do_quantize", type=bool, default=False)
+
+    parser.add_argument("--skip_quantization", action='store_true')
+    parser.add_argument("--skip_evaluation", action='store_true')
     parser.add_argument("--export_safetensors", type=bool, default=False)
     parser.add_argument("--export_onnx", type=bool, default=False)
-    parser.add_argument("--do_eval", type=bool, default=False)
+
     parser.add_argument("--dynamic_quantization", type=bool, default=False)
     parser.add_argument("--qscheme",
                         help="Quantization scheme.",
                         default='per_tensor',
                         choices=["per_tensor", "per_channel", "per_group"])
-    parser.add_argument(
-        "--group_size",
-        type=int,
-        help="Group size of per_group_quantization",
-        default=1,
-    )
-    parser.add_argument(
-        "--seqlen",
-        type=int,
-        help="Group size of per_group_quantization",
-        default=512,
-    )
+    parser.add_argument("--group_size", type=int, help="Group size of per_group_quantization", default=1)
+
     args = parser.parse_args()
 
     main(args)
