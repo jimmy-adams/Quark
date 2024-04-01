@@ -74,8 +74,8 @@ def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int, seqlen
     # return [cat_samples[:, i*seqlen:(i+1)*seqlen] for i in range(n_split)]
 
 
-def get_wikitext2(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
-                  seqlen: int, device) -> Tuple[CalibDataSetType, Any]:
+def get_wikitext2(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int, seqlen: int,
+                  device) -> Tuple[CalibDataSetType, Any]:
 
     traindata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='train')
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
@@ -102,13 +102,7 @@ def get_wikitext2(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
 
 def get_calib_samples(data_desc: CalibDataDesc, tokenizer: PreTrainedTokenizer, device) -> CalibDataSetType:
     if data_desc.dataset_name == "wikitext":
-        traindataset, _ = get_wikitext2(
-            tokenizer,
-            data_desc.nsamples,
-            data_desc.seed,
-            data_desc.seqlen,
-            device
-        )
+        traindataset, _ = get_wikitext2(tokenizer, data_desc.nsamples, data_desc.seed, data_desc.seqlen, device)
     elif data_desc.dataset_name == "pileval":
         traindataset = get_pileval(tokenizer, data_desc.nsamples, data_desc.seed, data_desc.seqlen, device)
 
