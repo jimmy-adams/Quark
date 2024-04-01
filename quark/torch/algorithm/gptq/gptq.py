@@ -322,9 +322,9 @@ class GptqProcessor(BaseAlgoProcessor):
                 for name in subset:
                     print(f'Quantizing {name} in layer {i + 1}/{len(self.modules)}...')
                     scale, zero_point, _ = gptq[name].fasterquant(percdamp=self.damp_percent,
-                                           group_size=self.group_size,
-                                           actorder=self.act_order,
-                                           static_groups=self.static_groups)
+                                                                  group_size=self.group_size,
+                                                                  actorder=self.act_order,
+                                                                  static_groups=self.static_groups)
                     subset[name]._weight_quantizer.scale = scale.to(torch.float16)
                     subset[name]._weight_quantizer.zero_point = zero_point.to(torch.int32)
 

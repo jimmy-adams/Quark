@@ -182,7 +182,8 @@ class FakeQuantize(FakeQuantizeBase):
                 # TODO: support round method
                 assert self.round_method == 8
                 if self.qscheme == QSchemeType.per_tensor:
-                    X = torch.fake_quantize_per_tensor_affine(X, self.scale.to(torch.float), self.zero_point.to(torch.int), self.quant_min,
+                    X = torch.fake_quantize_per_tensor_affine(X, self.scale.to(torch.float),
+                                                              self.zero_point.to(torch.int), self.quant_min,
                                                               self.quant_max)
                 elif self.qscheme in [QSchemeType.per_channel, QSchemeType.per_group]:
                     X = torch.fake_quantize_per_channel_affine(X, self.scale, self.zero_point, self.ch_axis,
