@@ -62,24 +62,27 @@ def is_mlp(module: nn.Module) -> bool:
     """Returns whether the module is an MLP layer."""
     return "MLP" in type(module).__name__
 
+def check_model_compatibility(module_list: List[nn.Module]) -> Tuple[bool, bool, bool]:
+    num_embeddings = 0
+    num_module_list = 0
+    num_layer_norm = 0
+    for module in module_list:
+        if is_embedding(module):
+            num_embeddings += 1
+        elif is_decoder_list(module):
+            num_module_list += 1
+        elif is_layernorm(module):
+            num_layer_norm += 1
 
-def check_model_compatibility(mods: List[nn.Module]) -> Tuple[bool, bool, bool]:
-    num_emb_layers = 0
-    num_decoders = 0
-    num_ln_layers = 0
-    for mod in mods:
-        if is_embedding(mod):
-            num_emb_layers += 1
-        elif is_decoder_list(mod):
-            num_decoders += 1
-        elif is_layernorm(mod):
-            num_ln_layers += 1
     return (
-        num_emb_layers == 1 or num_emb_layers == 2 and num_decoders == 1 and num_ln_layers >= 1 and num_ln_layers <= 2,
-        num_emb_layers > 1,
-        num_ln_layers > 1,
+        1 <= num_embeddings
+        and num_embeddings <= 2
+        and num_module_list == 1
+        and 1 <= num_layer_norm
+        and num_layer_norm <= 2,
+        num_embeddings > 1,
+        num_layer_norm > 1,
     )
-
 
 def get_transformer_layers(model: nn.Module) -> List[nn.Module]:
     """Returns the root module of the transformer model."""
@@ -190,7 +193,7 @@ def get_scaling_factor(quantizer) -> torch.Tensor:
     if quantizer is None or (not quantizer.is_enabled):
         return None
 
-    if quantizer.scale is not None and len(quantizer.scale) > 0:
+    if hasattr(quantizer, 'scale') and quantizer.scale is not None and len(quantizer.scale) > 0:
         return quantizer.scale
 
     max_val = quantizer.export_amax()

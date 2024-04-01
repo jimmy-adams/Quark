@@ -5,6 +5,7 @@ CUDA_VISIBLE_DEVICES=4 python3 quantize_quark.py --model_dir /group/ossdphi_algo
                                                  --qscheme per_group \
                                                  --group_size 128 \
                                                  --do_quantize True \
+                                                 --export_safetensors True \
                                                  --do_eval True \
                                                  --quant_algo awq \
                                                  --dataset pileval \
