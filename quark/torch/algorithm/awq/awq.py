@@ -329,8 +329,7 @@ class AwqProcessor(BaseAlgoProcessor):
         w_q = linear_layer._weight_quantizer(w)
 
         w_q = w_q.reshape(org_w_shape)
-        linear_layer._weight_quantizer.activation_post_process.reset_min_max_vals(
-        )
+        linear_layer._weight_quantizer.activation_post_process.reset_min_max_vals()
         linear_layer._weight_quantizer.activation_post_process.cuda()
         for module in linear_layer.modules():
             if isinstance(module, FakeQuantize):

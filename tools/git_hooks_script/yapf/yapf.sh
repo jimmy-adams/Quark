@@ -1,2 +1,2 @@
-yapf -i -r --style=pep8  $1/quark
-yapf -i -r --style=pep8  $1/examples
+yapf -i -r --style='{based_on_style: pep8, column_limit: 120}'  $1/quark
+yapf -i -r --style='{based_on_style: pep8, column_limit: 120}'  $1/examples
