@@ -62,6 +62,7 @@ def is_mlp(module: nn.Module) -> bool:
     """Returns whether the module is an MLP layer."""
     return "MLP" in type(module).__name__
 
+
 def check_model_compatibility(module_list: List[nn.Module]) -> Tuple[bool, bool, bool]:
     num_embeddings = 0
     num_module_list = 0
@@ -75,14 +76,12 @@ def check_model_compatibility(module_list: List[nn.Module]) -> Tuple[bool, bool,
             num_layer_norm += 1
 
     return (
-        1 <= num_embeddings
-        and num_embeddings <= 2
-        and num_module_list == 1
-        and 1 <= num_layer_norm
+        1 <= num_embeddings and num_embeddings <= 2 and num_module_list == 1 and 1 <= num_layer_norm
         and num_layer_norm <= 2,
         num_embeddings > 1,
         num_layer_norm > 1,
     )
+
 
 def get_transformer_layers(model: nn.Module) -> List[nn.Module]:
     """Returns the root module of the transformer model."""

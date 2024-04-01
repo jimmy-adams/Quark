@@ -194,14 +194,12 @@ def main(args):
 
     # 3. Define calibration dataloader
     print("\nLoading dataset ...")
-    calib_dataloader = get_calib_dataloader(
-        data=args.dataset,
-        tokenizer=tokenizer,
-        batch_size=args.batch_size,
-        calib_size=args.calib_size,
-        seqlen=args.seqlen,
-        device = args.device
-    )
+    calib_dataloader = get_calib_dataloader(data=args.dataset,
+                                            tokenizer=tokenizer,
+                                            batch_size=args.batch_size,
+                                            calib_size=args.calib_size,
+                                            seqlen=args.seqlen,
+                                            device=args.device)
 
     # 4. In-place replacement with quantized modules in model
     if args.do_quantize:
