@@ -153,9 +153,6 @@ class FakeQuantize(FakeQuantizeBase):
                 self.scale = self.scale.reshape(-1)
                 self.zero_point = self.zero_point.reshape(-1)
 
-            # # if ((self.observer_enabled[0] == 0) and (self.fake_quant_enabled[0] == 1)):
-            # #     import pdb;pdb.set_trace()
-
             # Do observation
             if self.observer_enabled[0] == 1:
                 self.activation_post_process(X.detach())
@@ -166,12 +163,8 @@ class FakeQuantize(FakeQuantizeBase):
                     self.zero_point.resize_(_zero_point.shape)
                 self.scale.copy_(_scale)
                 self.zero_point.copy_(_zero_point)
-                self.scale = self.scale.to(self.device)
-                self.zero_point = self.zero_point.to(self.device)
-
-                # TODO refactor datatype
-                self.scale = self.scale.to(torch.float16)
-                self.zero_point = self.zero_point.to(torch.int32)
+                self.scale = self.scale.to(self.device).to(_scale.dtype)
+                self.zero_point = self.zero_point.to(self.device).to(_zero_point.dtype)
 
             # Do fake quantize
             if self.fake_quant_enabled[0] == 1:
@@ -189,7 +182,7 @@ class FakeQuantize(FakeQuantizeBase):
                 # TODO: support round method
                 assert self.round_method == 8
                 if self.qscheme == QSchemeType.per_tensor:
-                    X = torch.fake_quantize_per_tensor_affine(X, self.scale, self.zero_point, self.quant_min,
+                    X = torch.fake_quantize_per_tensor_affine(X, self.scale.to(torch.float), self.zero_point.to(torch.int), self.quant_min,
                                                               self.quant_max)
                 elif self.qscheme in [QSchemeType.per_channel, QSchemeType.per_group]:
                     X = torch.fake_quantize_per_channel_affine(X, self.scale, self.zero_point, self.ch_axis,

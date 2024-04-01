@@ -99,8 +99,8 @@ class AMDTorchQuantizer:
                     module.enable_observer()
                     module.disable_fake_quant()
 
-            # TODO: Refactor weight only quantization
-            if self.config.algo_config is None:
+            # TODO: Change SmoothQuant to Pre-Process
+            if (self.config.algo_config is None) or self.config.algo_config in ['smoothquant']:
                 for data in dataloader:
                     if isinstance(data, torch.Tensor):
                         self.model(data)
@@ -123,10 +123,12 @@ class AMDTorchQuantizer:
             logger.info("Calibration end.")
 
         # step5[optional]: do evaluation, turn on quantize
-        for module in self.model.modules():
-            if isinstance(module, FakeQuantize):
-                module.disable_observer()
-                module.enable_fake_quant()
+        # TODO: Add fake_quant to GPTQ
+        if self.config.algo_config not in ['gptq']:
+            for module in self.model.modules():
+                if isinstance(module, FakeQuantize):
+                    module.disable_observer()
+                    module.enable_fake_quant()
         return self.model
 
     def init_config(self):

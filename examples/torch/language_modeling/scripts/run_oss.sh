@@ -1,11 +1,11 @@
-export CUDA_VISIBLE_DEVICES=5
+set -e
+export CUDA_VISIBLE_DEVICES=6
 export MODEL_DIR=/group/ossdphi_algo_scratch_07/zhaofeng/models/huggingface_pretrained_models/meta-llama/Llama-2-7b/
 
 echo -n "--------------------------------------------\n"
 echo -n "Without Quantization"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
-                          --output_dir output_dir \
-                          --calib_size 512 \
+                          --calib_size 128 \
                           --skip_quantization
 
 echo -n "--------------------------------------------\n"
@@ -22,7 +22,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --w_dtype int4 \
                           --calib_size 512 \
                           --qscheme per_channel \
-                          --group_size 2
+                          --group_size 128
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int4 A Bfloat16 Per Tensor"
