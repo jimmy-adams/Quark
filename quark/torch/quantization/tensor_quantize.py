@@ -114,7 +114,7 @@ class FakeQuantize(FakeQuantizeBase):
         self.dtype = quant_spec.dtype
         self.qscheme = quant_spec.qscheme
         self.ch_axis = quant_spec.ch_axis
-        self._group_size = quant_spec.group_size
+        self.group_size = quant_spec.group_size
         self.device = None
 
         self.round_method: Optional[int] = None
@@ -141,6 +141,21 @@ class FakeQuantize(FakeQuantizeBase):
                 X = X.to(quant_dtype)
                 X = X.to(origin_type)
         elif self.dtype in [Dtype.int4, Dtype.int8]:
+
+            if self.qscheme in [QSchemeType.per_group] and (self.observer_enabled[0] == 1
+                                                            or self.fake_quant_enabled[0] == 1):
+                org_x_shape = X.shape
+                if self.group_size > 0:
+                    assert org_x_shape[-1] % self.group_size == 0
+                    X = X.reshape(-1, self.group_size)
+                assert X.dim() == 2
+
+                self.scale = self.scale.reshape(-1)
+                self.zero_point = self.zero_point.reshape(-1)
+
+            # # if ((self.observer_enabled[0] == 0) and (self.fake_quant_enabled[0] == 1)):
+            # #     import pdb;pdb.set_trace()
+
             # Do observation
             if self.observer_enabled[0] == 1:
                 self.activation_post_process(X.detach())
@@ -181,6 +196,13 @@ class FakeQuantize(FakeQuantizeBase):
                                                                self.quant_min, self.quant_max)
                 else:
                     ValueError(f"Do not support QSchema as {self.qscheme}")
+
+            if self.qscheme in [QSchemeType.per_group] and ((self.observer_enabled[0] == 1) or
+                                                            (self.fake_quant_enabled[0] == 1)):
+                X = X.reshape(org_x_shape)
+                self.scale = self.scale.reshape(X.shape[0], -1)
+                self.zero_point = self.zero_point.reshape(X.shape[0], -1)
+
         elif self.dtype == Dtype.fp8_e4m3:
             assert isinstance(self.activation_post_process, MinMaxObserver)
             if self.observer_enabled[0] == 1:

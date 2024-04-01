@@ -93,7 +93,8 @@ DEFAULT_AWQ_INT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                                         ch_axis=0,
                                                         is_dynamic=False,
                                                         quant_max=15,
-                                                        quant_min=0)
+                                                        quant_min=0,
+                                                        group_size=128)
 
 DEFAULT_AWQ_WINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_AWQ_INT4_PER_GROUP_ASYM_SPEC)
 

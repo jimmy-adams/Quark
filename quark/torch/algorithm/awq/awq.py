@@ -286,11 +286,11 @@ class AwqProcessor(BaseAlgoProcessor):
                                linear_layer: nn.Linear,
                                get_scale_zp: bool = False) -> Union[torch.Tensor, Tuple[torch.Tensor, ...]]:
         from quark.torch.quantization.tensor_quantize import FakeQuantize
-        org_w_shape = w.shape
-        if self.group_size > 0:
-            assert org_w_shape[-1] % self.group_size == 0
-            w = w.reshape(-1, self.group_size)
-        assert w.dim() == 2
+        # org_w_shape = w.shape
+        # if self.group_size > 0:
+        #     assert org_w_shape[-1] % self.group_size == 0
+        #     w = w.reshape(-1, self.group_size)
+        # assert w.dim() == 2
 
         for module in linear_layer.modules():
             if isinstance(module, FakeQuantize):
@@ -298,7 +298,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 module.enable_fake_quant()
         w_q = linear_layer._weight_quantizer(w)
 
-        w_q = w_q.reshape(org_w_shape)
+        # w_q = w_q.reshape(org_w_shape)
         linear_layer._weight_quantizer.activation_post_process.reset_min_max_vals()
         linear_layer._weight_quantizer.activation_post_process.cuda()
         for module in linear_layer.modules():
@@ -308,8 +308,8 @@ class AwqProcessor(BaseAlgoProcessor):
 
         if get_scale_zp:
             linear_layer.weight.data = w_q
-            linear_layer._weight_quantizer.scale = linear_layer._weight_quantizer.scale.view(w_q.shape[0], -1)
-            linear_layer._weight_quantizer.zero_point = linear_layer._weight_quantizer.zero_point.view(w_q.shape[0], -1)
+            # linear_layer._weight_quantizer.scale = linear_layer._weight_quantizer.scale.view(w_q.shape[0], -1)
+            # linear_layer._weight_quantizer.zero_point = linear_layer._weight_quantizer.zero_point.view(w_q.shape[0], -1)
             return
         else:
             return cast(torch.Tensor, w_q)
