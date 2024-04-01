@@ -23,20 +23,15 @@ logger = ScreenLogger(__name__)
 
 @unique
 class EnvVars(Enum):
-    QUARK_DUMP_GRAPH = (
-        "QUARK_DUMP_GRAPH",
-        "used to dump captured graph, prepared graph and quantized graph",
-        bool, lambda x: isinstance(x, bool))
+    QUARK_DUMP_GRAPH = ("QUARK_DUMP_GRAPH", "used to dump captured graph, prepared graph and quantized graph", bool,
+                        lambda x: isinstance(x, bool))
 
-    QUARK_DUMP_QUANT_RES = ("QUARK_DUMP_QUANT_RES",
-                            "used to dump res of quantized tensor", bool,
+    QUARK_DUMP_QUANT_RES = ("QUARK_DUMP_QUANT_RES", "used to dump res of quantized tensor", bool,
                             lambda x: isinstance(x, bool))
 
-    QUARK_NO_QUANT = ("QUARK_NO_QUANT", "disable quantization", bool,
-                      lambda x: isinstance(x, bool))
+    QUARK_NO_QUANT = ("QUARK_NO_QUANT", "disable quantization", bool, lambda x: isinstance(x, bool))
 
-    def __init__(self, var_name: str, var_description: str,
-                 var_type: Union[Type[bool], Type[int], Type[str]],
+    def __init__(self, var_name: str, var_description: str, var_type: Union[Type[bool], Type[int], Type[str]],
                  validation_func: Callable[..., Any]) -> None:
         self.var_name = var_name
         self.var_type = var_type

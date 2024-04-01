@@ -28,34 +28,27 @@ from .base import BaseQuantModelForCausalLM
 class LlamaForCausalLMConfig(BaseQuantModelForCausalLM):
     # layer_type = "LlamaDecoderLayer"
     # max_new_tokens_key = "max_position_embeddings"
-    inside_layer_modules = [[
-        "self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj"
-    ], ["self_attn.o_proj"], ["mlp.up_proj", "mlp.gate_proj"],
-                            ["mlp.down_proj"]]
+    inside_layer_modules = [["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj"], ["self_attn.o_proj"],
+                            ["mlp.up_proj", "mlp.gate_proj"], ["mlp.down_proj"]]
 
     @staticmethod
     def get_model_layers(model: OldLlamaForCausalLM) -> nn.ModuleList:
         return cast(nn.ModuleList, model.model.layers)
 
     @staticmethod
-    def move_embed(model: OldLlamaForCausalLM,
-                   device: Union[str, torch.device]) -> None:
+    def move_embed(model: OldLlamaForCausalLM, device: Union[str, torch.device]) -> None:
         model.model.embed_tokens = model.model.embed_tokens.to(device)
 
     @staticmethod
-    def get_layers_for_scaling(
-            module: OldLlamaDecoderLayer, input_feat: Dict[str, Any],
-            module_kwargs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def get_layers_for_scaling(module: OldLlamaDecoderLayer, input_feat: Dict[str, Any],
+                               module_kwargs: Dict[str, Any]) -> List[Dict[str, Any]]:
         layers: List[Dict[str, Any]] = []
 
         # attention input
         layers.append(
             dict(
                 prev_op=module.input_layernorm,
-                layers=[
-                    module.self_attn.q_proj, module.self_attn.k_proj,
-                    module.self_attn.v_proj
-                ],
+                layers=[module.self_attn.q_proj, module.self_attn.k_proj, module.self_attn.v_proj],
                 inp=input_feat['self_attn.q_proj'],
                 module2inspect=module.self_attn,
                 kwargs=module_kwargs,
@@ -81,11 +74,10 @@ class LlamaForCausalLMConfig(BaseQuantModelForCausalLM):
             ))
 
         # linear 2
-        layers.append(
-            dict(
-                prev_op=module.mlp.up_proj,
-                layers=[module.mlp.down_proj],
-                inp=input_feat['mlp.down_proj'],
-            ))
+        layers.append(dict(
+            prev_op=module.mlp.up_proj,
+            layers=[module.mlp.down_proj],
+            inp=input_feat['mlp.down_proj'],
+        ))
 
         return layers

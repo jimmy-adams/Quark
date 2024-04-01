@@ -34,8 +34,7 @@ from transformers.modeling_outputs import CausalLMOutputWithPast
 
 class BaseQuantModelForCausalLM(nn.Module):
 
-    def __init__(self, model: PreTrainedModel, model_type: str,
-                 is_quantized: bool, config: PretrainedConfig,
+    def __init__(self, model: PreTrainedModel, model_type: str, is_quantized: bool, config: PretrainedConfig,
                  algo_config: AlgoConfig) -> None:
         super().__init__()
         self.model = model
@@ -47,12 +46,10 @@ class BaseQuantModelForCausalLM(nn.Module):
     # def to(self, device: Union[str, torch.device]) -> nn.Module:
     #     return cast(nn.Module, self.model.to(device))
 
-    def forward(self, *args: Any,
-                **kwargs: Any) -> Union[Tuple[Any], CausalLMOutputWithPast]:
+    def forward(self, *args: Any, **kwargs: Any) -> Union[Tuple[Any], CausalLMOutputWithPast]:
         return self.model(*args, **kwargs)
 
-    def generate(self, *args: Any,
-                 **kwargs: Any) -> Union[GenerateOutput, torch.LongTensor]:
+    def generate(self, *args: Any, **kwargs: Any) -> Union[GenerateOutput, torch.LongTensor]:
         with torch.inference_mode():
             return self.model.generate(*args, **kwargs)
 
@@ -65,12 +62,9 @@ class BaseQuantModelForCausalLM(nn.Module):
             "smoothquant": SmoothQuantProcessor
         }
 
-        if (quantizer_cls := quantizer_cls_map.get(self.algo_config.name,
-                                                   None)) is None:
-            raise NotImplementedError(
-                f"{self.algo_config.name} is not supported.")
+        if (quantizer_cls := quantizer_cls_map.get(self.algo_config.name, None)) is None:
+            raise NotImplementedError(f"{self.algo_config.name} is not supported.")
 
-        quantizer = quantizer_cls(self, self.model, self.algo_config,
-                                  data_loader)
+        quantizer = quantizer_cls(self, self.model, self.algo_config, data_loader)
         quantizer.apply()
         self.is_quantized = True

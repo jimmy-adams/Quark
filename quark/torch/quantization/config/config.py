@@ -153,12 +153,10 @@ class Config:
     global_quant_config: QuantizationConfig
 
     # A dictionary mapping from layer types (e.g., 'Conv2D', 'Dense') to their quantization configurations.
-    layer_type_quant_config: Dict[str, QuantizationConfig] = field(
-        default_factory=dict)
+    layer_type_quant_config: Dict[str, QuantizationConfig] = field(default_factory=dict)
 
     # A dictionary mapping from layer names to their quantization configurations, allowing for per-layer customization.
-    layer_quant_config: Dict[str,
-                             QuantizationConfig] = field(default_factory=dict)
+    layer_quant_config: Dict[str, QuantizationConfig] = field(default_factory=dict)
 
     # A list of layer names to be excluded from quantization, enabling selective quantization of the model.
     exclude: List = field(default_factory=list)
@@ -169,5 +167,4 @@ class Config:
 
     # Optional pre-processing optimization, such as Equalization and SmoothQuant.
     # After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same.
-    pre_quant_opt_config: Optional[Union[PreQuantOptConfig,
-                                         List[PreQuantOptConfig]]] = None
+    pre_quant_opt_config: Optional[Union[PreQuantOptConfig, List[PreQuantOptConfig]]] = None

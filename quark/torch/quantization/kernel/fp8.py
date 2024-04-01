@@ -69,10 +69,7 @@ class OFP8:
 
     @classmethod
     @torch.no_grad()
-    def quantize(cls,
-                 tensor: torch.Tensor,
-                 to_dtype="e4m3",
-                 debug=False) -> torch.Tensor:
+    def quantize(cls, tensor: torch.Tensor, to_dtype="e4m3", debug=False) -> torch.Tensor:
         """ only supports e4m3 currently
             does not support e5m2 yet """
         tensor.requires_grad = False
@@ -83,12 +80,9 @@ class OFP8:
         tensor /= scale
 
         device = tensor.device
-        e = ((tensor.view(torch.int16) >> src_config["eshift"])
-             & src_config["emask"]).to(torch.uint8)
-        m = ((tensor.view(torch.int16) >> src_config["mshift"]) & 0x7).to(
-            torch.uint8)
-        s = ((tensor.view(torch.int16) >> src_config["sshift"]) & 0x1).to(
-            torch.uint8)
+        e = ((tensor.view(torch.int16) >> src_config["eshift"]) & src_config["emask"]).to(torch.uint8)
+        m = ((tensor.view(torch.int16) >> src_config["mshift"]) & 0x7).to(torch.uint8)
+        s = ((tensor.view(torch.int16) >> src_config["sshift"]) & 0x1).to(torch.uint8)
 
         idx_subnormal = torch.where(e == 0)
 
@@ -112,10 +106,7 @@ class OFP8:
         return f8, scale
 
     @classmethod
-    def dequantize(cls,
-                   tensor: torch.Tensor,
-                   scale=None,
-                   to_dtype=torch.float) -> torch.Tensor:
+    def dequantize(cls, tensor: torch.Tensor, scale=None, to_dtype=torch.float) -> torch.Tensor:
         """ fp8 -> fp32 r bf16 or fp16
          currently only support e4m3 as input """
         # print("dequantize ", "-"*20)

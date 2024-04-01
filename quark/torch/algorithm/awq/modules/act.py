@@ -26,5 +26,4 @@ class ScaledActivation(nn.Module):
         self.scales = nn.Parameter(scales.data)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return cast(torch.Tensor,
-                    self.act(x) / self.scales.view(1, 1, -1).to(x.device))
+        return cast(torch.Tensor, self.act(x) / self.scales.view(1, 1, -1).to(x.device))

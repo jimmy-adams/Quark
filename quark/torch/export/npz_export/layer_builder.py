@@ -6,9 +6,7 @@ import torch.nn as nn
 try:
     from transformers.activations import ACT2FN
 except Exception:
-    print(
-        "Cannot find transformers package. Hugginface modules cannot be exported."
-    )
+    print("Cannot find transformers package. Hugginface modules cannot be exported.")
     pass
 
 from .utils import get_rank, get_world_size
@@ -36,14 +34,12 @@ from .config_utils import ModelConfigUtils
 
 def is_linear(module: nn.Module) -> bool:
     """Returns whether the module is a linear layer."""
-    return any(
-        [k in type(module).__name__ for k in ["Linear", "Conv1D", "NormHead"]])
+    return any([k in type(module).__name__ for k in ["Linear", "Conv1D", "NormHead"]])
 
 
 def is_embedding(module: nn.Module) -> bool:
     """Returns whether the module is an embedding layer."""
-    return "Embedding" in type(module).__name__ and "Rotary" not in type(
-        module).__name__
+    return "Embedding" in type(module).__name__ and "Rotary" not in type(module).__name__
 
 
 def is_layernorm(module: nn.Module) -> bool:
@@ -67,8 +63,7 @@ def is_mlp(module: nn.Module) -> bool:
     return "MLP" in type(module).__name__
 
 
-def check_model_compatibility(
-        mods: List[nn.Module]) -> Tuple[bool, bool, bool]:
+def check_model_compatibility(mods: List[nn.Module]) -> Tuple[bool, bool, bool]:
     num_emb_layers = 0
     num_decoders = 0
     num_ln_layers = 0
@@ -80,8 +75,7 @@ def check_model_compatibility(
         elif is_layernorm(mod):
             num_ln_layers += 1
     return (
-        num_emb_layers == 1 or num_emb_layers == 2 and num_decoders == 1
-        and num_ln_layers >= 1 and num_ln_layers <= 2,
+        num_emb_layers == 1 or num_emb_layers == 2 and num_decoders == 1 and num_ln_layers >= 1 and num_ln_layers <= 2,
         num_emb_layers > 1,
         num_ln_layers > 1,
     )
@@ -90,15 +84,12 @@ def check_model_compatibility(
 def get_transformer_layers(model: nn.Module) -> List[nn.Module]:
     """Returns the root module of the transformer model."""
     if "Megatron" in type(model).__name__:
-        if hasattr(model, "model") and "GPTModel" in type(
-                model.model).__name__:
+        if hasattr(model, "model") and "GPTModel" in type(model.model).__name__:
             # NEMO mcore models can be handled with the following branch.
             model = model.model
 
         # NEMO non mcore models, we need to find the language_model module first.
-        print(
-            "Warning: this is an old NEMO checkpoint format and will be deprecated soon."
-        )
+        print("Warning: this is an old NEMO checkpoint format and will be deprecated soon.")
         children = [model]
         language_model = None
         while children and not language_model:
@@ -111,8 +102,7 @@ def get_transformer_layers(model: nn.Module) -> List[nn.Module]:
                     next_children.append(m)
             children = next_children
         if language_model:
-            layers = [m for m in language_model.embedding.children()
-                      ] + [m for m in language_model.encoder.children()]
+            layers = [m for m in language_model.embedding.children()] + [m for m in language_model.encoder.children()]
 
             if hasattr(language_model, "output_layer"):
                 layers.append(language_model.output_layer)
@@ -154,21 +144,15 @@ def get_transformer_layers(model: nn.Module) -> List[nn.Module]:
     return [m for m in model.children()]
 
 
-def build_embedding_config(mod: nn.Module,
-                           dtype: torch.dtype,
-                           norm_const: float = 1) -> EmbeddingConfig:
+def build_embedding_config(mod: nn.Module, dtype: torch.dtype, norm_const: float = 1) -> EmbeddingConfig:
     assert is_embedding(mod)
     rank, world_size = get_rank(), get_world_size()
     weight = mod.weight.detach().to(dtype) * norm_const
-    return EmbeddingConfig(
-        weight=weight if "Parallel" in mod.__class__.__name__ else torch.
-        chunk(ModelConfigUtils.pad_weights(weight, world_size),
-              world_size,
-              dim=0)[rank])
+    return EmbeddingConfig(weight=weight if "Parallel" in mod.__class__.__name__ else torch.
+                           chunk(ModelConfigUtils.pad_weights(weight, world_size), world_size, dim=0)[rank])
 
 
-def build_layernorm_config(mod: nn.Module,
-                           dtype: torch.dtype) -> LayernormConfig:
+def build_layernorm_config(mod: nn.Module, dtype: torch.dtype) -> LayernormConfig:
     assert is_layernorm(mod)
 
     layernorm_type = LAYERNORM_DEFAULT
@@ -183,8 +167,7 @@ def build_layernorm_config(mod: nn.Module,
 
     config = LayernormConfig(
         weight=weight.type(dtype),
-        bias=(mod.bias.detach().type(dtype)
-              if hasattr(mod, "bias") and mod.bias is not None else None),
+        bias=(mod.bias.detach().type(dtype) if hasattr(mod, "bias") and mod.bias is not None else None),
         layernorm_type=layernorm_type,
     )
 
@@ -222,39 +205,31 @@ def get_scaling_factor(quantizer) -> torch.Tensor:
     elif scaling_factor.dim() == 2:
         scaling_factor = scaling_factor.squeeze()
     else:
-        raise NotImplementedError(
-            f"scaling factor shape {scaling_factor.shape} not supported")
+        raise NotImplementedError(f"scaling factor shape {scaling_factor.shape} not supported")
 
     # Ensure the scaling factor is positive
-    assert torch.all(
-        scaling_factor > 0), f"scaling factor {scaling_factor} not positive."
+    assert torch.all(scaling_factor > 0), f"scaling factor {scaling_factor} not positive."
 
     return scaling_factor
 
 
 def get_activation_scaling_factor(module: nn.Module) -> torch.Tensor:
     """Returns the activation scaling factor."""
-    return (get_scaling_factor(module.input_quantizer) if hasattr(
-        module, "input_quantizer") else None)
+    return (get_scaling_factor(module.input_quantizer) if hasattr(module, "input_quantizer") else None)
 
 
 def get_weight_scaling_factor(module: nn.Module) -> torch.Tensor:
     """Returns the weight scaling factor."""
-    return (get_scaling_factor(module.weight_quantizer) if hasattr(
-        module, "weight_quantizer") else None)
+    return (get_scaling_factor(module.weight_quantizer) if hasattr(module, "weight_quantizer") else None)
 
 
 def get_kv_cache_scaling_factor(qkv_modules: List[nn.Module]) -> torch.Tensor:
     """Returns the kv_cache scaling factor if output quantizer is set. Else returns None by default."""
     scaling_factors = [
-        get_scaling_factor(module.output_quantizer) for module in qkv_modules
-        if hasattr(module, "output_quantizer")
+        get_scaling_factor(module.output_quantizer) for module in qkv_modules if hasattr(module, "output_quantizer")
     ]
 
-    scaling_factors = [
-        scaling_factor for scaling_factor in scaling_factors
-        if scaling_factor is not None
-    ]
+    scaling_factors = [scaling_factor for scaling_factor in scaling_factors if scaling_factor is not None]
 
     if not scaling_factors:
         return None
@@ -268,10 +243,7 @@ def get_kv_cache_dtype(qkv_modules: List[nn.Module]) -> str:
     If num_bits of output_quantizer is (4, 3) then returns FP8; if it is 8, returns int8,
     otherwise returns None.
     """
-    num_bits_list = [
-        qkv_module.output_quantizer.num_bits for qkv_module in qkv_modules
-        if qkv_module.output_quantizer
-    ]
+    num_bits_list = [qkv_module.output_quantizer.num_bits for qkv_module in qkv_modules if qkv_module.output_quantizer]
     if (4, 3) in num_bits_list:
         return KV_CACHE_FP8
     elif 8 in num_bits_list:
@@ -306,15 +278,13 @@ def build_qkv(
 
         qkv_weight = qkv_module.weight.detach()
         if type(qkv_module).__name__ == "Conv1D":
-            if not hasattr(qkv_module, "input_quantizer") and not hasattr(
-                    qkv_module, "output_quantizer"):
+            if not hasattr(qkv_module, "input_quantizer") and not hasattr(qkv_module, "output_quantizer"):
                 # For unquantized nn.Conv1D, the weights are transposed compared with the nn.Linear
                 qkv_weight = qkv_weight.T
 
         # Handle the case that num_kv_heads/num_attention_heads is the first dimension of QKV.
         # This logic covers MQA and GQA as well.
-        keep_channel_order = not model_metadata_config.get(
-            "head_is_first_dim", False)
+        keep_channel_order = not model_metadata_config.get("head_is_first_dim", False)
 
         hidden_size = qkv_module.weight.shape[1]
         q_weight, k_weight, v_weight = _split_fused_qkv_weight_and_scaling(
@@ -326,16 +296,14 @@ def build_qkv(
             False,
             keep_channel_order,
         )
-        qkv_activation_scaling_factor = get_activation_scaling_factor(
-            qkv_module)
+        qkv_activation_scaling_factor = get_activation_scaling_factor(qkv_module)
         q_activation_scaling_factor = qkv_activation_scaling_factor
         k_activation_scaling_factor = qkv_activation_scaling_factor
         v_activation_scaling_factor = qkv_activation_scaling_factor
 
         qkv_weight_scaling_factor = get_weight_scaling_factor(qkv_module)
 
-        if qkv_weight_scaling_factor is not None and qkv_weight_scaling_factor.numel(
-        ) != 1:
+        if qkv_weight_scaling_factor is not None and qkv_weight_scaling_factor.numel() != 1:
             # INT8 sq case
             q_weight_scaling_factor, k_weight_scaling_factor, v_weight_scaling_factor = (
                 _split_fused_qkv_weight_and_scaling(
@@ -370,23 +338,19 @@ def build_qkv(
             assert not (hasattr(m, "bias") and m.bias is not None)
 
         q_weight = qkv_modules[0].weight.detach()
-        q_activation_scaling_factor = get_activation_scaling_factor(
-            qkv_modules[0])
+        q_activation_scaling_factor = get_activation_scaling_factor(qkv_modules[0])
         q_weight_scaling_factor = get_weight_scaling_factor(qkv_modules[0])
         k_weight = qkv_modules[1].weight.detach()
-        k_activation_scaling_factor = get_activation_scaling_factor(
-            qkv_modules[1])
+        k_activation_scaling_factor = get_activation_scaling_factor(qkv_modules[1])
         k_weight_scaling_factor = get_weight_scaling_factor(qkv_modules[1])
         v_weight = qkv_modules[2].weight.detach()
-        v_activation_scaling_factor = get_activation_scaling_factor(
-            qkv_modules[2])
+        v_activation_scaling_factor = get_activation_scaling_factor(qkv_modules[2])
         v_weight_scaling_factor = get_weight_scaling_factor(qkv_modules[2])
 
         assert (not qkv_modules[0].bias and not qkv_modules[1].bias
                 and not qkv_modules[2].bias), "bias is not supported yet."
     else:
-        raise NotImplementedError(
-            f"QKV modules format {qkv_modules} not supported")
+        raise NotImplementedError(f"QKV modules format {qkv_modules} not supported")
 
     config.q = LinearConfig()
     config.q.weight = q_weight.type(dtype)
@@ -407,14 +371,12 @@ def build_qkv(
     config.v.weights_scaling_factor = v_weight_scaling_factor
 
     if not ext_config.attention_head_size:
-        ext_config.attention_head_size = config.q.weight.shape[
-            0] * training_tp // num_heads
+        ext_config.attention_head_size = config.q.weight.shape[0] * training_tp // num_heads
 
     return config
 
 
-def build_linear_config(module: nn.Module, linear_type: str,
-                        dtype: torch.dtype) -> LinearConfig:
+def build_linear_config(module: nn.Module, linear_type: str, dtype: torch.dtype) -> LinearConfig:
     """Builds the linear config for the module."""
     assert is_linear(module)
 
@@ -422,8 +384,8 @@ def build_linear_config(module: nn.Module, linear_type: str,
 
     if "NormHead" in type(module).__name__:
         torch_weight = torch.nn.functional.normalize(torch_weight)
-    elif "Conv1D" in type(module).__name__ and not (hasattr(
-            module, "input_quantizer") or hasattr(module, "output_quantizer")):
+    elif "Conv1D" in type(module).__name__ and not (hasattr(module, "input_quantizer")
+                                                    or hasattr(module, "output_quantizer")):
         # Transpose Conv1D weights to linear unless it has been transposed by the quantization.
         torch_weight = torch_weight.T
 
@@ -477,8 +439,7 @@ def build_attention_config(
         assert v
         qkv_modules = [q, k, v]
 
-    config.qkv = build_qkv(qkv_modules, model_metadata_config, dtype,
-                           ext_config)
+    config.qkv = build_qkv(qkv_modules, model_metadata_config, dtype, ext_config)
 
     config.kv_cache_scaling_factor = get_kv_cache_scaling_factor(qkv_modules)
     if config.kv_cache_scaling_factor is not None:
@@ -488,8 +449,7 @@ def build_attention_config(
 
 
 def _is_qkv(name) -> bool:
-    return all([k in name for k in ["q", "k", "v"]
-                ]) or "W_pack" in name or "c_attn" in name
+    return all([k in name for k in ["q", "k", "v"]]) or "W_pack" in name or "c_attn" in name
 
 
 def _get_hidden_act(act_func) -> str:
@@ -510,16 +470,14 @@ def _get_hidden_act(act_func) -> str:
     return act_func.__name__
 
 
-def build_mlp_config(module: nn.Module, decoder_type,
-                     dtype: torch.dtype) -> MLPConfig:
+def build_mlp_config(module: nn.Module, decoder_type, dtype: torch.dtype) -> MLPConfig:
     """Builds the MLP config for the module."""
     assert is_mlp(module)
 
     config = MLPConfig()
 
     def _split_gate_from_fc(decoder_type, module, fc_name, fc_layer):
-        if ("ColumnParallelLinear" in type(fc_layer).__name__
-                and hasattr(module.config, "gated_linear_unit")
+        if ("ColumnParallelLinear" in type(fc_layer).__name__ and hasattr(module.config, "gated_linear_unit")
                 and module.config.gated_linear_unit):
             return True
 
@@ -531,12 +489,8 @@ def build_mlp_config(module: nn.Module, decoder_type,
 
         return False
 
-    fc_keywords = set(
-        ["c_fc", "fc_in", "gate_proj", "dense_h_to_4h", "linear_fc1", "w2"])
-    proj_keywords = set([
-        "c_proj", "fc_out", "dense_4h_to_h", "4h_to_h", "down_proj",
-        "linear_fc2", "proj"
-    ])
+    fc_keywords = set(["c_fc", "fc_in", "gate_proj", "dense_h_to_4h", "linear_fc1", "w2"])
+    proj_keywords = set(["c_proj", "fc_out", "dense_4h_to_h", "4h_to_h", "down_proj", "linear_fc2", "proj"])
     gate_keywords = set(["up_proj", "dense_h_to_4h_2", "w1"])
 
     for name, layer in module.named_children():
@@ -550,11 +504,8 @@ def build_mlp_config(module: nn.Module, decoder_type,
             if any([keyword == name for keyword in fc_keywords]):
                 if split_gate:
                     # We have to split the gate from the fc
-                    weights = torch.chunk(layer.weight.detach().type(dtype),
-                                          2,
-                                          dim=0)
-                    activation_scaling_factor = get_activation_scaling_factor(
-                        layer)
+                    weights = torch.chunk(layer.weight.detach().type(dtype), 2, dim=0)
+                    activation_scaling_factor = get_activation_scaling_factor(layer)
                     weight_scaling_factor = get_weight_scaling_factor(layer)
 
                     weight_scaling_factors = [None, None]
@@ -562,37 +513,30 @@ def build_mlp_config(module: nn.Module, decoder_type,
                     if weight_scaling_factor is not None:
                         if weight_scaling_factor.numel() != 1:
                             # for Int8 SQ case, we split the weight scaling factor into two parts.
-                            weight_scaling_factors = torch.chunk(
-                                weight_scaling_factor, 2, dim=0)
+                            weight_scaling_factors = torch.chunk(weight_scaling_factor, 2, dim=0)
                         else:
                             # for FP8 case that weight_scaling_factor is a scalar, we repeat it for the gate.
-                            weight_scaling_factors = (
-                                [weight_scaling_factor] *
-                                2 if weight_scaling_factor is not None else
-                                [None, None])
+                            weight_scaling_factors = ([weight_scaling_factor] *
+                                                      2 if weight_scaling_factor is not None else [None, None])
 
                     config.fc = LinearConfig()
                     config.fc.linear_type = LINEAR_COLUMN
                     config.fc.weight = weights[0]
-                    config.fc.weights_scaling_factor = weight_scaling_factors[
-                        0]
+                    config.fc.weights_scaling_factor = weight_scaling_factors[0]
                     config.fc.activation_scaling_factor = activation_scaling_factor
 
                     config.gate = LinearConfig()
                     config.gate.linear_type = LINEAR_COLUMN
                     config.gate.weight = weights[1]
-                    config.gate.weights_scaling_factor = weight_scaling_factors[
-                        1]
+                    config.gate.weights_scaling_factor = weight_scaling_factors[1]
                     config.gate.activation_scaling_factor = activation_scaling_factor
                 else:
                     if decoder_type == "chatglm":
                         weight_org = layer.weight.type(dtype)
                         weight_list = torch.chunk(weight_org, 2, dim=0)
-                        weight = torch.cat([weight_list[1], weight_list[0]],
-                                           dim=0)
+                        weight = torch.cat([weight_list[1], weight_list[0]], dim=0)
                         layer.weight = torch.nn.Parameter(weight)
-                    config.fc = build_linear_config(layer, LINEAR_COLUMN,
-                                                    dtype)
+                    config.fc = build_linear_config(layer, LINEAR_COLUMN, dtype)
 
             elif any([keyword == name for keyword in proj_keywords]):
                 config.proj = build_linear_config(layer, LINEAR_ROW, dtype)
@@ -613,8 +557,7 @@ def build_mlp_config(module: nn.Module, decoder_type,
     else:
         for act in ["act", "act_fn"]:
             if hasattr(module, act):
-                hidden_act = _get_hidden_act(getattr(module,
-                                                     act)).split("_")[0]
+                hidden_act = _get_hidden_act(getattr(module, act)).split("_")[0]
                 break
 
     if hidden_act is None:
@@ -632,8 +575,7 @@ def build_decoder_config(
 ) -> DecoderLayerConfig:
     """Builds the full decoder config from the module."""
     quantization = _get_quantization(module)
-    config = DecoderLayerConfig(decoder_type=decoder_type,
-                                quantization=quantization)
+    config = DecoderLayerConfig(decoder_type=decoder_type, quantization=quantization)
     for k in ["n_head", "num_attention_heads", "n_heads"]:
         if k in model_metadata_config:
             config.num_attention_heads = model_metadata_config[k]
@@ -673,8 +615,7 @@ def build_decoder_config(
 
     for k in ["apply_residual_connection_post_layernorm"]:
         if k in model_metadata_config:
-            config.apply_residual_connection_post_layernorm = model_metadata_config[
-                k]
+            config.apply_residual_connection_post_layernorm = model_metadata_config[k]
 
     for k in ["use_cache"]:
         if k in model_metadata_config:
@@ -721,9 +662,7 @@ def build_decoder_config(
                 config.post_layernorm = layernorm_config
 
         elif is_attention(layer):
-            config.attention = build_attention_config(layer,
-                                                      model_metadata_config,
-                                                      dtype, config)
+            config.attention = build_attention_config(layer, model_metadata_config, dtype, config)
 
         elif is_mlp(layer):
             config.mlp = build_mlp_config(layer, decoder_type, dtype)
@@ -742,9 +681,8 @@ def _split_fused_qkv_weight_and_scaling(
 ):
     """Reorder the qkv weight for spliting QKV weights."""
     num_kv_heads = num_kv_heads if num_kv_heads else num_heads
-    assert (
-        num_heads % num_kv_heads == 0
-    ), f"num_heads({num_heads}) must be divisible by num_kv_heads({num_kv_heads}))."
+    assert (num_heads %
+            num_kv_heads == 0), f"num_heads({num_heads}) must be divisible by num_kv_heads({num_kv_heads}))."
 
     # The number of attention heads per group: N q head + 1 k head + 1 v head.
     num_group_heads = num_heads // num_kv_heads + 2
@@ -776,10 +714,8 @@ def _split_fused_qkv_weight_and_scaling(
             v_w = v_w.reshape(-1)
     else:
         # Split Q/K/V weights
-        weight = weight.reshape(num_kv_heads_single_tp, num_group_heads,
-                                size_per_head, qkv_in)
-        q_w = weight[:, :-2,
-                     ...]  # (nKV, num_heads // nKV, size_per_head, qkv_in)
+        weight = weight.reshape(num_kv_heads_single_tp, num_group_heads, size_per_head, qkv_in)
+        q_w = weight[:, :-2, ...]  # (nKV, num_heads // nKV, size_per_head, qkv_in)
         k_w = weight[:, -2:-1, ...]  # (nKV, 1, size_per_head, qkv_in)
         v_w = weight[:, -1:, ...]  # (nKV, 1, size_per_head, qkv_in)
 
@@ -809,16 +745,13 @@ def _get_quantization(decoder_layer) -> str:
                         return QUANTIZATION_NONE
                     w_quantizer = layer.weight_quantizer
                     if w_quantizer.num_bits == 4:
-                        assert (w_quantizer.block_sizes
-                                > 0), "Invalid block_sizes"
+                        assert (w_quantizer.block_sizes > 0), "Invalid block_sizes"
                         return QUANTIZATION_INT4_AWQ
                     elif w_quantizer.num_bits == 8:
                         return QUANTIZATION_INT8_SQ
                     elif w_quantizer.num_bits == (4, 3):
                         return QUANTIZATION_FP8
                     else:
-                        raise NotImplementedError(
-                            f"Unsupported quantizer with num_bits: {w_quantizer.num_bits}"
-                        )
+                        raise NotImplementedError(f"Unsupported quantizer with num_bits: {w_quantizer.num_bits}")
 
     return QUANTIZATION_NONE

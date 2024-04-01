@@ -28,12 +28,9 @@ class DebugLogger:
         if not os.path.exists(debug_file_dir):
             os.makedirs(debug_file_dir)
 
-        file_handler = logging.FileHandler(os.path.join(
-            debug_file_dir, f'{name}_debug.log'),
-                                           mode="w")
+        file_handler = logging.FileHandler(os.path.join(debug_file_dir, f'{name}_debug.log'), mode="w")
         file_handler.setLevel(logging.DEBUG)
-        formatter = logging.Formatter(
-            '%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+        formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
         file_handler.setFormatter(formatter)
 
         self.logger.addHandler(file_handler)
@@ -87,25 +84,11 @@ class ScreenLogger:
 
         self.logger.addHandler(console_handler)
 
-    def info(self,
-             msg: str,
-             allow_duplicate: bool = True,
-             *args: Any,
-             **kwargs: Any) -> None:
-        self.logger.info(msg,
-                         extra={'allow_duplicate': allow_duplicate},
-                         *args,
-                         **kwargs)
+    def info(self, msg: str, allow_duplicate: bool = True, *args: Any, **kwargs: Any) -> None:
+        self.logger.info(msg, extra={'allow_duplicate': allow_duplicate}, *args, **kwargs)
 
-    def warning(self,
-                msg: str,
-                allow_duplicate: bool = True,
-                *args: Any,
-                **kwargs: Any) -> None:
-        self.logger.warning(msg,
-                            extra={'allow_duplicate': allow_duplicate},
-                            *args,
-                            **kwargs)
+    def warning(self, msg: str, allow_duplicate: bool = True, *args: Any, **kwargs: Any) -> None:
+        self.logger.warning(msg, extra={'allow_duplicate': allow_duplicate}, *args, **kwargs)
 
     def error(self,
               msg: str,
@@ -115,10 +98,7 @@ class ScreenLogger:
               **kwargs: Any) -> None:
         if error_code:
             msg = f"[Error Code: {error_code}] {msg}"
-        self.logger.error(msg,
-                          extra={'allow_duplicate': allow_duplicate},
-                          *args,
-                          **kwargs)
+        self.logger.error(msg, extra={'allow_duplicate': allow_duplicate}, *args, **kwargs)
 
     def exception(self, msg: str, *args: Any, **kwargs: Any) -> None:
         self.logger.exception(msg, *args, **kwargs)

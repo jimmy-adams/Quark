@@ -16,8 +16,7 @@
 from typing import Any, Dict, List, cast
 
 import torch.nn as nn
-from transformers.models.opt.modeling_opt import (OPTDecoderLayer,
-                                                  OPTForCausalLM)
+from transformers.models.opt.modeling_opt import (OPTDecoderLayer, OPTForCausalLM)
 
 from .base import BaseQuantModelForCausalLM
 
@@ -26,9 +25,8 @@ class OptForCausalLMConfig(BaseQuantModelForCausalLM):
     # layer_type = "OPTDecoderLayer"
     # max_new_tokens_key = "max_position_embeddings"
 
-    inside_layer_modules = [[
-        "self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj"
-    ], ["self_attn.out_proj"], ["fc1"], ["fc2"]]
+    inside_layer_modules = [["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj"], ["self_attn.out_proj"],
+                            ["fc1"], ["fc2"]]
 
     @staticmethod
     def get_model_layers(model: OPTForCausalLM) -> nn.ModuleList:
@@ -36,24 +34,18 @@ class OptForCausalLMConfig(BaseQuantModelForCausalLM):
 
     @staticmethod
     def move_embed(model: OPTForCausalLM, device: str) -> None:
-        model.model.decoder.embed_tokens = model.model.decoder.embed_tokens.to(
-            device)
-        model.model.decoder.embed_positions = model.model.decoder.embed_positions.to(
-            device)
+        model.model.decoder.embed_tokens = model.model.decoder.embed_tokens.to(device)
+        model.model.decoder.embed_positions = model.model.decoder.embed_positions.to(device)
 
     @staticmethod
-    def get_layers_for_scaling(
-            module: OPTDecoderLayer, input_feat: Dict[str, Any],
-            module_kwargs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def get_layers_for_scaling(module: OPTDecoderLayer, input_feat: Dict[str, Any],
+                               module_kwargs: Dict[str, Any]) -> List[Dict[str, Any]]:
         layers: List[Dict[str, Any]] = []
         # attention input
         layers.append(
             dict(
                 prev_op=module.self_attn_layer_norm,
-                layers=[
-                    module.self_attn.q_proj, module.self_attn.k_proj,
-                    module.self_attn.v_proj
-                ],
+                layers=[module.self_attn.q_proj, module.self_attn.k_proj, module.self_attn.v_proj],
                 inp=input_feat['self_attn.q_proj'],
                 module2inspect=module.self_attn,
                 kwargs=module_kwargs,
@@ -68,19 +60,17 @@ class OptForCausalLMConfig(BaseQuantModelForCausalLM):
             ))
 
         # linear 1
-        layers.append(
-            dict(
-                prev_op=module.final_layer_norm,
-                layers=[module.fc1],
-                inp=input_feat['fc1'],
-            ))
+        layers.append(dict(
+            prev_op=module.final_layer_norm,
+            layers=[module.fc1],
+            inp=input_feat['fc1'],
+        ))
 
         # linear 2
-        layers.append(
-            dict(
-                prev_op=module.fc1,
-                layers=[module.fc2],
-                inp=input_feat['fc2'],
-            ))
+        layers.append(dict(
+            prev_op=module.fc1,
+            layers=[module.fc2],
+            inp=input_feat['fc2'],
+        ))
 
         return layers

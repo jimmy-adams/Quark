@@ -23,14 +23,11 @@ from transformers.models.llama.modeling_llama import LlamaRMSNorm
 from transformers.activations import NewGELUActivation, PytorchGELUTanh, GELUActivation
 
 allowed_norms = [nn.LayerNorm, LlamaRMSNorm]
-allowed_act_fns = [
-    nn.GELU, BloomGelu, NewGELUActivation, PytorchGELUTanh, GELUActivation
-]
+allowed_act_fns = [nn.GELU, BloomGelu, NewGELUActivation, PytorchGELUTanh, GELUActivation]
 
 
 @torch.no_grad()
-def apply_clip(module: nn.Module,
-               clip_list: List[Tuple[str, torch.Tensor]]) -> None:
+def apply_clip(module: nn.Module, clip_list: List[Tuple[str, torch.Tensor]]) -> None:
     for name, max_val in clip_list:
         layer: nn.Linear = cast(nn.Linear, get_op_by_name(module, name))
         layer.cuda()
@@ -42,10 +39,9 @@ def apply_clip(module: nn.Module,
         layer.cpu()
 
 
-def apply_scale(
-        module: nn.Module,
-        scales_list: List[Tuple[str, Tuple[str, ...], torch.Tensor]],
-        input_feat_dict: Optional[Dict[str, torch.Tensor]] = None) -> None:
+def apply_scale(module: nn.Module,
+                scales_list: List[Tuple[str, Tuple[str, ...], torch.Tensor]],
+                input_feat_dict: Optional[Dict[str, torch.Tensor]] = None) -> None:
     for prev_op_name, layer_names, scales in scales_list:
         prev_op = get_op_by_name(module, prev_op_name)
         layers = [get_op_by_name(module, name) for name in layer_names]
@@ -58,9 +54,7 @@ def apply_scale(
             assert len(layers) == 1
             scale_fc_fc(prev_op, layers[0], scales)
 
-        elif any(isinstance(prev_op, t)
-                 for t in allowed_norms) or 'rmsnorm' in str(
-                     prev_op.__class__).lower():
+        elif any(isinstance(prev_op, t) for t in allowed_norms) or 'rmsnorm' in str(prev_op.__class__).lower():
             scale_ln_fcs(prev_op, layers, scales)
 
         elif any(isinstance(prev_op, t) for t in allowed_act_fns):
@@ -69,8 +63,7 @@ def apply_scale(
             scale_gelu_fc(prev_op, layers[0], scales)
 
         else:
-            raise NotImplementedError(
-                f"prev_op {type(prev_op)} not supported yet!")
+            raise NotImplementedError(f"prev_op {type(prev_op)} not supported yet!")
 
         # apply the scaling to input feat if given; prepare it for clipping
         if input_feat_dict is not None:
@@ -85,8 +78,7 @@ def apply_scale(
 
 
 @torch.no_grad()
-def scale_ln_fcs(ln: nn.Module, fcs: List[nn.Module],
-                 scales: torch.Tensor) -> None:
+def scale_ln_fcs(ln: nn.Module, fcs: List[nn.Module], scales: torch.Tensor) -> None:
     if not isinstance(fcs, list):
         fcs = [fcs]
 
@@ -125,8 +117,7 @@ def scale_fc_fc(fc1: nn.Module, fc2: nn.Module, scales: torch.Tensor) -> None:
 
 
 @torch.no_grad()
-def scale_gelu_fc(gelu: nn.Module, fc: nn.Module,
-                  scales: torch.Tensor) -> None:
+def scale_gelu_fc(gelu: nn.Module, fc: nn.Module, scales: torch.Tensor) -> None:
     assert any(isinstance(gelu, t) for t in allowed_act_fns)
     assert isinstance(fc, nn.Linear)
 

@@ -27,8 +27,7 @@ if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import \
         BaseQuantModelForCausalLM
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.module import (get_device, get_named_linears,
-                                                move_to_device)
+from quark.torch.algorithm.utils.module import (get_device, get_named_linears, move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 from tqdm import tqdm
 from transformers import PreTrainedModel
@@ -58,8 +57,7 @@ class GPTQ:
             W = W.t()
         self.rows = W.shape[0]
         self.columns = W.shape[1]
-        self.H: Optional[torch.Tensor] = torch.zeros(
-            (self.columns, self.columns), device=self.dev)
+        self.H: Optional[torch.Tensor] = torch.zeros((self.columns, self.columns), device=self.dev)
         self.nsamples = 0
         self.quantizer = Quantizer()
         self.inp1: Optional[torch.Tensor] = None
@@ -73,8 +71,7 @@ class GPTQ:
         if len(inp.shape) == 2:
             inp = inp.unsqueeze(0)
         tmp = inp.shape[0]
-        if isinstance(self.layer, nn.Linear) or isinstance(
-                self.layer, transformers.Conv1D):
+        if isinstance(self.layer, nn.Linear) or isinstance(self.layer, transformers.Conv1D):
             if len(inp.shape) == 3:
                 inp = inp.reshape((-1, inp.shape[-1]))
             inp = inp.t()
@@ -168,9 +165,7 @@ class GPTQ:
                 if group_size != -1:
                     if not static_groups:
                         if (i1 + i) % group_size == 0:
-                            self.quantizer.find_params(
-                                W[:, (i1 + i):(i1 + i + group_size)],
-                                weight=True)
+                            self.quantizer.find_params(W[:, (i1 + i):(i1 + i + group_size)], weight=True)
 
                         if ((i1 + i) // group_size) - now_idx == -1:
                             scale.append(self.quantizer.scale)
@@ -188,8 +183,7 @@ class GPTQ:
                 Losses1[:, i] = (w - q)**2 / d**2
 
                 err1 = (w - q) / d
-                W1[:, i:] -= err1.unsqueeze(1).matmul(Hinv1[i,
-                                                            i:].unsqueeze(0))
+                W1[:, i:] -= err1.unsqueeze(1).matmul(Hinv1[i, i:].unsqueeze(0))
                 Err1[:, i] = err1
 
             Q[:, i1:i2] = Q1
@@ -220,8 +214,7 @@ class GPTQ:
 
         if isinstance(self.layer, transformers.Conv1D):
             Q = Q.t()
-        self.layer.weight.data = Q.reshape(self.layer.weight.shape).type_as(
-            self.layer.weight.data)
+        self.layer.weight.data = Q.reshape(self.layer.weight.shape).type_as(self.layer.weight.data)
         if os.environ.get("DEBUG"):
             logger.debug(torch.sum((self.layer(self.inp1) - self.out1)**2))
 
@@ -244,8 +237,7 @@ class GPTQ:
 
 class GptqProcessor(BaseAlgoProcessor):
 
-    def __init__(self, gptq_model: BaseQuantModelForCausalLM,
-                 model: PreTrainedModel, quant_algo_config: AlgoConfig,
+    def __init__(self, gptq_model: BaseQuantModelForCausalLM, model: PreTrainedModel, quant_algo_config: AlgoConfig,
                  data_loader) -> None:
         # assert isinstance(quant_algo_config, GPTQConfig)
         self.gptq_model = gptq_model
@@ -262,12 +254,10 @@ class GptqProcessor(BaseAlgoProcessor):
         self.data_loader = data_loader
         self.modules, self.module_kwargs, self.inps = self.init_quant()
 
-    def init_quant(
-            self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+    def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
         modules = self.gptq_model.get_model_layers(self.model)
 
-        modules, layer_kwargs, inputs = cache_model_inps(
-            self.gptq_model, self.model, modules, self.data_loader)
+        modules, layer_kwargs, inputs = cache_model_inps(self.gptq_model, self.model, modules, self.data_loader)
         return modules, layer_kwargs, inputs
 
     def apply(self) -> None:
@@ -303,32 +293,24 @@ class GptqProcessor(BaseAlgoProcessor):
                         mse=False,
                     )
 
-                def add_batch(
-                    name: str
-                ) -> Callable[
-                    [torch.nn.Module, Tuple[torch.Tensor,
-                                            ...], torch.Tensor], None]:
+                def add_batch(name: str) -> Callable[[torch.nn.Module, Tuple[torch.Tensor, ...], torch.Tensor], None]:
 
-                    def tmp(_: nn.Module, inp: Tuple[torch.Tensor, ...],
-                            out: torch.Tensor) -> None:
+                    def tmp(_: nn.Module, inp: Tuple[torch.Tensor, ...], out: torch.Tensor) -> None:
                         gptq[name].add_batch(inp[0].data, out.data)
 
                     return tmp
 
                 handles = []
                 for name in subset:
-                    handles.append(subset[name].register_forward_hook(
-                        add_batch(name)))
+                    handles.append(subset[name].register_forward_hook(add_batch(name)))
 
                 # collect linear input data to calculate Hessian
                 for j in range(num_batches):
-                    layer_input = move_to_device(layer_inputs[j],
-                                                 cur_layer_device)
+                    layer_input = move_to_device(layer_inputs[j], cur_layer_device)
                     additional_layer_inputs = {}
                     for k, v in self.module_kwargs.items():
                         if isinstance(v, torch.Tensor):
-                            additional_layer_inputs[k] = move_to_device(
-                                v, cur_layer_device)
+                            additional_layer_inputs[k] = move_to_device(v, cur_layer_device)
                         else:
                             additional_layer_inputs[k] = v
 
@@ -338,9 +320,7 @@ class GptqProcessor(BaseAlgoProcessor):
                     h.remove()
 
                 for name in subset:
-                    print(
-                        f'Quantizing {name} in layer {i + 1}/{len(self.modules)}...'
-                    )
+                    print(f'Quantizing {name} in layer {i + 1}/{len(self.modules)}...')
                     gptq[name].fasterquant(percdamp=self.damp_percent,
                                            group_size=self.group_size,
                                            actorder=self.act_order,
@@ -352,8 +332,7 @@ class GptqProcessor(BaseAlgoProcessor):
                 layer_input = move_to_device(layer_inputs[j], cur_layer_device)
                 for k, v in self.module_kwargs.items():
                     if isinstance(v, torch.Tensor):
-                        additional_layer_inputs[k] = move_to_device(
-                            v, cur_layer_device)
+                        additional_layer_inputs[k] = move_to_device(v, cur_layer_device)
                     else:
                         additional_layer_inputs[k] = v
                 additional_layer_inputs['past_key_value'] = None
@@ -364,11 +343,8 @@ class GptqProcessor(BaseAlgoProcessor):
                         cur_layer_device if cache_examples_on_gpu else CPU))
                 layer_outputs.append(layer_output)
 
-            self.modules[i] = cast(
-                nn.Module,
-                move_to_device(
-                    layer,
-                    CPU if force_layer_back_to_cpu else cur_layer_device))
+            self.modules[i] = cast(nn.Module, move_to_device(layer,
+                                                             CPU if force_layer_back_to_cpu else cur_layer_device))
             del layer
             del gptq
             del layer_inputs

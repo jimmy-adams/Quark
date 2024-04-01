@@ -93,8 +93,7 @@ class QKVConfig(BaseConfig):
         The Q, K, V bias are concat together.
         """
         if self.q.bias is None:
-            assert (self.k.bias is None and self.v.bias
-                    is None), "K and V should have valid bias as Q"
+            assert (self.k.bias is None and self.v.bias is None), "K and V should have valid bias as Q"
             return None
         return torch.cat((self.q.bias, self.k.bias, self.v.bias))
 
@@ -104,8 +103,7 @@ class QKVConfig(BaseConfig):
 
         The max of the Q, K, V activation scaling factors is returned.
         """
-        if (self.q.activation_scaling_factor is None
-                or self.k.activation_scaling_factor is None
+        if (self.q.activation_scaling_factor is None or self.k.activation_scaling_factor is None
                 or self.v.activation_scaling_factor is None):
             return None
 
@@ -122,8 +120,7 @@ class QKVConfig(BaseConfig):
         If the quantization is FP8, the max of the Q, K, V weight scaling factors is returned.
         If the quanitzation is INT8_SQ, the concat value is returned.
         """
-        if (self.q.weights_scaling_factor is None
-                or self.k.weights_scaling_factor is None
+        if (self.q.weights_scaling_factor is None or self.k.weights_scaling_factor is None
                 or self.v.weights_scaling_factor is None):
             return None
 
@@ -213,9 +210,7 @@ class ModelConfig(BaseConfig):
     @property
     def vocab_size_padded(self):
         """Returns the padded vocab_size of the model rounds to the tensor_parallel."""
-        return int(
-            math.ceil(self.vocab_size / self.tensor_parallel) *
-            self.tensor_parallel)
+        return int(math.ceil(self.vocab_size / self.tensor_parallel) * self.tensor_parallel)
 
     @property
     def hidden_size(self):
@@ -235,8 +230,7 @@ class ModelConfig(BaseConfig):
     @property
     def num_kv_heads(self):
         """Returns the num_key_value_heads of the model."""
-        return (self.layers[0].num_kv_heads if self.layers[0].num_kv_heads > 0
-                else self.num_attention_heads)
+        return (self.layers[0].num_kv_heads if self.layers[0].num_kv_heads > 0 else self.num_attention_heads)
 
     @property
     def hidden_act(self):

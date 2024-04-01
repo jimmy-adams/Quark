@@ -70,24 +70,18 @@ class NNModuleTracer(Tracer):
             return TracerTensor(t, p)
 
         module_qualified_name = self.path_of_module(m)
-        with ScopeContextManager(self.scope,
-                                 Scope(module_qualified_name,
-                                       type(m))) as _scope:
-            self.module_stack[_scope.module_path] = (module_qualified_name,
-                                                     _scope.module_type)
+        with ScopeContextManager(self.scope, Scope(module_qualified_name, type(m))) as _scope:
+            self.module_stack[_scope.module_path] = (module_qualified_name, _scope.module_type)
             if not self.is_leaf_module(m, module_qualified_name):
                 ret_val = forward(*args, **kwargs)
             else:
                 cnt = 0
 
                 def replace_args(x):
-                    if isinstance(x, torch.Tensor) and not isinstance(
-                            x, TracerTensor):
+                    if isinstance(x, torch.Tensor) and not isinstance(x, TracerTensor):
                         nonlocal cnt
                         cnt += 1
-                        out = self.create_proxy(
-                            "placeholder",
-                            f"{module_qualified_name}_arg_{str(cnt)}", (), {})
+                        out = self.create_proxy("placeholder", f"{module_qualified_name}_arg_{str(cnt)}", (), {})
                         return out
                     elif isinstance(x, TracerTensor):
                         return x.proxy
@@ -97,17 +91,14 @@ class NNModuleTracer(Tracer):
 
                 proxy_args = pytree.tree_map(replace_args, args)
                 proxy_kwargs = pytree.tree_map(replace_args, kwargs)
-                ret_proxys = self.create_proxy("call_module",
-                                               module_qualified_name,
-                                               proxy_args, proxy_kwargs)
+                ret_proxys = self.create_proxy("call_module", module_qualified_name, proxy_args, proxy_kwargs)
 
                 r = forward(*args, **kwargs)
 
                 if isinstance(r, list):
                     ret_val = [wrap(t, ret_proxys[i]) for i, t in enumerate(r)]
                 elif isinstance(r, tuple):
-                    ret_val = tuple(
-                        wrap(t, ret_proxys[i]) for i, t in enumerate(r))
+                    ret_val = tuple(wrap(t, ret_proxys[i]) for i, t in enumerate(r))
                 else:
                     ret_val = wrap(r, ret_proxys)
 
@@ -116,8 +107,7 @@ class NNModuleTracer(Tracer):
 
         return ret_val
 
-    def trace(self, root: torch.nn.Module, args: Tuple[Any, ...],
-              kwargs: Dict[str, Any]) -> Graph:
+    def trace(self, root: torch.nn.Module, args: Tuple[Any, ...], kwargs: Dict[str, Any]) -> Graph:
         self.root = root
         tracer_cls = getattr(self, "__class__", None)
         self.graph = Graph(tracer_cls=tracer_cls)
@@ -131,10 +121,7 @@ class NNModuleTracer(Tracer):
             return self.call_module(mod, forward, args, kwargs)
 
         with _Patcher() as patcher:
-            patcher.patch_method(torch.nn.Module,
-                                 "__call__",
-                                 module_call_wrapper,
-                                 deduplicate=False)
+            patcher.patch_method(torch.nn.Module, "__call__", module_call_wrapper, deduplicate=False)
 
             root(*args, **kwargs)
 

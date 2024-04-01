@@ -18,8 +18,7 @@ import torch
 
 
 def pof2_minmax(value: torch.Tensor) -> torch.Tensor:
-    return torch.sign(value) * (torch.pow(
-        2.0, (torch.floor(torch.log2(torch.abs(value))) + 1)))
+    return torch.sign(value) * (torch.pow(2.0, (torch.floor(torch.log2(torch.abs(value))) + 1)))
 
 
 class QParamsMethod(ABC):

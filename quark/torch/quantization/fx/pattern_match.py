@@ -19,17 +19,15 @@ from typing import List, Type, Union
 from torch.fx import Graph, Node
 
 
-def _is_match(node_module: nn.Module,
-              pattern_part: Union[List[Type[nn.Module]], Type[nn.Module]]):
+def _is_match(node_module: nn.Module, pattern_part: Union[List[Type[nn.Module]], Type[nn.Module]]):
     if isinstance(pattern_part, list):
         return any(isinstance(node_module, p) for p in pattern_part)
     else:
         return isinstance(node_module, pattern_part)
 
 
-def find_pattern_matches_for_nn_module(
-        pattern: List[Type[nn.Module]], graph: Graph,
-        model: torch.nn.Module) -> List[List[Node]]:
+def find_pattern_matches_for_nn_module(pattern: List[Type[nn.Module]], graph: Graph,
+                                       model: torch.nn.Module) -> List[List[Node]]:
     results: List[List[Node]] = []
     for node in graph.nodes:
         if node.op != 'call_module':
@@ -53,7 +51,6 @@ def find_pattern_matches_for_nn_module(
                 if next_node.op == 'call_module':
                     next_module = model.get_submodule(next_node.target)
                     if _is_match(next_module, next_pattern_part):
-                        queue.append((next_node, pattern_idx + 1,
-                                      current_path + [next_node]))
+                        queue.append((next_node, pattern_idx + 1, current_path + [next_node]))
 
     return results

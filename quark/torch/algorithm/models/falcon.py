@@ -27,8 +27,7 @@ from .base import BaseQuantModelForCausalLM
 class FalconForCausalLMConfig(BaseQuantModelForCausalLM):
     # layer_type = "LlamaDecoderLayer"
     # max_new_tokens_key = "max_position_embeddings"
-    inside_layer_modules = [["self_attention.query_key_value"],
-                            ["self_attention.dense"], ["mlp.dense_h_to_4h"],
+    inside_layer_modules = [["self_attention.query_key_value"], ["self_attention.dense"], ["mlp.dense_h_to_4h"],
                             ["mlp.dense_4h_to_h"]]
 
     @staticmethod
@@ -36,15 +35,12 @@ class FalconForCausalLMConfig(BaseQuantModelForCausalLM):
         return cast(nn.ModuleList, model.transformer.h)
 
     @staticmethod
-    def move_embed(model: FalconForCausalLM,
-                   device: Union[str, torch.device]) -> None:
-        model.transformer.word_embeddings = model.transformer.word_embeddings.to(
-            device)
+    def move_embed(model: FalconForCausalLM, device: Union[str, torch.device]) -> None:
+        model.transformer.word_embeddings = model.transformer.word_embeddings.to(device)
 
     @staticmethod
-    def get_layers_for_scaling(
-            module: OldFalconDecoderLayer, input_feat: Dict[str, Any],
-            module_kwargs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def get_layers_for_scaling(module: OldFalconDecoderLayer, input_feat: Dict[str, Any],
+                               module_kwargs: Dict[str, Any]) -> List[Dict[str, Any]]:
         layers: List[Dict[str, Any]] = []
 
         # Falcon 7B (older architecture)
@@ -53,10 +49,7 @@ class FalconForCausalLMConfig(BaseQuantModelForCausalLM):
             layers.append(
                 dict(
                     prev_op=module.input_layernorm,
-                    layers=[
-                        module.mlp.dense_h_to_4h,
-                        module.self_attention.query_key_value
-                    ],
+                    layers=[module.mlp.dense_h_to_4h, module.self_attention.query_key_value],
                     inp=input_feat['self_attention.query_key_value'],
                     module2inspect=module,
                     kwargs=module_kwargs,

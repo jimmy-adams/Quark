@@ -43,8 +43,7 @@ class CalibDataDesc:
 CalibDataSetType = List[Dict[str, torch.Tensor]]
 
 
-def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
-                seqlen: int) -> CalibDataSetType:
+def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int, seqlen: int) -> CalibDataSetType:
 
     dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation")
     dataset = dataset.shuffle(seed=seed)
@@ -69,8 +68,7 @@ def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
     logging.debug(f" * Split into {n_split} blocks")
     traindataset = []
     for i in range(n_split):
-        traindataset.append(
-            {"input_ids": cat_samples[:, i * seqlen:(i + 1) * seqlen]})
+        traindataset.append({"input_ids": cat_samples[:, i * seqlen:(i + 1) * seqlen]})
     return traindataset
     # return [cat_samples[:, i*seqlen:(i+1)*seqlen] for i in range(n_split)]
 
@@ -95,15 +93,11 @@ def get_wikitext2(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
         j = i + seqlen
         inp = trainenc.input_ids[:, i:j]
         attention_mask = torch.ones_like(inp)
-        traindataset.append({
-            'input_ids': inp,
-            'attention_mask': attention_mask
-        })
+        traindataset.append({'input_ids': inp, 'attention_mask': attention_mask})
     return traindataset, testenc
 
 
-def get_calib_samples(data_desc: CalibDataDesc,
-                      tokenizer: PreTrainedTokenizer) -> CalibDataSetType:
+def get_calib_samples(data_desc: CalibDataDesc, tokenizer: PreTrainedTokenizer) -> CalibDataSetType:
     if data_desc.dataset_name == "wikitext":
         traindataset, _ = get_wikitext2(
             tokenizer,
@@ -112,7 +106,6 @@ def get_calib_samples(data_desc: CalibDataDesc,
             data_desc.seqlen,
         )
     elif data_desc.dataset_name == "pileval":
-        traindataset = get_pileval(tokenizer, data_desc.nsamples,
-                                   data_desc.seed, data_desc.seqlen)
+        traindataset = get_pileval(tokenizer, data_desc.nsamples, data_desc.seed, data_desc.seqlen)
 
     return traindataset

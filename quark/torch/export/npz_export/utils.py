@@ -27,18 +27,14 @@ def pad_embedding_lm_head(model_config: ModelConfig, padding_factor: int = 64):
     if vocab_size % padding_factor == 0:
         return
 
-    pad_vocab_size = int(
-        (vocab_size + padding_factor - 1) / padding_factor) * padding_factor
+    pad_vocab_size = int((vocab_size + padding_factor - 1) / padding_factor) * padding_factor
     model_config.vocab_size = pad_vocab_size
 
     if hasattr(model_config, "vocab_embedding"):
         embedding_config = model_config.vocab_embedding
         original_weight = embedding_config.weight
         pad_size = (0, 0, 0, pad_vocab_size - original_weight.shape[0])
-        embedding_config.weight = torch.nn.functional.pad(original_weight,
-                                                          pad_size,
-                                                          mode="constant",
-                                                          value=0)
+        embedding_config.weight = torch.nn.functional.pad(original_weight, pad_size, mode="constant", value=0)
 
     if hasattr(model_config, "lm_head"):
         lm_head_config = model_config.lm_head
@@ -61,8 +57,7 @@ def pad_embedding_lm_head(model_config: ModelConfig, padding_factor: int = 64):
             )
 
         if original_wsf is not None:
-            assert len(original_wsf.shape
-                       ) == 2, "AWQ weight scaling factor should be 2D."
+            assert len(original_wsf.shape) == 2, "AWQ weight scaling factor should be 2D."
             pad_weights_scaling_factor = (
                 torch.ones(
                     (pad_vocab_size, original_wsf.shape[1]),

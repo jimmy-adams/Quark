@@ -31,35 +31,22 @@ def get_config(args, model_type=None):
     quant_config = None
     if args.qscheme == 'per_tensor':
         if args.w_dtype == 'fp8' and args.a_dtype == 'fp8':
-            quant_config = Config(
-                global_quant_config=DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG, )
+            quant_config = Config(global_quant_config=DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG, )
         elif args.w_dtype == 'int4' and args.a_dtype is None:
-            quant_config = Config(
-                global_quant_config=DEFAULT_WINT4_PER_TENSOR_CONFIG, )
+            quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_TENSOR_CONFIG, )
         elif args.w_dtype == 'int8' and args.a_dtype == "int8":
             if args.dynamic_quantization:
-                quant_config = Config(
-                    global_quant_config=
-                    DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG, )
+                quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG, )
             else:
-                quant_config = Config(
-                    global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG,
-                )
+                quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG, )
         elif args.w_dtype == 'int8' and args.a_dtype is None:
-            quant_config = Config(
-                global_quant_config=DEFAULT_WINT8_PER_TENSOR_CONFIG, )
+            quant_config = Config(global_quant_config=DEFAULT_WINT8_PER_TENSOR_CONFIG, )
         elif args.w_dtype == 'int4' and args.a_dtype == "bfloat16":
-            quant_config = Config(
-                global_quant_config=DEFAULT_WINT4_ABFLOAT16_PER_TENSOR_CONFIG,
-            )
+            quant_config = Config(global_quant_config=DEFAULT_WINT4_ABFLOAT16_PER_TENSOR_CONFIG, )
         elif args.w_dtype == 'bfloat16' and args.a_dtype == 'bfloat16':
-            quant_config = Config(
-                global_quant_config=
-                DEFAULT_WBFLOAT16_ABFLOAT16_PER_TENSOR_CONFIG, )
+            quant_config = Config(global_quant_config=DEFAULT_WBFLOAT16_ABFLOAT16_PER_TENSOR_CONFIG, )
         else:
-            raise NotImplementedError(
-                "Current quant config combo is not supported. Need to set quant config manually!"
-            )
+            raise NotImplementedError("Current quant config combo is not supported. Need to set quant config manually!")
 
         if args.kv_cache_dtype is not None:
             if args.kv_cache_dtype == "fp8":
@@ -73,30 +60,23 @@ def get_config(args, model_type=None):
                                        output_tensors=FP8_PER_TENSOR_SPEC,
                                        weight=FP8_PER_TENSOR_SPEC),
                 }
-                quant_config = replace(quant_config,
-                                       layer_quant_config=KV_CACHE_CFG)
+                quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG)
     elif args.qscheme == 'per_channel':
         if args.w_dtype == 'int8' and args.a_dtype == "int8":
-            quant_config = Config(
-                global_quant_config=DEFAULT_WINT8_AINT8_PER_CHANNEL_CONFIG, )
+            quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_CHANNEL_CONFIG, )
         elif args.w_dtype == 'int8' and args.a_dtype is None:
-            quant_config = Config(
-                global_quant_config=DEFAULT_WINT8_PER_CHANNEL_CONFIG, )
+            quant_config = Config(global_quant_config=DEFAULT_WINT8_PER_CHANNEL_CONFIG, )
         elif args.w_dtype == 'int4' and args.a_dtype is None:
-            quant_config = Config(
-                global_quant_config=DEFAULT_WINT4_PER_CHANNEL_CONFIG, )
+            quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_CHANNEL_CONFIG, )
         if args.group_size > 1:
             if quant_config.global_quant_config.weight:
-                quant_config.global_quant_config.weight = replace(
-                    quant_config.global_quant_config.weight,
-                    group_size=args.group_size)
+                quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight,
+                                                                  group_size=args.group_size)
             if quant_config.global_quant_config.input_tensors:
-                quant_config.global_quant_config.input_tensors = replace(
-                    quant_config.global_quant_config.input_tensors,
-                    group_size=args.group_size)
+                quant_config.global_quant_config.input_tensors = replace(quant_config.global_quant_config.input_tensors,
+                                                                         group_size=args.group_size)
     elif args.qscheme == 'per_group':
-        if args.quant_algo in ['awq', 'smoothquant', 'gptq'
-                               ] and args.w_dtype == 'int4':
+        if args.quant_algo in ['awq', 'smoothquant', 'gptq'] and args.w_dtype == 'int4':
             if args.quant_algo == 'awq':
                 quant_config = DEFAULT_AWQ_CONFIG
             elif args.quant_algo == 'smoothquant':
@@ -104,8 +84,7 @@ def get_config(args, model_type=None):
             elif args.quant_algo == 'gptq':
                 quant_config = DEFAULT_GPTQ_CONFIG
     else:
-        raise ValueError(
-            "No matching config, please set quant config manually")
+        raise ValueError("No matching config, please set quant config manually")
 
     if model_type == "llama":
         EXCLUDE_LAYERS = ["lm_head"]
@@ -148,10 +127,7 @@ def get_model(ckpt_path, dtype="fp16", device="cuda"):
         raise NotImplementedError(f"Unknown dtype {dtype}")
 
     model_kwargs = {"torch_dtype": "auto"}
-    model = AutoModelForCausalLM.from_pretrained(ckpt_path,
-                                                 device_map="auto",
-                                                 **model_kwargs,
-                                                 trust_remote_code=True)
+    model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map="auto", **model_kwargs, trust_remote_code=True)
     model.eval()
 
     model_dtype = next(model.parameters()).dtype
@@ -181,32 +157,20 @@ def ppl_eval(model, testenc, dev):
         batch = testenc[:, (i * model.seqlen):((i + 1) * model.seqlen)].to(dev)
         lm_logits = model(batch)['logits']
         shift_logits = lm_logits[:, :-1, :].contiguous()
-        shift_labels = testenc[:,
-                               (i * model.seqlen):((i + 1) * model.seqlen)][:,
-                                                                            1:]
+        shift_labels = testenc[:, (i * model.seqlen):((i + 1) * model.seqlen)][:, 1:]
         loss_fct = torch.nn.CrossEntropyLoss()
-        loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)),
-                        shift_labels.view(-1))
+        loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
         neg_log_likelihood = loss.float() * model.seqlen
         nlls.append(neg_log_likelihood)
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * model.seqlen))
     print("\nPerplexity: {}".format(ppl.item()))
 
 
-def get_calib_dataloader(data="pileval",
-                         tokenizer=None,
-                         batch_size=1,
-                         calib_size=128,
-                         seqlen=2048):
+def get_calib_dataloader(data="pileval", tokenizer=None, batch_size=1, calib_size=128, seqlen=2048):
     if data == "pileval":
-        data = CalibDataDesc(nsamples=calib_size,
-                             seqlen=seqlen,
-                             seed=42,
-                             dataset_name="pileval")
+        data = CalibDataDesc(nsamples=calib_size, seqlen=seqlen, seed=42, dataset_name="pileval")
     elif data == "wikitext":
-        data = CalibDataDesc(nsamples=calib_size,
-                             seqlen=seqlen,
-                             dataset_name="wikitext")
+        data = CalibDataDesc(nsamples=calib_size, seqlen=seqlen, dataset_name="wikitext")
     else:
         raise NotImplementedError
 
@@ -278,27 +242,13 @@ def main(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model_dir",
-                        help="Specify where the HuggingFace model is",
-                        required=True)
+    parser.add_argument("--model_dir", help="Specify where the HuggingFace model is", required=True)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dtype", help="Model data type.", default="float16")
-    parser.add_argument("--dataset",
-                        help="Dataset for calibration",
-                        default="pileval",
-                        choices=["pileval", "wikitext"])
-    parser.add_argument("--qformat",
-                        help="Quantization format.",
-                        default="fp8",
-                        choices=["fp8", "int8"])
-    parser.add_argument("--batch_size",
-                        help="Batch size for calibration.",
-                        type=int,
-                        default=1)
-    parser.add_argument("--calib_size",
-                        help="Number of samples for calibration.",
-                        type=int,
-                        default=512)
+    parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext"])
+    parser.add_argument("--qformat", help="Quantization format.", default="fp8", choices=["fp8", "int8"])
+    parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
+    parser.add_argument("--calib_size", help="Number of samples for calibration.", type=int, default=512)
     parser.add_argument("--output_dir", default="exported_model")
     parser.add_argument("--tp_size", type=int, default=1)
     parser.add_argument("--pp_size", type=int, default=1)
@@ -310,10 +260,7 @@ if __name__ == "__main__":
                         help="Activation dtype.",
                         default=None,
                         choices=["int4", "int8", "fp8", "bfloat16", None])
-    parser.add_argument("--kv_cache_dtype",
-                        help="KV Cache dtype.",
-                        default=None,
-                        choices=["fp8", None])
+    parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
     parser.add_argument("--quant_algo",
                         help="Quantization Algorithms.",
                         default=None,

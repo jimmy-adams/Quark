@@ -77,16 +77,14 @@ def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
         sys.exit(1)
 
 
-def init_quantization_config(
-        quantization_config: QuantizationConfig) -> tuple[bool, bool]:
+def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[bool, bool]:
     is_dynamic = True
     is_weight_only = True
     for field in fields(QuantizationConfig):
         quantization_spec = getattr(quantization_config, field.name)
         if isinstance(quantization_spec, QuantizationSpec):
-            if quantization_spec.dtype in [
-                    Dtype.int8, Dtype.int4, Dtype.fp8_e4m3
-            ] and quantization_spec.is_dynamic is False:
+            if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.fp8_e4m3
+                                           ] and quantization_spec.is_dynamic is False:
                 is_dynamic = False
             if field.name in ["input_tensors", "output_tensors"]:
                 is_weight_only = False

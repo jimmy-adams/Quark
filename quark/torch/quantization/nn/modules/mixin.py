@@ -19,15 +19,11 @@ from quark.torch.quantization.config.config import QuantizationSpec
 
 class QuantMixin:
 
-    def init_quantizer(self, input_qspec: QuantizationSpec,
-                       output_qspec: QuantizationSpec,
+    def init_quantizer(self, input_qspec: QuantizationSpec, output_qspec: QuantizationSpec,
                        weight_qspec: QuantizationSpec):
-        self._input_quantizer = FakeQuantize(
-            input_qspec) if input_qspec else None
-        self._output_quantizer = FakeQuantize(
-            output_qspec) if output_qspec else None
-        self._weight_quantizer = FakeQuantize(
-            weight_qspec) if weight_qspec else None
+        self._input_quantizer = FakeQuantize(input_qspec) if input_qspec else None
+        self._output_quantizer = FakeQuantize(output_qspec) if output_qspec else None
+        self._weight_quantizer = FakeQuantize(weight_qspec) if weight_qspec else None
 
     @property
     def input_quantizer(self):

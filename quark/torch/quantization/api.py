@@ -63,8 +63,7 @@ class AMDTorchQuantizer:
                     continue
 
                 reset = False
-                for name_pattern, quant_config in self.config.layer_quant_config.items(
-                ):
+                for name_pattern, quant_config in self.config.layer_quant_config.items():
                     if fnmatch.fnmatch(name, name_pattern):
                         module_configs[name] = quant_config
                         reset = True
@@ -75,10 +74,9 @@ class AMDTorchQuantizer:
         # Inplace replace
         for name, module in tqdm(named_modules.items()):
             if name in module_configs:
-                qlinear_module = QuantLinear.from_float(
-                    module, module_configs[name])
+                qlinear_module = QuantLinear.from_float(module, module_configs[name])
                 set_op_by_name(self.model, name, qlinear_module)
-                in_place_replace_ops.debug(name)
+                # in_place_replace_ops.debug(name)
         logger.info("In-place OPs replacement end.")
 
         # step3[optional]: apply advanced quant algo such as gptq/awq ...
@@ -135,19 +133,15 @@ class AMDTorchQuantizer:
         for field in fields(Config):
             if field.name in ["global_quant_config"]:
                 quantization_config = getattr(config, field.name)
-                is_dynamic, is_weight_only = init_quantization_config(
-                    quantization_config)
+                is_dynamic, is_weight_only = init_quantization_config(quantization_config)
                 if is_weight_only is False:
                     self.is_weight_only = is_weight_only
                 if is_dynamic is False:
                     self.is_all_dynamic = False
-            elif field.name in [
-                    "layer_type_quant_config", "layer_quant_config"
-            ]:
+            elif field.name in ["layer_type_quant_config", "layer_quant_config"]:
                 quantization_config_list = getattr(config, field.name)
                 for quantization_config in quantization_config_list.values():
-                    is_dynamic, is_weight_only = init_quantization_config(
-                        quantization_config)
+                    is_dynamic, is_weight_only = init_quantization_config(quantization_config)
                     if is_weight_only is False:
                         self.is_weight_only = is_weight_only
                     if is_dynamic is False:
@@ -184,12 +178,11 @@ class AMDTorchQuantizer:
         if model_type not in _MODEL_MAP:
             raise NotImplementedError(f"{model_type} is not supported yet")
 
-        self.model = _MODEL_MAP[model_type](
-            model=self.model,
-            model_type='llama',
-            is_quantized=False,
-            config=self.model.config,
-            algo_config=self.config.algo_config)
+        self.model = _MODEL_MAP[model_type](model=self.model,
+                                            model_type='llama',
+                                            is_quantized=False,
+                                            config=self.model.config,
+                                            algo_config=self.config.algo_config)
 
         self.model.quantize(dataloader)
 

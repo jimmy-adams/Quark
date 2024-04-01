@@ -35,8 +35,7 @@ __all__ = ["AwqProcessor"]
 
 class AwqProcessor(BaseAlgoProcessor):
 
-    def __init__(self, awq_model: BaseQuantModelForCausalLM,
-                 model: PreTrainedModel, quant_algo_config: Any,
+    def __init__(self, awq_model: BaseQuantModelForCausalLM, model: PreTrainedModel, quant_algo_config: Any,
                  data_loader) -> None:
         # assert isinstance(quant_algo_config, AWQConfig)
         self.awq_model = awq_model
@@ -67,41 +66,30 @@ class AwqProcessor(BaseAlgoProcessor):
             clear_memory()
 
             # [STEP 2]: Compute and apply scale list
-            module_config: List[Dict[
-                str, Any]] = self.awq_model.get_layers_for_scaling(
-                    self.modules[i], input_feat, self.module_kwargs)
-            scales_list = [
-                self._search_best_scale(self.modules[i], **layer)
-                for layer in module_config
-            ]
-            apply_scale(self.modules[i],
-                        scales_list,
-                        input_feat_dict=input_feat)
-            scales_list = append_str_prefix(
-                scales_list,
-                get_op_name(self.model, self.modules[i]) + ".")
+            module_config: List[Dict[str,
+                                     Any]] = self.awq_model.get_layers_for_scaling(self.modules[i], input_feat,
+                                                                                   self.module_kwargs)
+            scales_list = [self._search_best_scale(self.modules[i], **layer) for layer in module_config]
+            apply_scale(self.modules[i], scales_list, input_feat_dict=input_feat)
+            scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
 
             # [STEP 3]: Compute and apply clipping list
             clip_list = self._search_best_clip(named_linears, input_feat)
             apply_clip(self.modules[i], clip_list)
-            clip_list = append_str_prefix(
-                clip_list,
-                get_op_name(self.model, self.modules[i]) + ".")
+            clip_list = append_str_prefix(clip_list, get_op_name(self.model, self.modules[i]) + ".")
             # clear_memory()
 
             # [STEP 4]: Quantize weights
             self._apply_quant(named_linears)
 
     @torch.no_grad()
-    def _search_best_scale(
-        self,
-        module: nn.Module,
-        prev_op: nn.Module,
-        layers: List[nn.Linear],
-        inp: torch.Tensor,
-        module2inspect: Optional[nn.Module] = None,
-        kwargs: Dict[str,
-                     Any] = {}) -> Tuple[str, Tuple[str, ...], torch.Tensor]:
+    def _search_best_scale(self,
+                           module: nn.Module,
+                           prev_op: nn.Module,
+                           layers: List[nn.Linear],
+                           inp: torch.Tensor,
+                           module2inspect: Optional[nn.Module] = None,
+                           kwargs: Dict[str, Any] = {}) -> Tuple[str, Tuple[str, ...], torch.Tensor]:
         if module2inspect is None:
             assert len(layers) == 1
             module2inspect = layers[0]
@@ -134,12 +122,9 @@ class AwqProcessor(BaseAlgoProcessor):
                 fp16_output = fp16_output[0]
 
         # [STEP 4]: Compute loss
-        best_scales = self._compute_best_scale(inp, w_max, x_max,
-                                               module2inspect, layers,
-                                               fp16_output, kwargs)
+        best_scales = self._compute_best_scale(inp, w_max, x_max, module2inspect, layers, fp16_output, kwargs)
 
-        return (get_op_name(module, prev_op),
-                tuple([get_op_name(module, m) for m in layers]), best_scales)
+        return (get_op_name(module, prev_op), tuple([get_op_name(module, m) for m in layers]), best_scales)
 
     def _compute_best_scale(self,
                             x: torch.Tensor,
@@ -172,8 +157,7 @@ class AwqProcessor(BaseAlgoProcessor):
             # Q(W * s)
             for fc in linears2scale:
                 fc.weight.mul_(scales_view)
-                fc.weight.data = self.pseudo_quantize_tensor(
-                    fc.weight.data, fc) / scales_view
+                fc.weight.data = self.pseudo_quantize_tensor(fc.weight.data, fc) / scales_view
 
             # W * X
 
@@ -182,8 +166,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 int_w_output = int_w_output[0]
 
             # compute mean squared error (L2 norm)
-            loss = (fp16_output - int_w_output).float().pow(
-                2).mean().item()  # NOTE: float prevents overflow
+            loss = (fp16_output - int_w_output).float().pow(2).mean().item()  # NOTE: float prevents overflow
 
             # history.append(loss)
             if loss < best_error:
@@ -201,9 +184,8 @@ class AwqProcessor(BaseAlgoProcessor):
         return best_scales.detach().cpu()
 
     @torch.no_grad()
-    def _search_best_clip(
-            self, named_linears: Dict[str, nn.Linear],
-            input_feat: Dict[str, Any]) -> List[Tuple[str, torch.Tensor]]:
+    def _search_best_clip(self, named_linears: Dict[str, nn.Linear],
+                          input_feat: Dict[str, Any]) -> List[Tuple[str, torch.Tensor]]:
         clip_list: List[Tuple[str, torch.Tensor]] = []
         avoid_clipping = ["q_", "k_", "query", "key", "Wqkv"]
 
@@ -213,8 +195,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 continue
 
             named_linears[name].cuda()
-            max_val = self._compute_best_clip(named_linears[name],
-                                              input_feat[name])
+            max_val = self._compute_best_clip(named_linears[name], input_feat[name])
             clip_list.append((name, max_val))
 
             named_linears[name].cpu()
@@ -246,8 +227,7 @@ class AwqProcessor(BaseAlgoProcessor):
         for i_b in range(w.shape[0] // oc_batch_size):
             w = w_all[i_b * oc_batch_size:(i_b + 1) * oc_batch_size]
 
-            org_max_val = w.abs().amax(dim=-1,
-                                       keepdim=True)  # co, 1, n_group, 1
+            org_max_val = w.abs().amax(dim=-1, keepdim=True)  # co, 1, n_group, 1
 
             best_max_val = org_max_val.clone()
             min_errs = torch.ones_like(org_max_val) * 1e9
@@ -263,8 +243,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 cur_out = (input_feat * q_w).sum(dim=-1)
 
                 # co, 1, n_group, 1
-                err = (cur_out - org_out).pow(2).mean(dim=1).view(
-                    min_errs.shape)
+                err = (cur_out - org_out).pow(2).mean(dim=1).view(min_errs.shape)
                 del cur_w
                 del cur_out
                 cur_best_idx = err < min_errs
@@ -279,12 +258,9 @@ class AwqProcessor(BaseAlgoProcessor):
 
         return best_max_val.squeeze(1)
 
-    def _get_input_feat(
-            self, layer: nn.Module,
-            named_linears: Dict[str, nn.Linear]) -> Dict[str, torch.Tensor]:
+    def _get_input_feat(self, layer: nn.Module, named_linears: Dict[str, nn.Linear]) -> Dict[str, torch.Tensor]:
         # firstly, get input features of all linear layers
-        def cache_input_hook(m: nn.Module, x: Tuple[torch.Tensor],
-                             y: torch.Tensor, name: str,
+        def cache_input_hook(m: nn.Module, x: Tuple[torch.Tensor], y: torch.Tensor, name: str,
                              feat_dict: Dict[str, List[torch.Tensor]]) -> None:
             x = x[0]
             x = x.detach().cpu()
@@ -294,11 +270,8 @@ class AwqProcessor(BaseAlgoProcessor):
         handles = []
         for name in named_linears:
             handles.append(named_linears[name].register_forward_hook(
-                functools.partial(cache_input_hook,
-                                  name=name,
-                                  feat_dict=input_feat)))
-        self.inps = self.inps.to(next(
-            layer.parameters()).device)  # in case multi-gpu
+                functools.partial(cache_input_hook, name=name, feat_dict=input_feat)))
+        self.inps = self.inps.to(next(layer.parameters()).device)  # in case multi-gpu
         # get output as next layer's input
         self.inps = layer(self.inps, **self.module_kwargs)[0]
         for h in handles:
@@ -309,12 +282,10 @@ class AwqProcessor(BaseAlgoProcessor):
         return input_feat
 
     @torch.no_grad()
-    def pseudo_quantize_tensor(
-        self,
-        w: torch.Tensor,
-        linear_layer: nn.Linear,
-        get_scale_zp: bool = False
-    ) -> Union[torch.Tensor, Tuple[torch.Tensor, ...]]:
+    def pseudo_quantize_tensor(self,
+                               w: torch.Tensor,
+                               linear_layer: nn.Linear,
+                               get_scale_zp: bool = False) -> Union[torch.Tensor, Tuple[torch.Tensor, ...]]:
         from quark.torch.quantization.tensor_quantize import FakeQuantize
         org_w_shape = w.shape
         if self.group_size > 0:
@@ -338,10 +309,8 @@ class AwqProcessor(BaseAlgoProcessor):
 
         if get_scale_zp:
             linear_layer.weight.data = w_q
-            linear_layer._weight_quantizer.scale = linear_layer._weight_quantizer.scale.view(
-                w_q.shape[0], -1)
-            linear_layer._weight_quantizer.zero_point = linear_layer._weight_quantizer.zero_point.view(
-                w_q.shape[0], -1)
+            linear_layer._weight_quantizer.scale = linear_layer._weight_quantizer.scale.view(w_q.shape[0], -1)
+            linear_layer._weight_quantizer.zero_point = linear_layer._weight_quantizer.zero_point.view(w_q.shape[0], -1)
             return
         else:
             return cast(torch.Tensor, w_q)
@@ -358,21 +327,16 @@ class AwqProcessor(BaseAlgoProcessor):
             if k == 'input_ids':
                 continue
             batched_samples[k] = v
-        modules, layer_kwargs, inputs = cache_model_inps(
-            self.awq_model, self.model, modules, [batched_samples])
+        modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, [batched_samples])
         return modules, layer_kwargs, inputs[0]
 
-    def init_quant_with_dataloader(
-            self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
+    def init_quant_with_dataloader(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
         modules = self.awq_model.get_model_layers(self.model)
-        modules, layer_kwargs, inputs = cache_model_inps(
-            self.awq_model, self.model, modules, self.calib_data)
+        modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, self.calib_data)
         return modules, layer_kwargs, inputs[0]
 
     def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:
         for name, linear_layer in named_linears.items():
             # NOTE: small regression in perplexity if linear layer uses .cpu().float()
             linear_layer = linear_layer.cuda().half()
-            self.pseudo_quantize_tensor(linear_layer.weight.data,
-                                        linear_layer,
-                                        get_scale_zp=True)
+            self.pseudo_quantize_tensor(linear_layer.weight.data, linear_layer, get_scale_zp=True)

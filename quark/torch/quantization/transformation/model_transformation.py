@@ -18,8 +18,7 @@ from typing import Union
 import torch.nn as nn
 
 
-def set_op_by_name(layer: Union[nn.Module, nn.ModuleList], name: str,
-                   new_module: nn.Module) -> None:
+def set_op_by_name(layer: Union[nn.Module, nn.ModuleList], name: str, new_module: nn.Module) -> None:
     levels = name.split('.')
     if len(levels) > 1:
         mod_ = layer

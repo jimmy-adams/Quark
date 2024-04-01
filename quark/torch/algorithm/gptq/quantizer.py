@@ -17,12 +17,10 @@ import torch
 import torch.nn as nn
 
 
-def quantize(x: torch.Tensor, scale: torch.Tensor, zero: torch.Tensor,
-             maxq: torch.Tensor) -> torch.Tensor:
+def quantize(x: torch.Tensor, scale: torch.Tensor, zero: torch.Tensor, maxq: torch.Tensor) -> torch.Tensor:
     if maxq < 0:
         return (x > scale / 2).float() * scale + (x < zero / 2).float() * zero
-    q = torch.clamp(
-        torch.round(x / scale) + zero, torch.tensor(0, device=x.device), maxq)
+    q = torch.clamp(torch.round(x / scale) + zero, torch.tensor(0, device=x.device), maxq)
     return scale * (q - zero)
 
 
@@ -92,8 +90,7 @@ class Quantizer(nn.Module):
         else:
             self.scale = (xmax - xmin) / self.maxq
             if self.sym:
-                self.zero = torch.full_like(self.scale,
-                                            ((self.maxq + 1) / 2).item())
+                self.zero = torch.full_like(self.scale, ((self.maxq + 1) / 2).item())
             else:
                 self.zero = torch.round(-xmin / self.scale)
 
@@ -104,10 +101,8 @@ class Quantizer(nn.Module):
                 xmin1 = p * xmin
                 xmax1 = p * xmax
                 scale1 = (xmax1 - xmin1) / self.maxq
-                zero1 = torch.round(-xmin1 /
-                                    scale1) if not self.sym else self.zero
-                q = quantize(x, scale1.unsqueeze(1), zero1.unsqueeze(1),
-                             self.maxq)
+                zero1 = torch.round(-xmin1 / scale1) if not self.sym else self.zero
+                q = quantize(x, scale1.unsqueeze(1), zero1.unsqueeze(1), self.maxq)
                 q -= x
                 q.abs_()
                 q.pow_(self.norm)

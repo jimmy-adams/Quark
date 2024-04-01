@@ -23,10 +23,8 @@ if TYPE_CHECKING:
 from transformers import PreTrainedModel
 
 
-def cache_model_inps(
-    quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel,
-    modules: nn.ModuleList, samples: List[Dict[str, Any]]
-) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+def cache_model_inps(quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel, modules: nn.ModuleList,
+                     samples: List[Dict[str, Any]]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
 
     inps: List[torch.Tensor] = []
     layer_kwargs: Dict[str, Any] = {}
@@ -80,16 +78,14 @@ def cache_model_inps(
     clear_memory()
 
     if layer_kwargs.get("attention_mask") is not None:
-        layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to(
-            "cuda")
+        layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to("cuda")
 
     return modules, layer_kwargs, inps
 
 
 def cache_model_inps_with_dataloader(
-    quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel,
-    modules: nn.ModuleList, samples: List[Dict[str, Any]]
-) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+        quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel, modules: nn.ModuleList,
+        samples: List[Dict[str, Any]]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
 
     inps: List[torch.Tensor] = []
     layer_kwargs: Dict[str, Any] = {}
@@ -145,7 +141,6 @@ def cache_model_inps_with_dataloader(
     clear_memory()
 
     if layer_kwargs.get("attention_mask") is not None:
-        layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to(
-            "cuda")
+        layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to("cuda")
 
     return modules, layer_kwargs, inps

@@ -29,8 +29,7 @@ from transformers import PreTrainedModel
 class BaseAlgoProcessor(ABC):
 
     @abstractmethod
-    def __init__(self, q_model: BaseQuantModelForCausalLM,
-                 model: PreTrainedModel, quant_algo_config: Any,
+    def __init__(self, q_model: BaseQuantModelForCausalLM, model: PreTrainedModel, quant_algo_config: Any,
                  calib_data: DataLoader) -> None:
         pass
 

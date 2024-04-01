@@ -43,9 +43,7 @@ class AMDTorchExporter:
                             inference_tensor_parallel: int = 0,
                             export_tensorrt_llm_config: bool = False):
         """Exports json and safetensors files and save to the export_dir."""
-        converter = ConfigConverter(model=model,
-                                    decoder_type=decoder_type,
-                                    dtype=dtype)
+        converter = ConfigConverter(model=model, decoder_type=decoder_type, dtype=dtype)
         converter.convert()
         model_config = converter.model_config
         weights = {}
@@ -69,19 +67,17 @@ class AMDTorchExporter:
         weights_path = self.export_dir / f"rank{rank}.safetensors"
         save_file(weights, weights_path)
 
-        print("\n[Quark] Quantized model exported to {} successfully.".format(
-            self.export_dir))
+        print("\n[Quark] Quantized model exported to {} successfully.".format(self.export_dir))
 
-    def export_onnx_model(
-            self,
-            model: nn.Module,
-            input_args: Union[torch.Tensor, tuple],
-            input_names: List[str] = [],
-            output_names: List[str] = [],
-            verbose: bool = False,
-            opset_version: str = None,
-            do_constant_folding: bool = True,
-            operator_export_type=torch.onnx.OperatorExportTypes.ONNX):
+    def export_onnx_model(self,
+                          model: nn.Module,
+                          input_args: Union[torch.Tensor, tuple],
+                          input_names: List[str] = [],
+                          output_names: List[str] = [],
+                          verbose: bool = False,
+                          opset_version: str = None,
+                          do_constant_folding: bool = True,
+                          operator_export_type=torch.onnx.OperatorExportTypes.ONNX):
         # need turn on quantize when export onnx model
         for module in model.modules():
             if isinstance(module, FakeQuantize):

@@ -20,10 +20,7 @@ import torch.nn as nn
 
 
 def get_named_linears(module: nn.Module) -> Dict[str, nn.Linear]:
-    return {
-        name: m
-        for name, m in module.named_modules() if isinstance(m, nn.Linear)
-    }
+    return {name: m for name, m in module.named_modules() if isinstance(m, nn.Linear)}
 
 
 def get_op_by_name(module: nn.Module, op_name: str) -> nn.Module:
@@ -42,10 +39,8 @@ def get_op_name(module: nn.Module, op: nn.Module) -> str:
     raise ValueError(f"Cannot find op {op} in module {module}")
 
 
-NestedStrListTuple = Union[List[Tuple[str, Union[Tuple[str, ...],
-                                                 torch.Tensor], torch.Tensor]],
-                           Tuple[str, Union[Tuple[str, ...], torch.Tensor],
-                                 torch.Tensor], object]
+NestedStrListTuple = Union[List[Tuple[str, Union[Tuple[str, ...], torch.Tensor], torch.Tensor]],
+                           Tuple[str, Union[Tuple[str, ...], torch.Tensor], torch.Tensor], object]
 
 
 def append_str_prefix(x: NestedStrListTuple, prefix: str) -> Any:
@@ -59,8 +54,7 @@ def append_str_prefix(x: NestedStrListTuple, prefix: str) -> Any:
         return x
 
 
-def set_op_by_name(layer: Union[nn.Module, nn.ModuleList], name: str,
-                   new_module: nn.Module) -> None:
+def set_op_by_name(layer: Union[nn.Module, nn.ModuleList], name: str, new_module: nn.Module) -> None:
     levels = name.split('.')
     if len(levels) > 1:
         mod_ = layer
@@ -80,8 +74,7 @@ def get_device(obj: Union[torch.Tensor, nn.Module]) -> torch.device:
     return next(obj.parameters()).device
 
 
-def move_to_device(obj: Union[torch.Tensor, nn.Module],
-                   device: torch.device) -> Union[torch.Tensor, nn.Module]:
+def move_to_device(obj: Union[torch.Tensor, nn.Module], device: torch.device) -> Union[torch.Tensor, nn.Module]:
 
     if get_device(obj) != device:
         obj = obj.to(device)

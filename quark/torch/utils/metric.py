@@ -16,8 +16,7 @@
 import torch
 
 
-def compute_mean_sqnr(preds: torch.Tensor,
-                      target: torch.Tensor) -> torch.Tensor:
+def compute_mean_sqnr(preds: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """
     compute signal to quantization noise ratio
     """
@@ -41,8 +40,7 @@ def compute_mean_sqnr(preds: torch.Tensor,
     return 10 * torch.log10(mean_sqnr_error)
 
 
-def compute_mean_cosine_similarity(preds: torch.Tensor,
-                                   target: torch.Tensor) -> torch.Tensor:
+def compute_mean_cosine_similarity(preds: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """
     compute cosine similarity
     """
@@ -60,8 +58,7 @@ def compute_mean_cosine_similarity(preds: torch.Tensor,
     return mean_cosine_similarity
 
 
-def compute_mean_mse(preds: torch.Tensor,
-                     target: torch.Tensor) -> torch.Tensor:
+def compute_mean_mse(preds: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """
     compute mse error
     """
@@ -71,8 +68,7 @@ def compute_mean_mse(preds: torch.Tensor,
     return loss / max_val
 
 
-def compute_error(preds: torch.Tensor, target: torch.Tensor,
-                  metric: str) -> float:
+def compute_error(preds: torch.Tensor, target: torch.Tensor, metric: str) -> float:
     metric_fn = {
         "norm_mse": compute_mean_mse,
         "sqnr": compute_mean_sqnr,
@@ -92,8 +88,7 @@ def compute_l1_loss(preds: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     return loss
 
 
-def compute_smooth_l1_loss(preds: torch.Tensor,
-                           target: torch.Tensor) -> torch.Tensor:
+def compute_smooth_l1_loss(preds: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """
     compute smooth l1 loss
     """

@@ -45,10 +45,8 @@ class FakeQuantizeBase(ABC, nn.Module):
         # fake_quant_enabled and observer_enabled are buffers to support their
         # replication in DDP. Data type is uint8 because NCCL does not support
         # bool tensors.
-        self.register_buffer('fake_quant_enabled',
-                             torch.tensor([1], dtype=torch.uint8))
-        self.register_buffer('observer_enabled',
-                             torch.tensor([1], dtype=torch.uint8))
+        self.register_buffer('fake_quant_enabled', torch.tensor([1], dtype=torch.uint8))
+        self.register_buffer('observer_enabled', torch.tensor([1], dtype=torch.uint8))
 
     @abstractmethod
     def forward(self, x):
@@ -72,8 +70,7 @@ class FakeQuantizeBase(ABC, nn.Module):
 
     @property
     def is_enabled(self):
-        return self.observer_enabled[0].item(
-        ) == 1 or self.fake_quant_enabled[0].item() == 1
+        return self.observer_enabled[0].item() == 1 or self.fake_quant_enabled[0].item() == 1
 
 
 def _get_num_bits(dtype):
@@ -105,13 +102,10 @@ class FakeQuantize(FakeQuantizeBase):
             self.quant_max = self.activation_post_process.quant_max
 
             zero_point_dtype = torch.int
-            self.register_buffer('scale', torch.tensor([1.0],
-                                                       dtype=torch.float))
-            self.register_buffer('zero_point',
-                                 torch.tensor([0], dtype=zero_point_dtype))
+            self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
+            self.register_buffer('zero_point', torch.tensor([0], dtype=zero_point_dtype))
         elif quant_spec.dtype == Dtype.fp8_e4m3:
-            self.register_buffer('amax', torch.tensor([0.0],
-                                                      dtype=torch.float))
+            self.register_buffer('amax', torch.tensor([0.0], dtype=torch.float))
             self.maxbound = 448.0
 
         if quant_spec.dtype in [Dtype.int4, Dtype.int8, Dtype.fp8_e4m3]:
@@ -141,10 +135,7 @@ class FakeQuantize(FakeQuantizeBase):
         self.device = X.device
 
         if self.dtype in [Dtype.bfloat16, Dtype.float16]:
-            quant_dtype = {
-                Dtype.bfloat16: torch.bfloat16,
-                Dtype.float16: torch.float16
-            }.get(self.dtype)
+            quant_dtype = {Dtype.bfloat16: torch.bfloat16, Dtype.float16: torch.float16}.get(self.dtype)
             origin_type = X.dtype
             if origin_type != quant_dtype:
                 X = X.to(quant_dtype)
@@ -154,8 +145,7 @@ class FakeQuantize(FakeQuantizeBase):
             if self.observer_enabled[0] == 1:
                 self.activation_post_process(X.detach())
                 _scale, _zero_point = self.calculate_qparams()
-                _scale, _zero_point = _scale.to(self.device), _zero_point.to(
-                    self.device)
+                _scale, _zero_point = _scale.to(self.device), _zero_point.to(self.device)
                 if self.scale.shape != _scale.shape:
                     self.scale.resize_(_scale.shape)
                     self.zero_point.resize_(_zero_point.shape)
@@ -172,10 +162,8 @@ class FakeQuantize(FakeQuantizeBase):
             if self.fake_quant_enabled[0] == 1:
                 if self.is_dynamic:
                     min_val_cur, max_val_cur = torch.aminmax(X)
-                    _scale, _zero_point = self.activation_post_process._calculate_qparams(
-                        min_val_cur, max_val_cur)
-                    _scale, _zero_point = _scale.to(
-                        self.device), _zero_point.to(self.device)
+                    _scale, _zero_point = self.activation_post_process._calculate_qparams(min_val_cur, max_val_cur)
+                    _scale, _zero_point = _scale.to(self.device), _zero_point.to(self.device)
                     if self.scale.shape != _scale.shape:
                         self.scale.resize_(_scale.shape)
                         self.zero_point.resize_(_zero_point.shape)
@@ -186,15 +174,11 @@ class FakeQuantize(FakeQuantizeBase):
                 # TODO: support round method
                 assert self.round_method == 8
                 if self.qscheme == QSchemeType.per_tensor:
-                    X = torch.fake_quantize_per_tensor_affine(
-                        X, self.scale, self.zero_point, self.quant_min,
-                        self.quant_max)
-                elif self.qscheme in [
-                        QSchemeType.per_channel, QSchemeType.per_group
-                ]:
-                    X = torch.fake_quantize_per_channel_affine(
-                        X, self.scale, self.zero_point, self.ch_axis,
-                        self.quant_min, self.quant_max)
+                    X = torch.fake_quantize_per_tensor_affine(X, self.scale, self.zero_point, self.quant_min,
+                                                              self.quant_max)
+                elif self.qscheme in [QSchemeType.per_channel, QSchemeType.per_group]:
+                    X = torch.fake_quantize_per_channel_affine(X, self.scale, self.zero_point, self.ch_axis,
+                                                               self.quant_min, self.quant_max)
 
                     # X = (X / self.scale.unsqueeze(1)).round() * self.scale.unsqueeze(1)
                     # X = (X / self.scale.max()).round() * self.scale.max()
@@ -232,10 +216,8 @@ class FakeQuantize(FakeQuantizeBase):
                        self.activation_post_process.quant_min, self.activation_post_process.quant_max,
                        self.dtype, self.qscheme, self.ch_axis, self.scale, self.zero_point)
 
-    def _save_to_state_dict(self, destination: Dict[str,
-                                                    Union[torch.nn.Parameter,
-                                                          torch.Tensor]],
-                            prefix: str, keep_vars: bool) -> None:
+    def _save_to_state_dict(self, destination: Dict[str, Union[torch.nn.Parameter, torch.Tensor]], prefix: str,
+                            keep_vars: bool) -> None:
         # We cannot currently register scalar values as buffers, so need to manually
         # specify serialization here.
         super()._save_to_state_dict(destination, prefix, keep_vars)
@@ -245,13 +227,9 @@ class FakeQuantize(FakeQuantizeBase):
             destination[prefix + 'scale'] = self.scale
             destination[prefix + 'zero_point'] = self.zero_point
 
-    def _load_from_state_dict(self, state_dict: Dict[str,
-                                                     Union[torch.nn.Parameter,
-                                                           torch.Tensor]],
-                              prefix: str, local_metadata: Dict[str, Any],
-                              strict: bool, missing_keys: List[str],
-                              unexpected_keys: List[str],
-                              error_msgs: List[str]) -> None:
+    def _load_from_state_dict(self, state_dict: Dict[str, Union[torch.nn.Parameter, torch.Tensor]], prefix: str,
+                              local_metadata: Dict[str, Any], strict: bool, missing_keys: List[str],
+                              unexpected_keys: List[str], error_msgs: List[str]) -> None:
         # Removing this function throws an error that the the size of the loaded tensor does not match the original size
         # i.e., These buffers start out with numel 0 and become numel 1 once they have their first forward pass.
         local_state = ['scale', 'zero_point']
@@ -279,8 +257,7 @@ class FakeQuantize(FakeQuantizeBase):
             elif strict:
                 missing_keys.append(key)
 
-        super()._load_from_state_dict(state_dict, prefix, local_metadata,
-                                      strict, missing_keys, unexpected_keys,
+        super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
                                       error_msgs)
 
     def export_amax(self):
