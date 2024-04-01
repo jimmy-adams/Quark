@@ -7,4 +7,5 @@ CUDA_VISIBLE_DEVICES=4 python3 quantize_quark.py --model_dir /group/ossdphi_algo
                                                  --do_quantize True \
                                                  --do_eval True \
                                                  --quant_algo gptq \
-                                                 --dataset wikitext
+                                                 --dataset wikitext \
+                                                 --seq_len 2048 
