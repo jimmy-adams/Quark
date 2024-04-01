@@ -172,7 +172,8 @@ class AwqProcessor(BaseAlgoProcessor):
             # Q(W * s)
             for fc in linears2scale:
                 fc.weight.mul_(scales_view)
-                fc.weight.data = self.pseudo_quantize_tensor(fc.weight.data, fc) / scales_view
+                fc.weight.data = self.pseudo_quantize_tensor(
+                    fc.weight.data, fc) / scales_view
 
             # W * X
 
@@ -338,8 +339,10 @@ class AwqProcessor(BaseAlgoProcessor):
 
         if get_scale_zp:
             linear_layer.weight.data = w_q
-            linear_layer._weight_quantizer.scale = linear_layer._weight_quantizer.scale.view(w_q.shape[0],-1)
-            linear_layer._weight_quantizer.zero_point = linear_layer._weight_quantizer.zero_point.view(w_q.shape[0],-1)
+            linear_layer._weight_quantizer.scale = linear_layer._weight_quantizer.scale.view(
+                w_q.shape[0], -1)
+            linear_layer._weight_quantizer.zero_point = linear_layer._weight_quantizer.zero_point.view(
+                w_q.shape[0], -1)
             return
         else:
             return cast(torch.Tensor, w_q)
@@ -371,4 +374,6 @@ class AwqProcessor(BaseAlgoProcessor):
         for name, linear_layer in named_linears.items():
             # NOTE: small regression in perplexity if linear layer uses .cpu().float()
             linear_layer = linear_layer.cuda().half()
-            self.pseudo_quantize_tensor(linear_layer.weight.data, linear_layer, get_scale_zp=True)
+            self.pseudo_quantize_tensor(linear_layer.weight.data,
+                                        linear_layer,
+                                        get_scale_zp=True)
