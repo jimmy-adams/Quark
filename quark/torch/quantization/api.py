@@ -194,6 +194,6 @@ class AMDTorchQuantizer:
 
         self.model.quantize(dataloader)
 
-        self.model = self.model.cpu()
+        self.model = self.model.model.cpu()
         self.model = self.model.to(self.device)
         logger.info("Advanced algorithm end.")
