@@ -244,10 +244,7 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext"])
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dtype", help="Model data type.", default="float16")
-    parser.add_argument("--seqlen",
-                        type=int,
-                        help="Sequence length of data",
-                        default=512)
+    parser.add_argument("--seqlen", type=int, help="Sequence length of data", default=512)
 
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
     parser.add_argument("--calib_size", help="Number of samples for calibration.", type=int, default=512)
@@ -277,10 +274,7 @@ if __name__ == "__main__":
                         help="Quantization scheme.",
                         default='per_tensor',
                         choices=["per_tensor", "per_channel", "per_group"])
-    parser.add_argument("--group_size",
-                        type=int,
-                        help="Group size of per_group_quantization",
-                        default=1)
+    parser.add_argument("--group_size", type=int, help="Group size of per_group_quantization", default=1)
 
     args = parser.parse_args()
 
