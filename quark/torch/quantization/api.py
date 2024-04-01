@@ -102,7 +102,10 @@ class AMDTorchQuantizer:
             # TODO: Refactor weight only quantization
             if self.config.algo_config is None:
                 for data in dataloader:
-                    self.model(data)
+                    if isinstance(data, torch.Tensor):
+                        self.model(data)
+                    else:
+                        self.model(**data)
                     break
             logger.info("Weight only quantization end.")
         else:

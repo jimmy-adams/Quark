@@ -185,10 +185,10 @@ def main(args):
     print("\nLoading model ...")
     model = get_model(args.model_dir, args.dtype, args.device)
     model_type = get_model_type(model)
-    tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seqlen, model_type=model_type)
+    tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
 
     # 2. Set quantization configuration
-    if args.do_quantize:
+    if not args.skip_quantization:
         quant_config = get_config(args, model_type=model_type)
 
     # 3. Define calibration dataloader
@@ -197,11 +197,11 @@ def main(args):
                                             tokenizer=tokenizer,
                                             batch_size=args.batch_size,
                                             calib_size=args.calib_size,
-                                            seqlen=args.seqlen,
+                                            seqlen=args.seq_len,
                                             device=args.device)
 
     # 4. In-place replacement with quantized modules in model
-    if args.do_quantize:
+    if not args.skip_quantization:
         from quark.torch import AMDTorchQuantizer
         quantizer = AMDTorchQuantizer(quant_config)
         model = quantizer.quantize_model(model, calib_dataloader)
@@ -231,7 +231,7 @@ def main(args):
             exporter.export_onnx_model(model, input_args)
 
     # 6. (Optional) Model Evaluation
-    if args.do_eval:
+    if not args.skip_evaluation:
         print("\nEvaluating ...")
         testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
         testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
@@ -244,7 +244,7 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext"])
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dtype", help="Model data type.", default="float16")
-    parser.add_argument("--seqlen", type=int, help="Sequence length of data", default=512)
+    parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
 
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
     parser.add_argument("--calib_size", help="Number of samples for calibration.", type=int, default=512)
@@ -264,8 +264,8 @@ if __name__ == "__main__":
                         default=None,
                         choices=["awq", "smoothquant", "gptq", None])
 
-    parser.add_argument("--do_quantize", type=bool, default=False)
-    parser.add_argument("--do_eval", type=bool, default=False)
+    parser.add_argument("--skip_quantization", action='store_true')
+    parser.add_argument("--skip_evaluation", action='store_true')
     parser.add_argument("--export_safetensors", type=bool, default=False)
     parser.add_argument("--export_onnx", type=bool, default=False)
 

@@ -3,7 +3,5 @@ CUDA_VISIBLE_DEVICES=1 python3 quantize_quark.py --model_dir /group/ossdphi_algo
                                                  --w_dtype fp8 \
                                                  --a_dtype fp8 \
                                                  --kv_cache_dtype fp8 \
-                                                 --calib_size 512 \
-                                                 --do_quantize True \
-                                                 --do_eval True \
+                                                 --calib_size 128 \
                                                  --export_safetensors True
