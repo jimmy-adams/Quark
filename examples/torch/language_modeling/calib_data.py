@@ -43,7 +43,7 @@ class CalibDataDesc:
 CalibDataSetType = List[Dict[str, torch.Tensor]]
 
 
-def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int, seqlen: int) -> CalibDataSetType:
+def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int, seqlen: int, device) -> CalibDataSetType:
 
     dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation")
     dataset = dataset.shuffle(seed=seed)
@@ -58,6 +58,7 @@ def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int, seqlen
         sample = torch.tensor([line_encoded])
         if sample.numel() == 0:
             continue
+        sample = sample.to(device)
         samples.append(sample)
         n_run += 1
         if n_run == nsamples:
@@ -74,12 +75,14 @@ def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int, seqlen
 
 
 def get_wikitext2(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
-                  seqlen: int) -> Tuple[CalibDataSetType, Any]:
+                  seqlen: int, device) -> Tuple[CalibDataSetType, Any]:
 
     traindata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='train')
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
     trainenc = tokenizer("\n\n".join(traindata['text']), return_tensors='pt')
     testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
+    trainenc = trainenc.to(device)
+    testenc = testenc.to(device)
 
     import random
     import numpy as np
@@ -97,15 +100,16 @@ def get_wikitext2(tokenizer: PreTrainedTokenizer, nsamples: int, seed: int,
     return traindataset, testenc
 
 
-def get_calib_samples(data_desc: CalibDataDesc, tokenizer: PreTrainedTokenizer) -> CalibDataSetType:
+def get_calib_samples(data_desc: CalibDataDesc, tokenizer: PreTrainedTokenizer, device) -> CalibDataSetType:
     if data_desc.dataset_name == "wikitext":
         traindataset, _ = get_wikitext2(
             tokenizer,
             data_desc.nsamples,
             data_desc.seed,
             data_desc.seqlen,
+            device
         )
     elif data_desc.dataset_name == "pileval":
-        traindataset = get_pileval(tokenizer, data_desc.nsamples, data_desc.seed, data_desc.seqlen)
+        traindataset = get_pileval(tokenizer, data_desc.nsamples, data_desc.seed, data_desc.seqlen, device)
 
     return traindataset

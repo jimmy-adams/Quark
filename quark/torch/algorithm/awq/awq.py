@@ -50,7 +50,6 @@ class AwqProcessor(BaseAlgoProcessor):
         # self.fake_quantize = self.init_fake_quantize()
 
     def apply(self) -> None:
-        flag = 0
         for i in tqdm(range(len(self.modules)), desc="AWQ"):
             # Move module and inputs to correct device
             common_device = next(self.modules[i].parameters()).device

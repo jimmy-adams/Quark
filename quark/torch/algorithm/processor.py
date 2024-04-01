@@ -19,8 +19,7 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 from torch.utils.data import DataLoader
 if TYPE_CHECKING:
-    from quark.torch.algorithm.models.base import \
-        BaseQuantModelForCausalLM
+    from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 from transformers import PreTrainedModel
 
 # from quark.torch.quantization.config.config import AlgoConfig

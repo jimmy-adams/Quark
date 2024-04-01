@@ -166,7 +166,7 @@ def ppl_eval(model, testenc, dev):
     print("\nPerplexity: {}".format(ppl.item()))
 
 
-def get_calib_dataloader(data="pileval", tokenizer=None, batch_size=1, calib_size=128, seqlen=2048):
+def get_calib_dataloader(data="pileval", tokenizer=None, batch_size=1, calib_size=128, seqlen=2048, device='cpu'):
     if data == "pileval":
         data = CalibDataDesc(nsamples=calib_size, seqlen=seqlen, seed=42, dataset_name="pileval")
     elif data == "wikitext":
@@ -174,7 +174,7 @@ def get_calib_dataloader(data="pileval", tokenizer=None, batch_size=1, calib_siz
     else:
         raise NotImplementedError
 
-    samples = get_calib_samples(data, tokenizer)
+    samples = get_calib_samples(data, tokenizer, device)
     calib_dataloader = DataLoader(samples, batch_size=None, shuffle=False)
 
     return calib_dataloader
@@ -200,6 +200,7 @@ def main(args):
         batch_size=args.batch_size,
         calib_size=args.calib_size,
         seqlen=args.seqlen,
+        device = args.device
     )
 
     # 4. In-place replacement with quantized modules in model
@@ -284,7 +285,7 @@ if __name__ == "__main__":
         "--seqlen",
         type=int,
         help="Group size of per_group_quantization",
-        default=2048,
+        default=512,
     )
     args = parser.parse_args()
 

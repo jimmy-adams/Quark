@@ -113,14 +113,19 @@ class AMDTorchQuantizer:
                     module.disable_fake_quant()
 
             for data in tqdm(dataloader):
-                self.model(data)
+                if isinstance(data, torch.Tensor):
+                    self.model(data)
+                else:
+                    self.model(**data)
             logger.info("Calibration end.")
 
         # step5[optional]: do evaluation, turn on quantize
-        for module in self.model.modules():
-            if isinstance(module, FakeQuantize):
-                module.disable_observer()
-                # module.enable_fake_quant()
+        # TODO: Unify fake_quant setting with/without algo_config
+        if self.config.algo_config is None:
+            for module in self.model.modules():
+                if isinstance(module, FakeQuantize):
+                    module.disable_observer()
+                    module.enable_fake_quant()
         return self.model
 
     def init_config(self):

@@ -179,10 +179,6 @@ class FakeQuantize(FakeQuantizeBase):
                 elif self.qscheme in [QSchemeType.per_channel, QSchemeType.per_group]:
                     X = torch.fake_quantize_per_channel_affine(X, self.scale, self.zero_point, self.ch_axis,
                                                                self.quant_min, self.quant_max)
-
-                    # X = (X / self.scale.unsqueeze(1)).round() * self.scale.unsqueeze(1)
-                    # X = (X / self.scale.max()).round() * self.scale.max()
-                    # X = X.half()
                 else:
                     ValueError(f"Do not support QSchema as {self.qscheme}")
         elif self.dtype == Dtype.fp8_e4m3:
