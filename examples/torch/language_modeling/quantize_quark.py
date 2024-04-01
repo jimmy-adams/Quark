@@ -244,13 +244,15 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext"])
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dtype", help="Model data type.", default="float16")
-    parser.add_argument("--seqlen", type=int, help="Sequence length of data",
-                        default=512,)
-    
+    parser.add_argument("--seqlen",
+                        type=int,
+                        help="Sequence length of data",
+                        default=512)
+
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
     parser.add_argument("--calib_size", help="Number of samples for calibration.", type=int, default=512)
     parser.add_argument("--output_dir", default="exported_model")
-    
+
     parser.add_argument("--w_dtype",
                         help="Weight dtype.",
                         default=None,
@@ -264,12 +266,12 @@ if __name__ == "__main__":
                         help="Quantization Algorithms.",
                         default=None,
                         choices=["awq", "smoothquant", "gptq", None])
-    
+
     parser.add_argument("--do_quantize", type=bool, default=False)
     parser.add_argument("--do_eval", type=bool, default=False)
     parser.add_argument("--export_safetensors", type=bool, default=False)
     parser.add_argument("--export_onnx", type=bool, default=False)
-    
+
     parser.add_argument("--dynamic_quantization", type=bool, default=False)
     parser.add_argument("--qscheme",
                         help="Quantization scheme.",
@@ -278,8 +280,8 @@ if __name__ == "__main__":
     parser.add_argument("--group_size",
                         type=int,
                         help="Group size of per_group_quantization",
-                        default=1,)
-    
+                        default=1)
+
     args = parser.parse_args()
 
     main(args)
