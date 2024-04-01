@@ -27,6 +27,7 @@ from quark.torch.utils.log import ScreenLogger
 # in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
+
 class AMDTorchQuantizer:
     """
     The api for LLM quantization
