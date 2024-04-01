@@ -53,7 +53,7 @@ class UniformQuantizationObserverBase(ObserverBase):
 
         device = min_val_neg.device
         scale = torch.ones(min_val_neg.size(), dtype=torch.float32, device=device)
-        zero_point = torch.zeros(min_val_neg.size(), dtype=torch.int64, device=device)
+        zero_point = torch.zeros(min_val_neg.size(), dtype=torch.int32, device=device)
 
         # if (self.qscheme == torch.per_tensor_symmetric
         #         or self.qscheme == torch.per_channel_symmetric):

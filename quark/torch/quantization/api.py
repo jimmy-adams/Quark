@@ -22,11 +22,10 @@ from quark.torch.quantization.config.config_verification import init_quantizatio
 from quark.torch.quantization.transformation.model_transformation import set_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantize
-from quark.torch.utils.log import DebugLogger, ScreenLogger
+from quark.torch.utils.log import ScreenLogger
 
-in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
+# in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
-
 
 class AMDTorchQuantizer:
     """
@@ -100,7 +99,7 @@ class AMDTorchQuantizer:
                     module.disable_fake_quant()
 
             # TODO: Change SmoothQuant to Pre-Process
-            if (self.config.algo_config is None) or self.config.algo_config in ['smoothquant']:
+            if (self.config.algo_config is None) or self.config.algo_config.name in ['smoothquant']:
                 for data in dataloader:
                     if isinstance(data, torch.Tensor):
                         self.model(data)
@@ -124,7 +123,12 @@ class AMDTorchQuantizer:
 
         # step5[optional]: do evaluation, turn on quantize
         # TODO: Add fake_quant to GPTQ
-        if self.config.algo_config not in ['gptq']:
+        if self.config.algo_config.name in ['gptq']:
+            for module in self.model.modules():
+                if isinstance(module, FakeQuantize):
+                    module.disable_observer()
+                    module.disable_fake_quant()
+        else:
             for module in self.model.modules():
                 if isinstance(module, FakeQuantize):
                     module.disable_observer()
