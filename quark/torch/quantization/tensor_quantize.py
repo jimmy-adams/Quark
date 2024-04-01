@@ -305,12 +305,12 @@ class FakeQuantize(FakeQuantizeBase):
     @property
     def block_sizes(self):
         """Return block_sizes for quantization."""
-        return self._group_size
+        return self.group_size
 
     @block_sizes.setter
     def block_sizes(self, value):
         self._axis = None
-        self._group_size = value
+        self.group_size = value
 
 
 class SequentialFakeQuantize(nn.Sequential):
