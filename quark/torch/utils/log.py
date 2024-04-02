@@ -30,6 +30,7 @@ class DebugLogger:
 
         file_handler = logging.FileHandler(os.path.join(debug_file_dir, f'{name}_debug.log'), mode="w")
         file_handler.setLevel(logging.DEBUG)
+        self.logger.propagate = False
         formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
         file_handler.setFormatter(formatter)
 
@@ -79,6 +80,7 @@ class ScreenLogger:
 
         console_handler = logging.StreamHandler()
         console_handler.setLevel(logging.INFO)
+        self.logger.propagate = False
         console_formatter = CustomFormatter()
         console_handler.setFormatter(console_formatter)
 

@@ -22,9 +22,9 @@ from quark.torch.quantization.config.config_verification import init_quantizatio
 from quark.torch.quantization.transformation.model_transformation import set_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantize
-from quark.torch.utils.log import ScreenLogger
+from quark.torch.utils.log import DebugLogger, ScreenLogger
 
-# in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
+in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
 
@@ -76,7 +76,7 @@ class AMDTorchQuantizer:
             if name in module_configs:
                 qlinear_module = QuantLinear.from_float(module, module_configs[name])
                 set_op_by_name(self.model, name, qlinear_module)
-                # in_place_replace_ops.debug(name)
+                in_place_replace_ops.debug(name)
         logger.info("In-place OPs replacement end.")
 
         # step3[optional]: apply advanced quant algo such as gptq/awq ...
@@ -124,7 +124,7 @@ class AMDTorchQuantizer:
 
         # step5[optional]: do evaluation, turn on quantize
         # TODO: Add fake_quant to GPTQ
-        if self.config.algo_config.name in ['gptq']:
+        if (self.config.algo_config) and self.config.algo_config.name in ['gptq']:
             for module in self.model.modules():
                 if isinstance(module, FakeQuantize):
                     module.disable_observer()
