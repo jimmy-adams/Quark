@@ -1,6 +1,16 @@
 #  Language Model Quantization using Quark
 
-This document provides examples of quantizing and exporting the language models(Llama2) with an FP8(e4m3fn) format and a scaled FP8 KV cache using Quark.
+This document provides examples of quantizing and exporting the language models(OPT, Llama...) using Quark.
+
+## Models supported
+
+The following models are supported with 4 recipies
+
+| Model Name                   |   AWQ   |  GPTQ   | GPTQSmoothQuant | KV cache FP8(e4m3fn) | SafeTensors Export | 
+|------------------------------|---------|---------|-----------------|----------------------|--------------------|
+| facebook/opt*                | &check; | &check; |     &check;     |        &check;       |       &times;      |
+| llama-2-7b                   | &check; | &check; |     &check;     |        &check;       |       &check;      |
+| llama-2-13b                  | &check; | &check; |     &check;     |        &check;       |       &check;      |
 
 ## Preparation
 
@@ -17,9 +27,9 @@ This document provides examples of quantizing and exporting the language models(
 
 ## Quantization & Export Scripts
 
-There are 3 evaluation/quantization recipes. You can run the following python scripts in current path.
+There are 4 evaluation/quantization recipes. You can run the following python scripts in current path.
 
-### Recipe 1: Llama2 float16 model without quantization
+### Recipe 1: Evaluation of Llama2 float16 model without quantization
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --calib_size 128 \
@@ -27,7 +37,7 @@ There are 3 evaluation/quantization recipes. You can run the following python sc
 
 Llama2-7b perplexity with wikitext dataset: 5.4720
 
-### Recipe 2: Quantization of Llama2 with AWQ (w_int4 a_float16 per_group)
+### Recipe 2: Quantization & SafeTensors_Export of Llama2 with AWQ (w_int4 a_float16 per_group)
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --output_dir [output_dir] \
@@ -43,7 +53,7 @@ Llama2-7b perplexity with wikitext dataset: 5.4720
 If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
 Llama2-7b perplexity with wikitext dataset: 5.6166
 
-### Recipe 3: Quantization & NPZ_Export of Llama2 W_FP8_A_FP8 with FP8 KV cache
+### Recipe 3: Quantization & SafeTensors_Export of Llama2 W_FP8_A_FP8 with FP8 KV cache
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                             --output_dir [output_dir] \
