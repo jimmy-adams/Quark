@@ -26,15 +26,12 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WINT4_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT4_ABFLOAT16_PER_TENSOR_CONFIG, \
-                                                        DEFAULT_WBFLOAT16_ABFLOAT16_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG, \
                                                         DEFAULT_WINT4_PER_CHANNEL_CONFIG, \
-                                                        DEFAULT_WINT8_AINT8_PER_CHANNEL_CONFIG, \
-                                                        DEFAULT_WINT8_PER_CHANNEL_CONFIG, \
-                                                        DEFAULT_WINT8_PER_TENSOR_CONFIG, \
                                                         DEFAULT_AWQ_CONFIG, \
                                                         DEFAULT_SMOOTH_QUANT_CONFIG, \
-                                                        DEFAULT_GPTQ_CONFIG
+                                                        DEFAULT_GPTQ_CONFIG,\
+                                                        DEFAULT_WINT4_PER_GROUP_CONFIG
 
 from calib_data import get_calib_samples, CalibDataDesc
 
@@ -52,12 +49,8 @@ def get_config(args, model_type=None):
                 quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG, )
             else:
                 quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG, )
-        elif args.w_dtype == 'int8' and args.a_dtype is None:
-            quant_config = Config(global_quant_config=DEFAULT_WINT8_PER_TENSOR_CONFIG, )
         elif args.w_dtype == 'int4' and args.a_dtype == "bfloat16":
             quant_config = Config(global_quant_config=DEFAULT_WINT4_ABFLOAT16_PER_TENSOR_CONFIG, )
-        elif args.w_dtype == 'bfloat16' and args.a_dtype == 'bfloat16':
-            quant_config = Config(global_quant_config=DEFAULT_WBFLOAT16_ABFLOAT16_PER_TENSOR_CONFIG, )
         else:
             raise NotImplementedError("Current quant config combo is not supported. Need to set quant config manually!")
 
@@ -74,20 +67,11 @@ def get_config(args, model_type=None):
                                        weight=FP8_PER_TENSOR_SPEC),
                 }
                 quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG)
+
     elif args.qscheme == 'per_channel':
-        if args.w_dtype == 'int8' and args.a_dtype == "int8":
-            quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_CHANNEL_CONFIG, )
-        elif args.w_dtype == 'int8' and args.a_dtype is None:
-            quant_config = Config(global_quant_config=DEFAULT_WINT8_PER_CHANNEL_CONFIG, )
-        elif args.w_dtype == 'int4' and args.a_dtype is None:
+        if args.w_dtype == 'int4' and args.a_dtype is None:
             quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_CHANNEL_CONFIG, )
-        if args.group_size > 1:
-            if quant_config.global_quant_config.weight:
-                quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight,
-                                                                  group_size=args.group_size)
-            if quant_config.global_quant_config.input_tensors:
-                quant_config.global_quant_config.input_tensors = replace(quant_config.global_quant_config.input_tensors,
-                                                                         group_size=args.group_size)
+    
     elif args.qscheme == 'per_group':
         if args.quant_algo in ['awq', 'smoothquant', 'gptq'] and args.w_dtype == 'int4':
             if args.quant_algo == 'awq':
@@ -96,10 +80,12 @@ def get_config(args, model_type=None):
                 quant_config = DEFAULT_SMOOTH_QUANT_CONFIG
             elif args.quant_algo == 'gptq':
                 quant_config = DEFAULT_GPTQ_CONFIG
+        elif args.w_dtype == 'int4' and args.a_dtype is None:
+            quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_GROUP_CONFIG)
     else:
         raise ValueError("No matching config, please set quant config manually")
 
-    if model_type == "llama":
+    if model_type in ["llama", 'opt']:
         EXCLUDE_LAYERS = ["lm_head"]
         quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
@@ -108,6 +94,7 @@ def get_config(args, model_type=None):
 
 MODEL_NAME_PATTERN_MAP = {
     "Llama": "llama",
+    "OPT": "opt",
 }
 
 
