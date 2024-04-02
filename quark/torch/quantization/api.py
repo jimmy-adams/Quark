@@ -190,7 +190,7 @@ class AMDTorchQuantizer:
 
         model_type = self.model.__class__.__name__
         if model_type not in _MODEL_MAP:
-            raise NotImplementedError(f"{model_type} is not supported yet")
+            raise NotImplementedError(f"{model_type} is not yet supported for {self.config.algo_config.name}.")
 
         self.model = _MODEL_MAP[model_type](model=self.model,
                                             model_type='llama',
