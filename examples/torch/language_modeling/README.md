@@ -40,15 +40,14 @@ Llama2-7b perplexity with wikitext dataset: 5.4720
 ### Recipe 2: Quantization & SafeTensors_Export of Llama2 with AWQ (w_int4 a_float16 per_group)
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
-                              --output_dir [output_dir] \
-                              --w_dtype int4 \
+                              --output_dir output_dir \
+                              --quant_scheme w_int4_per_group \
                               --calib_size 128 \
-                              --qscheme per_group \
                               --group_size 128 \
-                              --export_safetensors True \
                               --quant_algo awq \
                               --dataset pileval \
-                              --seq_len 512
+                              --seq_len 512 \
+                              --export_safetensors
 
 If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
 Llama2-7b perplexity with wikitext dataset: 5.6166
@@ -56,10 +55,10 @@ Llama2-7b perplexity with wikitext dataset: 5.6166
 ### Recipe 3: Quantization & SafeTensors_Export of Llama2 W_FP8_A_FP8 with FP8 KV cache
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
-                            --output_dir [output_dir] \
-                            --kv_cache_dtype fp8 \
-                            --calib_size 512 \
-                            --export_safetensors True \
-                            --skip_evaluation
+                              --output_dir output_dir \
+                              --quant_scheme w_fp8_a_fp8 \
+                              --kv_cache_dtype fp8 \
+                              --calib_size 128 \
+                              --export_safetensors
 
 If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
