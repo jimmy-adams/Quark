@@ -71,7 +71,7 @@ def get_config(args, model_type=None):
     elif args.qscheme == 'per_channel':
         if args.w_dtype == 'int4' and args.a_dtype is None:
             quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_CHANNEL_CONFIG, )
-    
+
     elif args.qscheme == 'per_group':
         if args.quant_algo in ['awq', 'smoothquant', 'gptq'] and args.w_dtype == 'int4':
             if args.quant_algo == 'awq':
