@@ -247,15 +247,15 @@ if __name__ == "__main__":
     parser.add_argument("--quant_scheme",
                         help="Supported quant_scheme in the scirpt. \
                             If there is no suitable quantization strategy among the options, \
-                            users can customize the quantization configuration according to their own needs."                                                                                                             ,
+                            users can customize the quantization configuration according to their own needs."                                                                                                                                                                                                                          ,
                         default=None,
-                        choices=["w_fp8_a_fp8", \
-                                 "w_int4_per_tensor", \
-                                 "w_int4_per_channel", \
-                                 "w_int4_per_group", \
-                                 "w_int4_a_bfloat16_per_group", \
-                                 "w_int8_a_int8_per_tensor", \
-                                 "w_int8_a_int8_per_tensor_dynamic", \
+                        choices=["w_fp8_a_fp8",
+                                 "w_int4_per_tensor",
+                                 "w_int4_per_channel",
+                                 "w_int4_per_group",
+                                 "w_int4_a_bfloat16_per_group",
+                                 "w_int8_a_int8_per_tensor",
+                                 "w_int8_a_int8_per_tensor_dynamic",
                                  None])
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
     parser.add_argument("--quant_algo",
