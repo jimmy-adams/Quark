@@ -181,15 +181,21 @@ class FakeQuantize(FakeQuantizeBase):
                     self.zero_point = self.zero_point.to(self.device)
                 # TODO: support round method
                 assert self.round_method == 8
+                dtype_bak = X.dtype
+                if dtype_bak == torch.bfloat16:
+                    X = X.to(torch.float)
                 if self.qscheme == QSchemeType.per_tensor:
                     X = torch.fake_quantize_per_tensor_affine(X, self.scale.to(torch.float),
                                                               self.zero_point.to(torch.int), self.quant_min,
                                                               self.quant_max)
                 elif self.qscheme in [QSchemeType.per_channel, QSchemeType.per_group]:
-                    X = torch.fake_quantize_per_channel_affine(X, self.scale, self.zero_point, self.ch_axis,
+                    X = torch.fake_quantize_per_channel_affine(X, self.scale.to(torch.float), 
+                                                               self.zero_point.to(torch.int), self.ch_axis,
                                                                self.quant_min, self.quant_max)
                 else:
                     ValueError(f"Do not support QSchema as {self.qscheme}")
+                if dtype_bak == torch.bfloat16:
+                    X = X.to(dtype_bak)
 
             if self.qscheme in [QSchemeType.per_group] and ((self.observer_enabled[0] == 1) or
                                                             (self.fake_quant_enabled[0] == 1)):
