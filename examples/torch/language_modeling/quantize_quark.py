@@ -30,7 +30,8 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_AWQ_CONFIG, \
                                                         DEFAULT_SMOOTH_QUANT_CONFIG, \
                                                         DEFAULT_GPTQ_CONFIG,\
-                                                        DEFAULT_WINT4_PER_GROUP_CONFIG
+                                                        DEFAULT_WINT4_PER_GROUP_CONFIG, \
+                                                        DEFAULT_FLOAT16_CONFIG
 
 from data_preparation import get_calib_dataloader
 
@@ -60,7 +61,7 @@ def get_config(args, model_type=None):
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor_dynamic':
         quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG)
     else:
-        quant_config = Config()
+        quant_config = Config(global_quant_config=DEFAULT_FLOAT16_CONFIG)
     if args.kv_cache_dtype is not None:
         if args.kv_cache_dtype == "fp8":
             KV_CACHE_CFG = {
@@ -247,7 +248,8 @@ if __name__ == "__main__":
     parser.add_argument("--quant_scheme",
                         help="Supported quant_scheme in the scirpt. \
                             If there is no suitable quantization strategy among the options, \
-                            users can customize the quantization configuration according to their own needs.",
+                            users can customize the quantization configuration according to their own needs. \
+                            If None, the model will be quantized by float16",
                         default=None,
                         choices=[
                             "w_fp8_a_fp8", "w_int4_per_tensor", "w_int4_per_channel", "w_int4_per_group",

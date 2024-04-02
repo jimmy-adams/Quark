@@ -40,6 +40,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --quant_scheme w_fp8_a_fp8 \
                           --kv_cache_dtype fp8 \
                           --calib_size 128 \
+                          --skip_evaluation 
                         #   --export_safetensors
 
 echo -n "--------------------------------------------\n"
@@ -78,7 +79,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int4 Per Group with GPTQ"
-CUDA_VISIBLE_DEVICES=4 python3 quantize_quark.py --model_dir $MODEL_DIR \
+python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_int4_per_group \
                           --calib_size 128 \
@@ -89,7 +90,7 @@ CUDA_VISIBLE_DEVICES=4 python3 quantize_quark.py --model_dir $MODEL_DIR \
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int4 Per Group with SmoothQuant"
-CUDA_VISIBLE_DEVICES=4 python3 quantize_quark.py --model_dir $MODEL_DIR \
+python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_int4_per_group \
                           --calib_size 128 \

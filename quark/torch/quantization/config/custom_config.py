@@ -20,6 +20,17 @@ from quark.torch.quantization.observer.observer import MinMaxObserver, PerChanne
 # Bfloat16 config
 BFLOAT16_SPEC = QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=MinMaxObserver)
 
+# Float16 config
+FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=MinMaxObserver)
+DEFAULT_FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)
+
+# Fp8(e4m3) config
+FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                       qscheme=QSchemeType.per_tensor,
+                                       observer_cls=MinMaxObserver,
+                                       is_dynamic=False)
+DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+
 # Per tensor config
 INT4_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                         qscheme=QSchemeType.per_tensor,
@@ -44,13 +55,6 @@ INT8_PER_TENSER_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                 scale_type=ScaleType.float,
                                                 rount_method=8,
                                                 is_dynamic=True)
-
-FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                       qscheme=QSchemeType.per_tensor,
-                                       observer_cls=MinMaxObserver,
-                                       is_dynamic=False)
-
-DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
 
 DEFAULT_WINT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSER_SPEC)
 
