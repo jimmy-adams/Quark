@@ -109,6 +109,7 @@ def get_calib_samples(data_desc: CalibDataDesc, tokenizer: PreTrainedTokenizer, 
 
     return traindataset
 
+
 def get_calib_dataloader(data="pileval", tokenizer=None, batch_size=1, calib_size=128, seqlen=2048, device='cpu'):
     if data == "pileval":
         data = CalibDataDesc(nsamples=calib_size, seqlen=seqlen, seed=42, dataset_name="pileval")

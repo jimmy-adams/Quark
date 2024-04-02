@@ -37,7 +37,7 @@ from data_preparation import get_calib_dataloader
 
 def get_config(args, model_type=None):
 
-    quant_config = None  
+    quant_config = None
     if args.quant_scheme == 'w_fp8_a_fp8':
         quant_config = Config(global_quant_config=DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int4_per_tensor':
@@ -66,12 +66,12 @@ def get_config(args, model_type=None):
             KV_CACHE_CFG = {
                 "*.v_proj":
                 QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                                    output_tensors=FP8_PER_TENSOR_SPEC,
-                                    weight=FP8_PER_TENSOR_SPEC),
+                                   output_tensors=FP8_PER_TENSOR_SPEC,
+                                   weight=FP8_PER_TENSOR_SPEC),
                 "*.k_proj":
                 QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                                    output_tensors=FP8_PER_TENSOR_SPEC,
-                                    weight=FP8_PER_TENSOR_SPEC),
+                                   output_tensors=FP8_PER_TENSOR_SPEC,
+                                   weight=FP8_PER_TENSOR_SPEC),
             }
             quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG)
 
@@ -104,7 +104,7 @@ def get_tokenizer(ckpt_path, max_seq_len=2048, model_type=None):
         # qwen use token id 151643 as pad and eos tokens
         tokenizer.pad_token = tokenizer.convert_ids_to_tokens(151643)
         tokenizer.eos_token = tokenizer.convert_ids_to_tokens(151643)
-    
+
     if tokenizer.pad_token != "<unk>":
         tokenizer.pad_token = tokenizer.eos_token
     if tokenizer.pad_token is None:
@@ -227,8 +227,8 @@ def main(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model_dir", 
-                        help="Specify where the HuggingFace model is. This example support Llama, OPT models", 
+    parser.add_argument("--model_dir",
+                        help="Specify where the HuggingFace model is. This example support Llama, OPT models",
                         required=True)
     parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext"])
     parser.add_argument("--device", default="cuda")
@@ -247,7 +247,7 @@ if __name__ == "__main__":
     parser.add_argument("--quant_scheme",
                         help="Supported quant_scheme in the scirpt. \
                             If there is no suitable quantization strategy among the options, \
-                            users can customize the quantization configuration according to their own needs.",
+                            users can customize the quantization configuration according to their own needs."                                                                                                             ,
                         default=None,
                         choices=["w_fp8_a_fp8", \
                                  "w_int4_per_tensor", \

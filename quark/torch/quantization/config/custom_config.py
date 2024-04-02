@@ -88,7 +88,8 @@ DEFAULT_INT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
 
 # Per Group Config
 DEFAULT_WINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_INT4_PER_GROUP_ASYM_SPEC)
-DEFAULT_WINT4_ABFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_SPEC, weight=DEFAULT_INT4_PER_GROUP_ASYM_SPEC)
+DEFAULT_WINT4_ABFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_SPEC,
+                                                              weight=DEFAULT_INT4_PER_GROUP_ASYM_SPEC)
 
 # Default AWQ Config
 DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_WINT4_PER_GROUP_CONFIG, algo_config=AWQConfig)
