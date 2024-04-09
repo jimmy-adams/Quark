@@ -30,7 +30,7 @@ def validate_qmin_qmax(quant_min: int, quant_max: int) -> None:
     assert (quant_min < quant_max), "qmin must be less than qmax."
 
 
-def calculate_qmin_qmax(quant_min: int, quant_max: int, dtype: Dtype) -> Tuple[int, int]:
+def calculate_qmin_qmax(dtype: Dtype) -> Tuple[int, int]:
     # Fallback onto default 8-bit qmin and qmax calculation if dynamic range is not used.
     if dtype == Dtype.int8:
         quant_min, quant_max = -128, 127

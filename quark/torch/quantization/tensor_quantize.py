@@ -17,7 +17,7 @@ from typing import Optional, List, Dict, Any, Union
 from abc import ABC, abstractmethod
 import torch
 import torch.nn as nn
-from quark.torch.quantization.observer.observer import MinMaxObserver
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.kernel.fp8 import OFP8
@@ -74,7 +74,7 @@ class FakeQuantizeBase(ABC, nn.Module):
 
 
 def _get_num_bits(dtype):
-    if dtype == Dtype.int4:
+    if dtype in [Dtype.int4, Dtype.uint4]:
         return 4
     elif dtype == Dtype.int8:
         return 8
@@ -97,7 +97,7 @@ class FakeQuantize(FakeQuantizeBase):
         self.activation_post_process = self.create_observer(quant_spec)
         # TODO: keeping self.quant_min/max for BC; remove after a couple releases
         # Users should use self.activation_post_process.quant_min
-        if quant_spec.dtype in [Dtype.int4, Dtype.int8]:
+        if quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
             self.quant_min = self.activation_post_process.quant_min
             self.quant_max = self.activation_post_process.quant_max
 
@@ -108,7 +108,7 @@ class FakeQuantize(FakeQuantizeBase):
             self.register_buffer('amax', torch.tensor([0.0], dtype=torch.float))
             self.maxbound = 448.0
 
-        if quant_spec.dtype in [Dtype.int4, Dtype.int8, Dtype.fp8_e4m3]:
+        if quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.fp8_e4m3]:
             self._num_bits = _get_num_bits(quant_spec.dtype)
 
         self.dtype = quant_spec.dtype
@@ -118,7 +118,7 @@ class FakeQuantize(FakeQuantizeBase):
         self.device = None
 
         self.round_method: Optional[int] = None
-        if quant_spec.dtype in [Dtype.int4, Dtype.int8]:
+        if quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
             assert quant_spec.rount_method
             self.round_method = quant_spec.rount_method
 
@@ -140,7 +140,7 @@ class FakeQuantize(FakeQuantizeBase):
             if origin_type != quant_dtype:
                 X = X.to(quant_dtype)
                 X = X.to(origin_type)
-        elif self.dtype in [Dtype.int4, Dtype.int8]:
+        elif self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
             origin_type = X.dtype
 
             if self.qscheme in [QSchemeType.per_group] and (self.observer_enabled[0] == 1
@@ -207,7 +207,7 @@ class FakeQuantize(FakeQuantizeBase):
             X = X.to(origin_type)
 
         elif self.dtype == Dtype.fp8_e4m3:
-            assert isinstance(self.activation_post_process, MinMaxObserver)
+            assert isinstance(self.activation_post_process, PerTensorMinMaxObserver)
             if self.observer_enabled[0] == 1:
                 self.activation_post_process(X.detach())
                 _amax = self.activation_post_process.amax()
@@ -244,7 +244,7 @@ class FakeQuantize(FakeQuantizeBase):
         super()._save_to_state_dict(destination, prefix, keep_vars)
         if self.dtype == Dtype.fp8_e4m3:
             destination[prefix + 'amax'] = self.amax
-        elif self.dtype in [Dtype.int4, Dtype.int8]:
+        elif self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
             destination[prefix + 'scale'] = self.scale
             destination[prefix + 'zero_point'] = self.zero_point
 

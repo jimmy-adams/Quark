@@ -22,8 +22,9 @@ class QSchemeType(Enum):
 
 
 class Dtype(Enum):
-    int8 = auto(),
-    int4 = auto(),
+    int8 = auto(),  # Signed 8-bit integer, min_value=-128, max_value=127
+    int4 = auto(),  # Signed 4-bit integer, min_value=-8, max_value=7
+    uint4 = auto(),  # Unsigned 4-bit integer, min_value=0, max_value=15
     fp8_e4m3 = auto(),
     bfloat16 = auto(),
     float16 = auto()

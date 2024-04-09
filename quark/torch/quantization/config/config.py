@@ -106,15 +106,6 @@ class QuantizationSpec:
     # If None, it defers to a higher-level setting or uses a default method.
     scale_type: Optional[ScaleType] = None
 
-    # If use customized qrange for asymmetric quantization
-    has_customized_qrange: Optional[bool] = False
-
-    # Customized quant_min for asymmetric quantization
-    quant_min: Optional[int] = None
-
-    # Customized quant_max for asymmetric quantization
-    quant_max: Optional[int] = None
-
     def __post_init__(self) -> None:
         pass
 

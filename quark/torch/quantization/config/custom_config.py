@@ -15,26 +15,26 @@
 
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType
-from quark.torch.quantization.observer.observer import MinMaxObserver, PerChannelMinMaxObserver
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver
 
 # Bfloat16 config
-BFLOAT16_SPEC = QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=MinMaxObserver)
+BFLOAT16_SPEC = QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=PerTensorMinMaxObserver)
 
 # Float16 config
-FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=MinMaxObserver)
+FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=PerTensorMinMaxObserver)
 DEFAULT_FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)
 
 # Fp8(e4m3) config
 FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
                                        qscheme=QSchemeType.per_tensor,
-                                       observer_cls=MinMaxObserver,
+                                       observer_cls=PerTensorMinMaxObserver,
                                        is_dynamic=False)
 DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
 
 # Per tensor config
 INT4_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                         qscheme=QSchemeType.per_tensor,
-                                        observer_cls=MinMaxObserver,
+                                        observer_cls=PerTensorMinMaxObserver,
                                         symmetric=True,
                                         scale_type=ScaleType.float,
                                         rount_method=8,
@@ -42,7 +42,7 @@ INT4_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int4,
 
 INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         qscheme=QSchemeType.per_tensor,
-                                        observer_cls=MinMaxObserver,
+                                        observer_cls=PerTensorMinMaxObserver,
                                         symmetric=True,
                                         scale_type=ScaleType.float,
                                         rount_method=8,
@@ -50,7 +50,7 @@ INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
 
 INT8_PER_TENSER_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                 qscheme=QSchemeType.per_tensor,
-                                                observer_cls=MinMaxObserver,
+                                                observer_cls=PerTensorMinMaxObserver,
                                                 symmetric=True,
                                                 scale_type=ScaleType.float,
                                                 rount_method=8,
@@ -65,16 +65,14 @@ DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors
                                                                    weight=INT8_PER_TENSER_DYNAMIC_SPEC)
 
 # Per Channel Config
-INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
+INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                          observer_cls=PerChannelMinMaxObserver,
                                          symmetric=False,
                                          scale_type=ScaleType.float,
                                          rount_method=8,
                                          qscheme=QSchemeType.per_channel,
                                          ch_axis=0,
-                                         is_dynamic=False,
-                                         quant_max=15,
-                                         quant_min=0)
+                                         is_dynamic=False)
 
 DEFAULT_WINT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
 
@@ -86,8 +84,6 @@ DEFAULT_INT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                                     qscheme=QSchemeType.per_group,
                                                     ch_axis=0,
                                                     is_dynamic=False,
-                                                    quant_max=15,
-                                                    quant_min=0,
                                                     group_size=128)
 
 # Per Group Config
