@@ -26,6 +26,6 @@ If the following command line does not report error, the installation is done.
 
 ## Examples
 
-### Quart Pytorch
+### Quark Pytorch
 
 1. [Language Model Quantization & Export](examples/torch/language_modeling/README.md)

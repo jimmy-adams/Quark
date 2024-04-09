@@ -337,5 +337,5 @@ class AwqProcessor(BaseAlgoProcessor):
     def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:
         for name, linear_layer in named_linears.items():
             # NOTE: small regression in perplexity if linear layer uses .cpu().float()
-            linear_layer = linear_layer.cuda().half()
+            linear_layer = linear_layer.cuda()
             self.pseudo_quantize_tensor(linear_layer.weight.data, linear_layer, get_scale_zp=True)

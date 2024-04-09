@@ -9,8 +9,8 @@ The following models are supported with 4 recipies
 | Model Name                   |   AWQ   |  GPTQ   | GPTQSmoothQuant | KV cache FP8(e4m3fn) | SafeTensors Export | 
 |------------------------------|---------|---------|-----------------|----------------------|--------------------|
 | facebook/opt*                | &check; | &check; |     &check;     |        &check;       |       &times;      |
-| llama-2-7b                   | &check; | &check; |     &check;     |        &check;       |       &check;      |
-| llama-2-13b                  | &check; | &check; |     &check;     |        &check;       |       &check;      |
+| meta-llama/Llama-2*          | &check; | &check; |     &check;     |        &check;       |       &check;      |
+| Qwen/Qwen1.5*                | &check; | &check; |     &check;     |        &check;       |       &check;      |
 
 ## Preparation
 

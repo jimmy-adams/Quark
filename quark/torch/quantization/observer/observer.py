@@ -56,22 +56,10 @@ class UniformQuantizationObserverBase(ObserverBase):
         scale = torch.ones(min_val_neg.size(), dtype=torch.float32, device=device)
         zero_point = torch.zeros(min_val_neg.size(), dtype=torch.int32, device=device)
 
-        # if (self.qscheme == torch.per_tensor_symmetric
-        #         or self.qscheme == torch.per_channel_symmetric):
         if self.symmetric:
             max_val_pos = torch.max(-min_val_neg, max_val_pos)
             scale = max_val_pos / (float(quant_max - quant_min) / 2)
-
             scale = torch.max(scale, self.eps)
-        # TODO:delete torch.scheme
-        elif self.qscheme == torch.per_channel_affine_float_qparams:
-            scale = (max_val - min_val) / float(quant_max - quant_min)
-            scale = torch.where(scale > self.eps, scale, torch.ones_like(scale))
-            # We use the quantize function
-            # xq = Round(Xf * inv_scale + zero_point),
-            # setting zero_point to (-1 * min *inv_scale) we get
-            # Xq = Round((Xf - min) * inv_scale)
-            zero_point = -1 * min_val / scale
         else:
             # AWQ
             scale = (max_val_pos - min_val_neg) / float(quant_max - quant_min)
@@ -95,7 +83,7 @@ class UniformQuantizationObserverBase(ObserverBase):
         return scale, zero_point
 
 
-class MinMaxObserver(UniformQuantizationObserverBase):
+class PerTensorMinMaxObserver(UniformQuantizationObserverBase):
 
     min_val: torch.Tensor
     max_val: torch.Tensor
@@ -114,10 +102,7 @@ class MinMaxObserver(UniformQuantizationObserverBase):
         self.scale_type = qspec.scale_type
         self.eps = eps
         self.qscheme = qspec.qscheme
-        self.quant_min, self.quant_max = qspec.quant_min, qspec.quant_max
-        self.has_customized_qrange = qspec.has_customized_qrange
-        if self.quant_min is None or self.quant_max is None:
-            self.quant_min, self.quant_max = calculate_qmin_qmax(self.quant_min, self.quant_max, qspec.dtype)
+        self.quant_min, self.quant_max = calculate_qmin_qmax(qspec.dtype)
 
     @classmethod
     def create_from(cls, qspec: QuantizationSpec):
@@ -179,9 +164,7 @@ class PerChannelMinMaxObserver(UniformQuantizationObserverBase):
         self.group_size = qspec.group_size
         self.qscheme = qspec.qscheme
 
-        self.quant_min, self.quant_max = qspec.quant_min, qspec.quant_max
-        if self.quant_min is None or self.quant_max is None:
-            self.quant_min, self.quant_max = calculate_qmin_qmax(self.quant_min, self.quant_max, qspec.dtype)
+        self.quant_min, self.quant_max = calculate_qmin_qmax(qspec.dtype)
 
     @classmethod
     def create_from(cls, qspec: QuantizationSpec):
