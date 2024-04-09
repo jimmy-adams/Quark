@@ -141,6 +141,7 @@ class FakeQuantize(FakeQuantizeBase):
                 X = X.to(quant_dtype)
                 X = X.to(origin_type)
         elif self.dtype in [Dtype.int4, Dtype.int8]:
+            origin_type = X.dtype
 
             if self.qscheme in [QSchemeType.per_group] and (self.observer_enabled[0] == 1
                                                             or self.fake_quant_enabled[0] == 1):
@@ -202,6 +203,8 @@ class FakeQuantize(FakeQuantizeBase):
                 X = X.reshape(org_x_shape)
                 self.scale = self.scale.reshape(X.shape[0], -1)
                 self.zero_point = self.zero_point.reshape(X.shape[0], -1)
+
+            X = X.to(origin_type)
 
         elif self.dtype == Dtype.fp8_e4m3:
             assert isinstance(self.activation_post_process, MinMaxObserver)
