@@ -180,12 +180,14 @@ class AMDTorchQuantizer:
         from quark.torch.algorithm.models.llama import LlamaForCausalLMConfig
         from quark.torch.algorithm.models.mistral import MistralForCausalLMConfig
         from quark.torch.algorithm.models.falcon import FalconForCausalLMConfig
+        from quark.torch.algorithm.models.qwen2 import Qwen2ForCausalLMConfig
 
         _MODEL_MAP = {
             "OPTForCausalLM": OptForCausalLMConfig,
             "LlamaForCausalLM": LlamaForCausalLMConfig,
             "MistralForCausalLM": MistralForCausalLMConfig,
-            "FalconForCausalLM": FalconForCausalLMConfig
+            "FalconForCausalLM": FalconForCausalLMConfig,
+            "Qwen2ForCausalLM": Qwen2ForCausalLMConfig
         }
 
         model_type = self.model.__class__.__name__

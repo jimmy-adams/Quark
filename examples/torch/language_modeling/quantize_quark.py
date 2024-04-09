@@ -76,7 +76,7 @@ def get_config(args, model_type=None):
             }
             quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG)
 
-    if model_type in ["llama", 'opt']:
+    if model_type in ["llama", 'opt', 'qwen']:
         EXCLUDE_LAYERS = ["lm_head"]
         quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
