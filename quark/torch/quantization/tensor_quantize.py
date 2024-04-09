@@ -203,7 +203,7 @@ class FakeQuantize(FakeQuantizeBase):
                 X = X.reshape(org_x_shape)
                 self.scale = self.scale.reshape(X.shape[0], -1)
                 self.zero_point = self.zero_point.reshape(X.shape[0], -1)
-            
+
             X = X.to(origin_type)
 
         elif self.dtype == Dtype.fp8_e4m3:
