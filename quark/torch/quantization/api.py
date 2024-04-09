@@ -12,6 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+"""Quark Quantization API for PyTorch."""
 
 import fnmatch
 import torch
@@ -25,9 +26,11 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 from quark.torch.utils.log import DebugLogger, ScreenLogger
 
+
+__all__ = ["AMDTorchQuantizer"]
+
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
-
 
 class AMDTorchQuantizer:
     """

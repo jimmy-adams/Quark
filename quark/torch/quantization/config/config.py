@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+"""Quark Quantization Config API for PyTorch"""
 from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Union, Optional, Dict, List, Type
