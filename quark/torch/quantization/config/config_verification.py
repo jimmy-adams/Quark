@@ -83,7 +83,7 @@ def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[b
     for field in fields(QuantizationConfig):
         quantization_spec = getattr(quantization_config, field.name)
         if isinstance(quantization_spec, QuantizationSpec):
-            if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.fp8_e4m3
+            if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3
                                            ] and quantization_spec.is_dynamic is False:
                 is_dynamic = False
             if field.name in ["input_tensors", "output_tensors"
