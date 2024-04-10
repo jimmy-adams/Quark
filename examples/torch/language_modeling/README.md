@@ -10,7 +10,7 @@ The following models are supported with 4 recipies
 |------------------------------|---------|---------|-----------------|----------------------|--------------------|
 | facebook/opt*                | &check; | &check; |     &check;     |        &check;       |       &times;      |
 | meta-llama/Llama-2*          | &check; | &check; |     &check;     |        &check;       |       &check;      |
-| Qwen/Qwen1.5*                | &check; | &check; |     &check;     |        &check;       |       &check;      |
+| Qwen/Qwen1.5*                | &check; | &check; |     &check;     |        &check;       |       &times;      |
 
 ## Preparation
 
