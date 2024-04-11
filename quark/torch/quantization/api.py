@@ -145,7 +145,7 @@ class AMDTorchQuantizer:
         config = self.config
         verify_quantization_spec(config)
         # TODO: Verify quant algo
-        
+
         self.is_all_dynamic = True
         self.is_weight_only = True
         for field in fields(Config):
@@ -183,9 +183,9 @@ class AMDTorchQuantizer:
         from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 
         self.model = BaseQuantModelForCausalLM(model=self.model,
-                                            is_quantized=False,
-                                            config=self.model.config,
-                                            algo_config=self.config.algo_config)
+                                               is_quantized=False,
+                                               config=self.model.config,
+                                               algo_config=self.config.algo_config)
 
         self.model.quantize(dataloader)
 

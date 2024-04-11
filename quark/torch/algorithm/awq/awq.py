@@ -70,7 +70,8 @@ class AwqProcessor(BaseAlgoProcessor):
             # [STEP 2]: Compute and apply scale list
             module_config: List[Dict[str,
                                      Any]] = self.awq_model.get_layers_for_scaling(self.modules[i], input_feat,
-                                                                                   self.module_kwargs, self.scaling_layers)
+                                                                                   self.module_kwargs,
+                                                                                   self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], **layer) for layer in module_config]
             apply_scale(self.modules[i], scales_list, input_feat_dict=input_feat)
             scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
@@ -329,7 +330,8 @@ class AwqProcessor(BaseAlgoProcessor):
             if k == 'input_ids':
                 continue
             batched_samples[k] = v
-        modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, [batched_samples], self.embedding_layers)
+        modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, [batched_samples],
+                                                         self.embedding_layers)
         return modules, layer_kwargs, inputs[0]
 
     def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:

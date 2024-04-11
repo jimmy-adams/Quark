@@ -24,7 +24,8 @@ from transformers import PreTrainedModel
 
 
 def cache_model_inps(quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel, modules: nn.ModuleList,
-                     samples: List[Dict[str, Any]], embedding_layer_name_list: List[str]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+                     samples: List[Dict[str, Any]],
+                     embedding_layer_name_list: List[str]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
 
     inps: List[torch.Tensor] = []
     layer_kwargs: Dict[str, Any] = {}

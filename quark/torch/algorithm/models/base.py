@@ -18,7 +18,6 @@ from __future__ import annotations
 from typing import Any, Tuple, Union
 from typing import Dict, Type, cast, List
 
-
 import torch
 import torch.nn as nn
 from quark.torch.algorithm.awq import AwqProcessor
@@ -69,12 +68,12 @@ class BaseQuantModelForCausalLM(nn.Module):
         quantizer = quantizer_cls(self, self.model, self.algo_config, data_loader)
         quantizer.apply()
         self.is_quantized = True
- 
+
     @staticmethod
     def get_model_layers(model: nn.Module, decoder_layers_name: str) -> nn.ModuleList:
         decoder_layers = get_nested_attr(model, decoder_layers_name)
         return cast(nn.ModuleList, decoder_layers)
-    
+
     @staticmethod
     def move_embed(model: nn.Module, embedding_layer_name_list: List[str], device: str) -> None:
         for embedding_layer_name in embedding_layer_name_list:
@@ -82,33 +81,32 @@ class BaseQuantModelForCausalLM(nn.Module):
             embedding_layer = embedding_layer.to(device)
 
     @staticmethod
-    def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any],
-                               module_kwargs: Dict[str, Any], scaling_layers: List) -> List[Dict[str, Any]]:
+    def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module_kwargs: Dict[str, Any],
+                               scaling_layers: List) -> List[Dict[str, Any]]:
         layers: List[Dict[str, Any]] = []
-        
+
         for layer in scaling_layers:
-            
+
             if "condition" in layer:
                 condition_result = eval(layer["condition"])
                 if not condition_result:
                     continue
-            
+
             linear_layers = []
             for i in range(len(layer['layers'])):
                 linear_layers.append(get_nested_attr(module, layer['layers'][i]))
-            
+
             leyer_dict = dict(
-                        prev_op=get_nested_attr(module, layer['prev_op']), 
-                        layers=linear_layers, 
-                        inp=input_feat[layer['inp']],
-                    )
-            
+                prev_op=get_nested_attr(module, layer['prev_op']),
+                layers=linear_layers,
+                inp=input_feat[layer['inp']],
+            )
+
             if layer['module2inspect'] is not None:
                 leyer_dict['module2inspect'] = get_nested_attr(module, layer['module2inspect'])
             if layer['has_kwargs'] == True:
                 leyer_dict['kwargs'] = module_kwargs
-            
-            
+
             layers.append(leyer_dict)
-        
+
         return layers

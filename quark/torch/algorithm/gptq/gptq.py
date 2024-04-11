@@ -261,7 +261,8 @@ class GptqProcessor(BaseAlgoProcessor):
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
         modules = self.gptq_model.get_model_layers(self.model, self.model_decoder_layers)
 
-        modules, layer_kwargs, inputs = cache_model_inps(self.gptq_model, self.model, modules, self.data_loader, self.embedding_layers)
+        modules, layer_kwargs, inputs = cache_model_inps(self.gptq_model, self.model, modules, self.data_loader,
+                                                         self.embedding_layers)
         return modules, layer_kwargs, inputs
 
     def apply(self) -> None:

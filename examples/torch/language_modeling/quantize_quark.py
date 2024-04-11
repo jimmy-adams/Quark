@@ -52,25 +52,25 @@ def get_config(args, model_type=None):
             algo_config_file = 'models/' + model_type + '/awq_config.json'
             with open(algo_config_file, 'r') as file:
                 algo_config_info = json.load(file)
-            quant_config.algo_config.scaling_layers=algo_config_info['scaling_layers']
-            quant_config.algo_config.model_decoder_layers=algo_config_info['model_decoder_layers']
-            quant_config.algo_config.embedding_layers=algo_config_info['embedding_layers'] 
+            quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
+            quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+            quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         elif args.quant_algo == 'smoothquant':
             quant_config = DEFAULT_SMOOTH_QUANT_CONFIG
             algo_config_file = 'models/' + model_type + '/awq_config.json'
             with open(algo_config_file, 'r') as file:
                 algo_config_info = json.load(file)
-            quant_config.algo_config.scaling_layers=algo_config_info['scaling_layers']
-            quant_config.algo_config.model_decoder_layers=algo_config_info['model_decoder_layers']
-            quant_config.algo_config.embedding_layers=algo_config_info['embedding_layers'] 
+            quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
+            quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+            quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         elif args.quant_algo == 'gptq':
             quant_config = DEFAULT_GPTQ_CONFIG
             algo_config_file = 'models/' + model_type + '/gptq_config.json'
             with open(algo_config_file, 'r') as file:
                 algo_config_info = json.load(file)
-            quant_config.algo_config.inside_layer_modules=algo_config_info['inside_layer_modules']
-            quant_config.algo_config.model_decoder_layers=algo_config_info['model_decoder_layers']
-            quant_config.algo_config.embedding_layers=algo_config_info['embedding_layers'] 
+            quant_config.algo_config.inside_layer_modules = algo_config_info['inside_layer_modules']
+            quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+            quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         else:
             quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_GROUP_CONFIG)
     elif args.quant_scheme == 'w_int4_a_bfloat16_per_group':
