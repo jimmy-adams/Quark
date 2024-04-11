@@ -104,7 +104,7 @@ class BaseQuantModelForCausalLM(nn.Module):
 
             if layer['module2inspect'] is not None:
                 leyer_dict['module2inspect'] = get_nested_attr(module, layer['module2inspect'])
-            if layer['has_kwargs'] == True:
+            if layer['has_kwargs'] is True:
                 leyer_dict['kwargs'] = module_kwargs
 
             layers.append(leyer_dict)
