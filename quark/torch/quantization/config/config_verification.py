@@ -38,7 +38,7 @@ def verify_quantization_spec(any_config: Any) -> None:
 
 def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
     try:
-        if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.fp8_e4m3]:
+        if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3]:
             if quantization_spec.is_dynamic is None:
                 raise ValueError(
                     f"[Quark] Config-Error: The is_dynamic cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
@@ -51,7 +51,7 @@ def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
                 raise ValueError(
                     f"[Quark] Config-Error: The qscheme cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
                 )
-        if quantization_spec.dtype in [Dtype.int8, Dtype.int4]:
+        if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4]:
             if quantization_spec.symmetric is None:
                 raise ValueError(
                     f"[Quark] Config-Error: The symmetric cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
@@ -83,7 +83,7 @@ def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[b
     for field in fields(QuantizationConfig):
         quantization_spec = getattr(quantization_config, field.name)
         if isinstance(quantization_spec, QuantizationSpec):
-            if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.fp8_e4m3
+            if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3
                                            ] and quantization_spec.is_dynamic is False:
                 is_dynamic = False
             if field.name in ["input_tensors", "output_tensors"

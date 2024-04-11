@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any, Union, Dict, List, Tuple, cast
 import torch
 import torch.nn as nn
+from functools import reduce
 
 
 def get_named_linears(module: nn.Module) -> Dict[str, nn.Linear]:
@@ -80,3 +81,17 @@ def move_to_device(obj: Union[torch.Tensor, nn.Module], device: torch.device) ->
         obj = obj.to(device)
 
     return obj
+
+
+def get_nested_attr(obj, attr_path):
+    """
+    Retrieves the value of a nested attribute based on a given attribute path string.
+
+    Parameters:
+    - obj: The starting object.
+    - attr_path: The string representing the attribute path, such as "model.decoder.layers".
+
+    Returns:
+    - The value of the nested attribute.
+    """
+    return reduce(getattr, attr_path.split('.'), obj)

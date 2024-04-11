@@ -26,11 +26,11 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 from quark.torch.utils.log import DebugLogger, ScreenLogger
 
-
 __all__ = ["AMDTorchQuantizer"]
 
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
+
 
 class AMDTorchQuantizer:
     """
@@ -144,6 +144,7 @@ class AMDTorchQuantizer:
         logger.info("Configuration checking start.")
         config = self.config
         verify_quantization_spec(config)
+        # TODO: Verify quant algo
 
         self.is_all_dynamic = True
         self.is_weight_only = True
@@ -179,29 +180,12 @@ class AMDTorchQuantizer:
         logger.info("Advanced algorithm start.")
         self.device = self.model.device
 
-        from quark.torch.algorithm.models.opt import OptForCausalLMConfig
-        from quark.torch.algorithm.models.llama import LlamaForCausalLMConfig
-        from quark.torch.algorithm.models.mistral import MistralForCausalLMConfig
-        from quark.torch.algorithm.models.falcon import FalconForCausalLMConfig
-        from quark.torch.algorithm.models.qwen2 import Qwen2ForCausalLMConfig
+        from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 
-        _MODEL_MAP = {
-            "OPTForCausalLM": OptForCausalLMConfig,
-            "LlamaForCausalLM": LlamaForCausalLMConfig,
-            "MistralForCausalLM": MistralForCausalLMConfig,
-            "FalconForCausalLM": FalconForCausalLMConfig,
-            "Qwen2ForCausalLM": Qwen2ForCausalLMConfig
-        }
-
-        model_type = self.model.__class__.__name__
-        if model_type not in _MODEL_MAP:
-            raise NotImplementedError(f"{model_type} is not yet supported for {self.config.algo_config.name}.")
-
-        self.model = _MODEL_MAP[model_type](model=self.model,
-                                            model_type='llama',
-                                            is_quantized=False,
-                                            config=self.model.config,
-                                            algo_config=self.config.algo_config)
+        self.model = BaseQuantModelForCausalLM(model=self.model,
+                                               is_quantized=False,
+                                               config=self.model.config,
+                                               algo_config=self.config.algo_config)
 
         self.model.quantize(dataloader)
 

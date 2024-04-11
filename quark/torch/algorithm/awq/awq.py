@@ -45,6 +45,9 @@ class AwqProcessor(BaseAlgoProcessor):
         self.sym = quant_algo_config.sym
         # self.version = version
         self.data_loader = data_loader
+        self.embedding_layers = quant_algo_config.embedding_layers
+        self.model_decoder_layers = quant_algo_config.model_decoder_layers
+        self.scaling_layers = quant_algo_config.scaling_layers
         self.modules, self.module_kwargs, self.inps = self.init_quant()
 
         # self.fake_quantize = self.init_fake_quantize()
@@ -67,7 +70,8 @@ class AwqProcessor(BaseAlgoProcessor):
             # [STEP 2]: Compute and apply scale list
             module_config: List[Dict[str,
                                      Any]] = self.awq_model.get_layers_for_scaling(self.modules[i], input_feat,
-                                                                                   self.module_kwargs)
+                                                                                   self.module_kwargs,
+                                                                                   self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], **layer) for layer in module_config]
             apply_scale(self.modules[i], scales_list, input_feat_dict=input_feat)
             scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
@@ -315,7 +319,7 @@ class AwqProcessor(BaseAlgoProcessor):
             return cast(torch.Tensor, w_q)
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
-        modules = self.awq_model.get_model_layers(self.model)
+        modules = self.awq_model.get_model_layers(self.model, self.model_decoder_layers)
         batch_inps = [sample['input_ids'] for sample in self.data_loader]
         batch_inps = torch.cat(batch_inps, dim=0)
         batched_samples = {}
@@ -326,12 +330,8 @@ class AwqProcessor(BaseAlgoProcessor):
             if k == 'input_ids':
                 continue
             batched_samples[k] = v
-        modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, [batched_samples])
-        return modules, layer_kwargs, inputs[0]
-
-    def init_quant_with_dataloader(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
-        modules = self.awq_model.get_model_layers(self.model)
-        modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, self.calib_data)
+        modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, [batched_samples],
+                                                         self.embedding_layers)
         return modules, layer_kwargs, inputs[0]
 
     def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:

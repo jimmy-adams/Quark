@@ -24,13 +24,14 @@ from transformers import PreTrainedModel
 
 
 def cache_model_inps(quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel, modules: nn.ModuleList,
-                     samples: List[Dict[str, Any]]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+                     samples: List[Dict[str, Any]],
+                     embedding_layer_name_list: List[str]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
 
     inps: List[torch.Tensor] = []
     layer_kwargs: Dict[str, Any] = {}
 
     modules[0] = modules[0].cuda()
-    quant_model.move_embed(model, "cuda")
+    quant_model.move_embed(model, embedding_layer_name_list, "cuda")
 
     # get input and kwargs to layer 0
     # with_kwargs is only supported in PyTorch 2.0
@@ -73,70 +74,7 @@ def cache_model_inps(quant_model: BaseQuantModelForCausalLM, model: PreTrainedMo
     # inps = inps[0]
 
     modules[0] = modules[0].cpu()
-    quant_model.move_embed(model, "cpu")
-
-    clear_memory()
-
-    if layer_kwargs.get("attention_mask") is not None:
-        layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to("cuda")
-
-    return modules, layer_kwargs, inps
-
-
-def cache_model_inps_with_dataloader(
-        quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel, modules: nn.ModuleList,
-        samples: List[Dict[str, Any]]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
-
-    inps: List[torch.Tensor] = []
-    layer_kwargs: Dict[str, Any] = {}
-
-    modules[0] = modules[0].cuda()
-    quant_model.move_embed(model, "cuda")
-
-    # get input and kwargs to layer 0
-    # with_kwargs is only supported in PyTorch 2.0
-    # use this Catcher hack for now
-    class Catcher(nn.Module):
-
-        def __init__(self, module: nn.Module) -> None:
-            super().__init__()
-            self.module = module
-
-        def forward(self, *args: torch.Tensor, **kwargs: Any) -> None:
-            # assume first input to forward is hidden states
-            if len(args) > 0:
-                hidden_states = args[0]
-                del args
-            else:
-                first_key = list(kwargs.keys())[0]
-                hidden_states = kwargs.pop(first_key)
-
-            inps.append(hidden_states)
-            layer_kwargs.update(kwargs)
-            raise ValueError  # early exit to break later inference
-
-        # patch layer 0 to catch input and kwargs
-
-    cur_layer_device = get_device(modules[0])
-    modules[0] = Catcher(modules[0])
-    for sample in samples:
-        # for k, v in sample.items():
-        #     if len(v.shape) == 1:
-        #         v = v.unsqueeze(0)
-        #     sample[k] = move_to_device(v, cur_layer_device)
-        try:
-            # model(**sample)
-            model(sample)
-
-        except ValueError:  # work with early exit
-            pass
-    del samples
-    modules[0] = modules[0].module  # restore
-    # breakpoint()
-    inps = [inps[0]]
-
-    modules[0] = modules[0].cpu()
-    quant_model.move_embed(model, "cpu")
+    quant_model.move_embed(model, embedding_layer_name_list, "cpu")
 
     clear_memory()
 

@@ -44,6 +44,9 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         self.data_loader = data_loader
         self.alpha = quant_algo_config.alpha
         self.clamp_min = quant_algo_config.scale_clamp_min
+        self.model_decoder_layers = quant_algo_config.model_decoder_layers
+        self.embedding_layers = quant_algo_config.embedding_layers
+        self.scaling_layers = quant_algo_config.scaling_layers
         self.modules, self.module_kwargs, self.inps = self.init_quant()
 
     def apply(self) -> None:
@@ -63,7 +66,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
 
             # [STEP 2]: Compute and apply act scales
             module_config: List[Dict[str, Any]] = self.smooth_model.get_layers_for_scaling(
-                self.modules[i], input_feat, self.module_kwargs)
+                self.modules[i], input_feat, self.module_kwargs, self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], act_scales, **layer) for layer in module_config]
             if i != 1:
                 continue
@@ -148,6 +151,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         return input_feat, act_scales
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
-        modules = self.smooth_model.get_model_layers(self.model)
-        modules, layer_kwargs, inputs = cache_model_inps(self.smooth_model, self.model, modules, self.data_loader)
+        modules = self.smooth_model.get_model_layers(self.model, self.model_decoder_layers)
+        modules, layer_kwargs, inputs = cache_model_inps(self.smooth_model, self.model, modules, self.data_loader,
+                                                         self.embedding_layers)
         return modules, layer_kwargs, inputs

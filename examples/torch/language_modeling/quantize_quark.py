@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import json
 import torch
 import argparse
 from dataclasses import replace
@@ -30,7 +31,7 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_AWQ_CONFIG, \
                                                         DEFAULT_SMOOTH_QUANT_CONFIG, \
                                                         DEFAULT_GPTQ_CONFIG,\
-                                                        DEFAULT_WINT4_PER_GROUP_CONFIG, \
+                                                        DEFAULT_W_UINT4_PER_GROUP_CONFIG, \
                                                         DEFAULT_FLOAT16_CONFIG
 
 from data_preparation import get_calib_dataloader
@@ -45,15 +46,33 @@ def get_config(args, model_type=None):
         quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int4_per_channel':
         quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_CHANNEL_CONFIG, )
-    elif args.quant_scheme == 'w_int4_per_group':
+    elif args.quant_scheme == 'w_uint4_per_group':
         if args.quant_algo == 'awq':
             quant_config = DEFAULT_AWQ_CONFIG
+            algo_config_file = 'models/' + model_type + '/awq_config.json'
+            with open(algo_config_file, 'r') as file:
+                algo_config_info = json.load(file)
+            quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
+            quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+            quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         elif args.quant_algo == 'smoothquant':
             quant_config = DEFAULT_SMOOTH_QUANT_CONFIG
+            algo_config_file = 'models/' + model_type + '/awq_config.json'
+            with open(algo_config_file, 'r') as file:
+                algo_config_info = json.load(file)
+            quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
+            quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+            quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         elif args.quant_algo == 'gptq':
             quant_config = DEFAULT_GPTQ_CONFIG
+            algo_config_file = 'models/' + model_type + '/gptq_config.json'
+            with open(algo_config_file, 'r') as file:
+                algo_config_info = json.load(file)
+            quant_config.algo_config.inside_layer_modules = algo_config_info['inside_layer_modules']
+            quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+            quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         else:
-            quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_GROUP_CONFIG)
+            quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
     elif args.quant_scheme == 'w_int4_a_bfloat16_per_group':
         quant_config = Config(global_quant_config=DEFAULT_WINT4_ABFLOAT16_PER_GROUP_CONFIG)
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor':
@@ -76,10 +95,15 @@ def get_config(args, model_type=None):
             }
             quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG)
 
-    if model_type in ["llama", 'opt', 'qwen']:
+    if model_type in ["llama", 'opt', 'qwen2']:
         EXCLUDE_LAYERS = ["lm_head"]
         quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
+    # Args checking
+    if args.quant_algo is not None and args.quant_scheme != 'w_uint4_per_group':
+        raise ValueError(f"{args.quant_algo} onlyNone support quant_schema as w_uint4_per_group")
+    if args.quant_algo is not None and model_type is None:
+        raise ValueError(f"{args.quant_algo} not support for current model")
     return quant_config
 
 
@@ -88,7 +112,7 @@ MODEL_NAME_PATTERN_MAP = {
     "Falcon": 'falcon',
     "Mistral": "llama",
     "OPT": "opt",
-    "QWen": 'qwen',
+    "QWen2": 'qwen2',
     "Gemma": 'gemma',
     "ChatGLM": 'chatglm'
 }
@@ -101,8 +125,8 @@ def get_tokenizer(ckpt_path, max_seq_len=2048, model_type=None):
                                               padding_side="left",
                                               trust_remote_code=True,
                                               use_fast=False)
-    if model_type and model_type == "qwen":
-        # qwen use token id 151643 as pad and eos tokens
+    if model_type and model_type == "qwen2":
+        # qwen2 use token id 151643 as pad and eos tokens
         tokenizer.pad_token = tokenizer.convert_ids_to_tokens(151643)
         tokenizer.eos_token = tokenizer.convert_ids_to_tokens(151643)
 
@@ -252,9 +276,8 @@ if __name__ == "__main__":
                             If None, the model will be quantized by float16",
                         default=None,
                         choices=[
-                            "w_fp8_a_fp8", "w_int4_per_tensor", "w_int4_per_channel", "w_int4_per_group",
-                            "w_int4_a_bfloat16_per_group", "w_int8_a_int8_per_tensor",
-                            "w_int8_a_int8_per_tensor_dynamic", None
+                            "w_fp8_a_fp8", "w_int4_per_channel", "w_uint4_per_group", "w_uint4_a_bfloat16_per_group",
+                            "w_int8_a_int8_per_tensor", "w_int8_a_int8_per_tensor_dynamic", None
                         ])
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
     parser.add_argument("--quant_algo",

@@ -5,7 +5,7 @@
 
 .. autoapi-nested-parse::
 
-   Quark Quantization Config API For PyTorch
+   Quark Quantization Config API for PyTorch
 
 
 

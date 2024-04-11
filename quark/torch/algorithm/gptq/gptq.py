@@ -251,14 +251,18 @@ class GptqProcessor(BaseAlgoProcessor):
         self.act_order = quant_algo_config.desc_act
         self.static_groups = quant_algo_config.static_groups
         self.true_sequential = quant_algo_config.true_sequential
+        self.inside_layer_modules = quant_algo_config.inside_layer_modules
+        self.model_decoder_layers = quant_algo_config.model_decoder_layers
+        self.embedding_layers = quant_algo_config.embedding_layers
         # seqlen = getattr(self.model.config,  self.gptq_model.max_new_tokens_key)
         self.data_loader = data_loader
         self.modules, self.module_kwargs, self.inps = self.init_quant()
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
-        modules = self.gptq_model.get_model_layers(self.model)
+        modules = self.gptq_model.get_model_layers(self.model, self.model_decoder_layers)
 
-        modules, layer_kwargs, inputs = cache_model_inps(self.gptq_model, self.model, modules, self.data_loader)
+        modules, layer_kwargs, inputs = cache_model_inps(self.gptq_model, self.model, modules, self.data_loader,
+                                                         self.embedding_layers)
         return modules, layer_kwargs, inputs
 
     def apply(self) -> None:
@@ -278,12 +282,12 @@ class GptqProcessor(BaseAlgoProcessor):
             cur_layer_device = get_device(layer)
 
             full = get_named_linears(layer)
-            inside_layer_modules = self.gptq_model.inside_layer_modules
+            inside_layer_modules = self.inside_layer_modules
             if not self.true_sequential:
                 inside_layer_modules = [sum(inside_layer_modules, [])]
 
             for names in inside_layer_modules:
-                subset = {n: full[n] for n in names}
+                subset = {names: full[names]}
                 gptq = {}
                 for name in subset:
                     gptq[name] = GPTQ(subset[name])
