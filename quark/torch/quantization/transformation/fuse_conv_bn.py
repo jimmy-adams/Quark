@@ -68,7 +68,7 @@ if __name__ == "__main__":
     original_output = float_model(example_input)
     fused_output = model(example_input)
     print(model)
-    print(f"original sum:{original_output.sum()}")
+    print(f"original sum: {original_output.sum()}")
     print(f"fused sum: {fused_output.sum()}")
     output_diff = (original_output - fused_output).abs().mean()
     print("Output difference after fusion: ", output_diff.item())
