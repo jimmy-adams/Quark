@@ -65,7 +65,7 @@ DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors
                                                                    weight=INT8_PER_TENSER_DYNAMIC_SPEC)
 
 # Per Channel Config
-INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.uint4,
+INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                          observer_cls=PerChannelMinMaxObserver,
                                          symmetric=False,
                                          scale_type=ScaleType.float,
@@ -76,7 +76,7 @@ INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.uint4,
 
 DEFAULT_WINT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
 
-DEFAULT_INT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
+DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                                     observer_cls=PerChannelMinMaxObserver,
                                                     symmetric=False,
                                                     scale_type=ScaleType.float,
@@ -87,15 +87,15 @@ DEFAULT_INT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                                     group_size=128)
 
 # Per Group Config
-DEFAULT_WINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_INT4_PER_GROUP_ASYM_SPEC)
+DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 DEFAULT_WINT4_ABFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_SPEC,
-                                                              weight=DEFAULT_INT4_PER_GROUP_ASYM_SPEC)
+                                                              weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 
 # Default AWQ Config
-DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_WINT4_PER_GROUP_CONFIG, algo_config=AWQConfig)
+DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=AWQConfig)
 
 # Default SmoothQuant Config
-DEFAULT_SMOOTH_QUANT_CONFIG = Config(global_quant_config=DEFAULT_WINT4_PER_GROUP_CONFIG, algo_config=SmoothQuantConfig)
+DEFAULT_SMOOTH_QUANT_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=SmoothQuantConfig)
 
 # Default GPTQ Config
-DEFAULT_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_WINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig)
+DEFAULT_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig)

@@ -31,7 +31,7 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_AWQ_CONFIG, \
                                                         DEFAULT_SMOOTH_QUANT_CONFIG, \
                                                         DEFAULT_GPTQ_CONFIG,\
-                                                        DEFAULT_WINT4_PER_GROUP_CONFIG, \
+                                                        DEFAULT_W_UINT4_PER_GROUP_CONFIG, \
                                                         DEFAULT_FLOAT16_CONFIG
 
 from data_preparation import get_calib_dataloader
@@ -46,7 +46,7 @@ def get_config(args, model_type=None):
         quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int4_per_channel':
         quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_CHANNEL_CONFIG, )
-    elif args.quant_scheme == 'w_int4_per_group':
+    elif args.quant_scheme == 'w_uint4_per_group':
         if args.quant_algo == 'awq':
             quant_config = DEFAULT_AWQ_CONFIG
             algo_config_file = 'models/' + model_type + '/awq_config.json'
@@ -72,7 +72,7 @@ def get_config(args, model_type=None):
             quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
             quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         else:
-            quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_GROUP_CONFIG)
+            quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
     elif args.quant_scheme == 'w_int4_a_bfloat16_per_group':
         quant_config = Config(global_quant_config=DEFAULT_WINT4_ABFLOAT16_PER_GROUP_CONFIG)
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor':
@@ -100,8 +100,8 @@ def get_config(args, model_type=None):
         quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     # Args checking
-    if args.quant_algo is not None and args.quant_scheme != 'w_int4_per_group':
-        raise ValueError(f"{args.quant_algo} onlyNone support quant_schema as w_int4_per_group")
+    if args.quant_algo is not None and args.quant_scheme != 'w_uint4_per_group':
+        raise ValueError(f"{args.quant_algo} onlyNone support quant_schema as w_uint4_per_group")
     if args.quant_algo is not None and model_type is None:
         raise ValueError(f"{args.quant_algo} not support for current model")
     return quant_config
@@ -276,8 +276,8 @@ if __name__ == "__main__":
                             If None, the model will be quantized by float16",
                         default=None,
                         choices=[
-                            "w_fp8_a_fp8", "w_int4_per_tensor", "w_int4_per_channel", "w_int4_per_group",
-                            "w_int4_a_bfloat16_per_group", "w_int8_a_int8_per_tensor",
+                            "w_fp8_a_fp8", "w_int4_per_channel", "w_uint4_per_group",
+                            "w_uint4_a_bfloat16_per_group", "w_int8_a_int8_per_tensor",
                             "w_int8_a_int8_per_tensor_dynamic", None
                         ])
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])

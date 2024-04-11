@@ -37,11 +37,11 @@ There are 4 evaluation/quantization recipes. You can run the following python sc
 
 Llama2-7b perplexity with wikitext dataset: 5.4720
 
-### Recipe 2: Quantization & SafeTensors_Export of Llama2 with AWQ (w_int4 a_float16 per_group)
+### Recipe 2: Quantization & SafeTensors_Export of Llama2 with AWQ (w_uint4 a_float16 per_group asymmetric)
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --output_dir output_dir \
-                              --quant_scheme w_int4_per_group \
+                              --quant_scheme w_uint4_per_group \
                               --calib_size 128 \
                               --group_size 128 \
                               --quant_algo awq \
