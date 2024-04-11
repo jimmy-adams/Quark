@@ -22,7 +22,7 @@ Classes
 
 
 
-.. py:class:: ObserverBase(*args, **kwargs)
+.. py:class:: ObserverBase
 
 
 
@@ -31,7 +31,7 @@ Classes
    inheritance.
 
 
-.. py:class:: UniformQuantizationObserverBase(*args, **kwargs)
+.. py:class:: UniformQuantizationObserverBase
 
 
 
@@ -58,15 +58,6 @@ Classes
       Calculates the quantization parameters.
 
 
-   .. py:method:: extra_repr() -> str
-
-      Set the extra representation of the module
-
-      To print customized extra information, you should re-implement
-      this method in your own modules. Both single-line and multi-line
-      strings are acceptable.
-
-
    .. py:method:: reset_min_max_vals() -> None
 
       Resets the min/max values.
@@ -84,15 +75,6 @@ Classes
    .. py:method:: calculate_qparams() -> Tuple[torch.Tensor, torch.Tensor]
 
       Calculates the quantization parameters.
-
-
-   .. py:method:: extra_repr() -> str
-
-      Set the extra representation of the module
-
-      To print customized extra information, you should re-implement
-      this method in your own modules. Both single-line and multi-line
-      strings are acceptable.
 
 
    .. py:method:: reset_min_max_vals() -> None
