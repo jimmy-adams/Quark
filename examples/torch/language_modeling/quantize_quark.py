@@ -276,9 +276,8 @@ if __name__ == "__main__":
                             If None, the model will be quantized by float16",
                         default=None,
                         choices=[
-                            "w_fp8_a_fp8", "w_int4_per_channel", "w_uint4_per_group",
-                            "w_uint4_a_bfloat16_per_group", "w_int8_a_int8_per_tensor",
-                            "w_int8_a_int8_per_tensor_dynamic", None
+                            "w_fp8_a_fp8", "w_int4_per_channel", "w_uint4_per_group", "w_uint4_a_bfloat16_per_group",
+                            "w_int8_a_int8_per_tensor", "w_int8_a_int8_per_tensor_dynamic", None
                         ])
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
     parser.add_argument("--quant_algo",

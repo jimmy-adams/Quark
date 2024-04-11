@@ -77,14 +77,14 @@ INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
 DEFAULT_WINT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
 
 DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
-                                                    observer_cls=PerChannelMinMaxObserver,
-                                                    symmetric=False,
-                                                    scale_type=ScaleType.float,
-                                                    rount_method=8,
-                                                    qscheme=QSchemeType.per_group,
-                                                    ch_axis=0,
-                                                    is_dynamic=False,
-                                                    group_size=128)
+                                                     observer_cls=PerChannelMinMaxObserver,
+                                                     symmetric=False,
+                                                     scale_type=ScaleType.float,
+                                                     rount_method=8,
+                                                     qscheme=QSchemeType.per_group,
+                                                     ch_axis=0,
+                                                     is_dynamic=False,
+                                                     group_size=128)
 
 # Per Group Config
 DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
@@ -95,7 +95,8 @@ DEFAULT_WINT4_ABFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLO
 DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=AWQConfig)
 
 # Default SmoothQuant Config
-DEFAULT_SMOOTH_QUANT_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=SmoothQuantConfig)
+DEFAULT_SMOOTH_QUANT_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
+                                     algo_config=SmoothQuantConfig)
 
 # Default GPTQ Config
 DEFAULT_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig)
