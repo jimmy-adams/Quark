@@ -1,0 +1,30 @@
+{
+    "scaling_layers":[
+        {
+            "prev_op": "input_layernorm",
+            "layers": ["module.mlp.dense_h_to_4h", "module.self_attention.query_key_value"],
+            "inp": "self_attention.query_key_value",
+            "module2inspect": "",
+            "has_kwargs": true,
+            "help": "Falcon 7B (older architecture), if module.config.num_attention_heads == 71, linear 1 + attention"
+        },
+        {
+            "prev_op": "ln_attn",
+            "layers": ["self_attention.query_key_value"],
+            "inp": "self_attention.query_key_value",
+            "module2inspect": "",
+            "has_kwargs": true,
+            "help": "Falcon 40B (newer architecture), linear 1 + attention"
+        },
+        {
+            "prev_op": "ln_mlp",
+            "layers": ["mlp.dense_h_to_4h"],
+            "inp":"mlp.dense_h_to_4h",
+            "module2inspect": "",
+            "has_kwargs": true,
+            "help": "Falcon 40B (newer architecture), linear 2"
+        }
+    ],
+    "model_decoder_layers": "transformer.h",
+    "embedding_layers":["transformer.word_embeddings"]
+}

@@ -76,7 +76,7 @@ INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.uint4,
 
 DEFAULT_WINT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
 
-DEFAULT_INT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
+DEFAULT_INT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                                     observer_cls=PerChannelMinMaxObserver,
                                                     symmetric=False,
                                                     scale_type=ScaleType.float,

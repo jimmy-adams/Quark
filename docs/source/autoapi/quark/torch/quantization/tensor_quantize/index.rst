@@ -80,7 +80,6 @@ Classes
 
 
    A sequential container.
-
    Modules will be added to it in the order they are passed in the
    constructor. Alternatively, an ``OrderedDict`` of modules can be
    passed in. The ``forward()`` method of ``Sequential`` accepts any

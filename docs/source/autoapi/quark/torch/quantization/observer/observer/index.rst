@@ -16,7 +16,7 @@ Classes
 
    quark.torch.quantization.observer.observer.ObserverBase
    quark.torch.quantization.observer.observer.UniformQuantizationObserverBase
-   quark.torch.quantization.observer.observer.MinMaxObserver
+   quark.torch.quantization.observer.observer.PerTensorMinMaxObserver
    quark.torch.quantization.observer.observer.PerChannelMinMaxObserver
 
 
@@ -40,7 +40,7 @@ Classes
    inheritance.
 
 
-.. py:class:: MinMaxObserver(q_params_method: Optional[quark.torch.quantization.config.qparams_method.QParamsMethod] = None, qspec: Optional[quark.torch.quantization.config.config.QuantizationSpec] = None, eps=torch.finfo(torch.float32).eps)
+.. py:class:: PerTensorMinMaxObserver(q_params_method: Optional[quark.torch.quantization.config.qparams_method.QParamsMethod] = None, qspec: Optional[quark.torch.quantization.config.config.QuantizationSpec] = None, eps=torch.finfo(torch.float32).eps)
 
 
 
@@ -60,7 +60,7 @@ Classes
 
    .. py:method:: extra_repr() -> str
 
-      Set the extra representation of the module.
+      Set the extra representation of the module
 
       To print customized extra information, you should re-implement
       this method in your own modules. Both single-line and multi-line
@@ -88,7 +88,7 @@ Classes
 
    .. py:method:: extra_repr() -> str
 
-      Set the extra representation of the module.
+      Set the extra representation of the module
 
       To print customized extra information, you should re-implement
       this method in your own modules. Both single-line and multi-line

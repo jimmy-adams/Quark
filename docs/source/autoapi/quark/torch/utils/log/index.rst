@@ -20,7 +20,7 @@ Classes
 
 
 
-.. py:class:: CustomFormatter(fmt=None, datefmt=None, style='%', validate=True, *, defaults=None)
+.. py:class:: CustomFormatter(fmt=None, datefmt=None, style='%', validate=True)
 
 
 

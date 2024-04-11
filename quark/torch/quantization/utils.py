@@ -38,4 +38,6 @@ def calculate_qmin_qmax(dtype: Dtype) -> Tuple[int, int]:
         quant_min, quant_max = -8, 7
     elif dtype == Dtype.uint4:
         quant_min, quant_max = 0, 15
+    else:
+        quant_min, quant_max = None, None
     return quant_min, quant_max
