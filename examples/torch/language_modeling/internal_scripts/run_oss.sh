@@ -44,7 +44,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --calib_size 128
 
 echo -n "--------------------------------------------\n"
-echo -n "W Int4 Per Group"
+echo -n "W UInt4 Per Group"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group \
@@ -52,14 +52,14 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --group_size 128
 
 echo -n "--------------------------------------------\n"
-echo -n "W Int4 A Bfloat16 Per Group"
+echo -n "W UInt4 A Bfloat16 Per Group"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_a_bfloat16_per_group \
                           --calib_size 128
 
 echo -n "--------------------------------------------\n"
-echo -n "W Int4 Per Group with AWQ"
+echo -n "W UInt4 Per Group with AWQ"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group \
@@ -71,7 +71,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                         #   --export_safetensors
 
 echo -n "--------------------------------------------\n"
-echo -n "W Int4 Per Group with GPTQ"
+echo -n "W UInt4 Per Group with GPTQ"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group \
@@ -82,7 +82,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --seq_len 2048 
 
 echo -n "--------------------------------------------\n"
-echo -n "W Int4 Per Group with SmoothQuant"
+echo -n "W UInt4 Per Group with SmoothQuant"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group \
