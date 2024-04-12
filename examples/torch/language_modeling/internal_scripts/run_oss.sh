@@ -32,8 +32,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_fp8_a_fp8 \
                           --kv_cache_dtype fp8 \
-                          --calib_size 128 \
-                          --skip_evaluation 
+                          --calib_size 128 
                         #   --export_safetensors
 
 echo -n "--------------------------------------------\n"
@@ -49,7 +48,6 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group \
                           --calib_size 128 \
-                          --group_size 128
 
 echo -n "--------------------------------------------\n"
 echo -n "W UInt4 A Bfloat16 Per Group"
@@ -64,7 +62,6 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group \
                           --calib_size 128 \
-                          --group_size 128 \
                           --quant_algo awq \
                           --dataset pileval \
                           --seq_len 512 
@@ -76,7 +73,6 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group \
                           --calib_size 128 \
-                          --group_size 128 \
                           --quant_algo gptq \
                           --dataset wikitext \
                           --seq_len 2048 
@@ -87,7 +83,6 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group \
                           --calib_size 128 \
-                          --group_size 128 \
                           --quant_algo smoothquant \
                           --dataset pileval \
                           --seq_len 512

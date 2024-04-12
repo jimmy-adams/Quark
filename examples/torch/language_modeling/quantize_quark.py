@@ -264,7 +264,6 @@ if __name__ == "__main__":
 
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
     parser.add_argument("--calib_size", help="Number of samples for calibration.", type=int, default=512)
-    parser.add_argument("--group_size", type=int, help="Group size of per_group_quantization", default=1)
     parser.add_argument("--export_safetensors", action='store_true')
     parser.add_argument("--export_onnx", action='store_true')
     parser.add_argument("--output_dir", default="exported_model")

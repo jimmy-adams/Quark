@@ -92,7 +92,7 @@ class OFP8:
         dst_config = cls.CONFIG[to_dtype]
 
         scale = tensor.abs().max() / dst_config["maxval"]
-        tensor /= scale
+        tensor = tensor / scale
 
         device = tensor.device
         e = ((tensor.view(torch.int16) >> src_config["eshift"]) & src_config["emask"]).to(torch.uint8)
@@ -136,14 +136,14 @@ class OFP8:
         fe = 2**(e - src_config["bias"])
 
         fm = (m & 0x1).to(torch.float) * 0.125
-        fm += ((m >> 1) & 0x1).to(torch.float) * 0.25
-        fm += ((m >> 2) & 0x1).to(torch.float) * 0.5
-        fm += 1.0
-        fm *= fe.to(torch.float)
-        fm *= (torch.ones(fm.shape).to(device) * (-1.0))**s
+        fm = fm + ((m >> 1) & 0x1).to(torch.float) * 0.25
+        fm = fm + ((m >> 2) & 0x1).to(torch.float) * 0.5
+        fm = fm + 1.0
+        fm = fm * fe.to(torch.float)
+        fm = fm * (torch.ones(fm.shape).to(device) * (-1.0))**s
         fm = fm.to(device).to(to_dtype)
         if scale is not None:
-            fm *= scale
+            fm = fm * scale
         # print(f"{fm=}")
         # nfm = torch.isnan(fm)
         # print(f"{torch.where(nfm==True)}")

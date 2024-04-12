@@ -20,7 +20,7 @@ import torch.nn as nn
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType
-from quark.torch.quantization.kernel.fp8 import OFP8
+# from quark.torch.quantization.kernel.fp8 import OFP8
 
 
 class FakeQuantizeBase(ABC, nn.Module):
@@ -216,8 +216,10 @@ class FakeQuantize(FakeQuantizeBase):
                 self.amax.copy_(_amax)
             if self.fake_quant_enabled[0] == 1:
                 dtype = X.dtype
-                X, sx = OFP8.quantize(X)
-                X = OFP8.dequantize(X, sx).to(dtype)
+                scale = X.abs().max() / 448
+                X = (X / scale).to(torch.float8_e4m3fn).to(dtype) * scale
+                # X, sx = OFP8.quantize(X)
+                # X = OFP8.dequantize(X, sx).to(dtype)
                 # TODO: @Hongwei change the FP8 fake quant method
 
         return X

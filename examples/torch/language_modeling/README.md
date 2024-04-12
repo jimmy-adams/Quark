@@ -4,23 +4,23 @@ This document provides examples of quantizing and exporting the language models(
 
 ## Models supported
 
-The following models are supported with 4 recipies
+The following models are supported with 4 recipes
 
-| Model Name                   |   AWQ   |  GPTQ   | GPTQSmoothQuant | KV cache FP8(e4m3fn) | SafeTensors Export | 
-|------------------------------|---------|---------|-----------------|----------------------|--------------------|
-| facebook/opt*                | &check; | &check; |     &check;     |        &check;       |       &times;      |
-| meta-llama/Llama-2*          | &check; | &check; |     &check;     |        &check;       |       &check;      |
-| Qwen/Qwen1.5*                | &check; | &check; |     &check;     |        &check;       |       &times;      |
+| Model Name                   |   AWQ   |  GPTQ   | SmoothQuant | KV cache FP8(e4m3fn) | SafeTensors Export | 
+|------------------------------|---------|---------|-------------|----------------------|--------------------|
+| facebook/opt*                | &check; | &check; |  &check;    |        &check;       |       &times;      |
+| meta-llama/Llama-2*          | &check; | &check; |  &check;    |        &check;       |       &check;      |
+| Qwen/Qwen1.5*                | &check; | &check; |  &check;    |        &check;       |       &times;      |
 
 ## Preparation
 
-1. Install Anaconda by following this [guide](https://www.anaconda.com/). Then create and activate a conda enviroment using the command below:
+1. Install Anaconda by following this [guide](https://www.anaconda.com/). Then create and activate a conda environment using the command below:
 ```
     conda create -n quark python=3.9
     conda activate quark
 ```
 
-2. Install Quark refering this [guild](./../../../README.md#installation).
+2. Install Quark referring this [guide](./../../../quark/torch/README.md#installation).
 
 
 3. For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta. For additional details, see the [Llama2 page on Huggingface](https://huggingface.co/docs/transformers/main/en/model_doc/llama2). Upon obtaining permission, download the checkpoint to the `[llama2_checkpoint_folder]`
@@ -43,7 +43,6 @@ Llama2-7b perplexity with wikitext dataset: 5.4720
                               --output_dir output_dir \
                               --quant_scheme w_uint4_per_group \
                               --calib_size 128 \
-                              --group_size 128 \
                               --quant_algo awq \
                               --dataset pileval \
                               --seq_len 512 \
