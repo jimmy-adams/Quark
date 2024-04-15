@@ -24,4 +24,4 @@ pre-commit run --all-files
 ```
 It's **strongly recommended** to run the hooks against all of the files when adding new hooks.
 
-For more advanced usage pre-commit configuration and please refer to [pre-commit](https://pre-commit.com/)
+For more advanced usage and pre-commit configuration please refer to [pre-commit](https://pre-commit.com/)
