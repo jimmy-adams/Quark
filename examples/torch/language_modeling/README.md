@@ -6,7 +6,7 @@ This document provides examples of quantizing and exporting the language models(
 
 The following models are supported with 4 recipes
 
-| Model Name                   |   AWQ   |  GPTQ   | SmoothQuant | KV cache FP8(e4m3fn) | SafeTensors Export | 
+| Model Name                   |   AWQ   |  GPTQ   | SmoothQuant | KV cache FP8(e4m3fn) | SafeTensors Export |
 |------------------------------|---------|---------|-------------|----------------------|--------------------|
 | facebook/opt*                | &check; | &check; |  &check;    |        &check;       |       &times;      |
 | meta-llama/Llama-2*          | &check; | &check; |  &check;    |        &check;       |       &check;      |

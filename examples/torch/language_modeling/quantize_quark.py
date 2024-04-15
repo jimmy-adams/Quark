@@ -30,7 +30,7 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WINT4_PER_CHANNEL_CONFIG, \
                                                         DEFAULT_AWQ_CONFIG, \
                                                         DEFAULT_SMOOTH_QUANT_CONFIG, \
-                                                        DEFAULT_GPTQ_CONFIG,\
+                                                        DEFAULT_GPTQ_CONFIG, \
                                                         DEFAULT_W_UINT4_PER_GROUP_CONFIG, \
                                                         DEFAULT_FLOAT16_CONFIG
 

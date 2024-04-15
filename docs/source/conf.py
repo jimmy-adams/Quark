@@ -19,14 +19,8 @@ author = 'Quark team'
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
 extensions = [
-    "recommonmark",
-    "sphinx_markdown_tables",
-    "sphinx.ext.coverage",
-    "sphinx.ext.autosummary",
-    "sphinx_md",
-    "sphinx.ext.napoleon",
-    "sphinx.ext.githubpages",
-    "autoapi.extension"
+    "recommonmark", "sphinx_markdown_tables", "sphinx.ext.coverage", "sphinx.ext.autosummary", "sphinx_md",
+    "sphinx.ext.napoleon", "sphinx.ext.githubpages", "autoapi.extension"
 ]
 autoapi_dirs = ['../../quark']
 autoapi_keep_files = True
@@ -40,7 +34,6 @@ exclude_patterns = []
 
 source_suffix = [".rst", ".md"]
 
-
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
@@ -51,7 +44,6 @@ html_static_path = ['_static']
 #     if what == "module":
 #         skip = True
 #     return skip
-
 
 # def setup(sphinx):
 #     sphinx.connect("autoapi-skip-member", skip_submodules)

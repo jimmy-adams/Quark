@@ -10,10 +10,13 @@ repos:
     -   id: check-added-large-files
     -   id: check-yaml
     -   id: end-of-file-fixer
+        exclude: ^docs/.*$
     -   id: mixed-line-ending
         args: [--fix=lf]
+        exclude: ^docs/.*$
     -   id: requirements-txt-fixer
     -   id: trailing-whitespace
+        exclude: ^docs/.*$
 
 -   repo: https://github.com/google/yapf
     rev: v0.40.2
@@ -31,10 +34,10 @@ repos:
     rev: 7.0.0
     hooks:
     -   id: flake8
-        args: ['--config=./tools/git_hooks_script/flake8/flake8_config']
+        args: ['--config=.flake8']
 
 #-   repo: https://github.com/pre-commit/mirrors-mypy
 #    rev: v1.9.0
 #    hooks:
 #    -   id: mypy
-#        args: ['--config-file=./tools/git_hooks_script/mypy/mypy.ini']
+#        #args: ['--config-file=mypy.ini']

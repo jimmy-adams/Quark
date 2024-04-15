@@ -122,11 +122,9 @@ def check_env_args():
         CUDA_AVAILABLE = False
         # print("CUDA is not available, or CUDA_HOME not found in the environment "
         #       "so building without GPU support.")
-        print(
-            "CUDA and (HIP) is not available, or CUDA_HOME (ROCM_HOME) not found in the environment "
-            "so building without GPU support."
-            "This should be a path which contains include/cuda.h (include/hip/hip_runtime.h)"
-        )
+        print("CUDA and (HIP) is not available, or CUDA_HOME (ROCM_HOME) not found in the environment "
+              "so building without GPU support."
+              "This should be a path which contains include/cuda.h (include/hip/hip_runtime.h)")
         '''
     print("CUDA_HOME not found in the environment so building "
           "without GPU support. To build with GPU support "
@@ -169,8 +167,7 @@ def build_config_setup():
     install_requires = []
     if not DEVELOP:
         install_requires += [
-            "transformers==4.37.2", "accelerate", "sentencepiece", "protobuf",
-            "datasets", "evaluate>=0.4.0"
+            "transformers==4.37.2", "accelerate", "sentencepiece", "protobuf", "datasets", "evaluate>=0.4.0"
         ]
     extensions = []
     if not BDIST:
@@ -183,8 +180,7 @@ def get_version():
     global version
     sha = "unknown"
     try:
-        sha = subprocess.check_output(["git", "rev-parse", "HEAD"],
-                                      cwd=cwd).decode("ascii").strip()
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=cwd).decode("ascii").strip()
     except Exception:
         print('Failed to get git commit ID.')
     if sha != "unknown":
@@ -215,20 +211,18 @@ if __name__ == '__main__':
         f.write(f"__version__ = '{version}'\n")
         f.write(f"git_version = '{sha}'\n")
 
-    setup(
-        name=package_name,
-        version=brief_version,
-        description="A library Quark in pytorch",
-        url="fill in later",
-        author="AMD Compression Team",
-        author_email=
-        "wei.luo@amd.com, xinjun.niu@amd.com, k.wang@amd.com, zhaofeng.zhang@amd.com",
-        license="AMD",
-        packages=find_packages(),
-        ext_modules=extensions,
-        cmdclass=cmdclass,
-        install_requires=install_requires,
-        python_requires='>=3.6.8')
+    setup(name=package_name,
+          version=brief_version,
+          description="A library Quark in pytorch",
+          url="fill in later",
+          author="AMD Compression Team",
+          author_email="wei.luo@amd.com, xinjun.niu@amd.com, k.wang@amd.com, zhaofeng.zhang@amd.com",
+          license="AMD",
+          packages=find_packages(),
+          ext_modules=extensions,
+          cmdclass=cmdclass,
+          install_requires=install_requires,
+          python_requires='>=3.6.8')
 
     if BDIST:
         print(f"Building wheel {package_name}--{version}")
@@ -240,10 +234,8 @@ if __name__ == '__main__':
 
     if INSTALL or DEVELOP:
         for file_name in ['pre-commit', 'pre-push']:
-            source_file = os.path.abspath(
-                os.path.join(cwd, "./tools/git_hooks_script/", file_name))
-            target_file = os.path.abspath(
-                os.path.join(cwd, "./.git/hooks", file_name))
+            source_file = os.path.abspath(os.path.join(cwd, "./tools/git_hooks_script/", file_name))
+            target_file = os.path.abspath(os.path.join(cwd, "./.git/hooks", file_name))
             shutil.copy(source_file, target_file)
             if os.path.exists(target_file):
                 print(f"git hook file {target_file} copy success")

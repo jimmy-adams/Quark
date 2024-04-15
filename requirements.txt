@@ -3,5 +3,5 @@ datasets
 evaluate==0.4.0
 protobuf
 sentencepiece
-zstandard
 transformers==4.37.2
+zstandard
