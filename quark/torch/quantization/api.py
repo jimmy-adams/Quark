@@ -16,8 +16,10 @@
 
 import fnmatch
 import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader
 from tqdm import tqdm
-from typing import Dict
+from typing import Dict, Any, Optional, Union, List
 from dataclasses import fields
 from quark.torch.quantization.config.config import Config, QuantizationConfig
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
@@ -37,15 +39,17 @@ class AMDTorchQuantizer:
     The api for LLM quantization
     """
 
-    def __init__(self, config: Config, **kwargs) -> None:
+    def __init__(self, config: Config, **kwargs: Any) -> None:
         self.config = config
-        self.is_all_dynamic = None
-        self.is_weight_only = None
+        self.is_all_dynamic: Optional[bool] = None
+        self.is_weight_only: Optional[bool] = None
+        self.model: Optional[nn.Module] = None
         self.init_config()
-        self.model = None
         self.device = None
 
-    def quantize_model(self, model, dataloader=None):
+    def quantize_model(
+        self, model: nn.Module, dataloader: DataLoader[Union[Dict[str, torch.Tensor], List[Dict[str, torch.Tensor]],
+                                                             torch.Tensor]]) -> nn.Module:
 
         self.model = model
 
@@ -140,7 +144,7 @@ class AMDTorchQuantizer:
                     module.enable_fake_quant()
         return self.model
 
-    def init_config(self):
+    def init_config(self) -> None:
         logger.info("Configuration checking start.")
         config = self.config
         verify_quantization_spec(config)
@@ -176,7 +180,7 @@ class AMDTorchQuantizer:
             f"Configuration checking end. The configuration is effective. This is {config_parsing_result} quantization."
         )
 
-    def apply_advanced_quant_algo(self, dataloader):
+    def apply_advanced_quant_algo(self, dataloader: DataLoader) -> None:
         logger.info("Advanced algorithm start.")
         self.device = self.model.device
 

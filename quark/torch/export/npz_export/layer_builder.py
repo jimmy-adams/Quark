@@ -207,8 +207,11 @@ def get_scaling_factor(quantizer) -> torch.Tensor:
     if quantizer is None or (not quantizer.is_enabled):
         return None
 
-    if hasattr(quantizer, 'scale') and quantizer.scale is not None and len(quantizer.scale) > 0:
-        return quantizer.scale
+    # TODO:@kewang refactor scales for fp8 quant & export
+    from quark.torch.quantization.config.config import Dtype
+    if hasattr(quantizer, 'dtype') and quantizer.dtype not in [Dtype.fp8_e4m3]:
+        if hasattr(quantizer, 'scale') and quantizer.scale is not None and len(quantizer.scale) > 0:
+            return quantizer.scale
 
     max_val = quantizer.export_amax()
     if max_val is None:

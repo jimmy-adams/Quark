@@ -83,7 +83,7 @@ def move_to_device(obj: Union[torch.Tensor, nn.Module], device: torch.device) ->
     return obj
 
 
-def get_nested_attr(obj, attr_path):
+def get_nested_attr_from_module(obj: nn.Module, attr_path: str) -> Any:
     """
     Retrieves the value of a nested attribute based on a given attribute path string.
 

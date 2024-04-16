@@ -26,9 +26,9 @@ class SmoothQuantConfig:
     name: str = "smoothquant"
     alpha: int = 1
     scale_clamp_min: float = 1e-3
-    scaling_layers: List[str] = None
-    embedding_layers: List[str] = None
-    model_decoder_layers: List[str] = None
+    scaling_layers: Optional[List[str]] = None
+    embedding_layers: Optional[List[str]] = None
+    model_decoder_layers: Optional[List[str]] = None
 
 
 @dataclass
@@ -46,9 +46,9 @@ class AWQConfig:
     sym: bool = False  # If symmetric quantization, default is False.
     group_size: int = 128  # The size of the group for grouped quantization, default is 128.
     algo_processor: AwqProcessor = AwqProcessor
-    scaling_layers: List[str] = None
-    model_decoder_layers: List[str] = None
-    embedding_layers: List[str] = None
+    scaling_layers: Optional[List[str]] = None
+    model_decoder_layers: Optional[List[str]] = None
+    embedding_layers: Optional[List[str]] = None
 
 
 @dataclass
@@ -61,9 +61,9 @@ class GPTQConfig:
     desc_act: bool = True
     static_groups: bool = False
     true_sequential: bool = True
-    inside_layer_modules: List[str] = None
-    model_decoder_layers: List[str] = None
-    embedding_layers: List[str] = None
+    inside_layer_modules: Optional[List[str]] = None
+    model_decoder_layers: Optional[List[str]] = None
+    embedding_layers: Optional[List[str]] = None
 
 
 AlgoConfig = Union[SmoothQuantConfig, AWQConfig, GPTQConfig]
@@ -76,19 +76,18 @@ class QuantizationSpec:
     """
 
     ###################################################################################################
-    # Quantization Specification for Dtype  in [Bfloat16, FP8, Int]
+    # Quantization Specification for Dtype in [Bfloat16, FP8, Int]
 
     # The data type (e.g. int8, int4).
     dtype: Dtype
 
     ###################################################################################################
-    # Quantization Specification for Dtype  in [FP8, Int]
+    # Quantization Specification for Dtype in [FP8, Int]
 
     # Dynamic quantization or static quantization.
     is_dynamic: Optional[bool] = None
 
     # The class of observer to be used for determining quantization parameters (e.g., min/max values).
-    # If None, quantization will follow a higher-level specified observer or default to a general observer strategy.
     observer_cls: Optional[Type[ObserverBase]] = None
 
     # Quantization scheme (e.g. per_tensor, per_channel).
@@ -109,7 +108,7 @@ class QuantizationSpec:
 
     # The rounding method during quantization (e.g., half_even).
     # If None, the rounding method defers to a higher-level setting or defaults to a standard method.
-    rount_method: Optional[RoundType] = None
+    round_method: Optional[RoundType] = None
 
     # Defines the scale type to be used for quantization (e.g., power of two, float).
     # If None, it defers to a higher-level setting or uses a default method.
@@ -159,7 +158,7 @@ class Config:
     layer_quant_config: Dict[str, QuantizationConfig] = field(default_factory=dict)
 
     # A list of layer names to be excluded from quantization, enabling selective quantization of the model.
-    exclude: List = field(default_factory=list)
+    exclude: List[str] = field(default_factory=list)
 
     # Optional configuration for the quantization algorithm, such as GPTQ and AWQ
     # After this process, the datatype/fake_datatype of weights will be changed with quantization scales.

@@ -32,7 +32,6 @@ There are 4 evaluation/quantization recipes. You can run the following python sc
 ### Recipe 1: Evaluation of Llama2 float16 model without quantization
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
-                              --calib_size 128 \
                               --skip_quantization
 
 Llama2-7b perplexity with wikitext dataset: 5.4720

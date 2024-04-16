@@ -15,11 +15,11 @@ Functions
 
 .. autoapisummary::
 
-   quark.torch.algorithm.utils.module.get_nested_attr
+   quark.torch.algorithm.utils.module.get_nested_attr_from_module
 
 
 
-.. py:function:: get_nested_attr(obj, attr_path)
+.. py:function:: get_nested_attr_from_module(obj, attr_path)
 
    Retrieves the value of a nested attribute based on a given attribute path string.
 

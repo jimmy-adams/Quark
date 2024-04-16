@@ -25,7 +25,7 @@ from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.quantization.config.config import AlgoConfig
 from quark.torch.algorithm.gptq import GptqProcessor
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.module import get_nested_attr
+from quark.torch.algorithm.utils.module import get_nested_attr_from_module
 
 from transformers import PretrainedConfig
 from transformers import PreTrainedModel
@@ -71,13 +71,13 @@ class BaseQuantModelForCausalLM(nn.Module):
 
     @staticmethod
     def get_model_layers(model: nn.Module, decoder_layers_name: str) -> nn.ModuleList:
-        decoder_layers = get_nested_attr(model, decoder_layers_name)
+        decoder_layers = get_nested_attr_from_module(model, decoder_layers_name)
         return cast(nn.ModuleList, decoder_layers)
 
     @staticmethod
     def move_embed(model: nn.Module, embedding_layer_name_list: List[str], device: str) -> None:
         for embedding_layer_name in embedding_layer_name_list:
-            embedding_layer = get_nested_attr(model, embedding_layer_name)
+            embedding_layer = get_nested_attr_from_module(model, embedding_layer_name)
             embedding_layer = embedding_layer.to(device)
 
     @staticmethod
@@ -94,16 +94,16 @@ class BaseQuantModelForCausalLM(nn.Module):
 
             linear_layers = []
             for i in range(len(layer['layers'])):
-                linear_layers.append(get_nested_attr(module, layer['layers'][i]))
+                linear_layers.append(get_nested_attr_from_module(module, layer['layers'][i]))
 
             leyer_dict = dict(
-                prev_op=get_nested_attr(module, layer['prev_op']),
+                prev_op=get_nested_attr_from_module(module, layer['prev_op']),
                 layers=linear_layers,
                 inp=input_feat[layer['inp']],
             )
 
             if layer['module2inspect'] is not None:
-                leyer_dict['module2inspect'] = get_nested_attr(module, layer['module2inspect'])
+                leyer_dict['module2inspect'] = get_nested_attr_from_module(module, layer['module2inspect'])
             if layer['has_kwargs'] is True:
                 leyer_dict['kwargs'] = module_kwargs
 

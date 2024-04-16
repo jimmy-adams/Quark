@@ -139,7 +139,6 @@ class AwqProcessor(BaseAlgoProcessor):
                             kwargs: Dict[str, Any] = {}) -> torch.Tensor:
 
         n_grid = 20
-        history = []
         best_ratio = -1.0
         best_scales = None
         best_error = float('inf')
@@ -303,8 +302,8 @@ class AwqProcessor(BaseAlgoProcessor):
         w_q = linear_layer._weight_quantizer(w)
 
         # w_q = w_q.reshape(org_w_shape)
-        linear_layer._weight_quantizer.activation_post_process.reset_min_max_vals()
-        linear_layer._weight_quantizer.activation_post_process.cuda()
+        linear_layer._weight_quantizer.observer.reset_min_max_vals()
+        linear_layer._weight_quantizer.observer.cuda()
         for module in linear_layer.modules():
             if isinstance(module, FakeQuantize):
                 module.disable_observer()

@@ -56,9 +56,9 @@ def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
                 raise ValueError(
                     f"[Quark] Config-Error: The symmetric cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
                 )
-            if quantization_spec.rount_method is None:
+            if quantization_spec.round_method is None:
                 raise ValueError(
-                    f"[Quark] Config-Error: The rount_method cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
+                    f"[Quark] Config-Error: The round_method cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
                 )
             if quantization_spec.scale_type is None:
                 raise ValueError(

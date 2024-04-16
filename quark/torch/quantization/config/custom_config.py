@@ -14,7 +14,7 @@
 # limitations under the License.
 
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig
-from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver
 
 # Bfloat16 config
@@ -37,7 +37,7 @@ INT4_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                         observer_cls=PerTensorMinMaxObserver,
                                         symmetric=True,
                                         scale_type=ScaleType.float,
-                                        rount_method=8,
+                                        round_method=RoundType.half_even,
                                         is_dynamic=False)
 
 INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
@@ -45,7 +45,7 @@ INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         observer_cls=PerTensorMinMaxObserver,
                                         symmetric=True,
                                         scale_type=ScaleType.float,
-                                        rount_method=8,
+                                        round_method=RoundType.half_even,
                                         is_dynamic=False)
 
 INT8_PER_TENSER_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
@@ -53,7 +53,7 @@ INT8_PER_TENSER_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                 observer_cls=PerTensorMinMaxObserver,
                                                 symmetric=True,
                                                 scale_type=ScaleType.float,
-                                                rount_method=8,
+                                                round_method=RoundType.half_even,
                                                 is_dynamic=True)
 
 DEFAULT_WINT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSER_SPEC)
@@ -69,7 +69,7 @@ INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                          observer_cls=PerChannelMinMaxObserver,
                                          symmetric=False,
                                          scale_type=ScaleType.float,
-                                         rount_method=8,
+                                         round_method=RoundType.half_even,
                                          qscheme=QSchemeType.per_channel,
                                          ch_axis=0,
                                          is_dynamic=False)
@@ -80,7 +80,7 @@ DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                                      observer_cls=PerChannelMinMaxObserver,
                                                      symmetric=False,
                                                      scale_type=ScaleType.float,
-                                                     rount_method=8,
+                                                     round_method=RoundType.half_even,
                                                      qscheme=QSchemeType.per_group,
                                                      ch_axis=0,
                                                      is_dynamic=False,

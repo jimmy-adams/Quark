@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import torch
 from torch import nn
 from torch.nn import functional as F
 from .mixin import QuantMixin
@@ -26,14 +27,14 @@ class QuantLinear(nn.Linear, QuantMixin):
 
     """
 
-    def __init__(self, in_features, out_features, bias, quant_config: QuantizationConfig):
+    def __init__(self, in_features: int, out_features: int, bias, quant_config: QuantizationConfig) -> None:
         super(QuantLinear, self).__init__(in_features, out_features, bias)
         input_qspec = quant_config.input_tensors
         output_qspec = quant_config.output_tensors
         weight_qspec = quant_config.weight
         self.init_quantizer(input_qspec, output_qspec, weight_qspec)
 
-    def forward(self, input):
+    def forward(self, input: torch.Tensor) -> torch.Tensor:
         quant_input = self._input_quantizer(input) if self._input_quantizer else input
         quant_weight = self._weight_quantizer(self.weight) if self._weight_quantizer else self.weight
 
@@ -43,7 +44,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         return quant_output
 
     @classmethod
-    def from_float(cls, float_module: nn.Linear, layer_quant_config: QuantizationConfig):
+    def from_float(cls, float_module: nn.Linear, layer_quant_config: QuantizationConfig) -> nn.Linear:
         bias = False if float_module.bias is None else False
         quant_linear = cls(float_module.in_features, float_module.out_features, bias, layer_quant_config)
         quant_linear.weight = float_module.weight

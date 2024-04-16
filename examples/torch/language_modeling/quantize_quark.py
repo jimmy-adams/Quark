@@ -15,7 +15,10 @@
 
 import json
 import torch
+import torch.nn as nn
 import argparse
+from tqdm import tqdm
+from typing import Optional, Tuple
 from dataclasses import replace
 from datasets import load_dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -37,7 +40,7 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
 from data_preparation import get_calib_dataloader
 
 
-def get_config(args, model_type=None):
+def get_config(args: argparse.Namespace, model_type: Optional[str] = None) -> Optional[Config]:
 
     quant_config = None
     if args.quant_scheme == 'w_fp8_a_fp8':
@@ -118,7 +121,7 @@ MODEL_NAME_PATTERN_MAP = {
 }
 
 
-def get_tokenizer(ckpt_path, max_seq_len=2048, model_type=None):
+def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
     print(f"Initializing tokenizer from {ckpt_path}")
     tokenizer = AutoTokenizer.from_pretrained(ckpt_path,
                                               model_max_length=max_seq_len,
@@ -139,30 +142,18 @@ def get_tokenizer(ckpt_path, max_seq_len=2048, model_type=None):
     return tokenizer
 
 
-def get_model(ckpt_path, dtype="fp16", device="cuda"):
-    print(f"Initializing model from {ckpt_path}")
-    if dtype == "bf16" or dtype == "bfloat16":
-        dtype = torch.bfloat16
-    elif dtype == "fp16" or dtype == "float16":
-        dtype = torch.float16
-    elif dtype == "fp32" or dtype == "float32":
-        dtype = torch.float32
-    else:
-        raise NotImplementedError(f"Unknown dtype {dtype}")
+def get_model(ckpt_path: str, device: str = "cuda") -> Tuple[nn.Module, torch.dtype]:
 
     model_kwargs = {"torch_dtype": "auto"}
     model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map="auto", **model_kwargs, trust_remote_code=True)
     model.eval()
 
     model_dtype = next(model.parameters()).dtype
-    if dtype != model_dtype:
-        print(f"[WARNING] The manually set model data type is {dtype}, "
-              f"but the data type of the HuggingFace model is {model_dtype}.")
 
-    return model
+    return model, model_dtype
 
 
-def get_model_type(model):
+def get_model_type(model: nn.Module) -> Optional[str]:
     for k, v in MODEL_NAME_PATTERN_MAP.items():
         if k.lower() in type(model).__name__.lower():
             return v
@@ -170,7 +161,7 @@ def get_model_type(model):
 
 
 @torch.no_grad()
-def ppl_eval(model, testenc, dev):
+def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
     # Set sequence length as 2048 for wikitext dataset evaluation
     model.seqlen = 2048
     testenc = testenc.input_ids
@@ -178,7 +169,7 @@ def ppl_eval(model, testenc, dev):
 
     testenc = testenc.to(dev)
     nlls = []
-    for i in range(nsamples):
+    for i in tqdm(range(nsamples)):
         batch = testenc[:, (i * model.seqlen):((i + 1) * model.seqlen)].to(dev)
         lm_logits = model(batch)['logits']
         shift_logits = lm_logits[:, :-1, :].contiguous()
@@ -191,11 +182,11 @@ def ppl_eval(model, testenc, dev):
     print("\nPerplexity: {}".format(ppl.item()))
 
 
-def main(args):
+def main(args: argparse.Namespace) -> None:
 
     # 1. Define original model
     print("\nLoading model ...")
-    model = get_model(args.model_dir, args.dtype, args.device)
+    model, model_dtype = get_model(args.model_dir, args.device)
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
 
@@ -226,10 +217,8 @@ def main(args):
 
             from quark.torch import AMDTorchExporter
             exporter = AMDTorchExporter(export_path)
-            exporter.export_model_config(model,
-                                         model_type,
-                                         getattr(torch, args.dtype),
-                                         export_tensorrt_llm_config=False)
+            assert isinstance(model_type, str)
+            exporter.export_model_config(model, model_type, model_dtype, export_tensorrt_llm_config=False)
 
     if args.export_onnx:
         print("\nExporting onnx graph...")
@@ -257,7 +246,6 @@ if __name__ == "__main__":
                         required=True)
     parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext"])
     parser.add_argument("--device", default="cuda")
-    parser.add_argument("--dtype", help="Model data type.", default="float16")
     parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
     parser.add_argument("--skip_quantization", action='store_true')
     parser.add_argument("--skip_evaluation", action='store_true')

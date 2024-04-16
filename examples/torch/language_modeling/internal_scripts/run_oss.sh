@@ -8,7 +8,6 @@ export MODEL_DIR=facebook/opt-125m
 echo -n "--------------------------------------------\n"
 echo -n "Without Quantization"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
-                          --calib_size 128 \
                           --skip_quantization
 
 echo -n "--------------------------------------------\n"
