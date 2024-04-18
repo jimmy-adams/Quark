@@ -92,11 +92,15 @@ class FakeQuantize(FakeQuantizeBase):
         # Populate observer_kwargs
         self.observer = self.create_observer(quant_spec)
 
+        # Set properties with Quant Config
         self.dtype = quant_spec.dtype
+        self.is_dynamic = quant_spec.is_dynamic
         self.qscheme = quant_spec.qscheme
         self.ch_axis = quant_spec.ch_axis
         self.group_size = quant_spec.group_size
-        self.is_dynamic = quant_spec.is_dynamic
+        self.symmetric = quant_spec.symmetric
+        self.round_method = quant_spec.round_method
+        self.scale_type = quant_spec.scale_type
 
         self.device: Optional[torch.device] = None
 
