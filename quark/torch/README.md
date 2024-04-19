@@ -48,7 +48,7 @@ Note: Further installation methods can be found under [Installation Guide](../..
 | Quant Scheme           | Per tensor / Per channel / Per group                 |
 | Symmetric              | Symmetric / Asymmetric                               |
 | Calibration method     | Maxmin                                               |
-| Scale Type             | Float32                                              |
+| Scale Type             | Float32 / Float16                                    |
 | KV-Cache Quant         | FP8 KV-Cache Quant                                   |
 | In-Place Replace OP    | nn.Linear                                            |
 | Pre-Quant Optimization | SmoothQuant                                          |
@@ -63,9 +63,4 @@ Note: Further installation methods can be found under [Installation Guide](../..
 
 ## Supported Model
 
-#### LLM Model List
-| Model Family | Model Name              | Script                                                   | Benchmark                                                             | FP16    | BFP16   | FP8(+FP8_KV_CACHE) | W_UIN4(Per group)+A_BF16(+AWQ/GPTQ) | INT8    | SmoothQuant | FP8 SafeTensors Export | INT8 ONNX Export |
-| ------------ | ----------------------- | -------------------------------------------------------- | --------------------------------------------------------------------- | ------- | ------- | ------------------ | ----------------------------------- | ------- | ----------- | ---------------------- | ---------------- |
-| LLAMA        | meta-llama/Llama-2-*-hf | [link](../../examples/torch/language_modeling/README.md) | [link](../../examples/torch/language_modeling/models/llama/README.md) | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
-| OPT          | facebook/opt-*          | [link](../../examples/torch/language_modeling/README.md) | [link](../../examples/torch/language_modeling/models/opt/README.md)   | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
-| Qwen 1.5     | Qwen/Qwen1.5-*          | [link](../../examples/torch/language_modeling/README.md) | [link](../../examples/torch/language_modeling/models/qwen2/README.md) | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
+- [LLM Model List](../../examples/torch/language_modeling/README.md#models-supported)

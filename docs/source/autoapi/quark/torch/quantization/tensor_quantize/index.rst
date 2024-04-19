@@ -55,6 +55,7 @@ Classes
 
 
    .. py:property:: block_sizes
+      :type: int
 
       Return block_sizes for quantization.
 
@@ -67,7 +68,7 @@ Classes
       strings are acceptable.
 
 
-   .. py:method:: export_amax()
+   .. py:method:: export_amax() -> Optional[torch.Tensor]
 
       Adapter for GPU export
 

@@ -6,11 +6,12 @@ This document provides examples of quantizing and exporting the language models(
 
 The following models are supported with 4 recipes
 
-| Model Name                   |   AWQ   |  GPTQ   | SmoothQuant | KV cache FP8(e4m3fn) | SafeTensors Export |
-|------------------------------|---------|---------|-------------|----------------------|--------------------|
-| facebook/opt*                | &check; | &check; |  &check;    |        &check;       |       &times;      |
-| meta-llama/Llama-2*          | &check; | &check; |  &check;    |        &check;       |       &check;      |
-| Qwen/Qwen1.5*                | &check; | &check; |  &check;    |        &check;       |       &times;      |
+| Model Family | Model Name              | FP16    | BFP16   | FP8(+FP8_KV_CACHE) | W_UIN4(Per group)+A_BF16(+AWQ/GPTQ) | INT8    | SmoothQuant | FP8 SafeTensors Export | INT8 ONNX Export |
+| ------------ | ----------------------- | ------- | ------- | ------------------ | ----------------------------------- | ------- | ----------- | ---------------------- | ---------------- |
+| LLAMA        | meta-llama/Llama-2-*-hf | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
+| OPT          | facebook/opt-*          | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
+| Qwen 1.5     | Qwen/Qwen1.5-*          | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
+
 
 ## Preparation
 
@@ -27,36 +28,51 @@ The following models are supported with 4 recipes
 
 ## Quantization & Export Scripts
 
-There are 4 evaluation/quantization recipes. You can run the following python scripts in current path.
+You can run the following python scripts in current path. Here we use Llama2-7b as an example.
 
 ### Recipe 1: Evaluation of Llama2 float16 model without quantization
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --skip_quantization
 
-Llama2-7b perplexity with wikitext dataset: 5.4720
+Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.4720
 
-### Recipe 2: Quantization & SafeTensors_Export of Llama2 with AWQ (w_uint4 a_float16 per_group asymmetric)
+### Recipe 2: Quantization & SafeTensors_Export of Llama2 with AWQ (W_uint4 A_float16 per_group asymmetric)
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --output_dir output_dir \
-                              --quant_scheme w_uint4_per_group \
-                              --calib_size 128 \
+                              --quant_scheme w_uint4_per_group_asym \
+                              --num_calib_data 128 \
                               --quant_algo awq \
-                              --dataset pileval \
+                              --dataset pileval_for_awq_benchmark \
                               --seq_len 512 \
                               --export_safetensors
 
 If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
-Llama2-7b perplexity with wikitext dataset: 5.6166
 
-### Recipe 3: Quantization & SafeTensors_Export of Llama2 W_FP8_A_FP8 with FP8 KV cache
+Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.6166
+
+### Recipe 3: Quantization & SafeTensors_Export of W_FP8_A_FP8 with FP8 KV cache
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --output_dir output_dir \
                               --quant_scheme w_fp8_a_fp8 \
                               --kv_cache_dtype fp8 \
-                              --calib_size 128 \
+                              --num_calib_data 128 \
                               --export_safetensors
 
 If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
+
+Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5153
+
+### Recipe 5: Quantization & SafeTensors_Export of only W_FP8_A_FP8
+
+    python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+                              --output_dir output_dir \
+                              --quant_scheme w_fp8_a_fp8 \
+                              --num_calib_data 128 \
+                              --export_safetensors
+
+If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
+
+Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5089

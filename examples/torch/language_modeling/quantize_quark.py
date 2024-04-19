@@ -28,7 +28,7 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT4_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG, \
-                                                        DEFAULT_WINT4_ABFLOAT16_PER_GROUP_CONFIG, \
+                                                        DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG, \
                                                         DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG, \
                                                         DEFAULT_WINT4_PER_CHANNEL_CONFIG, \
                                                         DEFAULT_AWQ_CONFIG, \
@@ -40,21 +40,22 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
 from data_preparation import get_calib_dataloader
 
 
-def get_config(args: argparse.Namespace, model_type: Optional[str] = None) -> Optional[Config]:
+def get_config(args: argparse.Namespace, model_type: str) -> Config:
 
     quant_config = None
     if args.quant_scheme == 'w_fp8_a_fp8':
         quant_config = Config(global_quant_config=DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int4_per_tensor':
         quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_TENSOR_CONFIG)
-    elif args.quant_scheme == 'w_int4_per_channel':
+    elif args.quant_scheme == 'w_int4_per_channel_sym':
         quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_CHANNEL_CONFIG, )
-    elif args.quant_scheme == 'w_uint4_per_group':
+    elif args.quant_scheme == 'w_uint4_per_group_asym':
         if args.quant_algo == 'awq':
             quant_config = DEFAULT_AWQ_CONFIG
             algo_config_file = 'models/' + model_type + '/awq_config.json'
             with open(algo_config_file, 'r') as file:
                 algo_config_info = json.load(file)
+            assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'scaling_layers')
             quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
             quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
             quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
@@ -63,6 +64,7 @@ def get_config(args: argparse.Namespace, model_type: Optional[str] = None) -> Op
             algo_config_file = 'models/' + model_type + '/awq_config.json'
             with open(algo_config_file, 'r') as file:
                 algo_config_info = json.load(file)
+            assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'scaling_layers')
             quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
             quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
             quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
@@ -71,16 +73,17 @@ def get_config(args: argparse.Namespace, model_type: Optional[str] = None) -> Op
             algo_config_file = 'models/' + model_type + '/gptq_config.json'
             with open(algo_config_file, 'r') as file:
                 algo_config_info = json.load(file)
+            assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'inside_layer_modules')
             quant_config.algo_config.inside_layer_modules = algo_config_info['inside_layer_modules']
             quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
             quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         else:
             quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
-    elif args.quant_scheme == 'w_int4_a_bfloat16_per_group':
-        quant_config = Config(global_quant_config=DEFAULT_WINT4_ABFLOAT16_PER_GROUP_CONFIG)
-    elif args.quant_scheme == 'w_int8_a_int8_per_tensor':
+    elif args.quant_scheme == 'w_uint4_a_bfloat16_per_group_asym':
+        quant_config = Config(global_quant_config=DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG)
+    elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym':
         quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG)
-    elif args.quant_scheme == 'w_int8_a_int8_per_tensor_dynamic':
+    elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym_dynamic':
         quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG)
     else:
         quant_config = Config(global_quant_config=DEFAULT_FLOAT16_CONFIG)
@@ -103,22 +106,11 @@ def get_config(args: argparse.Namespace, model_type: Optional[str] = None) -> Op
         quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     # Args checking
-    if args.quant_algo is not None and args.quant_scheme != 'w_uint4_per_group':
-        raise ValueError(f"{args.quant_algo} onlyNone support quant_schema as w_uint4_per_group")
+    if args.quant_algo is not None and args.quant_scheme != 'w_uint4_per_group_asym':
+        raise ValueError(f"{args.quant_algo} onlyNone support quant_schema as w_uint4_per_group_asym")
     if args.quant_algo is not None and model_type is None:
         raise ValueError(f"{args.quant_algo} not support for current model")
     return quant_config
-
-
-MODEL_NAME_PATTERN_MAP = {
-    "Llama": "llama",
-    "Falcon": 'falcon',
-    "Mistral": "llama",
-    "OPT": "opt",
-    "QWen2": 'qwen2',
-    "Gemma": 'gemma',
-    "ChatGLM": 'chatglm'
-}
 
 
 def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
@@ -147,38 +139,48 @@ def get_model(ckpt_path: str, device: str = "cuda") -> Tuple[nn.Module, torch.dt
     model_kwargs = {"torch_dtype": "auto"}
     model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map="auto", **model_kwargs, trust_remote_code=True)
     model.eval()
-
     model_dtype = next(model.parameters()).dtype
 
     return model, model_dtype
 
 
-def get_model_type(model: nn.Module) -> Optional[str]:
+def get_model_type(model: nn.Module) -> str:
+    MODEL_NAME_PATTERN_MAP = {
+        "Llama": "llama",
+        "Falcon": 'falcon',
+        "Mistral": "llama",
+        "OPT": "opt",
+        "QWen2": 'qwen2',
+        "Gemma": 'gemma',
+        "ChatGLM": 'chatglm'
+    }
     for k, v in MODEL_NAME_PATTERN_MAP.items():
         if k.lower() in type(model).__name__.lower():
             return v
-    return None
+    raise NotImplementedError(
+        f"This example script may not support the current model type. Please configure as necessary. The supported models include: {', '.join([i for i in MODEL_NAME_PATTERN_MAP.keys()])}."
+    )
 
 
 @torch.no_grad()
 def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
     # Set sequence length as 2048 for wikitext dataset evaluation
-    model.seqlen = 2048
+    seqlen_for_eval = 2048
     testenc = testenc.input_ids
-    nsamples = testenc.numel() // model.seqlen
+    nsamples = testenc.numel() // seqlen_for_eval
 
     testenc = testenc.to(dev)
     nlls = []
     for i in tqdm(range(nsamples)):
-        batch = testenc[:, (i * model.seqlen):((i + 1) * model.seqlen)].to(dev)
+        batch = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)].to(dev)
         lm_logits = model(batch)['logits']
         shift_logits = lm_logits[:, :-1, :].contiguous()
-        shift_labels = testenc[:, (i * model.seqlen):((i + 1) * model.seqlen)][:, 1:]
+        shift_labels = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)][:, 1:]
         loss_fct = torch.nn.CrossEntropyLoss()
         loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
-        neg_log_likelihood = loss.float() * model.seqlen
+        neg_log_likelihood = loss.float() * seqlen_for_eval
         nlls.append(neg_log_likelihood)
-    ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * model.seqlen))
+    ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen_for_eval))
     print("\nPerplexity: {}".format(ppl.item()))
 
 
@@ -192,14 +194,14 @@ def main(args: argparse.Namespace) -> None:
 
     # 2. Set quantization configuration
     if not args.skip_quantization:
-        quant_config = get_config(args, model_type=model_type)
+        quant_config = get_config(args, model_type)
 
     # 3. Define calibration dataloader
     print("\nLoading dataset ...")
-    calib_dataloader = get_calib_dataloader(data=args.dataset,
+    calib_dataloader = get_calib_dataloader(dataset_name=args.dataset,
                                             tokenizer=tokenizer,
                                             batch_size=args.batch_size,
-                                            calib_size=args.calib_size,
+                                            num_calib_data=args.num_calib_data,
                                             seqlen=args.seq_len,
                                             device=args.device)
 
@@ -209,7 +211,7 @@ def main(args: argparse.Namespace) -> None:
         quantizer = AMDTorchQuantizer(quant_config)
         model = quantizer.quantize_model(model, calib_dataloader)
 
-    # 5. Export .json and .safetensors
+    # 5-1. (Optional) Export .json and .safetensors
     if args.export_safetensors:
         print("\nExporting json and safetensors...")
         with torch.inference_mode():
@@ -220,6 +222,7 @@ def main(args: argparse.Namespace) -> None:
             assert isinstance(model_type, str)
             exporter.export_model_config(model, model_type, model_dtype, export_tensorrt_llm_config=False)
 
+    # 5-1. (Optional) Export onnx
     if args.export_onnx:
         print("\nExporting onnx graph...")
         with torch.inference_mode():
@@ -244,14 +247,17 @@ if __name__ == "__main__":
     parser.add_argument("--model_dir",
                         help="Specify where the HuggingFace model is. This example support Llama, OPT models",
                         required=True)
-    parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext"])
+    parser.add_argument("--dataset",
+                        help="Dataset for calibration",
+                        default="pileval",
+                        choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark"])
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
     parser.add_argument("--skip_quantization", action='store_true')
     parser.add_argument("--skip_evaluation", action='store_true')
 
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
-    parser.add_argument("--calib_size", help="Number of samples for calibration.", type=int, default=512)
+    parser.add_argument("--num_calib_data", help="Number of samples for calibration.", type=int, default=512)
     parser.add_argument("--export_safetensors", action='store_true')
     parser.add_argument("--export_onnx", action='store_true')
     parser.add_argument("--output_dir", default="exported_model")
@@ -263,8 +269,9 @@ if __name__ == "__main__":
                             If None, the model will be quantized by float16",
                         default=None,
                         choices=[
-                            "w_fp8_a_fp8", "w_int4_per_channel", "w_uint4_per_group", "w_uint4_a_bfloat16_per_group",
-                            "w_int8_a_int8_per_tensor", "w_int8_a_int8_per_tensor_dynamic", None
+                            "w_fp8_a_fp8", "w_int4_per_channel_sym", "w_uint4_per_group_asym",
+                            "w_uint4_a_bfloat16_per_group_asym", "w_int8_a_int8_per_tensor_sym",
+                            "w_int8_a_int8_per_tensor_sym_dynamic", None
                         ])
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
     parser.add_argument("--quant_algo",

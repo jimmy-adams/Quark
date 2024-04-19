@@ -4,6 +4,7 @@ export CUDA_VISIBLE_DEVICES=0
 export MODEL_DIR=facebook/opt-125m
 # export MODEL_DIR=Qwen/Qwen1.5-0.5B
 # export MODEL_DIR=/group/ossdphi_algo_scratch_07/zhaofeng/models/huggingface_pretrained_models/meta-llama/Llama-2-7b/
+# export MODEL_DIR=/group/ossdphi_algo_scratch_07/zhaofeng/models/huggingface_pretrained_models/meta-llama/Meta-Llama-3-8B
 
 echo -n "--------------------------------------------\n"
 echo -n "Without Quantization"
@@ -14,16 +15,16 @@ echo -n "--------------------------------------------\n"
 echo -n "W Int8 A Int8 Per Tensor"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
-                          --quant_scheme w_int8_a_int8_per_tensor \
-                          --calib_size 128
+                          --quant_scheme w_int8_a_int8_per_tensor_sym \
+                          --num_calib_data 128
                         #   --export_onnx True
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int8 A Int8 Per Tensor Dynamic"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
-                          --quant_scheme w_int8_a_int8_per_tensor_dynamic \
-                          --calib_size 128
+                          --quant_scheme w_int8_a_int8_per_tensor_sym_dynamic \
+                          --num_calib_data 128
 
 echo -n "--------------------------------------------\n"
 echo -n "W FP8 A FP8 KV_Cache FP8"
@@ -31,38 +32,53 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_fp8_a_fp8 \
                           --kv_cache_dtype fp8 \
-                          --calib_size 128
+                          --num_calib_data 128
                         #   --export_safetensors
+
+echo -n "--------------------------------------------\n"
+echo -n "Only KV_Cache FP8"
+python3 quantize_quark.py --model_dir $MODEL_DIR \
+                              --output_dir output_dir \
+                              --kv_cache_dtype fp8 \
+                              --num_calib_data 128 \
+
+echo -n "--------------------------------------------\n"
+echo -n "Only W FP8 A FP8"
+python3 quantize_quark.py --model_dir $MODEL_DIR \
+                          --output_dir output_dir \
+                          --quant_scheme w_fp8_a_fp8 \
+                          --num_calib_data 128
+                          # --export_safetensors
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int4 Per Channel"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
-                          --quant_scheme w_int4_per_channel \
-                          --calib_size 128
+                          --quant_scheme w_int4_per_channel_sym \
+                          --num_calib_data 128
 
 echo -n "--------------------------------------------\n"
 echo -n "W UInt4 Per Group"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
-                          --quant_scheme w_uint4_per_group \
-                          --calib_size 128 \
+                          --quant_scheme w_uint4_per_group_asym \
+                          --num_calib_data 128 \
 
 echo -n "--------------------------------------------\n"
 echo -n "W UInt4 A Bfloat16 Per Group"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
-                          --quant_scheme w_uint4_a_bfloat16_per_group \
-                          --calib_size 128
+                          --quant_scheme w_uint4_a_bfloat16_per_group_asym \
+                          --num_calib_data 128
 
 echo -n "--------------------------------------------\n"
 echo -n "W UInt4 Per Group with AWQ"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
-                          --quant_scheme w_uint4_per_group \
-                          --calib_size 128 \
+                          --quant_scheme w_uint4_per_group_asym \
+                          --num_calib_data 128 \
                           --quant_algo awq \
-                          --dataset pileval \
+                          --dataset pileval_for_awq_benchmark \
                           --seq_len 512
                         #   --export_safetensors
 
@@ -70,18 +86,18 @@ echo -n "--------------------------------------------\n"
 echo -n "W UInt4 Per Group with GPTQ"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
-                          --quant_scheme w_uint4_per_group \
-                          --calib_size 128 \
+                          --quant_scheme w_uint4_per_group_asym \
+                          --num_calib_data 128 \
                           --quant_algo gptq \
-                          --dataset wikitext \
+                          --dataset wikitext_for_gptq_benchmark \
                           --seq_len 2048
 
 echo -n "--------------------------------------------\n"
 echo -n "W UInt4 Per Group with SmoothQuant"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
-                          --quant_scheme w_uint4_per_group \
-                          --calib_size 128 \
+                          --quant_scheme w_uint4_per_group_asym \
+                          --num_calib_data 128 \
                           --quant_algo smoothquant \
-                          --dataset pileval \
+                          --dataset pileval_for_awq_benchmark \
                           --seq_len 512

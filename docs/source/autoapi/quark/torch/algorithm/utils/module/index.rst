@@ -19,7 +19,7 @@ Functions
 
 
 
-.. py:function:: get_nested_attr_from_module(obj, attr_path)
+.. py:function:: get_nested_attr_from_module(obj: torch.nn.Module, attr_path: str) -> Any
 
    Retrieves the value of a nested attribute based on a given attribute path string.
 

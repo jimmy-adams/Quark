@@ -19,7 +19,7 @@ Classes
 
 
 
-.. py:class:: QuantLinear(in_features, out_features, bias, quant_config: quark.torch.quantization.config.config.QuantizationConfig)
+.. py:class:: QuantLinear(in_features: int, out_features: int, bias, quant_config: quark.torch.quantization.config.config.QuantizationConfig)
 
 
 

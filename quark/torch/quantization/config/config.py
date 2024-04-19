@@ -45,7 +45,7 @@ class AWQConfig:
     bit: int = 4  # The bit width for weights, default is 4 bits.
     sym: bool = False  # If symmetric quantization, default is False.
     group_size: int = 128  # The size of the group for grouped quantization, default is 128.
-    algo_processor: AwqProcessor = AwqProcessor
+    algo_processor: Type[AwqProcessor] = AwqProcessor
     scaling_layers: Optional[List[str]] = None
     model_decoder_layers: Optional[List[str]] = None
     embedding_layers: Optional[List[str]] = None
