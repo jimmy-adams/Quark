@@ -157,7 +157,7 @@ def build_config_setup():
     install_requires = []
     if not DEVELOP:
         install_requires += [
-            "transformers==4.37.2", "accelerate", "sentencepiece", "protobuf", "datasets", "evaluate>=0.4.0"
+            "transformers==4.37.2", "accelerate", "sentencepiece", "protobuf", "datasets", "evaluate>=0.4.0", "ninja"
         ]
     extensions = []
     if not BDIST:
