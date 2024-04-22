@@ -67,7 +67,4 @@ The strategies share the same user API. Users simply need to set the strategy th
 
 Note: Further configuration and dataloader setting instruction can be found under [User Guide](user_guide.md).
 
-## License
- 
-Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT
+

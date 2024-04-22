@@ -75,8 +75,3 @@ Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5153
 If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5089
-
-## License
-
-Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT

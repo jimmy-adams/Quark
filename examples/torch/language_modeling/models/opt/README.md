@@ -15,8 +15,3 @@ MI250, torch==2.2.0, transformers==4.37.2
 | ------------------------- | ------- | ------- | --- | ---------------- | ------------------------ | ---------------------------- | ----------------------------- | ------------------------------------ | ------------- |
 | facebook/opt-125m         |         |         |     |                  |                          |                              |                               |                                      |               |
 | facebook/opt-13b          |         |         |     |                  |                          |                              |                               |                                      |               |
-
-## License
-
-Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT

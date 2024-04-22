@@ -66,8 +66,3 @@ Note: Further installation methods can be found under [Installation Guide](../..
 ## Supported Model
 
 - [LLM Model List](../../examples/torch/language_modeling/README.md#models-supported)
-
-## License
-
-Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT
