@@ -27,7 +27,7 @@ class QuantLinear(nn.Linear, QuantMixin):
 
     """
 
-    def __init__(self, in_features: int, out_features: int, bias, quant_config: QuantizationConfig) -> None:
+    def __init__(self, in_features: int, out_features: int, bias: bool, quant_config: QuantizationConfig) -> None:
         super(QuantLinear, self).__init__(in_features, out_features, bias)
         input_qspec = quant_config.input_tensors
         output_qspec = quant_config.output_tensors
@@ -39,7 +39,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         quant_weight = self._weight_quantizer(self.weight) if self._weight_quantizer else self.weight
 
         output = F.linear(quant_input, quant_weight, bias=self.bias)
-        quant_output = self._output_quantizer(output) if self._output_quantizer else output
+        quant_output: torch.Tensor = self._output_quantizer(output) if self._output_quantizer else output
 
         return quant_output
 

@@ -14,10 +14,10 @@
 # limitations under the License.
 from __future__ import annotations
 
-from typing import List, Dict, Any, Optional, Tuple, Union, cast, TYPE_CHECKING
+from typing import List, Dict, Any, Optional, Tuple, cast, TYPE_CHECKING
 import torch
 import torch.nn as nn
-# from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader
 from tqdm import tqdm
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_linears
@@ -36,7 +36,7 @@ __all__ = ["AwqProcessor"]
 class AwqProcessor(BaseAlgoProcessor):
 
     def __init__(self, awq_model: BaseQuantModelForCausalLM, model: PreTrainedModel, quant_algo_config: Any,
-                 data_loader) -> None:
+                 data_loader: DataLoader[List[Dict[str, torch.Tensor]]]) -> None:
         # assert isinstance(quant_algo_config, AWQConfig)
         self.awq_model = awq_model
         self.model = model
@@ -287,7 +287,7 @@ class AwqProcessor(BaseAlgoProcessor):
     def pseudo_quantize_tensor(self,
                                w: torch.Tensor,
                                linear_layer: nn.Linear,
-                               get_scale_zp: bool = False) -> Union[torch.Tensor, Tuple[torch.Tensor, ...]]:
+                               get_scale_zp: bool = False) -> torch.Tensor:
         from quark.torch.quantization.tensor_quantize import FakeQuantize
         # org_w_shape = w.shape
         # if self.group_size > 0:
@@ -311,11 +311,7 @@ class AwqProcessor(BaseAlgoProcessor):
 
         if get_scale_zp:
             linear_layer.weight.data = w_q
-            # linear_layer._weight_quantizer.scale = linear_layer._weight_quantizer.scale.view(w_q.shape[0], -1)
-            # linear_layer._weight_quantizer.zero_point = linear_layer._weight_quantizer.zero_point.view(w_q.shape[0], -1)
-            return
-        else:
-            return cast(torch.Tensor, w_q)
+        return cast(torch.Tensor, w_q)
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
         modules = self.awq_model.get_model_layers(self.model, self.model_decoder_layers)

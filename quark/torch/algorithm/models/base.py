@@ -20,6 +20,7 @@ from typing import Dict, Type, cast, List
 
 import torch
 import torch.nn as nn
+from torch.utils.data import DataLoader
 from quark.torch.algorithm.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.quantization.config.config import AlgoConfig
@@ -54,7 +55,10 @@ class BaseQuantModelForCausalLM(nn.Module):
             return self.model.generate(*args, **kwargs)
 
     @torch.no_grad()
-    def quantize(self, data_loader) -> None:
+    def quantize(
+        self, data_loader: Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                                 DataLoader[Dict[str, torch.Tensor]]]
+    ) -> None:
 
         quantizer_cls_map: Dict[str, Type[BaseAlgoProcessor]] = {
             "awq": AwqProcessor,
@@ -82,7 +86,7 @@ class BaseQuantModelForCausalLM(nn.Module):
 
     @staticmethod
     def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module_kwargs: Dict[str, Any],
-                               scaling_layers: List) -> List[Dict[str, Any]]:
+                               scaling_layers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         layers: List[Dict[str, Any]] = []
 
         for layer in scaling_layers:

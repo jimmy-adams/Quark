@@ -26,9 +26,9 @@ class SmoothQuantConfig:
     name: str = "smoothquant"
     alpha: int = 1
     scale_clamp_min: float = 1e-3
-    scaling_layers: Optional[List[str]] = None
+    scaling_layers: Optional[List[Dict[str, str]]] = None
     embedding_layers: Optional[List[str]] = None
-    model_decoder_layers: Optional[List[str]] = None
+    model_decoder_layers: Optional[str] = None
 
 
 @dataclass
@@ -46,8 +46,8 @@ class AWQConfig:
     sym: bool = False  # If symmetric quantization, default is False.
     group_size: int = 128  # The size of the group for grouped quantization, default is 128.
     algo_processor: Type[AwqProcessor] = AwqProcessor
-    scaling_layers: Optional[List[str]] = None
-    model_decoder_layers: Optional[List[str]] = None
+    scaling_layers: Optional[List[Dict[str, str]]] = None
+    model_decoder_layers: Optional[str] = None
     embedding_layers: Optional[List[str]] = None
 
 
@@ -62,7 +62,7 @@ class GPTQConfig:
     static_groups: bool = False
     true_sequential: bool = True
     inside_layer_modules: Optional[List[str]] = None
-    model_decoder_layers: Optional[List[str]] = None
+    model_decoder_layers: Optional[str] = None
     embedding_layers: Optional[List[str]] = None
 
 

@@ -18,12 +18,12 @@ import math
 import os
 import time
 from logging import getLogger
-from typing import Any, Callable, Dict, List, Optional, Tuple, cast, TYPE_CHECKING
+from typing import Any, Callable, Dict, List, Optional, Tuple, cast, TYPE_CHECKING, Union
 
 import torch
 import torch.nn as nn
 import transformers
-from quark.torch.quantization.config.config import AlgoConfig
+from quark.torch.quantization.config.config import GPTQConfig
 if TYPE_CHECKING:
     from quark.torch.algorithm.models.base import \
         BaseQuantModelForCausalLM
@@ -238,8 +238,8 @@ class GPTQ:
 
 class GptqProcessor(BaseAlgoProcessor):
 
-    def __init__(self, gptq_model: BaseQuantModelForCausalLM, model: PreTrainedModel, quant_algo_config: AlgoConfig,
-                 data_loader) -> None:
+    def __init__(self, gptq_model: BaseQuantModelForCausalLM, model: PreTrainedModel, quant_algo_config: GPTQConfig,
+                 data_loader: List[Dict[str, torch.Tensor]]) -> None:
         # assert isinstance(quant_algo_config, GPTQConfig)
         self.gptq_model = gptq_model
         self.model = model
@@ -259,6 +259,8 @@ class GptqProcessor(BaseAlgoProcessor):
         self.modules, self.module_kwargs, self.inps = self.init_quant()
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+        assert self.model_decoder_layers is not None
+        assert self.embedding_layers is not None
         modules = self.gptq_model.get_model_layers(self.model, self.model_decoder_layers)
 
         modules, layer_kwargs, inputs = cache_model_inps(self.gptq_model, self.model, modules, self.data_loader,
@@ -282,9 +284,10 @@ class GptqProcessor(BaseAlgoProcessor):
             cur_layer_device = get_device(layer)
 
             full = get_named_linears(layer)
-            inside_layer_modules = self.inside_layer_modules
+            assert self.inside_layer_modules is not None
+            inside_layer_modules: List[str] = self.inside_layer_modules
             if not self.true_sequential:
-                inside_layer_modules = [sum(inside_layer_modules, [])]
+                inside_layer_modules = [''.join(self.inside_layer_modules)]
 
             for names in inside_layer_modules:
                 subset = {names: full[names]}
@@ -312,7 +315,7 @@ class GptqProcessor(BaseAlgoProcessor):
                 # collect linear input data to calculate Hessian
                 for j in range(num_batches):
                     layer_input = move_to_device(layer_inputs[j], cur_layer_device)
-                    additional_layer_inputs = {}
+                    additional_layer_inputs: Dict[str, Union[None, torch.Tensor, torch.nn.Module]] = {}
                     for k, v in self.module_kwargs.items():
                         if isinstance(v, torch.Tensor):
                             additional_layer_inputs[k] = move_to_device(v, cur_layer_device)

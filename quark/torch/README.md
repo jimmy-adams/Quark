@@ -59,7 +59,9 @@ Note: Further installation methods can be found under [Installation Guide](../..
 
 ## Documentation
 
+- [Quick Start](../../docs/source/md_sources/quick_start.md )
 - [Examples](../../docs/source/md_sources/example.md)
+- [Installation Guide](../../docs/source/md_sources/install.md)
 
 ## Supported Model
 

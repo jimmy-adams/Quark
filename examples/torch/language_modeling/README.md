@@ -21,8 +21,7 @@ The following models are supported with 4 recipes
     conda activate quark
 ```
 
-2. Install Quark referring this [guide](./../../../quark/torch/README.md#installation).
-
+2. Install Quark referring this [guide](./../../../docs/source/md_sources/install.md).
 
 3. For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta. For additional details, see the [Llama2 page on Huggingface](https://huggingface.co/docs/transformers/main/en/model_doc/llama2). Upon obtaining permission, download the checkpoint to the `[llama2_checkpoint_folder]`
 

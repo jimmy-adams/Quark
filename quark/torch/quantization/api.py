@@ -215,19 +215,22 @@ class AMDTorchQuantizer:
             f"Configuration checking end. The configuration is effective. This is {config_parsing_result} quantization."
         )
 
-    def apply_advanced_quant_algo(self, dataloader: DataLoader) -> None:
+    def apply_advanced_quant_algo(self, dataloader: DataLoader[List[Dict[str, torch.Tensor]]]) -> None:
         logger.info("Advanced algorithm start.")
+        assert self.config.algo_config is not None
+        assert self.model is not None
         self.device = self.model.device
 
         from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 
-        self.model = BaseQuantModelForCausalLM(model=self.model,
-                                               is_quantized=False,
-                                               config=self.model.config,
-                                               algo_config=self.config.algo_config)
+        self.wraped_model_with_algo = BaseQuantModelForCausalLM(model=self.model,
+                                                                is_quantized=False,
+                                                                config=self.model.config,
+                                                                algo_config=self.config.algo_config)
 
-        self.model.quantize(dataloader)
+        self.wraped_model_with_algo.quantize(dataloader)
 
-        self.model = self.model.model.cpu()
+        self.model = self.wraped_model_with_algo.model.cpu()
+        assert self.model is not None
         self.model = self.model.to(self.device)
         logger.info("Advanced algorithm end.")

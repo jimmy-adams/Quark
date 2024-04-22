@@ -38,7 +38,7 @@ CUDA = torch.device("cuda")
 class SmoothQuantProcessor(BaseAlgoProcessor):
 
     def __init__(self, smooth_model: BaseQuantModelForCausalLM, model: PreTrainedModel,
-                 quant_algo_config: SmoothQuantConfig, data_loader) -> None:
+                 quant_algo_config: SmoothQuantConfig, data_loader: List[Dict[str, torch.Tensor]]) -> None:
         self.smooth_model = smooth_model
         self.model = model
         self.data_loader = data_loader
@@ -65,6 +65,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             clear_memory()
 
             # [STEP 2]: Compute and apply act scales
+            assert self.scaling_layers is not None
             module_config: List[Dict[str, Any]] = self.smooth_model.get_layers_for_scaling(
                 self.modules[i], input_feat, self.module_kwargs, self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], act_scales, **layer) for layer in module_config]
@@ -151,6 +152,8 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         return input_feat, act_scales
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+        assert self.model_decoder_layers is not None
+        assert self.embedding_layers is not None
         modules = self.smooth_model.get_model_layers(self.model, self.model_decoder_layers)
         modules, layer_kwargs, inputs = cache_model_inps(self.smooth_model, self.model, modules, self.data_loader,
                                                          self.embedding_layers)
