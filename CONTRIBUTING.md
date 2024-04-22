@@ -33,3 +33,8 @@ $ SKIP=flake8,mypy git commit -m "My commit message"
 ```
 
 For more advanced usage and pre-commit configuration please refer to [pre-commit](https://pre-commit.com/)
+
+## License
+
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+SPDX-License-Identifier: MIT

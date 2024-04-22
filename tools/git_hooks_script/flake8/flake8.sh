@@ -1,3 +1,8 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
 flake8 $1/quark/ --config=$1/tools/git_hooks_script/flake8/flake8_config
 flake8 $1/examples/ --config=$1/tools/git_hooks_script/flake8/flake8_config
 status=$?

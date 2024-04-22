@@ -1,3 +1,8 @@
+//
+// Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+//
+
 #include <ATen/ATen.h>
 #include <torch/extension.h>
 #include "custom_type.h"

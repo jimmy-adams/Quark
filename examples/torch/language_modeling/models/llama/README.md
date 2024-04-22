@@ -17,3 +17,8 @@ MI250, torch==2.2.0, transformers==4.37.2
 | meta-llama/Llama-2-7b-hf  |         |         |     |                  |                          |                              |                               |                                      |               |
 | meta-llama/Llama-2-13b-hf |         |         |     |                  |                          |                              |                               |                                      |               |
 | meta-llama/Llama-2-70b-hf |         |         |     |                  |                          |                              |                               |                                      |               |
+
+## License
+
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+SPDX-License-Identifier: MIT

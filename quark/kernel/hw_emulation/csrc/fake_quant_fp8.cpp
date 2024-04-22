@@ -1,3 +1,8 @@
+//
+// Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: MIT
+//
+
 #if IS_CUDA_RUNTIME
 
 #include <ATen/ATen.h>

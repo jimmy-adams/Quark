@@ -46,4 +46,7 @@ If the following command line does not report error, the installation is done.
         python -c "import quark"
     ```
 
-
+## License
+ 
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+SPDX-License-Identifier: MIT

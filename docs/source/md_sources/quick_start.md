@@ -66,3 +66,8 @@ We offer three distinct quantization strategies tailored to meet the requirement
 The strategies share the same user API. Users simply need to set the strategy through the quantization configuration, as demonstrated in the example above.
 
 Note: Further configuration and dataloader setting instruction can be found under [User Guide](user_guide.md).
+
+## License
+ 
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+SPDX-License-Identifier: MIT
