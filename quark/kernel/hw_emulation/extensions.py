@@ -1,0 +1,53 @@
+from pathlib import Path
+from typing import Any, List
+import torch
+from torch.utils.cpp_extension import load
+import os
+import time
+
+path = Path(__file__).parent
+
+
+def compile_kernel(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str], extra_cflags: List[str]) -> Any:
+    return load(name=kernel_name,
+                sources=[
+                    str(path / "csrc/python_function_export.cpp"),
+                    str(path / "csrc/fake_tensor.cpp"),
+                    str(path / "csrc/fake_tensor_cuda_hip.cu"),
+                    str(path / "csrc/quant_dequant_fp8.cpp"),
+                    str(path / "csrc/quant_dequant_fp8_cuda_hip.cu"),
+                    str(path / "csrc/fake_quant_fp8_cuda.cu"),
+                    str(path / "csrc/fake_quant_fp8.cpp")
+                ],
+                build_directory=compile_dir,
+                extra_cuda_cflags=extra_cuda_cflags,
+                extra_cflags=extra_cflags,
+                verbose=True)
+
+
+is_cuda_runtime = 1
+if torch.version.cuda:
+    is_cuda_runtime = 1
+else:
+    is_cuda_runtime = 0
+
+extra_cuda_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
+extra_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
+if torch.cuda.is_available():
+    if is_cuda_runtime == 1:
+        extra_cuda_cflags.extend(["-O2", "--extended-lambda"])
+    else:
+        extra_cuda_cflags.extend(["-O2"])
+
+compile_dir = path / 'compile_dir/'
+kernel_name = "kernel_ext"
+is_python_module = True
+
+if not os.path.exists(compile_dir):
+    os.makedirs(compile_dir)
+
+start_time = time.time()
+kernel_ext = compile_kernel(kernel_name, str(compile_dir), extra_cuda_cflags, extra_cflags)
+end_time = time.time()
+execution_time = end_time - start_time
+print("Code compile time: {:.4f} seconds".format(execution_time))

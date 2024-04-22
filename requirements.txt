@@ -2,6 +2,7 @@ accelerate
 datasets
 evaluate==0.4.0
 protobuf
+pytest
 sentencepiece
 transformers==4.37.2
 zstandard

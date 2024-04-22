@@ -20,6 +20,7 @@ import torch.nn as nn
 from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType
+import quark.kernel  # noqa
 
 
 class FakeQuantizeBase(ABC, nn.Module):
@@ -232,10 +233,9 @@ class FakeQuantize(FakeQuantizeBase):
 
             # Do fake quantize
             if self.fake_quant_enabled[0] == 1:
-                self.input_origin_type = X.dtype
                 X = X / self.scale
                 X = torch.clamp(X, min=-448, max=448)
-                X = X.to(torch.float8_e4m3fn).to(self.input_origin_type) * self.scale
+                X = torch.ops.quant_scope.quant_dequant_fp8_e4m3(X) * self.scale
 
         return X
 
