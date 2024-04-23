@@ -7,15 +7,17 @@
 import json
 import tempfile
 from pathlib import Path
-from typing import Union, List
+from typing import Union, List, Dict, Tuple, Optional
+import dataclasses
 
 import torch
 import torch.nn as nn
 from safetensors.torch import save_file
 from quark.torch.quantization.tensor_quantize import FakeQuantize
-from quark.torch.export.npz_export.config_converter import ConfigConverter
-from quark.torch.export.npz_export.config_utils import ModelConfigUtils
-from quark.torch.export.npz_export.tensorrt_llm_converter import TensorRTLLMConverter
+from quark.torch.export.json_export.builder.llm_model_info_builder import create_llm_model_builder
+from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
+from quark.torch.export.json_export.utils.utils import split_model_info
+from quark.torch.export.json_export.converter.ammo_converter import AmmoConverter
 
 
 class AMDTorchExporter:
@@ -27,48 +29,55 @@ class AMDTorchExporter:
         self.export_dir = Path(export_dir)
         self.export_dir.mkdir(parents=True, exist_ok=True)
 
-    def export_model_config(self,
-                            model: nn.Module,
-                            decoder_type: str,
-                            dtype: torch.dtype = torch.float16,
-                            inference_tensor_parallel: int = 0,
-                            export_tensorrt_llm_config: bool = False):
+    def export_model_info(self,
+                          model: nn.Module,
+                          model_type: str,
+                          model_dtype: torch.dtype = torch.float16,
+                          export_type: str = "native") -> None:
         """Exports json and safetensors files and save to the export_dir."""
-        converter = ConfigConverter(model=model, decoder_type=decoder_type, dtype=dtype)
-        converter.convert()
-        model_config = converter.model_config
-        weights = {}
-        model_config_dict = ModelConfigUtils.model_config_to_dict(model_config)
-        # We split the weights from model_config and save them separately as two files.
-        ModelConfigUtils.split_config_and_weights(model_config_dict, weights)
+        params_dict: Dict[str, torch.Tensor] = {}
+        if export_type == "native":
+            builder = NativeModelInfoBuilder(model=model, model_type=model_type, model_dtype=model_dtype)
+            info = builder.build_model_info(params_dict)
 
-        rank = model_config.rank
-        if rank == 0:
-            # We only export the json once across ranks as all jsons should be the same except for the rank.
-            if export_tensorrt_llm_config:
-                TrtLlmConverter = TensorRTLLMConverter(model_config)
-                tensorrt_llm_config = TrtLlmConverter.convert(model_config)
-                with open(self.export_dir / "config.json", "w") as f:
-                    json.dump(tensorrt_llm_config, f, indent=4)
+        elif export_type == "ammo-like":
+            llm_builder = create_llm_model_builder(model=model, model_type=model_type, model_dtype=model_dtype)
+            model_info = llm_builder.build_model_info()
+
+            info = dataclasses.asdict(model_info)
+            split_model_info(info, params_dict)
+            converter = AmmoConverter(info, params_dict)
+            info = converter.convert()
+        else:
+            raise ValueError("Only support native and ammo-like export type currently")
+
+        json_path = self.export_dir / f"{model_type}.json"
+        with open(json_path, "w") as f:
+            json.dump(info, f, indent=4)
+
+        # handle tensors shared
+        data_ptr_list: List[str] = []
+        for key, value in params_dict.items():
+            if str(value.data_ptr()) in data_ptr_list:
+                params_dict[key] = value.clone()
             else:
-                json_path = self.export_dir / f"{decoder_type}_tp{inference_tensor_parallel}.json"
-                with open(json_path, "w") as f:
-                    json.dump(model_config_dict, f, indent=4)
+                data_ptr_list.append(str(value.data_ptr()))
 
-        weights_path = self.export_dir / f"rank{rank}.safetensors"
-        save_file(weights, weights_path)
+        params_path = self.export_dir / f"{model_type}.safetensors"
+        save_file(params_dict, params_path)
 
         print("\n[Quark] Quantized model exported to {} successfully.".format(self.export_dir))
 
-    def export_onnx_model(self,
-                          model: nn.Module,
-                          input_args: Union[torch.Tensor, tuple],
-                          input_names: List[str] = [],
-                          output_names: List[str] = [],
-                          verbose: bool = False,
-                          opset_version: str = None,
-                          do_constant_folding: bool = True,
-                          operator_export_type=torch.onnx.OperatorExportTypes.ONNX):
+    def export_onnx_model(
+            self,
+            model: nn.Module,
+            input_args: Union[torch.Tensor, Tuple[float]],
+            input_names: List[str] = [],
+            output_names: List[str] = [],
+            verbose: bool = False,
+            opset_version: Optional[str] = None,
+            do_constant_folding: bool = True,
+            operator_export_type: torch.onnx.OperatorExportTypes = torch.onnx.OperatorExportTypes.ONNX) -> None:
         # need turn on quantize when export onnx model
         for module in model.modules():
             if isinstance(module, FakeQuantize):

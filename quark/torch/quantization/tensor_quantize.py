@@ -9,7 +9,7 @@ import torch
 import torch.nn as nn
 from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver
 from quark.torch.quantization.config.config import QuantizationSpec
-from quark.torch.quantization.config.type import Dtype, QSchemeType
+from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType
 import quark.torch.kernel  # noqa
 
 
@@ -77,11 +77,13 @@ class FakeQuantize(FakeQuantizeBase):
     def __init__(
         self,
         quant_spec: QuantizationSpec,
+        **kwargs: Dict[str, Any],
     ) -> None:
         super().__init__()
 
-        # Populate observer_kwargs
-        self.observer = self.create_observer(quant_spec)
+        if kwargs.get("reload", False) is True:
+            self.fake_quant_enabled[0] = 1
+            self.observer_enabled[0] = 0
 
         # Set properties with Quant Config
         self.dtype = quant_spec.dtype
@@ -95,25 +97,45 @@ class FakeQuantize(FakeQuantizeBase):
 
         self.device: Optional[torch.device] = None
 
-        if quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
-            # TODO: keeping self.quant_min/max for BC; remove after a couple releases
-            # Users should use self.observer.quant_min
-            assert isinstance(self.observer, (UniformScalingObserver))
-            self.quant_min = self.observer.quant_min
-            self.quant_max = self.observer.quant_max
-            self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
-            self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
-            assert quant_spec.round_method
-            self.round_method = quant_spec.round_method.value
-            assert self.round_method == 8
-            self._num_bits = _get_num_bits(quant_spec.dtype)
-        elif quant_spec.dtype == Dtype.fp8_e4m3:
-            assert isinstance(self.observer, PerTensorMinMaxObserver)
-            self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
-            self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
-            self.register_buffer('amax', torch.tensor([0.0], dtype=torch.float))
-            self.maxbound = 448.0
-            self._num_bits = _get_num_bits(quant_spec.dtype)
+        if self.observer_enabled[0] == 1:
+            # Populate observer_kwargs
+            self.observer = self.create_observer(quant_spec)
+
+            if quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
+                # TODO: keeping self.quant_min/max for BC; remove after a couple releases
+                # Users should use self.observer.quant_min
+                assert isinstance(self.observer, (UniformScalingObserver))
+                self.quant_min = self.observer.quant_min
+                self.quant_max = self.observer.quant_max
+                self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
+                self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
+                assert quant_spec.round_method
+                self.round_method = quant_spec.round_method
+                assert self.round_method == RoundType.half_even
+                self._num_bits = _get_num_bits(quant_spec.dtype)
+            elif quant_spec.dtype == Dtype.fp8_e4m3:
+                assert isinstance(self.observer, PerTensorMinMaxObserver)
+                self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
+                self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
+                self.register_buffer('amax', torch.tensor([0.0], dtype=torch.float))
+                self.maxbound = 448.0
+                self._num_bits = _get_num_bits(quant_spec.dtype)
+        else:
+            if quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
+                # TODO: keeping self.quant_min/max for BC; remove after a couple releases
+                # Users should use self.observer.quant_min
+                self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
+                self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
+                assert quant_spec.round_method
+                self.round_method = quant_spec.round_method
+                assert self.round_method == RoundType.half_even
+                self._num_bits = _get_num_bits(quant_spec.dtype)
+            elif quant_spec.dtype == Dtype.fp8_e4m3:
+                self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
+                self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
+                self.register_buffer('amax', torch.tensor([0.0], dtype=torch.float))
+                self.maxbound = 448.0
+                self._num_bits = _get_num_bits(quant_spec.dtype)
 
     @staticmethod
     def create_observer(quant_spec: QuantizationSpec) -> ObserverBase:

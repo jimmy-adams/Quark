@@ -175,7 +175,6 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
 
 
 def main(args: argparse.Namespace) -> None:
-
     # 1. Define original model
     print("\nLoading model ...")
     model, model_dtype = get_model(args.model_dir, args.device)
@@ -206,11 +205,9 @@ def main(args: argparse.Namespace) -> None:
         print("\nExporting json and safetensors...")
         with torch.inference_mode():
             export_path = args.output_dir
-
             from quark.torch import AMDTorchExporter
             exporter = AMDTorchExporter(export_path)
-            assert isinstance(model_type, str)
-            exporter.export_model_config(model, model_type, model_dtype, export_tensorrt_llm_config=False)
+            exporter.export_model_info(model, model_type, model_dtype, export_type="ammo-like")
 
     # 5-1. (Optional) Export onnx
     if args.export_onnx:

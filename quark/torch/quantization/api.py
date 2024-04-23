@@ -9,16 +9,16 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from typing import Dict, Optional, Union, List
+from typing import Dict, Any, Optional, Union, List, Tuple, Iterable
 from dataclasses import fields
-from quark.torch.quantization.config.config import Config, QuantizationConfig
+from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
-from quark.torch.quantization.transformation.model_transformation import set_op_by_name
+from quark.torch.quantization.transformation.model_transformation import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 from quark.torch.utils.log import DebugLogger, ScreenLogger
 
-__all__ = ["AMDTorchQuantizer"]
+__all__ = ["AMDTorchQuantizer", "from_exported_files"]
 
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
@@ -224,3 +224,75 @@ class AMDTorchQuantizer:
         assert self.model is not None
         self.model = self.model.to(self.device)
         logger.info("Advanced algorithm end.")
+
+
+def get_name_and_info(model_info: Dict[str, Any], parent_key: str = "") -> Iterable[Tuple[str, Dict[str, Any]]]:
+    for key, value in model_info.items():
+        new_key = f"{parent_key}.{key}" if parent_key else key
+        if isinstance(value, dict):
+            if value.get("type", None) is not None and value["type"] == "QuantLinear":
+                yield new_key, value
+            else:
+                yield from get_name_and_info(value, new_key)
+        else:
+            continue
+
+
+def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Union[str, Dict[str, Optional[str]]]],
+                        param_dict: Dict[str, torch.Tensor]) -> nn.Module:
+    input_tensors = None
+    quant_params: Dict[str, Optional[torch.Tensor]] = {}
+    if quant_info.get("input_quant", None) is not None:
+        input_tensors = QuantizationSpec.from_dict(quant_info["input_quant"])
+        scale_name = quant_info["input_quant"]["scale"]
+        quant_params["input_scale"] = param_dict[scale_name]
+        zero_point_name = quant_info["input_quant"]["zero_point"]
+        quant_params["input_zero_point"] = param_dict[zero_point_name]
+
+    output_tensors = None
+    if quant_info.get("output_quant", None) is not None:
+        output_tensors = QuantizationSpec.from_dict(quant_info["output_quant"])
+        scale_name = quant_info["output_quant"]["scale"]
+        quant_params["output_scale"] = param_dict[scale_name]
+        zero_point_name = quant_info["output_quant"]["zero_point"]
+        quant_params["output_zero_point"] = param_dict[zero_point_name]
+
+    weight = None
+    if quant_info.get("weight_quant", None) is not None:
+        weight = QuantizationSpec.from_dict(quant_info["weight_quant"])
+        scale_name = quant_info["weight_quant"]["scale"]
+        quant_params["weight_scale"] = param_dict[scale_name]
+        zero_point_name = quant_info["weight_quant"]["zero_point"]
+        quant_params["weight_zero_point"] = param_dict[zero_point_name]
+
+    module_config = QuantizationConfig(input_tensors=input_tensors, output_tensors=output_tensors, weight=weight)
+    quant_module = QuantLinear.from_float(float_module, module_config, reload=True)
+    quant_module.load_quant_params(quant_params)
+    return quant_module
+
+
+def from_exported_files(model: nn.Module, json_path: str, safetensors_path: str) -> nn.Module:
+    import json
+    from safetensors.torch import load_file
+    # load model structure and parameters
+    with open(json_path, "r") as file:
+        model_dict = json.load(file)
+    params_dict = load_file(safetensors_path)
+
+    # verify exported model and float model have the same configuration
+    model_config = model_dict["config"]
+    float_model_config = model.config.to_diff_dict()
+    if (json.dumps(model_config) != json.dumps(float_model_config)):
+        logger.error("Exported model and float model are not the same model!")
+    # assert ((json.dumps(model_config) == json.dumps(float_model_config)),
+    #         "Exported model and float model are not the same model!")
+
+    logger.info("In-place OPs replacement start.")
+    for name, module_info in get_name_and_info(model_dict["structure"]):
+        float_module = get_op_by_name(model, name)
+        module = from_float_and_dict(float_module, module_info, params_dict)
+        set_op_by_name(model, name, module)
+        # print(name, module_info)
+
+    logger.info("In-place OPs replacement end.")
+    return model

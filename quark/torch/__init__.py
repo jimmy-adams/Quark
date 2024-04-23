@@ -4,6 +4,7 @@
 #
 
 from quark.torch.quantization.api import AMDTorchQuantizer
+from quark.torch.quantization.api import from_exported_files
 from quark.torch.export.api import AMDTorchExporter
 
-__all__ = ["AMDTorchQuantizer", "AMDTorchExporter"]
+__all__ = ["AMDTorchQuantizer", "AMDTorchExporter", "from_exported_files"]
