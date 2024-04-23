@@ -6,7 +6,7 @@
 import sys
 
 sys.path.append("..")
-import quark.kernel  # noqa
+import quark.torch.kernel  # noqa
 import torch
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

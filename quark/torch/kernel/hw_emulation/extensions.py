@@ -27,7 +27,7 @@ def compile_kernel(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[s
                 build_directory=compile_dir,
                 extra_cuda_cflags=extra_cuda_cflags,
                 extra_cflags=extra_cflags,
-                verbose=True)
+                verbose=False)
 
 
 is_cuda_runtime = 1

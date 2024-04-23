@@ -10,7 +10,7 @@ import torch.nn as nn
 from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType
-import quark.kernel  # noqa
+import quark.torch.kernel  # noqa
 
 
 class FakeQuantizeBase(ABC, nn.Module):
