@@ -30,6 +30,7 @@ def compile_kernel(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[s
                 verbose=False)
 
 
+print("\n[QUARK-KERNEL-INFO] Start compiling C++ kernels...")
 is_cuda_runtime = 1
 if torch.version.cuda:
     is_cuda_runtime = 1
@@ -55,4 +56,4 @@ start_time = time.time()
 kernel_ext = compile_kernel(kernel_name, str(compile_dir), extra_cuda_cflags, extra_cflags)
 end_time = time.time()
 execution_time = end_time - start_time
-print("Code compile time: {:.4f} seconds".format(execution_time))
+print("\n[QUARK-KERNEL-INFO] Code compile done. Total time: {:.4f} seconds".format(execution_time))
