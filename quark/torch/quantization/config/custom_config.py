@@ -21,6 +21,10 @@ FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
                                        is_dynamic=False)
 DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
 
+DEFAULT_WFP8_AFP8_OFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                                              weight=FP8_PER_TENSOR_SPEC,
+                                                              output_tensors=FP8_PER_TENSOR_SPEC)
+
 # Per tensor config
 INT4_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                         qscheme=QSchemeType.per_tensor,

@@ -4,7 +4,7 @@
 #
 
 import torch
-from typing import Dict, List, Optional, Union, Any
+from typing import Dict, List, Tuple, Optional, Union, Any
 
 QUANTIZATION_NONE = ""
 QUANTIZATION_FP8 = "fp8"
@@ -143,9 +143,12 @@ class AmmoConverter:
         qkv_bias_name = AmmoConverter.create_qkv_name(q_bias_key)
         self.params_info[qkv_bias_name] = qkv_bias
 
-        del self.params_info[q_bias_key]
-        del self.params_info[k_bias_key]
-        del self.params_info[v_bias_key]
+        if q_bias_key is not None:
+            del self.params_info[q_bias_key]
+        if k_bias_key is not None:
+            del self.params_info[k_bias_key]
+        if v_bias_key is not None:
+            del self.params_info[v_bias_key]
         return qkv_bias_name
 
     def _build_activation_scaling_factor(self, q_info: Dict[str, Any], k_info: Dict[str, Any],
@@ -195,9 +198,6 @@ class AmmoConverter:
         qkv_output_scale_name = AmmoConverter.create_qkv_name(q_output_scale_key)
         self.params_info[qkv_output_scale_name] = qkv_output_scale
 
-        del self.params_info[q_output_scale_key]
-        del self.params_info[k_output_scale_key]
-        del self.params_info[v_output_scale_key]
         return qkv_output_scale_name
 
     def _build_weight_scaling_factor(self, q_info: Dict[str, Any], k_info: Dict[str, Any],
@@ -257,14 +257,30 @@ class AmmoConverter:
 
         return qkv_info
 
-    def _get_kv_cache_scale(self, k_info: Dict[str, Any], v_info: Dict[str, Any]) -> Optional[str]:
-        if (k_info.get("output_quant_info", None) is None or v_info.get("output_quant_info", None) is None):
-            return None
+    def _get_kv_cache_scale(self, q_info: Dict[str, Any], k_info: Dict[str, Any],
+                            v_info: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+        qkv_output_scales = []
+        qkv_output_dtypes = []
+        q_output_scale_name = None
+        if q_info.get("output_quant_info", None) is not None:
+            q_output_scale_name = q_info["output_quant_info"]["scale"]
+            qkv_output_scales.append(self.params_info[q_output_scale_name])
+            qkv_output_dtypes.append(q_info["output_quant_info"]["dtype"])
 
-        k_output_scale_name = k_info["output_quant_info"]["scale"]
-        v_output_scale_name = v_info["output_quant_info"]["scale"]
-        k_output_scale = self.params_info[k_output_scale_name]
-        v_output_scale = self.params_info[v_output_scale_name]
+        k_output_scale_name = None
+        if k_info.get("output_quant_info", None) is not None:
+            k_output_scale_name = k_info["output_quant_info"]["scale"]
+            qkv_output_scales.append(self.params_info[k_output_scale_name])
+            qkv_output_dtypes.append(k_info["output_quant_info"]["dtype"])
+
+        v_output_scale_name = None
+        if v_info.get("output_quant_info", None) is not None:
+            v_output_scale_name = v_info["output_quant_info"]["scale"]
+            qkv_output_scales.append(self.params_info[v_output_scale_name])
+            qkv_output_dtypes.append(v_info["output_quant_info"]["dtype"])
+
+        if not qkv_output_scales:
+            return None, None
 
         def create_kv_cache_name(output_scale_name):
             attention_name = output_scale_name.split('.')[:-3]
@@ -272,25 +288,23 @@ class AmmoConverter:
             return ".".join(attention_name)
 
         kv_cache_scale_name = create_kv_cache_name(k_output_scale_name)
-        kv_cache_scale = torch.stack([k_output_scale, v_output_scale]).max(dim=0).values
+        kv_cache_scale = torch.stack(qkv_output_scales).max(dim=0).values
         self.params_info[kv_cache_scale_name] = kv_cache_scale
-        del self.params_info[k_output_scale_name]
-        del self.params_info[v_output_scale_name]
 
-        return kv_cache_scale_name
+        kv_cache_dtype = None
+        if "fp8" in qkv_output_dtypes[0].lower():
+            kv_cache_dtype = "FP8"
+        elif "int8" in qkv_output_dtypes[0].lower():
+            kv_cache_dtype = "INT8"
 
-    def _get_kv_cache_dtype(self, k_info: Dict[str, Any], v_info: Dict[str, Any]) -> Optional[str]:
-        if (k_info.get("output_quant_info", None) is None or v_info.get("output_quant_info", None) is None):
-            return None
+        if q_output_scale_name:
+            self.params_info.pop(q_output_scale_name, None)
+        if k_output_scale_name:
+            self.params_info.pop(k_output_scale_name, None)
+        if v_output_scale_name:
+            self.params_info.pop(v_output_scale_name, None)
 
-        k_output_dtype = k_info["output_quant_info"]["dtype"]
-
-        if "fp8" in k_output_dtype.lower():
-            return "FP8"
-        elif "int8" in k_output_dtype.lower():
-            return "INT8"
-        else:
-            return None
+        return kv_cache_scale_name, kv_cache_dtype
 
     def _convert_attention_info(self, info: Dict[str, Any]) -> Dict[str, Any]:
         attention_info = {}
@@ -299,9 +313,8 @@ class AmmoConverter:
         assert info.get("v_proj", None) is not None, "V project of self-attention module is None."
 
         attention_info["qkv"] = self._build_qkv(info["q_proj"], info["k_proj"], info["v_proj"])
-
-        attention_info["kv_cache_scaling_factor"] = self._get_kv_cache_scale(info["k_proj"], info["v_proj"])
-        attention_info["kv_cache_dtype"] = self._get_kv_cache_dtype(info["k_proj"], info["v_proj"])
+        attention_info["kv_cache_scaling_factor"], attention_info["kv_cache_dtype"] = self._get_kv_cache_scale(
+            info["q_proj"], info["k_proj"], info["v_proj"])
 
         if info.get("o_proj", None) is not None:
             attention_info["dense"] = self._convert_linear_info(info["o_proj"])

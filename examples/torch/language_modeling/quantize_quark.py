@@ -16,6 +16,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from quark.torch.quantization.config.config import QuantizationConfig, Config
 from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG, \
+                                                        DEFAULT_WFP8_AFP8_OFP8_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT4_PER_TENSOR_CONFIG, \
                                                         DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG, \
                                                         DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG, \
@@ -35,6 +36,8 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     quant_config = None
     if args.quant_scheme == 'w_fp8_a_fp8':
         quant_config = Config(global_quant_config=DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG)
+    elif args.quant_scheme == 'w_fp8_a_fp8_o_fp8':
+        quant_config = Config(global_quant_config=DEFAULT_WFP8_AFP8_OFP8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int4_per_tensor':
         quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int4_per_channel_sym':
@@ -258,7 +261,7 @@ if __name__ == "__main__":
                         choices=[
                             "w_fp8_a_fp8", "w_int4_per_channel_sym", "w_uint4_per_group_asym",
                             "w_uint4_a_bfloat16_per_group_asym", "w_int8_a_int8_per_tensor_sym",
-                            "w_int8_a_int8_per_tensor_sym_dynamic", None
+                            "w_int8_a_int8_per_tensor_sym_dynamic", "w_fp8_a_fp8_o_fp8", None
                         ])
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
     parser.add_argument("--quant_algo",
