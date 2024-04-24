@@ -36,11 +36,12 @@ jobs:
 
       - name: Build with sphinx
         run: |
-          sphinx-build -M html ./docs/source _build
+          cd docs
+          ./build.sh
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v1
         with:
-          path: _build/html
+          path: _docs_build/html
 
   # Deployment job
   deploy:

@@ -9,7 +9,8 @@ Welcome to Quark's documentation!
 
 .. toctree::
    :maxdepth: 1
-
+   
+   md_sources/quark_torch_main.md
    md_sources/install.md
    md_sources/quick_start.md
    md_sources/user_guide.md
