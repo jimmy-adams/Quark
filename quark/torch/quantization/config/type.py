@@ -66,8 +66,9 @@ class RoundType(Enum):
 class DeviceType(Enum):
     """
     The target devices for model deployment and optimization.
-    - `CPU`: Central Processing Unit.
-    - `IPU`: Intelligence Processing Unit.
+
+    - `CPU`: CPU.
+    - `IPU`: IPU.
     """
     CPU = "cpu"
     IPU = "ipu"

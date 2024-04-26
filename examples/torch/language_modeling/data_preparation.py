@@ -95,7 +95,6 @@ def get_calib_dataloader_to_tensor(dataset_name: str = "cnn_dailymail",
                                    num_calib_data: int = 512,
                                    seqlen: int = 512,
                                    device: Optional[str] = None) -> DataLoader[torch.Tensor]:
-    print("Loading calibration dataset")
     if dataset_name == "pileval":
         dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation")
         text_data = dataset["text"][:num_calib_data]
@@ -142,7 +141,6 @@ def get_calib_dataloader_to_dict(dataset_name: str = "cnn_dailymail",
             data_batch["input_ids"] = data_batch["input_ids"].to(device)
         return data_batch
 
-    print("Loading calibration dataset")
     if dataset_name == "pileval":
         dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation")
         prompt_col_name = "text"

@@ -42,7 +42,6 @@ class PlaceholderObserver(ObserverBase):
     ) -> None:
         super().__init__(qspec)
 
-        self.dtype = qspec.dtype
         assert self.dtype in [Dtype.bfloat16, Dtype.float16
                               ], "PlaceholderObserver can only be used for bfloat16 and float16 quantization"
 
@@ -60,12 +59,22 @@ class UniformScalingObserver(ObserverBase):
     """
 
     eps: torch.Tensor
+    min_val: torch.Tensor
+    max_val: torch.Tensor
 
     def __init__(self, qspec: QuantizationSpec, eps: float = torch.finfo(torch.float32).eps) -> None:
         super().__init__(qspec)
 
-        self.dtype = qspec.dtype
-        self.register_buffer("eps", torch.tensor([eps]).to(torch.float16))
+        self.qspec = qspec
+        self.symmetric = qspec.symmetric
+        self.scale_type = qspec.scale_type
+        self.qscheme = qspec.qscheme
+
+        self.register_buffer("min_val", torch.tensor(float("inf")))
+        self.register_buffer("max_val", torch.tensor(float("-inf")))
+        self.register_buffer("eps", torch.tensor([eps]))
+
+        self.quant_min, self.quant_max = calculate_qmin_qmax(qspec.dtype)
 
     def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
         r"""Calculates the quantization parameters."""
@@ -82,12 +91,14 @@ class UniformScalingObserver(ObserverBase):
                                    max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
 
         # TODO setup eps device when init
-        self.eps = self.eps.to(min_val.device)
+        self.eps = self.eps.to(min_val.dtype).to(min_val.device)
 
         if not check_min_max_valid(min_val, max_val):
             return torch.tensor([1.0], device=min_val.device.type), torch.tensor([0], device=min_val.device.type)
 
         quant_min, quant_max = self.quant_min, self.quant_max
+        assert isinstance(quant_min, int)
+        assert isinstance(quant_max, int)
         min_val_neg = torch.min(min_val, torch.zeros_like(min_val))
         max_val_pos = torch.max(max_val, torch.zeros_like(max_val))
 
@@ -123,24 +134,19 @@ class UniformScalingObserver(ObserverBase):
         scale = amax / 448
         return scale, zero_point
 
+    def extra_repr(self) -> str:
+        return f"min_val={self.min_val}, max_val={self.max_val}"
+
+    def reset_min_max_vals(self) -> None:
+        """Resets the min/max values."""
+        self.min_val = torch.tensor(float("inf"))
+        self.max_val = torch.tensor(float("-inf"))
+
 
 class PerTensorMinMaxObserver(UniformScalingObserver):
 
-    min_val: torch.Tensor
-    max_val: torch.Tensor
-
     def __init__(self, qspec: QuantizationSpec) -> None:
         super().__init__(qspec)
-
-        self.dtype = qspec.dtype
-        self.register_buffer("min_val", torch.tensor(float("inf")))
-        self.register_buffer("max_val", torch.tensor(float("-inf")))
-
-        self.qspec = qspec
-        self.symmetric = qspec.symmetric
-        self.scale_type = qspec.scale_type
-        self.qscheme = qspec.qscheme
-        self.quant_min, self.quant_max = calculate_qmin_qmax(qspec.dtype)
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         r"""Records the running minimum and maximum of ``x``."""
@@ -159,40 +165,19 @@ class PerTensorMinMaxObserver(UniformScalingObserver):
         self.max_val = self.max_val.to(self.input_origin_type)
         return x_orig
 
-    def extra_repr(self) -> str:
-        return f"min_val={self.min_val}, max_val={self.max_val}"
-
-    def reset_min_max_vals(self) -> None:
-        """Resets the min/max values."""
-        self.min_val.copy_(torch.tensor(float("inf")))
-        self.max_val.copy_(torch.tensor(float("-inf")))
-
+    # TODO: Delete amax function
     def amax(self) -> torch.Tensor:
         return torch.maximum(torch.abs(self.min_val), torch.abs(self.max_val))
 
 
 class PerChannelMinMaxObserver(UniformScalingObserver):
 
-    min_val: torch.Tensor
-    max_val: torch.Tensor
-
     def __init__(self, qspec: QuantizationSpec, eps: float = torch.finfo(torch.float32).eps) -> None:
         super().__init__(qspec)
-        # TODO: check min_val.dtype
-
-        self.dtype = qspec.dtype
-        self.quant_dtype = {Dtype.bfloat16: torch.bfloat16, Dtype.float16: torch.float16}.get(self.dtype)
-        self.register_buffer("min_val", torch.tensor(float("inf"), dtype=self.quant_dtype))
-        self.register_buffer("max_val", torch.tensor(float("-inf"), dtype=self.quant_dtype))
 
         self.qspec = qspec
-        self.symmetric = qspec.symmetric
-        self.scale_type = qspec.scale_type
         self.ch_axis = qspec.ch_axis
         self.group_size = qspec.group_size
-        self.qscheme = qspec.qscheme
-
-        self.quant_min, self.quant_max = calculate_qmin_qmax(qspec.dtype)
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         return self._forward(x_orig)
@@ -233,10 +218,166 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
         self.max_val = self.max_val.to(self.input_origin_type)
         return x_orig
 
-    def extra_repr(self) -> str:
-        return f"min_val={self.min_val}, max_val={self.max_val}"
 
-    def reset_min_max_vals(self) -> None:
-        """Resets the min/max values."""
-        self.min_val = torch.tensor(float("inf")).to(torch.float16)
-        self.max_val = torch.tensor(float("-inf")).to(torch.float16)
+class PerTensorHistogramObserver(UniformScalingObserver):
+
+    calib_bin_edges: torch.Tensor
+    calib_hist: torch.Tensor
+
+    def __init__(self, qspec: QuantizationSpec) -> None:
+        super().__init__(qspec)
+
+        self.register_buffer("calib_bin_edges", torch.tensor([]))
+        self.register_buffer("calib_hist", torch.tensor([]))
+
+        # TODO: make the value can be set
+        self._skip_zeros = False
+        self._num_bins = 2048
+
+    def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        """
+        Records the running histogram of ``x_orig``.
+
+        Raises:
+        - ValueError: If the `self.symmetric` argument is False.
+
+        """
+        self.device = x_orig.device
+        x = x_orig.detach()  # avoid keeping autograd tape
+        x = x.float()
+
+        with torch.no_grad():
+            if self._skip_zeros:
+                x = x[torch.where(x != 0)]
+
+            assert isinstance(x, torch.Tensor)
+            if self.symmetric is not None and self.symmetric is False:
+                x_max = x.max().item()
+                x_min = x.min().item()
+            else:
+                if torch.min(x) < 0.0:
+                    x = x.abs()
+                x_max = x.max().item()
+                x_min = 0.0
+
+            if self.calib_bin_edges.nelement() == 0 and self.calib_hist.nelement() == 0:
+                self.calib_hist = torch.histc(x, bins=self._num_bins, min=x_min, max=x_max)
+                self.calib_bin_edges = torch.linspace(x_min, x_max, self._num_bins + 1)
+            else:
+                if x_max > self.calib_bin_edges[-1]:
+                    width = (self.calib_bin_edges[1] - self.calib_bin_edges[0]).item()
+                    self._num_bins += int(((x_max - self.calib_bin_edges[-1]) / width).ceil().item())
+                    self.calib_bin_edges = torch.arange(self.calib_bin_edges[0].item(),
+                                                        x_max + width,
+                                                        width,
+                                                        device=x.device)
+
+                if x_min < self.calib_bin_edges[0]:
+                    width = (self.calib_bin_edges[1] - self.calib_bin_edges[0]).item()
+                    self._num_bins += int(((self.calib_bin_edges[0] - x_min) / width).ceil().item())
+                    self.calib_bin_edges = torch.arange(x_min - width,
+                                                        self.calib_bin_edges[-1].item(),
+                                                        width,
+                                                        device=x.device)
+
+                assert x_max <= self.calib_bin_edges[-1]
+                assert x_min >= self.calib_bin_edges[0]
+
+                hist = torch.histc(x,
+                                   bins=self._num_bins,
+                                   min=self.calib_bin_edges[0].item(),
+                                   max=self.calib_bin_edges[-1].item())
+                hist[:self.calib_hist.numel()] += self.calib_hist
+                self.calib_hist = hist
+
+            assert isinstance(self.calib_hist, torch.Tensor)
+            assert isinstance(self.calib_bin_edges, torch.Tensor)
+            self.calib_hist = self.calib_hist.to(self.device)
+            self.calib_bin_edges = self.calib_bin_edges.to(self.device)
+
+        return x_orig
+
+
+class PerTensorPercentileObserver(PerTensorHistogramObserver):
+
+    def __init__(self, qspec: QuantizationSpec) -> None:
+        super().__init__(qspec)
+
+        # TODO: make the value can be set
+        self._skip_zeros = True
+        self._num_bins = 1000
+        self.percentile = 99.999999
+
+    def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        r"""Calculates the quantization parameters."""
+        self.min_val, self.max_val = self._calculate_min_and_max_using_percentile()
+        return self.calculate_qparams(self.min_val, self.max_val)
+
+    def _calculate_min_and_max_using_percentile(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        assert isinstance(self.calib_hist, torch.Tensor)
+        assert isinstance(self.calib_bin_edges, torch.Tensor)
+        return self.get_min_max_by_percentile(self.calib_hist, self.calib_bin_edges, self.percentile)
+
+    def get_min_max_by_percentile(self, histogram: torch.Tensor, bin_edges: torch.Tensor,
+                                  percentile: float) -> Tuple[torch.Tensor, torch.Tensor]:
+        """
+        Calculate the minimum and maximum values of a histogram at a specified percentile.
+
+        Parameters:
+        - histogram (torch.Tensor): A tensor representing the histogram of the data. Each element
+        in the histogram represents the frequency of data in the corresponding bin.
+        - bin_edges (torch.Tensor): A tensor containing the edge values that correspond to the
+        bins represented in the histogram. There should be one more element in `bin_edges` than
+        in `histogram`.
+        - percentile (int): The percentile at which to determine the minimum and maximum values.
+        The value should be an integer between 0 and 100.
+
+        Returns:
+        - Tuple[torch.Tensor, torch.Tensor]: A tuple containing two tensors. The first tensor
+        is the value at the specified percentile, and the second tensor is the value at the
+        complementary percentile (i.e., 100-percentile).
+
+        Raises:
+        - ValueError: If the `percentile` argument is not within the range 0 to 100.
+        """
+        if percentile < 0 or percentile > 100:
+            raise ValueError("Percentile value must be between 0 and 100.")
+
+        # Return None if no data is available
+        if bin_edges is None and histogram is None:
+            return None
+
+        # Calculate cumulative distribution function
+        hist_total = histogram.sum()
+        cumulative_dist = torch.cumsum(histogram / hist_total, dim=0)
+
+        if self.symmetric is not None and self.symmetric is False:
+            target_pct_one_side = (100.0 - percentile) / 200.0
+
+            upper_idx = (cumulative_dist >= target_pct_one_side).nonzero().min().item()
+            assert isinstance(upper_idx, int), "Index must be an integer"
+            max_value = bin_edges[upper_idx]
+
+            lower_idx = (cumulative_dist <= (1 - target_pct_one_side)).nonzero().min().item()
+            assert isinstance(lower_idx, int), "Index must be an integer"
+            min_value = bin_edges[lower_idx]
+
+        else:
+            target_pct = percentile / 100.0
+            cumulative_dist_max = cumulative_dist[-1].item()
+            assert isinstance(cumulative_dist_max, float)
+            target_pct = min(target_pct, cumulative_dist_max)
+
+            upper_idx = (cumulative_dist >= target_pct).nonzero().min().item()
+            assert isinstance(upper_idx, int), "Index must be an integer"
+            max_value = bin_edges[upper_idx]
+
+            min_value = torch.tensor(0, device='cpu')
+
+        max_value = max_value.to(self.device)
+        min_value = min_value.to(self.device)
+        return min_value, max_value
+
+    # TODO: Delete amax function
+    def amax(self) -> torch.Tensor:
+        return self._calculate_min_and_max_using_percentile()[0]
