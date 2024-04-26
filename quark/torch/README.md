@@ -47,7 +47,7 @@ Note: Further installation methods can be found under [Installation Guide](../..
 | Quant Type             | Static quant / Dynamic quant / Weight only quant     |
 | Quant Scheme           | Per tensor / Per channel / Per group                 |
 | Symmetric              | Symmetric / Asymmetric                               |
-| Calibration method     | Maxmin                                               |
+| Calibration method     | Maxmin, Percentile                                   |
 | Scale Type             | Float32 / Float16                                    |
 | KV-Cache Quant         | FP8 KV-Cache Quant                                   |
 | In-Place Replace OP    | nn.Linear                                            |

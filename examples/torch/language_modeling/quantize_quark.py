@@ -15,18 +15,19 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.torch.quantization.config.config import QuantizationConfig, Config
 from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
-                                                        DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG, \
-                                                        DEFAULT_WFP8_AFP8_OFP8_PER_TENSOR_CONFIG, \
-                                                        DEFAULT_WINT4_PER_TENSOR_CONFIG, \
-                                                        DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG, \
+                                                        DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, \
+                                                        DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG, \
+                                                        DEFAULT_W_INT4_PER_TENSOR_CONFIG, \
+                                                        DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG, \
                                                         DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG, \
-                                                        DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG, \
-                                                        DEFAULT_WINT4_PER_CHANNEL_CONFIG, \
+                                                        DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG, \
+                                                        DEFAULT_W_INT4_PER_CHANNEL_CONFIG, \
                                                         DEFAULT_AWQ_CONFIG, \
                                                         DEFAULT_SMOOTH_QUANT_CONFIG, \
                                                         DEFAULT_GPTQ_CONFIG, \
                                                         DEFAULT_W_UINT4_PER_GROUP_CONFIG, \
-                                                        DEFAULT_FLOAT16_CONFIG
+                                                        DEFAULT_FLOAT16_CONFIG, \
+                                                        DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG
 
 from data_preparation import get_calib_dataloader
 
@@ -35,13 +36,15 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
 
     quant_config = None
     if args.quant_scheme == 'w_fp8_a_fp8':
-        quant_config = Config(global_quant_config=DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG)
+        quant_config = Config(global_quant_config=DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_fp8_a_fp8_o_fp8':
-        quant_config = Config(global_quant_config=DEFAULT_WFP8_AFP8_OFP8_PER_TENSOR_CONFIG)
+        quant_config = Config(global_quant_config=DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int4_per_tensor':
-        quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_TENSOR_CONFIG)
+        quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int4_per_channel_sym':
-        quant_config = Config(global_quant_config=DEFAULT_WINT4_PER_CHANNEL_CONFIG, )
+        quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG, )
+    elif args.quant_scheme == 'w_int4_per_group_sym':
+        quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, )
     elif args.quant_scheme == 'w_uint4_per_group_asym':
         if args.quant_algo == 'awq':
             quant_config = DEFAULT_AWQ_CONFIG
@@ -75,9 +78,9 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     elif args.quant_scheme == 'w_uint4_a_bfloat16_per_group_asym':
         quant_config = Config(global_quant_config=DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG)
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym':
-        quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG)
+        quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym_dynamic':
-        quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG)
+        quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG)
     else:
         quant_config = Config(global_quant_config=DEFAULT_FLOAT16_CONFIG)
     if args.kv_cache_dtype is not None:
@@ -259,7 +262,7 @@ if __name__ == "__main__":
                             If None, the model will be quantized by float16",
                         default=None,
                         choices=[
-                            "w_fp8_a_fp8", "w_int4_per_channel_sym", "w_uint4_per_group_asym",
+                            "w_fp8_a_fp8", "w_int4_per_channel_sym", "w_uint4_per_group_asym", "w_int4_per_group_sym",
                             "w_uint4_a_bfloat16_per_group_asym", "w_int8_a_int8_per_tensor_sym",
                             "w_int8_a_int8_per_tensor_sym_dynamic", "w_fp8_a_fp8_o_fp8", None
                         ])

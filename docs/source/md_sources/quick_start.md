@@ -19,12 +19,12 @@ from quark.torch.quantization.config.custom_config import DEFAULT_W_UINT4_PER_GR
 quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
 
 # 2-2. For dynamic quantization, please uncomment the following 2 lines.
-# from quark.torch.quantization.config.custom_config import DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG
-# quant_config = Config(global_quant_config=DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG)
+# from quark.torch.quantization.config.custom_config import DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG
+# quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG)
 
 # 2-3. For static quantization , please uncomment the following 2 lines.
-# from quark.torch.quantization.config.custom_config import DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG
-# quant_config = Config(global_quant_config=DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG)
+# from quark.torch.quantization.config.custom_config import DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG
+# quant_config = Config(global_quant_config=DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG)
 
 # 3. Define calibration dataloader
 from torch.utils.data import DataLoader

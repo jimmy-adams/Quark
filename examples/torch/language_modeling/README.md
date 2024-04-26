@@ -75,3 +75,15 @@ Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5153
 If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5089
+
+### Recipe 5: Quantization & SafeTensors_Export of W_FP8_A_FP8_O_FP8
+
+    python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+                              --output_dir output_dir \
+                              --quant_scheme w_fp8_a_fp8_o_fp8 \
+                              --num_calib_data 128 \
+                              --export_safetensors
+
+If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
+
+Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5487

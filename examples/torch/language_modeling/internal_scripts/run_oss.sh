@@ -8,8 +8,8 @@ export CUDA_VISIBLE_DEVICES=0
 
 export MODEL_DIR=facebook/opt-125m
 # export MODEL_DIR=Qwen/Qwen1.5-0.5B
-# export MODEL_DIR=/group/ossdphi_algo_scratch_07/zhaofeng/models/huggingface_pretrained_models/meta-llama/Llama-2-7b/
-# export MODEL_DIR=/group/ossdphi_algo_scratch_07/zhaofeng/models/huggingface_pretrained_models/meta-llama/Meta-Llama-3-8B
+# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-7b
+# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Meta-Llama-3-8B
 
 echo -n "--------------------------------------------\n"
 echo -n "Without Quantization"
@@ -17,7 +17,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --skip_quantization
 
 echo -n "--------------------------------------------\n"
-echo -n "W Int8 A Int8 Per Tensor"
+echo -n "W Int8 A Int8 Per Tensor Sym"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_int8_a_int8_per_tensor_sym \
@@ -25,7 +25,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                         #   --export_onnx True
 
 echo -n "--------------------------------------------\n"
-echo -n "W Int8 A Int8 Per Tensor Dynamic"
+echo -n "W Int8 A Int8 Per Tensor  Sym Dynamic"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_int8_a_int8_per_tensor_sym_dynamic \
@@ -56,28 +56,44 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           # --export_safetensors
 
 echo -n "--------------------------------------------\n"
-echo -n "W Int4 Per Channel"
+echo -n "W FP8 A FP8 O FP8"
+python3 quantize_quark.py --model_dir $MODEL_DIR \
+                          --output_dir output_dir \
+                          --quant_scheme w_fp8_a_fp8_o_fp8 \
+                          --num_calib_data 128 \
+                          # --export_safetensors
+
+echo -n "--------------------------------------------\n"
+echo -n "W Int4 Per Channel Sym"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_int4_per_channel_sym \
                           --num_calib_data 128
 
 echo -n "--------------------------------------------\n"
-echo -n "W UInt4 Per Group"
+echo -n "W Int4 Per Group Sym"
+python3 quantize_quark.py --model_dir $MODEL_DIR \
+                          --output_dir output_dir \
+                          --quant_scheme w_int4_per_group_sym \
+                          --num_calib_data 128 \
+                          # --export_safetensors
+
+echo -n "--------------------------------------------\n"
+echo -n "W UInt4 Per Group Asym"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group_asym \
                           --num_calib_data 128 \
 
 echo -n "--------------------------------------------\n"
-echo -n "W UInt4 A Bfloat16 Per Group"
+echo -n "W UInt4 A Bfloat16 Per Group Asym"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_a_bfloat16_per_group_asym \
                           --num_calib_data 128
 
 echo -n "--------------------------------------------\n"
-echo -n "W UInt4 Per Group with AWQ"
+echo -n "W UInt4 Per Group Asym with AWQ"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group_asym \
@@ -88,7 +104,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                         #   --export_safetensors
 
 echo -n "--------------------------------------------\n"
-echo -n "W UInt4 Per Group with GPTQ"
+echo -n "W UInt4 Per Group Asym with GPTQ"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group_asym \
@@ -98,7 +114,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --seq_len 2048
 
 echo -n "--------------------------------------------\n"
-echo -n "W UInt4 Per Group with SmoothQuant"
+echo -n "W UInt4 Per Group Asym with SmoothQuant"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group_asym \

@@ -19,11 +19,12 @@ FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
                                        qscheme=QSchemeType.per_tensor,
                                        observer_cls=PerTensorMinMaxObserver,
                                        is_dynamic=False)
-DEFAULT_WFP8_AFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                                           weight=FP8_PER_TENSOR_SPEC)
 
-DEFAULT_WFP8_AFP8_OFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                                                              weight=FP8_PER_TENSOR_SPEC,
-                                                              output_tensors=FP8_PER_TENSOR_SPEC)
+DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                                                weight=FP8_PER_TENSOR_SPEC,
+                                                                output_tensors=FP8_PER_TENSOR_SPEC)
 
 # Per tensor config
 INT4_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int4,
@@ -50,13 +51,13 @@ INT8_PER_TENSER_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                 round_method=RoundType.half_even,
                                                 is_dynamic=True)
 
-DEFAULT_WINT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSER_SPEC)
+DEFAULT_W_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSER_SPEC)
 
-DEFAULT_WINT8_AINT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                                           weight=INT8_PER_TENSER_SPEC)
+DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
+                                                             weight=INT8_PER_TENSER_SPEC)
 
-DEFAULT_WINT8_AINT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_DYNAMIC_SPEC,
-                                                                   weight=INT8_PER_TENSER_DYNAMIC_SPEC)
+DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_DYNAMIC_SPEC,
+                                                                     weight=INT8_PER_TENSER_DYNAMIC_SPEC)
 
 # Per Channel Config
 INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
@@ -68,7 +69,20 @@ INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                          ch_axis=0,
                                          is_dynamic=False)
 
-DEFAULT_WINT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
+DEFAULT_W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
+
+# Per Group Config
+DEFAULT_INT4_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
+                                                   observer_cls=PerChannelMinMaxObserver,
+                                                   symmetric=True,
+                                                   scale_type=ScaleType.float,
+                                                   round_method=RoundType.half_even,
+                                                   qscheme=QSchemeType.per_group,
+                                                   ch_axis=0,
+                                                   is_dynamic=False,
+                                                   group_size=128)
+
+DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=DEFAULT_INT4_PER_GROUP_SYM_SPEC)
 
 DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                                      observer_cls=PerChannelMinMaxObserver,
@@ -80,7 +94,6 @@ DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                                      is_dynamic=False,
                                                      group_size=128)
 
-# Per Group Config
 DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_SPEC,
                                                                  weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
