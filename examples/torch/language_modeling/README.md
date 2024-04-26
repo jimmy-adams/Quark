@@ -4,8 +4,6 @@ This document provides examples of quantizing and exporting the language models(
 
 ## Models supported
 
-The following models are supported with 4 recipes
-
 | Model Family | Model Name              | FP16    | BFP16   | FP8(+FP8_KV_CACHE) | W_UIN4(Per group)+A_BF16(+AWQ/GPTQ) | INT8    | SmoothQuant | FP8 SafeTensors Export | INT8 ONNX Export |
 | ------------ | ----------------------- | ------- | ------- | ------------------ | ----------------------------------- | ------- | ----------- | ---------------------- | ---------------- |
 | LLAMA        | meta-llama/Llama-2-*-hf | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
@@ -87,3 +85,9 @@ Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5089
 If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5487
+
+## Example Extension Guide
+
+### Configuration of quant_scheme
+
+If users want to expand their own quantization scripts to include other quantization schemes, they can refer to this [link](./../../../docs/source/md_sources/user_guide.md#configuration-setting) for help with the quantization configuration settings.
