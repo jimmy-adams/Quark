@@ -133,7 +133,10 @@ def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[
 def get_model(ckpt_path: str, device: str = "cuda") -> Tuple[nn.Module, torch.dtype]:
 
     model_kwargs = {"torch_dtype": "auto"}
-    model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, **model_kwargs, trust_remote_code=True)
+    model = AutoModelForCausalLM.from_pretrained(ckpt_path,
+                                                 device_map=device,
+                                                 **model_kwargs,
+                                                 trust_remote_code=True)
     model.eval()
     model_dtype = next(model.parameters()).dtype
 
@@ -213,7 +216,7 @@ def main(args: argparse.Namespace) -> None:
             export_path = args.output_dir
             from quark.torch import AMDTorchExporter
             exporter = AMDTorchExporter(export_path)
-            exporter.export_model_info(model, model_type, model_dtype, export_type="ammo-like")
+            exporter.export_model_info(model, model_type, model_dtype, export_type="vllm-adopt")
 
     # 5-1. (Optional) Export onnx
     if args.export_onnx:

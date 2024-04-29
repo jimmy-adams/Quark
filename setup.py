@@ -12,6 +12,7 @@ import torch
 import setuptools.command.develop
 import setuptools.command.install
 from setuptools import find_packages, setup
+from torch.utils.cpp_extension import BuildExtension
 from distutils import core
 from distutils.core import Distribution
 from distutils.errors import DistutilsArgError
@@ -162,6 +163,8 @@ def build_config_setup():
     extensions = []
     if not BDIST:
         cmdclass = {"install": install, "develop": develop}
+    else:
+        cmdclass = {"build_ext": BuildExtension}
 
     return extensions, cmdclass, install_requires
 

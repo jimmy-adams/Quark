@@ -3,4 +3,4 @@
 # SPDX-License-Identifier: MIT
 #
 
-from .version import __version__  #type: ignore
+from .version import __version__

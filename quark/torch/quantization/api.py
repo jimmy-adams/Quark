@@ -238,7 +238,7 @@ def get_name_and_info(model_info: Dict[str, Any], parent_key: str = "") -> Itera
             continue
 
 
-def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Union[str, Dict[str, Optional[str]]]],
+def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any],
                         param_dict: Dict[str, torch.Tensor]) -> nn.Module:
     input_tensors = None
     quant_params: Dict[str, Optional[torch.Tensor]] = {}

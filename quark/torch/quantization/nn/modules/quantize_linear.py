@@ -37,11 +37,15 @@ class QuantLinear(nn.Linear, QuantMixin):
 
     @classmethod
     def from_float(cls,
-                   float_module: nn.Linear,
+                   float_module: nn.Module,
                    layer_quant_config: QuantizationConfig,
                    reload: bool = False) -> nn.Linear:
         bias = False if float_module.bias is None else False
-        quant_linear = cls(float_module.in_features, float_module.out_features, bias, layer_quant_config, reload=reload)
+        quant_linear = cls(float_module.in_features,
+                           float_module.out_features,
+                           bias,
+                           layer_quant_config,
+                           kwargs={"reload": reload})
         quant_linear.weight = float_module.weight
         quant_linear.bias = float_module.bias
         return quant_linear

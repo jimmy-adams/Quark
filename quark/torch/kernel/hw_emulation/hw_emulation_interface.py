@@ -3,91 +3,110 @@
 # SPDX-License-Identifier: MIT
 #
 
+# type: ignore
+
 import torch
-from typing import Any, Union
-from torch.autograd import Function
+
 from .extensions import kernel_ext
 
+from torch.library import Library, impl
+from typing import Any
 
-class QuantE4M3Function(Function):
+# namespace
+quant_scope_lib = Library("quant_scope", "DEF")
 
-    @staticmethod
-    def forward(ctx: Any, inputs: torch.Tensor, amax: Union[float, None] = None) -> Any:  # type: ignore
-        assert (kernel_ext is not None), "kernel_ext compile error"
-
-        if amax is None:
-            # outputs = kernel_ext.quant_fp8_e4m3(inputs)
-            outputs = inputs.to(torch.float8_e4m3fn)
-        else:
-            scale = 448.0 / amax
-            # outputs = kernel_ext.quant_fp8_e4m3(inputs * scale)
-            outputs = (inputs * scale).to(torch.float8_e4m3fn)
-        return outputs
-
-    @staticmethod
-    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
-        return grad_outputs
+quant_scope_lib.define("quant_fp8_e4m3(Tensor x) -> Tensor")
 
 
-class DequantE4M3Function(Function):
-
-    @staticmethod
-    def forward(ctx: Any, inputs: torch.Tensor, amax: Union[float, None] = None) -> Any:  # type: ignore
-        assert (kernel_ext is not None), "kernel_ext compile error"
-
-        if amax is None:
-            # outputs = kernel_ext.dequant_fp8_e4m3(inputs)
-            outputs = inputs.to(torch.float16)
-        else:
-            scale = 448.0 / amax
-            # outputs = kernel_ext.dequant_fp8_e4m3(inputs) / scale
-            outputs = inputs.to(torch.float16) / scale
-
-        return outputs
-
-    @staticmethod
-    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
-        return grad_outputs
+@impl(quant_scope_lib, "quant_fp8_e4m3", "CompositeExplicitAutograd")
+def quant_fp8_e4m3(inputs: torch.Tensor) -> Any:
+    inputs = torch.clamp(inputs, min=-448, max=448)
+    return inputs.to(torch.float8_e4m3fn)
 
 
-class QuantDequantE4M3Function(Function):
-
-    @staticmethod
-    def forward(ctx: Any, inputs: torch.Tensor, amax: Union[float, None] = None) -> torch.Tensor:  # type: ignore
-        assert (kernel_ext is not None), "kernel_ext compile error"
-        dtype = inputs.dtype
-        if amax is None:
-            outputs = (inputs).to(torch.float8_e4m3fn).to(dtype)
-            # outputs = kernel_ext.dequant_fp8_e4m3(kernel_ext.quant_fp8_e4m3(inputs)).to(dtype)
-        else:
-            scale = 448.0 / amax
-            outputs = (inputs * scale).to(torch.float8_e4m3fn).to(dtype) / scale
-            # outputs = kernel_ext.dequant_fp8_e4m3(kernel_ext.quant_fp8_e4m3(inputs * scale)).to(dtype) / scale
-        return outputs
-
-    @staticmethod
-    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
-        return grad_outputs
+quant_scope_lib.define("dequant_fp8_e4m3(Tensor x) -> Tensor")
 
 
-class FakeQuantizePerTensorAffine(Function):
-
-    @staticmethod
-    def forward(  # type: ignore
-            ctx: Any, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, quant_min: int,
-            quant_max: int, round_mode: int) -> Any:
-        assert (kernel_ext is not None), "kernel_ext compile error"
-
-        outputs = kernel_ext.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max,
-                                                             round_mode)
-        return outputs
-
-    @staticmethod
-    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
-        return grad_outputs
+@impl(quant_scope_lib, "dequant_fp8_e4m3", "CompositeExplicitAutograd")
+def dequant_fp8_e4m3(inputs: torch.Tensor) -> Any:
+    return inputs.to(torch.float16)
 
 
-fake_quantize_per_tensor_affine = FakeQuantizePerTensorAffine.apply
-quant_fp8_e4m3 = QuantE4M3Function.apply
-dequant_fp8_e4m3 = DequantE4M3Function.apply
-quant_dequant_fp8_e4m3 = QuantDequantE4M3Function.apply
+quant_scope_lib.define("quant_fp8_e4m3_with_scale(Tensor x, float scale) -> Tensor")
+
+
+@impl(quant_scope_lib, "quant_fp8_e4m3_with_scale", "CompositeExplicitAutograd")
+def quant_fp8_e4m3_with_scale(inputs: torch.Tensor, scale: float) -> Any:
+    inputs = inputs / scale
+    inputs = torch.clamp(inputs, min=-448, max=448)
+    return inputs.to(torch.float8_e4m3fn)
+
+
+quant_scope_lib.define("dequant_fp8_e4m3_with_scale(Tensor x, float scale) -> Tensor")
+
+
+@impl(quant_scope_lib, "dequant_fp8_e4m3_with_scale", "CompositeExplicitAutograd")
+def dequant_fp8_e4m3_with_scale(inputs: torch.Tensor, scale: float) -> Any:
+    return inputs.to(torch.float16) * scale
+
+
+quant_scope_lib.define("quant_dequant_fp8_e4m3(Tensor x) -> Tensor")
+
+
+@impl(quant_scope_lib, "quant_dequant_fp8_e4m3", "CompositeExplicitAutograd")
+def quant_dequant_fp8_e4m3(inputs: torch.Tensor) -> Any:
+    inputs_type = inputs.dtype
+    inputs = torch.clamp(inputs, min=-448, max=448)
+    outputs = (inputs).to(torch.float8_e4m3fn).to(inputs_type)
+    return outputs
+
+
+quant_scope_lib.define("quant_dequant_fp8_e4m3_with_scale(Tensor x, float scale) -> Tensor")
+
+
+@impl(quant_scope_lib, "quant_dequant_fp8_e4m3_with_scale", "CompositeExplicitAutograd")
+def quant_dequant_fp8_e4m3_with_scale(inputs: torch.Tensor, scale: float) -> Any:
+    inputs_type = inputs.dtype
+    inputs = inputs / scale
+    inputs = torch.clamp(inputs, min=-448, max=448)
+    return inputs.to(torch.float8_e4m3fn).to(inputs_type) * scale
+
+
+quant_scope_lib.define(
+    "fake_quantize_per_tensor_affine(Tensor inputs, Tensor scale, Tensor zero_point, int quant_min, int quant_max, int round_mode) -> Tensor"
+)
+
+
+@impl(quant_scope_lib, "fake_quantize_per_tensor_affine", "CompositeExplicitAutograd")
+def fake_quantize_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, quant_min: int,
+                                    quant_max: int, round_mode: int) -> Any:
+    inputs_type = inputs.dtype
+    scale_type = scale.dtype
+    if inputs_type == torch.bfloat16:
+        inputs = inputs.to(torch.float)
+    if scale_type != inputs.dtype:
+        scale = scale.to(inputs.dtype)
+    assert (kernel_ext is not None), "kernel_ext compile error"
+    res = kernel_ext.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max, round_mode)
+    if inputs_type != res.dtype:
+        res = res.to(inputs_type)
+    if scale_type != scale.dtype:
+        scale = scale.to(scale_type)
+    return res
+
+
+quant_scope_lib.define(
+    "fake_quantize_per_channel_affine(Tensor inputs, Tensor scale, Tensor zero_point, int axis,  int quant_min, int quant_max, int round_mode) -> Tensor"
+)
+
+
+@impl(quant_scope_lib, "fake_quantize_per_channel_affine", "CompositeExplicitAutograd")
+def fake_quantize_per_channel_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
+                                     quant_min: int, quant_max: int, round_mode: int) -> Any:
+    inputs_type = inputs.dtype
+    if inputs_type == torch.bfloat16:
+        inputs = inputs.to(torch.float)
+    res = torch.fake_quantize_per_channel_affine(inputs, scale, zero_point, axis, quant_min, quant_max)
+    if inputs_type == torch.bfloat16:
+        res = res.to(inputs_type)
+    return res

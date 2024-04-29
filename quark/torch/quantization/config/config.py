@@ -116,6 +116,39 @@ class QuantizationSpec:
     def __post_init__(self) -> None:
         pass
 
+    @classmethod
+    def from_dict(cls, config_dict: Dict[str, Union[str, int, bool, None]]) -> QuantizationSpec:
+        dtype = Dtype[config_dict["dtype"]]  # type:ignore
+
+        if config_dict.get("qscheme", None) is not None:
+            qscheme = QSchemeType[config_dict["qscheme"]]  # type:ignore
+        else:
+            qscheme = None
+
+        if config_dict.get("round_method", None) is not None:
+            round_method = RoundType[config_dict["round_method"]]  # type:ignore
+        else:
+            round_method = None
+
+        if config_dict.get("scale_type", None) is not None:
+            scale_type = ScaleType[config_dict["scale_type"]]  # type:ignore
+        else:
+            scale_type = None
+
+        is_dynamic = config_dict["is_dynamic"] if config_dict.get("is_dynamic", None) is not None else None
+        ch_axis = config_dict["ch_axis"] if config_dict.get("ch_axis", None) is not None else None
+        group_size = config_dict["group_size"] if config_dict.get("group_size", None) is not None else None
+        symmetric = config_dict["symmetric"] if config_dict.get("symmetric", None) is not None else None
+        return cls(
+            dtype=dtype,
+            is_dynamic=is_dynamic,  # type:ignore
+            qscheme=qscheme,
+            ch_axis=ch_axis,  # type:ignore
+            group_size=group_size,  # type:ignore
+            symmetric=symmetric,  # type:ignore
+            round_method=round_method,
+            scale_type=scale_type)
+
 
 @dataclass
 class SmoothQuantConfig:

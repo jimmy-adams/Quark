@@ -2,6 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import quark.torch.kernel  # noqa
 
 from typing import Optional, List, Dict, Any, Union, Tuple
 from abc import ABC, abstractmethod
@@ -10,7 +11,7 @@ import torch.nn as nn
 from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType
-import quark.torch.kernel  # noqa
+from quark.torch.kernel import RoundMode  # type: ignore [attr-defined]
 
 
 class FakeQuantizeBase(ABC, nn.Module):
@@ -43,6 +44,7 @@ class FakeQuantizeBase(ABC, nn.Module):
         pass
 
     def enable_fake_quant(self, enabled: bool = True) -> None:
+
         self.fake_quant_enabled[0] = 1 if enabled else 0
 
     def disable_fake_quant(self) -> None:
@@ -199,18 +201,15 @@ class FakeQuantize(FakeQuantizeBase):
                     self.scale = self.scale.to(self.device)
                     self.zero_point = self.zero_point.to(self.device)
 
-                # TODO: support round method
-                if self.input_origin_type == torch.bfloat16:
-                    X = X.to(torch.float)  # torch.fake_quantize_per_tensor_affine only accept float and float16 input
                 if self.qscheme == QSchemeType.per_tensor:
-                    X = torch.fake_quantize_per_tensor_affine(X, self.scale.to(torch.float),
-                                                              self.zero_point.to(torch.int), self.quant_min,
-                                                              self.quant_max)
+                    X = quark.torch.kernel.fake_quantize_per_tensor_affine(  # type: ignore[attr-defined]
+                        X, self.scale, self.zero_point.to(torch.int), self.quant_min, self.quant_max,
+                        RoundMode.NEARBYINT)
                 elif self.qscheme in [QSchemeType.per_channel, QSchemeType.per_group]:
                     assert self.ch_axis is not None
-                    X = torch.fake_quantize_per_channel_affine(X, self.scale.to(torch.float),
-                                                               self.zero_point.to(torch.int), self.ch_axis,
-                                                               self.quant_min, self.quant_max)
+                    X = quark.torch.kernel.fake_quantize_per_channel_affine(  # type: ignore[attr-defined]
+                        X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.quant_min, self.quant_max,
+                        RoundMode.NEARBYINT)
                 else:
                     ValueError(f"Do not support QSchema as {self.qscheme}")
 
@@ -221,8 +220,8 @@ class FakeQuantize(FakeQuantizeBase):
                 self.scale = self.scale.reshape(X.shape[0], -1)
                 self.zero_point = self.zero_point.reshape(X.shape[0], -1)
 
-            X = X.to(self.input_origin_type)
-            self.scale = self.scale.to(self.input_origin_type)
+            # X = X.to(self.input_origin_type)
+            # self.scale = self.scale.to(self.input_origin_type)
 
         elif self.dtype == Dtype.fp8_e4m3:
 
@@ -246,9 +245,7 @@ class FakeQuantize(FakeQuantizeBase):
 
             # Do fake quantize
             if self.fake_quant_enabled[0] == 1:
-                X = X / self.scale
-                X = torch.clamp(X, min=-448, max=448)
-                X = torch.ops.quant_scope.quant_dequant_fp8_e4m3(X) * self.scale
+                X = quark.torch.kernel.quant_dequant_fp8_e4m3(X, self.scale)  # type: ignore[attr-defined]
 
         return X
 

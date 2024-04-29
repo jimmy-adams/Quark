@@ -206,7 +206,7 @@ class LLMModelInfoBuilder:
         return decoder_info
 
     def is_decoder_list(self, module: nn.Module) -> bool:
-        return module.__class__.__name__ == "ModuleList"
+        return (module.__class__.__name__ == "ModuleList")
 
     def build_decoder_list(self, name: str, module: nn.Module) -> List[DecoderInfo]:
         assert self.is_decoder_list(module)

@@ -34,13 +34,12 @@ class AMDTorchExporter:
                           model_type: str,
                           model_dtype: torch.dtype = torch.float16,
                           export_type: str = "native") -> None:
-        """Exports json and safetensors files and save to the export_dir."""
         params_dict: Dict[str, torch.Tensor] = {}
         if export_type == "native":
             builder = NativeModelInfoBuilder(model=model, model_type=model_type, model_dtype=model_dtype)
             info = builder.build_model_info(params_dict)
 
-        elif export_type == "ammo-like":
+        elif export_type == "vllm-adopt":
             llm_builder = create_llm_model_builder(model=model, model_type=model_type, model_dtype=model_dtype)
             model_info = llm_builder.build_model_info()
 
@@ -49,7 +48,7 @@ class AMDTorchExporter:
             converter = AmmoConverter(info, params_dict)
             info = converter.convert()
         else:
-            raise ValueError("Only support native and ammo-like export type currently")
+            raise ValueError("Only support native and vllm-adopt export type currently")
 
         json_path = self.export_dir / f"{model_type}.json"
         with open(json_path, "w") as f:
