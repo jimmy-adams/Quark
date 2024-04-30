@@ -82,7 +82,7 @@ def fake_quantize_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tensor, z
                                     quant_max: int, round_mode: int) -> Any:
     inputs_type = inputs.dtype
     scale_type = scale.dtype
-    if inputs_type == torch.bfloat16:
+    if inputs_type != torch.float:
         inputs = inputs.to(torch.float)
     if scale_type != inputs.dtype:
         scale = scale.to(inputs.dtype)
