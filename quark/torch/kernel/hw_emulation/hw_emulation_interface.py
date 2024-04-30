@@ -104,9 +104,17 @@ quant_scope_lib.define(
 def fake_quantize_per_channel_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
                                      quant_min: int, quant_max: int, round_mode: int) -> Any:
     inputs_type = inputs.dtype
-    if inputs_type == torch.bfloat16:
+    scale_type = scale.dtype
+    if inputs_type != torch.float:
         inputs = inputs.to(torch.float)
+    if scale_type != inputs.dtype:
+        scale = scale.to(inputs.dtype)
+    assert (kernel_ext is not None), "kernel_ext compile error"
     res = torch.fake_quantize_per_channel_affine(inputs, scale, zero_point, axis, quant_min, quant_max)
-    if inputs_type == torch.bfloat16:
+    if inputs_type != res.dtype:
         res = res.to(inputs_type)
+    if scale_type != scale.dtype:
+        scale = scale.to(scale_type)
+    return res
+
     return res

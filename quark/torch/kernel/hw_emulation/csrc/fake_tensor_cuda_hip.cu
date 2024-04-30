@@ -13,6 +13,7 @@
 #define CHECK_CONTIGUOUS(x) TORCH_CHECK(x.is_contiguous(), #x " must be contiguous")
 #define CHECK_INPUT(x) CHECK_CUDA(x); CHECK_CONTIGUOUS(x)
 
+template <typename T>
 void fake_quantize_tensor_kernel_cuda(
     torch::Tensor& output,
     const torch::Tensor& input,
@@ -21,7 +22,7 @@ void fake_quantize_tensor_kernel_cuda(
     int64_t quant_min,
     int64_t quant_max,
     int64_t round_mode) {
-    float* scale_ptr = scale.data_ptr<float>();
+    T * scale_ptr = scale.data_ptr<T>();
     int32_t* zp_ptr = zero_point.data_ptr<int32_t>();
     auto iter = at::TensorIteratorConfig()
     .check_all_same_dtype(false)
@@ -81,7 +82,20 @@ torch::Tensor fake_quantize_per_tensor_affine(const torch::Tensor& input, const 
     CHECK_INPUT(zero_point);
     const at::cuda::OptionalCUDAGuard device_guard(device_of(input));
     auto Y = at::empty_like(input, input.options(), c10::MemoryFormat::Preserve);
-    fake_quantize_tensor_kernel_cuda(
-      Y , input, scale, zero_point, quant_min, quant_max, round_mode);
+
+    switch(input.scalar_type()){
+      case at::ScalarType::Half:
+        fake_quantize_tensor_kernel_cuda<at::Half>(Y , input, scale, zero_point, quant_min, quant_max, round_mode);
+        break;
+      // case at::ScalarType::BFloat16:
+      //   fake_quantize_tensor_kernel_cuda<at::BFloat16>(Y , input, scale, zero_point, quant_min, quant_max, round_mode);
+      //   break;
+      case at::ScalarType::Float:
+        fake_quantize_tensor_kernel_cuda<float>(Y , input, scale, zero_point, quant_min, quant_max, round_mode);
+        break;
+      default:
+        std::cerr << "input data type not support!" << std::endl;
+        abort();
+    }
     return Y;
 }
