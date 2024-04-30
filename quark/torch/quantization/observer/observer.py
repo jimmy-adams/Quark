@@ -305,8 +305,8 @@ class PerTensorPercentileObserver(PerTensorHistogramObserver):
 
         # TODO: make the value can be set
         self._skip_zeros = True
-        self._num_bins = 1000
-        self.percentile = 99.999999
+        self._num_bins = 4200
+        self.percentile = 99.99999999
 
     def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
         r"""Calculates the quantization parameters."""
@@ -381,3 +381,83 @@ class PerTensorPercentileObserver(PerTensorHistogramObserver):
     # TODO: Delete amax function
     def amax(self) -> torch.Tensor:
         return self._calculate_min_and_max_using_percentile()[0]
+
+
+class PerTensorMSEObserver(PerTensorHistogramObserver):
+
+    def __init__(self, qspec: QuantizationSpec) -> None:
+        super().__init__(qspec)
+
+    def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        self.min_val, self.max_val = self._calculate_min_and_max_using_mse()
+        return self.calculate_qparams(self.min_val, self.max_val)
+
+    def _calculate_min_and_max_using_mse(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        assert isinstance(self.calib_hist, torch.Tensor)
+        assert isinstance(self.calib_bin_edges, torch.Tensor)
+        return self.get_min_max_by_mse(self.calib_hist, self.calib_bin_edges)
+
+    def get_min_max_by_mse(self,
+                           calib_hist: torch.Tensor,
+                           calib_bin_edges: torch.Tensor,
+                           stride: int = 1,
+                           start_bin: int = 2045) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Returns amax that minimizes MSE of the collected histogram."""
+        # If calibrator hasn't collected any data, return none
+        if calib_bin_edges is None and calib_hist is None:
+            return None
+
+        counts = calib_hist
+        edges = calib_bin_edges
+
+        counts = counts.to(self.device)
+        edges = edges.to(self.device)
+
+        centers = (edges[1:] + edges[:-1]) / 2
+
+        mses = []
+        arguments = []
+
+        min_value = torch.tensor(0, device='cpu')
+        min_value = min_value.to(self.device)
+
+        for i in range(start_bin, len(centers), stride):
+            amax = centers[i]
+            if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
+                quant_centers = self.int_fake_tensor_quant(centers, min_value, amax)
+            elif self.dtype in [Dtype.fp8_e4m3]:
+                quant_centers = self.scaling_fp8e4m3(centers, amax)
+            else:
+                raise TypeError("Invalid dtype. dtype must be a positive integer or fp8_e4m3.")
+
+            mse = ((quant_centers - centers)**2 * counts).mean()
+
+            mses.append(mse.cpu())
+            arguments.append(i)
+
+        argmin = torch.argmin(torch.stack(mses))
+        calib_amax = centers[arguments[argmin]]
+
+        calib_amax = calib_amax.to(self.device)
+
+        return min_value, calib_amax
+
+    def int_fake_tensor_quant(self, X: torch.Tensor, min_value: torch.Tensor, max_value: torch.Tensor) -> torch.Tensor:
+        scale, zero_point = self.calculate_int_quant_params(min_value, max_value)
+        assert isinstance(self.quant_min, int)
+        assert isinstance(self.quant_max, int)
+        X = torch.fake_quantize_per_tensor_affine(X, scale.to(torch.float), zero_point.to(torch.int), self.quant_min,
+                                                  self.quant_max)
+        return X
+
+    def scaling_fp8e4m3(self, X: torch.Tensor, amax: torch.Tensor) -> torch.Tensor:
+        X_orig_dtype = X.dtype
+        scale = amax / 448.0
+        X = X / scale
+        X = torch.clamp(X, min=-448, max=448)
+        X = X.to(torch.float8_e4m3fn).to(X_orig_dtype) * scale
+        return X
+
+    # TODO: Delete amax function
+    def amax(self) -> torch.Tensor:
+        return self._calculate_min_and_max_using_mse()[0]

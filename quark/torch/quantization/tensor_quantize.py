@@ -8,7 +8,7 @@ from typing import Optional, List, Dict, Any, Union, Tuple
 from abc import ABC, abstractmethod
 import torch
 import torch.nn as nn
-from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver
+from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType
 from quark.torch.kernel import RoundMode  # type: ignore [attr-defined]
@@ -116,7 +116,8 @@ class FakeQuantize(FakeQuantizeBase):
                 assert self.round_method == RoundType.half_even
                 self._num_bits = _get_num_bits(quant_spec.dtype)
             elif quant_spec.dtype == Dtype.fp8_e4m3:
-                assert isinstance(self.observer, PerTensorMinMaxObserver)
+                assert isinstance(self.observer,
+                                  (PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver))
                 self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
                 self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
                 self.register_buffer('amax', torch.tensor([0.0], dtype=torch.float))
@@ -176,7 +177,9 @@ class FakeQuantize(FakeQuantizeBase):
                 self.zero_point = self.zero_point.reshape(-1)
 
             # Do observation
-            if self.observer_enabled[0] == 1:
+            if self.observer_enabled[0] == 1 or self.is_dynamic:
+                if self.is_dynamic:
+                    self.observer.reset_min_max_vals()
                 self.observer(X.detach())
                 _scale, _zero_point = self._calculate_qparams()
                 if self.scale.shape != _scale.shape:
@@ -189,18 +192,6 @@ class FakeQuantize(FakeQuantizeBase):
 
             # Do fake quantize
             if self.fake_quant_enabled[0] == 1:
-                if self.is_dynamic:
-                    min_val_cur, max_val_cur = torch.aminmax(X)
-                    _scale, _zero_point = self.observer.calculate_qparams(min_val_cur, max_val_cur)
-                    _scale, _zero_point = _scale.to(self.device), _zero_point.to(self.device)
-                    if self.scale.shape != _scale.shape:
-                        self.scale.resize_(_scale.shape)
-                        self.zero_point.resize_(_zero_point.shape)
-                    self.scale.copy_(_scale)
-                    self.zero_point.copy_(_zero_point).to(self.device)
-                    self.scale = self.scale.to(self.device)
-                    self.zero_point = self.zero_point.to(self.device)
-
                 if self.qscheme == QSchemeType.per_tensor:
                     X = quark.torch.kernel.fake_quantize_per_tensor_affine(  # type: ignore[attr-defined]
                         X, self.scale, self.zero_point.to(torch.int), self.quant_min, self.quant_max,
@@ -219,9 +210,6 @@ class FakeQuantize(FakeQuantizeBase):
                 X = X.reshape(org_x_shape)
                 self.scale = self.scale.reshape(X.shape[0], -1)
                 self.zero_point = self.zero_point.reshape(X.shape[0], -1)
-
-            # X = X.to(self.input_origin_type)
-            # self.scale = self.scale.to(self.input_origin_type)
 
         elif self.dtype == Dtype.fp8_e4m3:
 
