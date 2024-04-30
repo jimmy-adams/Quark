@@ -69,7 +69,8 @@ class AmmoConverter:
             assert (out_dim % 2 == 0), f"Out dimension {out_dim} should be an even number."
             in_dim = weight.shape[1]
             block_size = weight.shape[1] // weight_scale.shape[1]
-            int8_tensor = ((weight / weight_scale[:, torch.arange(in_dim) // block_size]).round().clamp(-8, 7).to(torch.int8))
+            int8_tensor = ((weight / weight_scale[:, torch.arange(in_dim) // block_size]).round().clamp(-8, 7).to(
+                torch.int8))
             int8_tensor = int8_tensor.T.reshape(in_dim, out_dim // 2, 2)
             int4x2_tensor = (int8_tensor[:, :, 0] & 0x0F) | (int8_tensor[:, :, 1] << 4)
             return int4x2_tensor.T.contiguous()

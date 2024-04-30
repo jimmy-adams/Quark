@@ -205,7 +205,10 @@ class AMDTorchQuantizer:
             f"Configuration checking end. The configuration is effective. This is {config_parsing_result} quantization."
         )
 
-    def apply_advanced_quant_algo(self, dataloader: DataLoader[List[Dict[str, torch.Tensor]]]) -> None:
+    def apply_advanced_quant_algo(
+        self, dataloader: Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                                DataLoader[Dict[str, torch.Tensor]]]
+    ) -> None:
         logger.info("Advanced algorithm start.")
         assert self.config.algo_config is not None
         assert self.model is not None
