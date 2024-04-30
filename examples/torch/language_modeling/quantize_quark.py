@@ -30,6 +30,7 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG
 
 from data_preparation import get_calib_dataloader
+from ppl_compute_for_kv_cache import ppl_eval_for_kv_cache
 
 
 def get_config(args: argparse.Namespace, model_type: str) -> Config:
@@ -133,10 +134,7 @@ def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[
 def get_model(ckpt_path: str, device: str = "cuda") -> Tuple[nn.Module, torch.dtype]:
 
     model_kwargs = {"torch_dtype": "auto"}
-    model = AutoModelForCausalLM.from_pretrained(ckpt_path,
-                                                 device_map=device,
-                                                 **model_kwargs,
-                                                 trust_remote_code=True)
+    model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, **model_kwargs, trust_remote_code=True)
     model.eval()
     model_dtype = next(model.parameters()).dtype
 
@@ -235,7 +233,12 @@ def main(args: argparse.Namespace) -> None:
         print("\nEvaluating ...")
         testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
         testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
-        ppl_eval(model, testenc, args.device)
+        if (args.use_ppl_eval_for_kv_cache):
+            ppl_eval_for_kv_cache(model, testenc, args.ppl_eval_for_kv_cache_context_size,
+                                  args.ppl_eval_for_kv_cache_sample_size, args.ppl_eval_for_kv_cache_patch_size,
+                                  args.device)
+        else:
+            ppl_eval(model, testenc, args.device)
 
 
 if __name__ == "__main__":
@@ -274,6 +277,20 @@ if __name__ == "__main__":
                         help="Quantization Algorithms.",
                         default=None,
                         choices=["awq", "smoothquant", "gptq", None])
+
+    parser.add_argument("--use_ppl_eval_for_kv_cache", action='store_true')
+    parser.add_argument("--ppl_eval_for_kv_cache_context_size",
+                        type=int,
+                        help="Context size used in PPL evalation for KV cache.",
+                        default=1024)
+    parser.add_argument("--ppl_eval_for_kv_cache_sample_size",
+                        type=int,
+                        help="Sample size used in PPL evalation for KV cache.",
+                        default=512)
+    parser.add_argument("--ppl_eval_for_kv_cache_patch_size",
+                        type=int,
+                        help="Patch size used in PPL evalation for KV cache.",
+                        default=None)
 
     args = parser.parse_args()
 
