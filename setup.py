@@ -212,6 +212,7 @@ if __name__ == '__main__':
           author_email="wei.luo@amd.com, xinjun.niu@amd.com, k.wang@amd.com, zhaofeng.zhang@amd.com",
           license="AMD",
           packages=find_packages(),
+          include_package_data=True,
           ext_modules=extensions,
           cmdclass=cmdclass,
           install_requires=install_requires,
@@ -219,7 +220,12 @@ if __name__ == '__main__':
 
     if BDIST:
         print(f"Building wheel {package_name}--{version}")
-
+    else:
+        if CUDA_AVAILABLE or HIP_AVAILABLE:
+            # compile kernel
+            import quark.torch.kernel
+        else:
+            print("\033[31mWithout CUDA_HOME or ROCM_HOME set, the kernel cannot be compiled.\033[0m")
     clean_install_info()
     if EMIT_WARNING:
         print(80 * "#")
