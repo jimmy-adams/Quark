@@ -4,8 +4,6 @@
 
 [![python](https://img.shields.io/badge/python-3.9%2B-blue)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.2%2B-blue)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark)
-[![license](https://img.shields.io/badge/license-MIT-blue)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/LICENSE)
-[![version](https://img.shields.io/badge/version-0.1.0-green)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/quark/version.txt)
 
 [Documentations](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/)&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
 [LLMs Recipes](./../../examples/torch/language_modeling/)&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
