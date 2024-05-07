@@ -91,6 +91,7 @@ class ScreenLogger:
         if error_code:
             msg = f"[Error Code: {error_code}] {msg}"
         self.logger.error(msg, extra={'allow_duplicate': allow_duplicate}, *args, **kwargs)
+        exit(1)
 
     def exception(self, msg: str, *args: Any, **kwargs: Any) -> None:
         self.logger.exception(msg, *args, **kwargs)

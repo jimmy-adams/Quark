@@ -10,6 +10,9 @@ from torch.utils.cpp_extension import load
 import os
 import time
 
+from quark.torch.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 path = Path(__file__).parent
 
 
@@ -30,7 +33,7 @@ def compile_kernel(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[s
                 verbose=False)
 
 
-print("\n[QUARK-KERNEL-INFO] Start compiling C++ kernels...")
+logger.info("C++ kernel compilation check start.")
 is_cuda_runtime = 1
 if torch.version.cuda:
     is_cuda_runtime = 1
@@ -56,4 +59,6 @@ start_time = time.time()
 kernel_ext = compile_kernel(kernel_name, str(compile_dir), extra_cuda_cflags, extra_cflags)
 end_time = time.time()
 execution_time = end_time - start_time
-print("\n[QUARK-KERNEL-INFO] Code compile done. Total time: {:.4f} seconds".format(execution_time))
+logger.info(
+    "C++ kernel compilation is already complete. Ending the C++ kernel compilation check. Total time: {:.4f} seconds".
+    format(execution_time))

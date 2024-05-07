@@ -3,12 +3,14 @@
 # SPDX-License-Identifier: MIT
 #
 
-import sys
 from typing import Any
 from dataclasses import fields
 
 from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.type import Dtype
+from quark.torch.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 def verify_quantization_spec(any_config: Any) -> None:
@@ -27,44 +29,39 @@ def verify_quantization_spec(any_config: Any) -> None:
 
 
 def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
-    try:
-        if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3]:
-            if quantization_spec.is_dynamic is None:
-                raise ValueError(
-                    f"[Quark] Config-Error: The is_dynamic cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
-                )
-            if quantization_spec.observer_cls is None:
-                raise ValueError(
-                    f"[Quark] Config-Error: The observer_cls cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
-                )
-            if quantization_spec.qscheme is None:
-                raise ValueError(
-                    f"[Quark] Config-Error: The qscheme cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
-                )
-        if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4]:
-            if quantization_spec.symmetric is None:
-                raise ValueError(
-                    f"[Quark] Config-Error: The symmetric cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
-                )
-            if quantization_spec.round_method is None:
-                raise ValueError(
-                    f"[Quark] Config-Error: The round_method cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
-                )
-            if quantization_spec.scale_type is None:
-                raise ValueError(
-                    f"[Quark] Config-Error: The scale_type cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
-                )
-        if quantization_spec.dtype in [Dtype.float16, Dtype.bfloat16]:
-            for field in fields(quantization_spec):
-                quant_config_spec = getattr(quantization_spec, field.name)
-                if (field.name not in ['observer_cls', 'dtype', "has_customized_qrange"]) and \
-                        (quant_config_spec is not None):
-                    print(
-                        f"[Quark] Config-Warnning: {field.name} will not be used when Dtype is {quantization_spec.dtype.name} in QuantizationSpec"
-                    )
-    except ValueError as e:
-        print(e)
-        sys.exit(1)
+    if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3]:
+        if quantization_spec.is_dynamic is None:
+            logger.error(
+                f"The is_dynamic cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly.",
+                error_code="Quant-Config")
+        if quantization_spec.observer_cls is None:
+            logger.error(
+                f"The observer_cls cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly.",
+                error_code="Quant-Config")
+        if quantization_spec.qscheme is None:
+            logger.error(
+                f"The qscheme cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly.",
+                error_code="Quant-Config")
+    if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4]:
+        if quantization_spec.symmetric is None:
+            logger.error(
+                f"The symmetric cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly.",
+                error_code="Quant-Config")
+        if quantization_spec.round_method is None:
+            logger.error(
+                f"The round_method cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly.",
+                error_code="Quant-Config")
+        if quantization_spec.scale_type is None:
+            logger.error(
+                f"The scale_type cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly.",
+                error_code="Quant-Config")
+    if quantization_spec.dtype in [Dtype.float16, Dtype.bfloat16]:
+        for field in fields(quantization_spec):
+            quant_config_spec = getattr(quantization_spec, field.name)
+            if (field.name not in ['observer_cls', 'dtype']) and \
+                    (quant_config_spec is not None):
+                logger.warning(
+                    f"{field.name} will not be used when Dtype is {quantization_spec.dtype.name} in QuantizationSpec.")
 
 
 def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[bool, bool]:

@@ -18,6 +18,9 @@ from quark.torch.export.json_export.builder.llm_model_info_builder import create
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.json_export.utils.utils import split_model_info
 from quark.torch.export.json_export.converter.ammo_converter import AmmoConverter
+from quark.torch.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 class AMDTorchExporter:
@@ -65,7 +68,7 @@ class AMDTorchExporter:
         params_path = self.export_dir / f"{model_type}.safetensors"
         save_file(params_dict, params_path)
 
-        print("\n[Quark] Quantized model exported to {} successfully.".format(self.export_dir))
+        logger.info("Quantized model exported to {} successfully.".format(self.export_dir))
 
     def export_onnx_model(
             self,

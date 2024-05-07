@@ -7,7 +7,6 @@ from __future__ import annotations
 import math
 import os
 import time
-from logging import getLogger
 from typing import Any, Callable, Dict, List, Optional, Tuple, cast, TYPE_CHECKING, Union
 
 import torch
@@ -25,7 +24,9 @@ from transformers import PreTrainedModel
 
 from .quantizer import Quantizer
 
-logger = getLogger(__name__)
+from quark.torch.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 __all__ = ["GptqProcessor"]
 
@@ -183,12 +184,6 @@ class GPTQ:
 
             W[:, i2:] -= Err1.matmul(Hinv[i1:i2, i2:])
 
-            if os.environ.get("DEBUG"):
-                self.layer.weight.data[:, :i2] = Q[:, :i2]
-                self.layer.weight.data[:, i2:] = W[:, i2:]
-                logger.debug(torch.sum((self.layer(self.inp1) - self.out1)**2))
-                logger.debug(torch.sum(Losses))
-
         torch.cuda.synchronize()
         logger.info(f'duration: {(time.time() - tick)}')
         logger.info(f'avg loss: {torch.sum(Losses).item() / self.nsamples}')
@@ -206,8 +201,6 @@ class GPTQ:
         if isinstance(self.layer, transformers.Conv1D):
             Q = Q.t()
         self.layer.weight.data = Q.reshape(self.layer.weight.shape).type_as(self.layer.weight.data)
-        if os.environ.get("DEBUG"):
-            logger.debug(torch.sum((self.layer(self.inp1) - self.out1)**2))
 
         if scale == []:
             scale.append(self.quantizer.scale)
@@ -265,7 +258,7 @@ class GptqProcessor(BaseAlgoProcessor):
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
         for i in tqdm(range(len(self.modules)), desc="GPTQ"):
-            print(f"Start quantizing layer {i + 1}/{len(self.modules)}")
+            logger.info(f"Start quantizing layer {i + 1}/{len(self.modules)}")
             layer = self.modules[i]
             force_layer_back_to_cpu = False
             if get_device(layer) == CPU:
@@ -318,7 +311,7 @@ class GptqProcessor(BaseAlgoProcessor):
                     h.remove()
 
                 for name in subset:
-                    print(f'Quantizing {name} in layer {i + 1}/{len(self.modules)}...')
+                    logger.info(f'Quantizing {name} in layer {i + 1}/{len(self.modules)}...')
                     gptq[name].fasterquant(percdamp=self.damp_percent,
                                            group_size=self.group_size,
                                            actorder=self.act_order,

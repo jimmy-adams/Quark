@@ -134,3 +134,6 @@ quark/version.py
 
 # autoapi
 autoapi/
+
+# pre-commit
+.pre-commit-cache
