@@ -231,12 +231,12 @@ if __name__ == '__main__':
         print(80 * "#")
         print(build_update_message)
 
-    if INSTALL or DEVELOP:
-        for file_name in ['pre-commit', 'pre-push']:
-            source_file = os.path.abspath(os.path.join(cwd, "./tools/git_hooks_script/", file_name))
-            target_file = os.path.abspath(os.path.join(cwd, "./.git/hooks", file_name))
-            shutil.copy(source_file, target_file)
-            if os.path.exists(target_file):
-                print(f"git hook file {target_file} copy success")
-            else:
-                print("git hook copy fail")
+    # if INSTALL or DEVELOP:
+    #     for file_name in ['pre-commit', 'pre-push']:
+    #         source_file = os.path.abspath(os.path.join(cwd, "./tools/git_hooks_script/", file_name))
+    #         target_file = os.path.abspath(os.path.join(cwd, "./.git/hooks", file_name))
+    #         shutil.copy(source_file, target_file)
+    #         if os.path.exists(target_file):
+    #             print(f"git hook file {target_file} copy success")
+    #         else:
+    #             print("git hook copy fail")
