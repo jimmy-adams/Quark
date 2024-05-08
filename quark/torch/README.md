@@ -5,6 +5,7 @@
 [![python](https://img.shields.io/badge/python-3.9%2B-blue)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.2%2B-blue)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark)
 
+[Installation](../../docs/source/md_sources/install.md)&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
 [Documentations](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/)&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
 [LLMs Recipes](./../../examples/torch/language_modeling/)&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
 [User Guide](./../../docs/source/md_sources/user_guide.md)
@@ -33,7 +34,7 @@ The Quark-PyTorch aims to provide developers with a flexible, efficient, and eas
 
 ## Supported Models
 
-### Language Models
+- Language Models
 
 | Model Family | Model Name              | FP16    | BFP16   | FP8(+FP8_KV_CACHE) | W_UIN4(Per group)+A_BF16(+AWQ/GPTQ) | INT8    | SmoothQuant | FP8 SafeTensors Export | INT8 ONNX Export |
 | ------------ | ----------------------- | ------- | ------- | ------------------ | ----------------------------------- | ------- | ----------- | ---------------------- | ---------------- |
@@ -41,6 +42,8 @@ The Quark-PyTorch aims to provide developers with a flexible, efficient, and eas
 | LLAMA 3      | meta-llama/Llama-3-*-hf | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
 | OPT          | facebook/opt-*          | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
 | Qwen 1.5     | Qwen/Qwen1.5-*          | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
+
+More details can be found in the [Language Model Quantization & Export Example](../../examples/torch/language_modeling/)
 
 ## Installation
 
@@ -112,7 +115,3 @@ We offer three distinct quantization strategies tailored to meet the requirement
 The strategies share the same user API. Users simply need to set the strategy through the quantization configuration, as demonstrated in the example above.
 
 Note: Further configuration and dataloader setting instruction can be found under [User Guide](user_guide.md).
-
-## Examples
-
-- [Language Model Quantization & Export](../../examples/torch/language_modeling/)

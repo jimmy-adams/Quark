@@ -4,11 +4,12 @@ This document provides examples of quantizing and exporting the language models(
 
 ## Models supported
 
-| Model Family | Model Name              | FP16    | BFP16   | FP8(+FP8_KV_CACHE) | W_UIN4(Per group)+A_BF16(+AWQ/GPTQ) | INT8    | SmoothQuant | FP8 SafeTensors Export | INT8 ONNX Export |
-| ------------ | ----------------------- | ------- | ------- | ------------------ | ----------------------------------- | ------- | ----------- | ---------------------- | ---------------- |
-| LLAMA        | meta-llama/Llama-2-*-hf | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
-| OPT          | facebook/opt-*          | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
-| Qwen 1.5     | Qwen/Qwen1.5-*          | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
+| Model Family | Model Name              | Scripts & Benchmark            | FP16    | BFP16   | FP8(+FP8_KV_CACHE) | W_UIN4(Per group)+A_BF16(+AWQ/GPTQ) | INT8    | SmoothQuant | FP8 SafeTensors Export | INT8 ONNX Export |
+| ------------ | ----------------------- | ------------------------------ | ------- | ------- | ------------------ | ----------------------------------- | ------- | ----------- | ---------------------- | ---------------- |
+| LLAMA 2      | meta-llama/Llama-2-*-hf | [link](models/llama/README.md) | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
+| LLAMA 3      | meta-llama/Llama-3-*-hf | [link](models/llama/README.md) | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
+| OPT          | facebook/opt-*          | [link](models/opt/README.md)   | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
+| Qwen 1.5     | Qwen/Qwen1.5-*          | [link](models/qwen2/README.md) | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
 
 
 ## Preparation
@@ -62,7 +63,7 @@ If the code runs successfully, it will produce one JSON file and one .safetensor
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5153
 
-### Recipe 5: Quantization & SafeTensors_Export of only W_FP8_A_FP8
+### Recipe 4: Quantization & SafeTensors_Export of only W_FP8_A_FP8
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --output_dir output_dir \
