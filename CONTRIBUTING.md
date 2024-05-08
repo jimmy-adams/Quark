@@ -21,11 +21,7 @@ Welcome to the Quark project! We're excited to have you on board and look forwar
         ```bash
         ./tools/pre_commit.sh
         ```
-    - Configure hooks for mypy for type checking and flake8 for enforcing coding style and checking syntax errors. Resolve any issues before committing.<br>
-    - To temporarily disable hooks, use the SKIP environment variable:
-        ```bash
-        SKIP=flake8,mypy git commit -m "My commit message"
-        ```
+    - Configure pre-commit for mypy for type checking and flake8 for enforcing coding style and checking syntax errors. Resolve any issues before committing.<br>
     - For advanced usage, please refer to [pre-commit](https://pre-commit.com/).
 
 4. Unit testing:<br>

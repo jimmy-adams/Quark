@@ -25,8 +25,6 @@ pip install pre-commit
 echo "Pre-commit version:"
 pre-commit --version
 
-echo "Installing pre-commit hook into git/hooks/pre-commit..."
-pre-commit install
 
 echo "Running pre-commit on all files..."
 pre-commit run --all-files
