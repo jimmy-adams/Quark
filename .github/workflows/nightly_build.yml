@@ -2,7 +2,7 @@ name: Nightly Build
 
 on:
   schedule:
-  - cron: '30 12 * * *'
+  - cron: '52 12 * * *'
 
 jobs:
   build-install-test-dist:
@@ -38,7 +38,7 @@ jobs:
         ./test/run_all_test.sh
 
     - name: Package and publish whl
-      if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}/nightly
         $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
