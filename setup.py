@@ -6,12 +6,10 @@ import os
 import shutil
 import subprocess
 import sys
-import torch
 from datetime import datetime
 import setuptools.command.develop
 import setuptools.command.install
 from setuptools import find_packages, setup
-from torch.utils.cpp_extension import BuildExtension
 from distutils import core
 from distutils.core import Distribution
 from distutils.errors import DistutilsArgError
@@ -21,9 +19,6 @@ INSTALL = False
 DEVELOP = False
 BDIST = False
 EMIT_WARNING = False
-CUDA_AVAILABLE = False
-HIP_AVAILABLE = False
-#MACROS = []
 package_name = "quark"
 version = open("quark/version.txt", "r").read().strip()
 is_nightly = os.getenv('NIGHTLY', 'false').lower() == 'true'
@@ -35,7 +30,8 @@ build_update_message = """
     $ python setup.py develop
   To make a wheel package:
     $ python setup.py sdist bdist_wheel -d $YOUR_TARGET
-
+  To make a wheel package with specific python version and specific platform:
+    $ python setup.py sdist bdist_wheel -d $YOUR_TARGET --python-tag py39 --plat-name=linux_x86_64
 """
 
 
@@ -45,25 +41,9 @@ def os_path_join(*args, **kwargs):
     return p
 
 
-def os_mkdir(path):
-    path = os.path.normpath(path)
-    return os.mkdir(path)
-
-
 def os_path_exists(path):
     path = os.path.normpath(path)
     return os.path.exists(path)
-
-
-def os_unlink(path):
-    path = os.path.normpath(path)
-    return os.unlink(path)
-
-
-def os_symlink(src, tag):
-    src = os.path.normpath(src)
-    tag = os.path.normpath(tag)
-    return os.symlink(src, tag)
 
 
 def os_path_dirname(path):
@@ -71,16 +51,6 @@ def os_path_dirname(path):
     res_path = os.path.dirname(path)
     return os.path.normpath(res_path)
 
-
-def os_path_realpath(path):
-    path = os.path.normpath(path)
-    res_path = os.path.realpath(path)
-    return os.path.normpath(res_path)
-
-
-def os_listdir(path):
-    path = os.path.normpath(path)
-    return os.listdir(path)
 
 
 def os_path_abspath(path):
@@ -102,27 +72,7 @@ class develop(setuptools.command.develop.develop):
 
 
 def check_env_args():
-    #global INSTALL, DEVELOP, BDIST, EMIT_WARNING, CUDA_AVAILABLE
-    global INSTALL, DEVELOP, BDIST, EMIT_WARNING, CUDA_AVAILABLE, HIP_AVAILABLE
-    #if torch.cuda.is_available() and "CUDA_HOME" in os.environ:
-    if "CUDA_HOME" in os.environ:
-        CUDA_AVAILABLE = True
-        #MACROS += [("WITH_CUDA", None)]
-    elif "ROCM_HOME" in os.environ:
-        HIP_AVAILABLE = True
-    else:
-        CUDA_AVAILABLE = False
-        # print("CUDA is not available, or CUDA_HOME not found in the environment "
-        #       "so building without GPU support.")
-        print("CUDA and (HIP) is not available, or CUDA_HOME (ROCM_HOME) not found in the environment "
-              "so building without GPU support."
-              "This should be a path which contains include/cuda.h (include/hip/hip_runtime.h)")
-        '''
-    print("CUDA_HOME not found in the environment so building "
-          "without GPU support. To build with GPU support "
-          "please define the CUDA_HOME environment variable. "
-          "This should be a path which contains include/cuda.h")
-    '''
+    global INSTALL, DEVELOP, BDIST, EMIT_WARNING
 
     if "install" in sys.argv:
         INSTALL = True
@@ -149,25 +99,22 @@ def clean_install_info():
             if os_path_exists(dir_name):
                 shutil.rmtree(dir_name)
     except Exception:
-        print("failed to do the cleaning, please clean up manully")
+        print("[QUARK-SETUP-INFO] Failed to complete the cleaning of install information; please clean up manually.")
 
 
 def build_config_setup():
-    # global INSTALL, DEVELOP, BDIST, CUDA_AVAILABLE
-    global INSTALL, DEVELOP, BDIST, CUDA_AVAILABLE, HIP_AVAILABLE
+    global INSTALL, DEVELOP, BDIST
 
     install_requires = []
     if not DEVELOP:
         install_requires += [
             "transformers==4.37.2", "accelerate", "sentencepiece", "protobuf", "datasets", "evaluate>=0.4.0", "ninja", "zstandard"
         ]
-    extensions = []
     if not BDIST:
         cmdclass = {"install": install, "develop": develop}
     else:
-        cmdclass = {"build_ext": BuildExtension}
-    return extensions, cmdclass, install_requires
-
+        cmdclass = {}
+    return cmdclass, install_requires
 
 
 def get_git_hash():
@@ -199,7 +146,7 @@ if __name__ == '__main__':
        sys.exit()
 
     check_env_args()
-    extensions, cmdclass, install_requires = build_config_setup()
+    cmdclass, install_requires = build_config_setup()
     cwd = os_path_dirname(os_path_abspath(__file__))
     sha = get_git_hash()
     version_path = os_path_join(cwd, "quark", "version.py")
@@ -209,27 +156,20 @@ if __name__ == '__main__':
 
     setup(name=package_name,
           version=get_version(is_nightly),
-          description="A library Quark in pytorch",
-          url="fill in later",
+          description="The deep learning model compression toolkit.",
+          url="https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark",
           author="AMD Compression Team",
-          author_email="wei.luo@amd.com, xinjun.niu@amd.com, k.wang@amd.com, zhaofeng.zhang@amd.com",
-          license="AMD",
-          packages=find_packages(),
+          author_email="wei.luo@amd.com, xinjun.niu@amd.com, k.wang@amd.com, zhaofeng.zhang@amd.com, hongwei.meng@amd.com, zhao.lin@amd.com",
+          license="MIT",
+          packages=find_packages(include=['quark', 'quark.*']), # Only include folder 'quark'
           include_package_data=True,
-          ext_modules=extensions,
           cmdclass=cmdclass,
           install_requires=install_requires,
-          python_requires='>=3.6.8',
+          python_requires='>=3.9.0',
           )
 
     if BDIST:
-        print(f"Building wheel {package_name}--{version}")
-    else:
-        if CUDA_AVAILABLE or HIP_AVAILABLE:
-            # compile kernel
-            import quark.torch.kernel
-        else:
-            print("\033[31mWithout CUDA_HOME or ROCM_HOME set, the kernel cannot be compiled.\033[0m")
+        print(f"[QUARK-SETUP-INFO] Building wheel {package_name}--{version}")
     clean_install_info()
     if EMIT_WARNING:
         print(80 * "#")
