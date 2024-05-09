@@ -9,7 +9,7 @@ import torch
 from torch.utils.cpp_extension import load
 import os
 import time
-
+import platform
 from quark.torch.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -17,20 +17,32 @@ path = Path(__file__).parent
 
 
 def compile_kernel(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str], extra_cflags: List[str]) -> Any:
-    return load(name=kernel_name,
-                sources=[
-                    str(path / "csrc/python_function_export.cpp"),
-                    str(path / "csrc/fake_tensor.cpp"),
-                    str(path / "csrc/fake_tensor_cuda_hip.cu"),
-                    str(path / "csrc/quant_dequant_fp8.cpp"),
-                    str(path / "csrc/quant_dequant_fp8_cuda_hip.cu"),
-                    str(path / "csrc/fake_quant_fp8_cuda.cu"),
-                    str(path / "csrc/fake_quant_fp8.cpp")
-                ],
-                build_directory=compile_dir,
-                extra_cuda_cflags=extra_cuda_cflags,
-                extra_cflags=extra_cflags,
-                verbose=False)
+    os_name = platform.system()
+    if os_name == "Windows":
+        logger.warning("Windows system only support CPU mode, skip compiling kernel, Quark runs in CPU mode.")
+    else:
+        if torch.cuda.is_available():
+            try:
+                return load(name=kernel_name,
+                            sources=[
+                                str(path / "csrc/python_function_export.cpp"),
+                                str(path / "csrc/fake_tensor.cpp"),
+                                str(path / "csrc/fake_tensor_cuda_hip.cu"),
+                                str(path / "csrc/quant_dequant_fp8.cpp"),
+                                str(path / "csrc/quant_dequant_fp8_cuda_hip.cu"),
+                                str(path / "csrc/fake_quant_fp8_cuda.cu"),
+                                str(path / "csrc/fake_quant_fp8.cpp")
+                            ],
+                            build_directory=compile_dir,
+                            extra_cuda_cflags=extra_cuda_cflags,
+                            extra_cflags=extra_cflags,
+                            verbose=False)
+            except Exception as e:
+                logger.error("C++ kernel compile error\n" + str(e) +
+                             "\n\nPlease check if CUDA_HOME or ROCM_HOME is set.")
+        else:
+            logger.warning("Using torch-cpu, Skip compiling kernel, Quark runs in CPU mode.")
+    return None
 
 
 logger.info("C++ kernel compilation check start.")

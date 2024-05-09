@@ -134,7 +134,6 @@ class FakeQuantizePerChannelAffine(Function):
     def forward(  # type: ignore
             ctx: Any, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int, quant_min: int,
             quant_max: int, round_mode: int) -> Any:
-        # assert (kernel_ext is not None), "kernel_ext compile error"
         outputs = ops.quant_scope.fake_quantize_per_channel_affine(inputs, scale, zero_point, axis, quant_min,
                                                                    quant_max, round_mode)
         return outputs

@@ -86,8 +86,10 @@ def fake_quantize_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tensor, z
         inputs = inputs.to(torch.float)
     if scale_type != inputs.dtype:
         scale = scale.to(inputs.dtype)
-    assert (kernel_ext is not None), "kernel_ext compile error"
-    res = kernel_ext.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max, round_mode)
+    if kernel_ext is not None:
+        res = kernel_ext.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max, round_mode)
+    else:
+        res = torch.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max)
     if inputs_type != res.dtype:
         res = res.to(inputs_type)
     if scale_type != scale.dtype:
@@ -109,12 +111,9 @@ def fake_quantize_per_channel_affine(inputs: torch.Tensor, scale: torch.Tensor, 
         inputs = inputs.to(torch.float)
     if scale_type != inputs.dtype:
         scale = scale.to(inputs.dtype)
-    assert (kernel_ext is not None), "kernel_ext compile error"
     res = torch.fake_quantize_per_channel_affine(inputs, scale, zero_point, axis, quant_min, quant_max)
     if inputs_type != res.dtype:
         res = res.to(inputs_type)
     if scale_type != scale.dtype:
         scale = scale.to(scale_type)
-    return res
-
     return res
