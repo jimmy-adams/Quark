@@ -1,0 +1,48 @@
+name: Nightly Build
+
+on:
+  schedule:
+  - cron: '30 12 * * *'
+
+jobs:
+  build-install-test-dist:
+    runs-on: ROCM
+    steps:
+
+    - uses: actions/checkout@v3
+      name: Check out source code
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+
+    - name: Install dependencies
+      run: |
+        pip install --upgrade pip
+        pip install setuptools wheel
+        pip install torch --index-url https://download.pytorch.org/whl/rocm6.0
+
+    - name: Build wheel
+      run: |
+        NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39
+
+    - name: Install the package from wheel
+      run: |
+        pip install output_whl/*.whl
+
+    - name: unit test
+      run: |
+        export HF_HOME="./"
+        pip install pytest
+        ./test/run_all_test.sh
+
+    - name: Package and publish whl
+      if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      run: |
+        export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}/nightly
+        $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
+      env:
+        JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
+        REPO_ROOT: uai-pip-local/com/amd/quark
+        ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'
