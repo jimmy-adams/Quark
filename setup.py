@@ -2,13 +2,12 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-
 import os
 import shutil
 import subprocess
 import sys
 import torch
-
+from datetime import datetime
 import setuptools.command.develop
 import setuptools.command.install
 from setuptools import find_packages, setup
@@ -16,6 +15,7 @@ from torch.utils.cpp_extension import BuildExtension
 from distutils import core
 from distutils.core import Distribution
 from distutils.errors import DistutilsArgError
+
 
 INSTALL = False
 DEVELOP = False
@@ -26,7 +26,8 @@ HIP_AVAILABLE = False
 #MACROS = []
 package_name = "quark"
 version = open("quark/version.txt", "r").read().strip()
-brief_version = version
+is_nightly = os.getenv('NIGHTLY', 'false').lower() == 'true'
+
 build_update_message = """
   To install:
     $ python setup.py install
@@ -165,22 +166,24 @@ def build_config_setup():
         cmdclass = {"install": install, "develop": develop}
     else:
         cmdclass = {"build_ext": BuildExtension}
-
     return extensions, cmdclass, install_requires
 
 
-def get_version():
-    global version
-    sha = "unknown"
+
+def get_git_hash():
     try:
-        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=cwd).decode("ascii").strip()
-    except Exception:
-        print('Failed to get git commit ID.')
-    if sha != "unknown":
-        version += "+" + sha[:7]
-    else:
-        version += "+" + "unknown"
-    return sha
+        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"]).decode("ascii").strip()
+    except subprocess.CalledProcessError:
+        return "unknown"
+
+
+def get_version(is_nightly=False):
+    global version
+    git_hash = get_git_hash()
+    if is_nightly:
+        dev_suffix = f".dev{datetime.now().strftime('%Y%m%d')}"
+        return f"{version}{dev_suffix}+{git_hash}"
+    return f"{version}+{git_hash}"
 
 
 if __name__ == '__main__':
@@ -188,24 +191,24 @@ if __name__ == '__main__':
     dist.script_name = sys.argv[0]
     dist.script_args = sys.argv[1:]
     try:
-        is_valid_args = dist.parse_command_line()
+       is_valid_args = dist.parse_command_line()
     except DistutilsArgError as msg:
-        raise SystemExit(f"{core.gen_usage(dist.script_name)}\nerror:{msg}")
+       raise SystemExit(f"{core.gen_usage(dist.script_name)}\nerror:{msg}")
 
     if not is_valid_args:
-        sys.exit()
+       sys.exit()
 
     check_env_args()
     extensions, cmdclass, install_requires = build_config_setup()
     cwd = os_path_dirname(os_path_abspath(__file__))
-    sha = get_version()
+    sha = get_git_hash()
     version_path = os_path_join(cwd, "quark", "version.py")
     with open(version_path, "w") as f:
         f.write(f"__version__ = '{version}'\n")
         f.write(f"git_version = '{sha}'\n")
 
     setup(name=package_name,
-          version=brief_version,
+          version=get_version(is_nightly),
           description="A library Quark in pytorch",
           url="fill in later",
           author="AMD Compression Team",
@@ -216,7 +219,8 @@ if __name__ == '__main__':
           ext_modules=extensions,
           cmdclass=cmdclass,
           install_requires=install_requires,
-          python_requires='>=3.6.8')
+          python_requires='>=3.6.8',
+          )
 
     if BDIST:
         print(f"Building wheel {package_name}--{version}")
