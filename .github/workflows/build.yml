@@ -1,0 +1,40 @@
+name: Build and Test
+
+on:
+  push:
+    branches:
+      - "*"
+  pull_request:
+    branches:
+      - "*"
+
+jobs:
+  build-install-test:
+    runs-on: ROCM
+    steps:
+
+    - uses: actions/checkout@v3
+      name: Check out source code
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+
+    - name: Install dependencies
+      run: |
+        pip install --upgrade pip
+        pip install setuptools wheel
+        pip install torch --index-url https://download.pytorch.org/whl/rocm6.0
+    - name: Build wheel
+      run: |
+        NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39
+    - name: Install the package from wheel
+      run: |
+        pip install output_whl/*.whl
+
+    - name: unit test
+      run: |
+        export HF_HOME="./"
+        pip install pytest
+        ./test/run_all_test.sh
