@@ -12,6 +12,7 @@ from quark.torch.quantization.observer.observer import ObserverBase, Placeholder
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType
 from quark.torch.kernel import RoundMode  # type: ignore [attr-defined]
+from quark.torch.quantization.utils import calculate_qmin_qmax
 
 
 class FakeQuantizeBase(ABC, nn.Module):
@@ -79,7 +80,7 @@ class FakeQuantize(FakeQuantizeBase):
     def __init__(
         self,
         quant_spec: QuantizationSpec,
-        **kwargs: Dict[str, Any],
+        **kwargs: Any,
     ) -> None:
         super().__init__()
 
@@ -133,6 +134,7 @@ class FakeQuantize(FakeQuantizeBase):
                 self.round_method = quant_spec.round_method
                 assert self.round_method == RoundType.half_even
                 self._num_bits = _get_num_bits(quant_spec.dtype)
+                self.quant_min, self.quant_max = calculate_qmin_qmax(quant_spec.dtype)
             elif quant_spec.dtype == Dtype.fp8_e4m3:
                 self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
                 self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
@@ -249,7 +251,7 @@ class FakeQuantize(FakeQuantizeBase):
                    'quant_min={}, quant_max={}, dtype={}, qscheme={}, ch_axis={}, ' \
                    'scale={}, zero_point={}'.format(
                        self.fake_quant_enabled, self.observer_enabled,
-                       self.observer.quant_min, self.observer.quant_max,
+                       self.quant_min, self.quant_max,
                        self.dtype, self.qscheme, self.ch_axis, self.scale, self.zero_point)
 
     def _save_to_state_dict(self, destination: Dict[str, Union[torch.nn.Parameter, torch.Tensor]], prefix: str,

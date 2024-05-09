@@ -233,7 +233,7 @@ def get_name_and_info(model_info: Dict[str, Any], parent_key: str = "") -> Itera
     for key, value in model_info.items():
         new_key = f"{parent_key}.{key}" if parent_key else key
         if isinstance(value, dict):
-            if value.get("type", None) is not None and value["type"] == "QuantLinear":
+            if value.get("type", None) is not None and value.get("weight", None) is not None:
                 yield new_key, value
             else:
                 yield from get_name_and_info(value, new_key)
@@ -269,7 +269,17 @@ def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any],
         quant_params["weight_zero_point"] = param_dict[zero_point_name]
 
     module_config = QuantizationConfig(input_tensors=input_tensors, output_tensors=output_tensors, weight=weight)
-    quant_module = QuantLinear.from_float(float_module, module_config, reload=True)
+
+    weight_tensor = param_dict[quant_info.get("weight", None)]
+    bias_tensor = None
+    if quant_info.get("bias", None) is not None:
+        bias_tensor = param_dict[quant_info.get("bias", None)]
+
+    quant_module = QuantLinear.from_float(float_module,
+                                          module_config,
+                                          reload=True,
+                                          weight_tensor=weight_tensor,
+                                          bias_tensor=bias_tensor)
     quant_module.load_quant_params(quant_params)
     return quant_module
 
@@ -293,8 +303,13 @@ def from_exported_files(model: nn.Module, json_path: str, safetensors_path: str)
     logger.info("In-place OPs replacement start.")
     for name, module_info in get_name_and_info(model_dict["structure"]):
         float_module = get_op_by_name(model, name)
-        module = from_float_and_dict(float_module, module_info, params_dict)
-        set_op_by_name(model, name, module)
+        if module_info["type"] == "QuantLinear":
+            module = from_float_and_dict(float_module, module_info, params_dict)
+            set_op_by_name(model, name, module)
+        else:
+            device = float_module.weight.device
+            float_module.weight.data = params_dict[module_info.get("weight", None)].to(device)
+
         # print(name, module_info)
 
     logger.info("In-place OPs replacement end.")

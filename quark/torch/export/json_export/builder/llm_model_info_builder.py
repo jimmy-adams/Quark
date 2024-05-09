@@ -40,7 +40,7 @@ class LLMModelInfoBuilder:
             embed_info.weight = None
         else:
             embed_info.type = EmbeddingType.default.value
-            embed_info.weight = module.weight.detach()
+            embed_info.weight = module.weight.detach().cpu()
         return embed_info
 
     def is_layernorm(self, module: nn.Module) -> bool:
@@ -49,7 +49,7 @@ class LLMModelInfoBuilder:
 
     def build_layernorm_info(self, name: str, module: nn.Module) -> LayerNormInfo:
         assert self.is_layernorm(module)
-        layernorm_info = LayerNormInfo(name=name, weight=module.weight.detach())
+        layernorm_info = LayerNormInfo(name=name, weight=module.weight.detach().cpu())
 
         if "rmsnorm" in module.__class__.__name__.lower():
             layernorm_info.type = LayerNormType.rms.value
@@ -70,7 +70,7 @@ class LLMModelInfoBuilder:
             return None
 
         if hasattr(quantizer, 'scale') and quantizer.scale is not None and quantizer.scale.numel() > 0:
-            return quantizer.scale
+            return quantizer.scale.detach().cpu()
 
         if "fp8" not in quantizer.dtype.name:
             return None
@@ -90,7 +90,7 @@ class LLMModelInfoBuilder:
             raise NotImplementedError(f"scaling factor shape {scale.shape} not supported")
 
         # Ensure the scaling factor is positive
-        return scale
+        return scale.detach().cpu()
 
     @staticmethod
     def get_zero_point(quantizer: FakeQuantize) -> Optional[torch.Tensor]:
@@ -99,7 +99,7 @@ class LLMModelInfoBuilder:
             return None
 
         if hasattr(quantizer, 'zero_point') and quantizer.zero_point is not None and quantizer.zero_point.numel() > 0:
-            return quantizer.zero_point
+            return quantizer.zero_point.detach().cpu()
 
         return None
 
@@ -108,7 +108,7 @@ class LLMModelInfoBuilder:
 
     def build_linear_info(self, name: str, module: nn.Module) -> LinearInfo:
         assert self.is_linear(module)
-        linear_info = LinearInfo(name=name, weight=module.weight.detach())
+        linear_info = LinearInfo(name=name, weight=module.weight.detach().cpu())
         if hasattr(module, "bias") and module.bias is not None:
             linear_info.bias = module.bias.detach()
 

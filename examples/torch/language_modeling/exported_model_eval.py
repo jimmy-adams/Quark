@@ -125,6 +125,10 @@ if __name__ == "__main__":
     parser.add_argument("--model_dir",
                         help="Specify where the HuggingFace model is. This example support Llama, OPT models",
                         required=True)
+    parser.add_argument("--dataset",
+                        help="Dataset for calibration",
+                        default="pileval",
+                        choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark"])
     parser.add_argument("--json_dir", help="Specify the directory of export json file", required=True)
     parser.add_argument("--safetensors_dir", help="Specify the directory of export safetensors file", required=True)
     parser.add_argument("--device", default="cuda")

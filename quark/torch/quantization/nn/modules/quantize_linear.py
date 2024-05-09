@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -19,7 +19,7 @@ class QuantLinear(nn.Linear, QuantMixin):
     """
 
     def __init__(self, in_features: int, out_features: int, bias: bool, quant_config: QuantizationConfig,
-                 **kwargs: Dict[str, Any]) -> None:
+                 **kwargs: Any) -> None:
         super(QuantLinear, self).__init__(in_features, out_features, bias)
         input_qspec = quant_config.input_tensors
         output_qspec = quant_config.output_tensors
@@ -39,15 +39,20 @@ class QuantLinear(nn.Linear, QuantMixin):
     def from_float(cls,
                    float_module: nn.Module,
                    layer_quant_config: QuantizationConfig,
-                   reload: bool = False) -> nn.Linear:
-        bias = False if float_module.bias is None else False
-        quant_linear = cls(float_module.in_features,
-                           float_module.out_features,
-                           bias,
-                           layer_quant_config,
-                           kwargs={"reload": reload})
-        quant_linear.weight = float_module.weight
-        quant_linear.bias = float_module.bias
+                   reload: bool = False,
+                   weight_tensor: Optional[torch.Tensor] = None,
+                   bias_tensor: Optional[torch.Tensor] = None) -> nn.Linear:
+        bias = False if (float_module.bias is None) and (reload is False or bias_tensor is None) else True
+        quant_linear = cls(float_module.in_features, float_module.out_features, bias, layer_quant_config, reload=reload)
+        if reload is True and weight_tensor is not None:
+            quant_linear.weight.data = weight_tensor.to(float_module.weight.device)
+        else:
+            quant_linear.weight = float_module.weight
+
+        if reload is True and bias_tensor is not None:
+            quant_linear.bias.data = bias_tensor.to(float_module.weight.device)
+        else:
+            quant_linear.bias = float_module.bias
         return quant_linear
 
     def load_quant_params(self, params_dict: Dict[str, torch.Tensor]) -> None:

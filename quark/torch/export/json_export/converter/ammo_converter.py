@@ -5,10 +5,10 @@
 
 import torch
 from typing import Dict, List, Tuple, Optional, Union, Any
+import quark.torch.kernel  # noqa
 
 QUANTIZATION_NONE = ""
 QUANTIZATION_FP8 = "fp8"
-QUANTIZATION_INT8_SQ = "int8_sq"
 QUANTIZATION_INT4_AWQ = "int4_awq"
 QUANTIZATION_W4A8_AWQ = "w4a8_awq"
 
@@ -33,10 +33,13 @@ class AmmoConverter:
                 return QUANTIZATION_NONE
             elif "fp8" in w_dtype and w_qscheme == "per_tensor":
                 return QUANTIZATION_FP8
-            elif w_dtype == "int4" and w_qscheme == "per_group" and i_quantizer is None:
-                return QUANTIZATION_INT4_AWQ
-            elif w_dtype == "int8":
-                return QUANTIZATION_INT8_SQ
+            elif w_dtype == "int4" and w_qscheme == "per_group":
+                if i_quantizer is None:
+                    return QUANTIZATION_INT4_AWQ
+                elif i_quantizer.get("dtype", None) == "int8":
+                    return QUANTIZATION_W4A8_AWQ
+                else:
+                    raise ValueError("Unsupported quantization configuration to export vllm-adopt format")
             else:
                 raise ValueError("Unsupported quantization configuration to export vllm-adopt format")
 
@@ -61,9 +64,7 @@ class AmmoConverter:
         weight_scale = weight_scale.cpu()
 
         if self.quant_type == QUANTIZATION_FP8:
-            return (weight / weight_scale).to(torch.float8_e4m3fn).view(torch.int8)
-        elif self.quant_type == QUANTIZATION_INT8_SQ:
-            return (weight / weight_scale[:, None]).round().clamp(-128, 127).to(torch.int8)
+            return quark.torch.kernel.quant_fp8_e4m3(weight, weight_scale).view(torch.int8)
         elif self.quant_type in [QUANTIZATION_INT4_AWQ, QUANTIZATION_W4A8_AWQ]:
             out_dim = weight.shape[0]
             assert (out_dim % 2 == 0), f"Out dimension {out_dim} should be an even number."
