@@ -2,7 +2,7 @@ name: Nightly Build
 
 on:
   schedule:
-  - cron: '52 12 * * *'
+  - cron: '05 13 * * *'
 
 jobs:
   build-install-test-dist:
