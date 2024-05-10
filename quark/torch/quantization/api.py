@@ -18,7 +18,7 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 from quark.torch.utils.log import DebugLogger, ScreenLogger
 
-__all__ = ["AMDTorchQuantizer", "from_exported_files"]
+__all__ = ["AMDTorchQuantizer"]
 
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)

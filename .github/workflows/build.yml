@@ -37,4 +37,5 @@ jobs:
       run: |
         export HF_HOME="./"
         pip install pytest
+        pip install onnx
         ./test/run_all_test.sh

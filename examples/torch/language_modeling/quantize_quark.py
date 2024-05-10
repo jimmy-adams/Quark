@@ -223,10 +223,14 @@ def main(args: argparse.Namespace) -> None:
             export_path = args.output_dir
             batch_iter = iter(calib_dataloader)
             input_args = next(batch_iter)
+            if args.quant_scheme in ["w_int4_per_channel_sym", "w_uint4_per_group_asym", "w_int4_per_group_sym", "w_uint4_a_bfloat16_per_group_asym"]:
+                uint4_int4_flag = True
+            else:
+                uint4_int4_flag = False
 
             from quark.torch import AMDTorchExporter
             exporter = AMDTorchExporter(export_path)
-            exporter.export_onnx_model(model, input_args)
+            exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
 
     # 6. (Optional) Model Evaluation
     if not args.skip_evaluation:
