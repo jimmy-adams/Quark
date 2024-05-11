@@ -1,8 +1,32 @@
 # Installation Guide
 
-## Method 1: Install from pypi
+## Method 1: Install from whl (nightly version)
 
-Coming soon.
+1. Download whl package from this [link](https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/).
+
+2. Install quark whl package by
+
+```
+pip install [quark whl package].whl
+```
+
+3. Verify the installation.
+    
+    If the following command line does not report error, the installation is done.
+
+    ```
+        python -c "import quark"
+    ```
+
+4. (Optional)Compile the `fast quantization kernels`
+
+    When using Quark's quantization APIs for the first time, it will compile the `fast quantization kernels` using your installed torch and CUDA if available.
+    This process may take a few minutes but subsequent quantization calls will be much faster.
+    To invoke this compilation now and check if it is successful, run the following command:
+
+    ```bash
+    python -c "import quark.torch.kernel"
+    ```
 
 ## Method 2: Install from source code
 
@@ -27,21 +51,24 @@ Coming soon.
 
 5. Install the main component.
 
-    For user NOT change the code frequently, install with commands:
-
     ```
         python setup.py install
     ```
 
-    For user change the code frequently, install with commands:
-    
-    ```
-        python setup.py develop
-    ```
-
 6. Verify the installation.
-If the following command line does not report error, the installation is done.
+    
+    If the following command line does not report error, the installation is done.
 
     ```
         python -c "import quark"
+    ```
+
+7. (Optional)Compile the `fast quantization kernels`
+
+    When using Quark's quantization APIs for the first time, it will compile the `fast quantization kernels` using your installed torch and CUDA if available.
+    This process may take a few minutes but subsequent quantization calls will be much faster.
+    To invoke this compilation now and check if it is successful, run the following command:
+
+    ```bash
+    python -c "import quark.torch.kernel"
     ```

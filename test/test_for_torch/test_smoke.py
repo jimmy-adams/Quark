@@ -58,7 +58,7 @@ def test_smoke_basic_quantizization():
     '''
     Test Features:
         Data Type:                Float16 / Bfloat16 / Int4 / Uint4 / Int8 / FP8(e4m3fn)
-        Quantization Mode:        Post Training Weight-Only Quantization / Post Training Dynamic Quantization / Post Training Static Quantization
+        Quantization Strategies:  Post Training Weight-Only Quantization / Post Training Dynamic Quantization / Post Training Static Quantization
         Quantization Scheme:      Per tensor / Per channel / Per group
         Symmetric:                Symmetric / Asymmetric
         In-Place Replace OP:      nn.Linear

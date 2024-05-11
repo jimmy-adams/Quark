@@ -7,6 +7,8 @@ set -e
 export CUDA_VISIBLE_DEVICES=0
 
 export MODEL_DIR=facebook/opt-125m
+# export MODEL_DIR=facebook/opt-1.3b
+# export MODEL_DIR=facebook/opt-6.7b
 # export MODEL_DIR=Qwen/Qwen1.5-0.5B
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-7b
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Meta-Llama-3-8B

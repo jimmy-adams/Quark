@@ -4,20 +4,21 @@ This document provides examples of quantizing and exporting the language models(
 
 ## Models supported
 
-| Model Family | Model Name              | Scripts & Benchmark            | FP16    | BFP16   | FP8(+FP8_KV_CACHE) | W_UIN4(Per group)+A_BF16(+AWQ/GPTQ) | INT8    | SmoothQuant | FP8 SafeTensors Export | INT8 ONNX Export |
-| ------------ | ----------------------- | ------------------------------ | ------- | ------- | ------------------ | ----------------------------------- | ------- | ----------- | ---------------------- | ---------------- |
-| LLAMA 2      | meta-llama/Llama-2-*-hf | [link](models/llama/README.md) | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
-| LLAMA 3      | meta-llama/Llama-3-*-hf | [link](models/llama/README.md) | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
-| OPT          | facebook/opt-*          | [link](models/opt/README.md)   | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
-| Qwen 1.5     | Qwen/Qwen1.5-*          | [link](models/qwen2/README.md) | &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
+| Model Family | Model Name              |  FP16    | BFP16   | FP8(+FP8_KV_CACHE) | W_UIN4(Per group)+A_BF16(+AWQ/GPTQ) | INT8    | SmoothQuant | FP8 SafeTensors Export | INT8 ONNX Export |
+| ------------ | ----------------------- |  ------- | ------- | ------------------ | ----------------------------------- | ------- | ----------- | ---------------------- | ---------------- |
+| LLAMA 2      | meta-llama/Llama-2-*-hf |  &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
+| LLAMA 3      | meta-llama/Llama-3-*-hf |  &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
+| OPT          | facebook/opt-*          |  &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
+| Qwen 1.5     | Qwen/Qwen1.5-*          |  &check; | &check; | &check;            | &check;                             | &check; | &check;     | &times;                | &check;          |
 
 
 ## Preparation
+
 For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta. For additional details, see the [Llama2 page on Huggingface](https://huggingface.co/docs/transformers/main/en/model_doc/llama2). Upon obtaining permission, download the checkpoint to the `[llama2_checkpoint_folder]`
 
 ## Quantization & Export Scripts
 
-You can run the following python scripts in current path. Here we use Llama2-7b as an example.
+You can run the following python scripts in example path. Here we use Llama2-7b as an example.
 
 ### Recipe 1: Evaluation of Llama2 float16 model without quantization
 
@@ -78,8 +79,6 @@ If the code runs successfully, it will produce one JSON file and one .safetensor
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5487
 
-## Example Extension Guide
+## Example Extension
 
-### Configuration of quant_scheme
-
-If users want to expand their own quantization scripts to include other quantization schemes, they can refer to this [link](./../../../docs/source/md_sources/user_guide.md#configuration-setting) for help with the quantization configuration settings.
+If users want to expand their own quantization scripts to use other `quant config`, `calibration method` or `dataset`, they can refer the [User Guide](./../../../docs/source/md_sources/user_guide.md#quantization) for help.

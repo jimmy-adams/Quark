@@ -152,6 +152,16 @@ class QuantizationSpec:
 
 @dataclass
 class SmoothQuantConfig:
+    """
+    A data class that defines the specifications for Smooth Quantization.
+
+    :param str name: The name of the configuration, typically used to identify different quantization settings. Default is "smoothquant".
+    :param int alpha: The factor of adjustment in the quantization formula, influencing how aggressively weights are quantized. Default is 1.
+    :param float scale_clamp_min: The minimum scaling factor to be used during quantization, preventing the scale from becoming too small. Default is 1e-3.
+    :param Optional[List[Dict[str, str]]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
+    :param Optional[List[str]] embedding_layers: A list of embedding layer names that require special quantization handling to maintain their performance and accuracy. Default is None.
+    :param Optional[str] model_decoder_layers: Specifies any particular decoder layers in the model that might have unique quantization requirements. Default is None.
+    """
     name: str = "smoothquant"
     alpha: int = 1
     scale_clamp_min: float = 1e-3
@@ -170,6 +180,18 @@ PreQuantOptConfig = Union[SmoothQuantConfig, EqualizationConfig]
 
 @dataclass
 class AWQConfig:
+    """
+    Configuration for Activation-aware Weight Quantization (AWQ).
+
+    :param str name: The name of the quantization configuration. Default is "awq".
+    :param int bit: The bit width for weights, indicating the precision of quantization. Defaults to 4 bits.
+    :param bool sym: Indicates whether symmetric quantization should be used. If True, quantization is symmetric around zero. Default is False.
+    :param int group_size: The size of the group for grouped quantization, specifying how many weights are quantized together using the same scale and zero-point. Default is 128.
+    :param Type[AwqProcessor] algo_processor: The processor type that handles the AWQ algorithm logic.
+    :param Optional[List[Dict[str, str]]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is None.
+    :param Optional[str] model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is None.
+    :param Optional[List[str]] embedding_layers: Lists the embedding layers within the model that need to be quantized separately. Default is None.
+    """
     name: str = "awq"
     bit: int = 4  # The bit width for weights, default is 4 bits.
     sym: bool = False  # If symmetric quantization, default is False.
@@ -182,6 +204,21 @@ class AWQConfig:
 
 @dataclass
 class GPTQConfig:
+    """
+    A data class that defines the specifications for Accurate Post-Training Quantization for Generative Pre-trained Transformers (GPTQ).
+
+    :param str name: The configuration name. Default is "gptq".
+    :param int bit: The bit width for quantization, indicating the precision level of the quantized values. Defaults to 4 bits.
+    :param bool sym: Specifies whether symmetric quantization is used. Symmetric quantization centers the quantized values around zero. Default is False.
+    :param int group_size: Specifies the number of weights to be quantized together as a group, using the same scale and zero-point. Default is 128.
+    :param float damp_percent: The percentage used to dampen the quantization effect, aiding in the maintenance of accuracy post-quantization. Default is 0.01.
+    :param bool desc_act: Indicates whether descending activation is used, typically to enhance model performance with quantization. Default is True.
+    :param bool static_groups: Specifies whether the groups for quantization are static (fixed during initialization) or can be dynamically adjusted during training. Default is False.
+    :param bool true_sequential: Indicates whether the quantization should be applied in a truly sequential manner across the layers. Default is True.
+    :param Optional[List[str]] inside_layer_modules: Lists the names of internal layer modules within the model that require specific quantization handling. Default is None.
+    :param Optional[str] model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model. Default is None.
+    :param Optional[List[str]] embedding_layers: Identifies which embedding layers within the model need to be quantized separately to preserve embedding quality. Default is None.
+    """
     name: str = "gptq"
     bit: int = 4
     sym: bool = False

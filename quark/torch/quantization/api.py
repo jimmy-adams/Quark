@@ -26,15 +26,11 @@ logger = ScreenLogger(__name__)
 
 class AMDTorchQuantizer:
     """
-    Provides an API for quantizing deep learning models using PyTorch. This class handles the
-    configuration and processing of the model for quantization based on user-defined parameters.
+    Provides an API for quantizing deep learning models using PyTorch. This class handles the configuration and processing of the model for quantization based on user-defined parameters. It is essential to ensure that the 'config' provided has all necessary quantization parameters defined. This class assumes that the model is compatible with the quantization settings specified in 'config'.
 
     Args:
         config (Config): Configuration object containing settings for quantization.
 
-    Note:
-        It is essential to ensure that the 'config' provided has all necessary quantization parameters defined.
-        This class assumes that the model is compatible with the quantization settings specified in 'config'.
     """
 
     def __init__(self, config: Config) -> None:
@@ -50,10 +46,7 @@ class AMDTorchQuantizer:
                                                   DataLoader[Dict[str, torch.Tensor]]]
     ) -> nn.Module:
         """
-        This function aims to quantize the given PyTorch model to optimize its performance and reduce its size. This function accepts a model and a torch dataloader.
-        The dataloader is used to provide data necessary for calibration during the quantization process.
-        Depending on the type of data provided (either tensors directly or structured as lists or dictionaries of tensors), the function will adapt
-        the quantization approach accordingly.
+        This function aims to quantize the given PyTorch model to optimize its performance and reduce its size. This function accepts a model and a torch dataloader. The dataloader is used to provide data necessary for calibration during the quantization process. Depending on the type of data provided (either tensors directly or structured as lists or dictionaries of tensors), the function will adapt the quantization approach accordingly.It's important that the model and dataloader are compatible in terms of the data they expect and produce. Misalignment in data handling between the model and the dataloader can lead to errors during the quantization process.
 
         Parameters:
             model (nn.Module): The PyTorch model to be quantized. This model should be already trained and ready for quantization.
@@ -69,11 +62,23 @@ class AMDTorchQuantizer:
 
             .. code-block:: python
 
-                quantized_model = self.quantize_model(model, dataloader)
+                # Model & Data preparation
+                from transformers import AutoModelForCausalLM, AutoTokenizer
+                model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+                model.eval()
+                tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
+                from quark.torch.quantization.config.config import Config
+                from quark.torch.quantization.config.custom_config import DEFAULT_W_UINT4_PER_GROUP_CONFIG
+                quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
+                from torch.utils.data import DataLoader
+                text = "Hello, how are you?"
+                tokenized_outputs = tokenizer(text, return_tensors="pt")
+                calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
 
-        Note:
-            It's important that the model and dataloader are compatible in terms of the data they expect and produce. Misalignment in data handling
-            between the model and the dataloader can lead to errors during the quantization process.
+                from quark.torch import AMDTorchQuantizer
+                quantizer = AMDTorchQuantizer(quant_config)
+                quant_model = quantizer.quantize_model(model, calib_dataloader)
+
         """
 
         self.model = model
@@ -154,6 +159,7 @@ class AMDTorchQuantizer:
                 else:
                     self.model(data)
             logger.info("Calibration end.")
+        logger.info("Model quantization has been completed.")
 
         # step5[optional]: do evaluation, turn on quantize
         # TODO: Add fake_quant to GPTQ
