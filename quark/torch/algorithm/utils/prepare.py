@@ -51,15 +51,20 @@ def cache_model_inps(quant_model: BaseQuantModelForCausalLM, model: PreTrainedMo
     cur_layer_device = get_device(modules[0])
     modules[0] = Catcher(modules[0])
     for sample in samples:
-        for k, v in sample.items():
-            if len(v.shape) == 1:
-                v = v.unsqueeze(0)
-            sample[k] = move_to_device(v, cur_layer_device)
-        try:
-            model(**sample)
-
-        except ValueError:  # work with early exit
-            pass
+        if isinstance(sample, torch.Tensor):
+            try:
+                model(sample)
+            except ValueError:  # work with early exit
+                pass
+        else:
+            for k, v in sample.items():
+                if len(v.shape) == 1:
+                    v = v.unsqueeze(0)
+                sample[k] = move_to_device(v, cur_layer_device)
+            try:
+                model(**sample)
+            except ValueError:  # work with early exit
+                pass
     del samples
     modules[0] = modules[0].module  # restore
     # inps = inps[0]

@@ -34,7 +34,7 @@ jobs:
     - name: unit test
       run: |
         export HF_HOME="./"
-        pip install pytest
+        ./test/install_requirements.sh
         ./test/run_all_test.sh
 
     - name: Package and publish whl

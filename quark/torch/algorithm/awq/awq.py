@@ -209,6 +209,7 @@ class AwqProcessor(BaseAlgoProcessor):
         group_size = self.group_size if self.group_size > 0 else w.shape[1]
         input_feat = input_feat.view(-1, input_feat.shape[-1])
         input_feat = input_feat.reshape(1, input_feat.shape[0], -1, group_size)
+        n_sample_token = min(input_feat.shape[1], n_sample_token)
         input_feat = input_feat[:, 0::input_feat.shape[1] // n_sample_token]
         w = w.reshape(w.shape[0], 1, -1, group_size)
 
@@ -306,16 +307,23 @@ class AwqProcessor(BaseAlgoProcessor):
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
         modules = self.awq_model.get_model_layers(self.model, self.model_decoder_layers)
-        batch_inps = [sample['input_ids'] for sample in self.data_loader]
+        batch_inps = []
+        for sample in self.data_loader:
+            if isinstance(sample, Dict):
+                batch_inps.append(sample['input_ids'])
+            elif isinstance(sample, torch.Tensor):
+                batch_inps.append(sample)
+
         batch_inps = torch.cat(batch_inps, dim=0)
         batched_samples = {}
         batched_samples['input_ids'] = batch_inps
         data_loader_iter = iter(self.data_loader)
         first_batch = next(data_loader_iter)
-        for k, v in first_batch.items():
-            if k == 'input_ids':
-                continue
-            batched_samples[k] = v
+        if not isinstance(first_batch, torch.Tensor):
+            for k, v in first_batch.items():
+                if k == 'input_ids':
+                    continue
+                batched_samples[k] = v
         modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, [batched_samples],
                                                          self.embedding_layers)
         return modules, layer_kwargs, inputs[0]

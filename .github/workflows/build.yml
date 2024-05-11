@@ -36,6 +36,5 @@ jobs:
     - name: unit test
       run: |
         export HF_HOME="./"
-        pip install pytest
-        pip install onnx
+        ./test/install_requirements.sh
         ./test/run_all_test.sh

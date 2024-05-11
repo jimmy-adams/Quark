@@ -1,0 +1,217 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
+import os
+import sys
+import torch
+from torch.utils.data import DataLoader
+from dataclasses import replace
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from quark.torch import AMDTorchQuantizer
+from quark.torch.quantization.config.config import QuantizationConfig, Config
+from quark.torch.quantization.config.custom_config import DEFAULT_W_UINT4_PER_GROUP_CONFIG, \
+                                                          DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG, \
+                                                          DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, \
+                                                          FP8_PER_TENSOR_SPEC, \
+                                                          DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG, \
+                                                          DEFAULT_W_INT4_PER_TENSOR_CONFIG, \
+                                                          DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG, \
+                                                          DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG, \
+                                                          DEFAULT_W_INT4_PER_CHANNEL_CONFIG, \
+                                                          DEFAULT_FLOAT16_CONFIG, \
+                                                          DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, \
+                                                          DEFAULT_AWQ_CONFIG, \
+                                                          DEFAULT_SMOOTH_QUANT_CONFIG, \
+                                                          DEFAULT_GPTQ_CONFIG
+
+sys.path.append("..")
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+def get_dataloader():
+    text = "Hello, how are you?"
+    tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
+    tokenized_outputs = tokenizer(text, return_tensors="pt")
+    calib_dataloader = DataLoader(tokenized_outputs['input_ids'].to(device))
+    return calib_dataloader
+
+def quantize_model(quant_config):
+    # Get model
+    model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+    model.eval()
+    model = model.to(device)
+
+    # Get dataloader
+    calib_dataloader = get_dataloader()
+
+    # Quantize model
+    quantizer = AMDTorchQuantizer(quant_config)
+    quant_model = quantizer.quantize_model(model, calib_dataloader)
+
+    # Inference with quantized model
+    for i in calib_dataloader:
+        quant_model(i)
+    return quant_model
+
+def test_smoke_basic_quantizization():
+    '''
+    Test Features:
+        Data Type:                Float16 / Bfloat16 / Int4 / Uint4 / Int8 / FP8(e4m3fn)
+        Quantization Mode:        Post Training Weight-Only Quantization / Post Training Dynamic Quantization / Post Training Static Quantization
+        Quantization Scheme:      Per tensor / Per channel / Per group
+        Symmetric:                Symmetric / Asymmetric
+        In-Place Replace OP:      nn.Linear
+    '''
+    quant_config_list = [
+        DEFAULT_FLOAT16_CONFIG,
+        DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG,
+        DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG,
+        DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG,
+        DEFAULT_W_INT4_PER_TENSOR_CONFIG,
+        DEFAULT_W_INT4_PER_CHANNEL_CONFIG,
+        DEFAULT_W_UINT4_PER_GROUP_CONFIG,
+        DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG,
+        DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG,
+        DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG,
+    ]
+
+    for quant_config in quant_config_list:
+        quant_config = Config(global_quant_config=quant_config)
+        quantize_model(quant_config)
+
+def test_smoke_kv_cache_quant():
+    '''
+    Test Features:
+        KV-Cache Quant:           FP8 KV-Cache Quant
+    '''
+    quant_config = Config(global_quant_config=DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG)
+    KV_CACHE_CFG = {
+                    "*.v_proj":
+                    QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                       output_tensors=FP8_PER_TENSOR_SPEC,
+                                       weight=FP8_PER_TENSOR_SPEC),
+                    "*.k_proj":
+                    QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                       output_tensors=FP8_PER_TENSOR_SPEC,
+                                       weight=FP8_PER_TENSOR_SPEC),
+                }
+    quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG)
+
+    quantize_model(quant_config)
+
+def test_smoke_calibration_method():
+    '''
+    Test Features:
+        Calibration method:       MinMax / Percentile / MSE
+    '''
+    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_TENSOR_CONFIG)
+
+    from quark.torch.quantization.observer.observer import PerTensorPercentileObserver, PerTensorMSEObserver
+
+    supported_observers = [PerTensorPercentileObserver, PerTensorMSEObserver]
+
+    for observer in supported_observers:
+        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, observer_cls=observer)
+        quantize_model(quant_config)
+
+
+def test_smoke_export_vllm_adopt_safetensors():
+    '''
+    Test Features:
+        Export Format:            SafeTensors
+    '''
+    quant_config = Config(global_quant_config=DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG)
+
+    # Get model
+    model = AutoModelForCausalLM.from_pretrained("Qwen/Qwen1.5-0.5B")  # Use Qwen model to avoid the accessing permission of Llama2
+    model.eval()
+    model = model.to(device)
+
+    # Get dataloader
+    text = "Hello, how are you?"
+    tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen1.5-0.5B")
+    tokenized_outputs = tokenizer(text, return_tensors="pt")
+    calib_dataloader = DataLoader(tokenized_outputs['input_ids'].to(device))
+
+    # Quantize model
+    quantizer = AMDTorchQuantizer(quant_config)
+    quant_model = quantizer.quantize_model(model, calib_dataloader)
+
+    with torch.inference_mode():
+        export_path = "./smoke_test_output"
+        from quark.torch import AMDTorchExporter
+        exporter = AMDTorchExporter(export_path)
+        exporter.export_model_info(quant_model, "llama", torch.bfloat16, export_type="vllm-adopt")
+        if os.path.isdir(export_path):
+            try:
+                os.rmdir(export_path)
+            except OSError as e:
+                pass
+
+def test_smoke_export_onnx():
+    '''
+    Test Features:
+        Export Format:            ONNX
+    '''
+    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_TENSOR_CONFIG)
+
+    quant_model = quantize_model(quant_config)
+    with torch.inference_mode():
+        calib_dataloader = get_dataloader()
+        batch_iter = iter(calib_dataloader)
+        input_args = next(batch_iter)
+
+        from quark.torch import AMDTorchExporter
+        export_path = "./smoke_test_output"
+        exporter = AMDTorchExporter(export_path)
+        exporter.export_onnx_model(quant_model, input_args)
+        if os.path.isdir(export_path):
+            try:
+                os.rmdir(export_path)
+            except OSError as e:
+                pass
+
+def set_config_for_quant_algo(quant_config):
+    quant_config.algo_config.scaling_layers = [
+        {"prev_op": "self_attn_layer_norm", "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"], "inp": "self_attn.q_proj", "module2inspect": "self_attn", "has_kwargs": True, "help": "attention input"},
+        {"prev_op": "self_attn.v_proj", "layers": ["self_attn.out_proj"], "inp": "self_attn.out_proj", "module2inspect": None, "has_kwargs": False, "help": "attention out"},
+        {"prev_op": "final_layer_norm", "layers": ["fc1"], "inp": "fc1", "module2inspect": None, "has_kwargs": False, "help": "linear 1"},
+        {"prev_op": "fc1", "layers": ["fc2"], "inp": "fc2", "module2inspect": None, "has_kwargs": False, "help": "linear 2"}
+    ]
+    quant_config.algo_config.model_decoder_layers = "model.decoder.layers"
+    quant_config.algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
+    EXCLUDE_LAYERS = ["lm_head"]
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+    return quant_config
+
+def test_smoke_smooth_quant_quantization():
+    '''
+    Test Features:
+        Pre-Quant Optimization:   SmoothQuant
+    '''
+    quant_config = DEFAULT_SMOOTH_QUANT_CONFIG
+    quant_config = set_config_for_quant_algo(quant_config)
+    quantize_model(quant_config)
+
+def test_smoke_awq_quantization():
+    '''
+    Test Features:
+        Quant Algorithm:          AWQ
+    '''
+    quant_config = DEFAULT_AWQ_CONFIG
+    quant_config = set_config_for_quant_algo(quant_config)
+    quantize_model(quant_config)
+
+def test_smoke_gptq_quantization():
+    '''
+    Test Features:
+        Quant Algorithm:          GPTQ
+    '''
+    quant_config = DEFAULT_GPTQ_CONFIG
+    quant_config.algo_config.inside_layer_modules = ["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"]
+    quant_config.algo_config.model_decoder_layers = "model.decoder.layers"
+    quant_config.algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
+    EXCLUDE_LAYERS = ["lm_head"]
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config)
