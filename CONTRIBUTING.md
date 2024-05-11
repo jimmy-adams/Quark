@@ -27,7 +27,7 @@ Welcome to the Quark project! We're excited to have you on board and look forwar
 4. Unit testing:<br>
     - Use pytest as the default testing framework for the project. Install pytest with:
         ```shell
-        pip install pytest
+        ./test/install_requirements.sh
         ```
     - All test suites are located in the test folder and start with test_. Run the entire test suite with:
         ```shell
