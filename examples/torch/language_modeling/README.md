@@ -13,16 +13,7 @@ This document provides examples of quantizing and exporting the language models(
 
 
 ## Preparation
-
-1. Install Anaconda by following this [guide](https://www.anaconda.com/). Then create and activate a conda environment using the command below:
-```
-    conda create -n quark python=3.9
-    conda activate quark
-```
-
-2. Install Quark referring this [guide](./../../../docs/source/md_sources/install.md).
-
-3. For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta. For additional details, see the [Llama2 page on Huggingface](https://huggingface.co/docs/transformers/main/en/model_doc/llama2). Upon obtaining permission, download the checkpoint to the `[llama2_checkpoint_folder]`
+For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta. For additional details, see the [Llama2 page on Huggingface](https://huggingface.co/docs/transformers/main/en/model_doc/llama2). Upon obtaining permission, download the checkpoint to the `[llama2_checkpoint_folder]`
 
 ## Quantization & Export Scripts
 
