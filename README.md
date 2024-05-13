@@ -38,7 +38,8 @@ Quark-PyTorch aims to provide developers with a flexible, efficient, and easy-to
     + **OPT**: facebook/opt-125m, facebook/opt-1.3b, facebook/opt-6.7b
     + **Qwen 1.5**: Qwen/Qwen1.5-0.5b, Qwen/Qwen1.5-7b
 
-Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md#supported-features). Details of verified models can be found in the [Language Model Examples](examples/torch/language_modeling/README.md).
+> **Note**:
+> Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md#supported-features). Details of verified models can be found in the [Language Model Examples](examples/torch/language_modeling/README.md).
 
 ### Installation
 
@@ -54,19 +55,13 @@ Details of key features can be found in the [User Guide](./docs/source/md_source
         pip install [quark whl package].whl
         ```
 
-    4. (Optional) Verify the installation.
+    4. (Optional) Verify the installation. If the following command line does not report error, the installation is done.
 
-    If the following command line does not report error, the installation is done.
+        ```
+            python -c "import quark"
+        ```
 
-    ```
-        python -c "import quark"
-    ```
-
-    5. (Optional) Compile the `fast quantization kernels`
-
-    When using Quark's quantization APIs for the first time, it will compile the `fast quantization kernels` using your installed torch and CUDA if available.
-    This process may take a few minutes but subsequent quantization calls will be much faster.
-    To invoke this compilation now and check if it is successful, run the following command:
+    5. (Optional) Compile the `fast quantization kernels`. When using Quark's quantization APIs for the first time, it will compile the `fast quantization kernels` using your installed torch and CUDA if available. This process may take a few minutes but subsequent quantization calls will be much faster. To invoke this compilation now and check if it is successful, run the following command:
 
         ```bash
         python -c "import quark.torch.kernel"
