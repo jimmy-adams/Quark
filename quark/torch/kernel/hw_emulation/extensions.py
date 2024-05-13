@@ -4,7 +4,7 @@
 #
 
 from pathlib import Path
-from typing import Any, List
+from typing import Any, List, Optional
 import torch
 from torch.utils.cpp_extension import load, _get_build_directory
 import os
@@ -16,7 +16,8 @@ logger = ScreenLogger(__name__)
 path = Path(__file__).parent
 
 
-def compile_kernel(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str], extra_cflags: List[str]) -> Any:
+def compile_kernel(kernel_name: str, compile_dir: Optional[str], extra_cuda_cflags: List[str],
+                   extra_cflags: List[str]) -> Any:
     os_name = platform.system()
     if os_name == "Windows":
         logger.warning("Windows system only support CPU mode, skip compiling kernel, Quark runs in CPU mode.")
@@ -24,7 +25,13 @@ def compile_kernel(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[s
         if torch.cuda.is_available():
             try:
                 verbose_flag = False
-                logger.info("C++ kernel build directory " + _get_build_directory(kernel_name, verbose_flag))
+                compile_dir = "" if compile_dir is None else compile_dir
+                compile_dir = _get_build_directory(kernel_name, verbose_flag) if compile_dir == "" else compile_dir
+
+                if not os.path.exists(compile_dir):
+                    os.makedirs(compile_dir)
+
+                logger.info("C++ kernel build directory " + compile_dir)
                 return load(name=kernel_name,
                             sources=[
                                 str(path / "csrc/python_function_export.cpp"),
@@ -62,15 +69,12 @@ if torch.cuda.is_available():
     else:
         extra_cuda_cflags.extend(["-O2"])
 
-compile_dir = path / 'compile_dir/'
+compile_dir = None
 kernel_name = "kernel_ext"
 is_python_module = True
 
-if not os.path.exists(compile_dir):
-    os.makedirs(compile_dir)
-
 start_time = time.time()
-kernel_ext = compile_kernel(kernel_name, str(compile_dir), extra_cuda_cflags, extra_cflags)
+kernel_ext = compile_kernel(kernel_name, compile_dir, extra_cuda_cflags, extra_cflags)
 end_time = time.time()
 execution_time = end_time - start_time
 logger.info(
