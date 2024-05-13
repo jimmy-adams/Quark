@@ -44,9 +44,9 @@ Quark-PyTorch aims to provide developers with a flexible, efficient, and easy-to
 
 - Install from whl (nightly version)
 
-    1. Install torch and torchvision for the compute platform(CUDA, ROCM, CPU...) by following this [guide](https://pytorch.org/). Version of torch >= 2.2.0.
+    1. Install [torch](https://pytorch.org/) and torchvision for the compute platform(CUDA, ROCM, CPU...). Version of torch >= 2.2.0.
 
-    2. Download whl package from this [link](https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/).
+    2. Download the `.whl` package from this [link](https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/), or acquire the `.whl` package from the `.tar` file.
 
     3. Install quark whl package by
 
