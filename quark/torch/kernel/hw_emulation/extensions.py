@@ -6,7 +6,7 @@
 from pathlib import Path
 from typing import Any, List
 import torch
-from torch.utils.cpp_extension import load
+from torch.utils.cpp_extension import load, _get_build_directory
 import os
 import time
 import platform
@@ -23,6 +23,8 @@ def compile_kernel(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[s
     else:
         if torch.cuda.is_available():
             try:
+                verbose_flag = False
+                logger.info("C++ kernel build directory " + _get_build_directory(kernel_name, verbose_flag))
                 return load(name=kernel_name,
                             sources=[
                                 str(path / "csrc/python_function_export.cpp"),
@@ -36,7 +38,7 @@ def compile_kernel(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[s
                             build_directory=compile_dir,
                             extra_cuda_cflags=extra_cuda_cflags,
                             extra_cflags=extra_cflags,
-                            verbose=False)
+                            verbose=verbose_flag)
             except Exception as e:
                 logger.error("C++ kernel compile error\n" + str(e) +
                              "\n\nPlease check if CUDA_HOME or ROCM_HOME is set.")
