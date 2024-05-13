@@ -13,7 +13,7 @@ Welcome to Quark's documentation!
    md_sources/quark_torch_main_gen.md
    md_sources/install.md
    md_sources/quick_start.md
-   md_sources/faq.md
    md_sources/user_guide_gen.md
    api_doc/apis.rst
    md_sources/example_gen.md
+   md_sources/faq.md
