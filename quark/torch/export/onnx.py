@@ -4,10 +4,14 @@
 #
 
 import os
-import onnx  # type: ignore
 from quark.torch.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
+
+try:
+    import onnx  # type: ignore
+except ModuleNotFoundError:
+    logger.error("Please install onnx package if exporting onnx graph.")
 
 
 def convert_model_to_uint4_int4(onnx_graph: str) -> None:

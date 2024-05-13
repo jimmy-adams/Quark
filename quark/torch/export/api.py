@@ -19,7 +19,6 @@ from quark.torch.export.json_export.builder.native_model_info_builder import Nat
 from quark.torch.export.json_export.utils.utils import split_model_info
 from quark.torch.export.json_export.converter.ammo_converter import AmmoConverter
 from quark.torch.utils.log import ScreenLogger
-from quark.torch.export.onnx import convert_model_to_uint4_int4
 
 __all__ = ["AMDTorchExporter"]
 
@@ -149,7 +148,7 @@ class AMDTorchExporter:
             Mix quantization of int4/uint4 and int8/uint8 is not supported currently.
             In other words, if the model contains both quantized nodes of uint4/int4 and uint8/int8, this function cannot be used to export the ONNX graph.
         """
-
+        from quark.torch.export.onnx import convert_model_to_uint4_int4
         for module in model.modules():
             if isinstance(module, FakeQuantize):
                 module.disable_observer()
