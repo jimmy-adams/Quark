@@ -11,7 +11,7 @@ Quark for PyTorch provides the key features as below:
 
 | Feature Name           | Feature Value                                        |
 | ---------------------- | ---------------------------------------------------- |
-| Data Type              | Float16 / Bfloat16 / Int4 / Uint4 / Int8/ FP8(e4m3fn)|
+| Data Type              | [Float16]((https://en.wikipedia.org/wiki/Half-precision_floating-point_format)) / [Bfloat16]((https://en.wikipedia.org/wiki/Bfloat16_floating-point_format)) / Int4 / Uint4 / Int8/ [FP8(e4m3fn)]((https://www.opencompute.org/documents/ocp-8-bit-floating-point-specification-ofp8-revision-1-0-2023-06-20-pdf))|
 | Quant Type             | Static quant / Dynamic quant / Weight only quant     |
 | Quant Scheme           | Per tensor / Per channel / Per group                 |
 | Symmetric              | Symmetric / Asymmetric                               |
@@ -21,13 +21,10 @@ Quark for PyTorch provides the key features as below:
 | In-Place Replace OP    | nn.Linear                                            |
 | Pre-Quant Optimization | SmoothQuant                                          |
 | Quant Algorithm        | AWQ / GPTQ                                           |
-| Export Format          | ONNX / SafeTensors                                   |
-| Computing platform     | ROCm / CUDA / CPU                                    |
-| Operating Systems      | Windows / Linux                                      |
+| Export Format          | [ONNX](#onnx-exporting) / [Json-Safetensors(vLLM Adopted)](#json-safetensors-exporting)|
+| Operating Systems      | Linux(ROCm/CUDA) / Windows(CPU)                      |
 
-### Data Type
-
-Quark for PyTorch supports quantizing Pytorch float model(`float32`/`float16`/`bfloat16`) to the [`float16`](https://en.wikipedia.org/wiki/Half-precision_floating-point_format), [`bfloat16`](https://en.wikipedia.org/wiki/Bfloat16_floating-point_format), `int4`, `uint4`, `int8`, and [`fp8(e4m3fn)`](https://www.opencompute.org/documents/ocp-8-bit-floating-point-specification-ofp8-revision-1-0-2023-06-20-pdf). Conventionally, `int4` and `int8` are commonly used for symmetric quantization, while `uint4` is used for asymmetric quantization.
+We present detailed explanations of these features:
 
 ### Quantization Strategies
 
@@ -110,10 +107,6 @@ $$
 
 - **MSE Calibration method**: The `MSE` (Mean Squared Error) calibration method refers to a method where calibration is performed by minimizing the mean squared error between the predicted outputs and the actual outputs. This method is typically used in regression contexts where the goal is to adjust model parameters or data transformations to reduce the average squared difference between estimated values and the true values. MSE calibration helps in refining model accuracy by fine-tuning predictions to be as close as possible to the real data points.
 
-### Scaling Factor Data Type
-
-Quark for PyTorch supports `float32`, `float16`, and `bfloat16` as scaling factor data types.
-
 ### KV-Cache Quant
 
 Quark for PyTorch supports the quantization of `kv cache` in the attention layer of transformer models.
@@ -129,10 +122,6 @@ Quark for PyTorch supports `AWQ` and `GPTQ` as the pre-quant optimization.
 - [**AWQ**](https://arxiv.org/pdf/2306.00978) : Quark for PyTorch re-implements the algorithm of AWQ. Quark for PyTorch only supports `AWQ` with quantization data type as `uint4` and `per group`, running on `Linux` with the `GPU mode` for now.
 
 - [**GPTQ**](https://arxiv.org/pdf/2210.17323) : Quark for PyTorch re-implements the algorithm of GPTQ. Quark for PyTorch only supports `GPTQ` with quantization data type as `uint4` and `per group`, running on `Linux` with the `GPU mode` for now.
-
-### Export Format
-
-Quark for PyTorch supports exporting quantized models in `ONNX` and `SafeTensors` formats.
 
 ## Quantization
 

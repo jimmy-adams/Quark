@@ -29,8 +29,7 @@ Quark-PyTorch aims to provide developers with a flexible, efficient, and easy-to
     + **In-Place Replace OP**: nn.Linear
     + **Pre-Quant Optimization**: SmoothQuant
     + **Quant Algorithm**: AWQ, GPTQ
-    + **Export Format**: ONNX, SafeTensors
-    + **Computing platform**: ROCm, CUDA, CPU
+    + **Export Format**: ONNX, Json-Safetensors(vLLM Adopted)
     + **Operating Systems**: Linux(ROCm, CUDA), Windows(CPU)
 - **Verified models**:
     + **LLAMA 2**: meta-llama/Llama-2-7b-hf, meta-llama/Llama-2-70b-hf
