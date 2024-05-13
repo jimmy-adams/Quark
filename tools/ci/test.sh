@@ -29,8 +29,8 @@ whlname_newestdate=$(echo "$whlname" | grep -o 'dev[^+]*'| awk -F'dev' '{print $
 whlname=$(echo "$whlname" | grep -m 1 -o "quark-.*${whlname_newestdate}.*\.gz")
 whl_with_url="${url}${whlname}"
 wget --no-check-certificate $whl_with_url
-tar -zxvf $whl_with_url
-tar_name=$(echo "$whl_with_url" | sed 's/\.tar\.gz$//')
+tar -zxvf $whlname
+tar_name=$(echo "$whlname" | sed 's/\.tar\.gz$//')
 pip install  --trusted-host xcoartifactory  ${tar_name}/*.whl
 
 python -c 'import torch;print(torch.cuda.is_available())'
