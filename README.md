@@ -31,7 +31,7 @@ Quark-PyTorch aims to provide developers with a flexible, efficient, and easy-to
     + **Quant Algorithm**: AWQ, GPTQ
     + **Export Format**: ONNX, SafeTensors
     + **Computing platform**: ROCm, CUDA, CPU
-    + **Operating Systems**: Windows, Linux
+    + **Operating Systems**: Linux(ROCm, CUDA), Windows(CPU)
 - **Verified models**:
     + **LLAMA 2**: meta-llama/Llama-2-7b-hf, meta-llama/Llama-2-70b-hf
     + **LLAMA 3**: meta-llama/Llama-3-8b-hf
@@ -39,7 +39,7 @@ Quark-PyTorch aims to provide developers with a flexible, efficient, and easy-to
     + **Qwen 1.5**: Qwen/Qwen1.5-0.5b, Qwen/Qwen1.5-7b
 
 > **Note**:
-> Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md#supported-features). Details of verified models can be found in the [Language Model Examples](examples/torch/language_modeling/README.md).
+> Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md#supported-features). Details of verified models can be found in the [Language Model Examples](examples/torch/language_modeling/README.md). Check out our [FAQ](./docs/source/md_sources/faq.md) for more details.
 
 ### Installation
 

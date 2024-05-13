@@ -118,10 +118,6 @@ Quark for PyTorch supports `float32`, `float16`, and `bfloat16` as scaling facto
 
 Quark for PyTorch supports the quantization of `kv cache` in the attention layer of transformer models.
 
-### In-Place Replace OP
-
-Quark for PyTorch supports `nn.Linear` as the in-place replace operation.
-
 ### Pre-Quant Optimization
 
 Quark for PyTorch supports `SmoothQuant` as the pre-quant optimization.
@@ -137,14 +133,6 @@ Quark for PyTorch supports `AWQ` and `GPTQ` as the pre-quant optimization.
 ### Export Format
 
 Quark for PyTorch supports exporting quantized models in `ONNX` and `SafeTensors` formats.
-
-### Computing platform
-
-Quark for PyTorch is compatible with ROCm, CUDA, and CPU platforms. The version of the computing platform used depends on the version of PyTorch.
-
-### Operating Systems
-
-Quark for PyTorch can be run on Linux with the GPU mode and on Windows with the CPU mode.
 
 ## Quantization
 
