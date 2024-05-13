@@ -1,0 +1,47 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
+# Configuration file for the Sphinx documentation builder.
+#
+# For the full list of built-in configuration values, see the documentation:
+# https://www.sphinx-doc.org/en/master/usage/configuration.html
+
+import os
+
+# -- Project information -----------------------------------------------------
+# https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
+
+project = 'Quark'
+copyright = '2023, Advanced Micro Devices, Inc. All rights reserved'
+author = 'Quark team'
+
+# -- General configuration ---------------------------------------------------
+# https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
+
+extensions = [
+    "recommonmark", "sphinx.ext.githubpages"
+]
+
+html_theme = 'sphinx_rtd_theme'
+html_static_path = ['_static']
+
+source_suffix = [".rst", ".md"]
+
+def get_log_files():
+    log_file_names = []
+    for file in os.listdir(os.getcwd()):
+        if file.endswith(".log"):
+            file_name = os.path.splitext(file)[0]
+            log_file_names.append(file_name)
+            turn_log_into_md(file, file_name)
+    return log_file_names
+
+def turn_log_into_md(log_file, file_name):
+    if not os.path.exists("docs"):
+        os.makedirs("docs")
+    with open(log_file, 'r') as log, open(f"docs/{file_name}.md", 'w') as md:
+        md.write(f"# {file_name}\n")
+        for line in log:
+            md.write(line)

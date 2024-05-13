@@ -1,0 +1,52 @@
+name: quant models on rocm
+
+# on:
+#   push:
+#     branches:
+#       - main
+on:
+  schedule:
+  - cron: '55 09 * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: [ MI210-3 ]
+    steps:
+    - uses: actions/checkout@v3
+    - name: Setup Pages
+      id: pages
+      uses: actions/configure-pages@v2
+    - name: Run regresion test
+      env:
+        HUGGINGFACE_HUB_CACHE: /scratch/yuzho/huggingface/hub/
+        HF_DATASETS_CACHE: /scratch/yuzho/huggingface/datasets/
+        CUDA_VISIBLE_DEVICES: 2
+        PRETRAINED_MODEL_DIR: /scratch/yuzho/huggingface/hub/
+      run: |
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh $GITHUB_WORKSPACE $HUGGINGFACE_HUB_CACHE $HF_DATASETS_CACHE $CUDA_VISIBLE_DEVICES $PRETRAINED_MODEL_DIR
+    - name: Upload quark docs
+      uses: actions/upload-pages-artifact@v1
+      with:
+        path: tools/ci/_docs_build/html
+
+
+  # Deployment job
+  # deploy:
+  #   environment:
+  #     name: github-pages
+  #     url: ${{ steps.deployment.outputs.page_url }}
+  #   runs-on: [ MI210-3 ]
+  #   needs: build
+  #   steps:
+  #     - name: Deploy results to GitHub Pages
+  #       id: deployment
+  #       uses: actions/deploy-pages@v1

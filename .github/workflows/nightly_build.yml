@@ -2,7 +2,7 @@ name: Nightly Build
 
 on:
   schedule:
-  - cron: '05 13 * * *'
+  - cron: '40 09 * * *'
 
 jobs:
   build-install-test-dist:
@@ -26,6 +26,7 @@ jobs:
     - name: Build wheel
       run: |
         NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39
+        NIGHTLY=TRUE ./tools/packaging.sh
 
     - name: Install the package from wheel
       run: |
@@ -41,7 +42,7 @@ jobs:
       if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}/nightly
-        $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
+        $JFROG_CLI rt upload  --flat --recursive=false '*.gz' ${ARTIFACTORY_DIR}/
       env:
         JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
         REPO_ROOT: uai-pip-local/com/amd/quark
