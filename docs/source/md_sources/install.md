@@ -2,15 +2,17 @@
 
 ## Method 1: Install from whl (nightly version)
 
-1. Download whl package from this [link](https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/).
+1. Install torch and torchvision for the compute platform(CUDA, ROCM, CPU...) by following this [guide](https://pytorch.org/). Version of torch >= 2.2.0.
 
-2. Install quark whl package by
+2. Download whl package from this [link](https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/).
 
-```
-pip install [quark whl package].whl
-```
+3. Install quark whl package by
 
-3. Verify the installation.
+    ```
+    pip install [quark whl package].whl
+    ```
+
+4. (Optional) Verify the installation.
     
     If the following command line does not report error, the installation is done.
 
@@ -18,7 +20,7 @@ pip install [quark whl package].whl
         python -c "import quark"
     ```
 
-4. (Optional)Compile the `fast quantization kernels`
+5. (Optional) Compile the `fast quantization kernels`
 
     When using Quark's quantization APIs for the first time, it will compile the `fast quantization kernels` using your installed torch and CUDA if available.
     This process may take a few minutes but subsequent quantization calls will be much faster.

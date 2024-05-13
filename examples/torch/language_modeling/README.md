@@ -1,6 +1,6 @@
 #  Language Model Quantization using Quark
 
-This document provides examples of quantizing and exporting the language models(OPT, Llama...) using Quark.
+This document provides examples of quantizing and exporting the language models(OPT, Llama...) using Quark. We offer several scripts for various quantization strategies. If users wish to customize their own `calibration method`, `dataset` or `quant config`, they can refer to the [User Guide](./../../../docs/source/md_sources/user_guide.md#quantization) for help.
 
 ## Models supported
 
@@ -18,7 +18,7 @@ For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoi
 
 ## Quantization & Export Scripts
 
-You can run the following python scripts in example path. Here we use Llama2-7b as an example.
+You can run the following python scripts in the `examples/torch/language_modeling` path. Here we use Llama2-7b as an example.
 
 ### Recipe 1: Evaluation of Llama2 float16 model without quantization
 
@@ -78,7 +78,3 @@ Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5089
 If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5487
-
-## Example Extension
-
-If users want to expand their own quantization scripts to use other `quant config`, `calibration method` or `dataset`, they can refer the [User Guide](./../../../docs/source/md_sources/user_guide.md#quantization) for help.

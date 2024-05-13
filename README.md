@@ -38,21 +38,33 @@ Quark-PyTorch aims to provide developers with a flexible, efficient, and easy-to
     + **OPT**: facebook/opt-125m, facebook/opt-1.3b, facebook/opt-6.7b
     + **Qwen 1.5**: Qwen/Qwen1.5-0.5b, Qwen/Qwen1.5-7b
 
-Details of key features can be found [HERE](./docs/source/md_sources/user_guide.md#supported-features). Details of verified models can be found [HERE](#examples).
+Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md#supported-features). Details of verified models can be found in the [Language Model Examples](examples/torch/language_modeling/README.md).
 
 ### Installation
 
 - Install from whl (nightly version)
 
-    1. Download whl package from this [link](https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/).
+    1. Install torch and torchvision for the compute platform(CUDA, ROCM, CPU...) by following this [guide](https://pytorch.org/). Version of torch >= 2.2.0.
 
-    2. Install quark whl package by
+    2. Download whl package from this [link](https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/).
+
+    3. Install quark whl package by
 
         ```
         pip install [quark whl package].whl
         ```
 
-    3. (Optional) When using Quark's quantization APIs for the first time, it will compile the `fast quantization kernels` using your installed torch and CUDA if available.
+    4. (Optional) Verify the installation.
+
+    If the following command line does not report error, the installation is done.
+
+    ```
+        python -c "import quark"
+    ```
+
+    5. (Optional) Compile the `fast quantization kernels`
+
+    When using Quark's quantization APIs for the first time, it will compile the `fast quantization kernels` using your installed torch and CUDA if available.
     This process may take a few minutes but subsequent quantization calls will be much faster.
     To invoke this compilation now and check if it is successful, run the following command:
 
@@ -94,7 +106,7 @@ If the code runs successfully, the terminal will display `[QUARK-INFO]: Model qu
 
 ### Examples
 
-- [Examples of large language models (LLMs) quantization](examples/torch/language_modeling/)
+- [Examples of large language models (LLMs) quantization](examples/torch/language_modeling/README.md)
 
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
