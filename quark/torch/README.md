@@ -1,3 +1,3 @@
-# Quark-PyTorch
+# Quark for PyTorch
 
-The introduction of Quark-PyTorch refer this [link](../../README.md).
+The introduction of Quark for PyTorch refer this [link](../../README.md).

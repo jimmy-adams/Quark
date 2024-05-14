@@ -11,7 +11,7 @@ Quark for PyTorch provides the key features as below:
 
 | Feature Name           | Feature Value                                        |
 | ---------------------- | ---------------------------------------------------- |
-| Data Type              | [Float16]((https://en.wikipedia.org/wiki/Half-precision_floating-point_format)) / [Bfloat16]((https://en.wikipedia.org/wiki/Bfloat16_floating-point_format)) / Int4 / Uint4 / Int8/ [FP8(e4m3fn)]((https://www.opencompute.org/documents/ocp-8-bit-floating-point-specification-ofp8-revision-1-0-2023-06-20-pdf))|
+| Data Type              | [Float16](https://en.wikipedia.org/wiki/Half-precision_floating-point_format) / [Bfloat16](https://en.wikipedia.org/wiki/Bfloat16_floating-point_format) / Int4 / Uint4 / Int8/ [FP8(e4m3fn)](https://www.opencompute.org/documents/ocp-8-bit-floating-point-specification-ofp8-revision-1-0-2023-06-20-pdf)|
 | Quant Type             | Static quant / Dynamic quant / Weight only quant     |
 | Quant Scheme           | Per tensor / Per channel / Per group                 |
 | Symmetric              | Symmetric / Asymmetric                               |

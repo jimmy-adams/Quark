@@ -54,7 +54,7 @@
 5. Install the main component.
 
     ```
-        python setup.py install
+        pip install -e .
     ```
 
 6. Verify the installation.

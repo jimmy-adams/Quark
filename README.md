@@ -9,40 +9,29 @@
 
 <div align="left">
 
-Quark is a deep learning model quantization toolkit for quantizing models from PyTorch, ONNX and other frameworks. It provides easy-to-use APIs for quantization and more advanced features than native frameworks, in support for multiple HW backends.
+**Quark** is a deep learning model quantization toolkit for quantizing models from PyTorch, ONNX and other frameworks. It provides easy-to-use APIs for quantization and more advanced features than native frameworks, in support for multiple HW backends.
 
 ## Quark for Pytorch
 
 [![python](https://img.shields.io/badge/python-3.9%2B-green)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.2%2B-green)](https://pytorch.org/)
 
-Quark-PyTorch aims to provide developers with a flexible, efficient, and easy-to-use toolkit for quantizing deep learning models from PyTorch. The current quantization method is based on PyTorch in-place operation replacement. In particular, the tool provides the key features and verified models as below:
+**Quark for PyTorch** aims to provide developers with a flexible, efficient, and easy-to-use toolkit for quantizing deep learning models from PyTorch. The current quantization method is based on PyTorch in-place operation replacement. In particular, the tool provides the key features and verified models as below:
 
-- **Key Features**:
-    + **Data Type**: Float16, Bfloat16, Int4, Uint4, Int8, FP8(e4m3fn)
-    + **Quantization Strategies**: Weight-Only Post Training Quantization(PTQ), Dynamic PTQ, Static PTQ
-    + **Quantization Scheme**: Per tensor, Per channel, Per group
-    + **Symmetric**: Symmetric, Asymmetric
-    + **Calibration method**: MinMax, Percentile, MSE
-    + **Scaling Factor Data Type**: Float32, Float16, BFloat16
-    + **KV-Cache Quant**: FP8 KV-Cache Quant
-    + **In-Place Replace OP**: nn.Linear
-    + **Pre-Quant Optimization**: SmoothQuant
-    + **Quant Algorithm**: AWQ, GPTQ
-    + **Export Format**: ONNX, Json-Safetensors(vLLM Adopted)
-    + **Operating Systems**: Linux(ROCm, CUDA), Windows(CPU)
-- **Verified models**:
-    + **LLAMA 2**: meta-llama/Llama-2-7b-hf, meta-llama/Llama-2-70b-hf
-    + **LLAMA 3**: meta-llama/Llama-3-8b-hf
-    + **OPT**: facebook/opt-125m, facebook/opt-1.3b, facebook/opt-6.7b
-    + **Qwen 1.5**: Qwen/Qwen1.5-0.5b, Qwen/Qwen1.5-7b
++ Support symmetric/asymmetric post-training quantization (PTQ) strategies (weight-only/dynamic/ static PTQ), for various quantization levels (per tensor/channel/group) with multiple data types (float16/bfloat16/int4/uint4/int8/fp8 (e4m3fn)).
++ Support **configuring calibration methods**, including MinMax, Percentile, and MSE.
++ Support **kv-cache** quantization for large language models.
++ Support advanced quantization algorithms, including **SmoothQuant**, **AWQ**, and **GPTQ**, for uint4 quantization.
++ Support exporting quantized models to **ONNX** and **vLLM-adopted** JSON-safetensors format.
++ Support operation on Linux (GPU mode) and Windows (CPU mode) operating systems.
++ Provide example for LLM models, such as OPT, **Llama 2**, **Llama 3**, **Qwen1.5** models with typical datasets, such as "pileval", "wikitext". Users can set up their own models and add custom datasets.
 
 > **Note**:
 > Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md#supported-features). Details of verified models can be found in the [Language Model Examples](examples/torch/language_modeling/README.md). Check out our [FAQ](./docs/source/md_sources/faq.md) for more details.
 
 ### Installation
 
-- Install from whl (nightly version)
+- Install from whl package
 
     1. Install [torch](https://pytorch.org/) and torchvision for the compute platform(CUDA, ROCM, CPU...). Version of torch >= 2.2.0.
 
@@ -57,7 +46,7 @@ Quark-PyTorch aims to provide developers with a flexible, efficient, and easy-to
     4. (Optional) Verify the installation. If the following command line does not report error, the installation is done.
 
         ```
-            python -c "import quark"
+        python -c "import quark"
         ```
 
     5. (Optional) Compile the `fast quantization kernels`. When using Quark's quantization APIs for the first time, it will compile the `fast quantization kernels` using your installed torch and CUDA if available. This process may take a few minutes but subsequent quantization calls will be much faster. To invoke this compilation now and check if it is successful, run the following command:
