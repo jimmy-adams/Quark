@@ -27,7 +27,7 @@
 + Provide example for LLM models, such as OPT, **Llama 2**, **Llama 3**, **Qwen1.5** models with typical datasets, such as "pileval", "wikitext". Users can set up their own models and add custom datasets.
 
 > **Note**:
-> Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md#supported-features). Details of verified models can be found in the [Language Model Examples](examples/torch/language_modeling/README.md). Check out our [FAQ](./docs/source/md_sources/faq.md) for more details.
+> Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md). Details of verified models can be found in the [Language Model Examples](examples/torch/language_modeling/README.md). Check out our [FAQ](./docs/source/md_sources/faq.md) for more details.
 
 ### Installation
 

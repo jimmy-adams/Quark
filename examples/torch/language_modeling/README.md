@@ -1,6 +1,6 @@
 #  Language Model Quantization using Quark
 
-This document provides examples of quantizing and exporting the language models(OPT, Llama...) using Quark. We offer several scripts for various quantization strategies. If users wish to apply their own **Customer Settings** for the `calibration method`, `dataset`, or `quant config`, they can refer to the [User Guide](./../../../docs/source/md_sources/user_guide.md#quantization) for help.
+This document provides examples of quantizing and exporting the language models(OPT, Llama...) using Quark. We offer several scripts for various quantization strategies. If users wish to apply their own **Customer Settings** for the `calibration method`, `dataset`, or `quant config`, they can refer to the [User Guide](./../../../docs/source/md_sources/user_guide.md) for help.
 
 ## Models supported
 

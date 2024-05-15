@@ -2,6 +2,8 @@
 
 Quark utilizes [Pytorch Dataloader](https://pytorch.org/tutorials/beginner/basics/data_tutorial.html) for normalization during quantization calibration. The Pytorch Dataloader accepts instances of the Pytorch Dataset class as input. Pytorch datasets can be formatted as torch.Tensors, lists, or other types, provided they conform to specific rules (For the official guide on creating a Dataset, please refer to this [link](https://pytorch.org/tutorials/beginner/basics/data_tutorial.html)). 
 
+We provide an example of quantizing the large language models using typical datasets such as `pileval` and `wikitext`. You can find the example [here](../../../examples/torch/language_modeling/README.md). In the section titled `Define calibration dataloader` (users can search for this keyword in quantize_quark.py from the example path), we provide a detailed example of how to set up a dataloader and how to convert a Hugging Face dataset to a PyTorch dataloader.
+
 For large language models, the input data for PyTorch models is often represented as either a torch.Tensor or a dictionary. Here we provide three types of input PyTorch Dataset formats for the dataloader as examples. Users can define their own PyTorch Dataset for Dataloader, which must be compatible with PyTorch model input. 
 
 ## Dataloader with Dataset as torch.Tensor
@@ -43,5 +45,3 @@ input_dict = {'input_ids':torch.rand(128, 128)}
 calib_dataloader = DataLoader(input_dict, batch_size=4, collate_fn=my_collate_fn)
 
 ```
-
-We provide an example of quantizing the large language models using typical datasets such as `pileval` and `wikitext`. You can find the example [here](../../../examples/torch/language_modeling/README.md). In the section titled `Define calibration dataloader` (users can search for this keyword), we provide a detailed example of how to set up a dataloader and how to convert a Hugging Face dataset to a PyTorch dataloader.
