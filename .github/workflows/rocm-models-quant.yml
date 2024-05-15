@@ -6,7 +6,7 @@ name: quant models on rocm
 #       - main
 on:
   schedule:
-  - cron: '40 10 * * *'
+  - cron: '30 4 * * *'
 
 permissions:
   contents: read

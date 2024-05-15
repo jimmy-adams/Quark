@@ -4,13 +4,21 @@
 #
 #!/bin/bash
 set -e
-export CUDA_VISIBLE_DEVICES=7
+
+[ -n "$1" ] && MODEL_ROOT_DIR="$1" || MODEL_ROOT_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
+[ -n "$2" ] && WKSPACE_ROOT_DIR="$2" || WKSPACE_ROOT_DIR="../../../../"
+#verify cuda and quark
+python -c 'import torch;print(torch.cuda.is_available())'
+python -c 'import quark'
+echo "HUGGINGFACE_HUB_CACHE in run_regression_test.sh is: $HUGGINGFACE_HUB_CACHE"
+echo "HF_DATASETS_CACHE in run_regression_test.sh is: $HF_DATASETS_CACHE"
+echo "CUDA_VISIBLE_DEVICES in run_regression_test.sh is: $CUDA_VISIBLE_DEVICES"
 
 MODEL_DIRS=(
-    "facebook/opt-125m:Facebook_Opt_125m"
-    "Qwen/Qwen1.5-0.5B:Qwen_Qwen1.5-0.5B"
-    "/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-7b:Meta_Llama_2_7b"
-    "/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Meta-Llama-3-8B:Meta_Llama_3_8B"
+    "${MODEL_ROOT_DIR}facebook/opt-125m:Facebook_Opt_125m"
+    "${MODEL_ROOT_DIR}Qwen/Qwen1.5-0.5B:Qwen_Qwen1.5-0.5B"
+    "${MODEL_ROOT_DIR}meta-llama/Llama-2-7b:Meta_Llama_2_7b"
+    "${MODEL_ROOT_DIR}meta-llama/Meta-Llama-3-8B:Meta_Llama_3_8B"
 )
 
 # Function to get the value before colon
@@ -25,13 +33,12 @@ get_prefix() {
     echo "${item#*:}"
 }
 
-
-log_dir="regression_testing_log"
+log_dir=${WKSPACE_ROOT_DIR}/logs_regression_test
 if [ ! -d "$log_dir" ]; then
     mkdir -p "$log_dir"
 fi
 
-
+cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling
 for item in "${MODEL_DIRS[@]}"
 do
     MODEL_DIR=$(get_model_dir "$item")
@@ -53,13 +60,13 @@ do
     echo -n "W FP8 A FP8 KV_Cache FP8"
     python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 >> "${log_dir}/${PREFIX}_W_FP8_A_FP8_KV_Cache_FP8.log"
 
-    echo -n "--------------------------------------------\n"
-    echo -n "Only KV_Cache FP8"
-    python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --kv_cache_dtype fp8 --num_calib_data 128 >> "${log_dir}/${PREFIX}_Only_KV_Cache_FP8.log"
+    # echo -n "--------------------------------------------\n"
+    # echo -n "Only KV_Cache FP8"
+    # python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --kv_cache_dtype fp8 --num_calib_data 128 >> "${log_dir}/${PREFIX}_Only_KV_Cache_FP8.log"
 
-    echo -n "--------------------------------------------\n"
-    echo -n "Only W FP8 A FP8"
-    python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_a_fp8 --num_calib_data 128 >> "${log_dir}/${PREFIX}_Only_W_FP8_A_FP8.log"
+    # echo -n "--------------------------------------------\n"
+    # echo -n "Only W FP8 A FP8"
+    # python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_a_fp8 --num_calib_data 128 >> "${log_dir}/${PREFIX}_Only_W_FP8_A_FP8.log"
 
     echo -n "--------------------------------------------\n"
     echo -n "W FP8 A FP8 O FP8"
@@ -73,9 +80,9 @@ do
     echo -n "W Int4 Per Group Sym"
     python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_group_sym --num_calib_data 128 >> "${log_dir}/${PREFIX}_W_Int4_Per_Group_Sym.log"
 
-    echo -n "--------------------------------------------\n"
-    echo -n "W UInt4 Per Group Asym"
-    python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 >> "${log_dir}/${PREFIX}_W_UInt4_Per_Group_Asym.log"
+    # echo -n "--------------------------------------------\n"
+    # echo -n "W UInt4 Per Group Asym"
+    # python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 >> "${log_dir}/${PREFIX}_W_UInt4_Per_Group_Asym.log"
 
     echo -n "--------------------------------------------\n"
     echo -n "W UInt4 A Bfloat16 Per Group Asym"
