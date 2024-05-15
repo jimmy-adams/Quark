@@ -90,19 +90,6 @@ Quark for PyTorch is capable of handling `per tensor`, `per channel` and `per gr
 
 - **MinMax Calibration method**: The `MinMax` calibration method for computing the quantization parameters based on the running min and max values. This method uses the tensor min/max statistics to compute the quantization parameters. The module records the running minimum and maximum of incoming tensors and uses this statistic to compute the quantization parameters.
 
-$$
-\begin{aligned}
-            \text{Symmetric:}&\\
-            &scaling\_factor = 2 \max(|x_\text{min}|, |x_\text{max}|) /
-                \left( Q_\text{max} - Q_\text{min} \right) \\
-            &zero\_point = 0 \\
-            \text{Asymmetric:}&\\
-                &scaling\_factor = \left( x_\text{max} - x_\text{min}  \right ) /
-                    \left( Q_\text{max} - Q_\text{min} \right ) \\
-                &zero\_point = Q_\text{min} - \text{round}(x_\text{min} / s)
-        \end{aligned}
-$$
-
 - **Percentile Calibration method**: The `Percentile` calibration method, often used in robust scaling, involves scaling features based on percentile information from a static histogram, rather than using the absolute minimum and maximum values. This method is particularly useful for managing outliers in data.
 
 - **MSE Calibration method**: The `MSE` (Mean Squared Error) calibration method refers to a method where calibration is performed by minimizing the mean squared error between the predicted outputs and the actual outputs. This method is typically used in regression contexts where the goal is to adjust model parameters or data transformations to reduce the average squared difference between estimated values and the true values. MSE calibration helps in refining model accuracy by fine-tuning predictions to be as close as possible to the real data points.
