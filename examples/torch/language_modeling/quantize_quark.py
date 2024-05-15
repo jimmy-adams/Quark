@@ -30,7 +30,6 @@ from quark.torch.quantization.config.custom_config import FP8_PER_TENSOR_SPEC, \
                                                         DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG
 
 from data_preparation import get_calib_dataloader
-from ppl_compute_for_kv_cache import ppl_eval_for_kv_cache
 
 
 def get_config(args: argparse.Namespace, model_type: str) -> Config:
@@ -238,6 +237,7 @@ def main(args: argparse.Namespace) -> None:
         testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
         testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
         if (args.use_ppl_eval_for_kv_cache):
+            from ppl_compute_for_kv_cache import ppl_eval_for_kv_cache
             ppl_eval_for_kv_cache(model, testenc, args.ppl_eval_for_kv_cache_context_size,
                                   args.ppl_eval_for_kv_cache_sample_size, args.ppl_eval_for_kv_cache_patch_size,
                                   args.device)

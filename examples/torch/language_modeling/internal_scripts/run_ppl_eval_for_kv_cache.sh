@@ -32,17 +32,17 @@ for ((i=0; i<${length}; i++)); do
     echo "${model_name[$i]}"
     curr_model_dir=${model_dir[$i]}
     echo "Quantization: None, KV cache dtype: None"
-    CUDA_VISIBLE_DEVICES=$1 python3 quantize_quark.py --model_dir $model_dir \
+    CUDA_VISIBLE_DEVICES=$1 python3 quantize_quark.py --model_dir $curr_model_dir \
                                                     --output_dir $output_dir \
                                                     --num_calib_data 128 \
                                                     --skip_quantization \
                                                     --use_ppl_eval_for_kv_cache \
                                                     --ppl_eval_for_kv_cache_context_size $context_size \
                                                     --ppl_eval_for_kv_cache_sample_size $sample_size \
-                                                    --ppl_eval_for_kv_cache_patch_size $patch_size
+                                                    --ppl_eval_for_kv_cache_patch_size $patch_size  # If want to test all data in the dataset, please delete this line of code.
     echo "--------------------"
     echo "Quantization: w_fp8_a_fp8, KV cache dtype: fp8"
-    CUDA_VISIBLE_DEVICES=$1 python3 quantize_quark.py --model_dir $model_dir \
+    CUDA_VISIBLE_DEVICES=$1 python3 quantize_quark.py --model_dir $curr_model_dir \
                                                     --output_dir $output_dir \
                                                     --num_calib_data 128 \
                                                     --quant_scheme w_fp8_a_fp8 \
@@ -50,6 +50,6 @@ for ((i=0; i<${length}; i++)); do
                                                     --use_ppl_eval_for_kv_cache \
                                                     --ppl_eval_for_kv_cache_context_size $context_size \
                                                     --ppl_eval_for_kv_cache_sample_size $sample_size \
-                                                    --ppl_eval_for_kv_cache_patch_size $patch_size
+                                                    --ppl_eval_for_kv_cache_patch_size $patch_size  # If want to test all data in the dataset, please delete this line of code.
     echo ""
 done
