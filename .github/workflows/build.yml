@@ -34,7 +34,13 @@ jobs:
         pip install output_whl/*.whl
 
     - name: unit test
+      env:
+        COMPILE_DIR: /proj/xcohdstaff6/z1aiebuild/.cache/torch_extensions/py39_cpu/kernel_ext
       run: |
+        if [ -d "$COMPILE_DIR" ]; then
+            echo "clean the compile dir: ${COMPILE_DIR}"
+            rm -rf ${COMPILE_DIR}/
+        fi
         export HF_HOME="./"
         ./test/install_requirements.sh
         ./test/run_all_test.sh
