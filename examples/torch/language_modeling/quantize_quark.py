@@ -191,7 +191,7 @@ def main(args: argparse.Namespace) -> None:
     if not args.skip_quantization:
         quant_config = get_config(args, model_type)
 
-    # 3. Define calibration dataloader
+    # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization)
     print("\nLoading dataset ...")
     calib_dataloader = get_calib_dataloader(dataset_name=args.dataset,
                                             tokenizer=tokenizer,

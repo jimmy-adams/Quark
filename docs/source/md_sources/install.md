@@ -1,6 +1,6 @@
 # Installation Guide
 
-## Method 1: Install from whl (nightly version)
+## Install from whl (nightly version)
 
 1. Install torch and torchvision for the compute platform(CUDA, ROCM, CPU...) by following this [guide](https://pytorch.org/). Version of torch >= 2.2.0.
 
@@ -30,7 +30,7 @@
     python -c "import quark.torch.kernel"
     ```
 
-## Method 2: Install from source code
+## Install from source code
 
 1. Install Anaconda by following this [guide](https://www.anaconda.com/). Then create and activate a conda environment using the command below:
     ```

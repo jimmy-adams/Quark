@@ -21,7 +21,7 @@
 + Support symmetric/asymmetric post-training quantization (PTQ) strategies (weight-only/dynamic/ static PTQ), for various quantization levels (per tensor/channel/group) with multiple data types (float16/bfloat16/int4/uint4/int8/fp8 (e4m3fn)).
 + Support **configuring calibration methods**, including MinMax, Percentile, and MSE.
 + Support **kv-cache** quantization for large language models.
-+ Support advanced quantization algorithms, including **SmoothQuant**, **AWQ**, and **GPTQ**, for uint4 quantization.
++ Support advanced quantization algorithms, including **SmoothQuant**, **AWQ**, and **GPTQ**, for uint4 quantization on GPU.
 + Support exporting quantized models to **ONNX** and **vLLM-adopted** JSON-safetensors format.
 + Support operation on Linux (GPU mode) and Windows (CPU mode) operating systems.
 + Provide example for LLM models, such as OPT, **Llama 2**, **Llama 3**, **Qwen1.5** models with typical datasets, such as "pileval", "wikitext". Users can set up their own models and add custom datasets.
