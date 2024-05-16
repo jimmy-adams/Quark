@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Optional
+from typing import Optional, Tuple
 import gc
 import torch
 from quark.torch.quantization.config.type import Dtype
@@ -20,7 +20,7 @@ def validate_qmin_qmax(quant_min: int, quant_max: int) -> None:
     assert (quant_min < quant_max), "qmin must be less than qmax."
 
 
-def calculate_qmin_qmax(dtype: Dtype) -> tuple[Optional[int], Optional[int]]:
+def calculate_qmin_qmax(dtype: Dtype) -> Tuple[Optional[int], Optional[int]]:
     # Fallback onto default 8-bit qmin and qmax calculation if dynamic range is not used.
     if dtype == Dtype.int8:
         quant_min, quant_max = -128, 127
