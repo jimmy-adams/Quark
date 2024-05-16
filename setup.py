@@ -103,7 +103,6 @@ if __name__ == '__main__':
           description="The deep learning model compression toolkit.",
           url="https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark",
           author="AMD Compression Team",
-          author_email="wei.luo@amd.com, xinjun.niu@amd.com, k.wang@amd.com, zhaofeng.zhang@amd.com, hongwei.meng@amd.com, zhao.lin@amd.com",
           license="MIT",
           packages=find_packages(include=['quark', 'quark.*']), # Only include folder 'quark'
           include_package_data=True,
