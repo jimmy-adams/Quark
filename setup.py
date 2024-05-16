@@ -101,7 +101,6 @@ if __name__ == '__main__':
     setup(name=package_name,
           version=get_version(is_nightly),
           description="The deep learning model compression toolkit.",
-          url="https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark",
           author="AMD Compression Team",
           license="MIT",
           packages=find_packages(include=['quark', 'quark.*']), # Only include folder 'quark'
