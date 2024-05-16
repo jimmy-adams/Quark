@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Tuple
+from typing import Any
 from dataclasses import fields
 
 from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
@@ -64,7 +64,7 @@ def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
                     f"{field.name} will not be used when Dtype is {quantization_spec.dtype.name} in QuantizationSpec.")
 
 
-def init_quantization_config(quantization_config: QuantizationConfig) -> Tuple[bool, bool]:
+def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[bool, bool]:
     is_dynamic = True
     is_weight_only = True
     for field in fields(QuantizationConfig):

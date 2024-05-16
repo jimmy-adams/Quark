@@ -55,7 +55,7 @@ class QuantizationConfig:
     :param Optional[QuantizationSpec] weight: The weights tensors quantization specification. Defaults to None. If None, the same as above.
     :param Optional[QuantizationSpec] bias: The bias tensors quantization specification. Defaults to None. If None, the same as above.
     :param Optional[DeviceType] target_device: Configuration specifying the target device (e.g., CPU, GPU, IPU) for the quantized model.
-    :param Optional[bool] is_qat: Configuration specifying the quantization method. Default is False(PTQ).
+
     """
 
     input_tensors: Optional[QuantizationSpec] = None
@@ -67,8 +67,6 @@ class QuantizationConfig:
     bias: Optional[QuantizationSpec] = None
 
     target_device: Optional[DeviceType] = None
-
-    is_qat: Optional[bool] = False
 
 
 @dataclass(eq=True, frozen=True)
