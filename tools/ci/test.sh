@@ -1,7 +1,7 @@
 #!/bin/bash
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-[ -n "$1" ] && WKSPACE_ROOT_DIR="$1" || WKSPACE_ROOT_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
+[ -n "$1" ] && WKSPACE_ROOT_DIR="$1" || WKSPACE_ROOT_DIR="${SCRIPT_DIR}/../../"
 [ -n "$2" ] && HUGGINGFACE_HUB_CACHE="$2" || HUGGINGFACE_HUB_CACHE="~/"
 [ -n "$3" ] && HF_DATASETS_CACHE="$3" || HF_DATASETS_CACHE="~/"
 [ -n "$4" ] && CUDA_VISIBLE_DEVICES="$4" || CUDA_VISIBLE_DEVICES="0"
@@ -16,14 +16,8 @@ conda activate py3.9
 pip install torch==2.3.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
 pip install -r ${WKSPACE_ROOT_DIR}/requirements.txt
 pip install -r ${WKSPACE_ROOT_DIR}/test/requirements.txt
-url="https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/main/nightly/"
 # install whl from xcoartifactory
-# whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*"' | sed 's/"$//')
-# whlname_newestdate=$(echo "$whlname" | grep -o 'dev[^+]*'| awk -F'dev' '{print $2}' | sort -r | head -n 1)
-# whlname=$(echo "$whlname" | grep -m 1 -o "quark-.*${whlname_newestdate}.*\.whl")
-# whl_with_url="${url}${whlname}"
-# pip install --trusted-host xcoartifactory $whl_with_url
-# download .gz from xcoartifactory then install whl
+url="https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/main/nightly/"
 whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.gz"'| sed 's/"$//')
 whlname_newestdate=$(echo "$whlname" | grep -o 'dev[^+]*'| awk -F'dev' '{print $2}' | sort -r | head -n 1)
 whlname=$(echo "$whlname" | grep -m 1 -o "quark-.*${whlname_newestdate}.*\.gz")
@@ -41,23 +35,29 @@ echo "CUDA_VISIBLE_DEVICES in test.sh is: $CUDA_VISIBLE_DEVICES"
 echo "WKSPACE_ROOT_DIR in test.sh is: $WKSPACE_ROOT_DIR"
 echo "PRETRAINED_MODEL_DIR in test.sh is: $PRETRAINED_MODEL_DIR"
 
+# clear compile path
+COMPILE_DIR="/scratch/.cache/torch_extensions/py39_cpu/kernel_ext"
+if [ -d "$COMPILE_DIR" ]; then
+    echo "clean the compile dir: ${COMPILE_DIR}"
+    rm -rf ${COMPILE_DIR}/
+fi
 
 cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling/internal_scripts/
 chmod a+x run_regression_testing.sh
 HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE HF_DATASETS_CACHE=$HF_DATASETS_CACHE CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES ./run_regression_testing.sh $PRETRAINED_MODEL_DIR $WKSPACE_ROOT_DIR
 
-# generate sum result
-cd ${WKSPACE_ROOT_DIR}/logs_regression_test
-cp ${WKSPACE_ROOT_DIR}/tools/ci/sum.py ./
-python sum.py
-rm sum.py
-# backup logs
-cp -r ${WKSPACE_ROOT_DIR}/logs_regression_test /scratch/yuzho/logs_bak/$(date +"%y%m%d_%H%M%S")_logs_regression_test
+# compare result
+cd ${WKSPACE_ROOT_DIR}/tools/ci/
+pip install -r  requirements.txt
+python extract_data_from_log.py  ${WKSPACE_ROOT_DIR}/logs_regression_test   ${WKSPACE_ROOT_DIR}/logs_regression_test/result.csv
+python data_cmp.py MI210_accs.csv ${WKSPACE_ROOT_DIR}/logs_regression_test/result.csv ${WKSPACE_ROOT_DIR}/logs_regression_test/compared_result.md
+
 # sphinx
 pip install -r ${WKSPACE_ROOT_DIR}/docs/requirements.txt
-cd ${WKSPACE_ROOT_DIR}/tools/ci/
 cp -r ${WKSPACE_ROOT_DIR}/logs_regression_test/* ./sphinx_reg_result/
 sphinx-build -M html sphinx_reg_result ./_docs_build/
 # root
+chown -R 95777:10115 ${WKSPACE_ROOT_DIR}/tools/ci/_docs_build/
+cp -r ${WKSPACE_ROOT_DIR}/logs_regression_test /scratch/yuzho/logs_bak/$(date +"%y%m%d_%H%M%S")_logs_regression_test
 chmod -R 777 /scratch/yuzho/logs_bak
 chmod -R 777 ${WKSPACE_ROOT_DIR}

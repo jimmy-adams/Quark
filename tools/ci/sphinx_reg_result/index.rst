@@ -5,15 +5,16 @@
 
 Welcome to Quark's regression result display page!
 =================================
-**Quark Regression** includes quantization tests of 4models and 12 quant configs, which is in examples/torch/language_modeling/internal_scripts/run_regression_testing.sh.
+**Quark Regression** includes quantization tests of 4models and 11 quant configs, which is in examples/torch/language_modeling/internal_scripts/run_regression_testing.sh.
 
 
 .. include::
-   result.md
+   compared_result.md
+   :literal:
 
 .. toctree::
    :maxdepth: 1
-   :caption: Contents:
+   :caption: LogFiles:
    :glob:
 
    docs/*

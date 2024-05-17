@@ -34,7 +34,8 @@ cd docs
 ./build.sh
 cd ..
 temp_doc_dir="_docs_build/"
-mkdir -p $target_dir/docs
+mkdir -p $target_dir/docs/source
+cp -r docs/source/md_sources $target_dir/docs/source
 cp -r $temp_doc_dir* $target_dir/docs/
 
 final_tar_path="$target_dir.tar.gz"

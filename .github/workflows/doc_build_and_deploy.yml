@@ -9,7 +9,7 @@ on:
 
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -38,19 +38,22 @@ jobs:
         run: |
           cd docs
           ./build.sh
+          mkdir -p ../public/docs
+          cp -r ../_docs_build/html/* ../public/docs/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v1
         with:
-          path: _docs_build/html
+          path: ./public
 
   # Deployment job
   deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+
     runs-on: [Ubuntu20.04]
     needs: build
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v1
+      - name: Deploy
+        uses: ./.github/actions/internal_deploy
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          keep_files: 'true'
+          commit_message: 'update quark docs'

@@ -9,7 +9,7 @@ on:
   - cron: '00 10 * * *'
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -27,26 +27,27 @@ jobs:
       uses: actions/configure-pages@v2
     - name: Run regresion test
       env:
-        HUGGINGFACE_HUB_CACHE: /scratch/yuzho/huggingface/hub/
-        HF_DATASETS_CACHE: /scratch/yuzho/huggingface/datasets/
+        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        HF_DATASETS_CACHE: /group/amdneuralopt/huggingface/datasets/
         CUDA_VISIBLE_DEVICES: 2
-        PRETRAINED_MODEL_DIR: /scratch/yuzho/huggingface/hub/
+        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh $GITHUB_WORKSPACE $HUGGINGFACE_HUB_CACHE $HF_DATASETS_CACHE $CUDA_VISIBLE_DEVICES $PRETRAINED_MODEL_DIR
-    - name: Upload quark docs
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh $GITHUB_WORKSPACE $HUGGINGFACE_HUB_CACHE $HF_DATASETS_CACHE $CUDA_VISIBLE_DEVICES $PRETRAINED_MODEL_DIR
+        mkdir -p public/testreports
+        cp -r tools/ci/_docs_build/html/* public/testreports/
+    - name: Upload testreports
       uses: actions/upload-pages-artifact@v1
       with:
-        path: tools/ci/_docs_build/html
-
+        path: ./public
 
   # Deployment job
-  # deploy:
-  #   environment:
-  #     name: github-pages
-  #     url: ${{ steps.deployment.outputs.page_url }}
-  #   runs-on: [ MI210-3 ]
-  #   needs: build
-  #   steps:
-  #     - name: Deploy results to GitHub Pages
-  #       id: deployment
-  #       uses: actions/deploy-pages@v1
+  deploy:
+    runs-on: [ MI210-3 ]
+    needs: build
+    steps:
+      - name: Deploy
+        uses: ./.github/actions/internal_deploy
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          keep_files: 'true'
+          commit_message: 'update testreports'

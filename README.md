@@ -4,7 +4,7 @@
 
 [![release](https://img.shields.io/badge/release-0.1.0-blue)](quark/version.txt)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![documentation](https://img.shields.io/badge/Quark-Documentation-blue)](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/)
+[![documentation](https://img.shields.io/badge/Quark-Documentation-blue)](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs)
 
 
 <div align="left">
@@ -85,7 +85,7 @@ If the code runs successfully, the terminal will display `[QUARK-INFO]: Model qu
 
 ### Documentation
 
-[Quark Documentation](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/) contains **APIs**, **User Guide** and other detailed information.
+[Quark Documentation](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs) contains **APIs**, **User Guide** and other detailed information.
 
 ### Examples
 

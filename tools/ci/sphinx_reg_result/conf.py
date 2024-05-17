@@ -21,10 +21,10 @@ author = 'Quark team'
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
 extensions = [
-    "recommonmark", "sphinx.ext.githubpages"
+    "recommonmark", "sphinx_markdown_tables"
 ]
 
-html_theme = 'sphinx_rtd_theme'
+html_theme = 'sphinx_pdj_theme'
 html_static_path = ['_static']
 
 source_suffix = [".rst", ".md"]
@@ -45,3 +45,8 @@ def turn_log_into_md(log_file, file_name):
         md.write(f"# {file_name}\n")
         for line in log:
             md.write(line)
+
+log_file_names = get_log_files()
+html_context = {
+    'log_files': log_file_names,
+}
