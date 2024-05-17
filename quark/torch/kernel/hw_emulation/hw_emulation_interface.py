@@ -86,7 +86,7 @@ def fake_quantize_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tensor, z
         inputs = inputs.to(torch.float)
     if scale_type != inputs.dtype:
         scale = scale.to(inputs.dtype)
-    if kernel_ext is not None:
+    if kernel_ext is not None and inputs.device != torch.device('cpu'):
         res = kernel_ext.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max, round_mode)
     else:
         res = torch.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max)
