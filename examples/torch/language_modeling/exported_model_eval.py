@@ -105,8 +105,8 @@ def main(args: argparse.Namespace) -> None:
             batch_iter = iter(testdata)
             input_args = next(batch_iter)
 
-            from quark.torch import AMDTorchExporter
-            exporter = AMDTorchExporter(export_path)
+            from quark.torch import ModelExporter
+            exporter = ModelExporter(export_path)
             exporter.export_onnx_model(model, input_args)
 
 

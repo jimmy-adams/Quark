@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT
 #
 
-from quark.torch.quantization.api import AMDTorchQuantizer
+from quark.torch.quantization.api import ModelQuantizer
 from quark.torch.quantization.api import from_exported_files
-from quark.torch.export.api import AMDTorchExporter
+from quark.torch.export.api import ModelExporter
 
-__all__ = ["AMDTorchQuantizer", "AMDTorchExporter", "from_exported_files"]
+__all__ = ["ModelQuantizer", "ModelExporter", "from_exported_files"]

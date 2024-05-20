@@ -9,7 +9,7 @@ import torch
 from torch.utils.data import DataLoader
 from dataclasses import replace
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from quark.torch import AMDTorchQuantizer
+from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import QuantizationConfig, Config
 from quark.torch.quantization.config.custom_config import DEFAULT_W_UINT4_PER_GROUP_CONFIG, \
                                                           DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG, \
@@ -46,7 +46,7 @@ def quantize_model(quant_config):
     calib_dataloader = get_dataloader()
 
     # Quantize model
-    quantizer = AMDTorchQuantizer(quant_config)
+    quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model, calib_dataloader)
 
     # Inference with quantized model
@@ -135,13 +135,13 @@ def test_smoke_export_vllm_adopt_safetensors():
     calib_dataloader = DataLoader(tokenized_outputs['input_ids'].to(device))
 
     # Quantize model
-    quantizer = AMDTorchQuantizer(quant_config)
+    quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model, calib_dataloader)
 
     with torch.inference_mode():
         export_path = "./smoke_test_output"
-        from quark.torch import AMDTorchExporter
-        exporter = AMDTorchExporter(export_path)
+        from quark.torch import ModelExporter
+        exporter = ModelExporter(export_path)
         exporter.export_model_info(quant_model, "llama", torch.bfloat16, export_type="vllm-adopt")
         if os.path.isdir(export_path):
             try:
@@ -162,9 +162,9 @@ def test_smoke_export_onnx():
         batch_iter = iter(calib_dataloader)
         input_args = next(batch_iter)
 
-        from quark.torch import AMDTorchExporter
+        from quark.torch import ModelExporter
         export_path = "./smoke_test_output"
-        exporter = AMDTorchExporter(export_path)
+        exporter = ModelExporter(export_path)
         exporter.export_onnx_model(quant_model, input_args)
         if os.path.isdir(export_path):
             try:

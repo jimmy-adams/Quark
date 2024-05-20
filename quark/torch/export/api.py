@@ -20,12 +20,12 @@ from quark.torch.export.json_export.utils.utils import split_model_info
 from quark.torch.export.json_export.converter.ammo_converter import AmmoConverter
 from quark.torch.utils.log import ScreenLogger
 
-__all__ = ["AMDTorchExporter"]
+__all__ = ["ModelExporter"]
 
 logger = ScreenLogger(__name__)
 
 
-class AMDTorchExporter:
+class ModelExporter:
     """
     Provides an API for exporting quantized Pytorch deep learning models.
     This class converts the quantized model to json-safetensors files or onnx graph, and saves to export_dir.
@@ -63,8 +63,8 @@ class AMDTorchExporter:
 
             .. code-block:: python
 
-                from quark.torch import AMDTorchExporter
-                exporter = AMDTorchExporter(export_path)
+                from quark.torch import ModelExporter
+                exporter = ModelExporter(export_path)
                 exporter.export_model_info(model, model_type, model_dtype, export_type="vllm-adopt")
 
         Note:
@@ -140,8 +140,8 @@ class AMDTorchExporter:
 
             .. code-block:: python
 
-                from quark.torch import AMDTorchExporter
-                exporter = AMDTorchExporter(export_path)
+                from quark.torch import ModelExporter
+                exporter = ModelExporter(export_path)
                 exporter.export_onnx_model(model, input_args)
 
         Note:

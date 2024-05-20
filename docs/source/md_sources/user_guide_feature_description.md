@@ -60,8 +60,8 @@ tokenized_outputs = tokenizer(text, return_tensors="pt")
 calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
 
 # 4. In-place replacement with quantized modules in model
-from quark.torch import AMDTorchQuantizer
-quantizer = AMDTorchQuantizer(quant_config)
+from quark.torch import ModelQuantizer
+quantizer = ModelQuantizer(quant_config)
 quant_model = quantizer.quantize_model(model, calib_dataloader)
 ```
 

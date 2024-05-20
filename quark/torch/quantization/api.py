@@ -18,13 +18,13 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 from quark.torch.utils.log import DebugLogger, ScreenLogger
 
-__all__ = ["AMDTorchQuantizer"]
+__all__ = ["ModelQuantizer"]
 
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
 
-class AMDTorchQuantizer:
+class ModelQuantizer:
     """
     Provides an API for quantizing deep learning models using PyTorch. This class handles the configuration and processing of the model for quantization based on user-defined parameters. It is essential to ensure that the 'config' provided has all necessary quantization parameters defined. This class assumes that the model is compatible with the quantization settings specified in 'config'.
 
@@ -75,8 +75,8 @@ class AMDTorchQuantizer:
                 tokenized_outputs = tokenizer(text, return_tensors="pt")
                 calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
 
-                from quark.torch import AMDTorchQuantizer
-                quantizer = AMDTorchQuantizer(quant_config)
+                from quark.torch import ModelQuantizer
+                quantizer = ModelQuantizer(quant_config)
                 quant_model = quantizer.quantize_model(model, calib_dataloader)
 
         """

@@ -31,17 +31,17 @@ tokenized_outputs = tokenizer(text, return_tensors="pt")
 calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
 
 # 4. In-place replacement with quantized modules in model
-from quark.torch import AMDTorchQuantizer
-quantizer = AMDTorchQuantizer(quant_config)
+from quark.torch import ModelQuantizer
+quantizer = ModelQuantizer(quant_config)
 quant_model = quantizer.quantize_model(model, calib_dataloader)
 
 # 5. (Optional) Export onnx
-# from quark.torch import AMDTorchExporter
+# from quark.torch import ModelExporter
 # for data in calib_dataloader:
 #     input_args = data
 #     break
 # quant_model = quant_model.to('cuda')
 # input_args = input_args.to('cuda')
-# exporter = AMDTorchExporter('export_path')
+# exporter = ModelExporter('export_path')
 # exporter.export_onnx_model(quant_model, input_args, uint4_int4_flag=False)
 ```

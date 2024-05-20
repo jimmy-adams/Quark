@@ -202,8 +202,8 @@ def main(args: argparse.Namespace) -> None:
 
     # 4. In-place replacement with quantized modules in model
     if not args.skip_quantization:
-        from quark.torch import AMDTorchQuantizer
-        quantizer = AMDTorchQuantizer(quant_config)
+        from quark.torch import ModelQuantizer
+        quantizer = ModelQuantizer(quant_config)
         model = quantizer.quantize_model(model, calib_dataloader)
 
     # 5-1. (Optional) Export .json and .safetensors
@@ -211,8 +211,8 @@ def main(args: argparse.Namespace) -> None:
         print("\nExporting json and safetensors...")
         with torch.inference_mode():
             export_path = args.output_dir
-            from quark.torch import AMDTorchExporter
-            exporter = AMDTorchExporter(export_path)
+            from quark.torch import ModelExporter
+            exporter = ModelExporter(export_path)
             exporter.export_model_info(model, model_type, model_dtype, export_type="vllm-adopt")
 
     # 5-1. (Optional) Export onnx
@@ -227,8 +227,8 @@ def main(args: argparse.Namespace) -> None:
             else:
                 uint4_int4_flag = False
 
-            from quark.torch import AMDTorchExporter
-            exporter = AMDTorchExporter(export_path)
+            from quark.torch import ModelExporter
+            exporter = ModelExporter(export_path)
             exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
 
     # 6. (Optional) Model Evaluation

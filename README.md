@@ -65,7 +65,7 @@ After successfully installing the necessary packages, you can now proceed to run
 ``` python
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from quark.torch import AMDTorchQuantizer
+from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.config.custom_config import DEFAULT_W_UINT4_PER_GROUP_CONFIG
 
@@ -77,7 +77,7 @@ tokenized_outputs = tokenizer(text, return_tensors="pt")
 calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
 
 quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
-quantizer = AMDTorchQuantizer(quant_config)
+quantizer = ModelQuantizer(quant_config)
 quant_model = quantizer.quantize_model(model, calib_dataloader)
 ```
 
