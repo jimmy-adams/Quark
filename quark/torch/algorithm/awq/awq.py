@@ -2,6 +2,10 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+#
+# Copyright (c) 2023 MIT HAN Lab
+# SPDX-License-Identifier: MIT
+#
 
 from __future__ import annotations
 
