@@ -21,8 +21,8 @@ DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         round_method=RoundType.half_even,
                                         is_dynamic=False)
 
-DEFAULT_W_INT8_PER_TENSOE_CONFIG = QuantizationConfig(weight=DEFAULT_INT8_PER_TENSOR_SYM_SPEC)
-quant_config = Config(global_quant_config=DEFAULT_W_INT8_PER_TENSOE_CONFIG)
+DEFAULT_W_INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=DEFAULT_INT8_PER_TENSOR_SYM_SPEC)
+quant_config = Config(global_quant_config=DEFAULT_W_INT8_PER_TENSOR_CONFIG)
 
 # 3. Define calibration dataloader (still need this step for weight only and dynamic quantization)
 from torch.utils.data import DataLoader
