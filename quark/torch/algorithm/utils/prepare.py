@@ -15,14 +15,14 @@ from transformers import PreTrainedModel
 
 
 def cache_model_inps(quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel, modules: nn.ModuleList,
-                     samples: List[Dict[str, Any]],
-                     embedding_layer_name_list: List[str]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+                     samples: List[Dict[str, Any]], embedding_layer_name_list: List[str],
+                     device: torch.device) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
 
     inps: List[torch.Tensor] = []
     layer_kwargs: Dict[str, Any] = {}
 
-    modules[0] = modules[0].cuda()
-    quant_model.move_embed(model, embedding_layer_name_list, "cuda")
+    modules[0] = modules[0].to(device)
+    quant_model.move_embed(model, embedding_layer_name_list, device)
 
     # get input and kwargs to layer 0
     # with_kwargs is only supported in PyTorch 2.0
@@ -70,11 +70,11 @@ def cache_model_inps(quant_model: BaseQuantModelForCausalLM, model: PreTrainedMo
     # inps = inps[0]
 
     modules[0] = modules[0].cpu()
-    quant_model.move_embed(model, embedding_layer_name_list, "cpu")
+    quant_model.move_embed(model, embedding_layer_name_list, torch.device("cpu"))
 
     clear_memory()
 
     if layer_kwargs.get("attention_mask") is not None:
-        layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to("cuda")
+        layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to(device)
 
     return modules, layer_kwargs, inps

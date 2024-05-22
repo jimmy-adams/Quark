@@ -188,7 +188,8 @@ class GPTQ:
 
             W[:, i2:] -= Err1.matmul(Hinv[i1:i2, i2:])
 
-        torch.cuda.synchronize()
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
         logger.info(f'duration: {(time.time() - tick)}')
         logger.info(f'avg loss: {torch.sum(Losses).item() / self.nsamples}')
 
@@ -220,7 +221,8 @@ class GPTQ:
         self.H = None
         # self.Losses = None
         # self.Trace = None
-        torch.cuda.empty_cache()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
 
 class GptqProcessor(BaseAlgoProcessor):
@@ -230,6 +232,7 @@ class GptqProcessor(BaseAlgoProcessor):
         # assert isinstance(quant_algo_config, GPTQConfig)
         self.gptq_model = gptq_model
         self.model = model
+        self.device = model.device
         self.w_bit = quant_algo_config.bit
         self.group_size = quant_algo_config.group_size
         self.sym = quant_algo_config.sym
@@ -251,7 +254,7 @@ class GptqProcessor(BaseAlgoProcessor):
         modules = self.gptq_model.get_model_layers(self.model, self.model_decoder_layers)
 
         modules, layer_kwargs, inputs = cache_model_inps(self.gptq_model, self.model, modules, self.data_loader,
-                                                         self.embedding_layers)
+                                                         self.embedding_layers, self.device)
         return modules, layer_kwargs, inputs
 
     def apply(self) -> None:
@@ -266,7 +269,7 @@ class GptqProcessor(BaseAlgoProcessor):
             layer = self.modules[i]
             force_layer_back_to_cpu = False
             if get_device(layer) == CPU:
-                move_to_device(layer, CUDA)
+                move_to_device(layer, self.device)
                 force_layer_back_to_cpu = True
             cur_layer_device = get_device(layer)
 
@@ -347,4 +350,5 @@ class GptqProcessor(BaseAlgoProcessor):
             del layer_inputs
             layer_inputs, layer_outputs = layer_outputs, []
             self.model.config.use_cache = forward_pass_use_cache
-            torch.cuda.empty_cache()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()

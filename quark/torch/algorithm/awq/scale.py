@@ -17,10 +17,10 @@ allowed_act_fns = [nn.GELU, BloomGelu, NewGELUActivation, PytorchGELUTanh, GELUA
 
 
 @torch.no_grad()
-def apply_clip(module: nn.Module, clip_list: List[Tuple[str, torch.Tensor]]) -> None:
+def apply_clip(module: nn.Module, clip_list: List[Tuple[str, torch.Tensor]], device: torch.device) -> None:
     for name, max_val in clip_list:
         layer: nn.Linear = cast(nn.Linear, get_op_by_name(module, name))
-        layer.cuda()
+        layer.to(device)
         max_val = max_val.to(layer.weight.device)
         org_shape = layer.weight.shape
         layer.weight.data = layer.weight.data.reshape(*max_val.shape[:2], -1)
@@ -29,16 +29,19 @@ def apply_clip(module: nn.Module, clip_list: List[Tuple[str, torch.Tensor]]) -> 
         layer.cpu()
 
 
-def apply_scale(module: nn.Module,
-                scales_list: List[Tuple[str, Tuple[str, ...], torch.Tensor]],
-                input_feat_dict: Optional[Dict[str, torch.Tensor]] = None) -> None:
+def apply_scale(
+    module: nn.Module,
+    scales_list: List[Tuple[str, Tuple[str, ...], torch.Tensor]],
+    input_feat_dict: Optional[Dict[str, torch.Tensor]] = None,
+    device: Optional[torch.device] = torch.device('cuda')
+) -> None:
     for prev_op_name, layer_names, scales in scales_list:
         prev_op = get_op_by_name(module, prev_op_name)
         layers = [get_op_by_name(module, name) for name in layer_names]
-        prev_op.cuda()
+        prev_op.to(device)
         for layer in layers:
-            layer.cuda()
-        scales.cuda()
+            layer.to(device)
+        scales.to(device)
 
         if isinstance(prev_op, nn.Linear):
             assert len(layers) == 1

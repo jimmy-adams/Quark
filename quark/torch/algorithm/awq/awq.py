@@ -35,6 +35,7 @@ class AwqProcessor(BaseAlgoProcessor):
         # assert isinstance(quant_algo_config, AWQConfig)
         self.awq_model = awq_model
         self.model = model
+        self.device = model.device
         self.w_bit = quant_algo_config.bit
         self.group_size = quant_algo_config.group_size
         self.sym = quant_algo_config.sym
@@ -52,7 +53,7 @@ class AwqProcessor(BaseAlgoProcessor):
             # Move module and inputs to correct device
             common_device = next(self.modules[i].parameters()).device
             if common_device is None or str(common_device) == "cpu":
-                self.modules[i] = self.modules[i].cuda()
+                self.modules[i] = self.modules[i].to(self.device)
                 common_device = next(self.modules[i].parameters()).device
 
             self.inps = self.inps.to(common_device)
@@ -68,12 +69,12 @@ class AwqProcessor(BaseAlgoProcessor):
                                                                                    self.module_kwargs,
                                                                                    self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], **layer) for layer in module_config]
-            apply_scale(self.modules[i], scales_list, input_feat_dict=input_feat)
+            apply_scale(self.modules[i], scales_list, input_feat_dict=input_feat, device=self.device)
             scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
 
             # [STEP 3]: Compute and apply clipping list
             clip_list = self._search_best_clip(named_linears, input_feat)
-            apply_clip(self.modules[i], clip_list)
+            apply_clip(self.modules[i], clip_list, self.device)
             clip_list = append_str_prefix(clip_list, get_op_name(self.model, self.modules[i]) + ".")
             # clear_memory()
 
@@ -191,7 +192,7 @@ class AwqProcessor(BaseAlgoProcessor):
             if any([_ in name for _ in avoid_clipping]):
                 continue
 
-            named_linears[name].cuda()
+            named_linears[name].to(self.device)
             max_val = self._compute_best_clip(named_linears[name], input_feat[name])
             clip_list.append((name, max_val))
 
@@ -299,7 +300,7 @@ class AwqProcessor(BaseAlgoProcessor):
 
         # w_q = w_q.reshape(org_w_shape)
         linear_layer._weight_quantizer.observer.reset_min_max_vals()
-        linear_layer._weight_quantizer.observer.cuda()
+        linear_layer._weight_quantizer.observer.to(self.device)
         for module in linear_layer.modules():
             if isinstance(module, FakeQuantize):
                 module.disable_observer()
@@ -329,11 +330,11 @@ class AwqProcessor(BaseAlgoProcessor):
                     continue
                 batched_samples[k] = v
         modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, [batched_samples],
-                                                         self.embedding_layers)
+                                                         self.embedding_layers, self.device)
         return modules, layer_kwargs, inputs[0]
 
     def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:
         for name, linear_layer in named_linears.items():
             # NOTE: small regression in perplexity if linear layer uses .cpu().float()
-            linear_layer = linear_layer.cuda()
+            linear_layer = linear_layer.to(self.device)
             self.pseudo_quantize_tensor(linear_layer.weight.data, linear_layer, get_scale_zp=True)

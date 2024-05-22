@@ -69,7 +69,7 @@ class BaseQuantModelForCausalLM(nn.Module):
         return cast(nn.ModuleList, decoder_layers)
 
     @staticmethod
-    def move_embed(model: nn.Module, embedding_layer_name_list: List[str], device: str) -> None:
+    def move_embed(model: nn.Module, embedding_layer_name_list: List[str], device: torch.device) -> None:
         for embedding_layer_name in embedding_layer_name_list:
             embedding_layer = get_nested_attr_from_module(model, embedding_layer_name)
             embedding_layer = embedding_layer.to(device)

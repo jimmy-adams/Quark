@@ -32,6 +32,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
                  quant_algo_config: SmoothQuantConfig, data_loader: List[Dict[str, torch.Tensor]]) -> None:
         self.smooth_model = smooth_model
         self.model = model
+        self.device = model.device
         self.data_loader = data_loader
         self.alpha = quant_algo_config.alpha
         self.clamp_min = quant_algo_config.scale_clamp_min
@@ -47,7 +48,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             # [STEP 1]: Get layer, extract linear modules, extract act scales
             force_layer_back_to_cpu = False
             if get_device(self.modules[i]) == CPU:
-                move_to_device(self.modules[i], CUDA)
+                move_to_device(self.modules[i], self.device)
                 force_layer_back_to_cpu = True
             cur_layer_device = get_device(self.modules[i])
 
@@ -62,7 +63,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             scales_list = [self._search_best_scale(self.modules[i], act_scales, **layer) for layer in module_config]
             if i != 1:
                 continue
-            apply_scale(self.modules[i], scales_list, input_feat_dict=None)
+            apply_scale(self.modules[i], scales_list, input_feat_dict=None, device=self.device)
             self.modules[i] = cast(
                 nn.Module, move_to_device(self.modules[i], CPU if force_layer_back_to_cpu else cur_layer_device))
             clear_memory()
@@ -147,5 +148,5 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         assert self.embedding_layers is not None
         modules = self.smooth_model.get_model_layers(self.model, self.model_decoder_layers)
         modules, layer_kwargs, inputs = cache_model_inps(self.smooth_model, self.model, modules, self.data_loader,
-                                                         self.embedding_layers)
+                                                         self.embedding_layers, self.device)
         return modules, layer_kwargs, inputs
