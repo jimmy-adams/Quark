@@ -28,7 +28,7 @@ You can run the following python scripts in the `examples/torch/language_modelin
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.4720
 
-### Recipe 2: Quantization & SafeTensors_Export of Llama2 with AWQ (W_uint4 A_float16 per_group asymmetric)
+### Recipe 2: Quantization of Llama2 with AWQ (W_uint4 A_float16 per_group asymmetric)
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --output_dir output_dir \
@@ -36,14 +36,22 @@ Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.4720
                               --num_calib_data 128 \
                               --quant_algo awq \
                               --dataset pileval_for_awq_benchmark \
-                              --seq_len 512 \
-                              --export_safetensors
-
-If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
+                              --seq_len 512
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.6168
 
-### Recipe 3: Quantization & SafeTensors_Export of W_FP8_A_FP8 with FP8 KV cache
+### Recipe 3: Quantization of & vLLM_Adopt_SafeTensors_Export Llama2 with W_int4 A_float16 per_group symmetric
+
+    python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+                              --output_dir output_dir \
+                              --quant_scheme w_int4_per_group_sym \
+                              --num_calib_data 128 \
+                              --export_safetensors
+
+If the code runs successfully, it will produce one JSON file and one .safetensor file in `[output_dir]` and the terminal will display `[Quark] Quantized model exported to ... successfully.`
+Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.7912
+
+### Recipe 4: Quantization & vLLM_Adopt_SafeTensors_Export of W_FP8_A_FP8 with FP8 KV cache
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --output_dir output_dir \
@@ -56,7 +64,7 @@ If the code runs successfully, it will produce one JSON file and one .safetensor
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5133
 
-### Recipe 4: Quantization & SafeTensors_Export of only W_FP8_A_FP8
+### Recipe 5: Quantization & vLLM_Adopt_SafeTensors_Export of only W_FP8_A_FP8
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --output_dir output_dir \
@@ -68,7 +76,7 @@ If the code runs successfully, it will produce one JSON file and one .safetensor
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5093
 
-### Recipe 5: Quantization & SafeTensors_Export of W_FP8_A_FP8_O_FP8
+### Recipe 6: Quantization & vLLM_Adopt_SafeTensors_Export of W_FP8_A_FP8_O_FP8
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --output_dir output_dir \
@@ -80,7 +88,7 @@ If the code runs successfully, it will produce one JSON file and one .safetensor
 
 Llama2-7b perplexity with wikitext dataset (on A100 GPU): 5.5487
 
-### Recipe 6: Quantization & SafeTensors_Export of W_FP8_A_FP8_O_FP8 without weight scaling factors of gate_proj and up_proj merged. And if option "--no_weight_matrix_merge" is not set, weight scaling factors of gate_proj and up_proj are merged.
+### Recipe 7: Quantization & vLLM_Adopt_SafeTensors_Export of W_FP8_A_FP8_O_FP8 without weight scaling factors of gate_proj and up_proj merged. And if option "--no_weight_matrix_merge" is not set, weight scaling factors of gate_proj and up_proj are merged.
 
     python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                               --output_dir output_dir \
