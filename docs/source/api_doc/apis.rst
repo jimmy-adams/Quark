@@ -8,5 +8,5 @@ APIs
 
    quantization.rst
    export.rst
-   config.rst
-  
+   quantizer_config.rst
+   exporter_config.rst
