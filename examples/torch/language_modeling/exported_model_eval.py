@@ -106,9 +106,9 @@ def main(args: argparse.Namespace) -> None:
             input_args = next(batch_iter)
 
             from quark.torch import ModelExporter
-            exporter = ModelExporter(export_path)
+            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+            exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
             exporter.export_onnx_model(model, input_args)
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

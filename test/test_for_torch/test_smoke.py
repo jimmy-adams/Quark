@@ -141,7 +141,8 @@ def test_smoke_export_vllm_adopt_safetensors():
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
-        exporter = ModelExporter(export_path)
+        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
         exporter.export_model_info(quant_model, "llama", torch.bfloat16, export_type="vllm-adopt")
         if os.path.isdir(export_path):
             try:
@@ -163,8 +164,9 @@ def test_smoke_export_onnx():
         input_args = next(batch_iter)
 
         from quark.torch import ModelExporter
+        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         export_path = "./smoke_test_output"
-        exporter = ModelExporter(export_path)
+        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
         exporter.export_onnx_model(quant_model, input_args)
         if os.path.isdir(export_path):
             try:

@@ -5,21 +5,27 @@
 
 from abc import abstractmethod
 from collections import OrderedDict
+import fnmatch
 import torch
 import torch.nn as nn
 from typing import Dict, List, Any, Optional
+from typing import no_type_check
 from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.export.config.config import JsonExporterConfig
 from .llm_model_info import (CURRENT_VERSION, EmbeddingType, LayerNormType, QuantInfo, EmbeddingInfo, LayerNormInfo,
                              LinearInfo, ActInfo, AttentionInfo, MLPInfo, DecoderInfo, ModelInfo)
 
 
 class LLMModelInfoBuilder:
 
-    def __init__(self, model: nn.Module, model_type: str, model_dtype: torch.dtype = torch.float16) -> None:
+    def __init__(self, model: nn.Module, model_type: str, model_dtype: torch.dtype, config: JsonExporterConfig) -> None:
         self.model = model
         self.decoder_type = model_type
         self.model_dtype = model_dtype
+        self.config = config
         self.vocab_size = 0
+        self.linear_infos_dict: Dict[str, LinearInfo] = {}
+        self.linear_weight_merged_groups: List[List[str]] = []
         if hasattr(self.model, "config") and hasattr(self.model.config, "vocab_size"):
             self.vocab_size = self.model.config.vocab_size
         else:
@@ -143,6 +149,8 @@ class LLMModelInfoBuilder:
             quant_info.zero_point = LLMModelInfoBuilder.get_zero_point(quantizer)
             linear_info.output_quant_info = quant_info
 
+        self.linear_infos_dict[name] = linear_info
+
         return linear_info
 
     def is_attention(self, module: nn.Module) -> bool:
@@ -219,6 +227,70 @@ class LLMModelInfoBuilder:
                 index = index + 1
         return decoder_list
 
+    @no_type_check
+    def merge_scaling_factor(self, linear_group: List[LinearInfo]) -> None:
+        weight_quant_or_not = all(linear_info.weight_quant_info is not None for linear_info in linear_group)
+        if not weight_quant_or_not:
+            return
+        per_tensor_or_not = all(linear_info.weight_quant_info.qscheme == "per_tensor" for linear_info in linear_group)
+        if not per_tensor_or_not:
+            return
+        symmetric_quant_or_not = all(
+            torch.all(linear_info.weight_quant_info.zero_point == 0) for linear_info in linear_group)
+        if not symmetric_quant_or_not:
+            return
+
+        weight_quant_name = linear_group[0].weight_quant_info.name
+        weight_scale_list = [linear_info.weight_quant_info.scale for linear_info in linear_group]
+
+        group_weight_scale = torch.stack(weight_scale_list, ).max(dim=0).values
+
+        for linear_info in linear_group:
+            linear_info.weight_quant_info.name = weight_quant_name
+            linear_info.weight_quant_info.scale = group_weight_scale
+
+        output_quant_or_not = all(linear_info.output_quant_info is not None for linear_info in linear_group)
+        if not output_quant_or_not:
+            return
+        per_tensor_or_not = all(linear_info.output_quant_info.qscheme == "per_tensor" for linear_info in linear_group)
+        if not per_tensor_or_not:
+            return
+        symmetric_quant_or_not = all(
+            torch.all(linear_info.output_quant_info.zero_point == 0) for linear_info in linear_group)
+        if not symmetric_quant_or_not:
+            return
+
+        output_quant_name = linear_group[0].output_quant_info.name
+        output_scale_list = [linear_info.output_quant_info.scale for linear_info in linear_group]
+
+        group_output_scale = torch.stack(output_scale_list, ).max(dim=0).values
+
+        for linear_info in linear_group:
+            linear_info.output_quant_info.name = output_quant_name
+            linear_info.output_quant_info.scale = group_output_scale
+
+    def virtual_merge_weight_matrix(self) -> None:
+        if self.config.weight_merge_groups is None or len(self.config.weight_merge_groups) == 0:
+            return
+        linear_keys = list(self.linear_infos_dict.keys())
+
+        for pattern in self.config.weight_merge_groups:
+            pattern0 = pattern[0]
+            for key in linear_keys:
+                if fnmatch.fnmatch(key, pattern0):
+                    word0 = pattern0.replace("*", "")
+                    key_list = [key]
+                    for other in pattern[1:]:
+                        other_word = other.replace("*", "")
+                        other_key = key.replace(word0, other_word)
+                        if other_key in linear_keys:
+                            key_list.append(other_key)
+                    if key_list and len(key_list) > 1:
+                        self.linear_weight_merged_groups.append(key_list)
+        for key_group in self.linear_weight_merged_groups:
+            linear_merge_group = [self.linear_infos_dict[key] for key in key_group]
+            self.merge_scaling_factor(linear_merge_group)
+
     def build_model_info(self) -> ModelInfo:
         model_info = ModelInfo(version=CURRENT_VERSION,
                                dtype=str(self.model_dtype).split('.')[1],
@@ -237,6 +309,7 @@ class LLMModelInfoBuilder:
                 model_info.lm_head = self.build_linear_info(name, module)
             elif self.is_decoder_list(module):
                 model_info.layers = self.build_decoder_list(name, module)
+        self.virtual_merge_weight_matrix()
 
         return model_info
 
@@ -274,8 +347,10 @@ class LlamaModelInfoBuilder(LLMModelInfoBuilder):
         return mlp_info
 
 
-def create_llm_model_builder(model: nn.Module, model_type: str, model_dtype: torch.dtype) -> LLMModelInfoBuilder:
+def create_llm_model_builder(model: nn.Module, model_type: str, model_dtype: torch.dtype,
+                             config: JsonExporterConfig) -> LLMModelInfoBuilder:
     if "llama" in model_type:
-        return LlamaModelInfoBuilder(model, model_type, model_dtype)
+        return LlamaModelInfoBuilder(model, model_type, model_dtype, config)
     else:
-        raise ValueError(f"Not support {model_type} type model currently")
+        raise ValueError(
+            f"Not support {model_type} type model when exporting vllm-adopted json-safetensors model currently")

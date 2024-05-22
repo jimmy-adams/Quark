@@ -7,14 +7,16 @@ from typing import Dict, Any, Union
 import torch
 import torch.nn as nn
 from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.export.config.config import JsonExporterConfig
 
 
 class NativeModelInfoBuilder:
 
-    def __init__(self, model: nn.Module, model_type: str, model_dtype: torch.dtype = torch.float16) -> None:
+    def __init__(self, model: nn.Module, model_type: str, model_dtype: torch.dtype, config: JsonExporterConfig) -> None:
         self.model = model
         self.decoder_type = model_type
         self.model_dtype = model_dtype
+        self.config = config
         self.vocab_size = 0
         if hasattr(self.model, "config") and hasattr(self.model.config, "vocab_size"):
             self.vocab_size = self.model.config.vocab_size

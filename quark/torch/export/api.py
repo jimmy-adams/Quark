@@ -14,6 +14,7 @@ import torch
 import torch.nn as nn
 from safetensors.torch import save_file
 from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.export.config.config import ExporterConfig
 from quark.torch.export.json_export.builder.llm_model_info_builder import create_llm_model_builder
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.json_export.utils.utils import split_model_info
@@ -31,12 +32,14 @@ class ModelExporter:
     This class converts the quantized model to json-safetensors files or onnx graph, and saves to export_dir.
 
     Args:
+        config (ExporterConfig): Configuration object containing settings for exporting.
         export_dir (Union[Path, str]): The target export diretory. This could be a string or a pathlib.Path(string) object.
     """
 
-    def __init__(self, export_dir: Union[Path, str] = tempfile.gettempdir()):
+    def __init__(self, config: ExporterConfig, export_dir: Union[Path, str] = tempfile.gettempdir()) -> None:
         self.export_dir = Path(export_dir)
         self.export_dir.mkdir(parents=True, exist_ok=True)
+        self.config = config
 
     def export_model_info(self,
                           model: nn.Module,
@@ -62,9 +65,10 @@ class ModelExporter:
         **Examples**:
 
             .. code-block:: python
-
+                export_path = "./output_dir"
                 from quark.torch import ModelExporter
-                exporter = ModelExporter(export_path)
+                from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+                exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
                 exporter.export_model_info(model, model_type, model_dtype, export_type="vllm-adopt")
 
         Note:
@@ -75,16 +79,21 @@ class ModelExporter:
 
         params_dict: Dict[str, torch.Tensor] = {}
         if export_type == "native":
-            builder = NativeModelInfoBuilder(model=model, model_type=model_type, model_dtype=model_dtype)
+            builder = NativeModelInfoBuilder(model=model,
+                                             model_type=model_type,
+                                             model_dtype=model_dtype,
+                                             config=self.config.json_export_config)
             info = builder.build_model_info(params_dict)
 
         elif export_type == "vllm-adopt":
-            llm_builder = create_llm_model_builder(model=model, model_type=model_type, model_dtype=model_dtype)
+            llm_builder = create_llm_model_builder(model=model,
+                                                   model_type=model_type,
+                                                   model_dtype=model_dtype,
+                                                   config=self.config.json_export_config)
             model_info = llm_builder.build_model_info()
-
             info = dataclasses.asdict(model_info)
             split_model_info(info, params_dict)
-            converter = AmmoConverter(info, params_dict)
+            converter = AmmoConverter(info, params_dict, config=self.config.json_export_config)
             info = converter.convert()
         else:
             raise ValueError("Only support native and vllm-adopt export type currently")
@@ -141,7 +150,8 @@ class ModelExporter:
             .. code-block:: python
 
                 from quark.torch import ModelExporter
-                exporter = ModelExporter(export_path)
+                from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+                exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
                 exporter.export_onnx_model(model, input_args)
 
         Note:

@@ -212,7 +212,9 @@ def main(args: argparse.Namespace) -> None:
         with torch.inference_mode():
             export_path = args.output_dir
             from quark.torch import ModelExporter
-            exporter = ModelExporter(export_path)
+            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
+            config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
+            exporter = ModelExporter(config=config, export_dir=export_path)
             exporter.export_model_info(model, model_type, model_dtype, export_type="vllm-adopt")
 
     # 5-1. (Optional) Export onnx
@@ -228,7 +230,9 @@ def main(args: argparse.Namespace) -> None:
                 uint4_int4_flag = False
 
             from quark.torch import ModelExporter
-            exporter = ModelExporter(export_path)
+            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
+            config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
+            exporter = ModelExporter(config=config, export_dir=export_path)
             exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
 
     # 6. (Optional) Model Evaluation
@@ -264,6 +268,7 @@ if __name__ == "__main__":
     parser.add_argument("--export_safetensors", action='store_true')
     parser.add_argument("--export_onnx", action='store_true')
     parser.add_argument("--output_dir", default="exported_model")
+    parser.add_argument("--no_weight_matrix_merge", help="Whether to merge weight matrix when dump vllm-adopt quantized model", action='store_true')
 
     parser.add_argument("--quant_scheme",
                         help="Supported quant_scheme in the scirpt. \

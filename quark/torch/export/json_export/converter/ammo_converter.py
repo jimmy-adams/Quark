@@ -6,6 +6,7 @@
 import torch
 from typing import Dict, List, Tuple, Optional, Union, Any
 import quark.torch.kernel  # noqa
+from quark.torch.export.config.config import JsonExporterConfig
 
 QUANTIZATION_NONE = ""
 QUANTIZATION_FP8 = "fp8"
@@ -15,10 +16,12 @@ QUANTIZATION_W4A8_AWQ = "w4a8_awq"
 
 class AmmoConverter:
 
-    def __init__(self, model_info: Dict[str, Any], params_info: Dict[str, torch.Tensor]) -> None:
+    def __init__(self, model_info: Dict[str, Any], params_info: Dict[str, torch.Tensor],
+                 config: JsonExporterConfig) -> None:
         self.model_info = model_info
         self.params_info = params_info
         self.quant_type = self._get_quant_type()
+        self.config = config
 
     def _get_quant_type(self) -> str:
         q_proj_info = self.model_info["layers"][0]["self_attn"]["q_proj"]

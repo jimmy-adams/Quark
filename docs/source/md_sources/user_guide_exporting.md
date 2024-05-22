@@ -19,7 +19,8 @@ else:
     uint4_int4_flag = False
 
 from quark.torch import ModelExporter
-exporter = ModelExporter(export_path)
+from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
 exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
 
 ```
@@ -31,10 +32,10 @@ Json-safetensors exporting is specifically designed for the VLLM compiler. Curre
 ##### Example of Json-Safetensors(vLLM Adopted) Exporting
 
 ``` python
-
 export_path = "./output_dir"
 from quark.torch import ModelExporter
-exporter = ModelExporter(export_path)
+from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
 exporter.export_model_info(model, model_type, model_dtype, export_type="vllm-adopt")
 
 ```
