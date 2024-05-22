@@ -34,3 +34,4 @@ make clean
 sphinx-build -M html ./source/ ../_docs_build/
 
 rm ./source/md_sources/*_gen.md
+rm -rf ./source/autoapi
