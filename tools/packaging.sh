@@ -26,7 +26,8 @@ mkdir -p $target_dir
 mv $temp_dir/*.whl $target_dir/
 
 echo "Copying examples directory..."
-cp -r examples README.md LICENSE $target_dir/
+cp -r examples LICENSE $target_dir/
+cp docs/source/md_sources/readme_for_tar.md $target_dir/README.md
 
 echo "Compiling Sphinx documentation..."
 cd docs
@@ -35,7 +36,6 @@ cd docs
 cd ..
 temp_doc_dir="_docs_build/"
 mkdir -p $target_dir/docs/source
-cp -r docs/source/md_sources $target_dir/docs/source
 cp -r $temp_doc_dir* $target_dir/docs/
 
 final_tar_path="$target_dir.tar.gz"
