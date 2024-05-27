@@ -1,9 +1,5 @@
 name: quant models on rocm
 
-# on:
-#   push:
-#     branches:
-#       - main
 on:
   schedule:
   - cron: '00 10 * * *'
@@ -33,21 +29,38 @@ jobs:
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
       run: |
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh $GITHUB_WORKSPACE $HUGGINGFACE_HUB_CACHE $HF_DATASETS_CACHE $CUDA_VISIBLE_DEVICES $PRETRAINED_MODEL_DIR
-        mkdir -p public/testreports
-        cp -r tools/ci/_docs_build/html/* public/testreports/
-    - name: Upload testreports
-      uses: actions/upload-pages-artifact@v1
-      with:
-        path: ./public
+    #     mkdir -p public/testreports
+    #     cp -r tools/ci/_docs_build/html/* public/testreports/
+    # - name: Upload testreports
+    #   uses: actions/upload-pages-artifact@v1
+    #   with:
+    #     path: ./public
 
   # Deployment job
   deploy:
-    runs-on: [ MI210-3 ]
+    runs-on: [MI210-3]
     needs: build
     steps:
-      - name: Deploy
-        uses: ./.github/actions/internal_deploy
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          keep_files: 'true'
-          commit_message: 'update testreports'
+      - name: Check before Deploy
+        id: check_changes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir public
+          cd public
+          REPO_URL="https://${GITHUB_ACTOR}:${GITHUB_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          git clone --depth=1 --single-branch --branch gh-pages ${REPO_URL} ./
+          rm -rf testreports/*
+          cp -r ../tools/ci/_docs_build/html/* testreports/
+          git add --all
+          echo "::set-output name=changes::$(if git status --porcelain | grep -q .; then echo true; else echo false; fi)"
+      - name: Deploy to GitHub Pages
+        if: steps.check_changes.outputs.changes == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd public
+          git config --global user.name "yuzho"
+          git config --global user.email "yuzho@users.noreply.github.com"
+          git commit -m "update testreports ${GITHUB_SHA}"
+          git push origin gh-pages
