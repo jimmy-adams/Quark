@@ -176,3 +176,5 @@ class ModelExporter:
                           operator_export_type=operator_export_type)
         if uint4_int4_flag:
             convert_model_to_uint4_int4(onnx_path)
+
+        logger.info("Quantized onnx model exported to {} successfully.".format(onnx_path))
