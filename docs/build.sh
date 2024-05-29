@@ -18,7 +18,7 @@ sed -i "s|examples/torch/language_modeling/README.md|./quark_torch_llm_example_g
 sed -i "s|./../../../docs/source/md_sources/user_guide.md|./user_guide_gen.html|g" ./source/md_sources/quark_torch_llm_example_gen.md
 sed -i "s|../../../examples/torch/language_modeling/README.md|./quark_torch_llm_example_gen.html|g" ./source/md_sources/example_gen.md
 sed -i "s|../../../examples/torch/language_modeling/README.md|./quark_torch_llm_example_gen.html|g" ./source/md_sources/user_guide_dataloader_gen.md
-sed -i "s|https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/|../index.html|g" ./source/md_sources/quark_torch_main_gen.md
+sed -i "s|https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs|../index.html|g" ./source/md_sources/quark_torch_main_gen.md
 sed -i "s|examples/torch/language_modeling/|./quark_torch_llm_example_gen.html|g" ./source/md_sources/quark_torch_main_gen.md
 sed -i "s|docs/source/md_sources/user_guide.md|./user_guide_gen.html|g" ./source/md_sources/quark_torch_main_gen.md
 sed -i "s|docs/source/md_sources/faq.md|./faq_gen.html|g" ./source/md_sources/quark_torch_main_gen.md

@@ -29,34 +29,14 @@
 > **Note**:
 > Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md). Details of verified models can be found in the [Language Model Examples](examples/torch/language_modeling/README.md). Check out our [FAQ](./docs/source/md_sources/faq.md) for more details.
 
+### Resources
+
+- [Documentation](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs): contains **APIs**, **User Guide** and other detailed information.
+- [Examples](examples/torch/language_modeling/README.md)
+
 ### Installation
 
-- Install from whl package
-
-    1. Install [torch](https://pytorch.org/) and torchvision for the compute platform(CUDA, ROCM, CPU...). Version of torch >= 2.2.0.
-
-    2. Download the `.whl` package from this [link](https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/), or acquire the `.whl` package from the `.tar` file.
-
-    3. Install quark whl package by
-
-        ```
-        pip install [quark whl package].whl
-        ```
-
-    4. (Optional) Verify the installation. If the following command line does not report error, the installation is done.
-
-        ```
-        python -c "import quark"
-        ```
-
-    5. (Optional) Compile the `fast quantization kernels`. When using Quark's quantization APIs for the first time, it will compile the `fast quantization kernels` using your installed Torch and CUDA if available. This process may take a few minutes but subsequent quantization calls will be much faster. To invoke this compilation now and check if it is successful, run the following command:
-
-        ```bash
-        python -c "import quark.torch.kernel"
-        ```
-
-> **Note**:
-> Other methods of installation can be found at [Installation Guide](docs/source/md_sources/install.md).
+- [Installation Guide](docs/source/md_sources/install.md).
 
 ### Getting Started
 
@@ -82,14 +62,6 @@ quant_model = quantizer.quantize_model(model, calib_dataloader)
 ```
 
 If the code runs successfully, the terminal will display `[QUARK-INFO]: Model quantization has been completed.`
-
-### Documentation
-
-[Quark Documentation](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs) contains **APIs**, **User Guide** and other detailed information.
-
-### Examples
-
-- [Examples of large language models (LLMs) quantization](examples/torch/language_modeling/README.md)
 
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
