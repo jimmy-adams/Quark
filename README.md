@@ -36,7 +36,7 @@
 
 ### Installation
 
-- [Installation Guide](docs/source/md_sources/install.md).
+- [Installation Guide](docs/source/md_sources/install.md)
 
 ### Getting Started
 
