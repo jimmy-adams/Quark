@@ -12,12 +12,12 @@ def test_calculate_int_quant_params():
     # Test Symmetric
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                         qscheme=QSchemeType.per_tensor,
-                                                        observer_cls=PerChannelMinMaxObserver,
+                                                        observer_cls=PerTensorMinMaxObserver,
                                                         symmetric=True,
                                                         scale_type=ScaleType.float,
                                                         round_method=RoundType.half_even,
                                                         is_dynamic=False)
-    observer = PerChannelMinMaxObserver(DEFAULT_INT8_PER_TENSOR_SYM_SPEC)
+    observer = PerTensorMinMaxObserver(DEFAULT_INT8_PER_TENSOR_SYM_SPEC)
     min_val = torch.Tensor([0.0, 0.0])
     max_val = torch.Tensor([1.0, 1.0])
     scale, zero_point = observer.calculate_int_quant_params(min_val, max_val)
@@ -27,12 +27,12 @@ def test_calculate_int_quant_params():
     # Test Asymmetric
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                                         qscheme=QSchemeType.per_tensor,
-                                                        observer_cls=PerChannelMinMaxObserver,
+                                                        observer_cls=PerTensorMinMaxObserver,
                                                         symmetric=False,
                                                         scale_type=ScaleType.float,
                                                         round_method=RoundType.half_even,
                                                         is_dynamic=False)
-    observer = PerChannelMinMaxObserver(DEFAULT_INT8_PER_TENSOR_SYM_SPEC)
+    observer = PerTensorMinMaxObserver(DEFAULT_INT8_PER_TENSOR_SYM_SPEC)
     min_val = torch.Tensor([-1.0, -1.0])
     max_val = torch.Tensor([10.0, 10.0])
     scale, zero_point = observer.calculate_int_quant_params(min_val, max_val)
@@ -96,5 +96,3 @@ def test_PerTensorHistogramObserver():
     assert torch.equal(x_orig, x_after_observer)
     assert torch.allclose(observer.calib_bin_edges.sum(), torch.Tensor([3073.5000]), atol=1e-6)
     assert torch.allclose(observer.calib_hist.sum(), torch.Tensor([5]), atol=1e-6)
-
-test_PerTensorHistogramObserver()
