@@ -1,0 +1,14 @@
+---
+name: 📚 Documentation
+about: Report an issue related to https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs
+title: ''
+labels: 'documentation'
+assignees: ''
+
+---
+
+**Describe the doc issue**
+A clear and concise description of what content in Quark's documentation is an issue.
+
+**Suggest a potential alternative/fix**
+Tell us how we could improve the documentation in this regard.
