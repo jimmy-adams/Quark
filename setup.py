@@ -49,17 +49,15 @@ def os_path_abspath(path):
     return os.path.normpath(res_path)
 
 
-
+def read_requirements():
+    with open('requirements.txt', 'r') as f:
+        requirements = f.read().splitlines()
+    return requirements
 
 
 def build_config_setup():
-
-    install_requires = []
-    install_requires += [
-            "transformers==4.37.2", "accelerate", "sentencepiece", "protobuf", "datasets", "evaluate>=0.4.0", "ninja", "zstandard"
-        ]
     cmdclass = {}
-    return cmdclass, install_requires
+    return cmdclass
 
 
 def get_git_hash():
@@ -90,7 +88,8 @@ if __name__ == '__main__':
     if not is_valid_args:
        sys.exit()
 
-    cmdclass, install_requires = build_config_setup()
+    cmdclass = build_config_setup()
+    install_requires = read_requirements()
     cwd = os_path_dirname(os_path_abspath(__file__))
     sha = get_git_hash()
     version_path = os_path_join(cwd, "quark", "version.py")

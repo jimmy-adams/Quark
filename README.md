@@ -31,12 +31,12 @@
 
 ### Resources
 
-- [Documentation](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs): contains **APIs**, **User Guide** and other detailed information.
-- [Examples](examples/torch/language_modeling/README.md)
+- [📖Documentation](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs): contains **APIs**, **User Guide** and other detailed information.
+- [💡Examples](examples/torch/language_modeling/README.md)
 
 ### Installation
 
-- [Installation Guide](docs/source/md_sources/install.md)
+- [🛠️Installation Guide](docs/source/md_sources/install.md)
 
 ### Getting Started
 
