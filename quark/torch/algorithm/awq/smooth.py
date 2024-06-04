@@ -90,7 +90,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         layer_act_scales = act_scales[get_op_name(module, layers[0])].to(device).to(dtype)
         weight_scales = torch.cat([fc.weight.abs().max(dim=0, keepdim=True)[0] for fc in layers], dim=0)
         weight_scales = weight_scales.max(dim=0)[0].clamp(min=1e-5)
-        # [STEP 2]: Balance quant error bewteen weight and act
+        # [STEP 2]: Balance quant error between weight and act
 
         best_scales = (layer_act_scales.pow(self.alpha) / weight_scales.pow(1 - self.alpha)).clamp(min=self.clamp_min)
         assert torch.isnan(best_scales).sum() == 0, best_scales

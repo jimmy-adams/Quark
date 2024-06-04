@@ -271,7 +271,7 @@ if __name__ == "__main__":
     parser.add_argument("--no_weight_matrix_merge", help="Whether to merge weight matrix when dump vllm-adopt quantized model", action='store_true')
 
     parser.add_argument("--quant_scheme",
-                        help="Supported quant_scheme in the scirpt. \
+                        help="Supported quant_scheme in the script. \
                             If there is no suitable quantization strategy among the options, \
                             users can customize the quantization configuration according to their own needs. \
                             If None, the model will be quantized by float16",
@@ -290,15 +290,15 @@ if __name__ == "__main__":
     parser.add_argument("--use_ppl_eval_for_kv_cache", action='store_true')
     parser.add_argument("--ppl_eval_for_kv_cache_context_size",
                         type=int,
-                        help="Context size used in PPL evalation for KV cache.",
+                        help="Context size used in PPL evaluation for KV cache.",
                         default=1024)
     parser.add_argument("--ppl_eval_for_kv_cache_sample_size",
                         type=int,
-                        help="Sample size used in PPL evalation for KV cache.",
+                        help="Sample size used in PPL evaluation for KV cache.",
                         default=512)
     parser.add_argument("--ppl_eval_for_kv_cache_patch_size",
                         type=int,
-                        help="Patch size used in PPL evalation for KV cache.",
+                        help="Patch size used in PPL evaluation for KV cache.",
                         default=None)
 
     args = parser.parse_args()

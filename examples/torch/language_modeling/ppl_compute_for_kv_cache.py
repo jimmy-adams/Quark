@@ -158,7 +158,7 @@ def ppl_eval_for_kv_cache(model: nn.Module, testenc: torch.Tensor, context_size:
     Returns:
         None
     """
-    print(f"Initialising @ {datetime.datetime.now()}")
+    print(f"Initializing @ {datetime.datetime.now()}")
 
     # Prepare parameters
     my_enc = testenc.input_ids
@@ -171,7 +171,7 @@ def ppl_eval_for_kv_cache(model: nn.Module, testenc: torch.Tensor, context_size:
     num_tokens_generated = 0
     starting_time = datetime.datetime.now()
     print(f'Starting generation @ {starting_time} '
-          f'will try to process {n_patches} patche(s), '
+          f'will try to process {n_patches} patch(es), '
           f'generating {n_samples} tokens in each patch '
           f'from the initial context of {context_size} tokens.')
     for idx in range(n_patches):

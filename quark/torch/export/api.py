@@ -33,7 +33,7 @@ class ModelExporter:
 
     Args:
         config (ExporterConfig): Configuration object containing settings for exporting.
-        export_dir (Union[Path, str]): The target export diretory. This could be a string or a pathlib.Path(string) object.
+        export_dir (Union[Path, str]): The target export directory. This could be a string or a pathlib.Path(string) object.
     """
 
     def __init__(self, config: ExporterConfig, export_dir: Union[Path, str] = tempfile.gettempdir()) -> None:

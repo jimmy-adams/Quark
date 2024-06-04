@@ -90,17 +90,17 @@ class BaseQuantModelForCausalLM(nn.Module):
             for i in range(len(layer['layers'])):
                 linear_layers.append(get_nested_attr_from_module(module, layer['layers'][i]))
 
-            leyer_dict = dict(
+            layer_dict = dict(
                 prev_op=get_nested_attr_from_module(module, layer['prev_op']),
                 layers=linear_layers,
                 inp=input_feat[layer['inp']],
             )
 
             if layer['module2inspect'] is not None:
-                leyer_dict['module2inspect'] = get_nested_attr_from_module(module, layer['module2inspect'])
+                layer_dict['module2inspect'] = get_nested_attr_from_module(module, layer['module2inspect'])
             if layer['has_kwargs'] is True:
-                leyer_dict['kwargs'] = module_kwargs
+                layer_dict['kwargs'] = module_kwargs
 
-            layers.append(leyer_dict)
+            layers.append(layer_dict)
 
         return layers

@@ -54,7 +54,7 @@ def quantize_model(quant_config):
         quant_model(i)
     return quant_model
 
-def test_smoke_basic_quantizization():
+def test_smoke_basic_quantization():
     '''
     Test Features:
         Data Type:                Float16 / Bfloat16 / Int4 / Uint4 / Int8 / FP8(e4m3fn)

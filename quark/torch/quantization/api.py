@@ -222,14 +222,14 @@ class ModelQuantizer:
 
         from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 
-        self.wraped_model_with_algo = BaseQuantModelForCausalLM(model=self.model,
-                                                                is_quantized=False,
-                                                                config=self.model.config,
-                                                                algo_config=self.config.algo_config)
+        self.wrapped_model_with_algo = BaseQuantModelForCausalLM(model=self.model,
+                                                                 is_quantized=False,
+                                                                 config=self.model.config,
+                                                                 algo_config=self.config.algo_config)
 
-        self.wraped_model_with_algo.quantize(dataloader)
+        self.wrapped_model_with_algo.quantize(dataloader)
 
-        self.model = self.wraped_model_with_algo.model.cpu()
+        self.model = self.wrapped_model_with_algo.model.cpu()
         assert self.model is not None
         self.model = self.model.to(self.device)
         logger.info("Advanced algorithm end.")

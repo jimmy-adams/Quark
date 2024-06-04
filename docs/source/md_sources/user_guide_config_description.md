@@ -37,7 +37,7 @@ QuantizationConfig(input_tensors=..., output_tensors=..., weight=..., ...)
 
 #### Configuring Quantization Strategy (Setting `QuantizationSpec`)
 
-`QuantizationSpec` aims to describ the quantization specification for each tensor. Users can set these features:
+`QuantizationSpec` aims to describe the quantization specification for each tensor. Users can set these features:
 + `dtype`: The data type for quantization (e.g., int8, int4).
 + `is_dynamic`: Specifies whether dynamic or static quantization should be used. Default is None, which indicates no specification.
 + `observer_cls`: The class of observer to be used for determining quantization parameters like min/max values. Default is None.

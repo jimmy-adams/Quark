@@ -301,7 +301,7 @@ class LLMModelInfoBuilder:
             if self.is_embed(module):
                 if "tokens" in name:
                     model_info.tokens_embed = self.build_embed_info(name, module)
-                elif "positionl" in name:
+                elif "positional" in name:
                     model_info.positional_embed = self.build_embed_info(name, module)
             elif self.is_layernorm(module):
                 model_info.final_norm = self.build_layernorm_info(name, module)
