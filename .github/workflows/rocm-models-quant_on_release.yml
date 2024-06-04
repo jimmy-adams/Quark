@@ -1,0 +1,117 @@
+name: quant models on rocm
+
+on:
+  schedule:
+  - cron: '00 15 * * *'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  get_release_branches:
+    runs-on: [ ROCM ]
+    outputs:
+      branches: ${{ steps.get_names.outputs.branches }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - name: Get release branches
+        id: get_names
+        run: |
+          release_branches=$(git branch -r | grep 'origin/release/' | sed 's/ *origin\///' | paste -sd, -)
+          echo $release_branches
+          IFS=',' read -r -a branches <<< "$release_branches"
+          json_string="["
+          for branch in "${branches[@]}"; do
+              json_string+="\"$branch\","
+          done
+          json_string="${json_string%,}"
+          json_string+="]"
+          echo "::set-output name=branches::$json_string"
+  build:
+    runs-on: [ ROCM ]
+    needs: get_release_branches
+    strategy:
+      matrix:
+        branch: ${{fromJson(needs.get_release_branches.outputs.branches)}}
+    # outputs:
+    #   branch_name: ${{ github.ref_name }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v3
+      with:
+        ref: ${{ matrix.branch }}
+    - name: Check if updated
+      id: check_is_updated
+      run: |
+        url="https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/${{ matrix.branch }}?lastModified"
+        whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.gz"'| sed 's/"$//')
+        if [ -n "$whlname" ]; then
+          commit_of_whl=$(echo $whlname | sed 's/.*+\([^\.]*\).*/\1/')
+          updated=$(git diff --name-only $commit_of_whl)
+          echo "::set-output name=IS_UPDATED::${updated}"
+        else
+          echo "::set-output name=IS_UPDATED::''"
+        fi
+    # - name: Setup Pages
+    #   id: pages
+    #   uses: actions/configure-pages@v2
+    - name: Run regresion test
+      if: steps.check_is_updated.outputs.IS_UPDATED != ''
+      id: run_reg
+      env:
+        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        HF_DATASETS_CACHE: /group/amdneuralopt/huggingface/datasets/
+        CUDA_VISIBLE_DEVICES: 0
+        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
+      run: |
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh $GITHUB_WORKSPACE $HUGGINGFACE_HUB_CACHE $HF_DATASETS_CACHE $CUDA_VISIBLE_DEVICES $PRETRAINED_MODEL_DIR ${{ matrix.branch }}
+  #   - name: Upload testreports
+  #     uses: actions/upload-pages-artifact@v1
+  #     with:
+  #       path: ./tools/ci/_docs_build/html
+  #       name: release_reports
+
+  # # Deployment job
+  # deploy:
+  #   runs-on: [ROCM]
+  #   needs: build
+  #   env:
+  #     TARGET_BRANCH: ${{ needs.build.outputs.branch_name }}
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v3
+  #       with:
+  #         ref: gh-pages
+  #     - name: Download artifact
+  #       uses: actions/download-artifact@v1
+  #       with:
+  #         name: release_reports
+  #     - name: Check before Deploy
+  #       id: check_changes
+  #       env:
+  #         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  #       run: |
+  #         if [ -d ${TARGET_BRANCH}/testreports ]; then
+  #           rm -rf ${TARGET_BRANCH}/testreports
+  #         fi
+  #         mkdir -p ${TARGET_BRANCH}/testreports
+  #         tar -xf release_reports/artifact.tar -C ${TARGET_BRANCH}/testreports
+  #         rm -rf release_reports
+  #         git add --all
+  #         echo "::set-output name=changes::$(if git status --porcelain | grep -q .; then echo true; else echo false; fi)"
+  #     - name: Deploy to GitHub Pages
+  #       if: steps.check_changes.outputs.changes == 'true'
+  #       env:
+  #         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  #       run: |
+  #         git config --global user.name "yuzho"
+  #         git config --global user.email "yuzho@users.noreply.github.com"
+  #         git commit -m "update release testreports ${TARGET_BRANCH} ${GITHUB_SHA}"
+  #         git push origin gh-pages

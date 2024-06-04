@@ -2,7 +2,7 @@ name: Nightly Build
 
 on:
   schedule:
-  - cron: '40 09 * * *'
+  - cron: '00 12 * * *'
 
 jobs:
   build-install-test-dist:
@@ -11,6 +11,15 @@ jobs:
 
     - uses: actions/checkout@v3
       name: Check out source code
+
+    - name: Check if updated
+      id: check_is_updated
+      run: |
+        url="https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/${{ github.ref_name }}/nightly?lastModified"
+        whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.gz"'| sed 's/"$//')
+        commit_of_whl=$(echo $whlname | sed 's/.*+\([^\.]*\).*/\1/')
+        updated=$(git diff --name-only $commit_of_whl)
+        echo "::set-output name=IS_UPDATED::${updated}"
 
     - name: Set up Python
       uses: actions/setup-python@v4
@@ -45,7 +54,7 @@ jobs:
         ./test/run_all_test.sh
 
     - name: Package and publish whl
-      if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.check_is_updated.outputs.IS_UPDATED != ''
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}/nightly
         $JFROG_CLI rt upload  --flat --recursive=false '*.gz' ${ARTIFACTORY_DIR}/

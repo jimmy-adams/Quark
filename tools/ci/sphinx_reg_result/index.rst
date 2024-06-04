@@ -6,7 +6,7 @@
 Welcome to Quark's regression result display page!
 =================================
 **Quark Regression** includes quantization tests of 4models and 11 quant configs, which is in examples/torch/language_modeling/internal_scripts/run_regression_testing.sh.
-
+Regression history results are in https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/commits/gh-pages
 
 .. include::
    compared_result.md

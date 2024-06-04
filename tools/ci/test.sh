@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -n "$3" ] && HF_DATASETS_CACHE="$3" || HF_DATASETS_CACHE="~/"
 [ -n "$4" ] && CUDA_VISIBLE_DEVICES="$4" || CUDA_VISIBLE_DEVICES="0"
 [ -n "$5" ] && PRETRAINED_MODEL_DIR="$5" || PRETRAINED_MODEL_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
+[ -n "$6" ] && BRANCH="$6" || BRANCH="main"
 
 # set conda
 export HOME=/scratch
@@ -17,11 +18,16 @@ pip install torch==2.3.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stabl
 pip install -r ${WKSPACE_ROOT_DIR}/requirements.txt
 pip install -r ${WKSPACE_ROOT_DIR}/test/requirements.txt
 # install whl from xcoartifactory
-url="https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/main/nightly/"
-whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.gz"'| sed 's/"$//')
-whlname_newestdate=$(echo "$whlname" | grep -o 'dev[^+]*'| awk -F'dev' '{print $2}' | sort -r | head -n 1)
-whlname=$(echo "$whlname" | grep -m 1 -o "quark-.*${whlname_newestdate}.*\.gz")
-whl_with_url="${url}${whlname}"
+base_url="https://xcoartifactory/artifactory"
+search_url="/api/storage"
+base_part_url="/uai-pip-local/com/amd/quark"
+if echo "$BRANCH" | grep -q "release"; then
+    part_url="/${BRANCH}"
+else
+    part_url="/main/nightly"
+fi
+whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory | grep -o 'quark-.*\.gz"'| sed 's/"$//')
+whl_with_url="${base_url}${base_part_url}${part_url}/${whlname}"
 wget --no-check-certificate $whl_with_url
 tar -zxvf $whlname
 tar_name=$(echo "$whlname" | sed 's/\.tar\.gz$//')
@@ -57,7 +63,8 @@ pip install -r ${WKSPACE_ROOT_DIR}/docs/requirements.txt
 cp -r ${WKSPACE_ROOT_DIR}/logs_regression_test/* ./sphinx_reg_result/
 sphinx-build -M html sphinx_reg_result ./_docs_build/
 # root
-chown -R 95777:10115 ${WKSPACE_ROOT_DIR}/tools/ci/_docs_build/
-cp -r ${WKSPACE_ROOT_DIR}/logs_regression_test /scratch/yuzho/logs_bak/$(date +"%y%m%d_%H%M%S")_logs_regression_test
-chmod -R 777 /scratch/yuzho/logs_bak
-chmod -R 777 ${WKSPACE_ROOT_DIR}
+if [ "$(id -u)" -eq 0 ]; then
+    chown -R 95777:10115 ${WKSPACE_ROOT_DIR}/tools/ci/_docs_build/
+    chmod -R 777 /scratch/yuzho/logs_bak
+    chmod -R 777 ${WKSPACE_ROOT_DIR}
+fi

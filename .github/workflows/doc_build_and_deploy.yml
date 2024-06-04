@@ -38,29 +38,33 @@ jobs:
         run: |
           cd docs
           ./build.sh
-      #     mkdir -p ../public/docs
-      #     cp -r ../_docs_build/html/* ../public/docs/
-      # - name: Upload artifact
-      #   uses: actions/upload-pages-artifact@v1
-      #   with:
-      #     path: ./public
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v1
+        with:
+          path: ./_docs_build/html
+          name: main_docs
 
   # Deployment job
   deploy:
     runs-on: [Ubuntu20.04]
     needs: build
     steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          ref: gh-pages
+      - name: Download artifact
+        uses: actions/download-artifact@v1
+        with:
+          name: main_docs
       - name: Check before Deploy
         id: check_changes
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir public
-          cd public
-          REPO_URL="https://${GITHUB_ACTOR}:${GITHUB_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
-          git clone --depth=1 --single-branch --branch gh-pages ${REPO_URL} ./
           rm -rf docs/*
-          cp -r ../_docs_build/html/* docs/
+          tar -xf main_docs/artifact.tar -C docs/
+          rm -rf main_docs
           git add --all
           echo "::set-output name=changes::$(if git status --porcelain | grep -q .; then echo true; else echo false; fi)"
       - name: Deploy to GitHub Pages
@@ -68,7 +72,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cd public
           git config --global user.name "yuzho"
           git config --global user.email "yuzho@users.noreply.github.com"
           git commit -m "update quark docs ${GITHUB_SHA}"

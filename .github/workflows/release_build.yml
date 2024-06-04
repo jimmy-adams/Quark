@@ -1,0 +1,43 @@
+name: Release Build
+
+on:
+  push:
+    branches:
+      - 'release/**'
+
+jobs:
+  build-install-test-dist:
+    runs-on: ROCM
+    steps:
+
+    - uses: actions/checkout@v3
+      name: Check out source code
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+
+    - name: Install dependencies
+      run: |
+        pip install --upgrade pip
+        pip install setuptools wheel
+        pip install torch --index-url https://download.pytorch.org/whl/rocm6.0
+
+    - name: Build wheel
+      run: |
+        python setup.py sdist bdist_wheel -d output_whl --python-tag py39
+        ./tools/packaging.sh
+
+    - name: unit test
+      run: |
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh $GITHUB_WORKSPACE
+
+    - name: Package and publish whl
+      run: |
+        export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}
+        $JFROG_CLI rt upload  --flat --recursive=false '*.gz' ${ARTIFACTORY_DIR}/
+      env:
+        JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
+        REPO_ROOT: uai-pip-local/com/amd/quark
+        ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'

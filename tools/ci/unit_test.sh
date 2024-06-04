@@ -32,6 +32,10 @@ fi
 export HF_HOME="./"
 ./test/install_requirements.sh
 ./test/run_all_test.sh
+run_all_test_exit_code=$?
 
 # root
 chmod -R 777 ${WKSPACE_ROOT_DIR}
+
+echo "exit unit_test.sh with the status of run_all_test.sh: $run_all_test_exit_code"
+exit $run_all_test_exit_code
