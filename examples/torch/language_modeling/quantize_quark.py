@@ -4,6 +4,7 @@
 #
 
 import json
+import platform
 import torch
 import torch.nn as nn
 import argparse
@@ -184,6 +185,10 @@ def main(args: argparse.Namespace) -> None:
     # 1. Define original model
     print("\nLoading model ...")
     model, model_dtype = get_model(args.model_dir, args.device)
+    # for windows cpu test
+    if platform.system() == 'Windows':
+        print("Model to bfloat16 on windows")
+        model.to(torch.bfloat16)
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
 
@@ -239,7 +244,11 @@ def main(args: argparse.Namespace) -> None:
     if not args.skip_evaluation:
         print("\nEvaluating ...")
         testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
-        testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
+        if platform.system() == "Windows":
+            print("testdata use subset 200 on windows")
+            testenc = tokenizer("\n\n".join(testdata['text'][:200]), return_tensors='pt')
+        else:
+            testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
         if (args.use_ppl_eval_for_kv_cache):
             from ppl_compute_for_kv_cache import ppl_eval_for_kv_cache
             ppl_eval_for_kv_cache(model, testenc, args.ppl_eval_for_kv_cache_context_size,
