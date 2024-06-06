@@ -1,0 +1,107 @@
+name: Nightly Release Reg
+
+on:
+  schedule:
+  - cron: '00 15 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: [ ROCM ]
+    outputs:
+      result_exists: ${{ steps.check_reg.outputs.result_exists }}
+      branch: ${{ steps.check_reg.outputs.branch }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v3
+    - name: Check if updated
+      id: check_is_updated
+      run: |
+        CURRENT_COMMIT=$(git rev-parse HEAD)
+        PAGES_COMMITS=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+                      https://gitenterprise.xilinx.com/api/v3/repos/AMDNeuralOpt/Quark/commits?sha=gh-pages)
+        if [[ "$PAGES_COMMITS" == *"$CURRENT_COMMIT"* ]]; then
+          echo "::set-output name=commit_exists::true"
+        else
+          echo "::set-output name=commit_exists::false"
+        fi
+    - name: Setup Pages
+      id: pages
+      uses: actions/configure-pages@v2
+    - name: Run regresion test
+      if: startsWith(github.ref, 'refs/heads/release') && steps.check_is_updated.outputs.commit_exists == 'false'
+      id: run_reg
+      env:
+        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        HF_DATASETS_CACHE: /group/amdneuralopt/huggingface/datasets/
+        CUDA_VISIBLE_DEVICES: 0
+        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
+      run: |
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh $GITHUB_WORKSPACE $HUGGINGFACE_HUB_CACHE $HF_DATASETS_CACHE $CUDA_VISIBLE_DEVICES $PRETRAINED_MODEL_DIR ${{ github.ref_name }}
+    - name: Check regresion result
+      if: startsWith(github.ref, 'refs/heads/release') && steps.check_is_updated.outputs.commit_exists == 'false'
+      id: check_reg
+      run: |
+        if [ -d "./tools/ci/_docs_build/html" ]; then
+          echo "regression result html exists"
+          echo "::set-output name=result_exists::true"
+        else
+        echo "regression result html does not exist"
+          echo "::set-output name=result_exists::false"
+        fi
+        echo "::set-output name=branch::${{ github.ref_name }}"
+    - name: Upload testreports
+      if: startsWith(github.ref, 'refs/heads/release') && steps.check_is_updated.outputs.commit_exists == 'false' && steps.check_reg.outputs.result_exists == 'true'
+      uses: actions/upload-pages-artifact@v1
+      with:
+        path: ./tools/ci/_docs_build/html
+        name: release_reports
+
+  # Deployment job
+  deploy:
+    runs-on: [ROCM]
+    needs: test
+    env:
+      TARGET_BRANCH: ${{ needs.test.outputs.branch }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          ref: gh-pages
+      - name: Download artifact
+        uses: actions/download-artifact@v1
+        if: needs.test.outputs.result_exists == 'true'
+        with:
+          name: release_reports
+      - name: Check before Deploy
+        if: needs.test.outputs.result_exists == 'true'
+        id: check_changes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -d ${TARGET_BRANCH}/testreports ]; then
+            rm -rf ${TARGET_BRANCH}/testreports
+          fi
+          mkdir -p ${TARGET_BRANCH}/testreports
+          tar -xf release_reports/artifact.tar -C ${TARGET_BRANCH}/testreports
+          rm -rf release_reports
+          git add --all
+          echo "::set-output name=changes::$(if git status --porcelain | grep -q .; then echo true; else echo false; fi)"
+      - name: Deploy to GitHub Pages
+        if: steps.check_changes.outputs.changes == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config --global user.name "yuzho"
+          git config --global user.email "yuzho@users.noreply.github.com"
+          git commit -m "update ${TARGET_BRANCH} testreports ${GITHUB_SHA}"
+          git push origin gh-pages

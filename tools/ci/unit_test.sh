@@ -35,7 +35,9 @@ export HF_HOME="./"
 run_all_test_exit_code=$?
 
 # root
-chmod -R 777 ${WKSPACE_ROOT_DIR}
+if [ "$(id -u)" -eq 0 ]; then
+    chmod -R 777 ${WKSPACE_ROOT_DIR}
+fi
 
 echo "exit unit_test.sh with the status of run_all_test.sh: $run_all_test_exit_code"
 exit $run_all_test_exit_code

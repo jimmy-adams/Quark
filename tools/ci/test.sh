@@ -65,6 +65,5 @@ sphinx-build -M html sphinx_reg_result ./_docs_build/
 # root
 if [ "$(id -u)" -eq 0 ]; then
     chown -R 95777:10115 ${WKSPACE_ROOT_DIR}/tools/ci/_docs_build/
-    chmod -R 777 /scratch/yuzho/logs_bak
     chmod -R 777 ${WKSPACE_ROOT_DIR}
 fi

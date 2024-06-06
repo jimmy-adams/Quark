@@ -1,4 +1,4 @@
-name: Build and Test
+name: CI Build and UnitTest
 
 on:
   push:
@@ -9,7 +9,11 @@ on:
       - '!feature/onnx'
   pull_request:
     branches:
-      - "**"
+      - 'feature/**'
+      - 'release/**'
+      - main
+      - '!feature/onnx'
+  workflow_dispatch:
 
 jobs:
   build-install-test:

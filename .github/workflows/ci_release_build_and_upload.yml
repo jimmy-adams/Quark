@@ -1,4 +1,4 @@
-name: Release Build
+name: CI Release Build and Upload
 
 on:
   push:
@@ -34,6 +34,7 @@ jobs:
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh $GITHUB_WORKSPACE
 
     - name: Package and publish whl
+      if: startsWith(github.ref, 'refs/heads/release')
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}
         $JFROG_CLI rt upload  --flat --recursive=false '*.gz' ${ARTIFACTORY_DIR}/

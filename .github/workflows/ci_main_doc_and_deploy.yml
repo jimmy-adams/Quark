@@ -1,4 +1,4 @@
-name: Deploy sphinx to Pages
+name: CI Main Doc and Deploy
 on:
   push:
     branches:

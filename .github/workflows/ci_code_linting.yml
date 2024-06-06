@@ -1,4 +1,4 @@
-name: Code linting
+name: CI Code linting
 
 # Controls when the workflow will run
 on:
@@ -10,9 +10,10 @@ on:
       - '!feature/onnx'
   pull_request:
     branches:
-      - "**"
-
-# Allows you to run this workflow manually from the Actions tab
+      - 'feature/**'
+      - 'release/**'
+      - main
+      - '!feature/onnx'
   workflow_dispatch:
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
