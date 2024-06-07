@@ -24,6 +24,7 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v3
     - name: Check if updated
+      if: startsWith(github.ref, 'refs/heads/release')
       id: check_is_updated
       run: |
         CURRENT_COMMIT=$(git rev-parse HEAD)

@@ -19,6 +19,8 @@ jobs:
 
     - uses: actions/checkout@v3
       name: Check out source code
+      with:
+        ref: main
 
     - name: Check if updated
       id: check_is_updated
@@ -26,7 +28,8 @@ jobs:
         url="https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/${{ github.ref_name }}/nightly?lastModified"
         whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.gz"'| sed 's/"$//')
         commit_of_whl=$(echo $whlname | sed 's/.*+\([^\.]*\).*/\1/')
-        updated=$(git diff --name-only $commit_of_whl)
+        git rev-parse HEAD
+        updated=$(git diff --name-only $commit_of_whl HEAD)
         echo "::set-output name=IS_UPDATED::${updated}"
 
     - name: Set up Python
@@ -42,31 +45,18 @@ jobs:
 
     - name: Build wheel
       run: |
-        NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39
         NIGHTLY=TRUE ./tools/packaging.sh
 
-    - name: Install the package from wheel
-      run: |
-        pip install output_whl/*.whl
-
     - name: unit test
-      env:
-        COMPILE_DIR: /proj/xcohdstaff6/z1aiebuild/.cache/torch_extensions/py39_cpu/kernel_ext
       run: |
-        if [ -d "$COMPILE_DIR" ]; then
-            echo "clean the compile dir: ${COMPILE_DIR}"
-            rm -rf ${COMPILE_DIR}/
-        fi
-        export HF_HOME="./"
-        ./test/install_requirements.sh
-        ./test/run_all_test.sh
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh $GITHUB_WORKSPACE
 
-    - name: Package and publish whl
+    - name: Publish whl
       id: publish_whl
       if: github.ref == 'refs/heads/main' && steps.check_is_updated.outputs.IS_UPDATED != ''
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}/nightly
-        $JFROG_CLI rt upload  --flat --recursive=false '*.gz' ${ARTIFACTORY_DIR}/
+        $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
         echo "::set-output name=published::true"
       env:
         JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
@@ -81,6 +71,8 @@ jobs:
       branch: ${{ steps.check_reg.outputs.branch }}
     steps:
     - uses: actions/checkout@v3
+      with:
+        ref: main
     - name: Setup Pages
       id: pages
       uses: actions/configure-pages@v2
@@ -106,7 +98,7 @@ jobs:
         fi
         echo "::set-output name=branch::${{ github.ref_name }}"
     - name: Upload testreports
-      if: needs.build_and_upload_whl.outputs.published == 'true'
+      if: steps.check_reg.outputs.result_exists == 'true'
       uses: actions/upload-pages-artifact@v1
       with:
         path: ./tools/ci/_docs_build/html
@@ -149,5 +141,5 @@ jobs:
         run: |
           git config --global user.name "yuzho"
           git config --global user.email "yuzho@users.noreply.github.com"
-          git commit -m "update main testreports ${TARGET_BRANCH} ${GITHUB_SHA}"
+          git commit -m "update main testreports ${GITHUB_SHA}"
           git push origin gh-pages

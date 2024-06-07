@@ -8,6 +8,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -n "$5" ] && PRETRAINED_MODEL_DIR="$5" || PRETRAINED_MODEL_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
 [ -n "$6" ] && BRANCH="$6" || BRANCH="main"
 
+record_env() {
+    log_dir=$1
+    [ ! -d ${log_dir} ] && mkdir -p ${log_dir}
+    hostname=$(hostname)
+    gcc_version=$(gcc --version | head -n1)
+    # cuda_version=$(nvcc --version | grep "Cuda compilation tools")
+    quark_version=$(python -c 'import quark; print(quark.__version__)')
+    torch_version=$(python -c 'import torch; print(torch.__version__)')
+    echo -e "hostname: ${hostname} \ngcc_version: ${gcc_version} \nquark_version: ${quark_version} \ntorch_version: ${torch_version}" > ${log_dir}/quant_env.md
+    conda env export >> ${log_dir}/quant_env.md
+    pip freeze >> ${log_dir}/quant_env.md
+}
+
 # set conda
 export HOME=/scratch
 conda create -y -n py3.9 python=3.9
@@ -26,12 +39,12 @@ if echo "$BRANCH" | grep -q "release"; then
 else
     part_url="/main/nightly"
 fi
-whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory | grep -o 'quark-.*\.gz"'| sed 's/"$//')
+whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory | grep -o 'quark-.*\.zip"'| sed 's/"$//')
 whl_with_url="${base_url}${base_part_url}${part_url}/${whlname}"
 wget --no-check-certificate $whl_with_url
-tar -zxvf $whlname
-tar_name=$(echo "$whlname" | sed 's/\.tar\.gz$//')
-pip install  --trusted-host xcoartifactory  ${tar_name}/*.whl
+unzip $whlname
+zip_name=$(echo "$whlname" | sed 's/\.zip$//')
+pip install  --trusted-host xcoartifactory  ${zip_name}/*.whl
 
 python -c 'import torch;print(torch.cuda.is_available())'
 python -c 'import quark'
@@ -49,14 +62,16 @@ if [ -d "$COMPILE_DIR" ]; then
 fi
 
 cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling/internal_scripts/
-chmod a+x run_regression_testing.sh
-HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE HF_DATASETS_CACHE=$HF_DATASETS_CACHE CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES ./run_regression_testing.sh $PRETRAINED_MODEL_DIR $WKSPACE_ROOT_DIR
+chmod a+x run_regression_testing_export.sh
+HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE HF_DATASETS_CACHE=$HF_DATASETS_CACHE CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES ./run_regression_testing_export.sh $PRETRAINED_MODEL_DIR $WKSPACE_ROOT_DIR
+record_env ${WKSPACE_ROOT_DIR}/logs_regression_test
 
 # compare result
 cd ${WKSPACE_ROOT_DIR}/tools/ci/
 pip install -r  requirements.txt
 python extract_data_from_log.py  ${WKSPACE_ROOT_DIR}/logs_regression_test   ${WKSPACE_ROOT_DIR}/logs_regression_test/result.csv
-python data_cmp.py MI210_accs.csv ${WKSPACE_ROOT_DIR}/logs_regression_test/result.csv ${WKSPACE_ROOT_DIR}/logs_regression_test/compared_result.md
+python data_cmp.py MI210_accs.csv ${WKSPACE_ROOT_DIR}/logs_regression_test/result.csv ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test/compared_result.md
+python get_export_stat_from_log.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test/export_result.md
 
 # sphinx
 pip install -r ${WKSPACE_ROOT_DIR}/docs/requirements.txt

@@ -26,7 +26,6 @@ jobs:
 
     - name: Build wheel
       run: |
-        python setup.py sdist bdist_wheel -d output_whl --python-tag py39
         ./tools/packaging.sh
 
     - name: unit test
@@ -37,7 +36,7 @@ jobs:
       if: startsWith(github.ref, 'refs/heads/release')
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}
-        $JFROG_CLI rt upload  --flat --recursive=false '*.gz' ${ARTIFACTORY_DIR}/
+        $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
       env:
         JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
         REPO_ROOT: uai-pip-local/com/amd/quark

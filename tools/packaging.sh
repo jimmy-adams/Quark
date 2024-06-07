@@ -38,10 +38,10 @@ temp_doc_dir="_docs_build/"
 mkdir -p $target_dir/docs/source
 cp -r $temp_doc_dir* $target_dir/docs/
 
-final_tar_path="$target_dir.tar.gz"
+final_tar_path="$target_dir.zip"
 
 echo "Creating tar package..."
-tar -czvf $final_tar_path -C $target_dir ../$target_dir
+zip -r $final_tar_path $target_dir
 
 echo "The tar package has been created: $final_tar_path"
 

@@ -5,11 +5,25 @@
 
 Welcome to Quark's regression result display page!
 =================================
-**Quark Regression** includes quantization tests of 4models and 11 quant configs, which is in examples/torch/language_modeling/internal_scripts/run_regression_testing.sh.
+**Quark Regression** includes quantization tests of 4models and 11 quant configs, which is in examples/torch/language_modeling/internal_scripts/run_regression_testing_export.sh.
 Regression history results are in https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/commits/gh-pages
+
+The quant results are:
 
 .. include::
    compared_result.md
+   :literal:
+
+The export results are:
+
+.. include::
+   export_result.md
+   :literal:
+
+Regression env is:
+
+.. include::
+   quant_env.md
    :literal:
 
 .. toctree::
