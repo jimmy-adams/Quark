@@ -58,7 +58,7 @@ do
         # Reset export onnx, safetensors options
         if [[ $model_name == "Facebook_Opt_125m" && $cfg != "Without_Quantization" && \
             $cfg != "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic" && $cfg != "W_UInt4_Per_Group_Asym_with_GPTQ" ]];then
-            OPT_EX='--export_onnx'
+            OPT_EX='--model_export onnx'
         else
             OPT_EX=''
         fi
@@ -71,15 +71,15 @@ do
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym_dynamic --num_calib_data 128"
         elif [[ $cfg == "W_FP8_A_FP8_KV_Cache_FP8" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128"
-            if [[ ${model_name} == "Meta_Llama_2_7b" ]];then OPT_EX="${OPT_EX} --export_safetensors";fi
+            if [[ ${model_name} == "Meta_Llama_2_7b" ]];then OPT_EX="${OPT_EX} --model_export vllm_adopted_safetensors";fi
         elif [[ $cfg == "W_FP8_A_FP8_O_FP8" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_a_fp8_o_fp8 --num_calib_data 128"
-            if [[ ${model_name} == "Meta_Llama_2_7b" ]];then OPT_EX="${OPT_EX} --export_safetensors";fi
+            if [[ ${model_name} == "Meta_Llama_2_7b" ]];then OPT_EX="${OPT_EX} --model_export vllm_adopted_safetensors";fi
         elif [[ $cfg == "W_Int4_Per_Channel_Sym" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_channel_sym --num_calib_data 128"
         elif [[ $cfg == "W_Int4_Per_Group_Sym" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_group_sym --num_calib_data 128"
-            if [[ ${model_name} == "Meta_Llama_2_7b" ]];then OPT_EX="${OPT_EX} --export_safetensors";fi
+            if [[ ${model_name} == "Meta_Llama_2_7b" ]];then OPT_EX="${OPT_EX} --model_export vllm_adopted_safetensors";fi
         elif [[ $cfg == "W_UInt4_A_Bfloat16_Per_Group_Asym" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_a_bfloat16_per_group_asym --num_calib_data 128"
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_AWQ" ]];then
