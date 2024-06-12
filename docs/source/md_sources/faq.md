@@ -25,3 +25,8 @@ Stuck in the compilation phase for a long time (over ten minutes), the terminal 
 **Solution**:
 
 delete the cache folder `[cache folder path]/torch_extensions` and run quark again.
+
+<!-- 
+## License
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

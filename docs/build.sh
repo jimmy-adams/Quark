@@ -30,8 +30,38 @@ sed -i "s|user_guide_exporting.md|./user_guide_exporting_gen.html|g" ./source/md
 sed -i "s|user_guide_feature_description.md|./user_guide_feature_description_gen.html|g" ./source/md_sources/user_guide_gen.md
 sed -i "s|user_guide_quick_start.md|./user_guide_quick_start_gen.html|g" ./source/md_sources/user_guide_gen.md
 
-make clean
-sphinx-build -M html ./source/ ../_docs_build/
+if [ "$CONVERT_TO_RST" = "true" ]; then
+  IMAGE_NAME="pandoc/core"
+  if ! docker image inspect $IMAGE_NAME > /dev/null 2>&1; then
+      echo "Docker image $IMAGE_NAME does not exist. Pulling..."
+      docker pull pandoc/core
+  else
+      echo "Docker image $IMAGE_NAME exists."
+  fi
+
+  
+  SOURCE_DIR="./source/md_sources"
+  DEST_DIR="./source/rst_sources"
+  rm -rf $DEST_DIR 
+  mkdir -p $DEST_DIR
+  
+  echo "Start to convert ..."
+  for mdfile in $SOURCE_DIR/*.md; do
+      filename=$(basename -- "$mdfile")
+      filename="${filename%.*}"
+  
+      docker run --rm -v "$(pwd):/data" -u $(id -u):$(id -g) pandoc/core "$mdfile" -o "$DEST_DIR/$filename.rst"
+  done
+  
+  echo "Conversion completed."
+
+else
+  echo "Start to build documents..."
+  make clean
+
+  sphinx-build -M html ./source/ ../_docs_build/
+
+  rm -rf ./source/autoapi
+fi
 
 rm ./source/md_sources/*_gen.md
-rm -rf ./source/autoapi

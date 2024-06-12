@@ -106,3 +106,8 @@ Quark for PyTorch supports `AWQ` and `GPTQ` as the pre-quant optimization.
 - [**AWQ**](https://arxiv.org/abs/2306.00978) : Quark for PyTorch re-implements the algorithm of AWQ. Quark for PyTorch only supports `AWQ` with quantization data type as `uint4` and `per group`, running on `Linux` with the `GPU mode` for now.
 
 - [**GPTQ**](https://arxiv.org/abs/2210.17323) : Quark for PyTorch re-implements the algorithm of GPTQ. Quark for PyTorch only supports `GPTQ` with quantization data type as `uint4` and `per group`, running on `Linux` with the `GPU mode` for now.
+
+<!-- 
+## License
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

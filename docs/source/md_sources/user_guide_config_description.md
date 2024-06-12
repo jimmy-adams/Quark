@@ -107,3 +107,8 @@ Users can choose the `observer_cls` in:
 - `PerChannelMinMaxObserver` 
 - `PerTensorPercentileObserver`
 - `PerTensorMSEObserver`
+
+<!-- 
+## License
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

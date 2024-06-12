@@ -1,10 +1,10 @@
 # Installation Guide
 
-## Install from TAR
+## Install from ZIP
 
 1. Install [PyTorch](https://pytorch.org/) for the compute platform(CUDA, ROCM, CPU...). Version of torch >= 2.2.0.
 
-2. Download the [📥quark.tar.gz](https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/). Extract the downloaded tar file and there is a whl package in it.
+2. Download the [📥quark.zip](https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/). Extract the downloaded zip file and there is a whl package in it.
 
 3. Install quark whl package by
 
@@ -54,3 +54,7 @@
     ```bash
     python -c "import quark.torch.kernel"
     ```
+<!-- 
+## License
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

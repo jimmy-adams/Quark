@@ -131,10 +131,19 @@ def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[
     return tokenizer
 
 
-def get_model(ckpt_path: str, device: str = "cuda") -> Tuple[nn.Module, torch.dtype]:
+def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda") -> Tuple[nn.Module, torch.dtype]:
 
-    model_kwargs = {"torch_dtype": "auto"}
-    model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, **model_kwargs, trust_remote_code=True)
+    if data_type == 'float16':
+        model_dtype = torch.float16
+    elif data_type == 'bfloat16':
+        model_dtype = torch.bfloat16
+    elif data_type == 'float32':
+        model_dtype = torch.float32
+    elif data_type == 'auto':
+        model_dtype = data_type
+    else:
+        raise ValueError(f"{data_type} not support for current model")
+    model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True)
     model.eval()
     model_dtype = next(model.parameters()).dtype
 
@@ -184,11 +193,7 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
 def main(args: argparse.Namespace) -> None:
     # 1. Define original model
     print("\nLoading model ...")
-    model, model_dtype = get_model(args.model_dir, args.device)
-    # for windows cpu test
-    if platform.system() == 'Windows':
-        print("Model to bfloat16 on windows")
-        model.to(torch.bfloat16)
+    model, model_dtype = get_model(args.model_dir, args.data_type, args.device)
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
 
@@ -211,8 +216,12 @@ def main(args: argparse.Namespace) -> None:
         quantizer = ModelQuantizer(quant_config)
         model = quantizer.quantize_model(model, calib_dataloader)
 
-    # 5-1. (Optional) Export .json and .safetensors
-    if args.export_safetensors:
+    # 5. (Optional) Model exporting
+    if args.model_export is not None:
+        # If user want to export the quantized model, please freeze the quantized model first
+        model = quantizer.freeze(model)
+    # Export option 1: .json and .safetensors
+    if args.model_export == "vllm_adopted_safetensors":
         print("\nExporting json and safetensors...")
         with torch.inference_mode():
             export_path = args.output_dir
@@ -221,9 +230,8 @@ def main(args: argparse.Namespace) -> None:
             config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
             exporter = ModelExporter(config=config, export_dir=export_path)
             exporter.export_model_info(model, model_type, model_dtype, export_type="vllm-adopt")
-
-    # 5-1. (Optional) Export onnx
-    if args.export_onnx:
+    # Export option 2: onnx
+    elif args.model_export == "onnx":
         print("\nExporting onnx graph...")
         with torch.inference_mode():
             export_path = args.output_dir
@@ -239,6 +247,11 @@ def main(args: argparse.Namespace) -> None:
             config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
             exporter = ModelExporter(config=config, export_dir=export_path)
             exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
+    # Export option 3: torch.compile
+    elif args.model_export == "torch_compile":
+        print("\nCalling PyTorch 2 torch.compile...")
+        # Note: The model after torch.compile may not be able to export to other format
+        model = torch.compile(model)
 
     # 6. (Optional) Model Evaluation
     if not args.skip_evaluation:
@@ -267,15 +280,14 @@ if __name__ == "__main__":
                         help="Dataset for calibration",
                         default="pileval",
                         choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark"])
-    parser.add_argument("--device", default="cuda")
+    parser.add_argument("--device", help="Device for running the quantizer", default="cuda", choices=["cuda", "cpu", "auto"])
+    parser.add_argument("--data_type", help="Datatype of the model", default="auto", choices=["auto", "float16", "bfloat16", "float32"])
     parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
     parser.add_argument("--skip_quantization", action='store_true')
     parser.add_argument("--skip_evaluation", action='store_true')
 
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
     parser.add_argument("--num_calib_data", help="Number of samples for calibration.", type=int, default=512)
-    parser.add_argument("--export_safetensors", action='store_true')
-    parser.add_argument("--export_onnx", action='store_true')
     parser.add_argument("--output_dir", default="exported_model")
     parser.add_argument("--no_weight_matrix_merge", help="Whether to merge weight matrix when dump vllm-adopt quantized model", action='store_true')
 
@@ -309,6 +321,7 @@ if __name__ == "__main__":
                         type=int,
                         help="Patch size used in PPL evaluation for KV cache.",
                         default=None)
+    parser.add_argument("--model_export", help="Model export format", default=None, choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors"])
 
     args = parser.parse_args()
 
