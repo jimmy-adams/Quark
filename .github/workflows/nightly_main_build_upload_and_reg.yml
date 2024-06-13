@@ -15,21 +15,28 @@ jobs:
     runs-on: ROCM
     outputs:
       published: ${{ steps.publish_whl.outputs.published }}
+      conv_result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
     steps:
 
     - uses: actions/checkout@v3
       name: Check out source code
       with:
         ref: main
+        fetch-depth: 50
 
     - name: Check if updated
       id: check_is_updated
       run: |
         url="https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/${{ github.ref_name }}/nightly?lastModified"
-        whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.gz"'| sed 's/"$//')
+        whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.zip"'| sed 's/"$//')
         commit_of_whl=$(echo $whlname | sed 's/.*+\([^\.]*\).*/\1/')
+        echo $commit_of_whl
+        if ! git config --global --get-all safe.directory | grep -q "^$GITHUB_WORKSPACE$"; then
+          git config --global --add safe.directory $GITHUB_WORKSPACE
+        fi
         git rev-parse HEAD
         updated=$(git diff --name-only $commit_of_whl HEAD)
+        echo $updated
         echo "::set-output name=IS_UPDATED::${updated}"
 
     - name: Set up Python
@@ -49,7 +56,14 @@ jobs:
 
     - name: unit test
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh $GITHUB_WORKSPACE
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh $GITHUB_WORKSPACE COVERAGE
+
+    - name: Check and upload coverage result
+      id: check_and_upload_cov
+      uses: ./.github/actions/check_and_upload
+      with:
+        upload_path: ./test/htmlcov
+        artifact_name: cov_result
 
     - name: Publish whl
       id: publish_whl
@@ -67,8 +81,8 @@ jobs:
     runs-on: [ MI210-3 ]
     needs: build_and_upload_whl
     outputs:
-      result_exists: ${{ steps.check_reg.outputs.result_exists }}
-      branch: ${{ steps.check_reg.outputs.branch }}
+      result_exists: ${{ steps.check_and_upload_reg.outputs.result_exists }}
+      # branch: ${{ steps.check_and_upload_reg.outputs.branch }}
     steps:
     - uses: actions/checkout@v3
       with:
@@ -85,61 +99,39 @@ jobs:
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
       run: |
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh $GITHUB_WORKSPACE $HUGGINGFACE_HUB_CACHE $HF_DATASETS_CACHE $CUDA_VISIBLE_DEVICES $PRETRAINED_MODEL_DIR ${{ github.ref_name }}
-    - name: Check regresion result
-      if: needs.build_and_upload_whl.outputs.published == 'true'
-      id: check_reg
-      run: |
-        if [ -d "./tools/ci/_docs_build/html" ]; then
-          echo "regression result html exists"
-          echo "::set-output name=result_exists::true"
-        else
-        echo "regression result html does not exist"
-          echo "::set-output name=result_exists::false"
-        fi
-        echo "::set-output name=branch::${{ github.ref_name }}"
-    - name: Upload testreports
-      if: steps.check_reg.outputs.result_exists == 'true'
-      uses: actions/upload-pages-artifact@v1
+    - name: Check and upload regresion result
+      id: check_and_upload_reg
+      uses: ./.github/actions/check_and_upload
       with:
-        path: ./tools/ci/_docs_build/html
-        name: release_reports
+        upload_path: ./tools/ci/_docs_build/html
+        artifact_name: release_reports
 
   # Deployment job
   deploy:
     runs-on: [ROCM]
-    needs: test
+    needs:
+      - build_and_upload_whl
+      - test
     # env:
     #   TARGET_BRANCH: ${{ needs.test.outputs.branch }}
     steps:
       - name: Checkout
         uses: actions/checkout@v3
         with:
-          ref: gh-pages
-      - name: Download artifact
-        uses: actions/download-artifact@v1
+          ref: main
+      - name: Deploy testreports
         if: needs.test.outputs.result_exists == 'true'
+        uses: ./.github/actions/download_and_deploy
         with:
-          name: release_reports
-      - name: Check before Deploy
-        if: needs.test.outputs.result_exists == 'true'
-        id: check_changes
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [ -d testreports ]; then
-            rm -rf testreports
-          fi
-          mkdir -p testreports
-          tar -xf release_reports/artifact.tar -C testreports
-          rm -rf release_reports
-          git add --all
-          echo "::set-output name=changes::$(if git status --porcelain | grep -q .; then echo true; else echo false; fi)"
-      - name: Deploy to GitHub Pages
-        if: steps.check_changes.outputs.changes == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git config --global user.name "yuzho"
-          git config --global user.email "yuzho@users.noreply.github.com"
-          git commit -m "update main testreports ${GITHUB_SHA}"
-          git push origin gh-pages
+          artifact_name: release_reports
+          target_subdir: testreports
+          commit_message: update main testreports
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy cov results
+        if: needs.build_and_upload_whl.outputs.conv_result_exists == 'true'
+        uses: ./.github/actions/download_and_deploy
+        with:
+          artifact_name: cov_result
+          target_subdir: coverage
+          commit_message: update main coverage

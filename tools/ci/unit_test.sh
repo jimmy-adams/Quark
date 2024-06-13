@@ -1,6 +1,7 @@
 #!/bin/bash
 
 [ -n "$1" ] && WKSPACE_ROOT_DIR="$1" || WKSPACE_ROOT_DIR="${SCRIPT_DIR}/../../"
+[ -n "$2" ] && COVERAGE=TRUE
 cd ${WKSPACE_ROOT_DIR}
 # set conda
 export HOME=/scratch
@@ -15,11 +16,15 @@ pip install -r ${WKSPACE_ROOT_DIR}/requirements.txt
 pip install -r ${WKSPACE_ROOT_DIR}/test/requirements.txt
 pip install setuptools wheel
 
-# Build wheel
-NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39
-
-# Install the package from wheel
-pip install output_whl/*.whl
+# Build and install wheel
+if [ -n "$COVERAGE" ]; then
+    echo "pip install -e ."
+    pip install -e .
+else
+    echo "NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39"
+    NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39
+    pip install output_whl/*.whl
+fi
 
 # clear compile path
 COMPILE_DIR="/scratch/.cache/torch_extensions/py39_cpu/kernel_ext"
@@ -31,8 +36,16 @@ fi
 # unit test
 export HF_HOME="./"
 ./test/install_requirements.sh
-./test/run_all_test.sh
-run_all_test_exit_code=$?
+if [ -n "$COVERAGE" ]; then
+    echo "Running COVERAGE=$COVERAGE ./test/run_all_test.sh..."
+    COVERAGE=$COVERAGE ./test/run_all_test.sh
+    run_all_test_exit_code=$?
+    rm ./test/htmlcov/.gitignore
+else
+    echo "Running ./test/run_all_test.sh..."
+    ./test/run_all_test.sh
+    run_all_test_exit_code=$?
+fi
 
 # root
 if [ "$(id -u)" -eq 0 ]; then

@@ -1,0 +1,57 @@
+name: 'Deploy GitHub Pages action'
+description: 'GitHub Action that can Download artifact and Deploy to GitHub Pages with specific subdir.'
+author: 'yuzho@amd.com'
+inputs:
+  artifact_name:
+    description: the artifact name used in actions/download-artifact
+    required: true
+  target_subdir:
+    description: target subdir in gh-pages
+    required: true
+  commit_message:
+    description: commit message when update gh-pages
+    required: false
+    default: update
+  github_token:
+    description: github token, needed when push to gh-pages
+    required: true
+  page_branch:
+    description: upload to which branch to deploy github pages
+    required: false
+    default: gh-pages
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout
+      uses: actions/checkout@v3
+      with:
+        ref: ${{ inputs.page_branch }}
+    - name: Download artifact
+      uses: actions/download-artifact@v1
+      with:
+        name: ${{ inputs.artifact_name }}
+    - name: Check before Deploy
+      id: check_changes
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+      shell: bash
+      run: |
+        if [ -d ${{ inputs.target_subdir }} ]; then
+          rm -rf ${{ inputs.target_subdir }}
+        fi
+        mkdir -p ${{ inputs.target_subdir }}
+        tar -xf ${{ inputs.artifact_name }}/artifact.tar -C ${{ inputs.target_subdir }}
+        rm -rf ${{ inputs.artifact_name }}
+        git add --all
+        echo "::set-output name=changes::$(if git status --porcelain | grep -q .; then echo true; else echo false; fi)"
+    - name: Deploy to GitHub Pages
+      if: steps.check_changes.outputs.changes == 'true'
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+      shell: bash
+      run: |
+        git config --global user.name "yuzho"
+        git config --global user.email "yuzho@users.noreply.github.com"
+        git commit -a -m "update main ${{ inputs.target_subdir }} ${GITHUB_SHA}"
+        git push origin gh-pages

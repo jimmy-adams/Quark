@@ -1,0 +1,36 @@
+name: 'Check and Upload GitHub Pages Artifact action'
+description: 'GitHub Action that can Check html and Upload Artifact.'
+author: 'yuzho@amd.com'
+inputs:
+  artifact_name:
+    description: the artifact name used in actions/upload-pages-artifact
+    required: true
+  upload_path:
+    description: the path to be uploaded, used in actions/upload-pages-artifact
+    required: true
+
+outputs:
+  result_exists:
+    description: whether the upload_path exist or not
+    value: ${{ steps.check.outputs.result_exists }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the Path
+      id: check
+      shell: bash
+      run: |
+        if [ -d "${{ inputs.upload_path }}" ]; then
+          echo "upload_path exists"
+          echo "::set-output name=result_exists::true"
+        else
+        echo "upload_path does not exist"
+          echo "::set-output name=result_exists::false"
+        fi
+    - name: Upload coverage result
+      if: steps.check.outputs.result_exists == 'true'
+      uses: actions/upload-pages-artifact@v1
+      with:
+        path: ${{ inputs.upload_path }}
+        name: ${{ inputs.artifact_name }}
