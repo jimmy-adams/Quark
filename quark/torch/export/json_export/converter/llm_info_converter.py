@@ -8,13 +8,13 @@ from typing import Dict, List, Tuple, Optional, Union, Any
 import quark.torch.kernel  # noqa
 from quark.torch.export.config.config import JsonExporterConfig
 
-QUANTIZATION_NONE = ""
-QUANTIZATION_FP8 = "fp8"
-QUANTIZATION_INT4_AWQ = "int4_awq"
-QUANTIZATION_W4A8_AWQ = "w4a8_awq"
+QUANTIZE_NONE = ""
+QUANTIZE_FP8 = "fp8"
+QUANTIZE_INT4_AWQ = "int4_awq"
+QUANTIZE_W4A8_AWQ = "w4a8_awq"
 
 
-class AmmoConverter:
+class LLMInfoConverter:
 
     def __init__(self, model_info: Dict[str, Any], params_info: Dict[str, torch.Tensor],
                  config: JsonExporterConfig) -> None:
@@ -28,19 +28,19 @@ class AmmoConverter:
         w_quantizer = q_proj_info.get("weight_quant_info", None)
         i_quantizer = q_proj_info.get("input_quant_info", None)
         if w_quantizer is None:
-            return QUANTIZATION_NONE
+            return QUANTIZE_NONE
         else:
             w_dtype = w_quantizer.get("dtype", None)
             w_qscheme = w_quantizer.get("qscheme", None)
             if w_dtype is None:
-                return QUANTIZATION_NONE
+                return QUANTIZE_NONE
             elif "fp8" in w_dtype and w_qscheme == "per_tensor":
-                return QUANTIZATION_FP8
+                return QUANTIZE_FP8
             elif w_dtype == "int4" and w_qscheme == "per_group":
                 if i_quantizer is None:
-                    return QUANTIZATION_INT4_AWQ
+                    return QUANTIZE_INT4_AWQ
                 elif i_quantizer.get("dtype", None) == "int8":
-                    return QUANTIZATION_W4A8_AWQ
+                    return QUANTIZE_W4A8_AWQ
                 else:
                     raise ValueError("Unsupported quantization configuration to export vllm-adopt format")
             else:
@@ -62,22 +62,25 @@ class AmmoConverter:
     def _get_quant_scale(self, info: Dict[str, Union[str, int, None]]) -> Optional[str]:
         return None if info.get("scale", None) is None else info["scale"]
 
-    def _to_quantized_weight(self, weight: torch.Tensor, weight_scale: torch.Tensor) -> torch.Tensor:
-        weight = weight.cpu()
-        weight_scale = weight_scale.cpu()
+    def _to_quantized_weight(self, weight: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
+        weight = weight.to("cpu")
+        scale = scale.to("cpu")
 
-        if self.quant_type == QUANTIZATION_FP8:
-            return quark.torch.kernel.quant_fp8_e4m3(weight, weight_scale).view(torch.int8)
-        elif self.quant_type in [QUANTIZATION_INT4_AWQ, QUANTIZATION_W4A8_AWQ]:
-            out_dim = weight.shape[0]
-            assert (out_dim % 2 == 0), f"Out dimension {out_dim} should be an even number."
-            in_dim = weight.shape[1]
-            block_size = weight.shape[1] // weight_scale.shape[1]
-            int8_tensor = ((weight / weight_scale[:, torch.arange(in_dim) // block_size]).round().clamp(-8, 7).to(
-                torch.int8))
-            int8_tensor = int8_tensor.T.reshape(in_dim, out_dim // 2, 2)
-            int4x2_tensor = (int8_tensor[:, :, 0] & 0x0F) | (int8_tensor[:, :, 1] << 4)
-            return int4x2_tensor.T.contiguous()
+        if self.quant_type == QUANTIZE_FP8:
+            return quark.torch.kernel.quant_fp8_e4m3(weight, scale).view(torch.int8)
+        elif self.quant_type in [QUANTIZE_INT4_AWQ, QUANTIZE_W4A8_AWQ]:
+
+            dim_out = weight.size(0)
+            dim_in = weight.size(1)
+            group_size = weight.size(1) // scale.size(1)
+            tensor_div = weight / scale[:, torch.arange(dim_in) // group_size]
+            tensor_quant = torch.round(tensor_div).clamp(-8, 7)
+            tensor_int8 = tensor_quant.to(torch.int8)
+            tensor_int8 = tensor_int8.T.reshape(dim_in, dim_out // 2, 2)
+            low_4_bits = tensor_int8[:, :, 0] & 0x0F
+            high_4_bits = tensor_int8[:, :, 1] << 4
+            tensor_int4_2 = torch.bitwise_or(low_4_bits, high_4_bits)
+            return tensor_int4_2.T.contiguous()
         else:
             raise ValueError(f"Unsupported quantization format {self.quant_type}")
 
@@ -125,7 +128,7 @@ class AmmoConverter:
         v_weight = self.params_info[v_weight_key]
 
         qkv_weight = torch.cat((q_weight, k_weight, v_weight))
-        qkv_weight_name = AmmoConverter.create_qkv_name(q_weight_key)
+        qkv_weight_name = LLMInfoConverter.create_qkv_name(q_weight_key)
         self.params_info[qkv_weight_name] = qkv_weight
         del self.params_info[q_weight_key]
         del self.params_info[k_weight_key]
@@ -145,7 +148,7 @@ class AmmoConverter:
         v_bias = self.params_info[v_bias_key]
 
         qkv_bias = torch.cat((q_bias, k_bias, v_bias))
-        qkv_bias_name = AmmoConverter.create_qkv_name(q_bias_key)
+        qkv_bias_name = LLMInfoConverter.create_qkv_name(q_bias_key)
         self.params_info[qkv_bias_name] = qkv_bias
 
         if q_bias_key is not None:
@@ -174,7 +177,7 @@ class AmmoConverter:
             k_input_scale,
             v_input_scale,
         ]).max(dim=0).values
-        qkv_input_scale_name = AmmoConverter.create_qkv_name(q_input_scale_key)
+        qkv_input_scale_name = LLMInfoConverter.create_qkv_name(q_input_scale_key)
         self.params_info[qkv_input_scale_name] = qkv_input_scale
 
         del self.params_info[q_input_scale_key]
@@ -200,7 +203,7 @@ class AmmoConverter:
             k_output_scale,
             v_output_scale,
         ]).max(dim=0).values
-        qkv_output_scale_name = AmmoConverter.create_qkv_name(q_output_scale_key)
+        qkv_output_scale_name = LLMInfoConverter.create_qkv_name(q_output_scale_key)
         self.params_info[qkv_output_scale_name] = qkv_output_scale
 
         return qkv_output_scale_name
@@ -231,7 +234,7 @@ class AmmoConverter:
                 v_weight_scale,
             ], ).max(dim=0).values
 
-        qkv_weight_scale_name = AmmoConverter.create_qkv_name(q_weight_scale_key)
+        qkv_weight_scale_name = LLMInfoConverter.create_qkv_name(q_weight_scale_key)
         self.params_info[qkv_weight_scale_name] = qkv_weight_scale
 
         del self.params_info[q_weight_scale_key]

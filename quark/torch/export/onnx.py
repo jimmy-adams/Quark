@@ -47,5 +47,5 @@ def convert_model_to_uint4_int4(onnx_graph: str) -> None:
 
     uint4_int4_onnx = os.path.join(uint4_int4_dir, "quark_model.onnx")
     onnx.save_model(model, uint4_int4_onnx, save_as_external_data=True)
-    onnx.checker.check_model(uint4_int4_onnx)
     logger.info("Converted to int4/uint4 onnx model successfully")
+    logger.info("Quantized onnx model exported to {} successfully.".format(uint4_int4_onnx))

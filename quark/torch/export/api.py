@@ -18,7 +18,7 @@ from quark.torch.export.config.config import ExporterConfig
 from quark.torch.export.json_export.builder.llm_model_info_builder import create_llm_model_builder
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.json_export.utils.utils import split_model_info
-from quark.torch.export.json_export.converter.ammo_converter import AmmoConverter
+from quark.torch.export.json_export.converter.llm_info_converter import LLMInfoConverter
 from quark.torch.utils.log import ScreenLogger
 
 __all__ = ["ModelExporter"]
@@ -94,7 +94,7 @@ class ModelExporter:
             model_info = llm_builder.build_model_info()
             info = dataclasses.asdict(model_info)
             split_model_info(info, params_dict)
-            converter = AmmoConverter(info, params_dict, config=self.config.json_export_config)
+            converter = LLMInfoConverter(info, params_dict, config=self.config.json_export_config)
             info = converter.convert()
         else:
             raise ValueError("Only support native and vllm-adopt export type currently")
@@ -176,5 +176,5 @@ class ModelExporter:
                           operator_export_type=operator_export_type)
         if uint4_int4_flag:
             convert_model_to_uint4_int4(onnx_path)
-
-        logger.info("Quantized onnx model exported to {} successfully.".format(onnx_path))
+        else:
+            logger.info("Quantized onnx model exported to {} successfully.".format(onnx_path))

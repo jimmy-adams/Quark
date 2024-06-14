@@ -257,6 +257,7 @@ def main(args: argparse.Namespace) -> None:
     if not args.skip_evaluation:
         print("\nEvaluating ...")
         testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
+
         if platform.system() == "Windows":
             print("testdata use subset 200 on windows")
             testenc = tokenizer("\n\n".join(testdata['text'][:200]), return_tensors='pt')
@@ -308,19 +309,6 @@ if __name__ == "__main__":
                         default=None,
                         choices=["awq", "smoothquant", "gptq", None])
 
-    parser.add_argument("--use_ppl_eval_for_kv_cache", action='store_true')
-    parser.add_argument("--ppl_eval_for_kv_cache_context_size",
-                        type=int,
-                        help="Context size used in PPL evaluation for KV cache.",
-                        default=1024)
-    parser.add_argument("--ppl_eval_for_kv_cache_sample_size",
-                        type=int,
-                        help="Sample size used in PPL evaluation for KV cache.",
-                        default=512)
-    parser.add_argument("--ppl_eval_for_kv_cache_patch_size",
-                        type=int,
-                        help="Patch size used in PPL evaluation for KV cache.",
-                        default=None)
     parser.add_argument("--model_export", help="Model export format", default=None, choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors"])
 
     args = parser.parse_args()

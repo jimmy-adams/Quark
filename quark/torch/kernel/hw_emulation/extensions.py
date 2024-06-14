@@ -32,20 +32,14 @@ def compile_kernel(kernel_name: str, compile_dir: Optional[str], extra_cuda_cfla
                     os.makedirs(compile_dir)
 
                 logger.info("C++ kernel build directory " + compile_dir)
-                return load(name=kernel_name,
-                            sources=[
-                                str(path / "csrc/python_function_export.cpp"),
-                                str(path / "csrc/fake_tensor.cpp"),
-                                str(path / "csrc/fake_tensor_cuda_hip.cu"),
-                                str(path / "csrc/quant_dequant_fp8.cpp"),
-                                str(path / "csrc/quant_dequant_fp8_cuda_hip.cu"),
-                                str(path / "csrc/fake_quant_fp8_cuda.cu"),
-                                str(path / "csrc/fake_quant_fp8.cpp")
-                            ],
-                            build_directory=compile_dir,
-                            extra_cuda_cflags=extra_cuda_cflags,
-                            extra_cflags=extra_cflags,
-                            verbose=verbose_flag)
+                return load(
+                    name=kernel_name,
+                    sources=[str(path / "csrc/python_function_export.cpp"),
+                             str(path / "csrc/fake_tensor_cuda_hip.cu")],
+                    build_directory=compile_dir,
+                    extra_cuda_cflags=extra_cuda_cflags,
+                    extra_cflags=extra_cflags,
+                    verbose=verbose_flag)
             except Exception as e:
                 logger.error("C++ kernel compile error\n" + str(e) +
                              "\n\nPlease check if CUDA_HOME or ROCM_HOME is set.")
