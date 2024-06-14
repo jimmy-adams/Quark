@@ -8,7 +8,7 @@ from typing import Optional, List, Dict, Any, Union, Tuple
 from abc import ABC, abstractmethod
 import torch
 import torch.nn as nn
-from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver
+from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver, PerChannelMinMaxObserver
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType
 from quark.torch.kernel import RoundMode  # type: ignore [attr-defined]
@@ -117,8 +117,8 @@ class FakeQuantize(FakeQuantizeBase):
                 assert self.round_method == RoundType.half_even
                 self._num_bits = _get_num_bits(quant_spec.dtype)
             elif quant_spec.dtype == Dtype.fp8_e4m3:
-                assert isinstance(self.observer,
-                                  (PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver))
+                assert isinstance(self.observer, (PerTensorMinMaxObserver, PerTensorMSEObserver,
+                                                  PerTensorPercentileObserver, PerChannelMinMaxObserver))
                 self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
                 self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
                 self.register_buffer('amax', torch.tensor([0.0], dtype=torch.float))
@@ -227,15 +227,20 @@ class FakeQuantize(FakeQuantizeBase):
                 self.scale = self.scale.to(self.device).to(_scale.dtype)
                 self.zero_point = self.zero_point.to(self.device).to(_zero_point.dtype)
 
-                # TODO: Remove amax for fp8 quant & export
-                _amax = self.observer.amax()
-                if self.amax.shape != _amax.shape:
-                    self.amax.resize_(_amax.shape)
-                self.amax.copy_(_amax)
+                # # TODO: Remove amax for fp8 quant & export
+                # _amax = self.observer.amax()
+                # if self.amax.shape != _amax.shape:
+                #     self.amax.resize_(_amax.shape)
+                # self.amax.copy_(_amax)
 
             # Do fake quantize
             if self.fake_quant_enabled[0] == 1:
-                X = quark.torch.kernel.quant_dequant_fp8_e4m3(X, self.scale)  # type: ignore[attr-defined]
+                if self.qscheme == QSchemeType.per_tensor:
+                    X = quark.torch.kernel.quant_dequant_fp8_e4m3(X, self.scale)  # type: ignore[attr-defined]
+                elif self.qscheme in [QSchemeType.per_channel]:
+                    assert self.ch_axis is not None
+                    X = quark.torch.kernel.quant_dequant_fp8_e4m3_per_channel(  # type: ignore[attr-defined]
+                        X, self.scale, self.ch_axis)
 
         return X
 

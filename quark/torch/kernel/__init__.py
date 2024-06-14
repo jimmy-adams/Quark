@@ -95,6 +95,27 @@ class QuantDequantE4M3Function(Function):
         return g.op("DequantizeLinear", quantized, scale, zero_point)
 
 
+class QuantDequantE4M3PerChannelFunction(Function):
+
+    @staticmethod
+    def forward(ctx: Any,
+                inputs: torch.Tensor,
+                scale: Union[float, None] = None,
+                axis: int = 0) -> torch.Tensor:  # type: ignore
+        return ops.quant_scope.quant_dequant_fp8_e4m3_per_channel_with_scale(inputs, scale, axis)
+
+    @staticmethod
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
+        return grad_outputs, None
+
+    @staticmethod
+    @symbolic_helper.parse_args("v", "v")
+    def symbolic(g: jit_utils.GraphContext, inputs: torch.Tensor, scale: torch.Tensor, axis: int):
+        zero_point = torch.tensor(0, dtype=torch.float8_e4m3fn)
+        quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)
+        return g.op("DequantizeLinear", quantized, scale, zero_point, axis_i=axis)
+
+
 class FakeQuantizePerTensorAffine(Function):
 
     @staticmethod
@@ -163,4 +184,5 @@ fake_quantize_per_tensor_affine = FakeQuantizePerTensorAffine.apply
 quant_fp8_e4m3 = QuantE4M3Function.apply
 dequant_fp8_e4m3 = DequantE4M3Function.apply
 quant_dequant_fp8_e4m3 = QuantDequantE4M3Function.apply
+quant_dequant_fp8_e4m3_per_channel = QuantDequantE4M3PerChannelFunction.apply
 fake_quantize_per_channel_affine = FakeQuantizePerChannelAffine.apply

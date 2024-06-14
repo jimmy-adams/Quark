@@ -1,0 +1,73 @@
+import torch
+import torch.nn as nn
+from quark.torch.quantization.config.type import Dtype, QSchemeType
+from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
+
+from quark.torch import ModelQuantizer
+from torch.utils.data import Dataset, DataLoader
+import quark.torch.kernel  # noqa
+
+class SimpleCNN(nn.Module):
+    def __init__(self, num_classes=2):
+        super(SimpleCNN, self).__init__()
+        self.fc = nn.Linear(in_features=4, out_features=num_classes)
+
+    def forward(self, x):
+        x = self.fc(x)
+        return x
+
+
+
+input_tensor = torch.ones(1, 4, 4)
+class MyDataset(Dataset):
+
+    def __init__(self):
+        return
+
+    def __len__(self):
+        return 2
+
+    def __getitem__(self, index):
+        return input_tensor
+
+def test_weight_scale_dim():
+    def get_linear_weight_scale_size(dim):
+        FP8_WEIGHT_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_channel, observer_cls=PerChannelMinMaxObserver, ch_axis=dim, is_dynamic=False)
+        TEST_WEIGHT = QuantizationConfig(weight=FP8_WEIGHT_PER_CHANNEL_SPEC)
+        model = SimpleCNN()
+        model.fc.weight = torch.nn.Parameter(torch.ones([2, 4]) * 0.1)
+        model(input_tensor)
+        dataset = MyDataset()
+        dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
+        quant_config = Config(global_quant_config=TEST_WEIGHT)
+        quantizer = ModelQuantizer(quant_config)
+        quantizer.quantize_model(model, dataloader)
+        assert(quantizer.model.fc._weight_quantizer.scale.shape[0] == model.fc.weight.shape[dim])
+
+    test_dim = [0, 1, -1, -2]
+    for k in range(len(test_dim)):
+        get_linear_weight_scale_size(test_dim[k])
+
+def test_fp8_kernel():
+    test_dim = [3, 4, 5, 6, 7]
+    x = torch.ones(test_dim)
+    for ch_axis in range(len(test_dim)):
+        dim_size = test_dim[ch_axis]
+        scale = torch.ones(dim_size)
+        scale[0] = 1000
+        out = quark.torch.kernel.quant_dequant_fp8_e4m3_per_channel(x, scale, ch_axis)
+        slice_arr_0 = [slice(None, None) for a in x.shape]
+        slice_arr_0[ch_axis] = slice(0, 1)
+        slice_arr_a = [slice(None, None) for a in x.shape]
+        slice_arr_b = [slice(None, None) for a in x.shape]
+        for i in range(1, test_dim[ch_axis] - 1):
+            slice_arr_a[ch_axis] = slice(i, i + 1)
+            slice_arr_b[ch_axis] = slice(i + 1, i + 2)
+            assert(torch.allclose(out[slice_arr_0], out[slice_arr_b]) is False)
+            assert(torch.allclose(out[slice_arr_a], out[slice_arr_b]) is True)
+
+
+if __name__ == "__main__":
+    test_weight_scale_dim()
+    test_fp8_kernel()

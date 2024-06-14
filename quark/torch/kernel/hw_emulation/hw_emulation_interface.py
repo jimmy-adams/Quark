@@ -77,6 +77,24 @@ def _(inputs: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
     return torch.empty_like(inputs)
 
 
+quant_scope_lib.define("quant_dequant_fp8_e4m3_per_channel_with_scale(Tensor x, Tensor scale, int axis) -> Tensor")
+
+
+@impl(quant_scope_lib, "quant_dequant_fp8_e4m3_per_channel_with_scale", "CompositeExplicitAutograd")
+def quant_dequant_fp8_e4m3_per_channel_with_scale(inputs: torch.Tensor, scale: torch.Tensor, axis: int) -> Any:
+    inputs_type = inputs.dtype
+    scale = scale.to(inputs_type).to(inputs.device)
+    if axis >= 0:
+        for k in range(inputs.dim() - axis - 1):
+            scale = scale.unsqueeze(-1)
+    else:
+        for k in range(-1 - axis):
+            scale = scale.unsqueeze(-1)
+    inputs = inputs / scale
+    inputs = torch.clamp(inputs, min=-448, max=448)
+    return inputs.to(torch.float8_e4m3fn).to(inputs_type) * scale
+
+
 quant_scope_lib.define(
     "fake_quantize_per_tensor_affine(Tensor inputs, Tensor scale, Tensor zero_point, int quant_min, int quant_max, int round_mode) -> Tensor"
 )
@@ -92,6 +110,11 @@ def fake_quantize_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tensor, z
     if scale_type != inputs.dtype:
         scale = scale.to(inputs.dtype)
     if kernel_ext is not None and inputs.device != torch.device('cpu'):
+        if scale.device != inputs.device:
+            scale = scale.to(inputs.device)
+        if zero_point.device != inputs.device:
+            zero_point = zero_point.to(inputs.device)
+        inputs = inputs.contiguous()
         res = kernel_ext.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max, round_mode)
     else:
         res = torch.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max)
