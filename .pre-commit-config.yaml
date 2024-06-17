@@ -30,6 +30,7 @@ repos:
         name: check-pdb-statement
         language: python
         entry: ./tools/git_hooks_script/check_pdb/check_pdb.py
+        args: ['.']
 
 -   repo: https://github.com/pycqa/flake8
     rev: 7.0.0
