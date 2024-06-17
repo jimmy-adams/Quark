@@ -263,13 +263,7 @@ def main(args: argparse.Namespace) -> None:
             testenc = tokenizer("\n\n".join(testdata['text'][:200]), return_tensors='pt')
         else:
             testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
-        if (args.use_ppl_eval_for_kv_cache):
-            from ppl_compute_for_kv_cache import ppl_eval_for_kv_cache
-            ppl_eval_for_kv_cache(model, testenc, args.ppl_eval_for_kv_cache_context_size,
-                                  args.ppl_eval_for_kv_cache_sample_size, args.ppl_eval_for_kv_cache_patch_size,
-                                  args.device)
-        else:
-            ppl_eval(model, testenc, args.device)
+        ppl_eval(model, testenc, args.device)
 
 
 if __name__ == "__main__":
