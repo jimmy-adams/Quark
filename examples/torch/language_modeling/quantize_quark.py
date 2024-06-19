@@ -263,7 +263,13 @@ def main(args: argparse.Namespace) -> None:
             testenc = tokenizer("\n\n".join(testdata['text'][:200]), return_tensors='pt')
         else:
             testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
-        ppl_eval(model, testenc, args.device)
+        if (args.use_ppl_eval_for_kv_cache):
+            from ppl_compute_for_kv_cache import ppl_eval_for_kv_cache
+            ppl_eval_for_kv_cache(model, testenc, args.ppl_eval_for_kv_cache_context_size,
+                                  args.ppl_eval_for_kv_cache_sample_size, args.ppl_eval_for_kv_cache_patch_size,
+                                  args.device)
+        else:
+            ppl_eval(model, testenc, args.device)
 
 
 if __name__ == "__main__":
@@ -304,6 +310,20 @@ if __name__ == "__main__":
                         choices=["awq", "smoothquant", "gptq", None])
 
     parser.add_argument("--model_export", help="Model export format", default=None, choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors"])
+
+    parser.add_argument("--use_ppl_eval_for_kv_cache", action='store_true')
+    parser.add_argument("--ppl_eval_for_kv_cache_context_size",
+                        type=int,
+                        help="Context size used in PPL evaluation for KV cache.",
+                        default=1024)
+    parser.add_argument("--ppl_eval_for_kv_cache_sample_size",
+                        type=int,
+                        help="Sample size used in PPL evaluation for KV cache.",
+                        default=512)
+    parser.add_argument("--ppl_eval_for_kv_cache_patch_size",
+                        type=int,
+                        help="Patch size used in PPL evaluation for KV cache.",
+                        default=None)
 
     args = parser.parse_args()
 
