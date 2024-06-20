@@ -5,13 +5,13 @@
 
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
-from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver
+from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
 
 # Bfloat16 config
-BFLOAT16_SPEC = QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=PerTensorMinMaxObserver)
+BFLOAT16_SPEC = QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=PlaceholderObserver)
 
 # Float16 config
-FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=PerTensorMinMaxObserver)
+FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
 DEFAULT_FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)
 
 # Fp8(e4m3) config
@@ -73,24 +73,24 @@ DEFAULT_W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_S
 
 # Per Group Config
 DEFAULT_INT4_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
-                                                   observer_cls=PerChannelMinMaxObserver,
+                                                   observer_cls=PerGroupMinMaxObserver,
                                                    symmetric=True,
                                                    scale_type=ScaleType.float,
                                                    round_method=RoundType.half_even,
                                                    qscheme=QSchemeType.per_group,
-                                                   ch_axis=0,
+                                                   ch_axis=1,
                                                    is_dynamic=False,
                                                    group_size=128)
 
 DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=DEFAULT_INT4_PER_GROUP_SYM_SPEC)
 
 DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
-                                                     observer_cls=PerChannelMinMaxObserver,
+                                                     observer_cls=PerGroupMinMaxObserver,
                                                      symmetric=False,
                                                      scale_type=ScaleType.float,
                                                      round_method=RoundType.half_even,
                                                      qscheme=QSchemeType.per_group,
-                                                     ch_axis=0,
+                                                     ch_axis=1,
                                                      is_dynamic=False,
                                                      group_size=128)
 

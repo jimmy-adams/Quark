@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Optional
+from typing import Optional, Union, Tuple
 import gc
 import torch
 from quark.torch.quantization.config.type import Dtype
@@ -20,14 +20,30 @@ def validate_qmin_qmax(quant_min: int, quant_max: int) -> None:
     assert (quant_min < quant_max), "qmin must be less than qmax."
 
 
-def calculate_qmin_qmax(dtype: Dtype) -> tuple[Optional[int], Optional[int]]:
+def calculate_qmin_qmax(dtype: Dtype) -> tuple[Union[int, float], Union[int, float]]:
     # Fallback onto default 8-bit qmin and qmax calculation if dynamic range is not used.
     if dtype == Dtype.int8:
-        quant_min, quant_max = -128, 127
+        return -128, 127
     elif dtype == Dtype.int4:
-        quant_min, quant_max = -8, 7
+        return -8, 7
     elif dtype == Dtype.uint4:
-        quant_min, quant_max = 0, 15
+        return 0, 15
+    elif dtype == Dtype.fp8_e4m3:
+        return -448, 448
+    elif dtype == Dtype.bfloat16:
+        return torch.finfo(torch.bfloat16).min, torch.finfo(torch.bfloat16).max
+    elif dtype == Dtype.float16:
+        return torch.finfo(torch.float16).min, torch.finfo(torch.float16).max
     else:
-        quant_min, quant_max = None, None
-    return quant_min, quant_max
+        raise ValueError("The qmin and qmax of {dtype} are not defined")
+
+
+def get_num_bits(dtype: Dtype) -> Optional[Union[int, Tuple[int, int]]]:
+    if dtype in [Dtype.int4, Dtype.uint4]:
+        return 4
+    elif dtype == Dtype.int8:
+        return 8
+    elif dtype == Dtype.fp8_e4m3:
+        return (4, 3)
+    else:
+        return None

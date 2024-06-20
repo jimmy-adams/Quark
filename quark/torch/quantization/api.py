@@ -191,8 +191,13 @@ class ModelQuantizer:
         named_modules = dict(self.model.named_modules(remove_duplicate=False))
         for name, module in named_modules.items():
             if isinstance(module, FakeQuantize):
-                freezed_qlinear_module = FreezedFakeQuantize.from_fake_quantize(module)
-                set_op_by_name(self.model, name, freezed_qlinear_module)
+                if module.is_dynamic:
+                    # TODO: Add freeze for dynamic model
+                    logger.warning("Cannot freeze dynamic quantize model for now. Keep use FakeQuantize.")
+                    pass
+                else:
+                    freezed_quantized_module = FreezedFakeQuantize.from_fake_quantize(module)
+                    set_op_by_name(self.model, name, freezed_quantized_module)
         logger.info("Freeze model end.")
         return model
 

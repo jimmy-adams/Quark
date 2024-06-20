@@ -37,20 +37,14 @@ from torch.onnx import errors, symbolic_helper
 import torch._C._onnx as _C_onnx
 
 
-class RoundMode():
-    FLOOR = 2
-    ROUND = 3
-    NEARBYINT = 8
-
-
 class QuantE4M3Function(Function):
 
     @staticmethod
     def forward(ctx: Any, inputs: torch.Tensor, scale: Union[float, None] = None) -> Any:  # type: ignore
         if scale is None:
-            return ops.quant_scope.quant_fp8_e4m3(inputs)
+            return ops.quark.quant_fp8_e4m3(inputs)
         else:
-            return ops.quant_scope.quant_fp8_e4m3_with_scale(inputs, scale)
+            return ops.quark.quant_fp8_e4m3_with_scale(inputs, scale)
 
     @staticmethod
     def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
@@ -62,127 +56,84 @@ class DequantE4M3Function(Function):
     @staticmethod
     def forward(ctx: Any, inputs: torch.Tensor, scale: Union[float, None] = None) -> Any:  # type: ignore
         if scale is None:
-            return ops.quant_scope.dequant_fp8_e4m3(inputs)
+            return ops.quark.dequant_fp8_e4m3(inputs)
         else:
-            return ops.quant_scope.dequant_fp8_e4m3_with_scale(inputs, scale)
+            return ops.quark.dequant_fp8_e4m3_with_scale(inputs, scale)
 
     @staticmethod
     def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
         return grad_outputs
 
 
-class QuantDequantE4M3Function(Function):
-
-    @staticmethod
-    def forward(ctx: Any, inputs: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:  # type: ignore
-        # if scale is None:
-        #     return ops.quant_scope.quant_dequant_fp8_e4m3(inputs)
-        return ops.quant_scope.quant_dequant_fp8_e4m3_with_scale(inputs, scale)
-
-    @staticmethod
-    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
-        return grad_outputs, None
-
-    @staticmethod
-    @symbolic_helper.parse_args("v", "v")
-    def symbolic(g: jit_utils.GraphContext,
-                 inputs: torch.Tensor,
-                 scale: Union[torch.Tensor, None] = None) -> torch.Value:
-        if scale is None:
-            scale = torch.tensor(1.0)
-        zero_point = torch.tensor(0, dtype=torch.float8_e4m3fn)
-        quantized = g.op("QuantizeLinear", inputs, scale, zero_point)
-        return g.op("DequantizeLinear", quantized, scale, zero_point)
-
-
-class QuantDequantE4M3PerChannelFunction(Function):
-
-    @staticmethod
-    def forward(ctx: Any,
-                inputs: torch.Tensor,
-                scale: Union[float, None] = None,
-                axis: int = 0) -> torch.Tensor:  # type: ignore
-        return ops.quant_scope.quant_dequant_fp8_e4m3_per_channel_with_scale(inputs, scale, axis)
-
-    @staticmethod
-    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
-        return grad_outputs, None
-
-    @staticmethod
-    @symbolic_helper.parse_args("v", "v")
-    def symbolic(g: jit_utils.GraphContext, inputs: torch.Tensor, scale: torch.Tensor, axis: int):
-        zero_point = torch.tensor(0, dtype=torch.float8_e4m3fn)
-        quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)
-        return g.op("DequantizeLinear", quantized, scale, zero_point, axis_i=axis)
-
-
-class FakeQuantizePerTensorAffine(Function):
-
-    @staticmethod
-    def forward(  # type: ignore
-            ctx: Any, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, quant_min: int,
-            quant_max: int, round_mode: int) -> Any:
-        outputs = ops.quant_scope.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max,
-                                                                  round_mode)
-        return outputs
-
-    @staticmethod
-    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
-        return grad_outputs, None, None, None, None, None
-
-    @staticmethod
-    @symbolic_helper.parse_args("v", "v", "v", "i", "i", "i")
-    def symbolic(g: jit_utils.GraphContext, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
-                 quant_min: int, quant_max: int, round_mode: int) -> torch.Value:
-        if (quant_min, quant_max) not in [(0, 255), (-128, 127), (-8, 7), (0, 15)]:
-            raise errors.SymbolicValueError(
-                "For (quant_min, quant_max), ONNX allows only (0, 255), (-128, 127), (-8, 7) and (0, 15). "
-                f"Got ({quant_min}, {quant_max})", )
-
-        #zero_point = torch.tensor(zero_point)
-        if quant_min == 0:
-            zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.UINT8)
-        else:
-            zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.INT8)
-        quantized = g.op("QuantizeLinear", inputs, scale, zero_point)
-        return g.op("DequantizeLinear", quantized, scale, zero_point)
-
-
-class FakeQuantizePerChannelAffine(Function):
-
-    @staticmethod
-    def forward(  # type: ignore
-            ctx: Any, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int, quant_min: int,
-            quant_max: int, round_mode: int) -> Any:
-        outputs = ops.quant_scope.fake_quantize_per_channel_affine(inputs, scale, zero_point, axis, quant_min,
-                                                                   quant_max, round_mode)
-        return outputs
-
-    @staticmethod
-    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
-        return grad_outputs, None, None, None, None, None, None
-
-    @staticmethod
-    @symbolic_helper.parse_args("v", "v", "v", "i", "i", "i", "i")
-    def symbolic(g: jit_utils.GraphContext, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
-                 axis: int, quant_min: int, quant_max: int, round_mode: int) -> torch.Value:
-        if (quant_min, quant_max) not in [(0, 255), (-128, 127), (-8, 7), (0, 15)]:
-            raise errors.SymbolicValueError(
-                "For (quant_min, quant_max), ONNX allows only (0, 255), (-128, 127), (-8, 7) and (0, 15). "
-                f"Got ({quant_min}, {quant_max})", )
-
-        #zero_point = torch.tensor(zero_point)
-        if quant_min == 0:
-            zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.UINT8)
-        else:
-            zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.INT8)
-        quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)
-        return g.op("DequantizeLinear", quantized, scale, zero_point, axis_i=axis)
-
-
-fake_quantize_per_tensor_affine = FakeQuantizePerTensorAffine.apply
 quant_fp8_e4m3 = QuantE4M3Function.apply
 dequant_fp8_e4m3 = DequantE4M3Function.apply
-quant_dequant_fp8_e4m3 = QuantDequantE4M3Function.apply
-quant_dequant_fp8_e4m3_per_channel = QuantDequantE4M3PerChannelFunction.apply
-fake_quantize_per_channel_affine = FakeQuantizePerChannelAffine.apply
+
+
+class FakeQuantizeFunction(Function):
+
+    @staticmethod
+    def forward(ctx: Any, quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: Union[torch.Tensor,
+                                                                                                         None],
+                axis: Union[int, None], group_size: Union[int, None], quant_min: Union[int, float],
+                quant_max: Union[int, float], round_mode: Union[int, None], qscheme: Union[str, None]) -> torch.Tensor:
+
+        # Default value setting
+        zero_point = zero_point if zero_point is not None else torch.Tensor([])  # Set illegal value for zero_point
+        axis = axis if axis is not None else 1  # Set same default value as ONNX QuantLinear
+        group_size = group_size if group_size is not None else 1  # Set same default value as ONNX QuantLinear
+        round_mode = round_mode if round_mode is not None else -1  # Set illegal value for round_mode
+        qscheme = qscheme if qscheme is not None else 'None'
+
+        return ops.quark.fake_quantize(quant_dtype, inputs, scale, zero_point, axis, group_size, quant_min, quant_max,
+                                       round_mode, qscheme)
+
+    @staticmethod
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
+        return None, grad_outputs, None, None, None, None, None, None, None, None
+
+    @staticmethod
+    @symbolic_helper.parse_args("s", "v", "v", "v", "i", "i", "i", "i", "i", "s")
+    def symbolic(g: jit_utils.GraphContext,
+                 quant_dtype: str,
+                 inputs: torch.Tensor,
+                 scale: torch.Tensor,
+                 zero_point: torch.Tensor = None,
+                 axis: int = None,
+                 group_size: int = None,
+                 quant_min: int = None,
+                 quant_max: int = None,
+                 round_mode: Union[int, None] = None,
+                 qscheme: Union[str, None] = None) -> torch.Value:
+        if quant_dtype == 'fp8_e4m3':
+            zero_point = torch.tensor(0, dtype=torch.float8_e4m3fn)
+            quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)
+            return g.op("DequantizeLinear", quantized, scale, zero_point, axis_i=axis)
+        elif quant_dtype in ["int4", "uint4", "int8"]:
+            if (quant_min, quant_max) not in [(0, 255), (-128, 127), (-8, 7), (0, 15)]:
+                raise errors.SymbolicValueError(
+                    "For (quant_min, quant_max), ONNX allows only (0, 255), (-128, 127), (-8, 7) and (0, 15). "
+                    f"Got ({quant_min}, {quant_max})", )
+            if quant_min == 0:
+                zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.UINT8)
+            else:
+                zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.INT8)
+            quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)
+            return g.op("DequantizeLinear", quantized, scale, zero_point, axis_i=axis)
+        elif quant_dtype in ["bfloat16", "float16"]:
+            dequant_torch_dtype = {
+                torch.float32: _C_onnx.TensorProtoDataType.FLOAT,
+                torch.float16: _C_onnx.TensorProtoDataType.FLOAT16,
+                torch.bfloat16: _C_onnx.TensorProtoDataType.BFLOAT16,
+            }.get(inputs.type().dtype())
+            quant_torch_dtype = {
+                "bfloat16": _C_onnx.TensorProtoDataType.BFLOAT16,
+                "float16": _C_onnx.TensorProtoDataType.FLOAT16,
+                "float32": _C_onnx.TensorProtoDataType.FLOAT
+            }.get(quant_dtype)
+            quantized = g.op("Cast", inputs, to_i=quant_torch_dtype)
+            return g.op("Cast", quantized, to_i=dequant_torch_dtype)
+        else:
+            raise ValueError(f"Unsupported mode: {quant_dtype}")
+
+
+fake_quantize = FakeQuantizeFunction.apply

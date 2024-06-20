@@ -78,25 +78,7 @@ class LLMModelInfoBuilder:
         if hasattr(quantizer, 'scale') and quantizer.scale is not None and quantizer.scale.numel() > 0:
             return quantizer.scale.detach().cpu()
 
-        if "fp8" not in quantizer.dtype.name:
-            return None
-
-        max_val = quantizer.export_amax()
-        if max_val is None:
-            return None
-
-        # Calculate the scale based on the max value of the observer
-        scale = max_val.float() / quantizer.maxbound
-
-        if scale.dim() == 0:
-            scale = scale.unsqueeze(0)
-        elif scale.dim() == 2:
-            scale = scale.squeeze()
-        elif scale.dim() > 2:
-            raise NotImplementedError(f"scaling factor shape {scale.shape} not supported")
-
-        # Ensure the scaling factor is positive
-        return scale.detach().cpu()
+        return None
 
     @staticmethod
     def get_zero_point(quantizer: FakeQuantize) -> Optional[torch.Tensor]:

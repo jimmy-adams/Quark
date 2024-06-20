@@ -91,12 +91,12 @@ class QuantizationSpec:
 
     dtype: Dtype
 
+    observer_cls: Optional[Type[ObserverBase]] = None
+
     ###################################################################################################
     # Quantization Specification for Dtype in [FP8, Int]
 
     is_dynamic: Optional[bool] = None
-
-    observer_cls: Optional[Type[ObserverBase]] = None
 
     qscheme: Optional[QSchemeType] = None
 

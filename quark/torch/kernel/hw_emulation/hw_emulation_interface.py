@@ -6,20 +6,23 @@
 # type: ignore
 
 import torch
-
+from typing import Optional, Any
 from .extensions import kernel_ext
-
 from torch.library import Library, impl, impl_abstract
-from typing import Any
+from quark.torch.quantization.config.type import QSchemeType, Dtype
+
+__all__ = [
+    "quant_fp8_e4m3", "dequant_fp8_e4m3", "quant_fp8_e4m3_with_scale", "dequant_fp8_e4m3_with_scale", "fake_quantize"
+]
 
 # namespace
-quant_scope_lib = Library("quant_scope", "DEF")
+quant_scope_lib = Library("quark", "DEF")
 
 quant_scope_lib.define("quant_fp8_e4m3(Tensor x) -> Tensor")
 
 
 @impl(quant_scope_lib, "quant_fp8_e4m3", "CompositeExplicitAutograd")
-def quant_fp8_e4m3(inputs: torch.Tensor) -> Any:
+def quant_fp8_e4m3(inputs: torch.Tensor) -> torch.Tensor:
     inputs = torch.clamp(inputs, min=-448, max=448)
     return inputs.to(torch.float8_e4m3fn)
 
@@ -28,7 +31,7 @@ quant_scope_lib.define("dequant_fp8_e4m3(Tensor x) -> Tensor")
 
 
 @impl(quant_scope_lib, "dequant_fp8_e4m3", "CompositeExplicitAutograd")
-def dequant_fp8_e4m3(inputs: torch.Tensor) -> Any:
+def dequant_fp8_e4m3(inputs: torch.Tensor) -> torch.Tensor:
     return inputs.to(torch.float16)
 
 
@@ -36,7 +39,7 @@ quant_scope_lib.define("quant_fp8_e4m3_with_scale(Tensor x, float scale) -> Tens
 
 
 @impl(quant_scope_lib, "quant_fp8_e4m3_with_scale", "CompositeExplicitAutograd")
-def quant_fp8_e4m3_with_scale(inputs: torch.Tensor, scale: float) -> Any:
+def quant_fp8_e4m3_with_scale(inputs: torch.Tensor, scale: float) -> torch.Tensor:
     inputs = inputs / scale
     inputs = torch.clamp(inputs, min=-448, max=448)
     return inputs.to(torch.float8_e4m3fn)
@@ -46,7 +49,7 @@ quant_scope_lib.define("dequant_fp8_e4m3_with_scale(Tensor x, float scale) -> Te
 
 
 @impl(quant_scope_lib, "dequant_fp8_e4m3_with_scale", "CompositeExplicitAutograd")
-def dequant_fp8_e4m3_with_scale(inputs: torch.Tensor, scale: float) -> Any:
+def dequant_fp8_e4m3_with_scale(inputs: torch.Tensor, scale: float) -> torch.Tensor:
     return inputs.to(torch.float16) * scale
 
 
@@ -54,34 +57,103 @@ quant_scope_lib.define("quant_dequant_fp8_e4m3(Tensor x) -> Tensor")
 
 
 @impl(quant_scope_lib, "quant_dequant_fp8_e4m3", "CompositeExplicitAutograd")
-def quant_dequant_fp8_e4m3(inputs: torch.Tensor) -> Any:
+def quant_dequant_fp8_e4m3(inputs: torch.Tensor) -> torch.Tensor:
     inputs_type = inputs.dtype
     inputs = torch.clamp(inputs, min=-448, max=448)
     outputs = (inputs).to(torch.float8_e4m3fn).to(inputs_type)
     return outputs
 
 
-quant_scope_lib.define("quant_dequant_fp8_e4m3_with_scale(Tensor x, Tensor scale) -> Tensor")
+quant_scope_lib.define(
+    "fake_quantize(str quant_dtype, Tensor inputs, Tensor scale, Tensor zero_point, int axis, int group_size, float quant_min, float quant_max, int round_mode, str qscheme) -> Tensor"
+)
 
 
-@impl(quant_scope_lib, "quant_dequant_fp8_e4m3_with_scale", "CompositeExplicitAutograd")
-def quant_dequant_fp8_e4m3_with_scale(inputs: torch.Tensor, scale: torch.Tensor) -> Any:
+@impl(quant_scope_lib, "fake_quantize", "CompositeExplicitAutograd")
+def fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
+                  group_size: int, quant_min: float, quant_max: float, round_mode: int, qscheme: str) -> torch.Tensor:
+    fake_quantizers = {
+        Dtype.int4.value: fake_quantize_int,
+        Dtype.uint4.value: fake_quantize_int,
+        Dtype.int8.value: fake_quantize_int,
+        Dtype.fp8_e4m3.value: fake_quantize_fp8_e4m3,
+        Dtype.bfloat16.value: fake_quantize_with_dtype_convert,
+        Dtype.float16.value: fake_quantize_with_dtype_convert,
+    }
+
+    if quant_dtype not in fake_quantizers:
+        raise ValueError(f"Unsupported Quant Data Type: {quant_dtype}")
+
+    return fake_quantizers[quant_dtype](inputs,
+                                        scale=scale,
+                                        zero_point=zero_point,
+                                        axis=axis,
+                                        group_size=group_size,
+                                        quant_min=quant_min,
+                                        quant_max=quant_max,
+                                        round_mode=round_mode,
+                                        qscheme=qscheme,
+                                        quant_dtype=quant_dtype)
+
+
+@impl_abstract("quark::fake_quantize")
+def _(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int, group_size: int,
+      quant_min: float, quant_max: float, round_mode: int, qscheme: str) -> torch.Tensor:
+    return torch.empty_like(inputs)
+
+
+def fake_quantize_int(inputs: torch.Tensor,
+                      scale: Optional[torch.Tensor] = None,
+                      zero_point: Optional[torch.Tensor] = None,
+                      axis: Optional[int] = None,
+                      group_size: Optional[int] = None,
+                      quant_min: Optional[float] = None,
+                      quant_max: Optional[float] = None,
+                      round_mode: Optional[int] = None,
+                      qscheme: Optional[str] = None,
+                      quant_dtype: Optional[str] = None,
+                      **kwargs: Any) -> torch.Tensor:
+    quant_min = int(quant_min)
+    quant_max = int(quant_max)
+    if qscheme == QSchemeType.per_tensor.value:
+        return fake_quantize_int_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max, round_mode)
+    elif qscheme == QSchemeType.per_channel.value:
+        return fake_quantize_int_per_channel_affine(inputs, scale, zero_point, axis, quant_min, quant_max, round_mode)
+    elif qscheme == QSchemeType.per_group.value:
+        return fake_quantize_int_per_group_affine(inputs, scale, zero_point, axis, group_size, quant_min, quant_max,
+                                                  round_mode)
+    else:
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")
+
+
+def fake_quantize_fp8_e4m3(inputs: torch.Tensor,
+                           scale: Optional[torch.Tensor] = None,
+                           axis: Optional[int] = None,
+                           qscheme: Optional[str] = None,
+                           quant_dtype: Optional[str] = None,
+                           **kwargs: Any) -> torch.Tensor:
+    if qscheme == QSchemeType.per_tensor.value:
+        return fake_quantize_fp8_e4m3_per_tensor_with_scale(inputs, scale)
+    elif qscheme == QSchemeType.per_channel.value:
+        return fake_quantize_fp8_e4m3_per_channel_with_scale(inputs, scale, axis)
+    else:
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")
+
+
+def fake_quantize_with_dtype_convert(inputs: torch.Tensor,
+                                     quant_dtype: Optional[str] = None,
+                                     **kwargs: Any) -> torch.Tensor:
+    return _fake_quantize_with_dtype_convert(inputs, quant_dtype)
+
+
+def fake_quantize_fp8_e4m3_per_tensor_with_scale(inputs: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
     inputs_type = inputs.dtype
     inputs = inputs / scale
     inputs = torch.clamp(inputs, min=-448, max=448)
     return inputs.to(torch.float8_e4m3fn).to(inputs_type) * scale
 
 
-@impl_abstract("quant_scope::quant_dequant_fp8_e4m3_with_scale")
-def _(inputs: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
-    return torch.empty_like(inputs)
-
-
-quant_scope_lib.define("quant_dequant_fp8_e4m3_per_channel_with_scale(Tensor x, Tensor scale, int axis) -> Tensor")
-
-
-@impl(quant_scope_lib, "quant_dequant_fp8_e4m3_per_channel_with_scale", "CompositeExplicitAutograd")
-def quant_dequant_fp8_e4m3_per_channel_with_scale(inputs: torch.Tensor, scale: torch.Tensor, axis: int) -> Any:
+def fake_quantize_fp8_e4m3_per_channel_with_scale(inputs: torch.Tensor, scale: torch.Tensor, axis: int) -> torch.Tensor:
     inputs_type = inputs.dtype
     scale = scale.to(inputs_type).to(inputs.device)
     if axis >= 0:
@@ -95,14 +167,8 @@ def quant_dequant_fp8_e4m3_per_channel_with_scale(inputs: torch.Tensor, scale: t
     return inputs.to(torch.float8_e4m3fn).to(inputs_type) * scale
 
 
-quant_scope_lib.define(
-    "fake_quantize_per_tensor_affine(Tensor inputs, Tensor scale, Tensor zero_point, int quant_min, int quant_max, int round_mode) -> Tensor"
-)
-
-
-@impl(quant_scope_lib, "fake_quantize_per_tensor_affine", "CompositeExplicitAutograd")
-def fake_quantize_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, quant_min: int,
-                                    quant_max: int, round_mode: int) -> Any:
+def fake_quantize_int_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
+                                        quant_min: int, quant_max: int, round_mode: int) -> torch.Tensor:
     inputs_type = inputs.dtype
     scale_type = scale.dtype
     if inputs_type != torch.float:
@@ -125,20 +191,8 @@ def fake_quantize_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tensor, z
     return res
 
 
-@impl_abstract("quant_scope::fake_quantize_per_tensor_affine")
-def _(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, quant_min: int, quant_max: int,
-      round_mode: int) -> torch.Tensor:
-    return torch.empty_like(inputs)
-
-
-quant_scope_lib.define(
-    "fake_quantize_per_channel_affine(Tensor inputs, Tensor scale, Tensor zero_point, int axis,  int quant_min, int quant_max, int round_mode) -> Tensor"
-)
-
-
-@impl(quant_scope_lib, "fake_quantize_per_channel_affine", "CompositeExplicitAutograd")
-def fake_quantize_per_channel_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
-                                     quant_min: int, quant_max: int, round_mode: int) -> Any:
+def fake_quantize_int_per_channel_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
+                                         quant_min: int, quant_max: int, round_mode: int) -> torch.Tensor:
     inputs_type = inputs.dtype
     scale_type = scale.dtype
     if inputs_type != torch.float:
@@ -153,7 +207,42 @@ def fake_quantize_per_channel_affine(inputs: torch.Tensor, scale: torch.Tensor, 
     return res
 
 
-@impl_abstract("quant_scope::fake_quantize_per_channel_affine")
-def _(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int, quant_min: int, quant_max: int,
-      round_mode: int) -> torch.Tensor:
-    return torch.empty_like(inputs)
+def fake_quantize_int_per_group_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
+                                       group_size: int, quant_min: int, quant_max: int,
+                                       round_mode: int) -> torch.Tensor:
+    # Reshape input tensor to [-1, group_size] and then use per channel kernel"
+    inputs_dim = inputs.size()
+    new_axis_list = [i for i in range(len(inputs_dim))]  # noqa: C416
+
+    new_axis_list[axis] = -1
+    new_axis_list[-1] = axis
+
+    inputs = inputs.permute(new_axis_list)
+    inputs_shape = inputs.shape
+    inputs = inputs.reshape(-1, group_size)
+
+    inputs_type = inputs.dtype
+    scale_type = scale.dtype
+    if inputs_type != torch.float:
+        inputs = inputs.to(torch.float)
+    if scale_type != inputs.dtype:
+        scale = scale.to(inputs.dtype)
+    res = torch.fake_quantize_per_channel_affine(inputs, scale.reshape(-1), zero_point.reshape(-1), 0, quant_min,
+                                                 quant_max)
+    if inputs_type != res.dtype:
+        res = res.to(inputs_type)
+    if scale_type != scale.dtype:
+        scale = scale.to(scale_type)
+
+    # Reshape back input tensor
+    res = res.reshape(inputs_shape).permute(new_axis_list)
+    return res
+
+
+def _fake_quantize_with_dtype_convert(inputs: torch.Tensor, quant_dtype: str) -> torch.Tensor:
+    quant_torch_dtype = {"bfloat16": torch.bfloat16, "float16": torch.float16}.get(quant_dtype)
+    input_origin_type = inputs.dtype
+    if input_origin_type != quant_torch_dtype:
+        inputs = inputs.to(quant_torch_dtype)
+        inputs = inputs.to(input_origin_type)
+    return inputs

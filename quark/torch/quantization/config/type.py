@@ -16,9 +16,9 @@ class QSchemeType(Enum):
 
     """
 
-    per_tensor = auto(),
-    per_channel = auto(),
-    per_group = auto()
+    per_tensor = "per_tensor"
+    per_channel = "per_channel"
+    per_group = "per_group"
 
 
 class Dtype(Enum):
@@ -26,19 +26,21 @@ class Dtype(Enum):
     The data types used for quantization of tensors.
 
     - `int8`: Signed 8-bit integer, range from -128 to 127.
+    - `uint8`: Unsigned 8-bit integer, range from 0 to 255.
     - `int4`: Signed 4-bit integer, range from -8 to 7.
     - `uint4`: Unsigned 4-bit integer, range from 0 to 15.
-    - `fp8_e4m3`: FP8 format with 4 exponent bits and 3 bits of mantissa.
     - `bfloat16`: Bfloat16 format.
     - `float16`: Standard 16-bit floating point format.
+    - `fp8_e4m3`: FP8 format with 4 exponent bits and 3 bits of mantissa.
 
     """
-    int8 = auto(),
-    int4 = auto(),
-    uint4 = auto(),
-    fp8_e4m3 = auto(),
-    bfloat16 = auto(),
-    float16 = auto()
+    int8 = "int8"
+    uint8 = "uint8"
+    int4 = "int4"
+    uint4 = "uint4"
+    bfloat16 = "bfloat16"
+    float16 = "float16"
+    fp8_e4m3 = "fp8_e4m3"
 
 
 class ScaleType(Enum):
@@ -49,7 +51,7 @@ class ScaleType(Enum):
     - `pof2`: Scale values are powers of two.
 
     """
-    float = auto(),
+    float = auto()
     pof2 = auto()
 
 
@@ -57,9 +59,13 @@ class RoundType(Enum):
     """
     The rounding methods used during quantization.
 
+    - `round`: Rounds.
+    - `floor`: Floors towards the nearest even number.
     - `half_even`: Rounds towards the nearest even number.
 
     """
+    round = 2
+    floor = 3
     half_even = 8
 
 

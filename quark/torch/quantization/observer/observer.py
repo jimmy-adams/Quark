@@ -4,7 +4,7 @@
 #
 
 from __future__ import annotations
-from typing import Tuple, TYPE_CHECKING
+from typing import Tuple, TYPE_CHECKING, Any, cast
 from abc import ABC, abstractmethod
 import torch.nn as nn
 import torch
@@ -22,7 +22,11 @@ class ObserverBase(ABC, nn.Module):
         self.dtype = qspec.dtype
 
     @abstractmethod
-    def forward(self, x: torch.Tensor) -> None:
+    def forward(self, x: torch.Tensor) -> Any:
+        pass
+
+    @abstractmethod
+    def _calculate_qparams(self) -> Any:
         pass
 
 
@@ -42,11 +46,11 @@ class PlaceholderObserver(ObserverBase):
     ) -> None:
         super().__init__(qspec)
 
-        assert self.dtype in [Dtype.bfloat16, Dtype.float16
-                              ], "PlaceholderObserver can only be used for bfloat16 and float16 quantization"
-
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return x
+
+    def _calculate_qparams(self) -> None:
+        pass
 
     def extra_repr(self) -> str:
         return f"dtype={self.dtype}"
@@ -69,6 +73,7 @@ class UniformScalingObserver(ObserverBase):
         self.symmetric = qspec.symmetric
         self.scale_type = qspec.scale_type
         self.qscheme = qspec.qscheme
+        self.is_dynamic = qspec.is_dynamic
 
         self.register_buffer("min_val", torch.tensor(float("inf")))
         self.register_buffer("max_val", torch.tensor(float("-inf")))
@@ -142,6 +147,10 @@ class UniformScalingObserver(ObserverBase):
         self.min_val = torch.tensor(float("inf"))
         self.max_val = torch.tensor(float("-inf"))
 
+    def reset_min_max_for_dynamic(self) -> None:
+        if self.is_dynamic:
+            self.reset_min_max_vals()
+
 
 class PerTensorMinMaxObserver(UniformScalingObserver):
 
@@ -154,20 +163,16 @@ class PerTensorMinMaxObserver(UniformScalingObserver):
             return x_orig
 
         x = x_orig.detach()  # avoid keeping autograd tape
+        self.reset_min_max_for_dynamic()
         min_val_cur, max_val_cur = torch.aminmax(x)
         min_val = torch.min(min_val_cur, self.min_val)
         max_val = torch.max(max_val_cur, self.max_val)
         self.min_val.copy_(min_val)
         self.max_val.copy_(max_val)
 
-        self.input_origin_type = x_orig.dtype
-        self.min_val = self.min_val.to(self.input_origin_type)
-        self.max_val = self.max_val.to(self.input_origin_type)
+        self.min_val = self.min_val.to(x_orig.dtype)
+        self.max_val = self.max_val.to(x_orig.dtype)
         return x_orig
-
-    # TODO: Delete amax function
-    def amax(self) -> torch.Tensor:
-        return torch.maximum(torch.abs(self.min_val), torch.abs(self.max_val))
 
 
 class PerChannelMinMaxObserver(UniformScalingObserver):
@@ -177,18 +182,18 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
 
         self.qspec = qspec
         self.ch_axis = qspec.ch_axis
-        self.group_size = qspec.group_size
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         return self._forward(x_orig)
 
     def _forward(self, x_orig: torch.Tensor) -> torch.Tensor:
-        self.device = x_orig.device
+        x_orig_device = x_orig.device
         if x_orig.numel() == 0:
             return x_orig
         x = x_orig.detach()  # avoid keeping autograd tape
-        min_val = self.min_val.to(self.device)
-        max_val = self.max_val.to(self.device)
+        self.reset_min_max_for_dynamic()
+        min_val = self.min_val.to(x_orig_device)
+        max_val = self.max_val.to(x_orig_device)
         x_dim = x.size()
 
         new_axis_list = [i for i in range(len(x_dim))]  # noqa: C416
@@ -213,10 +218,79 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
         self.min_val.copy_(min_val)
         self.max_val.copy_(max_val)
 
-        self.input_origin_type = x_orig.dtype
-        self.min_val = self.min_val.to(self.input_origin_type)
-        self.max_val = self.max_val.to(self.input_origin_type)
+        input_origin_type = x_orig.dtype
+        self.min_val = self.min_val.to(input_origin_type)
+        self.max_val = self.max_val.to(input_origin_type)
         return x_orig
+
+
+class PerGroupMinMaxObserver(UniformScalingObserver):
+
+    def __init__(self, qspec: QuantizationSpec, eps: float = torch.finfo(torch.float32).eps) -> None:
+        super().__init__(qspec)
+
+        self.qspec = qspec
+        self.ch_axis = cast(int, qspec.ch_axis)
+        self.group_size = cast(int, qspec.group_size)
+        self.clip_size = 1  # Set default value
+
+    def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        return self._forward(x_orig)
+
+    def _forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        x_orig_device = x_orig.device
+        if x_orig.numel() == 0:
+            return x_orig
+        x = x_orig.detach()  # avoid keeping autograd tape
+        self.reset_min_max_for_dynamic()
+        min_val = self.min_val.to(x_orig_device)
+        max_val = self.max_val.to(x_orig_device)
+
+        x_dim = x.size()
+
+        # Get clip_size, clip_size * group_size = dim_of_axis
+        x_group_channel_element_num = x_dim[self.ch_axis]
+        self.clip_size = x_group_channel_element_num // self.group_size
+
+        # Transpose the dim of ch_axis and the end dim of the tensor.
+        new_axis_list = [i for i in range(len(x_dim))]  # noqa: C416
+        if self.ch_axis is not None:
+            new_axis_list[self.ch_axis] = -1
+        else:
+            raise ValueError("ch_axis cannot be None")
+        new_axis_list[-1] = self.ch_axis
+        if self.group_size is not None:
+            x = x.permute(new_axis_list).reshape(-1, self.group_size)
+        else:
+            raise ValueError("group_size cannot be None")
+
+        # Need to match dtype of min/max because the updates to buffers
+        # are done in place and types need to match for comparisons
+        if min_val.numel() == 0 or max_val.numel() == 0:
+            min_val, max_val = torch.aminmax(x, dim=1)
+        else:
+            min_val_cur, max_val_cur = torch.aminmax(x, dim=1)
+            min_val = torch.min(min_val_cur, min_val)
+            max_val = torch.max(max_val_cur, max_val)
+        self.min_val.resize_(min_val.shape)
+        self.max_val.resize_(max_val.shape)
+        self.min_val.copy_(min_val)
+        self.max_val.copy_(max_val)
+
+        input_origin_type = x_orig.dtype
+        self.min_val = self.min_val.to(input_origin_type)
+        self.max_val = self.max_val.to(input_origin_type)
+        return x_orig
+
+    def calculate_qparams(self, min_val: torch.Tensor, max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        r"""Calculates the quantization parameters."""
+        if self.dtype in [Dtype.fp8_e4m3]:
+            _scale, _zero_point = super().calculate_fp8_quant_parameters(min_val, max_val)
+        else:
+            _scale, _zero_point = super().calculate_int_quant_params(min_val, max_val)
+        _scale = _scale.reshape(-1, self.clip_size)
+        _zero_point = _zero_point.reshape(-1, self.clip_size)
+        return _scale, _zero_point
 
 
 class PerTensorHistogramObserver(UniformScalingObserver):
@@ -245,6 +319,7 @@ class PerTensorHistogramObserver(UniformScalingObserver):
         self.device = x_orig.device
         x = x_orig.detach()  # avoid keeping autograd tape
         x = x.float()
+        self.reset_min_max_for_dynamic()
 
         with torch.no_grad():
             if self._skip_zeros:
@@ -378,10 +453,6 @@ class PerTensorPercentileObserver(PerTensorHistogramObserver):
         min_value = min_value.to(self.device)
         return min_value, max_value
 
-    # TODO: Delete amax function
-    def amax(self) -> torch.Tensor:
-        return self._calculate_min_and_max_using_percentile()[0]
-
 
 class PerTensorMSEObserver(PerTensorHistogramObserver):
 
@@ -457,7 +528,3 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
         X = torch.clamp(X, min=-448, max=448)
         X = X.to(torch.float8_e4m3fn).to(X_orig_dtype) * scale
         return X
-
-    # TODO: Delete amax function
-    def amax(self) -> torch.Tensor:
-        return self._calculate_min_and_max_using_mse()[0]

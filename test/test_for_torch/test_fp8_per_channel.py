@@ -7,6 +7,7 @@ from quark.torch.quantization.config.config import Config, QuantizationSpec, Qua
 from quark.torch import ModelQuantizer
 from torch.utils.data import Dataset, DataLoader
 import quark.torch.kernel  # noqa
+from torch import ops  # type: ignore[attr-defined]
 
 class SimpleCNN(nn.Module):
     def __init__(self, num_classes=2):
@@ -49,14 +50,23 @@ def test_weight_scale_dim():
     for k in range(len(test_dim)):
         get_linear_weight_scale_size(test_dim[k])
 
-def test_fp8_kernel():
+def test_fp8_per_channel_kernel():
     test_dim = [3, 4, 5, 6, 7]
     x = torch.ones(test_dim)
     for ch_axis in range(len(test_dim)):
         dim_size = test_dim[ch_axis]
         scale = torch.ones(dim_size)
         scale[0] = 1000
-        out = quark.torch.kernel.quant_dequant_fp8_e4m3_per_channel(x, scale, ch_axis)
+
+        # Set default empty value not use for fp8 per channel
+        zero_point = torch.Tensor([])
+        group_size = 1
+        round_mode = 0
+        quant_min = 0
+        quant_max = 0
+
+        out = ops.quark.fake_quantize(Dtype.fp8_e4m3.value, x, scale, zero_point, ch_axis, group_size, quant_min,
+                                      quant_max, round_mode, QSchemeType.per_channel.value)
         slice_arr_0 = [slice(None, None) for a in x.shape]
         slice_arr_0[ch_axis] = slice(0, 1)
         slice_arr_a = [slice(None, None) for a in x.shape]
@@ -67,7 +77,6 @@ def test_fp8_kernel():
             assert(torch.allclose(out[slice_arr_0], out[slice_arr_b]) is False)
             assert(torch.allclose(out[slice_arr_a], out[slice_arr_b]) is True)
 
-
 if __name__ == "__main__":
     test_weight_scale_dim()
-    test_fp8_kernel()
+    test_fp8_per_channel_kernel()

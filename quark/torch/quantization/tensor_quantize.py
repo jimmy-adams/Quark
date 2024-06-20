@@ -4,15 +4,14 @@
 #
 import quark.torch.kernel  # noqa
 
-from typing import Optional, List, Dict, Any, Union, Tuple
+from typing import Optional, List, Dict, Any, Union
 from abc import ABC, abstractmethod
 import torch
 import torch.nn as nn
-from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver, PerChannelMinMaxObserver
+from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver
 from quark.torch.quantization.config.config import QuantizationSpec
-from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType
-from quark.torch.kernel import RoundMode  # type: ignore [attr-defined]
-from quark.torch.quantization.utils import calculate_qmin_qmax
+from quark.torch.quantization.config.type import Dtype, QSchemeType
+from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
 
 
 class FakeQuantizeBase(ABC, nn.Module):
@@ -35,7 +34,7 @@ class FakeQuantizeBase(ABC, nn.Module):
         """Set fake_quant_enabled and observer_enabled."""
         super().__init__()
         # fake_quant_enabled and observer_enabled are buffers to support their
-        # replication in DDP. Data type is uint8 because NCCL does not support
+        # replication in DDP. Data type is uint8 because Multi-GPU does not support
         # bool tensors.
         self.register_buffer('fake_quant_enabled', torch.tensor([1], dtype=torch.uint8))
         self.register_buffer('observer_enabled', torch.tensor([1], dtype=torch.uint8))
@@ -44,8 +43,11 @@ class FakeQuantizeBase(ABC, nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         pass
 
-    def enable_fake_quant(self, enabled: bool = True) -> None:
+    @abstractmethod
+    def calculate_qparams(self, x: torch.Tensor) -> None:
+        pass
 
+    def enable_fake_quant(self, enabled: bool = True) -> None:
         self.fake_quant_enabled[0] = 1 if enabled else 0
 
     def disable_fake_quant(self) -> None:
@@ -58,19 +60,35 @@ class FakeQuantizeBase(ABC, nn.Module):
         self.enable_observer(False)
 
     @property
-    def is_enabled(self) -> bool:
-        return self.observer_enabled[0].item() == 1 or self.fake_quant_enabled[0].item() == 1
+    def is_observer_enabled(self) -> bool:
+        return self.observer_enabled[0].item() == 1
 
+    @property
+    def is_fake_quant_enabled(self) -> bool:
+        return self.fake_quant_enabled[0].item() == 1
 
-def _get_num_bits(dtype: Dtype) -> Union[int, Tuple[int, int]]:
-    if dtype in [Dtype.int4, Dtype.uint4]:
-        return 4
-    elif dtype == Dtype.int8:
-        return 8
-    elif dtype == Dtype.fp8_e4m3:
-        return (4, 3)
-    else:
-        raise TypeError()
+    def update_buffer(self, buffer_name: str, new_value: Union[torch.Tensor, None],
+                      input_tensor_device: torch.device) -> None:
+        """
+        Update the value of a registered buffer while ensuring that its shape,
+        device, and data type match the input tensor.
+
+        Parameters:
+        - buffer_name: The name of the buffer to update
+        - new_value: The new value to assign to the buffer
+        - input_tensor_device: The target device (e.g., torch.device('cuda') or torch.device('cpu'))
+        """
+
+        buffer = getattr(self, buffer_name)
+
+        if new_value is not None:
+            if buffer.shape != new_value.shape:
+                buffer.resize_(new_value.shape)
+            buffer.copy_(new_value)
+            buffer = buffer.to(new_value.dtype)
+
+        buffer = buffer.to(input_tensor_device)
+        setattr(self, buffer_name, buffer)
 
 
 class FakeQuantize(FakeQuantizeBase):
@@ -78,181 +96,73 @@ class FakeQuantize(FakeQuantizeBase):
     zero_point: torch.Tensor
 
     def __init__(
-        self,
-        quant_spec: QuantizationSpec,
-        **kwargs: Any,
+            self,
+            quant_spec: QuantizationSpec,
+            **kwargs: Any,  # TODO: Delete kwargs here
     ) -> None:
         super().__init__()
-
-        if kwargs.get("reload", False) is True:
-            self.fake_quant_enabled[0] = 1
-            self.observer_enabled[0] = 0
 
         # Set properties with Quant Config
         self.dtype = quant_spec.dtype
         self.is_dynamic = quant_spec.is_dynamic
         self.qscheme = quant_spec.qscheme
+        self.qscheme_str_name = getattr(quant_spec.qscheme, "value", None)
         self.ch_axis = quant_spec.ch_axis
         self.group_size = quant_spec.group_size
         self.symmetric = quant_spec.symmetric
-        self.round_method = quant_spec.round_method
+        self.round_method = getattr(quant_spec.round_method, "value", None)
         self.scale_type = quant_spec.scale_type
+        self._num_bits = get_num_bits(quant_spec.dtype)
+        self.quant_min, self.quant_max = calculate_qmin_qmax(quant_spec.dtype)
+        self.observer = self.create_observer(quant_spec)
+        self.verify_observer(quant_spec, self.observer)
 
-        self.device: Optional[torch.device] = None
-
-        if self.observer_enabled[0] == 1:
-            # Populate observer_kwargs
-            self.observer = self.create_observer(quant_spec)
-
-            if quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
-                # TODO: keeping self.quant_min/max for BC; remove after a couple releases
-                # Users should use self.observer.quant_min
-                assert isinstance(self.observer, (UniformScalingObserver))
-                self.quant_min = self.observer.quant_min
-                self.quant_max = self.observer.quant_max
-                self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
-                self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
-                assert quant_spec.round_method
-                self.round_method = quant_spec.round_method
-                assert self.round_method == RoundType.half_even
-                self._num_bits = _get_num_bits(quant_spec.dtype)
-            elif quant_spec.dtype == Dtype.fp8_e4m3:
-                assert isinstance(self.observer, (PerTensorMinMaxObserver, PerTensorMSEObserver,
-                                                  PerTensorPercentileObserver, PerChannelMinMaxObserver))
-                self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
-                self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
-                self.register_buffer('amax', torch.tensor([0.0], dtype=torch.float))
-                self.maxbound = 448.0
-                self._num_bits = _get_num_bits(quant_spec.dtype)
-        else:
-            if quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
-                # TODO: keeping self.quant_min/max for BC; remove after a couple releases
-                # Users should use self.observer.quant_min
-                self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
-                self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
-                assert quant_spec.round_method
-                self.round_method = quant_spec.round_method
-                assert self.round_method == RoundType.half_even
-                self._num_bits = _get_num_bits(quant_spec.dtype)
-                self.quant_min, self.quant_max = calculate_qmin_qmax(quant_spec.dtype)
-            elif quant_spec.dtype == Dtype.fp8_e4m3:
-                self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
-                self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
-                self.register_buffer('amax', torch.tensor([0.0], dtype=torch.float))
-                self.maxbound = 448.0
-                self._num_bits = _get_num_bits(quant_spec.dtype)
+        self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
+        self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
 
     @staticmethod
     def create_observer(quant_spec: QuantizationSpec) -> ObserverBase:
         if quant_spec.observer_cls is not None:
             return quant_spec.observer_cls(quant_spec)
         else:
-            if quant_spec.dtype in [Dtype.bfloat16, Dtype.float16]:
-                return PlaceholderObserver(quant_spec)
-            else:
-                raise ValueError(f'observer_cls cannot be None when dtype is {quant_spec.dtype.name}')
+            return PlaceholderObserver(quant_spec)
 
-    def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
-        assert isinstance(self.observer, (UniformScalingObserver))
-        return self.observer._calculate_qparams()
+    # TODO: Add verify_observer to init.
+    @staticmethod
+    def verify_observer(quant_spec: QuantizationSpec, observer: ObserverBase) -> None:
+        if quant_spec.dtype in [Dtype.bfloat16, Dtype.float16]:
+            assert isinstance(observer, PlaceholderObserver), f"{quant_spec.dtype} only suuport for PlaceholderObserver"
+        # elif quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
+        #     assert isinstance(observer, UniformScalingObserver)
+        # elif quant_spec.dtype in [Dtype.fp8_e4m3]:
+        #     assert isinstance(
+        #         observer,
+        #         (PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver, PerChannelMinMaxObserver))
+
+    def calculate_qparams(self, X: torch.Tensor) -> None:
+        qparams = self.observer._calculate_qparams()
+        if qparams is not None:
+            _scale, _zero_point = qparams
+            self.update_buffer('scale', _scale, X.device)
+            self.update_buffer('zero_point', _zero_point, X.device)
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
-        self.device = X.device
-        self.input_origin_type = X.dtype
 
-        if self.dtype in [Dtype.bfloat16, Dtype.float16]:
-            quant_dtype = {Dtype.bfloat16: torch.bfloat16, Dtype.float16: torch.float16}.get(self.dtype)
-            if self.input_origin_type != quant_dtype:
-                X = X.to(quant_dtype)
-                X = X.to(self.input_origin_type)
-        elif self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
+        # Do observation
+        if self.is_observer_enabled or self.is_dynamic:
+            self.observer(X.detach())
+            self.calculate_qparams(X)
 
-            # Reshape for per_group input. TODO: Write a new kernel named fake_quantize_per_group_affine
-            if self.qscheme in [QSchemeType.per_group] and (self.observer_enabled[0] == 1
-                                                            or self.fake_quant_enabled[0] == 1):
-                org_x_shape = X.shape
-                if self.group_size and self.group_size > 0:
-                    assert org_x_shape[-1] % self.group_size == 0
-                    X = X.reshape(-1, self.group_size)
-                assert X.dim() == 2
-                self.scale = self.scale.reshape(-1)
-                self.zero_point = self.zero_point.reshape(-1)
-
-            # Do observation
-            if self.observer_enabled[0] == 1 or self.is_dynamic:
-                if self.is_dynamic:
-                    self.observer.reset_min_max_vals()
-                self.observer(X.detach())
-                _scale, _zero_point = self._calculate_qparams()
-                if self.scale.shape != _scale.shape:
-                    self.scale.resize_(_scale.shape)
-                    self.zero_point.resize_(_zero_point.shape)
-                self.scale.copy_(_scale)
-                self.zero_point.copy_(_zero_point)
-                self.scale = self.scale.to(self.device).to(_scale.dtype)
-                self.zero_point = self.zero_point.to(self.device).to(_zero_point.dtype)
-
-            # Do fake quantize
-            if self.fake_quant_enabled[0] == 1:
-                if self.qscheme == QSchemeType.per_tensor:
-                    X = quark.torch.kernel.fake_quantize_per_tensor_affine(  # type: ignore[attr-defined]
-                        X, self.scale, self.zero_point.to(torch.int), self.quant_min, self.quant_max,
-                        RoundMode.NEARBYINT)
-                elif self.qscheme in [QSchemeType.per_channel, QSchemeType.per_group]:
-                    assert self.ch_axis is not None
-                    X = quark.torch.kernel.fake_quantize_per_channel_affine(  # type: ignore[attr-defined]
-                        X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.quant_min, self.quant_max,
-                        RoundMode.NEARBYINT)
-                else:
-                    ValueError(f"Do not support QSchema as {self.qscheme}")
-
-            # Reshape back for per_group input. TODO: Remove this and write a new kernel named fake_quantize_per_group_affine
-            if self.qscheme in [QSchemeType.per_group] and ((self.observer_enabled[0] == 1) or
-                                                            (self.fake_quant_enabled[0] == 1)):
-                X = X.reshape(org_x_shape)
-                self.scale = self.scale.reshape(X.shape[0], -1)
-                self.zero_point = self.zero_point.reshape(X.shape[0], -1)
-
-        elif self.dtype == Dtype.fp8_e4m3:
-
-            # Do observation
-            if self.observer_enabled[0] == 1:
-                self.observer(X.detach())
-                _scale, _zero_point = self._calculate_qparams()
-                if self.scale.shape != _scale.shape:
-                    self.scale.resize_(_scale.shape)
-                    self.zero_point.resize_(_zero_point.shape)
-                self.scale.copy_(_scale)
-                self.zero_point.copy_(_zero_point)
-                self.scale = self.scale.to(self.device).to(_scale.dtype)
-                self.zero_point = self.zero_point.to(self.device).to(_zero_point.dtype)
-
-                # # TODO: Remove amax for fp8 quant & export
-                # _amax = self.observer.amax()
-                # if self.amax.shape != _amax.shape:
-                #     self.amax.resize_(_amax.shape)
-                # self.amax.copy_(_amax)
-
-            # Do fake quantize
-            if self.fake_quant_enabled[0] == 1:
-                if self.qscheme == QSchemeType.per_tensor:
-                    X = quark.torch.kernel.quant_dequant_fp8_e4m3(X, self.scale)  # type: ignore[attr-defined]
-                elif self.qscheme in [QSchemeType.per_channel]:
-                    assert self.ch_axis is not None
-                    X = quark.torch.kernel.quant_dequant_fp8_e4m3_per_channel(  # type: ignore[attr-defined]
-                        X, self.scale, self.ch_axis)
+        # Do fake quantize
+        if self.is_fake_quant_enabled:
+            X = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
+                self.dtype.value, X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.group_size,
+                self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name)
 
         return X
 
     def extra_repr(self) -> str:
-        if self.dtype == Dtype.fp8_e4m3:
-            return 'fake_quant_enabled={}, observer_enabled={}, ' \
-                   'maxbound={}, dtype={}, qscheme={}, ch_axis={}, '.format(
-                       self.fake_quant_enabled, self.observer_enabled,
-                       self.maxbound, self.dtype, self.qscheme, self.ch_axis)
-
-        else:
-            return 'fake_quant_enabled={}, observer_enabled={}, ' \
+        return 'fake_quant_enabled={}, observer_enabled={}, ' \
                    'quant_min={}, quant_max={}, dtype={}, qscheme={}, ch_axis={}, ' \
                    'scale={}, zero_point={}'.format(
                        self.fake_quant_enabled, self.observer_enabled,
@@ -264,9 +174,7 @@ class FakeQuantize(FakeQuantizeBase):
         # We cannot currently register scalar values as buffers, so need to manually
         # specify serialization here.
         super()._save_to_state_dict(destination, prefix, keep_vars)  # type: ignore
-        if self.dtype == Dtype.fp8_e4m3:
-            destination[prefix + 'amax'] = self.amax
-        elif self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
+        if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.fp8_e4m3]:
             destination[prefix + 'scale'] = self.scale
             destination[prefix + 'zero_point'] = self.zero_point
 
@@ -303,111 +211,43 @@ class FakeQuantize(FakeQuantizeBase):
         super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
                                       error_msgs)  # type: ignore
 
-    def export_amax(self) -> Optional[torch.Tensor]:
-        """
-        Adapter for GPU export
-        """
-        # Support fp8 so far
-        assert self.dtype == Dtype.fp8_e4m3
-        if self.amax is None:
-            return None
-        else:
-            if not hasattr(self, "_amax_shape_for_export"):
-                amax: torch.Tensor = self.amax
-            else:
-                amax = self.amax.reshape(self._amax_shape_for_export)
-            amax[amax == 0] = self.maxbound
-            return amax
-
-    @property
-    def num_bits(self) -> Union[int, Tuple[int, int]]:
-        return self._num_bits
-
-    @num_bits.setter
-    def num_bits(self, value: int) -> None:
-        self._num_bits = value
-
-    @property
-    def block_sizes(self) -> int:
-        """Return block_sizes for quantization."""
-        assert self.group_size, "Invalid block_sizes"
-        return self.group_size
-
-    @block_sizes.setter
-    def block_sizes(self, value: int) -> None:
-        self._axis = None
-        self.group_size = value
-
 
 class FreezedFakeQuantize(nn.Module):
     scale: torch.Tensor
     zero_point: torch.Tensor
 
-    def __init__(self, ) -> None:
+    def __init__(self, dtype: Dtype) -> None:
         super(FreezedFakeQuantize, self).__init__()
         self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
         self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
+        self.dtype: Dtype = dtype
         self.quant_min: Optional[int] = None
         self.quant_max: Optional[int] = None
-        self.dtype: Optional[Dtype] = None
         self.qscheme: Optional[QSchemeType] = None
+        self.qscheme_str_name: Optional[str] = None
         self.ch_axis: Optional[int] = None
         self.group_size: Optional[int] = None
-        self.round_method: Optional[RoundType] = None
+        self.round_method: Optional[int] = None
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
-        if self.dtype in [Dtype.bfloat16, Dtype.float16]:
-            quant_dtype = {Dtype.bfloat16: torch.bfloat16, Dtype.float16: torch.float16}.get(self.dtype)
-            input_origin_type = X.dtype
-            if input_origin_type != quant_dtype:
-                X = X.to(quant_dtype)
-                X = X.to(input_origin_type)
-        elif self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
-            # Reshape for per_group input. TODO: Remove this and write a new kernel named fake_quantize_per_group_affine
-            if self.qscheme in [QSchemeType.per_group]:
-                org_x_shape = X.shape
-                if self.group_size and self.group_size > 0:
-                    assert org_x_shape[-1] % self.group_size == 0
-                    X = X.reshape(-1, self.group_size)
-                assert X.dim() == 2
-                self.scale = self.scale.reshape(-1)
-                self.zero_point = self.zero_point.reshape(-1)
+        X = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
+            self.dtype.value, X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.group_size,
+            self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name)
+        assert isinstance(X, torch.Tensor)
 
-            if self.qscheme == QSchemeType.per_tensor:
-                X = quark.torch.kernel.fake_quantize_per_tensor_affine(  # type: ignore[attr-defined]
-                    X, self.scale, self.zero_point.to(torch.int), self.quant_min, self.quant_max, RoundMode.NEARBYINT)
-            elif self.qscheme in [QSchemeType.per_channel, QSchemeType.per_group]:
-                assert self.ch_axis is not None
-                X = quark.torch.kernel.fake_quantize_per_channel_affine(  # type: ignore[attr-defined]
-                    X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.quant_min, self.quant_max,
-                    RoundMode.NEARBYINT)
-            else:
-                ValueError(f"Do not support QSchema as {self.qscheme}")
-
-            # Reshape back for per_group input. TODO: Write a new kernel named fake_quantize_per_group_affine
-            if self.qscheme in [QSchemeType.per_group]:
-                X = X.reshape(org_x_shape)
-                self.scale = self.scale.reshape(X.shape[0], -1)
-                self.zero_point = self.zero_point.reshape(X.shape[0], -1)
-        elif self.dtype == Dtype.fp8_e4m3:
-            X = quark.torch.kernel.quant_dequant_fp8_e4m3(X, self.scale)  # type: ignore[attr-defined]
         return X
 
     @classmethod
     def from_fake_quantize(cls, fake_quantize_model: FakeQuantize) -> nn.Module:
-        freezed_fake_quantize_model = cls()
-        freezed_fake_quantize_model.dtype = fake_quantize_model.dtype
+        freezed_fake_quantize_model = cls(fake_quantize_model.dtype)
         if fake_quantize_model.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.fp8_e4m3]:
             freezed_fake_quantize_model.register_buffer('scale', fake_quantize_model.scale)
             freezed_fake_quantize_model.register_buffer('zero_point', fake_quantize_model.zero_point)
         freezed_fake_quantize_model.qscheme = fake_quantize_model.qscheme
+        freezed_fake_quantize_model.qscheme_str_name = fake_quantize_model.qscheme_str_name
         freezed_fake_quantize_model.ch_axis = fake_quantize_model.ch_axis
         freezed_fake_quantize_model.group_size = fake_quantize_model.group_size
         freezed_fake_quantize_model.round_method = fake_quantize_model.round_method
         freezed_fake_quantize_model.quant_min = getattr(fake_quantize_model, 'quant_min', None)
         freezed_fake_quantize_model.quant_max = getattr(fake_quantize_model, 'quant_max', None)
         return freezed_fake_quantize_model
-
-
-class SequentialFakeQuantize(nn.Sequential):
-    pass

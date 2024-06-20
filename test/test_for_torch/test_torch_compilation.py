@@ -5,7 +5,7 @@ from torch.utils.data import DataLoader
 
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
-from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
 
 class SimpleModel(nn.Module):
     def __init__(self):
@@ -96,10 +96,10 @@ def test_int_per_group_for_torch_compile():
     # Per Tensor int
     QUANT_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                   qscheme=QSchemeType.per_group,
-                                  observer_cls=PerChannelMinMaxObserver,
+                                  observer_cls=PerGroupMinMaxObserver,
                                   symmetric=True,
                                   scale_type=ScaleType.float,
-                                  ch_axis=0,
+                                  ch_axis=1,
                                   group_size=2,
                                   round_method=RoundType.half_even,
                                   is_dynamic=False)
