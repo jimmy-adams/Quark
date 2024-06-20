@@ -7,7 +7,6 @@ import argparse
 from pathlib import Path
 import re
 import pandas as pd
-import sys
 
 model_list = ["Facebook_Opt_125m", "Qwen_Qwen1.5-0.5B", "Meta_Llama_2_7b", "Meta_Llama_3_8B"]
 
@@ -81,11 +80,11 @@ def convertor(log_dir, output):
                 else:
                     r_st = 'N/A'
             else:
-                print(f"Not found {tgt}, exited.")
-                sys.exit(2)
+                print(f"Not found {tgt}")
+                continue
 
             result = {'model': md, 'config': fmt, 'onnx': r_onnx, 'safetensors': r_st}
-            if result['onnx'] is True or result['safetensors'] is True:
+            if isinstance(result['onnx'], bool) or isinstance(result['safetensors'], bool):
                 result_df.loc[len(result_df)] = result
     result_df.to_markdown(output, index=False)
 

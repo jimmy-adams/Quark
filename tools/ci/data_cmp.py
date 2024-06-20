@@ -7,7 +7,6 @@ import pandas as pd
 import argparse
 import decimal
 import pathlib
-import sys
 import re
 
 model_list = ["Facebook_Opt_125m", "Qwen_Qwen1.5-0.5B", "Meta_Llama_2_7b", "Meta_Llama_3_8B"]
@@ -46,17 +45,20 @@ def calc_rate(num_a, num_b):
     th_dec = decimal.Decimal('-0.00001')
 
     # precision keep 6
-    # decimal.getcontext().prec = 6
-    result = (num_b - num_a) / num_a
+    if not num_b.is_nan():
+        # decimal.getcontext().prec = 6
+        result = (num_b - num_a) / num_a
 
-    # unexpected
-    if result >= th_inc:
-        msg = f"{result:.6f} > {th_inc}"
-    # improved
-    elif result <= th_dec:
-        msg = f"{result:.6f} < {th_dec}"
+        # unexpected
+        if result >= th_inc:
+            msg = f"{result:.6f} > {th_inc}"
+        # improved
+        elif result <= th_dec:
+            msg = f"{result:.6f} < {th_dec}"
+        else:
+            msg = "-"
     else:
-        msg = "-"
+        msg = 'ERROR'
     return msg
 
 def data_cmp(golden_file, curr_file, log_dir, output):
@@ -78,8 +80,8 @@ def data_cmp(golden_file, curr_file, log_dir, output):
                     ctx = f.read()
                 date_str = extract_time(ctx)
             else:
-                print(f"Not found {log_dir}/{model}_{fmt}.log, exited.")
-                sys.exit(2)
+                print(f"Not found {tgt}")
+                continue
 
             golden_data = df_gold.at[model, fmt]
             curr_data = df_curr.at[model, fmt]

@@ -41,3 +41,42 @@ jobs:
         JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
         REPO_ROOT: uai-pip-local/com/amd/quark
         ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'
+
+  build-doc:
+    runs-on: [Ubuntu20.04]
+    outputs:
+      result_exists: ${{ steps.check_and_upload_docs.outputs.result_exists }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+      - uses: actions/setup-python@v3
+      - name: Install dependencies
+        run: |
+          pip install -r ./docs/requirements.txt
+      - name: Build with sphinx
+        run: |
+          cd docs
+          ./build.sh
+      - name: Check and upload docs
+        id: check_and_upload_docs
+        uses: ./.github/actions/check_and_upload
+        with:
+          upload_path: ./_docs_build/html
+          artifact_name: release_docs
+
+  deploy-doc:
+    runs-on: [Ubuntu20.04]
+    needs: build-doc
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          ref: gh-pages
+      - name: Deploy docs
+        if: needs.build-doc.outputs.result_exists == 'true'
+        uses: ./.github/actions/download_and_deploy
+        with:
+          artifact_name: release_docs
+          target_subdir: docs
+          commit_message: update ${{ github.ref_name }} docs
+          github_token: ${{ secrets.GITHUB_TOKEN }}

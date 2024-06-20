@@ -21,7 +21,7 @@ jobs:
     - uses: actions/checkout@v3
       name: Check out source code
       with:
-        ref: main
+        # ref: main
         fetch-depth: 50
 
     - name: Check if updated
@@ -56,7 +56,7 @@ jobs:
 
     - name: unit test
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh $GITHUB_WORKSPACE COVERAGE
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
     - name: Check and upload coverage result
       id: check_and_upload_cov
@@ -82,15 +82,16 @@ jobs:
     needs: build_and_upload_whl
     outputs:
       result_exists: ${{ steps.check_and_upload_reg.outputs.result_exists }}
-      # branch: ${{ steps.check_and_upload_reg.outputs.branch }}
+      branch: ${{ github.ref_name }}
     steps:
     - uses: actions/checkout@v3
-      with:
-        ref: main
+      # with:
+      #   ref: main
     - name: Setup Pages
       id: pages
       uses: actions/configure-pages@v2
     - name: Run regresion test
+      #if manual triggered, role need to be in quark-manager team or xinlithu or yuzho
       if: needs.build_and_upload_whl.outputs.published == 'true'
       env:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
@@ -98,7 +99,7 @@ jobs:
         CUDA_VISIBLE_DEVICES: 2
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh $GITHUB_WORKSPACE $HUGGINGFACE_HUB_CACHE $HF_DATASETS_CACHE $CUDA_VISIBLE_DEVICES $PRETRAINED_MODEL_DIR ${{ github.ref_name }}
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE -e HF_DATASETS_CACHE=$HF_DATASETS_CACHE -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR -e BRANCH=${{ github.ref_name }} -e TRIGGER=${{ github.event_name }} rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh
     - name: Check and upload regresion result
       id: check_and_upload_reg
       uses: ./.github/actions/check_and_upload
@@ -112,20 +113,28 @@ jobs:
     needs:
       - build_and_upload_whl
       - test
-    # env:
-    #   TARGET_BRANCH: ${{ needs.test.outputs.branch }}
     steps:
       - name: Checkout
         uses: actions/checkout@v3
         with:
           ref: main
+      - name: Get subdir name
+        id: get_subdir
+        run: |
+          if [ "${{ needs.test.outputs.branch }}" == "main" ]; then
+            target_subdir=''
+          else
+            target_subdir="${{ needs.test.outputs.branch }}/"
+          fi
+          echo $target_subdir
+          echo "::set-output name=target_subdir::$target_subdir"
       - name: Deploy testreports
         if: needs.test.outputs.result_exists == 'true'
         uses: ./.github/actions/download_and_deploy
         with:
           artifact_name: release_reports
-          target_subdir: testreports
-          commit_message: update main testreports
+          target_subdir: ${{ steps.get_subdir.outputs.target_subdir }}testreports
+          commit_message: update ${{ needs.test.outputs.branch }} testreports
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Deploy cov results
@@ -133,5 +142,5 @@ jobs:
         uses: ./.github/actions/download_and_deploy
         with:
           artifact_name: cov_result
-          target_subdir: coverage
-          commit_message: update main coverage
+          target_subdir: ${{ steps.get_subdir.outputs.target_subdir }}coverage
+          commit_message: update ${{ needs.test.outputs.branch }} coverage

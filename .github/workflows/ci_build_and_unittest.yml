@@ -15,14 +15,58 @@ on:
       - '!feature/onnx'
   workflow_dispatch:
 
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
 jobs:
   build-install-test:
     runs-on: ROCM
+    outputs:
+      result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
+      branch: ${{ github.ref_name }}
     steps:
-
     - uses: actions/checkout@v3
       name: Check out source code
 
     - name: Run unit test
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh $GITHUB_WORKSPACE
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
+
+    - name: Check and upload coverage result
+      if: ${{ github.event_name == 'push' }}
+      id: check_and_upload_cov
+      uses: ./.github/actions/check_and_upload
+      with:
+        upload_path: ./test/htmlcov
+        artifact_name: ci_cov_result
+
+  # Deployment job
+  deploy:
+    runs-on: [Ubuntu20.04]
+    if: ${{ github.event_name == 'push' }}
+    needs: build-install-test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          ref: gh-pages
+      - name: Get subdir name
+        id: get_subdir
+        run: |
+          if [ "${{ needs.build-install-test.outputs.branch }}" == "main" ]; then
+            target_subdir=''
+          else
+            target_subdir="${{ needs.build-install-test.outputs.branch }}/"
+          fi
+          echo $target_subdir
+          echo "::set-output name=target_subdir::$target_subdir"
+      - name: Deploy cov results
+        if: needs.build-install-test.outputs.result_exists == 'true'
+        uses: ./.github/actions/download_and_deploy
+        with:
+          artifact_name: ci_cov_result
+          target_subdir: ${{ steps.get_subdir.outputs.target_subdir }}coverage
+          commit_message: update ${{ needs.build-install-test.outputs.branch }} coverage
+          github_token: ${{ secrets.GITHUB_TOKEN }}

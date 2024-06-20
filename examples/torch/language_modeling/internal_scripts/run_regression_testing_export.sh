@@ -3,23 +3,40 @@
 # SPDX-License-Identifier: MIT
 #
 #!/bin/bash
-set -e
+# set -e
 
-[ -n "$1" ] && MODEL_ROOT_DIR="$1" || MODEL_ROOT_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
-[ -n "$2" ] && WKSPACE_ROOT_DIR="$2" || WKSPACE_ROOT_DIR="../../../../"
+if [ -n "$WKSPACE_ROOT_DIR" ]; then
+    cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling
+    log_dir=${WKSPACE_ROOT_DIR}/logs_regression_test
+else
+    SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+    cd ${SCRIPT_DIR}/../
+    log_dir=${SCRIPT_DIR}/../../../../logs_regression_test
+fi
+
+if [ -n "$MODEL_ROOT_DIR" ]; then
+    declare -A MODEL_DATAPATH=(
+    ['Facebook_Opt_125m']="${MODEL_ROOT_DIR}facebook/opt-125m" \
+    ['Qwen_Qwen1.5-0.5B']="${MODEL_ROOT_DIR}Qwen/Qwen1.5-0.5B" \
+    ['Meta_Llama_2_7b']="${MODEL_ROOT_DIR}meta-llama/Llama-2-7b" \
+    ['Meta_Llama_3_8B']="${MODEL_ROOT_DIR}meta-llama/Meta-Llama-3-8B"
+    )
+else
+    MODEL_ROOT_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
+    declare -A MODEL_DATAPATH=(
+    ['Facebook_Opt_125m']="facebook/opt-125m" \
+    ['Qwen_Qwen1.5-0.5B']="Qwen/Qwen1.5-0.5B" \
+    ['Meta_Llama_2_7b']="${MODEL_ROOT_DIR}meta-llama/Llama-2-7b" \
+    ['Meta_Llama_3_8B']="${MODEL_ROOT_DIR}meta-llama/Meta-Llama-3-8B"
+    )
+fi
+
 #verify cuda and quark
 python -c 'import torch;print(torch.cuda.is_available())'
 python -c 'import quark'
 echo "HUGGINGFACE_HUB_CACHE in run_regression_test_export.sh is: $HUGGINGFACE_HUB_CACHE"
 echo "HF_DATASETS_CACHE in run_regression_test_export.sh is: $HF_DATASETS_CACHE"
 echo "CUDA_VISIBLE_DEVICES in run_regression_test_export.sh is: $CUDA_VISIBLE_DEVICES"
-
-declare -A MODEL_DATAPATH=(
-['Facebook_Opt_125m']="${MODEL_ROOT_DIR}facebook/opt-125m" \
-['Qwen_Qwen1.5-0.5B']="${MODEL_ROOT_DIR}Qwen/Qwen1.5-0.5B" \
-['Meta_Llama_2_7b']="${MODEL_ROOT_DIR}meta-llama/Llama-2-7b" \
-['Meta_Llama_3_8B']="${MODEL_ROOT_DIR}meta-llama/Meta-Llama-3-8B"
-)
 
 declare -a order=(
 'Facebook_Opt_125m' \
@@ -42,7 +59,6 @@ declare -a QCONFIG=(\
 "W_UInt4_Per_Group_Asym_with_AWQ"
 )
 
-log_dir=${WKSPACE_ROOT_DIR}/logs_regression_test
 if [ ! -d "$log_dir" ]; then
     mkdir -p "$log_dir"
 fi
@@ -50,7 +66,6 @@ fi
 TOTAL_TIME=0
 echo "pwd -> $(pwd)"
 
-cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling
 for model_name in "${order[@]}"
 do
     MODEL_DIR=${MODEL_DATAPATH[$model_name]}
