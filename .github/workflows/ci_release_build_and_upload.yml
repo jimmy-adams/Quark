@@ -8,6 +8,9 @@ on:
 jobs:
   build-install-test-dist:
     runs-on: ROCM
+    outputs:
+      result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
+      branch: ${{ github.ref_name }}
     steps:
 
     - uses: actions/checkout@v3
@@ -30,7 +33,7 @@ jobs:
 
     - name: unit test
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh $GITHUB_WORKSPACE
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
     - name: Package and publish whl
       if: startsWith(github.ref, 'refs/heads/release')
@@ -42,41 +45,28 @@ jobs:
         REPO_ROOT: uai-pip-local/com/amd/quark
         ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'
 
-  build-doc:
-    runs-on: [Ubuntu20.04]
-    outputs:
-      result_exists: ${{ steps.check_and_upload_docs.outputs.result_exists }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v3
-      - uses: actions/setup-python@v3
-      - name: Install dependencies
-        run: |
-          pip install -r ./docs/requirements.txt
-      - name: Build with sphinx
-        run: |
-          cd docs
-          ./build.sh
-      - name: Check and upload docs
-        id: check_and_upload_docs
-        uses: ./.github/actions/check_and_upload
-        with:
-          upload_path: ./_docs_build/html
-          artifact_name: release_docs
+    - name: Check and upload coverage result
+      id: check_and_upload_cov
+      uses: ./.github/actions/check_and_upload
+      with:
+        upload_path: ./test/htmlcov
+        artifact_name: release_cov_result
+
 
   deploy-doc:
     runs-on: [Ubuntu20.04]
-    needs: build-doc
+    needs:
+      - build-install-test-dist
     steps:
       - name: Checkout
         uses: actions/checkout@v3
         with:
           ref: gh-pages
-      - name: Deploy docs
-        if: needs.build-doc.outputs.result_exists == 'true'
+      - name: Deploy coverage
+        if: needs.build-install-test-dist.outputs.result_exists == 'true'
         uses: ./.github/actions/download_and_deploy
         with:
-          artifact_name: release_docs
-          target_subdir: docs
-          commit_message: update ${{ github.ref_name }} docs
+          artifact_name: release_cov_result
+          source_branch: ${{ needs.build-install-test-dist.outputs.branch }}
+          deploy_type: coverage
           github_token: ${{ secrets.GITHUB_TOKEN }}

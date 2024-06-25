@@ -59,7 +59,7 @@ jobs:
 
   # Deployment job
   deploy:
-    runs-on: [Ubuntu20.04]
+    runs-on: [ Ubuntu20.04 ]
     if: ${{ github.event_name == 'push' }}
     needs: build
     steps:
@@ -67,21 +67,11 @@ jobs:
         uses: actions/checkout@v3
         with:
           ref: gh-pages
-      - name: Get subdir name
-        id: get_subdir
-        run: |
-          if [ "${{ needs.build.outputs.branch }}" == "main" ]; then
-            target_subdir=''
-          else
-            target_subdir="${{ needs.build.outputs.branch }}/"
-          fi
-          echo $target_subdir
-          echo "::set-output name=target_subdir::$target_subdir"
       - name: Deploy docs
         if: needs.build.outputs.result_exists == 'true'
         uses: ./.github/actions/download_and_deploy
         with:
           artifact_name: ci_docs
-          target_subdir: ${{ steps.get_subdir.outputs.target_subdir }}docs
-          commit_message: update ${{ needs.build.outputs.branch }} docs
+          source_branch: ${{ needs.build.outputs.branch }}
+          deploy_type: docs
           github_token: ${{ secrets.GITHUB_TOKEN }}

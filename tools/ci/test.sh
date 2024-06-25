@@ -106,7 +106,7 @@ set_conda 3.9
 if [ "${TRIGGER}" == "workflow_dispatch" ]; then
     install_quark_from_current_src
 else
-    install_quark $BRANCH
+    install_quark_from_artifactory $BRANCH
 fi
 verify_quark
 clear_compile_path

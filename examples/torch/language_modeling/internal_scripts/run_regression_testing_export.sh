@@ -14,20 +14,20 @@ else
     log_dir=${SCRIPT_DIR}/../../../../logs_regression_test
 fi
 
-if [ -n "$MODEL_ROOT_DIR" ]; then
+if [ -n "$PRETRAINED_MODEL_DIR" ]; then
     declare -A MODEL_DATAPATH=(
-    ['Facebook_Opt_125m']="${MODEL_ROOT_DIR}facebook/opt-125m" \
-    ['Qwen_Qwen1.5-0.5B']="${MODEL_ROOT_DIR}Qwen/Qwen1.5-0.5B" \
-    ['Meta_Llama_2_7b']="${MODEL_ROOT_DIR}meta-llama/Llama-2-7b" \
-    ['Meta_Llama_3_8B']="${MODEL_ROOT_DIR}meta-llama/Meta-Llama-3-8B"
+    ['Facebook_Opt_125m']="${PRETRAINED_MODEL_DIR}facebook/opt-125m" \
+    ['Qwen_Qwen1.5-0.5B']="${PRETRAINED_MODEL_DIR}Qwen/Qwen1.5-0.5B" \
+    ['Meta_Llama_2_7b']="${PRETRAINED_MODEL_DIR}meta-llama/Llama-2-7b" \
+    ['Meta_Llama_3_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3-8B"
     )
 else
-    MODEL_ROOT_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
+    PRETRAINED_MODEL_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
     declare -A MODEL_DATAPATH=(
     ['Facebook_Opt_125m']="facebook/opt-125m" \
     ['Qwen_Qwen1.5-0.5B']="Qwen/Qwen1.5-0.5B" \
-    ['Meta_Llama_2_7b']="${MODEL_ROOT_DIR}meta-llama/Llama-2-7b" \
-    ['Meta_Llama_3_8B']="${MODEL_ROOT_DIR}meta-llama/Meta-Llama-3-8B"
+    ['Meta_Llama_2_7b']="${PRETRAINED_MODEL_DIR}meta-llama/Llama-2-7b" \
+    ['Meta_Llama_3_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3-8B"
     )
 fi
 

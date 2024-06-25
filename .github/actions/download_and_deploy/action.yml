@@ -5,20 +5,20 @@ inputs:
   artifact_name:
     description: the artifact name used in actions/download-artifact
     required: true
-  target_subdir:
-    description: target subdir in gh-pages
+  source_branch:
+    description: the artifact is built from which branch, this message will be used in commit message and sometimes in testrecord file.
     required: true
-  commit_message:
-    description: commit message when update gh-pages
-    required: false
-    default: update
-  github_token:
-    description: github token, needed when push to gh-pages
+    default: main
+  deploy_type:
+    description: the type of artifact, including docs, testreports, coverage. this message will be used in commit message. and if deploy_type is testreports, github_sha and source_branch will be recorded in testrecord file.
     required: true
   page_branch:
     description: upload to which branch to deploy github pages
     required: false
     default: gh-pages
+  github_token:
+    description: github token, used when push to page_branch
+    required: true
 
 runs:
   using: composite
@@ -26,32 +26,127 @@ runs:
     - name: Checkout
       uses: actions/checkout@v3
       with:
+        fetch-depth: 0
         ref: ${{ inputs.page_branch }}
     - name: Download artifact
       uses: actions/download-artifact@v1
       with:
         name: ${{ inputs.artifact_name }}
-    - name: Check before Deploy
-      id: check_changes
-      env:
-        GITHUB_TOKEN: ${{ inputs.github_token }}
+    - name: Get subdir name
+      id: get_subdir
       shell: bash
       run: |
-        if [ -d ${{ inputs.target_subdir }} ]; then
-          rm -rf ${{ inputs.target_subdir }}
+        if [ "${{ inputs.source_branch }}" == "main" ]; then
+          target_subdir="${{ inputs.deploy_type }}"
+        else
+          target_subdir="${{ inputs.source_branch }}/${{ inputs.deploy_type }}"
         fi
-        mkdir -p ${{ inputs.target_subdir }}
-        tar -xf ${{ inputs.artifact_name }}/artifact.tar -C ${{ inputs.target_subdir }}
+        echo $target_subdir
+        echo "::set-output name=target_subdir::$target_subdir"
+    - name: Check before Deploy and Record
+      id: check_changes
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+      run: |
+        if [ -d ${{ steps.get_subdir.outputs.target_subdir }} ]; then
+          rm -rf ${{ steps.get_subdir.outputs.target_subdir }}
+        fi
+        mkdir -p ${{ steps.get_subdir.outputs.target_subdir }}
+        tar -xf ${{ inputs.artifact_name }}/artifact.tar -C ${{ steps.get_subdir.outputs.target_subdir }}
         rm -rf ${{ inputs.artifact_name }}
+        if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
+          echo "going to write testreports_history.md"
+          if [ ! -f testreports_history.md ]; then
+            touch testreports_history.md
+          fi
+          current_time=$(date "+%Y%m%d")
+          echo -e "$current_time, ${{ inputs.source_branch }}, ${GITHUB_SHA} \n" >> testreports_history.md
+        fi
+        git add --all
+        if git status --porcelain | grep -q .
+        then
+          echo "Need to push new commit."
+          git config --global user.name "yuzho"
+          git config --global user.email "yuzho@users.noreply.github.com"
+          git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
+          git push origin gh-pages
+          pushed="true"
+        else
+          echo "The working directory is clean. Do not need to push."
+          pushed="false"
+        fi
+        echo "::set-output name=pushed::$pushed"
+
+    - name: Checkout Wiki repository
+      uses: actions/checkout@v3
+      if: steps.check_changes.outputs.pushed == 'true'
+      with:
+        repository: ${{ github.repository }}.wiki
+        path: wiki
+
+    - name: Update Wiki Home.md
+      id: update_wiki
+      shell: bash
+      if: steps.check_changes.outputs.pushed == 'true'
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+      run: |
+        home_md="wiki/Home.md"
+        page_base_url="https://pages.gitenterprise.xilinx.com/${{ github.repository }}"
+        if [ "${{ inputs.deploy_type }}" == "docs" ]; then
+          wiki_line_starts="- [Docs]"
+        fi
+        if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
+          wiki_line_starts="- [Test Reports]"
+        fi
+        if [ "${{ inputs.deploy_type }}" == "coverage" ]; then
+          wiki_line_starts="- [Coverage]"
+        fi
+        page_url="${page_base_url}/${{ steps.get_subdir.outputs.target_subdir }}"
+        echo $page_url
+        wiki_line="${wiki_line_starts}(${page_url})"
+        echo $wiki_line
+        if ! grep -q "## ${{ inputs.source_branch }}" $home_md; then
+          echo -e "\n## ${{ inputs.source_branch }} \n" >> $home_md
+        fi
+        if ! grep -q "$page_url" $home_md; then
+          escaped_branch_line=$(echo "## ${{ inputs.source_branch }}" | sed 's/[\/&]/\\&/g')
+          sed -i "/${escaped_branch_line}/ a${wiki_line}" $home_md
+          cat $home_md
+        fi
+        if [ "${{ inputs.source_branch }}" == "main" ]; then
+          echo "Need to check all branches, if any feature/** branch was deleted, need to delete its url in wiki."
+          repo_feature_branches=$(git branch -r | grep 'origin/feature/' | sed 's/ *origin\///' | paste -sd, -)
+          echo $repo_feature_branches  #feature/aa/bb,feature/onnx,feature/test
+          wiki_feature_branches=$(awk '/^## feature/ { sub("^## ", "", $0); print $0 }' $home_md)
+          if [ -n "$wiki_feature_branches" ]; then
+            IFS=$'\n' read -rd '' -a wiki_feature_branches <<< "$wiki_feature_branches"
+            for branch in "${wiki_feature_branches[@]}"; do
+              if [[ ! "$repo_feature_branches" =~ "$branch" ]]; then
+                echo "$branch was deleted, now need to delete its url in wiki."
+                sed -i "\#${branch}\/docs#d" $home_md
+                sed -i "\#${branch}\/testreports#d" $home_md
+                sed -i "\#${branch}\/coverage#d" $home_md
+                sed -i "\|^## ${branch}$|d" $home_md
+              fi
+            done
+            unset IFS
+          fi
+        fi
+        cd wiki
+        git status
         git add --all
         echo "::set-output name=changes::$(if git status --porcelain | grep -q .; then echo true; else echo false; fi)"
-    - name: Deploy to GitHub Pages
-      if: steps.check_changes.outputs.changes == 'true'
+
+    - name: Commit and Push changes to Wiki
+      if: steps.update_wiki.outputs.changes == 'true'
+      shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
-      shell: bash
       run: |
+        cd wiki
         git config --global user.name "yuzho"
         git config --global user.email "yuzho@users.noreply.github.com"
-        git commit -a -m "update main ${{ inputs.target_subdir }} ${GITHUB_SHA}"
-        git push origin gh-pages
+        git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
+        git push origin master

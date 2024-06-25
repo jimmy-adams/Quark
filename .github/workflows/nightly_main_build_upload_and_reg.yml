@@ -63,7 +63,7 @@ jobs:
       uses: ./.github/actions/check_and_upload
       with:
         upload_path: ./test/htmlcov
-        artifact_name: cov_result
+        artifact_name: nightly_cov_result
 
     - name: Publish whl
       id: publish_whl
@@ -105,7 +105,7 @@ jobs:
       uses: ./.github/actions/check_and_upload
       with:
         upload_path: ./tools/ci/_docs_build/html
-        artifact_name: release_reports
+        artifact_name: nightly_reports
 
   # Deployment job
   deploy:
@@ -118,29 +118,19 @@ jobs:
         uses: actions/checkout@v3
         with:
           ref: main
-      - name: Get subdir name
-        id: get_subdir
-        run: |
-          if [ "${{ needs.test.outputs.branch }}" == "main" ]; then
-            target_subdir=''
-          else
-            target_subdir="${{ needs.test.outputs.branch }}/"
-          fi
-          echo $target_subdir
-          echo "::set-output name=target_subdir::$target_subdir"
       - name: Deploy testreports
         if: needs.test.outputs.result_exists == 'true'
         uses: ./.github/actions/download_and_deploy
         with:
-          artifact_name: release_reports
-          target_subdir: ${{ steps.get_subdir.outputs.target_subdir }}testreports
-          commit_message: update ${{ needs.test.outputs.branch }} testreports
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          artifact_name: nightly_reports
+          source_branch: ${{ needs.test.outputs.branch }}
+          deploy_type: testreports
 
       - name: Deploy cov results
         if: needs.build_and_upload_whl.outputs.conv_result_exists == 'true'
         uses: ./.github/actions/download_and_deploy
         with:
-          artifact_name: cov_result
-          target_subdir: ${{ steps.get_subdir.outputs.target_subdir }}coverage
-          commit_message: update ${{ needs.test.outputs.branch }} coverage
+          artifact_name: nightly_cov_result
+          source_branch: ${{ needs.test.outputs.branch }}
+          deploy_type: coverage
+          github_token: ${{ secrets.GITHUB_TOKEN }}
