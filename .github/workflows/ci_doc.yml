@@ -50,7 +50,7 @@ jobs:
           ./build.sh
 
       - name: Check and upload docs
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
         id: check_and_upload_docs
         uses: ./.github/actions/check_and_upload
         with:
@@ -60,7 +60,7 @@ jobs:
   # Deployment job
   deploy:
     runs-on: [ Ubuntu20.04 ]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     needs: build
     steps:
       - name: Checkout

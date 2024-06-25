@@ -43,8 +43,7 @@ runs:
         fi
         echo $target_subdir
         echo "::set-output name=target_subdir::$target_subdir"
-    - name: Check before Deploy and Record
-      id: check_changes
+    - name: Update gh-pages and Record commit id of testreports
       shell: bash
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
@@ -71,24 +70,18 @@ runs:
           git config --global user.email "yuzho@users.noreply.github.com"
           git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
           git push origin gh-pages
-          pushed="true"
         else
           echo "The working directory is clean. Do not need to push."
-          pushed="false"
         fi
-        echo "::set-output name=pushed::$pushed"
 
     - name: Checkout Wiki repository
       uses: actions/checkout@v3
-      if: steps.check_changes.outputs.pushed == 'true'
       with:
         repository: ${{ github.repository }}.wiki
         path: wiki
 
     - name: Update Wiki Home.md
-      id: update_wiki
       shell: bash
-      if: steps.check_changes.outputs.pushed == 'true'
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
       run: |
@@ -108,7 +101,7 @@ runs:
         wiki_line="${wiki_line_starts}(${page_url})"
         echo $wiki_line
         if ! grep -q "## ${{ inputs.source_branch }}" $home_md; then
-          echo -e "\n## ${{ inputs.source_branch }} \n" >> $home_md
+          echo -e "\n## ${{ inputs.source_branch }}\n" >> $home_md
         fi
         if ! grep -q "$page_url" $home_md; then
           escaped_branch_line=$(echo "## ${{ inputs.source_branch }}" | sed 's/[\/&]/\\&/g')
@@ -118,10 +111,12 @@ runs:
         if [ "${{ inputs.source_branch }}" == "main" ]; then
           echo "Need to check all branches, if any feature/** branch was deleted, need to delete its url in wiki."
           repo_feature_branches=$(git branch -r | grep 'origin/feature/' | sed 's/ *origin\///' | paste -sd, -)
-          echo $repo_feature_branches  #feature/aa/bb,feature/onnx,feature/test
+          echo $repo_feature_branches
           wiki_feature_branches=$(awk '/^## feature/ { sub("^## ", "", $0); print $0 }' $home_md)
+          wiki_feature_branches=$(echo "$wiki_feature_branches" | paste -sd, -)
+          echo $wiki_feature_branches
           if [ -n "$wiki_feature_branches" ]; then
-            IFS=$'\n' read -rd '' -a wiki_feature_branches <<< "$wiki_feature_branches"
+            IFS=',' read -r -a wiki_feature_branches <<< "$wiki_feature_branches"
             for branch in "${wiki_feature_branches[@]}"; do
               if [[ ! "$repo_feature_branches" =~ "$branch" ]]; then
                 echo "$branch was deleted, now need to delete its url in wiki."
@@ -137,16 +132,13 @@ runs:
         cd wiki
         git status
         git add --all
-        echo "::set-output name=changes::$(if git status --porcelain | grep -q .; then echo true; else echo false; fi)"
-
-    - name: Commit and Push changes to Wiki
-      if: steps.update_wiki.outputs.changes == 'true'
-      shell: bash
-      env:
-        GITHUB_TOKEN: ${{ inputs.github_token }}
-      run: |
-        cd wiki
-        git config --global user.name "yuzho"
-        git config --global user.email "yuzho@users.noreply.github.com"
-        git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
-        git push origin master
+        if git status --porcelain | grep -q .
+        then
+          echo "Need to push new commit of wiki."
+          git config --global user.name "yuzho"
+          git config --global user.email "yuzho@users.noreply.github.com"
+          git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
+          git push origin master
+        else
+          echo "The wiki's working directory is clean. Do not need to push."
+        fi

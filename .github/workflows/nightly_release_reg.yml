@@ -74,7 +74,7 @@ jobs:
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
       with:
-        upload_path: ./_docs_build/html
+        upload_path: ./tools/ci/_docs_build/html
         artifact_name: release_reports
 
   # Deployment job
