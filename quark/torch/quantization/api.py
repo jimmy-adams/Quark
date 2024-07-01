@@ -15,13 +15,20 @@ from quark.torch.quantization.config.config import Config, QuantizationConfig, Q
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
 from quark.torch.quantization.transformation.model_transformation import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.tensor_quantize import FakeQuantize, FreezedFakeQuantize
+from quark.torch.quantization.utils import deep_compare
 from quark.torch.utils.log import DebugLogger, ScreenLogger
 
 __all__ = ["ModelQuantizer"]
 
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
+
+REPLACE_MODULE_DICT = {
+    nn.Conv2d: QuantConv2d,
+    nn.Linear: QuantLinear,
+}
 
 
 class ModelQuantizer:
@@ -91,7 +98,7 @@ class ModelQuantizer:
         named_modules = dict(self.model.named_modules(remove_duplicate=False))
         module_configs: Dict[str, QuantizationConfig] = {}
         for name, module in named_modules.items():
-            if isinstance(module, torch.nn.Linear):
+            if type(module) in REPLACE_MODULE_DICT:
                 excluded = False
                 for name_pattern in self.config.exclude:
                     if fnmatch.fnmatch(name, name_pattern):
@@ -111,9 +118,14 @@ class ModelQuantizer:
                     module_configs[name] = self.config.global_quant_config
         # Inplace replace
         for name, module in tqdm(named_modules.items()):
-            if name in module_configs:
-                qlinear_module = QuantLinear.from_float(module, module_configs[name])
-                set_op_by_name(self.model, name, qlinear_module)
+            if name in module_configs and type(module) in REPLACE_MODULE_DICT:
+                quant_module_class = REPLACE_MODULE_DICT[type(module)]
+                if hasattr(quant_module_class, "from_float"):
+                    quant_module = quant_module_class.from_float(module, module_configs[name])
+                else:
+                    logger.error(str(quant_module_class) + " not have function from_float!")
+                    exit()
+                set_op_by_name(self.model, name, quant_module)
                 in_place_replace_ops.debug(name)
         logger.info("In-place OPs replacement end.")
 
@@ -306,12 +318,19 @@ def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any],
     bias_tensor = None
     if quant_info.get("bias", None) is not None:
         bias_tensor = param_dict[quant_info.get("bias", None)]
-
-    quant_module = QuantLinear.from_float(float_module,
-                                          module_config,
-                                          reload=True,
-                                          weight_tensor=weight_tensor,
-                                          bias_tensor=bias_tensor)
+    quant_module: nn.Module
+    if quant_info['type'] == QuantLinear.__name__:
+        quant_module = QuantLinear.from_float(float_module,
+                                              module_config,
+                                              reload=True,
+                                              weight_tensor=weight_tensor,
+                                              bias_tensor=bias_tensor)
+    elif quant_info['type'] == QuantConv2d.__name__:
+        quant_module = QuantConv2d.from_float(float_module,
+                                              module_config,
+                                              reload=True,
+                                              weight_tensor=weight_tensor,
+                                              bias_tensor=bias_tensor)
     quant_module.load_quant_params(quant_params)
     return quant_module
 
@@ -326,16 +345,22 @@ def from_exported_files(model: nn.Module, json_path: str, safetensors_path: str)
 
     # verify exported model and float model have the same configuration
     model_config = model_dict["config"]
-    float_model_config = model.config.to_diff_dict()
-    if (json.dumps(model_config) != json.dumps(float_model_config)):
-        logger.error("Exported model and float model are not the same model!")
+    if model_config:
+        float_model_config: Dict[str, Any] = {}
+        if hasattr(model.config, "to_diff_dict"):
+            float_model_config = model.config.to_diff_dict()
+        elif hasattr(model.config, "items"):
+            float_model_config = dict(model.config.items())
+
+        if not deep_compare(model_config, float_model_config):
+            logger.error("Exported model and float model are not the same model!")
     # assert ((json.dumps(model_config) == json.dumps(float_model_config)),
     #         "Exported model and float model are not the same model!")
 
     logger.info("In-place OPs replacement start.")
     for name, module_info in get_name_and_info(model_dict["structure"]):
         float_module = get_op_by_name(model, name)
-        if module_info["type"] == "QuantLinear":
+        if module_info["type"] in [QuantLinear.__name__, QuantConv2d.__name__]:
             module = from_float_and_dict(float_module, module_info, params_dict)
             set_op_by_name(model, name, module)
         else:

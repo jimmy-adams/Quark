@@ -17,11 +17,6 @@ class NativeModelInfoBuilder:
         self.decoder_type = model_type
         self.model_dtype = model_dtype
         self.config = config
-        self.vocab_size = 0
-        if hasattr(self.model, "config") and hasattr(self.model.config, "vocab_size"):
-            self.vocab_size = self.model.config.vocab_size
-        else:
-            raise ValueError("Could not find vocab size config in model")
 
     @staticmethod
     def _contain_quantizer(module: nn.Module) -> bool:
@@ -102,7 +97,12 @@ class NativeModelInfoBuilder:
 
         for name, module in self.model.named_children():
             model_dict["structure"][name] = NativeModelInfoBuilder._module_to_dict(module, name, param_dict)
-        model_dict["config"] = self.model.config.to_diff_dict()
+
+        if hasattr(self.model, "config"):
+            if hasattr(self.model.config, "to_diff_dict"):
+                model_dict["config"] = self.model.config.to_diff_dict()
+            elif hasattr(self.model.config, "items"):
+                model_dict["config"] = dict(self.model.config.items())
 
         return model_dict
 
@@ -136,6 +136,10 @@ class NativeModelInfoBuilder:
 
                 model_dict["structure"][name] = module_dict
 
-        model_dict["config"] = self.model.config.to_diff_dict()
+        if hasattr(self.model, "config"):
+            if hasattr(self.model.config, "to_diff_dict"):
+                model_dict["config"] = self.model.config.to_diff_dict()
+            elif hasattr(self.model.config, "items"):
+                model_dict["config"] = dict(self.model.config.items())
 
         return model_dict

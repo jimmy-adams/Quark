@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Optional, Union, Tuple
+from typing import Optional, Dict, Any, Union, Tuple
 import gc
 import torch
 from quark.torch.quantization.config.type import Dtype
@@ -47,3 +47,16 @@ def get_num_bits(dtype: Dtype) -> Optional[Union[int, Tuple[int, int]]]:
         return (4, 3)
     else:
         return None
+
+
+def deep_compare(dict1: Dict[str, Any], dict2: Dict[str, Any]) -> bool:
+    if type(dict1) != type(dict2):
+        return False
+    if isinstance(dict1, dict):
+        if dict1.keys() != dict2.keys():
+            return False
+        return all(deep_compare(dict1[k], dict2[k]) for k in dict1)
+    elif isinstance(dict1, list):
+        return set(dict1) == set(dict2)
+    else:
+        return dict1 == dict2
