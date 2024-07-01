@@ -18,7 +18,7 @@ jobs:
   get_updated_branches:
     runs-on: [ ROCM ]
     outputs:
-      branches: ${{ steps.get_names.outputs.branches }}
+      branches_to_run: ${{ steps.get_names.outputs.branches_to_run }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
@@ -43,24 +43,28 @@ jobs:
             done
             json_string="${json_string%,}"
             json_string+="]"
-            echo "::set-output name=branches::$json_string"
+            echo "::set-output name=branches_to_run::$json_string"
           else
-            echo "::set-output name=branches::${{ github.ref_name }}"
+            echo "::set-output name=branches_to_run::${{ github.ref_name }}"
           fi
+          echo $branches_to_run
 
   test:
     runs-on: [ ROCM ]
     needs: get_updated_branches
+    if: needs.get_updated_branches.outputs.branches_to_run !='[]'
     strategy:
       matrix:
-        branch: ${{fromJson(needs.get_updated_branches.outputs.branches)}}
+        branch: ${{fromJson(needs.get_updated_branches.outputs.branches_to_run)}}
     outputs:
       result_exists: ${{ steps.check_and_upload_testreports.outputs.result_exists }}
     steps:
     - name: Checkout
       uses: actions/checkout@v3
+      with:
+          ref: ${{ matrix.branch }}
     - name: Run regresion test
-      if: matrix.branch !='' || github.event_name == 'workflow_dispatch'
+      if: github.event_name == 'workflow_dispatch'
       id: run_reg
       env:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
@@ -70,7 +74,7 @@ jobs:
       run: |
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE -e HF_DATASETS_CACHE=$HF_DATASETS_CACHE -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR -e BRANCH=${{ matrix.branch }} -e TRIGGER=${{ github.event_name }} rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh
     - name: Check and upload testreports
-      if: matrix.branch !='' || github.event_name == 'workflow_dispatch'
+      if: github.event_name == 'workflow_dispatch'
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
       with:
@@ -85,7 +89,7 @@ jobs:
       - test
     strategy:
       matrix:
-        branch: ${{fromJson(needs.get_updated_branches.outputs.branches)}}
+        branch: ${{fromJson(needs.get_updated_branches.outputs.branches_to_run)}}
     steps:
       - name: Checkout
         uses: actions/checkout@v3

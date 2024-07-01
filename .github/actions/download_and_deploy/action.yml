@@ -36,10 +36,14 @@ runs:
       id: get_subdir
       shell: bash
       run: |
-        if [ "${{ inputs.source_branch }}" == "main" ]; then
-          target_subdir="${{ inputs.deploy_type }}"
+        if [ "${{ inputs.deploy_type }}" == "tmp" ]; then
+          target_subdir="${{ inputs.deploy_type }}/${{ inputs.source_branch }}"
         else
-          target_subdir="${{ inputs.source_branch }}/${{ inputs.deploy_type }}"
+          if [ "${{ inputs.source_branch }}" == "main" ]; then
+            target_subdir="${{ inputs.deploy_type }}"
+          else
+            target_subdir="${{ inputs.source_branch }}/${{ inputs.deploy_type }}"
+          fi
         fi
         echo $target_subdir
         echo "::set-output name=target_subdir::$target_subdir"
@@ -68,6 +72,7 @@ runs:
           echo "Need to push new commit."
           git config --global user.name "yuzho"
           git config --global user.email "yuzho@users.noreply.github.com"
+          git pull
           git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
           git push origin gh-pages
         else
@@ -82,6 +87,7 @@ runs:
 
     - name: Update Wiki Home.md
       shell: bash
+      if: inputs.deploy_type != 'tmp'
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
       run: |
@@ -137,6 +143,7 @@ runs:
           echo "Need to push new commit of wiki."
           git config --global user.name "yuzho"
           git config --global user.email "yuzho@users.noreply.github.com"
+          git pull
           git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
           git push origin master
         else

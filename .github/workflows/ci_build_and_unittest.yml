@@ -19,22 +19,26 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  pull-requests: write
 
 jobs:
   build-install-test:
     runs-on: ROCM
     outputs:
       result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
+      diff_result_exists: ${{ steps.check_and_upload_diff_cov.outputs.result_exists }}
       branch: ${{ github.ref_name }}
     steps:
     - uses: actions/checkout@v3
       name: Check out source code
+      with:
+        fetch-depth: 0
 
     - name: Run unit test
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
-    - name: Check and upload coverage result
+    - name: (Push) Check and upload coverage result
       if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
       id: check_and_upload_cov
       uses: ./.github/actions/check_and_upload
@@ -42,21 +46,58 @@ jobs:
         upload_path: ./test/htmlcov
         artifact_name: ci_cov_result
 
+    - uses: actions/setup-python@v3
+
+    - name: (Pull Request) Diff cov
+      if: ${{ github.event_name == 'pull_request' }}
+      run: |
+        ./test/install_requirements.sh
+        pip install coverage diff-cover
+        cd test && coverage xml
+        cd ../ && mkdir diff_cov_result
+        if [ -f test/coverage.xml ]; then
+          diff-cover --compare-branch remotes/origin/${{ github.event.pull_request.base.ref }} --html-report diff_cov_result/index.html test/coverage.xml
+        fi
+
+    - name: (Pull Request) Check and upload diff coverage result
+      if: ${{ github.event_name == 'pull_request' }}
+      id: check_and_upload_diff_cov
+      uses: ./.github/actions/check_and_upload
+      with:
+        upload_path: ./diff_cov_result
+        artifact_name: ci_diff_cov_result
+
   # Deployment job
   deploy:
     runs-on: [Ubuntu20.04]
-    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     needs: build-install-test
     steps:
       - name: Checkout
         uses: actions/checkout@v3
         with:
           ref: gh-pages
-      - name: Deploy cov results
-        if: needs.build-install-test.outputs.result_exists == 'true'
+      - name: (Push) Deploy cov results
+        if: needs.build-install-test.outputs.result_exists == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: ./.github/actions/download_and_deploy
         with:
           artifact_name: ci_cov_result
           source_branch: ${{ needs.build-install-test.outputs.branch }}
           deploy_type: coverage
           github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: (Pull Request) Deploy diff cov results
+        if: needs.build-install-test.outputs.diff_result_exists == 'true' && github.event_name == 'pull_request'
+        uses: ./.github/actions/download_and_deploy
+        with:
+          artifact_name: ci_diff_cov_result
+          source_branch: ${{ needs.build-install-test.outputs.branch }}
+          deploy_type: tmp
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: (Pull Request) Add comment
+        if: needs.build-install-test.outputs.diff_result_exists == 'true' && github.event_name == 'pull_request'
+        run: |
+          curl -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+              -X POST \
+              -d '{"body":"The coverage difference between this PR with ${{ github.event.pull_request.base.ref }} is: https://pages.gitenterprise.xilinx.com/${{ github.repository }}/tmp/${{ needs.build-install-test.outputs.branch }}"}' \
+              "https://gitenterprise.xilinx.com/api/v3/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
