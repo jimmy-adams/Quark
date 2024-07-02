@@ -136,8 +136,12 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
 
         for j in range(num_batches):
             layer_input = move_to_device(layer_inputs[j], cur_layer_device)
+            dic = {}
+            if 'position_ids' in self.module_kwargs:
+                dic['position_ids'] = self.module_kwargs['position_ids']
             layer_output = cast(
-                torch.Tensor, move_to_device(layer(layer_input)[0], cur_layer_device if cache_examples_on_gpu else CPU))
+                torch.Tensor,
+                move_to_device(layer(layer_input, **dic)[0], cur_layer_device if cache_examples_on_gpu else CPU))
             layer_outputs.append(layer_output)
 
         # get output as next layer's input
