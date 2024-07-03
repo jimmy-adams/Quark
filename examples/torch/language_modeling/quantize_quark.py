@@ -46,6 +46,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG, )
     elif args.quant_scheme == 'w_int4_per_group_sym':
         quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, )
+        quant_config.global_quant_config.weight.group_size = args.group_size
     elif args.quant_scheme == 'w_uint4_per_group_asym':
         if args.quant_algo == 'awq':
             quant_config = DEFAULT_AWQ_CONFIG
@@ -76,8 +77,10 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
             quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         else:
             quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
+        quant_config.global_quant_config.weight.group_size = args.group_size
     elif args.quant_scheme == 'w_uint4_a_bfloat16_per_group_asym':
         quant_config = Config(global_quant_config=DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG)
+        quant_config.global_quant_config.weight.group_size = args.group_size
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym':
         quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym_dynamic':
@@ -205,7 +208,7 @@ def main(args: argparse.Namespace) -> None:
     print("\nLoading dataset ...")
     calib_dataloader = get_calib_dataloader(dataset_name=args.dataset,
                                             tokenizer=tokenizer,
-                                            batch_size=args.batch_size,
+                                            batch_size=1,
                                             num_calib_data=args.num_calib_data,
                                             seqlen=args.seq_len,
                                             device=args.device)
@@ -252,6 +255,16 @@ def main(args: argparse.Namespace) -> None:
         print("\nCalling PyTorch 2 torch.compile...")
         # Note: The model after torch.compile may not be able to export to other format
         model = torch.compile(model)
+    # Export option 4: gguf
+    elif args.model_export == "gguf":
+        print("\nExporting gguf model...")
+        with torch.inference_mode():
+            export_path = args.output_dir
+            from quark.torch import ModelExporter
+            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
+            config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
+            exporter = ModelExporter(config=config, export_dir=export_path)
+            exporter.export_gguf_model(model, args.model_dir, model_type, model_dtype)
 
     # 6. (Optional) Model Evaluation
     if not args.skip_evaluation:
@@ -309,8 +322,8 @@ if __name__ == "__main__":
                         default=None,
                         choices=["awq", "smoothquant", "gptq", None])
 
-    parser.add_argument("--model_export", help="Model export format", default=None, choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors"])
-
+    parser.add_argument("--model_export", help="Model export format", default=None, choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors", "gguf"])
+    parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
     parser.add_argument("--use_ppl_eval_for_kv_cache", action='store_true')
     parser.add_argument("--ppl_eval_for_kv_cache_context_size",
                         type=int,

@@ -15,6 +15,7 @@ Welcome to Quark's documentation!
    User Guide <md_sources/user_guide_gen.md>
    APIs <api_doc/apis.rst>
    Examples <md_sources/example_gen.md>
+   Tutorial <md_sources/tutorial_gen.md>
    FAQ <md_sources/faq.md>
 
 ..

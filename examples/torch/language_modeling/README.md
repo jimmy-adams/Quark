@@ -109,6 +109,17 @@ If the code runs successfully, it will produce one JSON file and one .safetensor
                               --data_type bfloat16 \
                               --model_export torch_compile
 
+**Recipe 9: Quantization & GGUF_Export with AWQ (W_uint4 A_float16 per_group asymmetric)**
+
+    python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+                              --output_dir output_dir \
+                              --quant_scheme w_uint4_per_group_asym \
+                              --quant_algo awq \
+                              --num_calib_data 128 \
+                              --group_size 32 \
+                              --model_export gguf
+
+If the code runs successfully, it will produce one gguf file in `[output_dir]` and the terminal will display `GGUF quantized model exported to ... successfully.`
 <!--
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT

@@ -19,6 +19,7 @@ from quark.torch.export.json_export.builder.llm_model_info_builder import create
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.json_export.utils.utils import split_model_info
 from quark.torch.export.json_export.converter.llm_info_converter import LLMInfoConverter
+from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf, insert_quant_info_from_gguf
 from quark.torch.utils.log import ScreenLogger
 
 __all__ = ["ModelExporter"]
@@ -77,7 +78,7 @@ class ModelExporter:
             Supported quantization types include fp8, int4_per_group, and w4a8_per_group.
             Supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
         """
-
+        logger.info("Start exporting quantized model ...")
         params_dict: Dict[str, torch.Tensor] = {}
         if export_type == "native":
             builder = NativeModelInfoBuilder(model=model,
@@ -160,6 +161,7 @@ class ModelExporter:
             In other words, if the model contains both quantized nodes of uint4/int4 and uint8/int8, this function cannot be used to export the ONNX graph.
         """
         from quark.torch.export.onnx import convert_model_to_uint4_int4
+        logger.info("Start exporting quantized onnx model ...")
         for module in model.modules():
             if isinstance(module, FakeQuantize):
                 module.disable_observer()
@@ -178,3 +180,75 @@ class ModelExporter:
             convert_model_to_uint4_int4(onnx_path)
         else:
             logger.info("Quantized onnx model exported to {} successfully.".format(onnx_path))
+
+    def export_gguf_model(self,
+                          model: nn.Module,
+                          tokenizer_path: Union[str, Path],
+                          model_type: str,
+                          model_dtype: torch.dtype = torch.float16) -> None:
+        """
+        This function aims to export gguf file of the quantized Pytorch model.
+
+        Parameters:
+            model (torch.nn.Module): The quantized model to be exported.
+            tokenizer_path (Union[str, Path]): Tokenizer needs to be encoded into gguf model.
+                This argument specifies the directory path of tokenizer which contains tokenizer.json, tokenizer_config.json and/or tokenizer.model
+            model_type (str): The type of the model, e.g. gpt2, gptj, llama or gptnext.
+            model_dtype (torch.dtype): The weight data type of the quantized model. Default is torch.float16.
+
+        Returns:
+            None
+
+        **Examples**:
+
+            .. code-block:: python
+
+                from quark.torch import ModelExporter
+                from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+                exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+                exporter.export_gguf_model(model, tokenizer_path, model_type, model_dtype)
+
+        Note:
+            Currently, only support asymetric int4 per_group weight-only quantization, and the group_size must be 32.
+            Supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
+        """
+
+        logger.info("Start exporting gguf quantized model ...")
+        self.export_model_info(model, model_type, model_dtype, export_type="native")
+        json_path = self.export_dir / f"{model_type}.json"
+        params_path = self.export_dir / f"{model_type}.safetensors"
+        gguf_path = self.export_dir / f"{model_type}.gguf"
+        convert_exported_model_to_gguf(model_type, json_path, params_path, tokenizer_path, gguf_path)
+        logger.info("GGUF quantized model exported to {} successfully.".format(gguf_path))
+
+    def export_model_info_from_gguf(self,
+                                    model: nn.Module,
+                                    gguf_path: str,
+                                    model_type: str,
+                                    model_dtype: torch.dtype = torch.float16) -> None:
+
+        logger.info("Start exporting quantized model from gguf model ...")
+
+        params_dict: Dict[str, torch.Tensor] = {}
+        builder = NativeModelInfoBuilder(model=model,
+                                         model_type=model_type,
+                                         model_dtype=model_dtype,
+                                         config=self.config.json_export_config)
+        info = builder.build_model_info(params_dict)
+        info, params_dict = insert_quant_info_from_gguf(model_type, info, params_dict, gguf_path)
+        json_path = self.export_dir / f"{model_type}_from_gguf.json"
+        with open(json_path, "w") as f:
+            json.dump(info, f, indent=4)
+
+        # handle tensors shared
+        data_ptr_list: List[str] = []
+        for key, value in params_dict.items():
+            if str(value.data_ptr()) in data_ptr_list:
+                params_dict[key] = value.clone()
+            else:
+                data_ptr_list.append(str(value.data_ptr()))
+
+        params_path = self.export_dir / f"{model_type}_from_gguf.safetensors"
+        save_file(params_dict, params_path)
+
+        logger.info("Exported quantized model from gguf model to {} successfully.".format(self.export_dir))

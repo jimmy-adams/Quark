@@ -10,6 +10,7 @@ from tqdm import tqdm
 from typing import Tuple, Optional
 from datasets import load_dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer
+from data_preparation import get_calib_dataloader
 
 MODEL_NAME_PATTERN_MAP = {
     "Llama": "llama",
@@ -85,13 +86,32 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
 
 def main(args: argparse.Namespace) -> None:
     print("\nLoading model ...")
-    model, _ = get_model(args.model_dir, args.device)
+    model, model_dtype = get_model(args.model_dir, args.device)
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
 
+    calib_dataloader = get_calib_dataloader(dataset_name=args.dataset,
+                                            tokenizer=tokenizer,
+                                            batch_size=1,
+                                            num_calib_data=32,
+                                            seqlen=args.seq_len,
+                                            device=args.device)
+
+    json_dir = args.json_dir
+    safetensors_dir = args.safetensors_dir
+
+    if args.load_from_gguf:
+        print("\nExporting quantized model from gguf file ...")
+        from quark.torch import ModelExporter
+        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=args.output_dir)
+        exporter.export_model_info_from_gguf(model, args.gguf_path, model_type, model_dtype)
+        json_dir = f"{args.output_dir}/{model_type}_from_gguf.json"
+        safetensors_dir = f"{args.output_dir}/{model_type}_from_gguf.safetensors"
+
     print("\nRestore quantized model from json and safetensors file ...")
     from quark.torch import from_exported_files
-    model = from_exported_files(model, args.json_dir, args.safetensors_dir)
+    model = from_exported_files(model, json_dir, safetensors_dir)
 
     print("\nEvaluating ...")
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
@@ -102,13 +122,13 @@ def main(args: argparse.Namespace) -> None:
         print("\nExporting onnx graph...")
         with torch.inference_mode():
             export_path = args.output_dir
-            batch_iter = iter(testdata)
+            batch_iter = iter(calib_dataloader)
             input_args = next(batch_iter)
 
             from quark.torch import ModelExporter
             from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
             exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-            exporter.export_onnx_model(model, input_args)
+            exporter.export_onnx_model(model, input_args, uint4_int4_flag=args.uint4_int4_quant)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -119,12 +139,15 @@ if __name__ == "__main__":
                         help="Dataset for calibration",
                         default="pileval",
                         choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark"])
-    parser.add_argument("--json_dir", help="Specify the directory of export json file", required=True)
-    parser.add_argument("--safetensors_dir", help="Specify the directory of export safetensors file", required=True)
+    parser.add_argument("--json_dir", help="Specify the directory of export json file")
+    parser.add_argument("--safetensors_dir", help="Specify the directory of export safetensors file")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
+    parser.add_argument("--load_from_gguf", action='store_true', help="Load quantized model from gguf")
+    parser.add_argument("--gguf_path", help="Specify the path of gguf file")
     parser.add_argument("--export_onnx", action='store_true')
     parser.add_argument("--output_dir", default="exported_model")
+    parser.add_argument("--uint4_int4_quant", action='store_true')
     args = parser.parse_args()
 
     main(args)

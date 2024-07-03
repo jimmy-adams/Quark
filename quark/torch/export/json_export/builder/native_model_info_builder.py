@@ -59,6 +59,8 @@ class NativeModelInfoBuilder:
     def _module_to_dict(module: nn.Module, name: str, param_dict: Dict[str, torch.Tensor]) -> Dict[str, Any]:
         module_dict = {}
         if (not list(module.named_children()) or NativeModelInfoBuilder._contain_quantizer(module)):
+            module_dict["name"] = name
+            module_dict["type"] = module.__class__.__name__
             if hasattr(module, "weight") and module.weight is not None:
                 weight_name = name + ".weight"
                 module_dict["weight"] = weight_name
@@ -84,7 +86,6 @@ class NativeModelInfoBuilder:
                                                                       name)
                 module_dict["output_quant"] = quant_info  # type: ignore
 
-            module_dict["type"] = module.__class__.__name__
             return module_dict
         for key, child_module in module.named_children():
             mod_name = name + "." + key

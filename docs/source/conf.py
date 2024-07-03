@@ -21,7 +21,7 @@ author = 'Quark team'
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
 extensions = [
-    "recommonmark", "sphinx_markdown_tables", "sphinx.ext.coverage", "sphinx.ext.autosummary", "sphinx_md",
+    "myst_parser", "sphinx_markdown_tables", "sphinx.ext.coverage", "sphinx.ext.autosummary", "sphinx_md",
     "sphinx.ext.napoleon", "sphinx.ext.githubpages", "autoapi.extension"
 ]
 autoapi_dirs = ['../../quark']
@@ -34,7 +34,16 @@ autoapi_ignore = []
 templates_path = ['_templates']
 exclude_patterns = []
 
-source_suffix = [".rst", ".md"]
+myst_enable_extensions = [
+    "dollarmath",
+    "amsmath",
+    "deflist",
+    "html_image",
+    "colon_fence",
+    "smartquotes",
+    "replacements",
+    "substitution"
+]
 
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output

@@ -1,3 +1,4 @@
+gguf==0.6.0
 onnx
 pytest
 pytest-cov
