@@ -78,3 +78,14 @@ class DeviceType(Enum):
     """
     CPU = "cpu"
     IPU = "ipu"
+
+
+class QuantizationMode(Enum):
+    """
+    Different quantization modes.
+
+    - `eager_mode`: The eager mode based on PyTorch in-place operator replacement.
+    - `fx_graph_mode`: The graph mode based on torch.fx.
+    """
+    eager_mode = auto()
+    fx_graph_mode = auto()

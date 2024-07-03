@@ -1,0 +1,78 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
+import fnmatch
+import torch.nn as nn
+from tqdm import tqdm
+from typing import Dict
+from quark.torch.quantization.config.config import Config, QuantizationConfig
+from quark.torch.quantization.utils import set_op_by_name
+from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+from quark.torch.utils.log import DebugLogger, ScreenLogger
+
+in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
+logger = ScreenLogger(__name__)
+
+LAYER_TO_QUANT_LAYER_MAP = {nn.Conv2d: QuantConv2d, nn.Linear: QuantLinear}
+
+
+def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
+    logger.info("In-place OPs replacement start.")
+    named_modules = dict(model.named_modules(remove_duplicate=False))
+    module_configs: Dict[str, QuantizationConfig] = {}
+
+    setup_config_per_layer(config, named_modules, module_configs)
+    in_place_replace_layer(model, config, named_modules, module_configs)
+
+    logger.info("In-place OPs replacement end.")
+    return model
+
+
+def setup_config_per_layer(config: Config, named_modules: Dict[str, nn.Module],
+                           module_configs: Dict[str, QuantizationConfig]) -> None:
+
+    for name, module in named_modules.items():
+        if type(module) in LAYER_TO_QUANT_LAYER_MAP:
+            excluded = False
+            for name_pattern in config.exclude:
+                if fnmatch.fnmatch(name, name_pattern):
+                    excluded = True
+                    break
+            if excluded:
+                continue
+
+            # Determine the quantization config of the layer according to priority. Specifically, layer_quant_config>layer_type_quant_config>global_quant_config
+            reset = False
+            for name_pattern, quant_config in config.layer_quant_config.items():
+                if fnmatch.fnmatch(name, name_pattern):
+                    module_configs[name] = quant_config
+                    reset = True
+                    break
+
+            if not reset:
+                for module_pattern, quant_config in config.layer_type_quant_config.items():
+                    if isinstance(module, module_pattern):
+                        module_configs[name] = quant_config
+                        reset = True
+                        break
+
+            if not reset:
+                module_configs[name] = config.global_quant_config
+
+
+def in_place_replace_layer(model: nn.Module, config: Config, named_modules: Dict[str, nn.Module],
+                           module_configs: Dict[str, QuantizationConfig]) -> None:
+    # Inplace replace
+    for name, module in tqdm(named_modules.items()):
+        if name in module_configs and type(module) in LAYER_TO_QUANT_LAYER_MAP:
+            quant_module_class = LAYER_TO_QUANT_LAYER_MAP[type(module)]
+            if hasattr(quant_module_class, "from_float"):
+                quant_module = quant_module_class.from_float(module, module_configs[name])
+                set_op_by_name(model, name, quant_module)
+                in_place_replace_ops.debug(name)
+            else:
+                logger.error(str(quant_module_class) + " not have function from_float!")
+                exit()

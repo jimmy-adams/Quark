@@ -1,0 +1,165 @@
+#
+# Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
+import sys
+
+sys.path.append("..")
+import quark.torch.kernel  # noqa
+import torch
+import torch.nn as nn
+from torch.fx import Node
+from quark.torch.quantization.graph.processor import insert_quantizer
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
+from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+# This is a baseline quantizer group ID of the TinyModel's graph-based model,
+# if reasonable, any modification of the processor_utils.py will not influence the result
+# If the result changed, please check the reason
+Edg_or_Node_to_Group_Id = {
+    'arg0_1conv2d_bn_quantized_module': 0,
+    'relu_': 1,
+    'relu_conv2d_1_bn_quantized_module': 1,
+    'conv2d_1_bn_quantized_module': 2,
+    'conv2d_1_bn_quantized_moduleconv2d_2_quantized_module': 2,
+    'relu__1': 3,
+    'relu__1conv2d_4_quantized_module': 3,
+    'conv2d_4_quantized_module': 4,
+    'relu__1conv2d_3_quantized_module': 3,
+    'conv2d_3_quantized_module': 5,
+    'conv2d_3_quantized_moduleadd': 5,
+    'conv2d_4_quantized_moduleadd': 4,
+    'relu': 6,
+    'reluadd_1': 6,
+    'conv2d_4_quantized_moduleadd_1': 4,
+    'add_1': 7,
+    'add_1adaptive_avg_pool2d': 7,
+    'adaptive_avg_pool2d': 8,
+    'adaptive_avg_pool2dhardtanh': 8,
+    'flatten': 9,
+    'flattenlinear_quantized_module': 9,
+    'linear_quantized_module': 10
+}
+
+
+class TinyModel(nn.Module):
+    '''
+  This model is particually designed to test the graph annotation function,
+  each module's name is handily and particularly designed.
+  If need to change, please particular care.
+
+  for example
+  1.no quantizer between  conv and relu, because insert quantizer after ReLu is enough;
+  2. two tensors are quantized and then two tensors are added, and then fed to a ReLulayer,
+    a quantizer is inserted after the ReLu, no need to insert befor ReLu.
+  '''
+
+    def __init__(self):
+        super().__init__()
+        # annoate -> quantized_convbn2d_act
+        self.conv2d = nn.Conv2d(3, 32, 3, bias=False)
+        self.bn = nn.BatchNorm2d(32)
+        self.relu_ = nn.ReLU(inplace=True)
+        # annoate -> quantized_convbn2d
+        self.conv2d_1 = nn.Conv2d(32, 32, 3, bias=False)
+        self.bn1 = nn.BatchNorm2d(32)
+        # annoate -> convlike_act
+        self.conv2d_2 = nn.Conv2d(32, 32, 3, bias=False)
+        self.relu__1 = nn.ReLU(inplace=True)
+        # annoate -> convlike
+        self.conv2d_3 = nn.Conv2d(32, 64, 3, bias=False)
+        self.conv2d_4 = nn.Conv2d(32, 64, 3, bias=True)
+        # annoate -> add_act
+        self.relu = nn.ReLU()
+        # annoate -> add
+        # annoate -> adaptive_avg_pool2d
+        self.adaptive_avg_pool2d = nn.AdaptiveAvgPool2d((1, 1))
+        # annoate -> relu6
+        self.hardtanh = nn.ReLU6()
+        # annoate -> convlike
+        self.linear = nn.Linear(64, 10)
+
+    def forward(self, x):
+        x = self.conv2d(x)
+        x = self.bn(x)
+        x = self.relu_(x)  # annoate -> quantized_convbn2d_act
+
+        x = self.conv2d_1(x)
+        x = self.bn1(x)  # annoate -> quantized_convbn2d
+
+        x = self.conv2d_2(x)
+        x = self.relu__1(x)  # annoate -> convlike_act
+
+        x_1 = self.conv2d_3(x)
+        x_2 = self.conv2d_4(x)  # annoate -> convlike
+
+        x = self.relu(x_1 + x_2)  # annoate -> add_act
+        x = x + x_2  # annoate -> add_act
+        x = self.adaptive_avg_pool2d(x)  # adaptive_avg_pool2d
+        x = self.hardtanh(x)  # annoate -> relu6
+        x = torch.flatten(x, 1)
+        x = self.linear(x)  # annoate -> convlike
+        return x
+
+
+def test_annotation():
+    from torch._export import capture_pre_autograd_graph
+    from quark.torch.quantization.config.config import QuantizationConfig, Config
+    from quark.torch.quantization.config.type import QuantizationMode
+    from quark.torch.quantization.config.custom_config import INT8_PER_TENSER_SPEC
+    quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
+                                      output_tensors=INT8_PER_TENSER_SPEC,
+                                      weight=INT8_PER_TENSER_SPEC,
+                                      bias=INT8_PER_TENSER_SPEC)
+    quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+
+    batch_shape = [4, 3, 56, 56]
+    model = TinyModel().eval().to(device)
+    example_inputs = (torch.rand(batch_shape).to(device), )
+    # [[x.name, x.meta.get("nn_module_stack", None)] for x in graph_model.graph.nodes]
+    graph_model = capture_pre_autograd_graph(model, example_inputs)
+    from quark.torch.quantization.graph.processor import processor
+    # graph_model = processor._quant_optimize(graph_model)
+    processor.replace_conv2dbn_quantizedconv_module(graph_model, ptq = False)
+    processor.replace_linear_qtlinear(graph_model)
+    processor.replace_conv2d_qtconv2d(graph_model)
+    graph_model = processor.transform_for_annotation(graph_model)
+    processor.annotate(graph_model, quant_config)
+    # graph_model =processor.insert_quantizer(graph_model)
+    # graph_model.to_folder("./tinymodel_test")
+    # check whether the group id modified
+    edge_or_node_to_qspec = insert_quantizer._get_edge_or_node_to_qspec(graph_model)
+    edge_or_node_to_group_id = insert_quantizer._get_edge_or_node_to_group_id(edge_or_node_to_qspec)
+    group_id_dic = {}
+    for node_or_edge, fk_id in edge_or_node_to_group_id.items():
+        if isinstance(node_or_edge, Node):
+            group_id_dic[node_or_edge.name] = fk_id
+        else:
+            group_id_dic[node_or_edge[0].name + node_or_edge[1].name] = fk_id
+
+    assert group_id_dic.keys() == Edg_or_Node_to_Group_Id.keys()
+    assert group_id_dic == Edg_or_Node_to_Group_Id, " you may modified the annotation function, and influence the quantizer insertation"
+
+    processor._update_model_function(graph_model)
+    graph_model = processor.allow_exported_model_train_eval(graph_model)
+
+    replaced_convbn2d_num, replace_linear_num, replace_conv2d = 0, 0, 0
+    model_out = model(example_inputs[0])
+    for module in graph_model.modules():
+        if isinstance(module, QuantizedConvBatchNorm2d):
+            module.eval()
+            replaced_convbn2d_num += 1
+        if isinstance(module, QuantLinear):
+            replace_linear_num += 1
+        if isinstance(module, QuantConv2d):
+            replace_conv2d += 1
+    # 2 is depend on the TinyModel design, in this model, replacement will be 2.
+    assert replaced_convbn2d_num == 2, "replace ops.conv2d + ops.bn2d -> QuantizedConvBatchNorm2d mismatch, please check"
+    assert replace_linear_num == 1, "replace ops.linear -> QuantLinear mismatch, please check"
+    assert replace_conv2d == 3, "replace ops.conv2d -> QuantConv2d mismatch, please check"
+    graph_out = graph_model(example_inputs[0])
+    assert torch.allclose(model_out, graph_out, atol=1e-5), "float model's out diffs vs graph model's out"

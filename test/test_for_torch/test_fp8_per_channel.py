@@ -43,8 +43,8 @@ def test_weight_scale_dim():
         dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
         quant_config = Config(global_quant_config=TEST_WEIGHT)
         quantizer = ModelQuantizer(quant_config)
-        quantizer.quantize_model(model, dataloader)
-        assert(quantizer.model.fc._weight_quantizer.scale.shape[0] == model.fc.weight.shape[dim])
+        quant_model = quantizer.quantize_model(model, dataloader)
+        assert(quant_model.fc._weight_quantizer.scale.shape[0] == model.fc.weight.shape[dim])
 
     test_dim = [0, 1, -1, -2]
     for k in range(len(test_dim)):

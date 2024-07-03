@@ -1,0 +1,30 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+import copy
+from torch.fx import GraphModule, Node
+from torch.nn.parameter import Parameter
+from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
+from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+
+replace_ops_module_name_suffix = {
+    # ops.conv + ops.batch_norm <--> QuantizedConvBatchNorm2d
+    QuantizedConvBatchNorm2d: "_bn_quantized_module",
+    # ops.linear <--> QuantLinear
+    QuantLinear: "_quantized_module",
+    # ops.conv2d <--> QuantConv2d
+    QuantConv2d: "_quantized_module"
+}
+
+
+def get_param_and_del_attr(m: GraphModule, node: Node) -> Parameter:
+    assert len(node._input_nodes) == 0, "node: {}'s input is not None, can not delete directly".format(node.name)
+    assert node.op == "get_attr"
+    assert node is not None
+    param_or_tensor: Parameter = copy.deepcopy(_get_tensor_constant_from_node(node, m))  # type: ignore
+    assert type(node.target) is str
+    delattr(m, node.target)
+    return param_or_tensor

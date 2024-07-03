@@ -4,25 +4,27 @@
 #
 """Quark Quantization API for PyTorch."""
 
-import fnmatch
 import torch
 import torch.nn as nn
+import torch.fx
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from typing import Dict, Any, Optional, Union, List, Tuple, Iterable
 from dataclasses import fields
+from quark.torch.quantization.config.type import QuantizationMode
+from quark.torch.quantization.model_transformation import process_model_transformation
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
-from quark.torch.quantization.transformation.model_transformation import set_op_by_name, get_op_by_name
+from quark.torch.quantization.graph.processor.processor import prepare_quant_model
+from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.tensor_quantize import FakeQuantize, FreezedFakeQuantize
 from quark.torch.quantization.utils import deep_compare
-from quark.torch.utils.log import DebugLogger, ScreenLogger
+from quark.torch.utils.log import ScreenLogger
 
 __all__ = ["ModelQuantizer"]
 
-in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
 REPLACE_MODULE_DICT = {
@@ -44,13 +46,14 @@ class ModelQuantizer:
         self.config = config
         self.is_all_dynamic: Optional[bool] = None
         self.is_weight_only: Optional[bool] = None
-        self.model: Optional[nn.Module] = None
         self.init_config()
         self.device = None
 
     def quantize_model(
-        self, model: nn.Module, dataloader: Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                                  DataLoader[Dict[str, torch.Tensor]]]
+        self,
+        model: nn.Module,
+        dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                                   DataLoader[Dict[str, torch.Tensor]]]] = None
     ) -> nn.Module:
         """
         This function aims to quantize the given PyTorch model to optimize its performance and reduce its size. This function accepts a model and a torch dataloader. The dataloader is used to provide data necessary for calibration during the quantization process. Depending on the type of data provided (either tensors directly or structured as lists or dictionaries of tensors), the function will adapt the quantization approach accordingly.It's important that the model and dataloader are compatible in terms of the data they expect and produce. Misalignment in data handling between the model and the dataloader can lead to errors during the quantization process.
@@ -84,108 +87,23 @@ class ModelQuantizer:
 
                 from quark.torch import ModelQuantizer
                 quantizer = ModelQuantizer(quant_config)
-                quant_model = quantizer.quantize_model(model, calib_dataloader)
+                quant_model = quantizer.quantize(model, calib_dataloader)
 
         """
 
-        self.model = model
+        # Step1[optional]: Pre quant optimization
+        self._pre_optimization(model)
 
-        # step1[optional]: pre quant optimization
+        # Step2: Prepare quantization model for graph mode and eager mode
+        model = self._prepare_model(model)
 
-        # step2: prepare quantizable model, in-place replace linear or other types which need quantization
-        # setup  quant config per layer
-        logger.info("In-place OPs replacement start.")
-        named_modules = dict(self.model.named_modules(remove_duplicate=False))
-        module_configs: Dict[str, QuantizationConfig] = {}
-        for name, module in named_modules.items():
-            if type(module) in REPLACE_MODULE_DICT:
-                excluded = False
-                for name_pattern in self.config.exclude:
-                    if fnmatch.fnmatch(name, name_pattern):
-                        excluded = True
-                        break
-                if excluded:
-                    continue
+        # Step3: Apply Advanced quant algo such as gptq/awq ...
+        self._apply_advanced_algorithm(model, dataloader)
 
-                reset = False
-                for name_pattern, quant_config in self.config.layer_quant_config.items():
-                    if fnmatch.fnmatch(name, name_pattern):
-                        module_configs[name] = quant_config
-                        reset = True
-                        break
+        # Step4[optional]: Do calibration
+        model = self._do_calibration(model, dataloader)
 
-                if not reset:
-                    module_configs[name] = self.config.global_quant_config
-        # Inplace replace
-        for name, module in tqdm(named_modules.items()):
-            if name in module_configs and type(module) in REPLACE_MODULE_DICT:
-                quant_module_class = REPLACE_MODULE_DICT[type(module)]
-                if hasattr(quant_module_class, "from_float"):
-                    quant_module = quant_module_class.from_float(module, module_configs[name])
-                else:
-                    logger.error(str(quant_module_class) + " not have function from_float!")
-                    exit()
-                set_op_by_name(self.model, name, quant_module)
-                in_place_replace_ops.debug(name)
-        logger.info("In-place OPs replacement end.")
-
-        # step3[optional]: apply advanced quant algo such as gptq/awq ...
-        for module in self.model.modules():
-            if isinstance(module, FakeQuantize):
-                module.disable_fake_quant()
-                module.disable_observer()
-
-        if self.config.algo_config is not None:
-            self.apply_advanced_quant_algo(dataloader)
-
-        # step4[optional]: do calibration
-        # just calib, turn off quantize
-        if self.is_all_dynamic is True:
-            logger.info("Dynamic quantization, no calibration.")
-        elif self.is_weight_only is True:
-            logger.info("Weight only quantization start.")
-            for module in self.model.modules():
-                if isinstance(module, FakeQuantize):
-                    module.enable_observer()
-                    module.disable_fake_quant()
-
-            # TODO: Change SmoothQuant to Pre-Process
-            if (self.config.algo_config is None) or self.config.algo_config.name in ['smoothquant']:
-                for data in dataloader:
-                    if isinstance(data, dict):
-                        self.model(**data)
-                    else:
-                        self.model(data)
-                    break
-            logger.info("Weight only quantization end.")
-        else:
-            logger.info("Calibration start.")
-            for module in self.model.modules():
-                if isinstance(module, FakeQuantize):
-                    module.enable_observer()
-                    module.disable_fake_quant()
-
-            for data in tqdm(dataloader):
-                if isinstance(data, dict):
-                    self.model(**data)
-                else:
-                    self.model(data)
-            logger.info("Calibration end.")
-        logger.info("Model quantization has been completed.")
-
-        # step5[optional]: do evaluation, turn on quantize
-        # TODO: Add fake_quant to GPTQ
-        if (self.config.algo_config) and self.config.algo_config.name in ['gptq']:
-            for module in self.model.modules():
-                if isinstance(module, FakeQuantize):
-                    module.disable_observer()
-                    module.disable_fake_quant()
-        else:
-            for module in self.model.modules():
-                if isinstance(module, FakeQuantize):
-                    module.disable_observer()
-                    module.enable_fake_quant()
-        return self.model
+        return model
 
     def freeze(self, model: nn.Module) -> nn.Module:
         """
@@ -199,8 +117,7 @@ class ModelQuantizer:
             nn.Module: The modified model with FakeQuantize modules replaced by FreezedFakeQuantize modules.
         """
         logger.info("Freeze model start.")
-        assert isinstance(self.model, nn.Module)
-        named_modules = dict(self.model.named_modules(remove_duplicate=False))
+        named_modules = dict(model.named_modules(remove_duplicate=False))
         for name, module in named_modules.items():
             if isinstance(module, FakeQuantize):
                 if module.is_dynamic:
@@ -209,8 +126,74 @@ class ModelQuantizer:
                     pass
                 else:
                     freezed_quantized_module = FreezedFakeQuantize.from_fake_quantize(module)
-                    set_op_by_name(self.model, name, freezed_quantized_module)
+                    set_op_by_name(model, name, freezed_quantized_module)
         logger.info("Freeze model end.")
+        return model
+
+    def _pre_optimization(self, model: nn.Module) -> None:
+        pass
+
+    def _prepare_model(self, model: nn.Module) -> nn.Module:
+        if self.config.quant_mode is QuantizationMode.eager_mode:
+            return process_model_transformation(model, self.config)
+        elif self.config.quant_mode is QuantizationMode.fx_graph_mode:
+            assert isinstance(model, torch.fx.GraphModule)
+            return prepare_quant_model(model, self.config).eval()
+
+    def _do_calibration(
+        self,
+        model: nn.Module,
+        dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                                   DataLoader[Dict[str, torch.Tensor]]]] = None
+    ) -> nn.Module:
+        # just calib, turn off quantize
+        if self.is_all_dynamic is True:
+            logger.info("Dynamic quantization, no calibration.")
+        elif self.is_weight_only is True:
+            logger.info("Weight only quantization start.")
+            for module in model.modules():
+                if isinstance(module, FakeQuantize):
+                    module.enable_observer()
+                    module.disable_fake_quant()
+
+            # TODO: Change SmoothQuant to Pre-Process
+            if (self.config.algo_config is None) or self.config.algo_config.name in ['smoothquant']:
+                assert dataloader is not None
+                for data in dataloader:
+                    if isinstance(data, dict):
+                        model(**data)
+                    else:
+                        model(data)
+                    break
+            logger.info("Weight only quantization end.")
+        else:
+            logger.info("Calibration start.")
+            for module in model.modules():
+                if isinstance(module, FakeQuantize):
+                    module.enable_observer()
+                    module.disable_fake_quant()
+
+            assert dataloader is not None
+            for data in tqdm(dataloader):
+                if isinstance(data, dict):
+                    model(**data)
+                else:
+                    model(data)
+            logger.info("Calibration end.")
+        logger.info("Model quantization has been completed.")
+
+        # step5[optional]: do evaluation, turn on quantize
+        # TODO: Add fake_quant to GPTQ
+        if (self.config.algo_config) and self.config.algo_config.name in ['gptq']:
+            for module in model.modules():
+                if isinstance(module, FakeQuantize):
+                    module.disable_observer()
+                    module.disable_fake_quant()
+        else:
+            for module in model.modules():
+                if isinstance(module, FakeQuantize):
+                    module.disable_observer()
+                    module.enable_fake_quant()
         return model
 
     def init_config(self) -> None:
@@ -249,27 +232,36 @@ class ModelQuantizer:
             f"Configuration checking end. The configuration is effective. This is {config_parsing_result} quantization."
         )
 
-    def apply_advanced_quant_algo(
-        self, dataloader: Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                DataLoader[Dict[str, torch.Tensor]]]
+    def _apply_advanced_algorithm(
+        self,
+        model: nn.Module,
+        dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                                   DataLoader[Dict[str, torch.Tensor]]]] = None
     ) -> None:
+        if self.config.algo_config is None:
+            return
         logger.info("Advanced algorithm start.")
+        for module in model.modules():
+            if isinstance(module, FakeQuantize):
+                module.disable_fake_quant()
+                module.disable_observer()
         assert self.config.algo_config is not None
-        assert self.model is not None
-        self.device = self.model.device
+        assert model is not None
+        self.device = model.device
 
         from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 
-        self.wrapped_model_with_algo = BaseQuantModelForCausalLM(model=self.model,
+        self.wrapped_model_with_algo = BaseQuantModelForCausalLM(model=model,
                                                                  is_quantized=False,
-                                                                 config=self.model.config,
+                                                                 config=model.config,
                                                                  algo_config=self.config.algo_config)
 
+        assert dataloader is not None
         self.wrapped_model_with_algo.quantize(dataloader)
 
-        self.model = self.wrapped_model_with_algo.model.cpu()
-        assert self.model is not None
-        self.model = self.model.to(self.device)
+        model = self.wrapped_model_with_algo.model.cpu()
+        assert model is not None
+        model = model.to(self.device)
         logger.info("Advanced algorithm end.")
 
 

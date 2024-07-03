@@ -4,10 +4,12 @@
 #
 """Quark Quantization Config API for PyTorch"""
 from __future__ import annotations
+import torch.nn as nn
 from dataclasses import dataclass, field
-from typing import Union, Optional, Dict, List, Type
-from quark.torch.quantization.observer.observer import ObserverBase
-from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType
+from typing import Union, Optional, Dict, List, Type, TYPE_CHECKING
+if TYPE_CHECKING:
+    from quark.torch.quantization.observer.observer import ObserverBase
+from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode
 from quark.torch.algorithm.awq.awq import AwqProcessor
 
 
@@ -17,18 +19,19 @@ class Config:
     A class that encapsulates comprehensive quantization configurations for a machine learning model, allowing for detailed and hierarchical control over quantization parameters across different model components.
 
     :param QuantizationConfig global_quant_config: Global quantization configuration applied to the entire model unless overridden at the layer level.
-    :param Dict[str, QuantizationConfig] layer_type_quant_config: A dictionary mapping from layer types (e.g., 'Conv2D', 'Dense') to their quantization configurations. Default is an empty dictionary.
+    :param Dict[str, QuantizationConfig] layer_type_quant_config: A dictionary mapping from layer types (e.g., nn.Conv2d, nn.Linear) to their quantization configurations.
     :param Dict[str, QuantizationConfig] layer_quant_config: A dictionary mapping from layer names to their quantization configurations, allowing for per-layer customization. Default is an empty dictionary.
     :param List[str] exclude: A list of layer names to be excluded from quantization, enabling selective quantization of the model. Default is an empty list.
     :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ and AWQ. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is None.
+    :param QuantizationMode quant_mode: The quantization mode to be used (eager_mode or fx_graph_mode). Default is eager_mode.
     :param Optional[Union[PreQuantOptConfig, List[PreQuantOptConfig]]] pre_quant_opt_config: Optional pre-processing optimization, such as Equalization and SmoothQuant. After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same. Default is None.
     """
 
     # Global quantization configuration applied to the entire model unless overridden at the layer level.
     global_quant_config: QuantizationConfig
 
-    # A dictionary mapping from layer types (e.g., 'Conv2D', 'Dense') to their quantization configurations.
-    layer_type_quant_config: Dict[str, QuantizationConfig] = field(default_factory=dict)
+    # A dictionary mapping from layer types (e.g., nn.Conv2d, nn.Linear) to their quantization configurations.
+    layer_type_quant_config: Dict[Type[nn.Module], QuantizationConfig] = field(default_factory=dict)
 
     # A dictionary mapping from layer names to their quantization configurations, allowing for per-layer customization.
     layer_quant_config: Dict[str, QuantizationConfig] = field(default_factory=dict)
@@ -43,6 +46,9 @@ class Config:
     # Optional pre-processing optimization, such as Equalization and SmoothQuant.
     # After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same.
     pre_quant_opt_config: Optional[Union[PreQuantOptConfig, List[PreQuantOptConfig]]] = None
+
+    # The quantization mode to be used (eager_mode or fx_graph_mode)
+    quant_mode: QuantizationMode = QuantizationMode.eager_mode
 
 
 @dataclass(eq=True)

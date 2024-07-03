@@ -1,0 +1,57 @@
+#
+# Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+from torch import ops  # type: ignore[attr-defined]
+from torch.fx import GraphModule
+from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
+from quark.torch.quantization.config.config import QuantizationConfig
+from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr
+
+
+def replace_linear_qtlinear(m: GraphModule) -> None:
+    '''
+    replace [ops.aten.linear] to QuantLinear
+    ops.aten.linear:
+        args: (Tensor input, Tensor weight, Tensor? bias=None) -> Tensor
+        required: [input, weight]
+        optional: [bias=None]
+    '''
+    for n in m.graph.nodes:
+        if n.op != "call_function" or n.target != ops.aten.linear.default:
+            continue
+        linear_node = n
+        input_activation_node = linear_node.args[0]
+        weight_node = linear_node.args[1]
+        bias_node = linear_node.args[2] if len(linear_node.args) > 2 else None
+
+        need_to_delete_node = [linear_node, weight_node]
+        if bias_node is not None:
+            need_to_delete_node.append(bias_node)
+
+        linear_weight = get_param_and_del_attr(m, weight_node)
+        assert linear_weight is not None
+
+        in_features = linear_weight.shape[1]
+        out_features = linear_weight.shape[0]
+        bias = True if bias_node is not None else False
+        empty_config = QuantizationConfig()  # Note Set to empty config
+
+        # init convbn
+        quantized_linear = QuantLinear(in_features, out_features, bias, empty_config)
+        quantized_linear.weight = linear_weight
+        if bias:
+            quantized_linear.bias = get_param_and_del_attr(m, bias_node)
+
+        quant_linear_name = linear_node.name + replace_ops_module_name_suffix[QuantLinear]
+        setattr(m, quant_linear_name, quantized_linear)
+        with m.graph.inserting_after(input_activation_node):
+            quant_linear_node = m.graph.create_node('call_module', quant_linear_name, (input_activation_node, ), {})
+            quant_linear_node.meta["val"] = linear_node.meta["val"]
+            linear_node.replace_all_uses_with(quant_linear_node)
+        [m.graph.erase_node(node) for node in need_to_delete_node]
+
+    m.graph.eliminate_dead_code()
+    m.recompile()
+    return

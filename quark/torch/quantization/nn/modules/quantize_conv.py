@@ -36,11 +36,7 @@ class _QuantizedConvNd(nn.modules.conv._ConvNd, QuantMixin):
         if not bias:
             # if bias is None Modify user settings
             quant_config.bias = None
-        input_qspec = quant_config.input_tensors
-        output_qspec = quant_config.output_tensors
-        weight_qspec = quant_config.weight
-        bias_qspec = quant_config.bias
-        self.init_quantizer(input_qspec, output_qspec, weight_qspec, bias_qspec, reload=reload)
+        self.init_quantizer(quant_config, reload=reload)
 
 
 class _QuantizedConv(_QuantizedConvNd):

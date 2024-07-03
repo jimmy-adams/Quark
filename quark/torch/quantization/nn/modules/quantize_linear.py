@@ -24,11 +24,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         if not bias:
             # if bias is None Modify user settings
             quant_config.bias = None
-        input_qspec = quant_config.input_tensors
-        output_qspec = quant_config.output_tensors
-        weight_qspec = quant_config.weight
-        bias_qspec = quant_config.bias
-        self.init_quantizer(input_qspec, output_qspec, weight_qspec, bias_qspec, **kwargs)
+        self.init_quantizer(quant_config, **kwargs)
 
     def forward(self, *args: Any, **kwargs: Any) -> torch.Tensor:
         quant_input = self.get_quant_input(args[0])
