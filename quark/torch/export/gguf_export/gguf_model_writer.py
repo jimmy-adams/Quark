@@ -389,7 +389,7 @@ class ModelWriter(ABC):
         assert len(tokens) == vocab_size
 
         self.gguf_writer.add_tokenizer_model("llama")
-        self.gguf_writer.add_tokenizer_pre("default")
+        self.gguf_writer.add_string("tokenizer.ggml.pre", "default")
         self.gguf_writer.add_token_list(tokens)
         self.gguf_writer.add_token_scores(scores)
         self.gguf_writer.add_token_types(toktypes)
@@ -448,7 +448,7 @@ class LlamaModelWriter(ModelWriter):
     def set_gguf_parameters(self) -> None:
         super().set_gguf_parameters()
         hparams = self.hparams
-        self.gguf_writer.add_vocab_size(hparams["vocab_size"])
+        self.gguf_writer.add_uint32(f"{self.gguf_writer.arch}.vocab_size", hparams["vocab_size"])
         self.gguf_writer.add_rope_dimension_count(hparams["hidden_size"] //  # type: ignore
                                                   hparams["num_attention_heads"])
 
