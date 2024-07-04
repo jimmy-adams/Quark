@@ -89,9 +89,7 @@ run_regression(){
 summarize_reg_results(){
     cd ${WKSPACE_ROOT_DIR}/tools/ci/
     pip install -r  requirements.txt
-    python extract_data_from_log.py  ${WKSPACE_ROOT_DIR}/logs_regression_test   ${WKSPACE_ROOT_DIR}/logs_regression_test/result.csv
-    python data_cmp.py MI210_accs.csv ${WKSPACE_ROOT_DIR}/logs_regression_test/result.csv ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test/compared_result.md
-    python get_export_stat_from_log.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test/export_result.md
+    python analyze_reg_result.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test MI210_accs.csv
 }
 
 turn_results_to_htmls(){

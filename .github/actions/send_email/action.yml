@@ -1,0 +1,45 @@
+name: 'Send email notifications'
+description: 'GitHub Action that can send email notifications, usually used after regression tests.'
+author: 'yuzho@amd.com'
+inputs:
+  subject:
+    description: the subject of email
+    required: true
+  type:
+    description: now only support one type, regression. will use tools/ci/_docs_build/html/index.html as body text file, and a set of addresses as recipients and CC (carbon copy) recipients.
+    required: true
+    default: regression
+
+runs:
+  using: composite
+  steps:
+    - name: Get recent committers' emails
+      id: get_committers
+      shell: bash
+      run: |
+        if [[ ${{ github.event_name }} == "schedule" ]]; then
+          echo "schedule triggered, send email to the users who committed in 24h and cc to quark managers."
+          COMMITTERS=$(git log --since="24 hours ago" --pretty=format:"%ae" | sort | uniq)
+          CC_TO="wei.luo@amd.com, xinjun.niu@amd.com, yu.w@amd.com, xin.li01@amd.com, yuzho@amd.com"
+        else
+          echo "workflow_dispatch triggered, only send email to the user who triggered this user."
+          COMMITTERS="${{ github.actor }}@amd.com"
+          CC_TO="yuzho@amd.com"
+        fi
+        if [ $(echo "$COMMITTERS" | wc -l) -eq 1 ]; then
+          echo "::set-output name=committers::$COMMITTERS"
+        else
+          echo "::set-output name=committers::$(echo "$COMMITTERS" | tr '\n' ',')"
+        fi
+        echo "::set-output name=cc_to::$CC_TO"
+    - name: Send email to committers
+      shell: bash
+      run: |
+        if [ -f "$GITHUB_WORKSPACE/tools/ci/_docs_build/html/index.html" ]; then
+          cp $GITHUB_WORKSPACE/tools/ci/_docs_build/html/index.html $GITHUB_WORKSPACE/index.html
+          sed -i '/Result Overview/,$!d' $GITHUB_WORKSPACE/index.html
+          sed -i '/LogFiles/,$d' $GITHUB_WORKSPACE/index.html
+          mutt -s "${{ inputs.subject }}" -e "set content_type=text/html" -c "${{ steps.get_committers.outputs.cc_to }}" -F /scratch/yuzho/env/muttrc.config -- "${{ steps.get_committers.outputs.committers }}"  < $GITHUB_WORKSPACE/index.html
+        else
+          echo "$GITHUB_WORKSPACE/tools/ci/_docs_build/html/index.html dose not exsit."
+        fi

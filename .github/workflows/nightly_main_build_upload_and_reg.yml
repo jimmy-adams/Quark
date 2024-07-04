@@ -84,6 +84,8 @@ jobs:
       branch: ${{ github.ref_name }}
     steps:
     - uses: actions/checkout@v3
+      with:
+        fetch-depth: 50
     - name: Setup Pages
       id: pages
       uses: actions/configure-pages@v2
@@ -106,7 +108,6 @@ jobs:
         fi
         echo "::set-output name=permitted::${permitted}"
     - name: Run regresion test
-      # if manual triggered, role need to be in quark-manager team or xinlithu or yuzho
       if: needs.build_and_upload_whl.outputs.published == 'true' || (github.event_name == 'workflow_dispatch' && steps.check_permission.outputs.permitted == 'true')
       env:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
@@ -121,6 +122,11 @@ jobs:
       with:
         upload_path: ./tools/ci/_docs_build/html
         artifact_name: nightly_reports
+    - name: Send email notification of regression result
+      uses: ./.github/actions/send_email
+      with:
+        subject: "Regression Result of Quark ${{ github.ref_name }} branch: ${{ github.workflow }}"
+        type: regression
 
   # Deployment job
   deploy:

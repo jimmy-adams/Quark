@@ -62,9 +62,9 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v3
       with:
-          ref: ${{ matrix.branch }}
+        ref: ${{ matrix.branch }}
+        fetch-depth: 50
     - name: Run regresion test
-      if: github.event_name == 'workflow_dispatch'
       id: run_reg
       env:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
@@ -74,32 +74,21 @@ jobs:
       run: |
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE -e HF_DATASETS_CACHE=$HF_DATASETS_CACHE -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR -e BRANCH=${{ matrix.branch }} -e TRIGGER=${{ github.event_name }} rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh
     - name: Check and upload testreports
-      if: github.event_name == 'workflow_dispatch'
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
       with:
         upload_path: ./tools/ci/_docs_build/html
         artifact_name: release_reports
-
-  # Deployment job
-  deploy:
-    runs-on: [ROCM]
-    needs:
-      - get_updated_branches
-      - test
-    strategy:
-      matrix:
-        branch: ${{fromJson(needs.get_updated_branches.outputs.branches_to_run)}}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v3
-        with:
-          ref: gh-pages
-      - name: Deploy testreports
-        if: needs.test.outputs.result_exists == 'true'
-        uses: ./.github/actions/download_and_deploy
-        with:
-          artifact_name: release_reports
-          source_branch: ${{ matrix.branch }}
-          deploy_type: testreports
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+    - name: Send email notification of regression result
+      uses: ./.github/actions/send_email
+      with:
+        subject: "Regression Result of Quark ${{ matrix.branch }} branch: ${{ github.workflow }}"
+        type: regression
+    - name: Deploy testreports
+      if: steps.check_and_upload_testreports.outputs.result_exists == 'true'
+      uses: ./.github/actions/download_and_deploy
+      with:
+        artifact_name: release_reports
+        source_branch: ${{ matrix.branch }}
+        deploy_type: testreports
+        github_token: ${{ secrets.GITHUB_TOKEN }}
