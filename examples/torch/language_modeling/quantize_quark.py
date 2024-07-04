@@ -46,7 +46,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG, )
     elif args.quant_scheme == 'w_int4_per_group_sym':
         quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, )
-        quant_config.global_quant_config.weight.group_size = args.group_size
+        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
     elif args.quant_scheme == 'w_uint4_per_group_asym':
         if args.quant_algo == 'awq':
             quant_config = DEFAULT_AWQ_CONFIG
@@ -77,10 +77,10 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
             quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         else:
             quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
-        quant_config.global_quant_config.weight.group_size = args.group_size
+        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
     elif args.quant_scheme == 'w_uint4_a_bfloat16_per_group_asym':
         quant_config = Config(global_quant_config=DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG)
-        quant_config.global_quant_config.weight.group_size = args.group_size
+        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym':
         quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym_dynamic':

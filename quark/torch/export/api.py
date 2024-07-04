@@ -19,7 +19,6 @@ from quark.torch.export.json_export.builder.llm_model_info_builder import create
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.json_export.utils.utils import split_model_info
 from quark.torch.export.json_export.converter.llm_info_converter import LLMInfoConverter
-from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf, insert_quant_info_from_gguf
 from quark.torch.utils.log import ScreenLogger
 
 __all__ = ["ModelExporter"]
@@ -218,6 +217,7 @@ class ModelExporter:
         json_path = self.export_dir / f"{model_type}.json"
         params_path = self.export_dir / f"{model_type}.safetensors"
         gguf_path = self.export_dir / f"{model_type}.gguf"
+        from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf
         convert_exported_model_to_gguf(model_type, json_path, params_path, tokenizer_path, gguf_path)
         logger.info("GGUF quantized model exported to {} successfully.".format(gguf_path))
 
@@ -235,6 +235,7 @@ class ModelExporter:
                                          model_dtype=model_dtype,
                                          config=self.config.json_export_config)
         info = builder.build_model_info(params_dict)
+        from quark.torch.export.gguf_export.api import insert_quant_info_from_gguf
         info, params_dict = insert_quant_info_from_gguf(model_type, info, params_dict, gguf_path)
         json_path = self.export_dir / f"{model_type}_from_gguf.json"
         with open(json_path, "w") as f:

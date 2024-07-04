@@ -48,8 +48,16 @@ class NativeModelInfoBuilder:
                                                       and quantizer.ch_axis is not None) else 0
         quant_dict["group_size"] = quantizer.group_size if (hasattr(quantizer, "group_size")
                                                             and quantizer.group_size is not None) else 0
-        quant_dict["round_method"] = quantizer.round_method.name if (hasattr(quantizer, "round_method")
-                                                                     and quantizer.round_method is not None) else None
+
+        if (hasattr(quantizer, "round_method") and quantizer.round_method is not None):
+            from quark.torch.quantization.config.type import RoundType
+            if isinstance(quantizer.round_method, int):
+                quant_dict["round_method"] = RoundType(quantizer.round_method).name
+            elif isinstance(quantizer.round_method, RoundType):
+                quant_dict["round_method"] = quantizer.round_method.name
+        else:
+            quant_dict["round_method"] = None
+
         quant_dict["scale_type"] = quantizer.scale_type.name if (hasattr(quantizer, "scale_type")
                                                                  and quantizer.scale_type is not None) else "float"
 
