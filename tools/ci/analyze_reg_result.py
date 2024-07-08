@@ -47,6 +47,10 @@ export_safetensors_list = [
     ('Meta_Llama_2_7b', 'W_FP8_A_FP8_KV_Cache_FP8')
 ]
 
+export_gguf_list = [
+    ('Meta_Llama_2_7b', 'W_UInt4_Per_Group_Asym_with_AWQ')
+]
+
 def search_ppl(line):
     match = re.search(r"Perplexity: (\d+\.\d+)", line)
     if match:
@@ -159,23 +163,30 @@ def search_safetensors_state(line):
         return True
     return False
 
-def update_export_safetensor_df(export_safetensor_df, result, md, cfg, safetensors_state):
-    has_index = export_safetensor_df.index[(export_safetensor_df['model'] == md) & (export_safetensor_df['config'] == cfg)]
+def search_gguf_state(line):
+    match = re.search(r"GGUF quantized model exported to output_dir/llama.gguf successfully.", line)
+    if match:
+        return True
+    return False
+
+def check_repeat_then_update_export_df(export_df, result, md, cfg, column_state, column_name):
+    has_index = export_df.index[(export_df['model'] == md) & (export_df['config'] == cfg)]
     if has_index.to_list() == []:
-        result.update({'model': md, 'config': cfg, 'safetensors': safetensors_state})
-        export_safetensor_df.loc[len(export_safetensor_df)] = result
+        result.update({'model': md, 'config': cfg, column_name: column_state})
+        export_df.loc[len(export_df)] = result
     else:
         tmp_idx = has_index.to_list()[0]
-        tmp_data = export_safetensor_df.loc[tmp_idx].to_dict()
-        tmp_data.update({'model': md, 'config': cfg, 'safetensors': safetensors_state})
-        export_safetensor_df.loc[tmp_idx] = tmp_data
-    return export_safetensor_df
+        tmp_data = export_df.loc[tmp_idx].to_dict()
+        tmp_data.update({'model': md, 'config': cfg, column_name: column_state})
+        export_df.loc[tmp_idx] = tmp_data
+    return export_df
 
 def get_export_state_from_log(log_dir, output):
-    ret_cols = ['model', 'config', 'onnx', 'safetensors']
+    # ret_cols = ['model', 'config', 'onnx', 'safetensors']
+    ret_cols = ['model', 'config', 'export onnx', 'export safetensors', 'export gguf']
     result_df = pd.DataFrame(columns=ret_cols)
     err_overview_df = pd.DataFrame(columns=ret_cols)
-    # onnx check
+    # checkout export onnx result
     onnx_err_count = 0
     for md, cfg in export_onnx_list:
         # init with default 'N/A'
@@ -185,53 +196,74 @@ def get_export_state_from_log(log_dir, output):
             with open(tgt) as f:
                 ctx = f.read()
             r_onnx = search_onnx_state(ctx)
-            result.update({'model': md, 'config': cfg, 'onnx': r_onnx})
+            result.update({'model': md, 'config': cfg, 'export onnx': r_onnx})
             result_df.loc[len(result_df)] = result
             if r_onnx is False:
                 onnx_err_count += 1
                 err_overview_df.loc[len(err_overview_df)] = result
         else:
             print(f"file not found {tgt}")
-            result.update({'model': md, 'config': cfg, 'onnx': False})
+            result.update({'model': md, 'config': cfg, 'export onnx': False})
             result_df.loc[len(result_df)] = result
             onnx_err_count += 1
             err_overview_df.loc[len(err_overview_df)] = result
             continue
-    # safetensors check
+    # checkout export safetensors result
     safetensors_err_count = 0
     for md, cfg in export_safetensors_list:
-        # init with default 'N/A'
         result = {i: 'N/A' for i in ret_cols}
         tgt = Path(f"{log_dir}/{md}_{cfg}.log")
         if tgt.is_file():
             with open(tgt) as f:
                 ctx = f.read()
             safetensors_state = search_safetensors_state(ctx)
-            result_df = update_export_safetensor_df(result_df, result, md, cfg, safetensors_state)
+            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export safetensors')
             if safetensors_state is False:
                 safetensors_err_count += 1
-                err_overview_df = update_export_safetensor_df(err_overview_df, result, md, cfg, safetensors_state)
+                err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export safetensors')
         else:
             print(f"file not found {tgt}")
             safetensors_err_count += 1
             safetensors_state = False
-            result_df = update_export_safetensor_df(result_df, result, md, cfg, safetensors_state)
-            err_overview_df = update_export_safetensor_df(err_overview_df, result, md, cfg, safetensors_state)
+            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export safetensors')
+            err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export safetensors')
+            continue
+    # checkout export gguf result
+    gguf_err_count = 0
+    for md, cfg in export_gguf_list:
+        result = {i: 'N/A' for i in ret_cols}
+        tgt = Path(f"{log_dir}/{md}_{cfg}.log")
+        if tgt.is_file():
+            with open(tgt) as f:
+                ctx = f.read()
+            gguf_state = search_gguf_state(ctx)
+            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, gguf_state, 'export gguf')
+            if gguf_state is False:
+                gguf_err_count += 1
+                err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, gguf_state, 'export gguf')
+        else:
+            print(f"file not found {tgt}")
+            gguf_err_count += 1
+            gguf_state = False
+            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, gguf_state, 'export gguf')
+            err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, gguf_state, 'export gguf')
             continue
 
     result_df.to_markdown(output, index=False)
     print(f"Success to get_export_state_from_log, export state file is: {output}")
-    return onnx_err_count, safetensors_err_count, err_overview_df
+    return onnx_err_count, safetensors_err_count, gguf_err_count, err_overview_df
 
-def get_overview_result(quant_err_count, quant_err_overview_df, onnx_err_count, safetensors_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, overview_csv):
+def get_overview_result(quant_err_count, quant_err_overview_df, onnx_err_count, safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, overview_csv):
     quant_total_case = len(model_list) * len(quant_config_list)
     onnx_total_case = len(export_onnx_list)
     safetensors_case = len(export_safetensors_list)
+    gguf_case = len(export_gguf_list)
     case_num_data = {
         '': ['Total Case', 'Passed Case', 'Failed Case'],
         'Quant': [quant_total_case, quant_total_case - quant_err_count, quant_err_count],
         'Export ONNX': [onnx_total_case, onnx_total_case - onnx_err_count, onnx_err_count],
-        'Export Safetensors': [safetensors_case, safetensors_case - safetensors_err_count, safetensors_err_count]
+        'Export Safetensors': [safetensors_case, safetensors_case - safetensors_err_count, safetensors_err_count],
+        'Export GGUF': [gguf_case, gguf_case - gguf_err_count, gguf_err_count]
     }
     case_num_df = pd.DataFrame(case_num_data)
     markdown_str = ''
@@ -263,5 +295,5 @@ if __name__ == '__main__':
     overview_csv = os.path.join(args.output_dir, "overview.md")
     get_accs_from_log(log_dir, current_acc_csv)
     quant_err_count, quant_err_overview_df, quant_diff_count, quant_diff_df = compare_accs(golden_acc_csv, current_acc_csv, log_dir, compared_acc_result)
-    onnx_err_count, safetensors_err_count, export_err_overview_df = get_export_state_from_log(log_dir, export_state_csv)
-    get_overview_result(quant_err_count, quant_err_overview_df, onnx_err_count, safetensors_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, overview_csv)
+    onnx_err_count, safetensors_err_count, gguf_err_count, export_err_overview_df = get_export_state_from_log(log_dir, export_state_csv)
+    get_overview_result(quant_err_count, quant_err_overview_df, onnx_err_count, safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, overview_csv)

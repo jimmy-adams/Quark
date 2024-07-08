@@ -77,7 +77,9 @@ do
         else
             OPT_EX=''
         fi
-
+        if [[ $model_name == "Meta_Llama_2_7b" && $cfg == "W_UInt4_Per_Group_Asym_with_AWQ" ]];then
+            OPT_EX='--model_export gguf --group_size 32'
+        fi
         if [[ $cfg == "Without_Quantization" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --skip_quantization"
         elif [[ $cfg == "W_Int8_A_Int8_Per_Tensor_Sym" ]];then
