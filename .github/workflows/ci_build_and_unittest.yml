@@ -6,13 +6,11 @@ on:
       - 'feature/**'
       - 'release/**'
       - main
-      - '!feature/onnx'
   pull_request:
     branches:
       - 'feature/**'
       - 'release/**'
       - main
-      - '!feature/onnx'
   workflow_dispatch:
 
 permissions:
@@ -69,7 +67,9 @@ jobs:
 
   # Deployment job
   deploy:
-    runs-on: [Ubuntu20.04]
+    runs-on:
+      group: enterpriseRunnerGroupAllOrgs
+      labels: Ubuntu-20.04
     needs: build-install-test
     steps:
       - name: Checkout

@@ -112,10 +112,12 @@ def compare_accs(golden_file, curr_file, log_dir, output):
 
     result_df = pd.DataFrame(columns=['model', 'config', 'golden', 'current', 'msg', 'duration'])
     err_overview_df = pd.DataFrame(columns=['model', 'config', 'golden', 'current', 'msg', 'duration'])
+    acc_diff_df = pd.DataFrame(columns=['model', 'config', 'golden', 'current', 'msg', 'duration'])
 
     # loop in two list and get val, then get compare rate output.
     # output firstly use log file for line context, future use xlsx.
     error_count = 0
+    acc_diff_count = 0
     for model in model_list:
         for fmt in quant_config_list:
             tgt = pathlib.Path(f"{log_dir}/{model}_{fmt}.log")
@@ -135,12 +137,15 @@ def compare_accs(golden_file, curr_file, log_dir, output):
             if compared_result == 'ERROR':
                 error_count += 1
                 err_overview_df.loc[len(err_overview_df)] = compared_line
+            elif compared_result != "-":
+                acc_diff_count += 1
+                acc_diff_df.loc[len(acc_diff_df)] = compared_line
     md_ctx = result_df.to_markdown(index=False)
     print(f"Success to compare_accs, compared acc file is: {output}")
     # print(md_ctx)
     with open(output , 'w') as f:
         f.write(md_ctx)
-    return error_count, err_overview_df
+    return error_count, err_overview_df, acc_diff_count, acc_diff_df
 
 def search_onnx_state(line):
     match = re.search(r"Quantized onnx model exported to [^ ]+ successfully.", line)
@@ -218,7 +223,7 @@ def get_export_state_from_log(log_dir, output):
     print(f"Success to get_export_state_from_log, export state file is: {output}")
     return onnx_err_count, safetensors_err_count, err_overview_df
 
-def get_overview_result(quant_err_count, quant_err_overview_df, onnx_err_count, safetensors_err_count, export_err_overview_df, overview_csv):
+def get_overview_result(quant_err_count, quant_err_overview_df, onnx_err_count, safetensors_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, overview_csv):
     quant_total_case = len(model_list) * len(quant_config_list)
     onnx_total_case = len(export_onnx_list)
     safetensors_case = len(export_safetensors_list)
@@ -237,6 +242,9 @@ def get_overview_result(quant_err_count, quant_err_overview_df, onnx_err_count, 
             markdown_str += quant_err_overview_df.to_markdown(index=False) + '\n'
         if onnx_err_count != 0 or safetensors_err_count != 0:
             markdown_str += export_err_overview_df.to_markdown(index=False) + '\n'
+    if quant_diff_count != 0:
+        markdown_str += "These quant cases have different ppl compared with golden:\n"
+        markdown_str += quant_diff_df.to_markdown(index=False) + '\n'
     with open(overview_csv, 'w', encoding='utf-8') as file:
         file.write(markdown_str)
     print(f"Success to get_overview_result, overview result file is: {overview_csv}")
@@ -254,6 +262,6 @@ if __name__ == '__main__':
     export_state_csv = os.path.join(args.output_dir, "export_result.md")
     overview_csv = os.path.join(args.output_dir, "overview.md")
     get_accs_from_log(log_dir, current_acc_csv)
-    quant_err_count, quant_err_overview_df = compare_accs(golden_acc_csv, current_acc_csv, log_dir, compared_acc_result)
+    quant_err_count, quant_err_overview_df, quant_diff_count, quant_diff_df = compare_accs(golden_acc_csv, current_acc_csv, log_dir, compared_acc_result)
     onnx_err_count, safetensors_err_count, export_err_overview_df = get_export_state_from_log(log_dir, export_state_csv)
-    get_overview_result(quant_err_count, quant_err_overview_df, onnx_err_count, safetensors_err_count, export_err_overview_df, overview_csv)
+    get_overview_result(quant_err_count, quant_err_overview_df, onnx_err_count, safetensors_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, overview_csv)

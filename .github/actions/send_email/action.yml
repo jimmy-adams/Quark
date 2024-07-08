@@ -18,11 +18,11 @@ runs:
       shell: bash
       run: |
         if [[ ${{ github.event_name }} == "schedule" ]]; then
-          echo "schedule triggered, send email to the users who committed in 24h and cc to quark managers."
-          COMMITTERS=$(git log --since="24 hours ago" --pretty=format:"%ae" | sort | uniq)
+          echo "schedule triggered, send email to the users who committed in 48h and cc to quark managers."
+          COMMITTERS=$(git log --since="48 hours ago" --pretty=format:"%ae" | sort | uniq)
           CC_TO="wei.luo@amd.com, xinjun.niu@amd.com, yu.w@amd.com, xin.li01@amd.com, yuzho@amd.com"
         else
-          echo "workflow_dispatch triggered, only send email to the user who triggered this user."
+          echo "workflow_dispatch triggered, only send email to the user who triggered this action."
           COMMITTERS="${{ github.actor }}@amd.com"
           CC_TO="yuzho@amd.com"
         fi

@@ -54,7 +54,9 @@ jobs:
 
 
   deploy-doc:
-    runs-on: [Ubuntu20.04]
+    runs-on:
+      group: enterpriseRunnerGroupAllOrgs
+      labels: Ubuntu-20.04
     needs:
       - build-install-test-dist
     steps:
