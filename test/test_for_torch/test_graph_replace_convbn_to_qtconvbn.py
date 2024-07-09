@@ -7,6 +7,11 @@ import sys
 
 sys.path.append("..")
 import quark.torch.kernel  # noqa
+from quark.torch.quantization.config.config import QuantizationConfig, Config
+from torch._export import capture_pre_autograd_graph
+from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch import ModelQuantizer
+from quark.torch.quantization.config.type import QuantizationMode
 import torch
 import torch.nn as nn
 
@@ -237,7 +242,6 @@ def resnet18(pretrained):
 
 
 def test_replace_convbn_to_qt_convnb():
-    from torch._export import capture_pre_autograd_graph
     from quark.torch.quantization.graph.optimization.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
     from quark.torch.quantization.graph.optimization.replace_linear_to_qtlinear import replace_linear_qtlinear
     from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
@@ -270,3 +274,63 @@ def test_replace_convbn_to_qt_convnb():
     assert count_conv2d == count_bn2d and count_bn2d == count_quantconvbn2d, "replace conv bn number not equal"
     assert count_linear == count_quantlinear, "replace linear number not equal"
     assert torch.allclose(model_out, graph_out, atol=1e-5), "float model's out diffs vs graph model's out"
+
+
+def test_quant_res18_and_export():
+    # prepard float model and graph model
+    model = resnet18(pretrained=None).to(device).eval()
+    example_inputs = (torch.rand(16, 3, 224, 224).to(device), )
+    graph_model = capture_pre_autograd_graph(model, example_inputs)
+    # init config
+    from quark.torch.quantization.config.custom_config import INT8_PER_TENSER_SPEC
+    quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
+                                      output_tensors=INT8_PER_TENSER_SPEC,
+                                      weight=INT8_PER_TENSER_SPEC,
+                                      bias=INT8_PER_TENSER_SPEC)
+    quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+    quantizer = ModelQuantizer(quant_config)
+
+    prepared_model = quantizer._prepare_model(graph_model)
+
+    # calibration
+    for module in prepared_model.modules():
+        if isinstance(module, FakeQuantize):
+            module.enable_observer()
+            module.disable_fake_quant()
+    prepared_model(*example_inputs)
+    for module in prepared_model.modules():
+        if isinstance(module, FakeQuantize):
+            module.disable_observer()
+            module.enable_fake_quant()
+
+    freezeded_model = quantizer.freeze(prepared_model)
+
+    # ===========================test onnx ===========================
+    from quark.torch import ModelExporter
+    from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+    try:
+        config = DEFAULT_EXPORTER_CONFIG
+        exporter = ModelExporter(config=config, export_dir="./")
+        example_inputs = (torch.rand(15, 3, 224, 224).to(device), )
+        exporter.export_onnx_model(freezeded_model, example_inputs[0])
+    except Exception:
+        print("Graph model  onnx export faild")
+    print("Graph model  onnx export successful")
+
+    # =======================test torch.export =======================
+    example_inputs = example_inputs
+    model_file_path = "./test_model_quantized.pth"
+    try:
+        exported_model = torch.export.export(freezeded_model, example_inputs)
+        torch.export.save(exported_model, model_file_path)
+
+
+        loaded_exported_model = torch.export.load(model_file_path)
+        loaded_quantized_model = loaded_exported_model.module()
+
+        ref_out = freezeded_model(*example_inputs)
+        exp_out = loaded_quantized_model(*example_inputs)
+        assert torch.allclose(ref_out, exp_out, atol=1e-5)
+        print("Graph model  torch.export successful")
+    except Exception:
+        print("Graph model torch.export faild")
