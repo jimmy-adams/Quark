@@ -1,1 +1,5 @@
 recursive-include quark/torch/kernel/hw_emulation/csrc *
+recursive-include quark/onnx/operators/custom_ops/src *
+recursive-include quark/onnx/operators/custom_ops/include *
+recursive-include quark/onnx/operators/custom_ops/include/bfp  *
+recursive-include quark/onnx/operators/custom_ops/include/bfp/cpu *

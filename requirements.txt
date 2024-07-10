@@ -2,7 +2,13 @@ accelerate
 datasets
 evaluate==0.4.0
 ninja
+onnx>1.12.0
+onnxruntime~=1.17.0
+onnxruntime_extensions
+onnxsim
 protobuf
+rich
 sentencepiece
+tqdm
 transformers==4.37.2
 zstandard

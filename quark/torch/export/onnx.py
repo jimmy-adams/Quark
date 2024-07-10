@@ -9,7 +9,7 @@ from quark.torch.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 try:
-    import onnx  # type: ignore
+    import onnx
 except ModuleNotFoundError:
     logger.error("Please install onnx package if exporting onnx graph.")
 

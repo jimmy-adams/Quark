@@ -1,0 +1,253 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
+from typing import Union, Tuple, List, Dict, Any
+import numpy as np
+from numpy.typing import NDArray
+import onnx
+from onnx import onnx_pb as onnx_proto
+from onnx.onnx_ml_pb2 import TensorProto, NodeProto
+
+import torch
+
+import logging
+
+logger = logging.getLogger(__name__)
+
+ComputeOperations = ('Conv', 'ConvTranspose', 'Gemm')
+NormalizationOperations = ("InstanceNormalization", "VitisInstanceNormalization")
+ActivationMapping = {
+    'Relu': torch.nn.ReLU(inplace=True),
+    'PRelu': torch.nn.PReLU(),
+    'LeakyRelu': torch.nn.LeakyReLU(),
+    'Tanh': torch.nn.Tanh(),
+    'Clip': torch.nn.ReLU6(inplace=True),
+    'Sigmoid': torch.nn.Sigmoid(),
+    'Softmax': torch.nn.Softmax(),
+}
+
+QuantizeLinearOps = ("QuantizeLinear", "VitisQuantizeLinear")
+DequantizeLinearOps = ("DequantizeLinear", "VitisDequantizeLinear")
+
+
+class ONNXModelParser(object):
+
+    def __init__(self, onnx_model: onnx.ModelProto) -> None:
+
+        self.model = onnx_model
+
+        self.dtype_to_qrange = self._dtype_to_qrange()
+        self.name_to_init = self._name_to_initializer()
+        self.in_name_to_nodes = self._input_name_to_nodes()
+        self.out_name_to_node = self._output_name_to_node()
+
+    def _dtype_to_qrange(self) -> Dict[Any, Tuple[int, int]]:
+        """ Range of different integer data types quantization """
+        dtype_to_qrange = {
+            onnx_proto.TensorProto.UINT8: (0, 255),
+            onnx_proto.TensorProto.INT8: (-128, 127),
+            onnx_proto.TensorProto.UINT16: (0, 65535),
+            onnx_proto.TensorProto.INT16: (-32768, 32767),
+            onnx_proto.TensorProto.UINT32: (0, 2**32 - 1),
+            onnx_proto.TensorProto.INT32: (-2**31, 2**31 - 1),
+        }
+        return dtype_to_qrange
+
+    def _name_to_initializer(self) -> Dict[str, TensorProto]:
+        """ The initializer who provides the tensor, one to one """
+        name_to_init: Dict[str, TensorProto] = {}
+        for init in self.model.graph.initializer:
+            name_to_init[init.name] = init
+        return name_to_init
+
+    def _input_name_to_nodes(self) -> Dict[str, List[NodeProto]]:
+        """ The nodes whose inputs include the tensor, one to many """
+        in_name_to_nodes: Dict[str, List[NodeProto]] = {}
+        for node in self.model.graph.node:
+            for in_name in node.input:
+                if in_name not in in_name_to_nodes:
+                    in_name_to_nodes[in_name] = [node]
+                else:
+                    in_name_to_nodes[in_name].append(node)
+        return in_name_to_nodes
+
+    def _output_name_to_node(self) -> Dict[str, NodeProto]:
+        """ The node who outputs the tensor, one to one """
+        out_name_to_node: Dict[str, NodeProto] = {}
+        for node in self.model.graph.node:
+            for out_name in node.output:
+                out_name_to_node[out_name] = node
+        return out_name_to_node
+
+    def _find_node_input_init(self, node: NodeProto, index: int) -> Union[TensorProto, None]:
+        """ Find the initializer who provides the node's input tensor """
+        if index < 0 or index >= len(node.input):
+            return None
+        elif node.input[index] not in self.name_to_init:
+            return None
+
+        return self.name_to_init[node.input[index]]
+
+    def _find_node_input_qdq(self, node: NodeProto,
+                             index: int) -> Tuple[Union[NodeProto, None], Union[NodeProto, None]]:
+        """ Find node's input qdq nodes, dq always exits but q may be folded """
+        if index < 0 or index >= len(node.input):
+            logger.error(f"index {index} exceeded the number of inputs for {node.name}")
+            return None, None
+
+        tensor_name = node.input[index]
+        if tensor_name not in self.out_name_to_node:
+            logger.debug(f"input {tensor_name} of {node.name} came from initializer")
+            return None, None
+
+        dq_candidate = self.out_name_to_node[tensor_name]
+        if dq_candidate.op_type not in DequantizeLinearOps:
+            logger.debug(f"input {tensor_name} of {node.name} was not quantized")
+            return None, None
+        elif dq_candidate.input[0] not in self.out_name_to_node:
+            logger.debug(f"input {tensor_name} of {node.name} has a folded Q")
+            return dq_candidate, None
+
+        q_candidate = self.out_name_to_node[dq_candidate.input[0]]
+        if q_candidate.op_type not in QuantizeLinearOps:
+            logger.warning(f"input {tensor_name} of {node.name} lost a Q")
+            return dq_candidate, None
+
+        return dq_candidate, q_candidate
+
+    def _parse_qdq_quant_info(
+        self, dq: Union[NodeProto, None], q: Union[NodeProto, None]
+    ) -> Union[Tuple[NDArray[np.float32], NDArray[np.float32], NDArray[np.float32], NDArray[np.float32], int, bool],
+               None]:
+        """ Parse quantization info from the QantizeLinear or DeqantizeLinear.
+        The quantization info contains scale, zero_point, max value of the quantized data type,
+        min value of the quantized data type, the flag of whether QantizeLinear was folded or not.
+        """
+        qnode = q if dq is None else dq
+
+        if qnode is None:
+            logger.warning("not found qdq for parsing quantizaion information")
+            return None
+
+        scale_init = self.name_to_init[qnode.input[1]]
+        scale = onnx.numpy_helper.to_array(scale_init)
+        scale = scale.copy()  # The numpy array from init may be not writable
+
+        zero_point_init = self.name_to_init[qnode.input[2]]
+        zero_point = onnx.numpy_helper.to_array(zero_point_init)
+        zero_point = zero_point.copy()  # Make it writable to avoid the warning
+
+        if zero_point_init.data_type not in self.dtype_to_qrange:
+            logger.error(f"unsupport this qdq that has data type {zero_point_init.data_type}")
+            return None
+
+        min_q_init, max_q_init = self.dtype_to_qrange[zero_point_init.data_type]
+        min_q = np.array(min_q_init)
+        max_q = np.array(max_q_init)
+
+        ch_axis = 0  # The axis to apply per-channel, which is always for weight
+        for attr in qnode.attribute:
+            if attr.name == "axis":
+                ch_axis = attr.i  # It's a INT attribute of Q/DQ
+
+        q_folded = q is None
+
+        return (scale, zero_point, min_q, max_q, ch_axis, q_folded)
+
+    def get_inputs_qinfo(
+        self, node: NodeProto
+    ) -> List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], None]]:
+        """ Get the quantization info of each input for the node """
+        qinfos: List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool],
+                           None]] = [None] * len(node.input)
+
+        for index, name in enumerate(node.input):
+            dq, q = self._find_node_input_qdq(node, index)
+
+            if dq is None and q is None:  # Not quantized
+                continue
+            else:
+                qinfos[index] = self._parse_qdq_quant_info(dq, q)
+
+        return qinfos
+
+    def _find_node_output_qdq(self, node: NodeProto,
+                              index: int) -> Tuple[Union[NodeProto, None], Union[NodeProto, None]]:
+        """ Find node's output qdq nodes, dq and q may not have either """
+        if index < 0 or index >= len(node.output):
+            logger.error(f"index {index} exceeded the number of outputs for {node.name}")
+            return None, None
+
+        tensor_name = node.output[index]
+        if tensor_name not in self.in_name_to_nodes:
+            logger.debug(f"output {tensor_name} of {node.name} may be model's output")
+            return None, None
+
+        q_candidate = self.in_name_to_nodes[tensor_name][0]
+        if q_candidate.op_type not in QuantizeLinearOps:
+            logger.debug(f"output {tensor_name} of {node.name} was not quantized")
+            return None, None
+        elif q_candidate.output[0] not in self.in_name_to_nodes:
+            logger.error(f"output {tensor_name} of {node.name} has an isolate Q")
+            return q_candidate, None
+
+        dq_candidate = self.in_name_to_nodes[q_candidate.output[0]][0]
+        if dq_candidate.op_type not in DequantizeLinearOps:
+            logger.warning(f"output {tensor_name} of {node.name} lost a DQ")
+            return q_candidate, None
+
+        return q_candidate, dq_candidate
+
+    def get_outputs_qinfo(
+        self, node: NodeProto
+    ) -> List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], None]]:
+        """ Get the quantization info of each output for the node """
+        qinfos: List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool],
+                           None]] = [None] * len(node.output)
+
+        for index, name in enumerate(node.output):
+            q, dq = self._find_node_output_qdq(node, index)
+
+            if q is None and dq is None:
+                continue
+            else:
+                qinfos[index] = self._parse_qdq_quant_info(dq, q)
+
+        return qinfos
+
+    def get_inputs_param(self, node: NodeProto) -> List[NDArray[Any]]:
+        """ Get the weight and bias of the node in numpy array format """
+        params = []
+
+        for index, name in enumerate(node.input):
+            if index == 0:  # It's always activation not weights
+                continue
+
+            param_init = self._find_node_input_init(node, index)
+
+            if param_init is None:
+                dq, q = self._find_node_input_qdq(node, index)
+                # Has qdq pair
+                if q is not None:
+                    param_init = self.name_to_init[q.input[0]]
+                # QuantizeLinear was folded
+                elif dq is not None:
+                    # Note this is quantized parameter not original
+                    param_init = self.name_to_init[dq.input[0]]
+                # No param found
+                else:
+                    continue
+
+            params.append(onnx.numpy_helper.to_array(param_init))
+
+        return params
+
+    def get_output_node(self, node: NodeProto) -> Union[NodeProto, None]:
+        """ Get the target whose input is from the node's output """
+        if node.output[0] not in self.in_name_to_nodes:
+            return None
+
+        output_nodes = self.in_name_to_nodes[node.output[0]]
+        return output_nodes[0]
