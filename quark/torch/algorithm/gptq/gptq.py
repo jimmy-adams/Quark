@@ -252,9 +252,11 @@ class GptqProcessor(BaseAlgoProcessor):
         assert self.model_decoder_layers is not None
         assert self.embedding_layers is not None
         modules = self.gptq_model.get_model_layers(self.model, self.model_decoder_layers)
-
+        forward_pass_use_cache = self.model.config.use_cache
+        self.model.config.use_cache = False
         modules, layer_kwargs, inputs = cache_model_inps(self.gptq_model, self.model, modules, self.data_loader,
                                                          self.embedding_layers, self.device)
+        self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs
 
     def apply(self) -> None:
@@ -349,6 +351,6 @@ class GptqProcessor(BaseAlgoProcessor):
             del gptq
             del layer_inputs
             layer_inputs, layer_outputs = layer_outputs, []
-            self.model.config.use_cache = forward_pass_use_cache
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
+        self.model.config.use_cache = forward_pass_use_cache

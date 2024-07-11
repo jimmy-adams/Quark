@@ -65,14 +65,12 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             module_config: List[Dict[str, Any]] = self.smooth_model.get_layers_for_scaling(
                 self.modules[i], input_feat, self.module_kwargs, self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], act_scales, **layer) for layer in module_config]
-            if i != 1:
-                continue
             apply_scale(self.modules[i], scales_list, input_feat_dict=None, device=self.device)
             self.modules[i] = cast(
                 nn.Module, move_to_device(self.modules[i], CPU if force_layer_back_to_cpu else cur_layer_device))
             clear_memory()
 
-        self.model.config.use_cach = forward_pass_use_cache
+        self.model.config.use_cache = forward_pass_use_cache
 
     @torch.no_grad()
     def _search_best_scale(self,
@@ -136,12 +134,10 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
 
         for j in range(num_batches):
             layer_input = move_to_device(layer_inputs[j], cur_layer_device)
-            dic = {}
-            if 'position_ids' in self.module_kwargs:
-                dic['position_ids'] = self.module_kwargs['position_ids']
             layer_output = cast(
                 torch.Tensor,
-                move_to_device(layer(layer_input, **dic)[0], cur_layer_device if cache_examples_on_gpu else CPU))
+                move_to_device(
+                    layer(layer_input, **self.module_kwargs)[0], cur_layer_device if cache_examples_on_gpu else CPU))
             layer_outputs.append(layer_output)
 
         # get output as next layer's input
@@ -155,6 +151,9 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         assert self.model_decoder_layers is not None
         assert self.embedding_layers is not None
         modules = self.smooth_model.get_model_layers(self.model, self.model_decoder_layers)
+        forward_pass_use_cache = self.model.config.use_cache
+        self.model.config.use_cache = False
         modules, layer_kwargs, inputs = cache_model_inps(self.smooth_model, self.model, modules, self.data_loader,
                                                          self.embedding_layers, self.device)
+        self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs

@@ -329,8 +329,11 @@ class AwqProcessor(BaseAlgoProcessor):
                 if k == 'input_ids':
                     continue
                 batched_samples[k] = v
+        forward_pass_use_cache = self.model.config.use_cache
+        self.model.config.use_cache = False
         modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, [batched_samples],
                                                          self.embedding_layers, self.device)
+        self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs[0]
 
     def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:
