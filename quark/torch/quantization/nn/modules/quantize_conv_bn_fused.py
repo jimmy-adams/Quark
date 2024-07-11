@@ -259,9 +259,9 @@ class _ConvBnNd(nn.modules.conv._ConvNd, QuantMixin):
             with torch.no_grad():
                 batch_mean, batch_var = self.batch_stats(self._conv_forward(x, self.weight, None), self.bias)
                 recip_sigma_batch = torch.rsqrt(batch_var + self.bn.eps)
-                running_sigma = torch.rsqrt(
-                    self.bn.running_var + self.bn.eps) if self.bn.running_var is not None is not None else torch.tensor(
-                        1, device=self.weight.device)
+                running_sigma = torch.sqrt(self.bn.running_var +
+                                           self.bn.eps) if self.bn.running_var is not None else torch.tensor(
+                                               1, device=self.weight.device)
 
             w_corrected = self.weight * self.broadcast_correction_weight(gamma / running_sigma)
             w_quantized = self.get_quant_weight(w_corrected)
