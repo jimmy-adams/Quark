@@ -33,6 +33,9 @@ install_quark_from_artifactory(){
 
 install_quark_from_current_src(){
     # nightly=true can get commitid
+    if ! git config --global --get-all safe.directory | grep -q "^$WKSPACE_ROOT_DIR$"; then
+        git config --global --add safe.directory $WKSPACE_ROOT_DIR
+    fi
     cd $WKSPACE_ROOT_DIR
     NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39
     pip install output_whl/*.whl
