@@ -2,7 +2,7 @@
 /examples/torch/ @zhaofeng @meng @luow @xniu @bowenbao @kewang2 @tfernand
 /examples/torch/language_modeling/internal_scripts/run_regression_testing_export.sh @yuzho @xinlithu
 /quark/torch/algorithm @zhaofeng @zhaolin @luow
-/quark/torch/export @kewang2 @zhaofeng @bowenbao @tfernand
+/quark/torch/export @kewang2 @zhaofeng @bowenbao @tfernand @luow @bowenbao
 /quark/torch/kernel @meng @zhaofeng @luow @bowenbao @tfernand
 /quark/torch/quantization @meng @zhaofeng @haoliang @ruiyingy @luow @yuw
 /quark/torch/quantization/tensor_quantize.py @meng @zhaofeng @haoliang @ruiyingy @bowenbao @luow @yuw @tfernand
