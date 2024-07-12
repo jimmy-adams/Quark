@@ -104,6 +104,7 @@ class FakeQuantize(FakeQuantizeBase):
 
         # Set properties with Quant Config
         self.dtype = quant_spec.dtype
+        self.mx_element_dtype = quant_spec.mx_element_dtype
         self.is_dynamic = quant_spec.is_dynamic
         self.qscheme = quant_spec.qscheme
         self.qscheme_str_name = getattr(quant_spec.qscheme, "value", None)
@@ -113,7 +114,12 @@ class FakeQuantize(FakeQuantizeBase):
         self.round_method = getattr(quant_spec.round_method, "value", None)
         self.scale_type = quant_spec.scale_type
         self._num_bits = get_num_bits(quant_spec.dtype)
-        self.quant_min, self.quant_max = calculate_qmin_qmax(quant_spec.dtype)
+
+        if self.dtype is Dtype.mx:
+            assert self.mx_element_dtype is not None
+            self.quant_min, self.quant_max = calculate_qmin_qmax(self.mx_element_dtype)
+        else:
+            self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
         self.observer = self.create_observer(quant_spec)
         self.verify_observer(quant_spec, self.observer)
 
@@ -155,26 +161,28 @@ class FakeQuantize(FakeQuantizeBase):
 
         # Do fake quantize
         if self.is_fake_quant_enabled:
+            mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
+
             X = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
                 self.dtype.value, X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.group_size,
-                self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name)
+                self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name, mx_element_dtype_value)
 
         return X
 
     def extra_repr(self) -> str:
         return 'fake_quant_enabled={}, observer_enabled={}, ' \
-                   'quant_min={}, quant_max={}, dtype={}, qscheme={}, ch_axis={}, ' \
+                   'quant_min={}, quant_max={}, dtype={}, qscheme={}, mx_element_dtype={}, ch_axis={}, ' \
                    'scale={}, zero_point={}'.format(
                        self.fake_quant_enabled, self.observer_enabled,
                        self.quant_min, self.quant_max,
-                       self.dtype, self.qscheme, self.ch_axis, self.scale, self.zero_point)
+                       self.dtype, self.qscheme, self.mx_element_dtype, self.ch_axis, self.scale, self.zero_point)
 
     def _save_to_state_dict(self, destination: Dict[str, Union[torch.nn.Parameter, torch.Tensor]], prefix: str,
                             keep_vars: bool) -> None:
         # We cannot currently register scalar values as buffers, so need to manually
         # specify serialization here.
         super()._save_to_state_dict(destination, prefix, keep_vars)  # type: ignore
-        if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.fp8_e4m3]:
+        if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.fp8_e4m3, Dtype.mx]:
             destination[prefix + 'scale'] = self.scale
             destination[prefix + 'zero_point'] = self.zero_point
 
@@ -228,11 +236,14 @@ class FreezedFakeQuantize(nn.Module):
         self.ch_axis: Optional[int] = None
         self.group_size: Optional[int] = None
         self.round_method: Optional[int] = None
+        self.mx_element_dtype: Optional[Dtype] = None
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
+        mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
+
         X = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
             self.dtype.value, X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.group_size,
-            self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name)
+            self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name, mx_element_dtype_value)
         assert isinstance(X, torch.Tensor)
 
         return X
@@ -240,7 +251,7 @@ class FreezedFakeQuantize(nn.Module):
     @classmethod
     def from_fake_quantize(cls, fake_quantize_model: FakeQuantize) -> nn.Module:
         freezed_fake_quantize_model = cls(fake_quantize_model.dtype)
-        if fake_quantize_model.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.fp8_e4m3]:
+        if fake_quantize_model.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.fp8_e4m3, Dtype.mx]:
             freezed_fake_quantize_model.register_buffer('scale', fake_quantize_model.scale)
             freezed_fake_quantize_model.register_buffer('zero_point', fake_quantize_model.zero_point)
         freezed_fake_quantize_model.qscheme = fake_quantize_model.qscheme
@@ -250,6 +261,7 @@ class FreezedFakeQuantize(nn.Module):
         freezed_fake_quantize_model.round_method = fake_quantize_model.round_method
         freezed_fake_quantize_model.quant_min = getattr(fake_quantize_model, 'quant_min', None)
         freezed_fake_quantize_model.quant_max = getattr(fake_quantize_model, 'quant_max', None)
+        freezed_fake_quantize_model.mx_element_dtype = fake_quantize_model.mx_element_dtype
         return freezed_fake_quantize_model
 
 

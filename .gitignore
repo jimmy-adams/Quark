@@ -134,3 +134,6 @@ quark/version.py
 
 # pre-commit
 .pre-commit-cache
+
+# test
+test/smoke_test_output/

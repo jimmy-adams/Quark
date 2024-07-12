@@ -72,10 +72,10 @@ dequant_fp8_e4m3 = DequantE4M3Function.apply
 class FakeQuantizeFunction(Function):
 
     @staticmethod
-    def forward(ctx: Any, quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: Union[torch.Tensor,
-                                                                                                         None],
-                axis: Union[int, None], group_size: Union[int, None], quant_min: Union[int, float],
-                quant_max: Union[int, float], round_mode: Union[int, None], qscheme: Union[str, None]) -> torch.Tensor:
+    def forward(ctx: Any, quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor,
+                zero_point: Optional[torch.Tensor], axis: Optional[int], group_size: Optional[int],
+                quant_min: Union[int, float], quant_max: Union[int, float], round_mode: Optional[int],
+                qscheme: Optional[str], mx_element_dtype: Optional[str]) -> torch.Tensor:
 
         # Default value setting
         zero_point = zero_point if zero_point is not None else torch.Tensor([])  # Set illegal value for zero_point
@@ -83,16 +83,17 @@ class FakeQuantizeFunction(Function):
         group_size = group_size if group_size is not None else 1  # Set same default value as ONNX QuantLinear
         round_mode = round_mode if round_mode is not None else -1  # Set illegal value for round_mode
         qscheme = qscheme if qscheme is not None else 'None'
+        mx_element_dtype = 'None' if mx_element_dtype is None else mx_element_dtype
 
         return ops.quark.fake_quantize(quant_dtype, inputs, scale, zero_point, axis, group_size, quant_min, quant_max,
-                                       round_mode, qscheme)
+                                       round_mode, qscheme, mx_element_dtype)
 
     @staticmethod
     def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
-        return None, grad_outputs, None, None, None, None, None, None, None, None
+        return None, grad_outputs, None, None, None, None, None, None, None, None, None
 
     @staticmethod
-    @symbolic_helper.parse_args("s", "v", "v", "v", "i", "i", "i", "i", "i", "s")
+    @symbolic_helper.parse_args("s", "v", "v", "v", "i", "i", "i", "i", "i", "s", "s")
     def symbolic(g: jit_utils.GraphContext,
                  quant_dtype: str,
                  inputs: torch.Tensor,
@@ -103,7 +104,12 @@ class FakeQuantizeFunction(Function):
                  quant_min: int = None,
                  quant_max: int = None,
                  round_mode: Union[int, None] = None,
-                 qscheme: Union[str, None] = None) -> torch.Value:
+                 qscheme: Union[str, None] = None,
+                 mx_element_dtype: Union[str, None] = None) -> torch.Value:
+
+        if quant_dtype == 'mx':
+            raise NotImplementedError("MX datatype not supported yet.")
+
         if quant_dtype == 'fp8_e4m3':
             zero_point = torch.tensor(0, dtype=torch.float8_e4m3fn)
             quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)

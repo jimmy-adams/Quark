@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.nn.utils import check_min_max_valid
-from quark.torch.quantization.utils import calculate_qmin_qmax
+from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params
 
 
 class ObserverBase(ABC, nn.Module):
@@ -222,6 +222,48 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
         self.min_val = self.min_val.to(input_origin_type)
         self.max_val = self.max_val.to(input_origin_type)
         return x_orig
+
+
+class PerBlockMXObserver(ObserverBase):
+
+    def __init__(self, qspec: QuantizationSpec, eps: float = torch.finfo(torch.float32).eps) -> None:
+        super().__init__(qspec=qspec)
+        self.qspec = qspec
+
+        assert self.qspec.dtype is Dtype.mx
+        assert qspec.group_size is not None
+        assert qspec.ch_axis is not None
+        assert qspec.mx_element_dtype is not None
+
+        self.block_size = qspec.group_size
+        self.axis = qspec.ch_axis
+        self.mx_element_dtype = qspec.mx_element_dtype
+        self.eps = eps
+        self.is_dynamic = qspec.is_dynamic
+        self.amax = torch.tensor(0.0, dtype=torch.float)
+
+        self.register_buffer("scale", torch.tensor(0.0, dtype=torch.float))
+        self.register_buffer("zero_point", torch.tensor(0.0, dtype=torch.float))
+
+    def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        block_x = reshape_to_blocks(x_orig, self.block_size, self.axis)
+        amax, _ = torch.max(torch.abs(block_x), dim=-1, keepdim=True)
+        if self.is_dynamic:
+            self.amax = amax
+        else:
+            self.amax = torch.max(self.amax, amax)
+        return x_orig
+
+    def calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        _, _, emax = get_dtype_params(self.mx_element_dtype)
+        scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - emax)
+        scale = scale.masked_fill(scale == 0.0, self.eps)
+        self.scale = scale
+        self.zero_point = torch.zeros_like(scale)
+        return self.scale, self.zero_point
+
+    def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        return self.calculate_qparams()
 
 
 class PerGroupMinMaxObserver(UniformScalingObserver):

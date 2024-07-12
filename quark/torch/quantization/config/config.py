@@ -85,22 +85,22 @@ class QuantizationSpec:
     :param Optional[Type[ObserverBase]] observer_cls: The class of observer to be used for determining quantization parameters like min/max values. Default is None.
     :param Optional[QSchemeType] qscheme: The quantization scheme to use, such as per_tensor, per_channel or per_group. Default is None.
     :param Optional[int] ch_axis: The channel axis for per-channel quantization. Default is None.
-    :param Optional[int] group_size: The size of the group for per-group quantization. Default is None.
+    :param Optional[int] group_size: The size of the group for per-group quantization, also the block size for MX datatypes. Default is None.
     :param Optional[bool] symmetric: Indicates if the quantization should be symmetric around zero. If True, quantization is symmetric. If None, it defers to a higher-level or global setting. Default is None.
     :param Optional[RoundType] round_method: The rounding method during quantization, such as half_even. If None, it defers to a higher-level or default method. Default is None.
     :param Optional[ScaleType] scale_type: Defines the scale type to be used for quantization, like power of two or float. If None, it defers to a higher-level setting or uses a default method. Default is None.
-
+    :param Optional[Dtype] mx_element_dtype: Defines the data type to be used for the element type when using mx datatypes, the shared scale effectively uses FP8 E8M0.
     """
 
     ###################################################################################################
-    # Quantization Specification for Dtype in [Bfloat16, FP8, Int]
+    # Quantization Specification for Dtype in [Bfloat16, FP8, Int, MX]
 
     dtype: Dtype
 
     observer_cls: Optional[Type[ObserverBase]] = None
 
     ###################################################################################################
-    # Quantization Specification for Dtype in [FP8, Int]
+    # Quantization Specification for Dtype in [FP8, Int, MX]
 
     is_dynamic: Optional[bool] = None
 
@@ -119,12 +119,21 @@ class QuantizationSpec:
 
     scale_type: Optional[ScaleType] = None
 
+    ###################################################################################################
+    # Quantization Specification for Dtype in [MX]
+    mx_element_dtype: Optional[Dtype] = None
+
     def __post_init__(self) -> None:
         pass
 
     @classmethod
     def from_dict(cls, config_dict: Dict[str, Union[str, int, bool, None]]) -> QuantizationSpec:
         dtype = Dtype[config_dict["dtype"]]  # type:ignore
+
+        if config_dict.get("mx_element_dtype", None) is not None:
+            mx_element_dtype = Dtype[config_dict["mx_element_dtype"]]  # type:ignore
+        else:
+            mx_element_dtype = None
 
         if config_dict.get("qscheme", None) is not None:
             qscheme = QSchemeType[config_dict["qscheme"]]  # type:ignore
@@ -153,7 +162,8 @@ class QuantizationSpec:
             group_size=group_size,  # type:ignore
             symmetric=symmetric,  # type:ignore
             round_method=round_method,
-            scale_type=scale_type)
+            scale_type=scale_type,
+            mx_element_dtype=mx_element_dtype)
 
 
 @dataclass

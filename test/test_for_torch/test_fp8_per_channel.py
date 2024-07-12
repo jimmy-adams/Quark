@@ -66,7 +66,7 @@ def test_fp8_per_channel_kernel():
         quant_max = 0
 
         out = ops.quark.fake_quantize(Dtype.fp8_e4m3.value, x, scale, zero_point, ch_axis, group_size, quant_min,
-                                      quant_max, round_mode, QSchemeType.per_channel.value)
+                                      quant_max, round_mode, QSchemeType.per_channel.value, 'None')
         slice_arr_0 = [slice(None, None) for a in x.shape]
         slice_arr_0[ch_axis] = slice(0, 1)
         slice_arr_a = [slice(None, None) for a in x.shape]

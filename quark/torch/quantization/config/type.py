@@ -32,15 +32,31 @@ class Dtype(Enum):
     - `bfloat16`: Bfloat16 format.
     - `float16`: Standard 16-bit floating point format.
     - `fp8_e4m3`: FP8 format with 4 exponent bits and 3 bits of mantissa.
+    - `mx`: MX format 8 bit shared scale value with fp8 element data types.
 
     """
     int8 = "int8"
     uint8 = "uint8"
     int4 = "int4"
     uint4 = "uint4"
+    int2 = "int2"
     bfloat16 = "bfloat16"
     float16 = "float16"
+    fp8_e5m2 = "fp8_e5m2"
     fp8_e4m3 = "fp8_e4m3"
+    fp6_e3m2 = "fp6_e3m2"
+    fp6_e2m3 = "fp6_e2m3"
+    fp4 = "fp4"
+    mx = "mx"
+
+    @staticmethod
+    def from_str(s: str) -> "Dtype":
+        assert (s is not None), "String dtype is None"
+        s = s.lower()
+        if hasattr(Dtype, s):
+            return getattr(Dtype, s)  # type: ignore
+        else:
+            raise Exception("Undefined dtype", s)
 
 
 class ScaleType(Enum):
