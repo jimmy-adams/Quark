@@ -106,6 +106,32 @@ DEFAULT_U8S8_AAWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=Calibrat
                                                        include_fast_ft=True,
                                                        extra_options={'FastFinetune': DEFAULT_ADAQUANT_PARAMS})
 
+DEFAULT_S16S8_ASWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                               quant_format=VitisQuantFormat.QDQ,
+                                               activation_type=VitisQuantType.QInt16,
+                                               weight_type=QuantType.QInt8,
+                                               extra_options={'ActivationSymmetric': True})
+
+DEFAULT_S16S8_ASWS_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                                        quant_format=VitisQuantFormat.QDQ,
+                                                        activation_type=VitisQuantType.QInt16,
+                                                        weight_type=QuantType.QInt8,
+                                                        include_fast_ft=True,
+                                                        extra_options={
+                                                            'ActivationSymmetric': True,
+                                                            'FastFinetune': DEFAULT_ADAROUND_PARAMS
+                                                        })
+
+DEFAULT_S16S8_ASWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                                        quant_format=VitisQuantFormat.QDQ,
+                                                        activation_type=VitisQuantType.QInt16,
+                                                        weight_type=QuantType.QInt8,
+                                                        include_fast_ft=True,
+                                                        extra_options={
+                                                            'ActivationSymmetric': True,
+                                                            'FastFinetune': DEFAULT_ADAQUANT_PARAMS
+                                                        })
+
 DEFAULT_U16S8_AAWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
                                                quant_format=VitisQuantFormat.QDQ,
                                                activation_type=VitisQuantType.QUInt16,
@@ -143,6 +169,9 @@ DefaultConfigMapping = {
     'U8S8_AAWS': DEFAULT_U8S8_AAWS_CONFIG,
     'U8S8_AAWS_ADAROUND': DEFAULT_U8S8_AAWS_ADAROUND_CONFIG,
     'U8S8_AAWS_ADAQUANT': DEFAULT_U8S8_AAWS_ADAQUANT_CONFIG,
+    'S16S8_ASWS': DEFAULT_S16S8_ASWS_CONFIG,
+    'S16S8_ASWS_ADAROUND': DEFAULT_S16S8_ASWS_ADAROUND_CONFIG,
+    'S16S8_ASWS_ADAQUANT': DEFAULT_S16S8_ASWS_ADAQUANT_CONFIG,
     'U16S8_AAWS': DEFAULT_U16S8_AAWS_CONFIG,
     'U16S8_AAWS_ADAROUND': DEFAULT_U16S8_AAWS_ADAROUND_CONFIG,
     'U16S8_AAWS_ADAQUANT': DEFAULT_U16S8_AAWS_ADAQUANT_CONFIG,

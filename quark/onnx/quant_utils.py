@@ -2260,6 +2260,16 @@ def skip_node_with_inf_tensor(model: onnx.ModelProto) -> List[str]:
     return node_with_inf_tensor_list
 
 
+def add_or_update_opset_import(model: onnx.ModelProto, domain: str, version: int) -> None:
+    for opset in model.opset_import:
+        if opset.domain == domain:
+            if opset.version < version:
+                opset.version = version
+            return
+
+    model.opset_import.append(helper.make_operatorsetid(domain, version))
+
+
 class ONNXQuantizedModel(object):
 
     def __init__(self, model: onnx.ModelProto) -> None:

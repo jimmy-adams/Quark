@@ -10,7 +10,7 @@ import onnxruntime
 
 import torch
 from torch import nn
-import quark
+from quark.onnx.quant_utils import PowerOfTwoMethod
 from quark.onnx.finetuning.torch_utils import (convert_onnx_to_torch, train_torch_module_api)
 from quark.onnx.quantize import quantize_static
 from typing import List, Any
@@ -127,25 +127,25 @@ def quantize_onnx_model(float_model_path: str) -> str:
         float_model_path,
         quant_model_path,
         None,
-        calibrate_method=quark.onnx.quant_utils.PowerOfTwoMethod.MinMSE,
+        calibrate_method=PowerOfTwoMethod.MinMSE,
 
         # 8bit quantization
         quant_format=onnxruntime.quantization.quant_utils.QuantFormat.QDQ,
-        # activation_type=quark.onnx.QuantType.QUInt8,
-        # weight_type=quark.onnx.QuantType.QUInt8,
+        # activation_type=onnxruntime.quantization.quant_utils.QuantType.QUInt8,
+        # weight_type=onnxruntime.quantization.quant_utils.QuantType.QUInt8,
         activation_type=onnxruntime.quantization.quant_utils.QuantType.QInt8,
         weight_type=onnxruntime.quantization.quant_utils.QuantType.QInt8,
 
         # 16bit quantization
-        # quant_format=quark.onnx.VitisQuantFormat.QDQ,
-        # activation_type=quark.onnx.VitisQuantType.QUInt16,
-        # weight_type=quark.onnx.VitisQuantType.QUInt16,
-        # activation_type=quark.onnx.VitisQuantType.QInt16,
-        # weight_type=quark.onnx.VitisQuantType.QInt16,
-        # activation_type=quark.onnx.VitisQuantType.QFloat16,
-        # weight_type=quark.onnx.VitisQuantType.QFloat16,
-        # activation_type=quark.onnx.VitisQuantType.QBFloat16,
-        # weight_type=quark.onnx.VitisQuantType.QBFloat16,
+        # quant_format=VitisQuantFormat.QDQ,
+        # activation_type=VitisQuantType.QUInt16,
+        # weight_type=VitisQuantType.QUInt16,
+        # activation_type=VitisQuantType.QInt16,
+        # weight_type=VitisQuantType.QInt16,
+        # activation_type=VitisQuantType.QFloat16,
+        # weight_type=VitisQuantType.QFloat16,
+        # activation_type=VitisQuantType.QBFloat16,
+        # weight_type=VitisQuantType.QBFloat16,
 
         # Quantize compute op only
         op_types_to_quantize=op_types_to_quantize,

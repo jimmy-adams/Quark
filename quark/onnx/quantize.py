@@ -13,19 +13,18 @@ from pathlib import Path
 
 import time
 import onnx
-import onnx.helper as helper
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
-from onnxruntime.quantization.quant_utils import QuantizationMode, QuantType, QuantFormat
+from onnxruntime.quantization.quant_utils import ms_domain, QuantizationMode, QuantType, QuantFormat
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxsim import simplify
 from .calibrate import create_calibrator_power_of_two, create_calibrator_float_scale
 from .optimize import optimize
 from .equalization import cle_transforms, replace_all_clip6_to_relu
-from .quant_utils import (VAI_DOMAIN, VitisQuantType, VitisQuantFormat, get_exclude_nodes, CachedDataReader,
+from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantFormat, get_exclude_nodes, CachedDataReader,
                           RandomDataReader, check_onnx_model, run_onnx_model, print_quantize_info, is_ort_version_below,
                           Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes, print_fp32_nodes,
                           check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
-                          skip_node_with_inf_tensor)
+                          skip_node_with_inf_tensor, add_or_update_opset_import)
 from .cpu_quantizer import VitisQDQCPUQuantizer
 from .onnx_quantizer import VitisONNXQuantizer, ONNXQuantizer
 from .qdq_quantizer import VitisExtendedQuantizer, VitisQDQQuantizer, VitisQDQIPUCNNQuantizer, VitisBFPQuantizer, QDQIPUTransformerQuantizer
@@ -64,11 +63,11 @@ def quantize_static(
     calibration_data_path: Optional[str] = None,
     quant_format: Union[QuantFormat, VitisQuantFormat] = QuantFormat.QDQ,
     calibrate_method: Union[CalibrationMethod, PowerOfTwoMethod, Int16Method] = PowerOfTwoMethod.MinMSE,
-    input_nodes: Optional[List[str]] = None,
-    output_nodes: Optional[List[str]] = None,
-    op_types_to_quantize: Optional[List[str]] = None,
+    input_nodes: Optional[List[str]] = [],
+    output_nodes: Optional[List[str]] = [],
+    op_types_to_quantize: Optional[List[str]] = [],
     random_data_reader_input_shape: Optional[Union[List[int], Tuple[int], List[List[int]], Dict[str, List[int]],
-                                                   List[Any]]] = None,
+                                                   List[Any]]] = [],
     per_channel: bool = False,
     reduce_range: bool = False,
     activation_type: QuantType = QuantType.QInt8,
@@ -77,7 +76,7 @@ def quantize_static(
     nodes_to_exclude: List[str] = [],
     optimize_model: bool = True,
     use_external_data_format: bool = False,
-    execution_providers: Optional[List[str]] = None,
+    execution_providers: Optional[List[str]] = ['CPUExecutionProvider'],
     enable_dpu: bool = False,
     enable_ipu_cnn: bool = False,
     enable_ipu_transformer: bool = False,
@@ -90,7 +89,7 @@ def quantize_static(
     include_fast_ft: bool = False,
     include_auto_mp: bool = False,
     print_summary: bool = True,
-    extra_options: Optional[Dict[str, Any]] = None,
+    extra_options: Optional[Dict[str, Any]] = {},
 ) -> None:
     if nodes_to_quantize is None:
         nodes_to_quantize = []
@@ -360,7 +359,11 @@ def quantize_static(
                          "and cannot be used simultaneously with enable_ipu_cnn")
             return
 
-    model.opset_import.append(helper.make_operatorsetid(VAI_DOMAIN, 1))
+    add_or_update_opset_import(model, ms_domain, 1)
+    if quant_format == VitisQuantFormat.QDQ:
+        add_or_update_opset_import(model, VAI_DOMAIN, 1)
+    if quant_format in [VitisQuantFormat.QDQ, VitisQuantFormat.BFPFixNeuron]:
+        add_or_update_opset_import(model, COP_DOMAIN, 1)
 
     fuse_instance_norm = False
     fuse_l2_norm = False
@@ -595,6 +598,26 @@ def quantize_static(
                 quantized_tensor_type,
                 extra_options,
             )
+        # add Quantizer for BFP
+        elif quant_format is VitisQuantFormat.BFPFixNeuron:
+            quantizer = VitisBFPQuantizer(
+                model,
+                per_channel,
+                reduce_range,
+                mode,
+                True,
+                weight_type,
+                activation_type,
+                tensors_range,
+                nodes_to_quantize,
+                nodes_to_exclude,
+                op_types_to_quantize,
+                calibrate_method,
+                quantized_tensor_type,
+                extra_options,
+            )
+        else:
+            raise ValueError("No corresponding quantizer for this set of arguments.")
     elif calibrate_method in PowerOfTwoMethod or calibrate_method in Int16Method:
         if quant_format is QuantFormat.QOperator:
             quantizer = VitisONNXQuantizer(
@@ -684,6 +707,8 @@ def quantize_static(
                 quantized_tensor_type,
                 extra_options,
             )
+        else:
+            raise ValueError("No corresponding quantizer for this set of arguments.")
     quantizer.quantize_model()
     quantizer.model.save_model_to_file(model_output, use_external_data_format)
 
