@@ -9,8 +9,12 @@ from dataclasses import dataclass, field
 from typing import Union, Optional, Dict, List, Type, TYPE_CHECKING
 if TYPE_CHECKING:
     from quark.torch.quantization.observer.observer import ObserverBase
-from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode
+    from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType
+from quark.torch.quantization.config.type import QuantizationMode
 from quark.torch.algorithm.awq.awq import AwqProcessor
+from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
+from quark.torch.algorithm.rotation.rotation import RotationProcessor
+from quark.torch.algorithm.gptq.gptq import GptqProcessor
 
 
 @dataclass(eq=True)
@@ -167,7 +171,18 @@ class QuantizationSpec:
 
 
 @dataclass
-class SmoothQuantConfig:
+class PreQuantOptConfig:
+    pass
+
+
+@dataclass
+class AlgoConfig:
+    name: str = ""
+
+
+@dataclass
+class SmoothQuantConfig(AlgoConfig):
+    # Change base class of SmoothQuantConfig to PreQuantOptConfig
     """
     A data class that defines the specifications for Smooth Quantization.
 
@@ -177,6 +192,7 @@ class SmoothQuantConfig:
     :param Optional[List[Dict[str, str]]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
     :param Optional[List[str]] embedding_layers: A list of embedding layer names that require special quantization handling to maintain their performance and accuracy. Default is None.
     :param Optional[str] model_decoder_layers: Specifies any particular decoder layers in the model that might have unique quantization requirements. Default is None.
+    :param type[SmoothQuantProcessor] processor: The processor object that applies the algorithm.
     """
     name: str = "smoothquant"
     alpha: int = 1
@@ -184,18 +200,26 @@ class SmoothQuantConfig:
     scaling_layers: Optional[List[Dict[str, str]]] = None
     embedding_layers: Optional[List[str]] = None
     model_decoder_layers: Optional[str] = None
+    processor: type[SmoothQuantProcessor] = SmoothQuantProcessor
 
 
 @dataclass
-class EqualizationConfig:
-    name: str = "equalization"
+class RotationConfig(PreQuantOptConfig):
+    """
+    A data class that defines the specifications for rotation settings in processing algorithms.
 
-
-PreQuantOptConfig = Union[SmoothQuantConfig, EqualizationConfig]
+    :param str name: The name of the configuration, typically used to identify different rotation settings. Default is "rotation".
+    :param bool random: A boolean flag indicating whether the rotation should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is False.
+    :param type[RotationProcessor] processor: The processor object that applies the rotation algorithm, defaulting to RotationProcessor which handles the actual rotation logic.
+    """
+    name: str = "rotation"
+    random: bool = False
+    processor: type[RotationProcessor] = RotationProcessor
+    pre_quant_config_info: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
-class AWQConfig:
+class AWQConfig(AlgoConfig):
     """
     Configuration for Activation-aware Weight Quantization (AWQ).
 
@@ -203,23 +227,24 @@ class AWQConfig:
     :param int bit: The bit width for weights, indicating the precision of quantization. Defaults to 4 bits.
     :param bool sym: Indicates whether symmetric quantization should be used. If True, quantization is symmetric around zero. Default is False.
     :param int group_size: The size of the group for grouped quantization, specifying how many weights are quantized together using the same scale and zero-point. Default is 128.
-    :param Type[AwqProcessor] algo_processor: The processor type that handles the AWQ algorithm logic.
+    :param type[AwqProcessor] processor: The processor type that handles the AWQ algorithm logic.
     :param Optional[List[Dict[str, str]]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is None.
     :param Optional[str] model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is None.
     :param Optional[List[str]] embedding_layers: Lists the embedding layers within the model that need to be quantized separately. Default is None.
+    :param type[AwqProcessor] processor: The processor object that applies the algorithm.
     """
     name: str = "awq"
     bit: int = 4  # The bit width for weights, default is 4 bits.
     sym: bool = False  # If symmetric quantization, default is False.
     group_size: int = 128  # The size of the group for grouped quantization, default is 128.
-    algo_processor: Type[AwqProcessor] = AwqProcessor
+    processor: type[AwqProcessor] = AwqProcessor
     scaling_layers: Optional[List[Dict[str, str]]] = None
     model_decoder_layers: Optional[str] = None
     embedding_layers: Optional[List[str]] = None
 
 
 @dataclass
-class GPTQConfig:
+class GPTQConfig(AlgoConfig):
     """
     A data class that defines the specifications for Accurate Post-Training Quantization for Generative Pre-trained Transformers (GPTQ).
 
@@ -234,6 +259,7 @@ class GPTQConfig:
     :param Optional[List[str]] inside_layer_modules: Lists the names of internal layer modules within the model that require specific quantization handling. Default is None.
     :param Optional[str] model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model. Default is None.
     :param Optional[List[str]] embedding_layers: Identifies which embedding layers within the model need to be quantized separately to preserve embedding quality. Default is None.
+    :param type[GptqProcessor] processor: Processor of the algorithm.
     """
     name: str = "gptq"
     bit: int = 4
@@ -246,6 +272,4 @@ class GPTQConfig:
     inside_layer_modules: Optional[List[str]] = None
     model_decoder_layers: Optional[str] = None
     embedding_layers: Optional[List[str]] = None
-
-
-AlgoConfig = Union[SmoothQuantConfig, AWQConfig, GPTQConfig]
+    processor: type[GptqProcessor] = GptqProcessor

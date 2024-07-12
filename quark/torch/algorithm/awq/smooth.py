@@ -15,16 +15,14 @@ from typing import Any, Dict, List, Optional, Tuple, cast, TYPE_CHECKING
 import torch
 import torch.nn as nn
 from quark.torch.algorithm.awq.scale import apply_scale
-from quark.torch.quantization.config.config import SmoothQuantConfig
-if TYPE_CHECKING:
-    from quark.torch.algorithm.models.base import \
-        BaseQuantModelForCausalLM
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_linears, get_op_name, move_to_device)
-from quark.torch.algorithm.utils.prepare import cache_model_inps
+from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, get_layers_for_scaling
 from quark.torch.quantization.utils import clear_memory
 from tqdm import tqdm
 from transformers import PreTrainedModel
+if TYPE_CHECKING:
+    from quark.torch.quantization.config.config import SmoothQuantConfig
 
 CPU = torch.device("cpu")
 CUDA = torch.device("cuda")
@@ -32,9 +30,8 @@ CUDA = torch.device("cuda")
 
 class SmoothQuantProcessor(BaseAlgoProcessor):
 
-    def __init__(self, smooth_model: BaseQuantModelForCausalLM, model: PreTrainedModel,
-                 quant_algo_config: SmoothQuantConfig, data_loader: List[Dict[str, torch.Tensor]]) -> None:
-        self.smooth_model = smooth_model
+    def __init__(self, model: PreTrainedModel, quant_algo_config: SmoothQuantConfig,
+                 data_loader: List[Dict[str, torch.Tensor]]) -> None:
         self.model = model
         self.device = model.device
         self.data_loader = data_loader
@@ -62,8 +59,8 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
 
             # [STEP 2]: Compute and apply act scales
             assert self.scaling_layers is not None
-            module_config: List[Dict[str, Any]] = self.smooth_model.get_layers_for_scaling(
-                self.modules[i], input_feat, self.module_kwargs, self.scaling_layers)
+            module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
+                                                                         self.module_kwargs, self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], act_scales, **layer) for layer in module_config]
             apply_scale(self.modules[i], scales_list, input_feat_dict=None, device=self.device)
             self.modules[i] = cast(
@@ -150,10 +147,10 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
         assert self.model_decoder_layers is not None
         assert self.embedding_layers is not None
-        modules = self.smooth_model.get_model_layers(self.model, self.model_decoder_layers)
+        modules = get_model_layers(self.model, self.model_decoder_layers)
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs = cache_model_inps(self.smooth_model, self.model, modules, self.data_loader,
-                                                         self.embedding_layers, self.device)
+        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader, self.embedding_layers,
+                                                         self.device)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs

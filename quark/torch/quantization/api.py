@@ -22,15 +22,11 @@ from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.tensor_quantize import FakeQuantize, FreezedFakeQuantize
 from quark.torch.quantization.utils import deep_compare
 from quark.torch.utils.log import ScreenLogger
+from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo
 
 __all__ = ["ModelQuantizer"]
 
 logger = ScreenLogger(__name__)
-
-REPLACE_MODULE_DICT = {
-    nn.Conv2d: QuantConv2d,
-    nn.Linear: QuantLinear,
-}
 
 
 class ModelQuantizer:
@@ -47,7 +43,6 @@ class ModelQuantizer:
         self.is_all_dynamic: Optional[bool] = None
         self.is_weight_only: Optional[bool] = None
         self.init_config()
-        self.device = None
 
     def quantize_model(
         self,
@@ -103,13 +98,13 @@ class ModelQuantizer:
         """
 
         # Step1[optional]: Pre quant optimization
-        self._pre_optimization(model)
+        model = self._apply_pre_quantization_optimization(model, dataloader)
 
         # Step2: Prepare quantization model for graph mode and eager mode
         model = self._prepare_model(model)
 
-        # Step3: Apply Advanced quant algo such as gptq/awq ...
-        self._apply_advanced_algorithm(model, dataloader)
+        # Step3[optional]: Apply Advanced quant algo such as gptq/awq ...
+        model = self._apply_advanced_quant_algo(model, dataloader)
 
         # Step4[optional]: Do calibration
         model = self._do_calibration(model, dataloader)
@@ -141,8 +136,13 @@ class ModelQuantizer:
         logger.info("Freeze model end.")
         return model
 
-    def _pre_optimization(self, model: nn.Module) -> None:
-        pass
+    def _apply_pre_quantization_optimization(
+        self,
+        model: nn.Module,
+        dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                                   DataLoader[Dict[str, torch.Tensor]]]] = None
+    ) -> nn.Module:
+        return apply_pre_quantization_optimization(model, self.config, dataloader=dataloader)
 
     def _prepare_model(self, model: nn.Module) -> nn.Module:
         if self.config.quant_mode is QuantizationMode.eager_mode:
@@ -150,6 +150,14 @@ class ModelQuantizer:
         elif self.config.quant_mode is QuantizationMode.fx_graph_mode:
             assert isinstance(model, torch.fx.GraphModule)
             return prepare_quant_model(model, self.config).eval()
+
+    def _apply_advanced_quant_algo(
+        self,
+        model: nn.Module,
+        dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                                   DataLoader[Dict[str, torch.Tensor]]]] = None
+    ) -> nn.Module:
+        return apply_advanced_quant_algo(model, self.config, dataloader)
 
     def _do_calibration(
         self,
@@ -242,38 +250,6 @@ class ModelQuantizer:
         logger.info(
             f"Configuration checking end. The configuration is effective. This is {config_parsing_result} quantization."
         )
-
-    def _apply_advanced_algorithm(
-        self,
-        model: nn.Module,
-        dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                   DataLoader[Dict[str, torch.Tensor]]]] = None
-    ) -> None:
-        if self.config.algo_config is None:
-            return
-        logger.info("Advanced algorithm start.")
-        for module in model.modules():
-            if isinstance(module, FakeQuantize):
-                module.disable_fake_quant()
-                module.disable_observer()
-        assert self.config.algo_config is not None
-        assert model is not None
-        self.device = model.device
-
-        from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
-
-        self.wrapped_model_with_algo = BaseQuantModelForCausalLM(model=model,
-                                                                 is_quantized=False,
-                                                                 config=model.config,
-                                                                 algo_config=self.config.algo_config)
-
-        assert dataloader is not None
-        self.wrapped_model_with_algo.quantize(dataloader)
-
-        model = self.wrapped_model_with_algo.model.cpu()
-        assert model is not None
-        model = model.to(self.device)
-        logger.info("Advanced algorithm end.")
 
 
 def get_name_and_info(model_info: Dict[str, Any], parent_key: str = "") -> Iterable[Tuple[str, Dict[str, Any]]]:

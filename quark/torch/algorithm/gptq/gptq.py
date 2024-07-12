@@ -11,18 +11,16 @@ from __future__ import annotations
 import math
 import os
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple, cast, TYPE_CHECKING, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, cast, Union, TYPE_CHECKING
 
 import torch
 import torch.nn as nn
 import transformers
-from quark.torch.quantization.config.config import GPTQConfig
 if TYPE_CHECKING:
-    from quark.torch.algorithm.models.base import \
-        BaseQuantModelForCausalLM
+    from quark.torch.quantization.config.config import GPTQConfig
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_linears, move_to_device)
-from quark.torch.algorithm.utils.prepare import cache_model_inps
+from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers
 from tqdm import tqdm
 from transformers import PreTrainedModel
 
@@ -227,10 +225,9 @@ class GPTQ:
 
 class GptqProcessor(BaseAlgoProcessor):
 
-    def __init__(self, gptq_model: BaseQuantModelForCausalLM, model: PreTrainedModel, quant_algo_config: GPTQConfig,
+    def __init__(self, model: PreTrainedModel, quant_algo_config: GPTQConfig,
                  data_loader: List[Dict[str, torch.Tensor]]) -> None:
         # assert isinstance(quant_algo_config, GPTQConfig)
-        self.gptq_model = gptq_model
         self.model = model
         self.device = model.device
         self.w_bit = quant_algo_config.bit
@@ -251,11 +248,11 @@ class GptqProcessor(BaseAlgoProcessor):
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
         assert self.model_decoder_layers is not None
         assert self.embedding_layers is not None
-        modules = self.gptq_model.get_model_layers(self.model, self.model_decoder_layers)
+        modules = get_model_layers(self.model, self.model_decoder_layers)
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs = cache_model_inps(self.gptq_model, self.model, modules, self.data_loader,
-                                                         self.embedding_layers, self.device)
+        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader, self.embedding_layers,
+                                                         self.device)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs
 

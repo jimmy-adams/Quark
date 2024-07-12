@@ -5,24 +5,23 @@
 
 from __future__ import annotations
 import torch
-from typing import List, Tuple, Any, Dict, TYPE_CHECKING
+from typing import List, Tuple, Any, Dict, cast
 import torch.nn as nn
 from quark.torch.algorithm.utils.module import get_device, move_to_device
 from quark.torch.algorithm.utils.utils import clear_memory
-if TYPE_CHECKING:
-    from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
 from transformers import PreTrainedModel
+from quark.torch.algorithm.utils.module import get_nested_attr_from_module
 
 
-def cache_model_inps(quant_model: BaseQuantModelForCausalLM, model: PreTrainedModel, modules: nn.ModuleList,
-                     samples: List[Dict[str, Any]], embedding_layer_name_list: List[str],
+def cache_model_inps(model: PreTrainedModel, modules: nn.ModuleList, samples: List[Dict[str, Any]],
+                     embedding_layer_name_list: List[str],
                      device: torch.device) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
 
     inps: List[torch.Tensor] = []
     layer_kwargs: Dict[str, Any] = {}
 
     modules[0] = modules[0].to(device)
-    quant_model.move_embed(model, embedding_layer_name_list, device)
+    move_embed(model, embedding_layer_name_list, device)
 
     # get input and kwargs to layer 0
     # with_kwargs is only supported in PyTorch 2.0
@@ -70,7 +69,7 @@ def cache_model_inps(quant_model: BaseQuantModelForCausalLM, model: PreTrainedMo
     # inps = inps[0]
 
     modules[0] = modules[0].cpu()
-    quant_model.move_embed(model, embedding_layer_name_list, torch.device("cpu"))
+    move_embed(model, embedding_layer_name_list, torch.device("cpu"))
 
     clear_memory()
 
@@ -78,3 +77,45 @@ def cache_model_inps(quant_model: BaseQuantModelForCausalLM, model: PreTrainedMo
         layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to(device)
 
     return modules, layer_kwargs, inps
+
+
+def move_embed(model: nn.Module, embedding_layer_name_list: List[str], device: torch.device) -> None:
+    for embedding_layer_name in embedding_layer_name_list:
+        embedding_layer = get_nested_attr_from_module(model, embedding_layer_name)
+        embedding_layer = embedding_layer.to(device)
+
+
+def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module_kwargs: Dict[str, Any],
+                           scaling_layers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    layers: List[Dict[str, Any]] = []
+
+    for layer in scaling_layers:
+
+        if "condition" in layer:
+            condition_result = eval(layer["condition"])
+            if not condition_result:
+                continue
+
+        linear_layers = []
+        for i in range(len(layer['layers'])):
+            linear_layers.append(get_nested_attr_from_module(module, layer['layers'][i]))
+
+        layer_dict = dict(
+            prev_op=get_nested_attr_from_module(module, layer['prev_op']),
+            layers=linear_layers,
+            inp=input_feat[layer['inp']],
+        )
+
+        if layer['module2inspect'] is not None:
+            layer_dict['module2inspect'] = get_nested_attr_from_module(module, layer['module2inspect'])
+        if layer['has_kwargs'] is True:
+            layer_dict['kwargs'] = module_kwargs
+
+        layers.append(layer_dict)
+
+    return layers
+
+
+def get_model_layers(model: nn.Module, layers_name: str) -> nn.ModuleList:
+    model_layer = get_nested_attr_from_module(model, layers_name)
+    return cast(nn.ModuleList, model_layer)

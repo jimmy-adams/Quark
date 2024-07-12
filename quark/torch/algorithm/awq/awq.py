@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from typing import List, Dict, Any, Optional, Tuple, cast, TYPE_CHECKING
+from typing import List, Dict, Any, Optional, Tuple, cast
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -21,8 +21,7 @@ from quark.torch.algorithm.utils.prepare import cache_model_inps
 import functools
 from collections import defaultdict
 from transformers import PreTrainedModel
-if TYPE_CHECKING:
-    from quark.torch.algorithm.models.base import BaseQuantModelForCausalLM
+from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_model_layers
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 
 __all__ = ["AwqProcessor"]
@@ -30,10 +29,9 @@ __all__ = ["AwqProcessor"]
 
 class AwqProcessor(BaseAlgoProcessor):
 
-    def __init__(self, awq_model: BaseQuantModelForCausalLM, model: PreTrainedModel, quant_algo_config: Any,
+    def __init__(self, model: PreTrainedModel, quant_algo_config: Any,
                  data_loader: DataLoader[List[Dict[str, torch.Tensor]]]) -> None:
         # assert isinstance(quant_algo_config, AWQConfig)
-        self.awq_model = awq_model
         self.model = model
         self.device = model.device
         self.w_bit = quant_algo_config.bit
@@ -64,10 +62,8 @@ class AwqProcessor(BaseAlgoProcessor):
             clear_memory()
 
             # [STEP 2]: Compute and apply scale list
-            module_config: List[Dict[str,
-                                     Any]] = self.awq_model.get_layers_for_scaling(self.modules[i], input_feat,
-                                                                                   self.module_kwargs,
-                                                                                   self.scaling_layers)
+            module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
+                                                                         self.module_kwargs, self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], **layer) for layer in module_config]
             apply_scale(self.modules[i], scales_list, input_feat_dict=input_feat, device=self.device)
             scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
@@ -311,7 +307,7 @@ class AwqProcessor(BaseAlgoProcessor):
         return cast(torch.Tensor, w_q)
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
-        modules = self.awq_model.get_model_layers(self.model, self.model_decoder_layers)
+        modules = get_model_layers(self.model, self.model_decoder_layers)
         batch_inps = []
         for sample in self.data_loader:
             if isinstance(sample, Dict):
@@ -331,8 +327,8 @@ class AwqProcessor(BaseAlgoProcessor):
                 batched_samples[k] = v
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs = cache_model_inps(self.awq_model, self.model, modules, [batched_samples],
-                                                         self.embedding_layers, self.device)
+        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, [batched_samples], self.embedding_layers,
+                                                         self.device)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs[0]
 

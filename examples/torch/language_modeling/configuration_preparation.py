@@ -195,6 +195,15 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         EXCLUDE_LAYERS = ["lm_head"]
         quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
+    # Set up `Config` with `pre_quant_opt_config`
+    if args.pre_quantization_optimization == "rotation":
+        from quark.torch.quantization.config.config import RotationConfig
+        quant_config = replace(quant_config, pre_quant_opt_config=RotationConfig)
+        pre_quant_config_file = 'models/' + model_type + '/rotation_config.json'
+        with open(pre_quant_config_file, 'r') as file:
+            pre_quant_config_info = json.load(file)
+        quant_config.pre_quant_opt_config.pre_quant_config_info = pre_quant_config_info
+
     # Set up `Config` with `algo_config`
     if args.quant_algo == 'awq':
         # AWQ is only tested with w_int4/uint4_per_group quantization in Quark

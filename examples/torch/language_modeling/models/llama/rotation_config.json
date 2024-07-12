@@ -1,0 +1,23 @@
+{
+    "backbone": "model",
+    "model_decoder_layers": "model.layers",
+
+    "prev_layer":"model.embed_tokens",
+    "prev_out_channels_dims": "1",
+    "attn_ln_name": "input_layernorm",
+    "proj_qkv":["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+
+    "o_proj":"self_attn.o_proj",
+    "ffn_ln_name":"post_attention_layernorm",
+    "proj_1st": ["mlp.up_proj", "mlp.gate_proj"] ,
+
+    "proj_2nd": "mlp.down_proj",
+    "final_ln_name":"norm",
+    "final_fc": "lm_head",
+
+    "inside_layer_modules": [
+        "self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.o_proj", "mlp.up_proj", "mlp.gate_proj",
+        "mlp.down_proj"
+    ],
+    "embedding_layers":["model.embed_tokens"]
+}
