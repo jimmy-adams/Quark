@@ -43,7 +43,16 @@ graph_model = capture_pre_autograd_graph(float_model, example_inputs)
 **Step3: Init the quantizer and quantization configuration**
 
 ```
-from quark.torch.quantization.config.custom_config import INT8_PER_TENSER_SPEC
+from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
+INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                        qscheme=QSchemeType.per_tensor,
+                                        observer_cls=PerTensorMinMaxObserver,
+                                        symmetric=True,
+                                        scale_type=ScaleType.float,
+                                        round_method=RoundType.half_even,
+                                        is_dynamic=False)
 quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
                                       output_tensors=INT8_PER_TENSER_SPEC,
                                       weight=INT8_PER_TENSER_SPEC,

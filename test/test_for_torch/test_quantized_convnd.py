@@ -9,8 +9,9 @@ import quark.torch.kernel  # noqa
 import torch
 # import quark.torch.quantization.nn.modules.quantize_conv as quant_conv
 import quark.torch.quantization.nn.modules.quantize_conv_bn_fused as conv_bn_fused
-from quark.torch.quantization.config.config import QuantizationConfig
-from quark.torch.quantization.config.custom_config import INT8_PER_TENSER_SPEC
+from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
@@ -34,6 +35,13 @@ def test_QuantizedConvBatchNorm2d():
         assert torch.allclose(float_out.std(), quantized_out.std()), "{} vs {} diffs in std".format(float_conv.__class__.__name__, quantized_conv.__class__.__name__)
 
     # test forward
+    INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                            qscheme=QSchemeType.per_tensor,
+                                            observer_cls=PerTensorMinMaxObserver,
+                                            symmetric=True,
+                                            scale_type=ScaleType.float,
+                                            round_method=RoundType.half_even,
+                                            is_dynamic=False)
     quant_config = QuantizationConfig(weight=INT8_PER_TENSER_SPEC, bias=INT8_PER_TENSER_SPEC)
     for conv, (bn, input_size, q_conv) in conv_map.items():
         input = torch.randn(input_size).to(device)

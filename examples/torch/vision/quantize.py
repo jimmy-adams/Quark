@@ -14,8 +14,9 @@ import torch.fx
 from torch._export import capture_pre_autograd_graph
 import torchvision.transforms as transforms
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import QuantizationConfig, Config
-from quark.torch.quantization.config.type import QuantizationMode
+from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
 from quark.torch.utils.log import ScreenLogger
 
@@ -211,7 +212,13 @@ def main():
     criterion = nn.CrossEntropyLoss().to(device)
 
     # Init quantization config and instance quantizer
-    from quark.torch.quantization.config.custom_config import INT8_PER_TENSER_SPEC
+    INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                            qscheme=QSchemeType.per_tensor,
+                                            observer_cls=PerTensorMinMaxObserver,
+                                            symmetric=True,
+                                            scale_type=ScaleType.float,
+                                            round_method=RoundType.half_even,
+                                            is_dynamic=False)
     quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
                                       output_tensors=INT8_PER_TENSER_SPEC,
                                       weight=INT8_PER_TENSER_SPEC,

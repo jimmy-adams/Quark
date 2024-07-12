@@ -78,7 +78,18 @@ class ModelQuantizer:
                 model.eval()
                 tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
                 from quark.torch.quantization.config.config import Config
-                from quark.torch.quantization.config.custom_config import DEFAULT_W_UINT4_PER_GROUP_CONFIG
+                from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
+                from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
+                DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
+                                                            observer_cls=PerGroupMinMaxObserver,
+                                                            symmetric=False,
+                                                            scale_type=ScaleType.float,
+                                                            round_method=RoundType.half_even,
+                                                            qscheme=QSchemeType.per_group,
+                                                            ch_axis=1,
+                                                            is_dynamic=False,
+                                                            group_size=128)
+                DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
                 quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
                 from torch.utils.data import DataLoader
                 text = "Hello, how are you?"

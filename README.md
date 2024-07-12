@@ -46,7 +46,9 @@ After successfully installing the necessary packages, you can now proceed to run
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
+from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
 from quark.torch.quantization.config.custom_config import DEFAULT_W_UINT4_PER_GROUP_CONFIG
 
 model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m").eval()
@@ -56,7 +58,18 @@ text = "Hello, how are you?"
 tokenized_outputs = tokenizer(text, return_tensors="pt")
 calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
 
+DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
+                                                     observer_cls=PerGroupMinMaxObserver,
+                                                     symmetric=False,
+                                                     scale_type=ScaleType.float,
+                                                     round_method=RoundType.half_even,
+                                                     qscheme=QSchemeType.per_group,
+                                                     ch_axis=1,
+                                                     is_dynamic=False,
+                                                     group_size=128)
+DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
+
 quantizer = ModelQuantizer(quant_config)
 quant_model = quantizer.quantize_model(model, calib_dataloader)
 ```

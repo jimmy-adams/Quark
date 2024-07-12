@@ -1,0 +1,235 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
+import json
+import argparse
+from dataclasses import replace
+
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
+from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
+
+'''
+Instructions for Setting Up Quark Quantization Configuration:
+Step 1: Configure `QuantizationSpec` for torch.Tensors. Specify attributes such as dtype, observer_cls, etc.
+Step 2: Establish `QuantizationConfig` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias.
+Step 3: Set up the overall `Config` for the model. This includes:
+        - global_quant_config (required)
+        - layer_type_quant_config
+        - layer_quant_config
+        - exclude
+        - pre_quant_opt_config
+        - algo_config
+        - quant_mode
+'''
+
+
+# Step 1: Configure `QuantizationSpec` for torch.Tensors. Specify attributes such as dtype, observer_cls, etc.
+
+FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
+
+BFLOAT16_SPEC = QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=PlaceholderObserver)
+
+FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                       qscheme=QSchemeType.per_tensor,
+                                       observer_cls=PerTensorMinMaxObserver,
+                                       is_dynamic=False)
+
+INT4_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int4,
+                                        qscheme=QSchemeType.per_tensor,
+                                        observer_cls=PerTensorMinMaxObserver,
+                                        symmetric=True,
+                                        scale_type=ScaleType.float,
+                                        round_method=RoundType.half_even,
+                                        is_dynamic=False)
+
+INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
+                                         observer_cls=PerChannelMinMaxObserver,
+                                         symmetric=True,
+                                         scale_type=ScaleType.float,
+                                         round_method=RoundType.half_even,
+                                         qscheme=QSchemeType.per_channel,
+                                         ch_axis=0,
+                                         is_dynamic=False)
+
+INT4_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
+                                           observer_cls=PerGroupMinMaxObserver,
+                                           symmetric=True,
+                                           scale_type=ScaleType.float,
+                                           round_method=RoundType.half_even,
+                                           qscheme=QSchemeType.per_group,
+                                           ch_axis=1,
+                                           is_dynamic=False,
+                                           group_size=128)
+
+UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
+                                             observer_cls=PerGroupMinMaxObserver,
+                                             symmetric=False,
+                                             scale_type=ScaleType.float,
+                                             round_method=RoundType.half_even,
+                                             qscheme=QSchemeType.per_group,
+                                             ch_axis=1,
+                                             is_dynamic=False,
+                                             group_size=128)
+
+INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                        qscheme=QSchemeType.per_tensor,
+                                        observer_cls=PerTensorMinMaxObserver,
+                                        symmetric=True,
+                                        scale_type=ScaleType.float,
+                                        round_method=RoundType.half_even,
+                                        is_dynamic=False)
+
+INT8_PER_TENSER_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                                qscheme=QSchemeType.per_tensor,
+                                                observer_cls=PerTensorMinMaxObserver,
+                                                symmetric=True,
+                                                scale_type=ScaleType.float,
+                                                round_method=RoundType.half_even,
+                                                is_dynamic=True)
+
+INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                           observer_cls=PerGroupMinMaxObserver,
+                                           symmetric=True,
+                                           scale_type=ScaleType.float,
+                                           round_method=RoundType.half_even,
+                                           qscheme=QSchemeType.per_group,
+                                           ch_axis=1,
+                                           is_dynamic=False,
+                                           group_size=128)
+
+
+# Step 2: Establish `QuantizationConfig` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias.
+
+# Float16 config
+FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)
+
+# Fp8(e4m3) config
+W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                                   weight=FP8_PER_TENSOR_SPEC)
+
+W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                                        weight=FP8_PER_TENSOR_SPEC,
+                                                        output_tensors=FP8_PER_TENSOR_SPEC)
+
+# Int per tensor config
+W_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSER_SPEC)
+
+W_INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT8_PER_TENSER_SPEC)
+
+W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
+                                                     weight=INT8_PER_TENSER_SPEC)
+
+W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_DYNAMIC_SPEC,
+                                                             weight=INT8_PER_TENSER_DYNAMIC_SPEC)
+
+# Int per Channel Config
+W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
+
+# Int per Group Config
+W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
+
+W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+
+W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_SPEC,
+                                                         weight=UINT4_PER_GROUP_ASYM_SPEC)
+
+W_INT8_PER_GROUP_CONFIG = QuantizationConfig(weight=INT8_PER_GROUP_SYM_SPEC)
+
+# Step 3: Set up the overall `Config` for the model.
+
+def get_config(args: argparse.Namespace, model_type: str) -> Config:
+
+    # Set up `Config` with `global_quant_config`(required).
+    quant_config = None
+    if args.quant_scheme == 'w_fp8_a_fp8':
+        quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG)
+    elif args.quant_scheme == 'w_fp8_a_fp8_o_fp8':
+        quant_config = Config(global_quant_config=W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG)
+    elif args.quant_scheme == 'w_int4_per_tensor':
+        quant_config = Config(global_quant_config=W_INT4_PER_TENSOR_CONFIG)
+    elif args.quant_scheme == 'w_int4_per_channel_sym':
+        quant_config = Config(global_quant_config=W_INT4_PER_CHANNEL_CONFIG, )
+    elif args.quant_scheme == 'w_int4_per_group_sym':
+        quant_config = Config(global_quant_config=W_INT4_PER_GROUP_SYM_CONFIG, )
+        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
+    elif args.quant_scheme == 'w_uint4_per_group_asym':
+        quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
+        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
+    elif args.quant_scheme == 'w_uint4_a_bfloat16_per_group_asym':
+        quant_config = Config(global_quant_config=W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG)
+        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
+    elif args.quant_scheme == 'w_int8_per_tensor_sym':
+        quant_config = Config(global_quant_config=W_INT8_PER_TENSOR_CONFIG)
+    elif args.quant_scheme == 'w_int8_per_group_sym':
+        quant_config = Config(global_quant_config=W_INT8_PER_GROUP_CONFIG)
+    elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym':
+        quant_config = Config(global_quant_config=W_INT8_A_INT8_PER_TENSOR_CONFIG)
+    elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym_dynamic':
+        quant_config = Config(global_quant_config=W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG)
+    else:
+        quant_config = Config(global_quant_config=FLOAT16_CONFIG)
+
+    # Set up `Config` with `layer_quant_config`
+    if args.kv_cache_dtype is not None:
+        if args.kv_cache_dtype == "fp8":
+            KV_CACHE_SPEC = FP8_PER_TENSOR_SPEC
+
+        KV_CACHE_CFG = {
+            "*.v_proj":
+            QuantizationConfig(input_tensors=quant_config.global_quant_config.input_tensors,
+                               weight=quant_config.global_quant_config.weight,
+                               output_tensors=KV_CACHE_SPEC),
+            "*.k_proj":
+            QuantizationConfig(input_tensors=quant_config.global_quant_config.input_tensors,
+                               weight=quant_config.global_quant_config.weight,
+                               output_tensors=KV_CACHE_SPEC),
+        }
+        quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG)
+
+
+    # Set up `Config` with `exclude`
+    if model_type in ["llama", 'opt', 'qwen2']:
+        EXCLUDE_LAYERS = ["lm_head"]
+        quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+
+    # Set up `Config` with `algo_config`
+    if args.quant_algo == 'awq':
+        # AWQ is only tested with w_int4/uint4_per_group quantization in Quark
+        assert args.quant_scheme in ['w_uint4_per_group_asym', "w_int4_per_group_sym", "w_int8_per_group_sym"]
+        quant_config = replace(quant_config, algo_config=AWQConfig())
+        algo_config_file = 'models/' + model_type + '/awq_config.json'
+        with open(algo_config_file, 'r') as file:
+            algo_config_info = json.load(file)
+        assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'scaling_layers')
+        quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
+        quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+        quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
+    elif args.quant_algo == 'gptq':
+        # GPTQ is only tested with uint4_per_group quantization in Quark
+        assert args.quant_scheme in ['w_uint4_per_group_asym']
+        quant_config = replace(quant_config, algo_config=GPTQConfig())
+        algo_config_file = 'models/' + model_type + '/gptq_config.json'
+        with open(algo_config_file, 'r') as file:
+            algo_config_info = json.load(file)
+        assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'inside_layer_modules')
+        quant_config.algo_config.inside_layer_modules = algo_config_info['inside_layer_modules']
+        quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+        quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
+    elif args.quant_algo == 'smoothquant':
+        quant_config = replace(quant_config, algo_config=SmoothQuantConfig())
+        # SmoothQuant and AWQ share the same algo_config_file
+        algo_config_file = 'models/' + model_type + '/awq_config.json'
+        with open(algo_config_file, 'r') as file:
+            algo_config_info = json.load(file)
+        assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'scaling_layers')
+        quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
+        quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+        quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
+
+    if args.quant_algo is not None and model_type is None:
+        raise ValueError(f"{args.quant_algo} is not tested for current model")
+
+    return quant_config

@@ -4,7 +4,7 @@ This document provides examples of quantizing and exporting the language models(
 
 ## Models supported
 
-| Model Family | Model Name              |  FP16    | BFP16   | FP8(+FP8_KV_CACHE) | W_UIN4(Per group)+A_BF16(+AWQ/GPTQ) | INT8    | SmoothQuant | FP8 SafeTensors Export | INT8 ONNX Export |
+| Model Family | Model Name              |  Float16    | BFloat16   | FP8(+FP8_KV_CACHE) | W_UIN4(Per group)+A_BF16(+AWQ/GPTQ) | INT8    | SmoothQuant | FP8 SafeTensors Export | INT8 ONNX Export |
 | ------------ | ----------------------- |  ------- | ------- | ------------------ | ----------------------------------- | ------- | ----------- | ---------------------- | ---------------- |
 | LLAMA 2      | meta-llama/Llama-2-*-hf |  &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |
 | LLAMA 3      | meta-llama/Llama-3-*-hf |  &check; | &check; | &check;            | &check;                             | &check; | &check;     | &check;                | &check;          |

@@ -39,18 +39,42 @@ model.eval()
 tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
 
 # 2. Set quantization configuration
-from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
-# 2-1. For weight only quantization, please uncomment the following 2 lines.
-from quark.torch.quantization.config.custom_config import DEFAULT_W_UINT4_PER_GROUP_CONFIG
+# 2-1. For weight only quantization, please uncomment the following lines.
+DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
+                                                    observer_cls=PerChannelMinMaxObserver,
+                                                    symmetric=False,
+                                                    scale_type=ScaleType.float,
+                                                    round_method=RoundType.half_even,
+                                                    qscheme=QSchemeType.per_group,
+                                                    ch_axis=0,
+                                                    is_dynamic=False,
+                                                    group_size=32)
+DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
 
-# 2-2. For dynamic quantization, please uncomment the following 2 lines.
-# from quark.torch.quantization.config.custom_config import DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG
+# 2-2. For dynamic quantization, please uncomment the following lines.
+# INT8_PER_TENSER_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
+#                                                 qscheme=QSchemeType.per_tensor,
+#                                                 observer_cls=PerTensorMinMaxObserver,
+#                                                 symmetric=True,
+#                                                 scale_type=ScaleType.float,
+#                                                 round_method=RoundType.half_even,
+#                                                 is_dynamic=True)
+# DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_DYNAMIC_SPEC,
+#                                                                      weight=INT8_PER_TENSER_DYNAMIC_SPEC)
 # quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG)
 
-# 2-3. For static quantization , please uncomment the following 2 lines.
-# from quark.torch.quantization.config.custom_config import DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG
+# 2-3. For static quantization , please uncomment the following lines.
+# FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+#                                        qscheme=QSchemeType.per_tensor,
+#                                        observer_cls=PerTensorMinMaxObserver,
+#                                        is_dynamic=False)
+# DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+#                                                            weight=FP8_PER_TENSOR_SPEC)
 # quant_config = Config(global_quant_config=DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG)
 
 # 3. Define calibration dataloader (still need this step for weight only and dynamic quantization)

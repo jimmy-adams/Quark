@@ -14,6 +14,9 @@ from quark.torch.quantization.graph.processor import insert_quantizer
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -108,9 +111,13 @@ class TinyModel(nn.Module):
 
 def test_annotation():
     from torch._export import capture_pre_autograd_graph
-    from quark.torch.quantization.config.config import QuantizationConfig, Config
-    from quark.torch.quantization.config.type import QuantizationMode
-    from quark.torch.quantization.config.custom_config import INT8_PER_TENSER_SPEC
+    INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                            qscheme=QSchemeType.per_tensor,
+                                            observer_cls=PerTensorMinMaxObserver,
+                                            symmetric=True,
+                                            scale_type=ScaleType.float,
+                                            round_method=RoundType.half_even,
+                                            is_dynamic=False)
     quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
                                       output_tensors=INT8_PER_TENSER_SPEC,
                                       weight=INT8_PER_TENSER_SPEC,
