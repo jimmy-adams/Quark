@@ -1,6 +1,6 @@
 /docs @zhaofeng @kewang2 @luow @bowenbao @tfernand
 /examples/torch/ @zhaofeng @meng @luow @xniu @bowenbao @kewang2 @tfernand
-/examples/torch/language_modeling/internal_scripts/run_regression_testing_export.sh @yuzho @xinlithu
+/examples/torch/language_modeling/internal_scripts/ @yuzho @xinlithu
 /quark/torch/algorithm @zhaofeng @zhaolin @luow
 /quark/torch/export @kewang2 @zhaofeng @bowenbao @tfernand @luow @bowenbao
 /quark/torch/kernel @meng @zhaofeng @luow @bowenbao @tfernand
