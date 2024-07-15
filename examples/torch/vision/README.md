@@ -1,10 +1,16 @@
 #  Vision Model Quantization using Quark
 
-In this example, we present a vision model quantization workflow. The user specified a `nn.Module` and transformed the model to `torch.fx.GraphModule` format by using PyTorch API. During the quantization process, after annotation and insertion quantizers, this modified `fx.GraphModule` can be used to perform PTQ (Post Training Quantization, and QAT :Quantization Aware Training will be released in the future.). We supply a demonstration code and show how users assign `quant config`, more information can be found in  [User Guide](./../../../docs/source/md_sources/user_guide.md).
+In this example, we present a vision model quantization workflow. The user specified a `nn.Module` and transformed the model to `torch.fx.GraphModule` format by using PyTorch API. During the quantization process, after annotation and insertion quantizers, this modified `fx.GraphModule` can be used to perform PTQ (Post Training Quantization), or/and QAT (Quantization Aware Training). We supply a demonstration code and show how users assign `quant config`, more information can be found in  [User Guide](./../../../docs/source/md_sources/user_guide.md).
 
 ### PTQ
 
 In PTQ, after the `FakeQuantize` is inserted, during the calibration, the `observer` is activated for recoding the tensor's distribution the values such as min and max will be recorded to calculate quant parameters, while not performing fake quantizing. This means all the calculations are under FP32 precision. After the calibration, we will activate the fake quantizer to perform quantization and evaluation.
+
+### QAT
+
+Same as PTQ, after the model is prepared. During the training process, both `observer` and `fake_quant` are effective, `observer` is used for recording the tensor's distribution such as min and max value to calculate quantization parameters, and the tensor will be quantized by `fake_quant`.
+
+
 
 ## Quick Start
 
@@ -18,6 +24,17 @@ python3 quantize.py --data_dir [Train and Test Data floder] \
                     --export_dir [dir to save exported model]
 ```
 
+Users can also select to perform QAT to further improve classification accuracy.
+Typically, that there are some training parameters that need to be modified for higher accuracy.
+```
+python3 quantize.py --data_dir [Train and Test Data floder] \
+                    --model_name [mobilenetv2 or resnet18] \
+                    --pretrained [Pre-trained model file address] \
+                    --model_export onnx
+                    --export_dir [dir to save exported model] \
+                    --qat True
+```
+
 ## **Fine-Grained User Guide**
 
 **Step1:Prepare float point model, dataset, loss function**
@@ -26,7 +43,8 @@ python3 quantize.py --data_dir [Train and Test Data floder] \
 from torchvision.models import resnet18
 float_model = resnet18(pretrained=False)
 float_model.load_state_dict(torch.load(pretrained))
-val_loader = prepare_data_loaders(args.data_dir)
+calib_loader = prepare_calib_dataset(args.data_dir, device, calib_length=args.train_batch_size * 10)
+train_loader, val_loader = prepare_data_loaders(args.data_dir)
 criterion = nn.CrossEntropyLoss().to(device)
 ```
 
@@ -62,22 +80,38 @@ quant_config = Config(global_quant_config=quant_config,
 quantizer = ModelQuantizer(quant_config)
 ```
 
-**Step4: Generate the prepared graph model and perform calibration**
+**Step4: Generate the quantized graph model by performing calibration**
 
 ```
-prepared_model = quantizer.quantize_model(graph_model, val_loader)
+quantized_model = quantizer.quantize_model(graph_model, calib_loader)
+```
+**Step5 (Optional): QAT for more high accuracy**
+
+```
+train(quantized_model, train_loader, val_loader, criterion, device_ids)
 ```
 
-**Step5: Export to ONNX**
+**Step6: Validate model performance and export**
 
 ```
+acc1_quant = validate(val_loader, quantized_model, criterion, device)
+freezed_model = quantizer.freeze(prepared_model)
+acc1_freeze = validate(val_loader, freezed_model, criterion, device)
+# check whether acc1_quant == acc1_freeze
+
+# ==============export to ONNX ==================
 from quark.torch import ModelExporter
 from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
 config = DEFAULT_EXPORTER_CONFIG
-freezed_model = quantizer.freeze(prepared_model)
 exporter = ModelExporter(config=config, export_dir=args.export_dir)
 example_inputs = (torch.rand(batch_size, 3, 224, 224).to(device),)
 exporter.export_onnx_model(freezed_model, example_inputs[0])
+
+# ==========export using torch.export============
+example_inputs = (next(iter(val_loader))[0].to(device),)
+model_file_path = os.path.join(args.export_dir, args.model_name + ".pth")
+exported_model = torch.export.export(freezeded_model, example_inputs)
+torch.export.save(exported_model, model_file_path)
 ```
 
 <!--

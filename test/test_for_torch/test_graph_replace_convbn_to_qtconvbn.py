@@ -263,7 +263,7 @@ def test_replace_convbn_to_qt_convnb():
     batch_shape = [4, 3, 112, 112]
     example_inputs = (torch.ones(batch_shape).to(device), )
     graph_model = capture_pre_autograd_graph(model, example_inputs)
-    replace_conv2dbn_quantizedconv_module(graph_model, ptq= False)
+    replace_conv2dbn_quantizedconv_module(graph_model)
     replace_linear_qtlinear(graph_model)
     model_out = model(example_inputs[0])
     count_quantconvbn2d, count_quantlinear = 0, 0

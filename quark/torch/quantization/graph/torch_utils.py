@@ -8,6 +8,12 @@ import torch
 import torch.fx
 from torch import ops  # type: ignore[attr-defined]
 from quark.torch.quantization.graph.optimization.activate_dropout import ActivateDropoutNode
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
+from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.utils.log import DebugLogger, ScreenLogger
+# from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
+in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
+logger = ScreenLogger(__name__)
 
 
 def is_conv_like_node(node: torch.fx.Node) -> bool:
@@ -39,14 +45,63 @@ def is_conv3d_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target == ops.aten.conv3d.default
 
 
+# ------------------------QAT -----------------
+# During train, enable bn update
+# During eval, disable bn update
+def _active_bn_(model: torch.fx.GraphModule, enable: bool = True) -> None:
+    for module in model.modules():
+        if isinstance(module, QuantizedConvBatchNorm2d):
+            if enable is True:
+                module.update_bn_stats()
+            else:
+                module.freeze_bn_stats()
+    out_log = 'Enable update bn_stats.' if enable else 'Freeze bn_stats.'
+    logger.info(out_log)
+    return
+
+
+# QAT
+# During train, enable observer update
+# During eval, disable observer update
+def _enable_observer(model: torch.fx.GraphModule, enable: bool = True) -> None:
+    for module in model.modules():
+        if isinstance(module, FakeQuantize):
+            if enable is True:
+                module.enable_observer()
+            else:
+                module.disable_observer()
+    out_log = 'Enable observer.' if enable else 'Disable observer.'
+    logger.info(out_log)
+    return
+
+
+# QAT
+# During train, enable FakeQuantize
+# During eval,  enable FakeQuantize
+def _enable_fake_quant(model: torch.fx.GraphModule, enable: bool = True) -> None:
+    for module in model.modules():
+        if isinstance(module, FakeQuantize):
+            if enable is True:
+                module.enable_fake_quant()
+            else:
+                module.disable_fake_quant()
+    out_log = 'Enable fake quant.' if enable else 'Disable fake quant.'
+    logger.info(out_log)
+    return
+
+
+# ------------------------QAT -----------------
+
+
 def _move_exported_model_to_eval(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     """
     Move an exported GraphModule to eval mode.
     This is equivalent to model.eval() but only for certain special ops like dropout, batchnorm.
     QAT users should call this before performing inference on the model.
     """
-    model.freeze_bn_stats()
-    model.disable_observer_model()
+    _active_bn_(model=model, enable=False)
+    _enable_observer(model=model, enable=False)
+    _enable_fake_quant(model=model, enable=True)
     model = ActivateDropoutNode().apply(model, False)
     return model
 
@@ -58,8 +113,9 @@ def _move_exported_model_to_train(model: torch.fx.GraphModule) -> torch.fx.Graph
     This is equivalent to model.train() but only for certain special ops like dropout, batchnorm.
     QAT users should call this before performing training on the model.
     """
-    model.update_bn_stats()
-    model.enable_observer_model()
+    _active_bn_(model=model, enable=True)
+    _enable_observer(model=model, enable=True)
+    _enable_fake_quant(model=model, enable=True)
     model = ActivateDropoutNode().apply(model, True)
     return model
 

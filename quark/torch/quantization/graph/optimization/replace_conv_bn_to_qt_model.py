@@ -5,11 +5,10 @@
 import torch
 from torch import ops  # type: ignore[attr-defined]
 from torch.fx import GraphModule
-from torch.nn.utils.fusion import fuse_conv_bn_weights
+# from torch.nn.utils.fusion import fuse_conv_bn_weights
 from quark.torch.quantization.graph.torch_utils import is_conv2d_node
 from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr
 from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
-from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.config.config import QuantizationConfig
 from quark.torch.utils.log import ScreenLogger
@@ -17,9 +16,9 @@ from quark.torch.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 
-def replace_conv2dbn_quantizedconv_module(m: GraphModule, ptq: bool = True) -> None:
+def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
     '''
-    replace [ops.aten.conv2d -> ops.aten.cudnn_batch_norm] to QuantConv2d(PTQ)/QuantizedConvBatchNorm2d(QAT)
+    replace [ops.aten.conv2d -> ops.aten.cudnn_batch_norm] to QuantizedConvBatchNorm2d(QAT)
     ops.aten.conv2d:
         args: (Tensor input, Tensor weight, Tensor? bias=None, int[2] stride=1, int[2] padding=0, int[2] dilation=1, int groups=1)
         required: [input, weight]
@@ -61,7 +60,7 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule, ptq: bool = True) -> N
         conv_bias = get_param_and_del_attr(m, conv_bias_node) if conv_bias_node else None
         assert conv_weight is not None
 
-        # init QuantConv2d/QuantizedConvBatchNorm2d
+        # init QuantizedConvBatchNorm2d
         # weight shape: out_channel, in_channel/group, kernel_size_0, kernel_size_1
         # conv_node.target._schema.arguments: ['input', 'weight', 'bias', 'stride', 'padding', 'dilation', 'groups']
 
@@ -88,53 +87,29 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule, ptq: bool = True) -> N
         bn_momentum = bn_node.args[6]
         bn_eps = bn_node.args[7]
 
-        if ptq is True:
-            conv_module = QuantConv2d(
-                conv_in_channels,
-                conv_out_channels,
-                conv_kernel_size,
-                conv_stride,
-                conv_padding,
-                conv_dilation,
-                0,
-                conv_groups,
-                True,  # if bn's running mean is not None, must fold to conv's bias
-                conv_padding_mode,
-                QuantizationConfig())  # init a empty qconfig
-            fused_weight, fused_bias = fuse_conv_bn_weights(conv_weight,
-                                                            conv_bias,
-                                                            bn_run_m,
-                                                            bn_run_v,
-                                                            bn_eps,
-                                                            bn_w,
-                                                            bn_b,
-                                                            transpose=False)
-            conv_module.weight = fused_weight
-            conv_module.bias = fused_bias
-        else:
-            conv_module = QuantizedConvBatchNorm2d(
-                conv_in_channels,
-                conv_out_channels,
-                conv_kernel_size,
-                conv_stride,
-                conv_padding,
-                conv_dilation,
-                conv_groups,
-                conv_bias_node is not None,  # if bn's running mean is not None, must fold to conv's bias
-                conv_padding_mode,
-                bn_eps,
-                bn_momentum,
-                False,
-                QuantizationConfig())  # type: ignore[assignment]
-            conv_module.weight = conv_weight
-            conv_module.bias = conv_bias
-            conv_module.bn.weight = bn_w
-            conv_module.bn.bias = bn_b
-            conv_module.bn.running_mean = bn_run_m
-            conv_module.bn.running_var = bn_run_v
-            conv_module.bn.num_batches_tracked = torch.tensor(
-                0, device=conv_weight.device) if conv_weight is not None else torch.tensor(0)
-            conv_module.bn.eps = bn_node.args[7]
+        conv_module = QuantizedConvBatchNorm2d(
+            conv_in_channels,
+            conv_out_channels,
+            conv_kernel_size,
+            conv_stride,
+            conv_padding,
+            conv_dilation,
+            conv_groups,
+            conv_bias_node is not None,  # if bn's running mean is not None, must fold to conv's bias
+            conv_padding_mode,
+            bn_eps,
+            bn_momentum,
+            False,
+            QuantizationConfig())
+        conv_module.weight = conv_weight
+        conv_module.bias = conv_bias
+        conv_module.bn.weight = bn_w
+        conv_module.bn.bias = bn_b
+        conv_module.bn.running_mean = bn_run_m
+        conv_module.bn.running_var = bn_run_v
+        conv_module.bn.num_batches_tracked = torch.tensor(
+            0, device=conv_weight.device) if conv_weight is not None else torch.tensor(0)
+        conv_module.bn.eps = bn_node.args[7]
 
         input_activation_node = conv_node.args[0]
         convbn_name = conv_node.name + replace_ops_module_name_suffix[type(conv_module)]
@@ -147,7 +122,7 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule, ptq: bool = True) -> N
                 need_to_delete_node.insert(0, next_node)
         [m.graph.erase_node(node) for node in need_to_delete_node]
         count_replace_num += 1
-    logger.info("Totally replace op.conv2d->op.bn to {} count:\t{}".format(conv_module.__class__.__name__,
+    logger.info("Totally replace op.conv2d->op.bn to {} count:\t{}".format(QuantizedConvBatchNorm2d.__name__,
                                                                            count_replace_num))
     m.graph.eliminate_dead_code()
     m.recompile()

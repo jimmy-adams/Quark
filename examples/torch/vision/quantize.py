@@ -5,6 +5,7 @@
 import argparse
 import os
 import time
+import shutil
 import torch
 import torch.nn as nn
 import torch.optim
@@ -26,12 +27,20 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--data_dir', default='/group/modelzoo/test_dataset/Imagenet/', help='Data set directory.')
 parser.add_argument('--model_name', default='resnet18', choices=['mobilenetv2', 'resnet18'], help='Model to be used.')
 parser.add_argument('--pretrained', default=None, help='Pre trained model weights')
+parser.add_argument('--qat', default=False, type=bool, help='Perform QAT to further improve accuracy.')
 parser.add_argument('--workers', default=4, type=int, help='Number of data loading workers to be used.')
-parser.add_argument('--train_batch_size', default=128, type=int, help='Batch size for training.')
-parser.add_argument('--val_batch_size', default=128, type=int, help='Batch size for validation.')
+parser.add_argument('--epochs', default=1, type=int, help='Training epochs.')
+parser.add_argument('--weight_lr', default=1e-6, type=float, help='Initial learning rate of network weights.')
+parser.add_argument('--weight_lr_decay', default=0.94, type=int, help='Learning rate decay ratio of network weights.')
+parser.add_argument('--weight_decay', default=2e-5, type=float, help='Weight decay.')
+parser.add_argument('--train_batch_size', default=64, type=int, help='Batch size for training.')
+parser.add_argument('--val_batch_size', default=64, type=int, help='Batch size for validation.')
 parser.add_argument('--display_freq', default=100, type=int, help='Display training metrics every n steps.')
+parser.add_argument('--val_freq', default=500, type=int, help='Validate model every n steps.')
 parser.add_argument('--save_dir', default='./quant_result', help='Directory to save trained models.')
+parser.add_argument('--weight_lr_decay_steps', type=int, default=10000, help='adjust learning rate for params')
 parser.add_argument('--gpus', type=str, default='0', help='gpu ids to be used for training, seperated by commas')
+parser.add_argument('--quant_ckpt', default=None, help='Dir to save model state_dict.')
 parser.add_argument("--model_export",
                     help="Model export format",
                     default=None,
@@ -81,7 +90,7 @@ class ProgressMeter(object):
         return '[' + fmt + '/' + fmt.format(num_batches) + ']'
 
 
-def prepare_data_loaders(data_path, device='cpu', is_quant=True, calib_length=10000):
+def prepare_calib_dataset(data_path, device='cpu', calib_length=10000):
     normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
     valdir = os.path.join(data_path, 'validation')
     dataset_test = datasets.ImageFolder(
@@ -100,22 +109,71 @@ def prepare_data_loaders(data_path, device='cpu', is_quant=True, calib_length=10
         inputs = torch.stack(inputs).to(device)
         return inputs
 
-    if is_quant:
-        dataset_test = Subset(dataset_test, list(range(min(calib_length, len(dataset_test)))))
-        collate_fn = calibration_collate_fn
-        num_worker = 0
-    else:
-        collate_fn = None
-        num_worker = args.workers
+    dataset_test = Subset(dataset_test, list(range(min(calib_length, len(dataset_test)))))
+    collate_fn = calibration_collate_fn
     test_sampler = torch.utils.data.SequentialSampler(dataset_test)
 
     data_loader_test = DataLoader(dataset_test,
                                   batch_size=args.val_batch_size,
                                   sampler=test_sampler,
                                   collate_fn=collate_fn,
-                                  num_workers=num_worker)
+                                  num_workers=0)
     return data_loader_test
 
+
+def prepare_data_loaders(data_path):
+    normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    traindir = os.path.join(data_path, 'train')
+    valdir = os.path.join(data_path, 'validation')
+    dataset = datasets.ImageFolder(
+        traindir,
+        transforms.Compose([
+            transforms.RandomResizedCrop(224),
+            transforms.RandomHorizontalFlip(),
+            transforms.ToTensor(),
+            normalize,
+        ]))
+    dataset_test = datasets.ImageFolder(
+        valdir,
+        transforms.Compose([
+            transforms.Resize(256),
+            transforms.CenterCrop(224),
+            transforms.ToTensor(),
+            normalize,
+        ]))
+
+    train_sampler = torch.utils.data.RandomSampler(dataset)
+    test_sampler = torch.utils.data.SequentialSampler(dataset_test)
+
+    data_loader = torch.utils.data.DataLoader(dataset,
+                                              batch_size=args.train_batch_size,
+                                              sampler=train_sampler,
+                                              num_workers=8)
+
+    data_loader_test = torch.utils.data.DataLoader(dataset_test,
+                                                   batch_size=args.val_batch_size,
+                                                   sampler=test_sampler,
+                                                   num_workers=8)
+
+    return data_loader, data_loader_test
+
+def train_one_step(model, inputs, criterion, optimizer, step, device):
+    images, target = inputs
+    images = images.to(device, non_blocking=True)
+    target = target.to(device, non_blocking=True)
+
+    # compute output
+    output = model(images)
+    loss = criterion(output, target)
+
+    # measure accuracy and record loss
+    acc1, acc5 = accuracy(output, target, topk=(1, 5))
+
+    # compute gradient and do SGD step
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+    return loss, acc1, acc5
 
 def validate(val_loader, model, criterion, device, full_test=0):
     model.eval()
@@ -133,7 +191,6 @@ def validate(val_loader, model, criterion, device, full_test=0):
             # Input for Prepared model must be fixed, to avoid the last batch
             if full_test is not True and target.shape[0] != args.val_batch_size:
                 print("Break val, batch size: ", images.shape[0], " expected size: ", args.val_batch_size, "batch: ", i)
-                model.train()
                 break
             images = images.to(device, non_blocking=True)
             target = target.to(device, non_blocking=True)
@@ -158,6 +215,35 @@ def validate(val_loader, model, criterion, device, full_test=0):
         print(' * Acc@1 {top1.avg:.3f} Acc@5 {top5.avg:.3f}'.format(top1=top1, top5=top5))
     return top1.avg
 
+def save_directory():
+    return os.path.join(args.save_dir, args.model_name)
+
+
+def save_checkpoint(state, is_best, directory):
+    # mkdir_if_not_exist
+    if directory and (not os.path.isdir(directory)):
+        os.makedirs(directory)
+    if not os.path.isdir(directory):
+        raise RuntimeError("Failed to create dir %r" % directory)
+
+    filepath = os.path.join(directory, 'model.pth')
+    torch.save(state, filepath)
+    if is_best:
+        best_acc1 = state['best_acc1'].item()
+        best_filepath = os.path.join(directory, 'model_best_%5.3f.pth' % best_acc1)
+        shutil.copyfile(filepath, best_filepath)
+        print('Saving best ckpt to {}, acc1: {}'.format(best_filepath, best_acc1))
+    return best_filepath if is_best else filepath
+
+def adjust_learning_rate(optimizer, epoch, step):
+    """Sets the learning rate to the initial LR decayed by decay ratios"""
+    weight_lr_decay_steps = args.weight_lr_decay_steps
+    for param_group in optimizer.param_groups:
+        if step != 0 and step % weight_lr_decay_steps == 0:
+            old_lr = param_group['lr']
+            lr = args.weight_lr * (args.weight_lr_decay**(step / weight_lr_decay_steps))
+            param_group['lr'] = lr
+            print("adjust lr from: ", old_lr, " to: ", lr)
 
 def accuracy(output, target, topk=(1, )):
     """Computes the accuracy over the k top predictions for the specified values of k"""
@@ -173,6 +259,72 @@ def accuracy(output, target, topk=(1, )):
             correct_k = correct[:k].flatten().float().sum(0, keepdim=True)
             res.append(correct_k.mul_(100.0 / batch_size))
         return res
+
+
+def train(model, train_loader, val_loader, criterion, device_ids):
+    model.train()
+    best_acc1 = 0
+    best_filepath = None
+
+    if device_ids is not None and len(device_ids) > 0:
+        device = f"cuda:{device_ids[0]}"
+        model = model.to(device)
+        if len(device_ids) > 1:
+            model = nn.DataParallel(model, device_ids=device_ids)
+    if device_ids is None:
+        device = 'cpu'
+
+    batch_time = AverageMeter('Time', ':6.3f')
+    data_time = AverageMeter('Data', ':6.3f')
+    losses = AverageMeter('Loss', ':.4e')
+    top1 = AverageMeter('Acc@1', ':6.2f')
+    top5 = AverageMeter('Acc@5', ':6.2f')
+
+    optimizer = torch.optim.Adam(model.parameters(), args.weight_lr, weight_decay=args.weight_decay)
+
+    for epoch in range(args.epochs):
+        progress = ProgressMeter(len(train_loader) * args.epochs, [batch_time, data_time, losses, top1, top5],
+                                 prefix="Epoch[{}], Step: ".format(epoch))
+
+        for i, (images, target) in enumerate(train_loader):
+            end = time.time()
+            # measure data loading time
+            data_time.update(time.time() - end)
+            step = len(train_loader) * epoch + i
+
+            adjust_learning_rate(optimizer, epoch, step)
+            loss, acc1, acc5 = train_one_step(model, (images, target), criterion, optimizer, step, device)
+
+            # measure elapsed time
+            batch_time.update(time.time() - end)
+            end = time.time()
+
+            losses.update(loss.item(), images.size(0))
+            top1.update(acc1[0], images.size(0))
+            top5.update(acc5[0], images.size(0))
+
+            if step % args.display_freq == 0:
+                progress.display(step)
+
+            if step % args.val_freq == 0:
+                # evaluate on validation set
+                print('epoch: {}, step: {}'.format(epoch, i))
+                acc1 = validate(val_loader, model, criterion, device)
+                # remember best acc@1 and save checkpoint
+                is_best = acc1 > best_acc1
+                best_acc1 = max(acc1, best_acc1)
+                filepath = save_checkpoint(
+                    {
+                        'epoch': epoch + 1,
+                        'state_dict': model.state_dict() if not isinstance(model, nn.DataParallel)
+                        else model.module.state_dict(),
+                        'best_acc1': best_acc1
+                    }, is_best, save_directory())
+                if is_best:
+                    best_filepath = filepath
+                model.train()
+
+    return best_filepath
 
 
 def load_model(model_name):
@@ -207,7 +359,8 @@ def main():
 
     # Init dummy input, dataset, float model
     example_inputs = (torch.rand(args.train_batch_size, 3, 224, 224).to(device), )
-    val_loader = prepare_data_loaders(args.data_dir, device, is_quant=True, calib_length=args.train_batch_size * 10)
+    calib_loader = prepare_calib_dataset(args.data_dir, device, calib_length=args.train_batch_size * 10)
+    train_loader, val_loader = prepare_data_loaders(args.data_dir)
     float_model = load_model(args.model_name).to(device)
     criterion = nn.CrossEntropyLoss().to(device)
 
@@ -229,15 +382,16 @@ def main():
     graph_model = get_graph_module(float_model, example_inputs)
 
     # optimize GraphModule and insert quantizer
-    quantized_model = quantizer.quantize_model(graph_model, val_loader)
-
-    # validate the verfication result after quantization
-    val_loader = prepare_data_loaders(args.data_dir, device, is_quant=False)
+    quantized_model = quantizer.quantize_model(graph_model, calib_loader)
+    # Test the validation accuracy after PTQ
     # acc1 = validate(val_loader, quantized_model, criterion, device)
 
-    # Export quantized model to onnx or torch.compile optimized model
+    # User can train the model (QAT) to further improve accuracy.
+    if args.qat is True:
+        train(quantized_model, train_loader, val_loader, criterion, device_ids)
+
     if args.model_export is not None:
-        freezeded_model = quantizer.freeze(quantized_model)
+        freezeded_model = quantizer.freeze(quantized_model.eval())
         if args.model_export == "onnx":
             from quark.torch import ModelExporter
             from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG

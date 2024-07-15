@@ -263,13 +263,3 @@ class FreezedFakeQuantize(nn.Module):
         freezed_fake_quantize_model.quant_max = getattr(fake_quantize_model, 'quant_max', None)
         freezed_fake_quantize_model.mx_element_dtype = fake_quantize_model.mx_element_dtype
         return freezed_fake_quantize_model
-
-
-def enable_observer_model(mod: nn.Module) -> None:
-    if isinstance(mod, FakeQuantize):
-        mod.enable_observer()
-
-
-def disable_observer_model(mod: nn.Module) -> None:
-    if isinstance(mod, FakeQuantize):
-        mod.disable_observer()

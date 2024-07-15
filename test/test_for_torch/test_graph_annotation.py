@@ -131,7 +131,7 @@ def test_annotation():
     graph_model = capture_pre_autograd_graph(model, example_inputs)
     from quark.torch.quantization.graph.processor import processor
     # graph_model = processor._quant_optimize(graph_model)
-    processor.replace_conv2dbn_quantizedconv_module(graph_model, ptq = False)
+    processor.replace_conv2dbn_quantizedconv_module(graph_model)
     processor.replace_linear_qtlinear(graph_model)
     processor.replace_conv2d_qtconv2d(graph_model)
     graph_model = processor.transform_for_annotation(graph_model)
@@ -151,7 +151,6 @@ def test_annotation():
     assert group_id_dic.keys() == Edg_or_Node_to_Group_Id.keys()
     assert group_id_dic == Edg_or_Node_to_Group_Id, " you may modified the annotation function, and influence the quantizer insertation"
 
-    processor._update_model_function(graph_model)
     graph_model = processor.allow_exported_model_train_eval(graph_model)
 
     replaced_convbn2d_num, replace_linear_num, replace_conv2d = 0, 0, 0
