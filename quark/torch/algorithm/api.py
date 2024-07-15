@@ -10,6 +10,7 @@ from torch.utils.data import DataLoader
 from typing import Dict, List, Optional, Union
 from quark.torch.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.tensor_quantize import FakeQuantize
 
 logger = ScreenLogger(__name__)
 
@@ -50,6 +51,11 @@ def apply_advanced_quant_algo(
         logger.info("Advanced algorithm start.")
         assert hasattr(config.algo_config, "processor")
         device = model.device
+
+        for module in model.modules():
+            if isinstance(module, FakeQuantize):
+                module.disable_fake_quant()
+                module.disable_observer()
 
         quantizer = config.algo_config.processor(model, config.algo_config, dataloader)
         quantizer.apply()
