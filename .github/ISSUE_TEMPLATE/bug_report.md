@@ -19,3 +19,8 @@ python tools/collect_env.py
 ```
 
 (Paste the output here)
+
+<!--
+## License
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

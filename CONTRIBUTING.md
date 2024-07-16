@@ -59,3 +59,8 @@ Use GitHub issues to track public bugs. Provide clear descriptions and instructi
 
 ## License
 By contributing to Quark, you agree that your contributions will be licensed under the terms specified in the LICENSE file located in the root directory of this source tree.
+
+<!--
+## License
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

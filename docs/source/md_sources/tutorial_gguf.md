@@ -199,3 +199,8 @@ The results are shown in table 2:
 (2) For the experiment settings above, the quantization process in Quark is a little different from that in `llama.cpp`. In Quark, only weights are quantized and activations kept in float32 without being quantized. **However in `llama.cpp`, activations are quantized to `Q8_1` implicitly when weights are in `Q4_1`**.
 
 **Note**: Users should choose quant schemes that match `llama.cpp` as much as possible.
+
+<!-- 
+## License
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

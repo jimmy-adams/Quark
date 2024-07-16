@@ -12,3 +12,8 @@ A clear and concise description of what content in Quark's documentation is an i
 
 **Suggest a potential alternative/fix**
 Tell us how we could improve the documentation in this regard.
+
+<!--
+## License
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->
