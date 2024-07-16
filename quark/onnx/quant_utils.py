@@ -1974,8 +1974,9 @@ def find_int16_scale(x: float) -> Tuple[float, float, float]:
 def remove_initializer_from_input(model: ModelProto) -> ModelProto:
 
     if model.ir_version < 4:
-        logger.warning("Model with ir_version below 4 requires to include initilizer in graph input")
-        return model
+        logger.warning(
+            "Model with ir_version below 4 requires to include initilizer in graph input, change ir_version to 7")
+        model.ir_version = 7
 
     inputs = model.graph.input
     name_to_input = {}
