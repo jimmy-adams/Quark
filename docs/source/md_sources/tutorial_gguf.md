@@ -17,7 +17,7 @@ After quantization, Quark can export the quantized model in different formats. Q
 The structure of GGUF file is shown in Figure 1:
 
 <figure>
-  <img src="../_static/gguf_structure.png" />
+  <img src="https://github.com/ggerganov/ggml/assets/1991296/c3623641-3a1d-408e-bfaf-1b7c4e16aa63" />
   <div align="center">
     <figcaption>Figure 1</figcaption>
   </div>
