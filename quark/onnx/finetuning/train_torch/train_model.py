@@ -97,9 +97,9 @@ class ModelOptimizer:
             else:
                 out_data_quant = self._module_forward(quant_module, inp_data_quant)
             # Calculate total loss
-            recons_loss = TrainLoss.compute_recon_loss(out_data_quant, out_data_float)
+            recons_loss = TrainLoss.calc_recon_loss(out_data_quant, out_data_float)
             if params.algorithm == "adaround":
-                round_loss = TrainLoss.compute_round_loss(quantizer.alpha, params, iteration)
+                round_loss = TrainLoss.calc_round_loss(quantizer.alpha, params, iteration)
                 total_loss = recons_loss + round_loss
             else:
                 total_loss = recons_loss

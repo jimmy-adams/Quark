@@ -10,7 +10,15 @@ from torch.utils.data import DataLoader
 
 class TrainParameters:
     """
-    Configuration parameters for training
+    Configuration parameters for AdaRound and AdaQuant algorithms.
+
+    The AdaRound is referenced from the following paper:
+    "Markus Nagel et al., Up or Down? Adaptive Rounding for Post-Training Quantization,
+    arXiv:2004.10568, 2020."
+
+    The AdaQuant is referenced from the following paper:
+    "Itay Hubara et al., Improving Post Training Neural Quantization: Layer-wise Calibration and Integer Programming,
+    arXiv:2006.10518, 2020."
     """
 
     def __init__(
