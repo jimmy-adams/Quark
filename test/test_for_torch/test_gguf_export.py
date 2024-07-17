@@ -8,12 +8,75 @@ import os
 from quark.torch.export.gguf_export.tensor_convert import convert_to_gguf, convert_from_gguf
 from gguf import GGMLQuantizationType
 import pytest
+import typing
+
+# flake8: noqa: C901
+def generate_test_data():
+    test_data = {
+        'inpt':
+            torch.tensor([[  0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0, 160,  55,  64,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0, 224,  13,  61,   0,  32,  61,  61,   0,  32,  61,  60,
+                0, 192, 212, 189,   0,   0,   0,   0,   0,  32,  61,  60,   0,   0,
+                0,   0,   0, 224,  13, 189,   0,  32, 189, 188,   0, 224,  13,  61,
+                0,  32,  61,  61,   0, 224, 141,  61,   0,  32,  61, 188,   0,  32,
+                61,  61,   0,   0,   0,   0,   0,  32,  61, 188,   0,  32,  61,  60,
+                0, 224,  13, 189,   0, 224, 141, 189,   0,   0,   0,   0,   0, 224,
+                141,  61,   0,  32,  61,  60,   0,  32, 189, 188,   0,  32,  61,  60,
+                0,  32,  61,  60,   0,  32, 189, 188,   0, 224, 141,  61,   0,  32,
+                189,  60,   0,  32,  61,  60,   0, 224,  13, 189,   0,  32,  61, 188,
+                0,  32,  61,  60],
+            [  0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,  32, 159, 192,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                0,   0,   0,  96, 229, 188,   0,  96, 143, 189,   0,  96, 101, 188,
+                0,   0, 172,  61,   0,  96, 101,  60,   0,  96, 101,  60,   0,  96,
+                229, 188,   0,  96, 229,  60,   0,  96, 229,  60,   0,  96, 101, 189,
+                0,  96, 101, 189,   0,  96, 101, 189,   0,  96, 101, 188,   0,   0,
+                0,   0,   0,   0,   0,   0,   0,   0,  44, 189,   0,  96, 229, 188,
+                0,  96, 143,  61,   0,  96, 229,  61,   0,  96, 101, 188,   0,   0,
+                44, 189,   0,  96, 143, 189,   0,  96, 229,  60,   0,  96, 229, 188,
+                0,  96, 229, 188,   0,   0,  44, 189,   0, 192, 200, 189,   0,  96,
+                101, 189,   0,  96, 101, 188,   0,  96, 229,  60,   0,  96, 101,  60,
+                0,  96, 229, 188]], dtype=torch.uint8),
+        'scale':
+            torch.tensor([[  0, 224,  67,  62,   0,  32,  61,  60],
+                          [  0, 192, 169,  62,   0,  96, 101,  60]], dtype=torch.uint8),
+        'zero_point':
+            torch.tensor([[  0,   0,   0,   0,   0,   0,  16,  65],
+                          [  0,   0, 112,  65,   0,   0, 224,  64]], dtype=torch.uint8),
+        'result':
+            torch.tensor([[ 31,  50,   0, 128,   0,   0,   0,   0,   0,   0, 240,   0,   0,   0,
+                            0,   0,   0,   0,   0,   0, 233,  33, 166, 174, 172, 109,  58, 144,
+                            249, 170, 121, 166, 167, 124, 253, 191, 168, 109, 137, 168],
+                          [ 78,  53, 249, 196, 255, 255, 255, 255, 255, 255,  15, 255, 255, 255,
+                            255, 255, 255, 255, 255, 255,  43,  35,  70, 174,  85, 194, 246, 109,
+                            72,  40, 149,  89,  89,  67,   3,  51, 102, 151, 135,  84]],
+                          dtype=torch.uint8)
+    }
+    test_data['inpt'] = test_data['inpt'].view(torch.float32)
+    test_data['scale'] = test_data['scale'].view(torch.float32)
+    test_data['zero_point'] = test_data['zero_point'].view(torch.float32)
+    return test_data
+
 
 def test_convert_to_gguf():
     cur_file_dir = os.path.dirname(__file__)
     test_dir = os.path.dirname(cur_file_dir)
-    test_data = torch.load(
-        os.path.join(test_dir, "test_data/gguf_test_data.pt"))
+    test_data = generate_test_data()
     inpt = test_data["inpt"]
     scale = test_data["scale"]
     zero_point = test_data["zero_point"]
@@ -51,8 +114,7 @@ def test_convert_to_gguf():
 def test_convert_from_gguf():
     cur_file_dir = os.path.dirname(__file__)
     test_dir = os.path.dirname(cur_file_dir)
-    test_data = torch.load(
-        os.path.join(test_dir, "test_data/gguf_test_data.pt"))
+    test_data = generate_test_data()
     inpt = test_data["inpt"]
     scale = test_data["scale"]
     zero_point = test_data["zero_point"]
