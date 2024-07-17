@@ -51,10 +51,31 @@ unit_test(){
         COVERAGE=$COVERAGE ./test/run_all_test.sh
         run_all_test_exit_code=$?
         rm ./test/htmlcov/.gitignore
+        get_torch_and_onnx_coverage
     else
         echo "Running ./test/run_all_test.sh..."
         ./test/run_all_test.sh
         run_all_test_exit_code=$?
+    fi
+}
+
+get_torch_and_onnx_coverage(){
+    echo "start to get coverage of quark/torch and quark/onnx"
+    cd ${WKSPACE_ROOT_DIR}/test
+    pip install coverage
+    coverage html --include="../quark/torch/*" -d coverage_torch
+    coverage html --include="../quark/onnx/*" -d coverage_onnx
+    if [[ -f htmlcov/index.html && -f htmlcov/class_index.html && -f htmlcov/function_index.html && -f coverage_torch/index.html && -f coverage_onnx/index.html ]]; then
+        coverage_torch=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_torch/index.html)
+        coverage_onnx=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_onnx/index.html)
+        sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/index.html
+        sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">$coverage_torch</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">$coverage_onnx</span>\n</h2>" htmlcov/index.html
+        sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/class_index.html
+        sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">$coverage_torch</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">$coverage_onnx</span>\n</h2>" htmlcov/class_index.html
+        sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/function_index.html
+        sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">$coverage_torch</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">$coverage_onnx</span>\n</h2>" htmlcov/function_index.html
+    else
+        echo "coverage results(five html files) do not exist."
     fi
 }
 
