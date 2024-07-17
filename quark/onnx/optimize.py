@@ -10,7 +10,7 @@ import onnx
 from onnxruntime.quantization.onnx_model import ONNXModel
 from .quant_utils import get_clip_min_max
 
-from typing import Tuple, List, Optional, Union
+from typing import Tuple, List, Optional, Union, Any
 from numpy.typing import NDArray
 from onnx import ModelProto, NodeProto
 
@@ -500,6 +500,19 @@ class Optimize(object):
         convert LayerNorm ops to single LayerNormalization op
         """
         onnx_model = ONNXModel(self.model)
+
+        def _get_opset_version(model: onnx.ModelProto) -> Any:
+            ai_onnx_domain = [opset for opset in model.opset_import if not opset.domain or opset.domain == "ai.onnx"]
+            if len(ai_onnx_domain) != 1:
+                raise ValueError("Failed to find proper ai.onnx domain")
+            opset_version = ai_onnx_domain[0].version
+            return opset_version
+
+        opset_version = _get_opset_version(onnx_model.model)
+        if opset_version < 17:
+            logger.warning(f"The opset version is {opset_version} < 17. Skipping fusing layer normalization.")
+            return
+
         tensor_to_producer_dict = {}
         remove_nodes: List[NodeProto] = []
         remove_inits: List[onnx.TensorProto] = []
@@ -854,13 +867,6 @@ class Optimize(object):
             # check if all target nodes satisfy the requirements to be folded
             is_foldable = True
             for target_node in grandparent_nodes:
-                target_weight_init = onnx_model.get_initializer(target_node.input[1])
-                target_weight = None if target_weight_init is None else onnx.numpy_helper.to_array(target_weight_init)
-
-                if target_weight is None:
-                    logger.warning(f"BatchNorm {node.name}'s target node f{target_node.name} is not foldable.")
-                    is_foldable = False
-                    break
 
                 target_type = target_node.op_type
                 if target_type not in TARGET_OPS:
@@ -883,6 +889,13 @@ class Optimize(object):
                         logger.debug(f"Target node f{target_node.name}'s group !=1 is not supported.")
                         is_foldable = False
                         break
+
+                target_weight_init = onnx_model.get_initializer(target_node.input[1])
+                target_weight = None if target_weight_init is None else onnx.numpy_helper.to_array(target_weight_init)
+                if target_weight is None:
+                    logger.warning(f"BatchNorm {node.name}'s target node f{target_node.name} is not foldable.")
+                    is_foldable = False
+                    break
 
             if is_foldable is False:
                 continue

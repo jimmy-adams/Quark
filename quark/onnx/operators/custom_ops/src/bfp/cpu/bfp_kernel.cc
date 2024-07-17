@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cmath>
 #include "bfp/cpu/bfp_kernel.h"
+#include <iostream>
 
 uint32_t __float_as_uint(float x) {
   return *reinterpret_cast<uint32_t*>(&x);
@@ -32,13 +33,27 @@ uint32_t GetMaxExponentCPU(const float* input, int n) {
   return max_exp;
 }
 
+float dpu_round(float x) {
+  return ((x < 0) && (x - floor(x) == 0.5))
+              ? std::ceil(x)
+              : std::round(x);
+}
+
+float py3_round(float x) {
+  float x_floor = std::floor(x);
+  float diff = x - x_floor;
+  if (diff > 0.5) return x_floor + 1;
+  else if (diff == 0.5) return (int)x_floor % 2 == 1 || (int)x_floor % 2 == -1 ? x_floor + 1 : x_floor;
+  else return x_floor;
+}
+
 void BFPCPUKernel(const float* input,
                   float* output,
                   int n,
                   int index,
                   int stride,
                   int bit_width,
-                  int rounding_mode) {
+                  rounding_mode_enum rounding_mode) {
   uint32_t shared_exp = 0;
   // Loop over block to find shared exponent.
   for (int i = index; i < n; i += stride) {
@@ -55,49 +70,62 @@ void BFPCPUKernel(const float* input,
   int shared_exp_value = static_cast<int>(shared_exp) - 127;
   // 1 sign bit, 8 exp bits.
   int m_bits = bit_width - 9;
-  auto scale = std::pow(2.0, shared_exp_value - (m_bits - 1));
-  auto max_v = std::pow(2.0, shared_exp_value + 1) - scale;
+  float scale = std::pow(2.0, shared_exp_value - (m_bits - 1));
+  float max_v = std::pow(2.0, shared_exp_value + 1) - scale;
   for (int i = index; i < n; i += stride) {
     // Output +-0/NaN/Inf as is.
     uint32_t exp = GetExponentCPU(input[i]);
     if (exp == 0xff) {
       output[i] = input[i];
     } else {
-      // Round half to even.
-      auto x = std::nearbyintf(input[i] / scale) * scale;
+      float x;
+      switch (rounding_mode)
+      {
+      case STD_ROUND:
+        x = std::round(input[i] / scale) * scale;
+        break;
+      case DPU_ROUND:
+        x = dpu_round(input[i] / scale) * scale;
+        break;
+      case PY3_ROUND:
+        x = py3_round(input[i] / scale) * scale;
+        break;
+      default:
+        break;
+      }
       // Clamp(x, min_v, max_v)
       output[i] = std::max(-max_v, std::min(x, max_v));
     }
   }
 }
 
-void LaunchBFPCPUKernel(const float* input,
-                          float* output,
-                          int n,
-                          int bit_width,
-                          int block_size,
-                          int rounding_mode) {
-  int num_blocks = n / block_size;
-  for (int index = 0; index < num_blocks; index++) {
-    BFPCPUKernel(input, output, index * block_size + block_size,
-                 index * block_size, 1, bit_width, rounding_mode);
-  }
-}
+uint32_t round_bits(int sign,
+                    uint32_t x,
+                    uint32_t num_tail_bits,
+                    uint32_t upper_bound,
+                    rounding_mode_enum rounding_mode) {
+  if (num_tail_bits == 0) return x;
+  if (num_tail_bits > 25) return 0;
+  uint32_t half = 1 << (num_tail_bits - 1);
+  uint32_t tail = x & ((1 << num_tail_bits) - 1);
+  uint32_t ret = x >> num_tail_bits;
 
-void LaunchBFPPrimeCPUKernel(const float* input,
-                             float* output,
-                             const int n,
-                             const int bit_width,
-                             const int block_size,
-                             const int sub_block_size,
-                             const int sub_block_shift_bits,
-                             const int rounding_mode) {
-
-  int num_blocks = n / block_size;
-  for (int index = 0; index < num_blocks; index++) {
-    BFPPrimeCPUKernel(input, output, n, index * block_size/*offset*/, 1/*stride*/,
-        bit_width, block_size, sub_block_size, sub_block_shift_bits,
-        rounding_mode);
+  if (ret == upper_bound) return ret;
+  if (tail < half) return ret;
+  else if (tail > half) return ret + 1;
+  else {
+    switch (rounding_mode)
+    {
+    case STD_ROUND:
+      return ret + 1;
+      break;
+    case DPU_ROUND:
+      return sign == -1 ? ret : ret + 1;
+      break;
+    case PY3_ROUND:
+      return (x >> num_tail_bits) % 2 == 1 ? ret + 1 : ret;
+      break;
+    }
   }
 }
 
@@ -114,7 +142,7 @@ void BFPPrimeCPUKernel(const float* input,
                        const int block_size,
                        const int sub_block_size,
                        const int sub_block_shift_bits,
-                       const int rounding_mode) {
+                       const rounding_mode_enum rounding_mode) {
 
   // Mantissa bits of float32.
   const uint32_t m_float = 23;
@@ -152,20 +180,10 @@ void BFPPrimeCPUKernel(const float* input,
         mantissa = (input_x & 0x7fffff) | (1 << m_float);
       }
       // Right shift mantissa by the exponent difference + the mantissa bitwidth difference
-      uint32_t num_bits_shifting = shared_exp - shift - exp + m_float - m_bfp;
-      if (num_bits_shifting >= 32) {
-        // Shift a number of bits equal or greater than the bit width is undefined behavior.
-        num_bits_shifting = 31;
-      }
-      mantissa >>= num_bits_shifting;
-      // Do not round up if mantissa is all 1s.
-      if (rounding_mode == 0 && mantissa != ((1 << (m_bfp + 1)) - 1)) {
-        mantissa += 1;
-      }
-      mantissa >>= 1;
+      uint32_t num_bits_shifting = shared_exp - shift - exp + m_float - m_bfp + 1;
       int sign = input_x & 0x80000000 ? -1 : 1;
-      // If any number in a block is +-Inf/NaN,
-      // then every number in the output is a NaN.
+      mantissa = round_bits(sign, mantissa, num_bits_shifting, ((1 << (m_bfp + 1)) - 1), rounding_mode);
+
       if (shared_exp == 0xff) {
         output[idx] = __uint_as_float(0x7fffffff);
       } else {
@@ -174,5 +192,35 @@ void BFPPrimeCPUKernel(const float* input,
             static_cast<int>(shared_exp - exp_bias - shift + 1 - m_bfp)) * static_cast<int>(mantissa);
       }
     }
+  }
+}
+
+void LaunchBFPCPUKernel(const float* input,
+                          float* output,
+                          int n,
+                          int bit_width,
+                          int block_size,
+                          int rounding_mode) {
+  int num_blocks = n / block_size;
+  for (int index = 0; index < num_blocks; index++) {
+    BFPCPUKernel(input, output, index * block_size + block_size,
+                 index * block_size, 1, bit_width, (rounding_mode_enum)rounding_mode);
+  }
+}
+
+void LaunchBFPPrimeCPUKernel(const float* input,
+                             float* output,
+                             const int n,
+                             const int bit_width,
+                             const int block_size,
+                             const int sub_block_size,
+                             const int sub_block_shift_bits,
+                             const int rounding_mode) {
+
+  int num_blocks = n / block_size;
+  for (int index = 0; index < num_blocks; index++) {
+    BFPPrimeCPUKernel(input, output, n, index * block_size/*offset*/, 1/*stride*/,
+        bit_width, block_size, sub_block_size, sub_block_shift_bits,
+        (rounding_mode_enum)rounding_mode);
   }
 }

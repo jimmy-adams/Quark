@@ -5,6 +5,7 @@
 import logging
 import numpy as np
 import onnx
+import time
 import pandas as pd
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import find_by_name
@@ -35,6 +36,18 @@ ONNX_INT_TYPE_RANGE = {
 def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, activation_type: Any, weight_type: Any,
                       extra_options: Any) -> Any:
     """ Automatic apply low precision quantization on Q/DQ."""
+
+    def _update_optimized_param(qmodel: onnx.ModelProto, param_name: str, opt_param: Any) -> Any:
+        for init in qmodel.graph.initializer:
+            if init.name != param_name or opt_param is None:
+                continue
+
+            ori_param = onnx.numpy_helper.to_array(init)
+            opt_param = opt_param.astype(ori_param.dtype)
+            new_init = onnx.numpy_helper.from_array(opt_param, name=param_name)
+            init.CopyFrom(new_init)
+            return ori_param
+        return None
 
     def _create_weight_value_and_datatype(init: Any, quant_type: Any) -> Any:
         source_dtype = init.data_type
@@ -133,6 +146,30 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
         ori_zp_init = refer_model.get_initializer(qdq.input[2])
         quant_model.remove_initializer(zp_init)
         quant_model.add_initializer(ori_zp_init)
+
+    def _replace_tensor_type(quant_model: onnx.ModelProto, refer_model: onnx.ModelProto, tensor_name: str,
+                             quant_type: Any) -> None:
+        new_value_info_list = []
+        for vi in quant_model.model.graph.value_info:
+            if vi.name == tensor_name:
+                new_vi = onnx.onnx_pb.ValueInfoProto()
+                new_vi.CopyFrom(vi)
+                new_vi.type.tensor_type.elem_type = quant_type
+                new_value_info_list.append(new_vi)
+            # else:
+            #    new_value_info_list.append(vi)
+        quant_model.model.graph.value_info.extend(new_value_info_list)
+
+    def _restore_tensor_type(quant_model: onnx.ModelProto, refer_model: onnx.ModelProto, tensor_name: str,
+                             quant_type: Any) -> None:
+        origin_type = None
+        for value_info in refer_model.model.graph.value_info:
+            if value_info.name == tensor_name:
+                if value_info.type.HasField('tensor_type'):
+                    origin_type = value_info.type.tensor_type.elem_type
+                break
+        if origin_type:
+            _replace_tensor_type(quant_model, refer_model, tensor_name, origin_type)
 
     def _change_tensors_qdq(quant_model: Any, refer_model: Any, target_tensors: Any, quant_type: Any) -> None:
         for tensor_name in target_tensors:
@@ -410,9 +447,43 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
     evaluate_function = extra_options.get('AutoMixprecision', {}).get('EvaluateFunction', None)
     num_target = extra_options.get('AutoMixprecision', {}).get('NumTarget', 0)
     no_shared = extra_options.get('AutoMixprecision', {}).get('NoInputQDQShared', True)
+    auto_mix_use_fast_ft = extra_options.get('AutoMixprecision', {}).get('AutoMixUseFastFT', False)
     int32_bias = extra_options.get("Int32Bias", True)
 
-    logger.info(f"Start running auto mixprecision for ops {target_op_type}...")
+    if target_quant_type is None and act_target_quant_type is None and weight_target_quant_type is None:
+        raise ValueError(
+            "include_auto_mp is True, so TargetQuantType or ActTargetQuantType or WeightTargetQuantType must be given!")
+
+    if act_target_quant_type is None and weight_target_quant_type is None:
+        act_target_quant_type = target_quant_type
+        weight_target_quant_type = weight_type
+
+    if act_target_quant_type is None:
+        act_target_quant_type = activation_type
+
+    if weight_target_quant_type is None:
+        weight_target_quant_type = weight_type
+
+    if bias_target_quant_type is not None and bias_target_quant_type != weight_target_quant_type:
+        raise ValueError(
+            f"BiasTargetQuantType: {bias_target_quant_type} and WeightTargetQuantType: {weight_target_quant_type} should be the same."
+        )
+
+    bias_type = weight_type
+    if int32_bias:
+        bias_type = VitisQuantType.QInt32
+
+    if bias_target_quant_type is None and int32_bias:
+        bias_target_quant_type = VitisQuantType.QInt32
+    elif bias_target_quant_type is None and not int32_bias:
+        bias_target_quant_type = weight_target_quant_type
+
+    if target_quant_type is None:
+        target_quant_type = act_target_quant_type
+
+    logger.info(
+        f"Start running auto mixprecision for ops. Activation target quant type: {act_target_quant_type}, Weight target quant type: {weight_target_quant_type}, Bias target quant type: {bias_target_quant_type}..."
+    )
 
     # If configured BFP as the target quant type, to mix BFP directly
     quantized_model = onnx.load(quant_model_path)
@@ -453,32 +524,6 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
 
     input_name_to_nodes = quant_model.input_name_to_nodes()
     output_name_to_node = quant_model.output_name_to_node()
-
-    if target_quant_type is None and act_target_quant_type is None and weight_target_quant_type is None:
-        raise ValueError("TargetQuantType or ActTargetQuantType or WeightTargetQuantType must be given!")
-
-    if act_target_quant_type is None and weight_target_quant_type is None:
-        act_target_quant_type = target_quant_type
-        weight_target_quant_type = weight_type
-
-    if act_target_quant_type is None:
-        act_target_quant_type = activation_type
-
-    if weight_target_quant_type is None:
-        weight_target_quant_type = weight_type
-
-    if bias_target_quant_type is not None and bias_target_quant_type != weight_target_quant_type:
-        raise ValueError(
-            f"bias_target_quant_type: {bias_target_quant_type} and weight_target_quant_type: {weight_target_quant_type} should be the same."
-        )
-
-    if bias_target_quant_type is None and int32_bias is True:
-        bias_target_quant_type = VitisQuantType.QInt32
-    elif bias_target_quant_type is None and int32_bias is False:
-        bias_target_quant_type = weight_target_quant_type
-
-    if target_quant_type is None:
-        target_quant_type = act_target_quant_type
 
     quant_type = get_tensor_type_from_qType(target_quant_type)
     act_quant_type = get_tensor_type_from_qType(act_target_quant_type)
@@ -527,25 +572,27 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
         quant_results = inference_model(quant_model_path, dr, data_size, output_index)
         if l2_target is not None:
             distance = average_L2(float_results, quant_results)
-            logger.info(f"A16W8 average L2 distance is {distance}")
+            logger.info(
+                f"Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} average L2 distance is {distance}"
+            )
         if top1_acc_target is not None:
             float_top1_acc = evaluate_function(float_results)
             quant_top1_acc = evaluate_function(quant_results)
             distance = round(float_top1_acc - quant_top1_acc, 4)
             if top1_acc_target <= distance:
                 logger.warning(
-                    f"Quantizing all nodes to A16W8, the top1 accuracy is {quant_top1_acc}, the loss is {distance} compared with the float top1 accuracy {float_top1_acc}. The top1_acc_target {top1_acc_target} cannot be met. The following process will continue with the A16W8 quantized model. We suggest to set a larger top1_acc_target value and try again."
+                    f"Quantizing all nodes to Activation: {activation_type}, Weight: {weight_type}, Bias: {bias_type}, the top1 accuracy is {quant_top1_acc}, the loss is {distance} compared with the float top1 accuracy {float_top1_acc}. The top1_acc_target {top1_acc_target} cannot be met. The following process will continue with the Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} quantized model. We suggest to set a larger top1_acc_target value and try again."
                 )
                 quant_model.topological_sort()
                 return quant_model.model
             else:
                 logger.info(
-                    f"Quantizing all nodes to A16W8, the top1 accuracy is {quant_top1_acc}, the loss is {distance} compared with the float top1 accuracy {float_top1_acc}. The top1_acc_target {top1_acc_target} can be met. Then start the mix-precision process."
+                    f"Quantizing all nodes to Activation: {activation_type}, Weight: {weight_type}, Bias: {bias_type}, the top1 accuracy is {quant_top1_acc}, the loss is {distance} compared with the float top1 accuracy {float_top1_acc}. The top1_acc_target {top1_acc_target} can be met. Then start the mix-precision process."
                 )
 
     # Auto precision analysis
     module_dict = {}
-
+    torch_training_time: float = 0
     for i, module in tqdm(enumerate(sg.subgraph_qmodel_list), total=len(sg.subgraph_qmodel_list)):
         if len(sorted_module):  # No need analysis if have sorted
             continue
@@ -558,9 +605,40 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
 
         _handling_target_qdqs(quant_model, refer_model, node_struct, act_quant_type, weight_quant_type, bias_quant_type,
                               "replace")
+        if auto_mix_use_fast_ft:
+            # for every subgraph to do adaround to replace
+            q_input_data = np.array(sg.get_q_input_data(i))
+            f_input_data = np.array(sg.f_input_data_list[i])
+            f_output_data = np.array(sg.f_output_data_list[i])
+            f_input_data = f_input_data.reshape((-1, *f_input_data.shape[2:]))
+            f_output_data = f_output_data.reshape((-1, *f_output_data.shape[2:]))
+            q_input_data = q_input_data.reshape((-1, *q_input_data.shape[2:]))
+            if not q_input_data.shape == f_input_data.shape:
+                logger.warning(f"Input shape for quantized module {q_input_data.shape} "
+                               f"is different with the float module {f_input_data.shape}."
+                               "Skip this module.")
+                continue
 
-        # Calculate the average
-        quant_results = inference_model(quant_model.model, dr, data_size, output_index)
+            # Optimize weight and bias for this module
+            f_weight = np.array(sg.f_weight_list[i])
+            f_bias = None if sg.f_bias_list[i] is None else np.array(sg.f_bias_list[i]).reshape(-1)
+
+            start_time = time.perf_counter()
+            from quark.onnx.finetuning.torch_utils import optimize_module
+            opt_weight, opt_bias = optimize_module(module, f_weight, f_bias, q_input_data, f_input_data, f_output_data,
+                                                   extra_options)
+            end_time = time.perf_counter()
+            torch_training_time += (end_time - start_time)
+            ori_weight = _update_optimized_param(quantized_model, sg.q_weight_name_list[i], opt_weight)
+            ori_bias = _update_optimized_param(quantized_model, sg.q_bias_name_list[i], opt_bias)
+            # Calculate the average
+            quant_results = inference_model(quantized_model, dr, data_size, output_index)
+            _update_optimized_param(quantized_model, sg.q_weight_name_list[i], ori_weight)
+            _update_optimized_param(quantized_model, sg.q_bias_name_list[i], ori_bias)
+        else:
+            # Calculate the average
+            quant_results = inference_model(quantized_model, dr, data_size, output_index)
+
         if l2_target is not None or num_target != 0:
             distance_new = average_L2(float_results, quant_results)
             logger.debug(f"The average L2 distance is from {distance} to {distance_new}.")
@@ -626,7 +704,9 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
             continue  # Skip the node who shared the QDQ with other nodes
         else:
             mixed_node_names.append(node.name)
-            logger.info(f"#{module_index} {node.op_type} named {node.name} is converted from A16W8 to A8W8")
+            logger.info(
+                f"#{module_index} {node.op_type} named {node.name} is converted from Activation: {activation_type}, Weight: {weight_type}, Bias: {bias_type} to Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type}"
+            )
 
         _handling_target_qdqs(quant_model, refer_model, node_struct, act_quant_type, weight_quant_type, bias_quant_type,
                               "replace")
@@ -683,16 +763,20 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
     if l2_target is not None:
         quant_results = inference_model(quant_model.model, dr, data_size, output_index)
         distance_new = average_L2(float_results, quant_results)
-        logger.info(f"A16W8_A8W8_mixed L2 distance is {distance_new}.")
+        logger.info(
+            f"Activation: {activation_type}, Weight: {weight_type}, Bias: {bias_type} and Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} mixed L2 distance is {distance_new}."
+        )
     if top1_acc_target is not None:
         quant_results = inference_model(quant_model.model, dr, data_size, output_index)
         float_top1_acc = evaluate_function(float_results)
         quant_top1_acc = evaluate_function(quant_results)
         distance_new = round(float_top1_acc - quant_top1_acc, 4)
         logger.info(
-            f"Mixed Precision Summary: A16W8_A8W8_mixed top1 accuracy is {quant_top1_acc}, the loss is {distance_new} compared with the float top1 accuracy {float_top1_acc}. {len(mixed_node_names)}/{len(sorted_module)} are A8W8, {len(sorted_module)-len(mixed_node_names)}/{len(sorted_module)} are A16W8."
+            f"Mixed Precision Summary: Activation: {activation_type}, Weight: {weight_type}, Bias: {bias_type} and Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} mixed top1 accuracy is {quant_top1_acc}, the loss is {distance_new} compared with the float top1 accuracy {float_top1_acc}. {len(mixed_node_names)}/{len(sorted_module)} are Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} {len(sorted_module)-len(mixed_node_names)}/{len(sorted_module)} are Activation: {activation_type}, Weight: {weight_type}, Bias: {bias_type}."
         )
-        logger.info(f"A8W8 node names are {mixed_node_names}.")
+        logger.info(
+            f"Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} node names are {mixed_node_names}."
+        )
 
     quant_model.topological_sort()
     return quant_model.model

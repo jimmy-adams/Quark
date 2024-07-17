@@ -61,13 +61,13 @@ avg_pool_op_type = ["AveragePool", "GlobalAveragePool"]
 remove_qdq_op_type: List[str] = []
 
 BFPFIX_OP_DEFAULT_ATTRS = {
-    'bfp_method': "to_bfp_prime_shared",
+    'bfp_method': "to_bfp",
     'axis': 1,
     'bit_width': 16,
     'block_size': 8,
     'rounding_mode': 0,
-    'sub_block_size': 2,
-    'sub_block_shift_bits': 2,
+    'sub_block_size': 0,
+    'sub_block_shift_bits': 0,
     'convert_to_bfloat_before_bfp': 0,
 }
 
@@ -1186,7 +1186,8 @@ def modified_annotate_input(model: ModelProto, input_node_mapping: Dict[str, str
     """
 
     for node in model.graph.node:
-        if is_node_needs_annotated(model, node) or node.op_type in avg_pool_op_type:
+        # Clip might get skipped due to parameter quantization, so handle it separately
+        if is_node_needs_annotated(model, node) or node.op_type in avg_pool_op_type + ["Clip"]:
             for k, v in input_node_mapping.items():
                 if v == node.input[0]:
                     node.input[0] = k

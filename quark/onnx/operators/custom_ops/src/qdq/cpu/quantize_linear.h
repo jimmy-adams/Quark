@@ -8,6 +8,7 @@
 #pragma once
 
 #include "onnxruntime_c_api.h"
+#include <limits>
 
 namespace vai_q {
 

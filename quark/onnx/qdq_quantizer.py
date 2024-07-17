@@ -80,7 +80,7 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
         nodes_to_quantize: List[str],
         nodes_to_exclude: List[str],
         op_types_to_quantize: List[str],
-        extra_options: Optional[Dict[str, Any]] = None,
+        extra_options: Any = None,
     ):
         super().__init__(
             model,
@@ -98,6 +98,33 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
         )
         self.int32_bias = True if extra_options is None or "Int32Bias" not in extra_options else extra_options[
             "Int32Bias"]
+
+        # weights-only quantization switch
+        self.weights_only = False if "WeightsOnly" not in extra_options else extra_options["WeightsOnly"]
+
+    def _is_tensor_quantizable(self, tensor_name: str) -> bool:
+        """
+        Check if tensor can be quantized
+        """
+        weight = find_by_name(tensor_name, self.model.initializer())
+        if weight is not None:
+            if weight.data_type in (onnx_proto.TensorProto.FLOAT, onnx_proto.TensorProto.FLOAT16):
+                return True
+        elif self.weights_only is True:
+            return False
+        elif tensor_name in self.value_infos:
+            vi = self.value_infos[tensor_name]
+            if vi.type.HasField("tensor_type") and vi.type.tensor_type.elem_type in (
+                    TensorProto.FLOAT,
+                    TensorProto.FLOAT16,
+            ):
+                return True
+        else:
+            logging.warning(
+                f"failed to infer the type of tensor: {tensor_name}. Skip to quantize it. Please check if it is expected."
+            )
+
+        return False
 
     def quantize_bias_tensor(self, bias_name: str, input_name: str, weight_name: str, beta: float = 1.0) -> None:
         weight = find_by_name(bias_name, self.model.initializer())
@@ -318,7 +345,7 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
         op_types_to_quantize: List[str],
         calibrate_method: Any,
         quantized_tensor_type: Dict[Any, Any] = {},
-        extra_options: Optional[Dict[str, Any]] = None,
+        extra_options: Any = None,
     ):
         self.calibrate_method = calibrate_method
         VitisONNXQuantizer.__init__(
@@ -386,6 +413,9 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
         if extra_options is not None and "Int32Bias" in extra_options:
             self.int32_bias = extra_options["Int32Bias"]
 
+        # weights-only quantization switch
+        self.weights_only = False if "WeightsOnly" not in extra_options else extra_options["WeightsOnly"]
+
     def _get_tensor_type(self, tensor_name: str) -> Any:
         """
         Get tensor's data type
@@ -407,6 +437,8 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
         if weight is not None:
             if weight.data_type == onnx_proto.TensorProto.FLOAT:
                 return True
+        elif self.weights_only is True:
+            return False
         elif tensor_name in self.value_infos.keys():
             vi = self.value_infos[tensor_name]
             if vi.type.HasField("tensor_type") and vi.type.tensor_type.elem_type == TensorProto.FLOAT:

@@ -699,6 +699,20 @@ def adjust_quantize_info(model: ModelProto,
                            'Please check the model')
         manager.has_change = False
         logger.info('Adjust the quantize info to meet the compiler constraints')
+
+        # First do the alignment, then make adjustments to ensure all adjustments are effective
+        if align_concat:
+            manager.align_concat()
+
+        if align_pool:
+            manager.align_pool()
+
+        if align_pad:
+            manager.align_pad()
+
+        if align_slice:
+            manager.align_slice()
+
         if adjust_shift_read:
             manager.adjust_shift_read()
 
@@ -716,18 +730,6 @@ def adjust_quantize_info(model: ModelProto,
 
         if adjust_shift_swish:
             manager.adjust_shift_swish()
-
-        if align_concat:
-            manager.align_concat()
-
-        if align_pool:
-            manager.align_pool()
-
-        if align_pad:
-            manager.align_pad()
-
-        if align_slice:
-            manager.align_slice()
     return manager.model
 
 
