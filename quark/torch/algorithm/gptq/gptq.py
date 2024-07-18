@@ -1,9 +1,10 @@
 #
-# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (c) 2023 潘其威(William)
 # SPDX-License-Identifier: MIT
 #
+# Modification done by AMD followed by copyright
 #
-# Copyright (c) 2023 潘其威(William)
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 
