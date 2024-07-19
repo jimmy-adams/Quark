@@ -5,7 +5,7 @@
 '''
 Convert the A8W8_IPU model to A8W8_CPU model.
 
-    Example : python -m quark.onnx.tools.convert_a8w8_ipu_to_a8w8_cpu --input [INPUT_PATH] --output [OUTPUT_PATH]
+    Example : python -m quark.onnx.tools.convert_a8w8_npu_to_a8w8_cpu --input [INPUT_PATH] --output [OUTPUT_PATH]
 
 '''
 
@@ -20,15 +20,15 @@ logger = logging.getLogger(__name__)
 
 
 def parse_args() -> Namespace:
-    usage_str = "python -m quark.onnx.tools.convert_a8w8_ipu_to_a8w8_cpu --input [INPUT_PATH] --output [OUTPUT_PATH]"
-    parser = ArgumentParser("convert_a8w8_ipu_to_a8w8_cpu", usage=usage_str)
+    usage_str = "python -m quark.onnx.tools.convert_a8w8_npu_to_a8w8_cpu --input [INPUT_PATH] --output [OUTPUT_PATH]"
+    parser = ArgumentParser("convert_a8w8_npu_to_a8w8_cpu", usage=usage_str)
     parser.add_argument("input", type=str, help="input onnx model path")
     parser.add_argument("output", type=str, help="output onnx model path")
     args, _ = parser.parse_known_args()
     return args
 
 
-def convert_a8w8_ipu_to_a8w8_cpu(model: onnx.ModelProto) -> onnx.ModelProto:
+def convert_a8w8_npu_to_a8w8_cpu(model: onnx.ModelProto) -> onnx.ModelProto:
     conv_node_list = []
     for node in model.graph.node:
         if node.op_type == "Conv":
@@ -98,6 +98,6 @@ if __name__ == '__main__':
 
         logger.error(f"Invalid input model got, please check the input model. Error: \n{e}")
     input_model = onnx.load(args.input)
-    output_model = convert_a8w8_ipu_to_a8w8_cpu(input_model)
+    output_model = convert_a8w8_npu_to_a8w8_cpu(input_model)
     onnx.save(output_model, args.output)
     print(f"Converted the A8W8_IPU model {args.input} to the A8W8_CPU model {args.output}.")

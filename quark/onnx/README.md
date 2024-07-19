@@ -19,7 +19,7 @@
 **Quark for ONNX** aims to provide developers with a flexible, efficient, and easy-to-use toolkit for quantizing deep learning models from ONNX. The tool is based on [Quantization Tool](https://github.com/microsoft/onnxruntime/tree/main/onnxruntime/python/tools/quantization) of ONNXRuntime and provides the key features as below:
 
 + Support symmetric/asymmetric post-training quantization (PTQ) strategies (dynamic/static PTQ), for various quantization levels (per tensor/channel/group) with multiple data types (uint32/int32/float16/bfloat16/int16/uint16/int8/uint8 and block floating-point).
-+ Support multiple deployment targets, including IPU_CNN, IPU_Transformer and CPU.
++ Support multiple deployment targets, including NPU_CNN, NPU_Transformer and CPU.
 + Support configuring different calibration methods, including MinMax, Entropy, Percentile, NonOverflow and MinMSE.
 + Support various scale types, including float scale, int16 scale and power-of-2 scale.
 + Support advanced quantization algorithms, including **CLE**, **BiasCorrection**, **AdaQuant**, **AdaRound** and **SmoothQuant**.

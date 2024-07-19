@@ -3,7 +3,7 @@
 - [Convert a float16 model to a float32 model](#convert-a-float16-model-to-a-float32-model)
 - [Convert a NCHW input model to a NHWC model](#convert-a-nchw-input-model-to-a-nhwc-model)
 - [Quantize ONNX model using random input](#quantize-onnx-model-using-random-input)
-- [Convert a A8W8 IPU model to a A8W8 CPU model](#convert-a-a8w8-ipu-model-to-a-a8w8-cpu-model)
+- [Convert a A8W8 IPU model to a A8W8 CPU model](#convert-a-a8w8-npu-model-to-a-a8w8-cpu-model)
 
 ## Convert a float16 model to a float32 model
 
@@ -42,10 +42,10 @@ python -m quark.onnx.tools.random_quantize --input_model $FLOAT_ONNX_MODEL_PATH 
 
 Given that some models are quantized by A8W8 IPU, it's convenient and efficient to convert them to A8W8 CPU models.
 
-Use the convert_a8w8_ipu_to_a8w8_cpu tool to convert a A8W8 IPU model to a A8W8 CPU model:
+Use the convert_a8w8_npu_to_a8w8_cpu tool to convert a A8W8 NPU model to a A8W8 CPU model:
 
 ```
-python -m quark.onnx.tools.convert_a8w8_ipu_to_a8w8_cpu --input [INPUT_PATH] --output [OUTPUT_PATH]
+python -m quark.onnx.tools.convert_a8w8_npu_to_a8w8_cpu --input [INPUT_PATH] --output [OUTPUT_PATH]
 ```
 
 ## Print names and quantity of A16W8 and A8W8 Conv for mix-precision models

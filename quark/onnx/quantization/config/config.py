@@ -57,8 +57,8 @@ class QuantizationConfig:
     include_auto_mp: bool = False
     include_fast_ft: bool = False
 
-    enable_ipu_cnn: bool = False
-    enable_ipu_transformer: bool = False
+    enable_npu_cnn: bool = False
+    enable_npu_transformer: bool = False
 
     debug_mode: bool = False
     print_summary: bool = True

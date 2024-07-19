@@ -38,13 +38,13 @@ DEFAULT_ADAQUANT_PARAMS = {
 DEFAULT_XINT8_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
                                           activation_type=QuantType.QUInt8,
                                           weight_type=QuantType.QInt8,
-                                          enable_ipu_cnn=True,
+                                          enable_npu_cnn=True,
                                           extra_options={'ActivationSymmetric': True})
 
 DEFAULT_XINT8_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
                                                    activation_type=QuantType.QUInt8,
                                                    weight_type=QuantType.QInt8,
-                                                   enable_ipu_cnn=True,
+                                                   enable_npu_cnn=True,
                                                    include_fast_ft=True,
                                                    extra_options={
                                                        'ActivationSymmetric': True,
@@ -54,7 +54,7 @@ DEFAULT_XINT8_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMe
 DEFAULT_XINT8_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
                                                    activation_type=QuantType.QUInt8,
                                                    weight_type=QuantType.QInt8,
-                                                   enable_ipu_cnn=True,
+                                                   enable_npu_cnn=True,
                                                    include_fast_ft=True,
                                                    extra_options={
                                                        'ActivationSymmetric': True,

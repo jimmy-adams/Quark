@@ -71,8 +71,8 @@ class ModelQuantizer:
                         include_cle=self.config.include_cle,
                         include_auto_mp=self.config.include_auto_mp,
                         include_fast_ft=self.config.include_fast_ft,
-                        enable_ipu_cnn=self.config.enable_ipu_cnn,
-                        enable_ipu_transformer=self.config.enable_ipu_transformer,
+                        enable_npu_cnn=self.config.enable_npu_cnn,
+                        enable_npu_transformer=self.config.enable_npu_transformer,
                         debug_mode=self.config.debug_mode,
                         print_summary=self.config.print_summary,
                         extra_options=self.config.extra_options)

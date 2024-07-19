@@ -79,8 +79,8 @@ def quantize_static(
     use_external_data_format: bool = False,
     execution_providers: Optional[List[str]] = ['CPUExecutionProvider'],
     enable_dpu: bool = False,
-    enable_ipu_cnn: bool = False,
-    enable_ipu_transformer: bool = False,
+    enable_npu_cnn: bool = False,
+    enable_npu_transformer: bool = False,
     specific_tensor_precision: bool = False,
     convert_fp16_to_fp32: bool = False,
     convert_nchw_to_nhwc: bool = False,
@@ -106,14 +106,14 @@ def quantize_static(
 
     if enable_dpu:
         logger.warning(
-            "The 'enable_dpu' parameter will be deprecated in future versions. Please use 'enable_ipu_cnn' instead.")
-        enable_ipu_cnn = enable_dpu
+            "The 'enable_dpu' parameter will be deprecated in future versions. Please use 'enable_npu_cnn' instead.")
+        enable_npu_cnn = enable_dpu
 
     print_quantize_info(model_input, model_output, calibration_data_reader, calibration_data_path, quant_format,
                         input_nodes, output_nodes, op_types_to_quantize, random_data_reader_input_shape, per_channel,
                         reduce_range, activation_type, weight_type, nodes_to_quantize, nodes_to_exclude, optimize_model,
-                        use_external_data_format, calibrate_method, execution_providers, enable_ipu_cnn,
-                        enable_ipu_transformer, specific_tensor_precision, debug_mode, convert_fp16_to_fp32,
+                        use_external_data_format, calibrate_method, execution_providers, enable_npu_cnn,
+                        enable_npu_transformer, specific_tensor_precision, debug_mode, convert_fp16_to_fp32,
                         convert_nchw_to_nhwc, include_cle, include_sq, include_fast_ft, extra_options)
     if print_summary:
         fp32_nodes_dict = fp32_nodes(model_input)
@@ -188,12 +188,12 @@ def quantize_static(
             nodes_to_exclude = get_exclude_nodes(model_input, input_nodes, output_nodes)
 
     if not op_types_to_quantize or len(op_types_to_quantize) == 0:
-        if enable_ipu_transformer:
+        if enable_npu_transformer:
             op_types_to_quantize = list(IPUTransformerRegistry.keys())
         else:
             q_linear_ops = list(QLinearOpsRegistry.keys())
             qdq_ops = list(QDQRegistry.keys())
-            if enable_ipu_cnn or quant_format is VitisQuantFormat.QDQ:
+            if enable_npu_cnn or quant_format is VitisQuantFormat.QDQ:
                 dpu_ops = list(IPUCnnRegistry.keys())
                 qdq_ops = list(set(dpu_ops + qdq_ops))
             op_types_to_quantize = list(set(q_linear_ops + qdq_ops))
@@ -355,9 +355,9 @@ def quantize_static(
     if "Int16Scale" in extra_options:
         int16_scale = extra_options["Int16Scale"]
     if int16_scale:
-        if enable_ipu_cnn:
+        if enable_npu_cnn:
             logger.error("Int16Scale is an experimental feature"
-                         "and cannot be used simultaneously with enable_ipu_cnn")
+                         "and cannot be used simultaneously with enable_npu_cnn")
             return
 
     add_or_update_opset_import(model, ms_domain, 1)
@@ -374,7 +374,7 @@ def quantize_static(
     convert_reduce_mean_to_global_avg_pool = False
     split_large_kernel_pool = False
 
-    if enable_ipu_cnn or enable_ipu_transformer or quant_format is VitisQuantFormat.QDQ:
+    if enable_npu_cnn or enable_npu_transformer or quant_format is VitisQuantFormat.QDQ:
         logger.info("optimize the model for better hardware compatibility.")
         fuse_instance_norm = True
         fuse_l2_norm = True
@@ -549,7 +549,7 @@ def quantize_static(
                 extra_options,
             )
         elif quant_format is QuantFormat.QDQ:
-            if not enable_ipu_transformer:
+            if not enable_npu_transformer:
                 quantizer = VitisQDQCPUQuantizer(
                     model,
                     per_channel,
@@ -638,7 +638,7 @@ def quantize_static(
                 extra_options,
             )
         elif quant_format is QuantFormat.QDQ:
-            if not enable_ipu_cnn:
+            if not enable_npu_cnn:
                 quantizer = VitisQDQQuantizer(
                     model,
                     per_channel,

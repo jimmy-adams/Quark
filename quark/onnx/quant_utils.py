@@ -1850,7 +1850,7 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
                         activation_type: Union[Any, VitisQuantType], weight_type: Union[Any, VitisQuantType],
                         nodes_to_quantize: List[str], nodes_to_exclude: List[str], optimize_model: bool,
                         use_external_data_format: bool, calibrate_method: Union[Any, PowerOfTwoMethod, Int16Method],
-                        execution_providers: Union[List[str], None], enable_ipu_cnn: bool, enable_ipu_transformer: bool,
+                        execution_providers: Union[List[str], None], enable_npu_cnn: bool, enable_npu_transformer: bool,
                         specific_tensor_precision: bool, debug_mode: bool, convert_fp16_to_fp32: bool,
                         convert_nchw_to_nhwc: bool, include_cle: bool, include_sq: bool, include_fast_ft: bool,
                         extra_options: Dict[str, Any]) -> None:
@@ -1922,8 +1922,8 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
         print("{:>50}".format("use_external_data_format ---"), use_external_data_format)
         print("{:>50}".format("calibrate_method ---"), calibrate_method)
         print("{:>50}".format("execution_providers ---"), execution_providers)
-        print("{:>50}".format("enable_ipu_cnn ---"), enable_ipu_cnn)
-        print("{:>50}".format("enable_ipu_transformer ---"), enable_ipu_transformer)
+        print("{:>50}".format("enable_npu_cnn ---"), enable_npu_cnn)
+        print("{:>50}".format("enable_npu_transformer ---"), enable_npu_transformer)
         print("{:>50}".format("specific_tensor_precision ---"), specific_tensor_precision)
         print("{:>50}".format("debug_mode ---"), debug_mode)
         print("{:>50}".format("convert_fp16_to_fp32 ---"), convert_fp16_to_fp32)
