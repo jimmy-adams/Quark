@@ -319,12 +319,12 @@ class GptqProcessor(BaseAlgoProcessor):
 
                 for name in subset:
                     logger.info(f'Quantizing {name} in layer {i + 1}/{len(self.modules)}...')
-                    gptq[name].fasterquant(percdamp=self.damp_percent,
-                                           group_size=self.group_size,
-                                           actorder=self.act_order,
-                                           static_groups=self.static_groups)
-                    # subset[name]._weight_quantizer.scale = scale.to(torch.float16)
-                    # subset[name]._weight_quantizer.zero_point = zero_point.to(torch.int32)
+                    scale, zero_point, g_idx = gptq[name].fasterquant(percdamp=self.damp_percent,
+                                                                      group_size=self.group_size,
+                                                                      actorder=self.act_order,
+                                                                      static_groups=self.static_groups)
+                    subset[name]._weight_quantizer.scale = scale
+                    subset[name]._weight_quantizer.zero_point = zero_point
 
                     gptq[name].free()
 

@@ -203,7 +203,8 @@ class ModelQuantizer:
 
         # step5[optional]: do evaluation, turn on quantize
         # TODO: Add fake_quant to GPTQ
-        if (self.config.algo_config) and self.config.algo_config.name in ['gptq']:
+        if (self.config.algo_config) and self.config.algo_config.name in ['gptq'] and hasattr(
+                self.config.algo_config, "static_groups") and self.config.algo_config.static_groups is False:
             for module in model.modules():
                 if isinstance(module, FakeQuantize):
                     module.disable_observer()

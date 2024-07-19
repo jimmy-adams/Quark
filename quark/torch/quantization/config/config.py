@@ -254,7 +254,7 @@ class GPTQConfig(AlgoConfig):
     :param int group_size: Specifies the number of weights to be quantized together as a group, using the same scale and zero-point. Default is 128.
     :param float damp_percent: The percentage used to dampen the quantization effect, aiding in the maintenance of accuracy post-quantization. Default is 0.01.
     :param bool desc_act: Indicates whether descending activation is used, typically to enhance model performance with quantization. Default is True.
-    :param bool static_groups: Specifies whether the groups for quantization are static (fixed during initialization) or can be dynamically adjusted during training. Default is False.
+    :param bool static_groups: Specifies whether the order of groups for quantization are static or can be dynamically adjusted. Default is True. Quark export only support static_groups as True.
     :param bool true_sequential: Indicates whether the quantization should be applied in a truly sequential manner across the layers. Default is True.
     :param Optional[List[str]] inside_layer_modules: Lists the names of internal layer modules within the model that require specific quantization handling. Default is None.
     :param Optional[str] model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model. Default is None.
@@ -267,7 +267,7 @@ class GPTQConfig(AlgoConfig):
     group_size: int = 128
     damp_percent: float = 0.01
     desc_act: bool = True
-    static_groups: bool = False
+    static_groups: bool = True
     true_sequential: bool = True
     inside_layer_modules: Optional[List[str]] = None
     model_decoder_layers: Optional[str] = None
