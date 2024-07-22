@@ -1,10 +1,8 @@
 #
-# Copyright (c) 2023 MIT HAN Lab
+# Modifications copyright(c) 2024 Advanced Micro Devices,Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-# Modification done by AMD followed by copyright
-#
-# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (c) 2023 MIT HAN Lab
 # SPDX-License-Identifier: MIT
 #
 
