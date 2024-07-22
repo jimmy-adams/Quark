@@ -1,0 +1,32 @@
+#!/usr/bin/env python
+
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
+import os
+import sys
+
+def check_init_files(root_dir, ignore_dirs):
+    for dirpath, dirnames, filenames in os.walk(root_dir):
+        if any([ignored in dirpath for ignored in ignore_dirs]):
+            continue
+        if '__init__.py' not in filenames:
+            print(f"Missing __init__.py in folder: {dirpath}")
+            return False
+    return True
+
+# root_directory = './quark'
+ignore_directories = ['.mypy_cache', '.venv', '.git', '.pre-commit-cache',
+                      'docs', '__pycache__', 'examples', 'test', 'tools',
+                      'quark/onnx/operators/custom_ops',
+                      'quark/torch/kernel/hw_emulation/csrc',
+                      'quark/torch/kernel/hw_emulation/compile_dir',
+                      'quark_logs', 'quark.egg-info']
+# check_init_files(root_directory, ignore_directories)
+
+start_dir = sys.argv[1]
+if check_init_files(start_dir, ignore_directories):
+    exit(0)
+exit(1)

@@ -1,0 +1,200 @@
+name: Weekly Regression on Windows Server
+
+on:
+  # schedule:
+  # - cron: '50 08 * * *'  # +8
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+defaults:
+  run:
+    shell: powershell  #.ps1, echo ${env:PATH}
+    # shell: cmd   #.bat or .cmd, echo %PATH%
+
+jobs:
+  check_if_updated:
+    runs-on:
+      group: enterpriseRunnerGroupAllOrgs
+      labels: Ubuntu-20.04
+    outputs:
+      branch_to_run: ${{ steps.check_test_history.outputs.branch_to_run }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - name: Get Branch name
+        id: get_current_branch
+        shell: bash
+        run: |
+          echo "::set-output name=branch_name::${{ github.ref_name }}"
+          commit_id=$(git rev-parse HEAD)
+          echo "::set-output name=commit_id::$commit_id"
+      - name: Checkout repository
+        uses: actions/checkout@v3
+        with:
+          ref: gh-pages
+      - name: Check if updated
+        id: check_test_history
+        shell: bash
+        run: |
+          if [[ ${{ github.event_name }} == "schedule" ]]; then
+            commit_id=${{ steps.get_current_branch.outputs.commit_id }}
+            if grep -q "windows_cpu_amd, $commit_id" $GITHUB_WORKSPACE/testreports_history.md; then
+              echo "This commit '$commit_id' has testreports."
+              branch_to_run=''
+            else
+              echo "This commit '$commit_id' does not have testreports, so will run regression."
+              branch_to_run=${{ steps.get_current_branch.outputs.branch_name }}
+            fi
+          else
+            echo "Manually triggered, will run regression."
+            branch_to_run=${{ steps.get_current_branch.outputs.branch_name }}
+          fi
+          echo $branch_to_run
+          echo "::set-output name=branch_to_run::${branch_to_run}"
+
+  test:
+    runs-on: [ AMDNeuralOpt_win ]
+    needs: check_if_updated
+    if: needs.check_if_updated.outputs.branch_to_run !=''
+    outputs:
+      # result_exists: ${{ steps.check_and_upload_testreports.outputs.result_exists }}
+      branch:  ${{ github.ref_name }}
+    env:
+      HUGGINGFACE_HUB_CACHE: C:\Users\yuzho\Desktop\env\models
+      HF_DATASETS_CACHE: C:\Users\yuzho\Desktop\env\datasets
+      PRETRAINED_MODEL_DIR: C:\Users\yuzho\Desktop\env\models
+      LOG_DIR: ${{ github.workspace }}\logs_regression_test
+      # WKSPACE_ROOT_DIR: ${{ github.workspace }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v3
+    # - name: Install Anaconda
+    #   id: update_path_conda
+    #   uses: ./.github/actions/install_conda_windows
+    # - name: Install new conda env
+    #   shell: powershell
+    #   id: set_conda
+    #   run: |
+    #     [System.Environment]::SetEnvironmentVariable("Path", "${{ steps.update_path_conda.outputs.newPath }}", "Process")
+    #     Set-Location -Path "${{ github.workspace }}"
+    #     conda activate quark_reg
+    - name: Set up conda
+      uses: actions-ext/conda-incubator-setup-miniconda@v2
+      env:
+        CONDA: C:\Users\z1aiebuild\anaconda3
+        CONDA_PKGS_DIRS: ${{ github.workspace }}
+      with:
+        activate-environment: quark_reg
+        python-version: 3.9
+        auto-activate-base: False
+    - name: Install requirements
+      shell: powershell
+      run: |
+        echo ${env:PATH}
+        conda env list
+        pip install torch==2.3.0+cpu -f https://download.pytorch.org/whl/torch_stable.html
+        pip install -r requirements.txt
+        pip install -r test\requirements.txt
+        pip install setuptools wheel
+        pip install transformers==4.37.2
+    - name: Install quark from artifactory
+      if: github.event_name == 'schedule'
+      shell: powershell
+      run: |
+        echo ${env:PATH}
+        $base_url = "https://xcoartifactory/artifactory"
+        $search_url = "/api/storage"
+        $base_part_url = "/uai-pip-local/com/amd/quark"
+        if ($branch_name -match "release") {
+            $part_url = "/${{ github.ref_name }}"
+        } else {
+            $part_url = "/main/nightly"
+        }
+        $whlname = [System.IO.Path]::GetFileName((Invoke-RestMethod -Uri $base_url$search_url$base_part_url$part_url"?lastModified" -UseBasicParsing).uri)
+        $whl_with_url = "$base_url$base_part_url$part_url/$whlname"
+        Invoke-WebRequest -Uri $whl_with_url -OutFile $whlname -UseBasicParsing
+        Expand-Archive -Path $whlname -DestinationPath .
+        $zip_name = $whlname -replace '\.zip$'
+        pip install --trusted-host xcoartifactory (Get-ChildItem "$zip_name\*.whl").FullName
+        python -c 'import quark'
+    - name: Install quark from source
+      if: github.event_name == 'workflow_dispatch'
+      shell: powershell
+      run: |
+        echo ${env:PATH}
+        $env:NIGHTLY = "TRUE"
+        python setup.py sdist bdist_wheel -d output_whl --python-tag py39
+        Get-ChildItem "output_whl\*.whl"
+        pip install (Get-ChildItem "output_whl\*.whl").FullName
+    - name: Record env
+      shell: powershell
+      run: |
+        if (-not (Test-Path $env:LOG_DIR)) {
+          New-Item -ItemType Directory -Force -Path $env:LOG_DIR
+        }
+        $hostname = hostname
+        $gcc_version = (& gcc --version)[0]
+        "hostname: $hostname" | Out-File -FilePath "$env:LOG_DIR\quant_env.md"
+        "gcc_version: $gcc_version" | Out-File -FilePath "$env:LOG_DIR\quant_env.md" -Append
+        conda env export | Out-File -FilePath "$env:LOG_DIR\quant_env.md" -Append
+        pip freeze | Out-File -FilePath "$env:LOG_DIR\quant_env.md" -Append
+    - name: temp edit
+      shell: powershell
+      run: |
+        $filePath = "examples\torch\language_modeling\quantize_quark.py"
+        $fileContent = Get-Content $filePath -Raw
+        $updatedContent = $fileContent -replace "seqlen_for_eval\s*=\s*2048", "seqlen_for_eval = 256"
+        Set-Content $filePath -Value $updatedContent
+        Write-Output "Updated seqlen_for_eval in $filePath to 256"
+    - name: Run regresion test
+      shell: powershell
+      id: run_reg
+      run: |
+        cd "${{ github.workspace }}\examples\torch\language_modeling\internal_scripts\"
+        python run_regression_testing_export.py
+    - name: Analyse reg result
+      shell: powershell
+      run: |
+        cd "${{ github.workspace }}\tools\ci"
+        pip install -r requirements.txt
+        python analyze_reg_result.py ${{ github.workspace }}\logs_regression_test ${{ github.workspace }}\logs_regression_test MI210_accs.csv
+        pip install -r "${{ github.workspace }}\docs\requirements.txt"
+        Copy-Item -Path "${{ github.workspace }}\logs_regression_test\*" -Destination "./sphinx_reg_result/" -Recurse -Force
+        sphinx-build -M html sphinx_reg_result ./_docs_build/
+    - name: Remove conda env
+      shell: powershell
+      run: |
+        conda deactivate
+        conda env remove -y -n quark_reg
+      # run: |
+      #   docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE -e HF_DATASETS_CACHE=$HF_DATASETS_CACHE -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR -e BRANCH=${{ matrix.branch }} -e TRIGGER=${{ github.event_name }} rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh
+  #   - name: Check and upload testreports
+  #     id: check_and_upload_testreports
+  #     uses: ./.github/actions/check_and_upload
+  #     with:
+  #       upload_path: ./tools/ci/_docs_build/html
+  #       artifact_name: release_reports
+
+  # # Deployment job
+  # deploy:
+  #   runs-on: [Ubuntu20.04]
+  #   needs:
+  #     # - get_updated_branch
+  #     - test
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v3
+  #       with:
+  #         ref: gh-pages
+  #     - name: Deploy testreports
+  #       if: needs.test.outputs.result_exists == 'true'
+  #       uses: ./.github/actions/download_and_deploy
+  #       with:
+  #         artifact_name: release_reports
+  #         source_branch: ${{ needs.test.outputs.branch }}
+  #         deploy_type: testreports
+  #         github_token: ${{ secrets.GITHUB_TOKEN }}

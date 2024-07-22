@@ -32,6 +32,11 @@ repos:
         language: python
         entry: ./tools/git_hooks_script/check_pdb/check_pdb.py
         args: ['.']
+    -   id: check-init-file
+        name: check-init-file
+        language: python
+        entry: ./tools/git_hooks_script/check_init/check_init.py
+        args: ['./quark']
 
 -   repo: https://github.com/pycqa/flake8
     rev: 7.0.0
