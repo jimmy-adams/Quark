@@ -223,7 +223,8 @@ def fake_quantize_int_per_group_affine(inputs: torch.Tensor, scale: torch.Tensor
 
     inputs = inputs.permute(new_axis_list)
     inputs_shape = inputs.shape
-    inputs = inputs.reshape(-1, group_size)
+    if group_size > 0:
+        inputs = inputs.reshape(-1, group_size)
 
     inputs_type = inputs.dtype
     scale_type = scale.dtype

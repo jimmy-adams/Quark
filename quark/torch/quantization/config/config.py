@@ -224,19 +224,12 @@ class AWQConfig(AlgoConfig):
     Configuration for Activation-aware Weight Quantization (AWQ).
 
     :param str name: The name of the quantization configuration. Default is "awq".
-    :param int bit: The bit width for weights, indicating the precision of quantization. Defaults to 4 bits.
-    :param bool sym: Indicates whether symmetric quantization should be used. If True, quantization is symmetric around zero. Default is False.
-    :param int group_size: The size of the group for grouped quantization, specifying how many weights are quantized together using the same scale and zero-point. Default is 128.
     :param type[AwqProcessor] processor: The processor type that handles the AWQ algorithm logic.
     :param Optional[List[Dict[str, str]]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is None.
     :param Optional[str] model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is None.
     :param Optional[List[str]] embedding_layers: Lists the embedding layers within the model that need to be quantized separately. Default is None.
-    :param type[AwqProcessor] processor: The processor object that applies the algorithm.
     """
     name: str = "awq"
-    bit: int = 4  # The bit width for weights, default is 4 bits.
-    sym: bool = False  # If symmetric quantization, default is False.
-    group_size: int = 128  # The size of the group for grouped quantization, default is 128.
     processor: type[AwqProcessor] = AwqProcessor
     scaling_layers: Optional[List[Dict[str, str]]] = None
     model_decoder_layers: Optional[str] = None
@@ -249,9 +242,6 @@ class GPTQConfig(AlgoConfig):
     A data class that defines the specifications for Accurate Post-Training Quantization for Generative Pre-trained Transformers (GPTQ).
 
     :param str name: The configuration name. Default is "gptq".
-    :param int bit: The bit width for quantization, indicating the precision level of the quantized values. Defaults to 4 bits.
-    :param bool sym: Specifies whether symmetric quantization is used. Symmetric quantization centers the quantized values around zero. Default is False.
-    :param int group_size: Specifies the number of weights to be quantized together as a group, using the same scale and zero-point. Default is 128.
     :param float damp_percent: The percentage used to dampen the quantization effect, aiding in the maintenance of accuracy post-quantization. Default is 0.01.
     :param bool desc_act: Indicates whether descending activation is used, typically to enhance model performance with quantization. Default is True.
     :param bool static_groups: Specifies whether the order of groups for quantization are static or can be dynamically adjusted. Default is True. Quark export only support static_groups as True.
@@ -262,9 +252,6 @@ class GPTQConfig(AlgoConfig):
     :param type[GptqProcessor] processor: Processor of the algorithm.
     """
     name: str = "gptq"
-    bit: int = 4
-    sym: bool = False
-    group_size: int = 128
     damp_percent: float = 0.01
     desc_act: bool = True
     static_groups: bool = True

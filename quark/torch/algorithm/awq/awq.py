@@ -35,10 +35,6 @@ class AwqProcessor(BaseAlgoProcessor):
         # assert isinstance(quant_algo_config, AWQConfig)
         self.model = model
         self.device = model.device
-        self.w_bit = quant_algo_config.bit
-        self.group_size = quant_algo_config.group_size
-        self.sym = quant_algo_config.sym
-        # self.version = version
         self.data_loader = data_loader
         self.embedding_layers = quant_algo_config.embedding_layers
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
@@ -102,7 +98,11 @@ class AwqProcessor(BaseAlgoProcessor):
         # [STEP 1]: Compute maximum of weight
         weight = torch.cat([_m.weight for _m in layers], dim=0)
         org_shape = weight.shape
-        weight = weight.view(-1, self.group_size)
+        group_size = layers[0]._weight_quantizer.group_size
+        for _m in layers:
+            assert _m._weight_quantizer.group_size == group_size
+        if group_size > 0:
+            weight = weight.view(-1, group_size)
         w_scale = weight.abs() / weight.abs().amax(dim=1, keepdim=True)
         w_scale = w_scale.view(org_shape)
         w_max = w_scale.mean(0)
@@ -208,7 +208,8 @@ class AwqProcessor(BaseAlgoProcessor):
         assert w.dim() == 2
         # w           [co, ci]      -> [co, 1, n_group, group size]
         # input_feat  [n_token, ci] -> [1, n_token, n_group, group size]
-        group_size = self.group_size if self.group_size > 0 else w.shape[1]
+        tmp_group_size = named_linears._weight_quantizer.group_size
+        group_size = tmp_group_size if tmp_group_size > 0 else w.shape[1]
         input_feat = input_feat.view(-1, input_feat.shape[-1])
         input_feat = input_feat.reshape(1, input_feat.shape[0], -1, group_size)
         n_sample_token = min(input_feat.shape[1], n_sample_token)
@@ -284,9 +285,12 @@ class AwqProcessor(BaseAlgoProcessor):
                                get_scale_zp: bool = False) -> torch.Tensor:
         from quark.torch.quantization.tensor_quantize import FakeQuantize
         org_w_shape = w.shape
-        if self.group_size > 0:
-            assert org_w_shape[-1] % self.group_size == 0
-            w = w.reshape(-1, self.group_size)
+        group_size = linear_layer._weight_quantizer.group_size
+        if group_size > 0:
+            assert org_w_shape[-1] % group_size == 0
+            w = w.reshape(-1, group_size)
+        else:
+            w = w.reshape(-1, w.shape[-1])
         assert w.dim() == 2
 
         for module in linear_layer.modules():

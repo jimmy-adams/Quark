@@ -274,7 +274,7 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
         self.qspec = qspec
         self.ch_axis = cast(int, qspec.ch_axis)
         self.group_size = cast(int, qspec.group_size)
-        self.clip_size = 1  # Set default value
+        self.group_count = 1  # Set default value
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         return self._forward(x_orig)
@@ -290,9 +290,12 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
 
         x_dim = x.size()
 
-        # Get clip_size, clip_size * group_size = dim_of_axis
+        # Get group_count, group_count * group_size = dim_of_axis
         x_group_channel_element_num = x_dim[self.ch_axis]
-        self.clip_size = x_group_channel_element_num // self.group_size
+        if self.group_size == -1:
+            self.group_count = 1
+        else:
+            self.group_count = x_group_channel_element_num // self.group_size
 
         # Transpose the dim of ch_axis and the end dim of the tensor.
         new_axis_list = [i for i in range(len(x_dim))]  # noqa: C416
@@ -302,7 +305,9 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
             raise ValueError("ch_axis cannot be None")
         new_axis_list[-1] = self.ch_axis
         if self.group_size is not None:
-            x = x.permute(new_axis_list).reshape(-1, self.group_size)
+            x = x.permute(new_axis_list)
+            if self.group_size > 0:
+                x = x.reshape(-1, self.group_size)
         else:
             raise ValueError("group_size cannot be None")
 
@@ -330,8 +335,8 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
             _scale, _zero_point = super().calculate_fp8_quant_parameters(min_val, max_val)
         else:
             _scale, _zero_point = super().calculate_int_quant_params(min_val, max_val)
-        _scale = _scale.reshape(-1, self.clip_size)
-        _zero_point = _zero_point.reshape(-1, self.clip_size)
+        _scale = _scale.reshape(-1, self.group_count)
+        _zero_point = _zero_point.reshape(-1, self.group_count)
         return _scale, _zero_point
 
 

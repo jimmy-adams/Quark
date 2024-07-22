@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_linears, move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers
+from quark.torch.quantization.utils import get_num_bits
 from tqdm import tqdm
 from transformers import PreTrainedModel
 
@@ -157,7 +158,7 @@ class GPTQ:
                 w = W1[:, i]
                 d = Hinv1[i, i]
 
-                if group_size != -1:
+                if group_size > 0:
                     if not static_groups:
                         if (i1 + i) % group_size == 0:
                             self.quantizer.find_params(W[:, (i1 + i):(i1 + i + group_size)], weight=True)
@@ -228,13 +229,8 @@ class GptqProcessor(BaseAlgoProcessor):
 
     def __init__(self, model: PreTrainedModel, quant_algo_config: GPTQConfig,
                  data_loader: List[Dict[str, torch.Tensor]]) -> None:
-        # assert isinstance(quant_algo_config, GPTQConfig)
         self.model = model
         self.device = model.device
-        self.w_bit = quant_algo_config.bit
-        self.group_size = quant_algo_config.group_size
-        self.sym = quant_algo_config.sym
-        # self.version = version
         self.damp_percent = quant_algo_config.damp_percent
         self.act_order = quant_algo_config.desc_act
         self.static_groups = quant_algo_config.static_groups
@@ -284,10 +280,11 @@ class GptqProcessor(BaseAlgoProcessor):
                 gptq = {}
                 for name in subset:
                     gptq[name] = GPTQ(subset[name])
+                    bit_width = cast(int, get_num_bits(subset[name]._weight_quantizer.dtype))
                     gptq[name].quantizer.configure(
-                        self.w_bit,
+                        bit_width,
                         perchannel=True,
-                        sym=self.sym,
+                        sym=subset[name]._weight_quantizer.symmetric,
                         mse=False,
                     )
 
@@ -319,10 +316,11 @@ class GptqProcessor(BaseAlgoProcessor):
 
                 for name in subset:
                     logger.info(f'Quantizing {name} in layer {i + 1}/{len(self.modules)}...')
-                    scale, zero_point, g_idx = gptq[name].fasterquant(percdamp=self.damp_percent,
-                                                                      group_size=self.group_size,
-                                                                      actorder=self.act_order,
-                                                                      static_groups=self.static_groups)
+                    scale, zero_point, g_idx = gptq[name].fasterquant(
+                        percdamp=self.damp_percent,
+                        group_size=subset[name]._weight_quantizer.group_size,
+                        actorder=self.act_order,
+                        static_groups=self.static_groups)
                     subset[name]._weight_quantizer.scale = scale
                     subset[name]._weight_quantizer.zero_point = zero_point
 
