@@ -2182,7 +2182,7 @@ def infer_custom_op_shape(model: onnx.ModelProto) -> onnx.ModelProto:
                 elif input_name in imap and output_name not in vimap:
                     shape_list = imap[input_name].dims
                     if not shape_list:
-                        shape_list = [1]
+                        shape_list = []
                     output_tensor = onnx.helper.make_tensor_value_info(output_name, imap[zp_name].data_type, shape_list)
                     model.graph.value_info.extend([output_tensor])
             elif node.op_type in ['VitisDequantizeLinear', 'DequantizeLinear']:
@@ -2202,7 +2202,7 @@ def infer_custom_op_shape(model: onnx.ModelProto) -> onnx.ModelProto:
                 elif input_name in imap and output_name not in vimap:
                     shape_list = imap[input_name].dims
                     if not shape_list:
-                        shape_list = [1]
+                        shape_list = []
                     output_tensor = onnx.helper.make_tensor_value_info(output_name, onnx.TensorProto.FLOAT, shape_list)
                     model.graph.value_info.extend([output_tensor])
             elif node.op_type == BFPFIX_OP_NAME:
@@ -2221,7 +2221,7 @@ def infer_custom_op_shape(model: onnx.ModelProto) -> onnx.ModelProto:
                 elif input_name in imap and output_name not in vimap:
                     shape_list = imap[input_name].dims
                     if not shape_list:
-                        shape_list = [1]
+                        shape_list = []
                     output_tensor = onnx.helper.make_tensor_value_info(output_name, onnx.TensorProto.FLOAT, shape_list)
                     model.graph.value_info.extend([output_tensor])
             elif node.op_type == 'VitisInstanceNormalization':
