@@ -114,6 +114,16 @@ exported_model = torch.export.export(freezeded_model, example_inputs)
 torch.export.save(exported_model, model_file_path)
 ```
 
+## Experiment Result
+
+We conducted PTQ and QAT on both ResNet-18 and MobileNet-V2. In these model, all weight, bias, and activation are quantized. All kinds of Tensors are quantized in INT8, per-tensor, symmetric(zero point is 0). The scale factor is in float format. The following table shows the validation accuracy in the ImageNet dataset produced by the above script.
+
+|    Method    |    ResNet-18    |   MobileNetV2   |
+| :----------: | :-------------: | :-------------: |
+| Float Model  | 69.764 / 89.085 | 71.881 / 90.301 |
+| PTQ （INT8） | 69.084 / 88.648 | 65.291 / 86.254 |
+|  QAT (INT8)  | 69.469 / 88.872 | 68.562 /88.484  |
+
 <!--
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT

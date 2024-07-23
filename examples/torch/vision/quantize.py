@@ -27,16 +27,18 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--data_dir', default='/group/modelzoo/test_dataset/Imagenet/', help='Data set directory.')
 parser.add_argument('--model_name', default='resnet18', choices=['mobilenetv2', 'resnet18'], help='Model to be used.')
 parser.add_argument('--pretrained', default=None, help='Pre trained model weights')
-parser.add_argument('--qat', default=False, type=bool, help='Perform QAT to further improve accuracy.')
+parser.add_argument('--qat', default=True, type=bool, help='Perform QAT to further improve accuracy.')
+parser.add_argument('--early_stop', default=True, type=bool, help='During training whether to early stop.')
+parser.add_argument('--early_stop_step', default=2, type=int, help='Condition to early stop.')
 parser.add_argument('--workers', default=4, type=int, help='Number of data loading workers to be used.')
 parser.add_argument('--epochs', default=1, type=int, help='Training epochs.')
 parser.add_argument('--weight_lr', default=1e-6, type=float, help='Initial learning rate of network weights.')
 parser.add_argument('--weight_lr_decay', default=0.94, type=int, help='Learning rate decay ratio of network weights.')
 parser.add_argument('--weight_decay', default=2e-5, type=float, help='Weight decay.')
-parser.add_argument('--train_batch_size', default=64, type=int, help='Batch size for training.')
-parser.add_argument('--val_batch_size', default=64, type=int, help='Batch size for validation.')
+parser.add_argument('--train_batch_size', default=128, type=int, help='Batch size for training.')
+parser.add_argument('--val_batch_size', default=128, type=int, help='Batch size for validation.')
 parser.add_argument('--display_freq', default=100, type=int, help='Display training metrics every n steps.')
-parser.add_argument('--val_freq', default=500, type=int, help='Validate model every n steps.')
+parser.add_argument('--val_freq', default=250, type=int, help='Validate model every n steps.')
 parser.add_argument('--save_dir', default='./quant_result', help='Directory to save trained models.')
 parser.add_argument('--weight_lr_decay_steps', type=int, default=10000, help='adjust learning rate for params')
 parser.add_argument('--gpus', type=str, default='0', help='gpu ids to be used for training, seperated by commas')
@@ -51,6 +53,7 @@ args, _ = parser.parse_known_args()
 
 class AverageMeter(object):
     """Computes and stores the average and current value"""
+
     def __init__(self, name, fmt=':f'):
         self.name = name
         self.fmt = fmt
@@ -74,6 +77,7 @@ class AverageMeter(object):
 
 
 class ProgressMeter(object):
+
     def __init__(self, num_batches, meters, prefix=""):
         self.batch_fmtstr = self._get_batch_fmtstr(num_batches)
         self.meters = meters
@@ -157,6 +161,7 @@ def prepare_data_loaders(data_path):
 
     return data_loader, data_loader_test
 
+
 def train_one_step(model, inputs, criterion, optimizer, step, device):
     images, target = inputs
     images = images.to(device, non_blocking=True)
@@ -174,6 +179,7 @@ def train_one_step(model, inputs, criterion, optimizer, step, device):
     loss.backward()
     optimizer.step()
     return loss, acc1, acc5
+
 
 def validate(val_loader, model, criterion, device, full_test=0):
     model.eval()
@@ -215,6 +221,7 @@ def validate(val_loader, model, criterion, device, full_test=0):
         print(' * Acc@1 {top1.avg:.3f} Acc@5 {top5.avg:.3f}'.format(top1=top1, top5=top5))
     return top1.avg
 
+
 def save_directory():
     return os.path.join(args.save_dir, args.model_name)
 
@@ -235,6 +242,7 @@ def save_checkpoint(state, is_best, directory):
         print('Saving best ckpt to {}, acc1: {}'.format(best_filepath, best_acc1))
     return best_filepath if is_best else filepath
 
+
 def adjust_learning_rate(optimizer, epoch, step):
     """Sets the learning rate to the initial LR decayed by decay ratios"""
     weight_lr_decay_steps = args.weight_lr_decay_steps
@@ -244,6 +252,7 @@ def adjust_learning_rate(optimizer, epoch, step):
             lr = args.weight_lr * (args.weight_lr_decay**(step / weight_lr_decay_steps))
             param_group['lr'] = lr
             print("adjust lr from: ", old_lr, " to: ", lr)
+
 
 def accuracy(output, target, topk=(1, )):
     """Computes the accuracy over the k top predictions for the specified values of k"""
@@ -265,6 +274,8 @@ def train(model, train_loader, val_loader, criterion, device_ids):
     model.train()
     best_acc1 = 0
     best_filepath = None
+    if args.early_stop is True:
+        not_improve_term = 0
 
     if device_ids is not None and len(device_ids) > 0:
         device = f"cuda:{device_ids[0]}"
@@ -315,15 +326,26 @@ def train(model, train_loader, val_loader, criterion, device_ids):
                 best_acc1 = max(acc1, best_acc1)
                 filepath = save_checkpoint(
                     {
-                        'epoch': epoch + 1,
-                        'state_dict': model.state_dict() if not isinstance(model, nn.DataParallel)
-                        else model.module.state_dict(),
-                        'best_acc1': best_acc1
+                        'epoch':
+                        epoch + 1,
+                        'state_dict':
+                        model.state_dict() if not isinstance(model, nn.DataParallel) else model.module.state_dict(),
+                        'best_acc1':
+                        best_acc1
                     }, is_best, save_directory())
                 if is_best:
                     best_filepath = filepath
+                # early stop session
+                if args.early_stop is True:
+                    if not is_best:
+                        not_improve_term += 1
+                    else:
+                        not_improve_term = 0
+                    print("is bset: ", is_best, "not_improve_term:", not_improve_term)
+                    if not_improve_term >= args.early_stop_step:
+                        break
                 model.train()
-
+    model.load_state_dict(torch.load(best_filepath)['state_dict'])
     return best_filepath
 
 
@@ -384,7 +406,8 @@ def main():
     # optimize GraphModule and insert quantizer
     quantized_model = quantizer.quantize_model(graph_model, calib_loader)
     # Test the validation accuracy after PTQ
-    # acc1 = validate(val_loader, quantized_model, criterion, device)
+    print("Evaluate the validation accuracy after PTQ:")
+    acc1 = validate(val_loader, quantized_model, criterion, device)
 
     # User can train the model (QAT) to further improve accuracy.
     if args.qat is True:
@@ -401,7 +424,7 @@ def main():
             exporter.export_onnx_model(freezeded_model, example_inputs[0])
         elif args.model_export == "torch_save":
             # save session
-            example_inputs = (next(iter(val_loader))[0].to(device),)
+            example_inputs = (next(iter(val_loader))[0].to(device), )
             model_file_path = os.path.join(args.export_dir, args.model_name + "_quantized.pth")
             exported_model = torch.export.export(freezeded_model, example_inputs)
             torch.export.save(exported_model, model_file_path)

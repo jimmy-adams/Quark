@@ -19,6 +19,7 @@ from quark.torch.quantization.graph.processor.processor import prepare_quant_mod
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.tensor_quantize import FakeQuantize, FreezedFakeQuantize
 from quark.torch.quantization.utils import deep_compare
 from quark.torch.utils.log import ScreenLogger
@@ -123,6 +124,7 @@ class ModelQuantizer:
             nn.Module: The modified model with FakeQuantize modules replaced by FreezedFakeQuantize modules.
         """
         logger.info("Freeze model start.")
+        # ----replace FakeQuantize to FreezedFakeQuantize --------------
         named_modules = dict(model.named_modules(remove_duplicate=False))
         for name, module in named_modules.items():
             if isinstance(module, FakeQuantize):
@@ -133,6 +135,11 @@ class ModelQuantizer:
                 else:
                     freezed_quantized_module = FreezedFakeQuantize.from_fake_quantize(module)
                     set_op_by_name(model, name, freezed_quantized_module)
+
+        # ----Flod bn layer to conv's weight and conv's bias(inactivate bn layer) --------------
+        for module in model.modules():
+            if isinstance(module, QuantizedConvBatchNorm2d):
+                module.merge_bn_to_conv()
         logger.info("Freeze model end.")
         return model
 
