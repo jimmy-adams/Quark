@@ -159,6 +159,21 @@ DEFAULT_BF16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinM
 DEFAULT_BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                           quant_format=VitisQuantFormat.BFPFixNeuron)
 
+DEFAULT_S16S16_MIXED_S8S8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                                      quant_format=VitisQuantFormat.QDQ,
+                                                      activation_type=VitisQuantType.QInt16,
+                                                      weight_type=VitisQuantType.QInt16,
+                                                      include_auto_mp=True,
+                                                      extra_options={
+                                                          'Percentile': 99.9999,
+                                                          'Int32Bias': False,
+                                                          'AutoMixprecision': {
+                                                              'ActTargetQuantType': QuantType.QInt8,
+                                                              'WeightTargetQuantType': QuantType.QInt8,
+                                                              'OutputIndex': 0,
+                                                          }
+                                                      })
+
 DefaultConfigMapping = {
     'XINT8': DEFAULT_XINT8_CONFIG,
     'XINT8_ADAROUND': DEFAULT_XINT8_ADAROUND_CONFIG,
@@ -177,6 +192,7 @@ DefaultConfigMapping = {
     'U16S8_AAWS_ADAQUANT': DEFAULT_U16S8_AAWS_ADAQUANT_CONFIG,
     'BF16': DEFAULT_BF16_CONFIG,
     'BFP16': DEFAULT_BFP16_CONFIG,
+    'S16S16_MIXED_S8S8': DEFAULT_S16S16_MIXED_S8S8_CONFIG,
 }
 
 

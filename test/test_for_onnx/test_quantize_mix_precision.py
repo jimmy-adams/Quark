@@ -9,12 +9,9 @@ import numpy as np
 import onnxruntime
 import copy
 from onnxruntime.quantization import CalibrationDataReader
-from onnxruntime.quantization.calibrate import CalibrationMethod
-from onnxruntime.quantization.quant_utils import QuantType
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.custom_config import DEFAULT_S8S8_AAWS_CONFIG
+from quark.onnx.quantization.config.custom_config import DEFAULT_S16S16_MIXED_S8S8_CONFIG
 from quark.onnx.quantization.config.config import Config
-from quark.onnx.quant_utils import VitisQuantFormat, VitisQuantType
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -84,21 +81,8 @@ def prepare_model():
 
 
 def prepare_config():
-    config_copy = copy.deepcopy(DEFAULT_S8S8_AAWS_CONFIG)
-    config_copy.calibrate_method = CalibrationMethod.Percentile
-    config_copy.quant_format = VitisQuantFormat.QDQ
-    config_copy.activation_type = VitisQuantType.QInt16
-    config_copy.weight_type = VitisQuantType.QInt16
-    config_copy.include_auto_mp = True
-    config_copy.extra_options = {
-        'Int32Bias': False,
-        'AutoMixprecision': {
-            'ActTargetQuantType': QuantType.QInt8,
-            'WeightTargetQuantType': QuantType.QInt8,
-            'OutputIndex': 0,
-            'L2Target': 10000,
-        }
-    }
+    config_copy = copy.deepcopy(DEFAULT_S16S16_MIXED_S8S8_CONFIG)
+    config_copy.extra_options['AutoMixprecision']['L2Target'] = 10000
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
