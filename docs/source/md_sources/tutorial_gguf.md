@@ -93,7 +93,7 @@ from quark.torch import ModelExporter
 from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
 config = DEFAULT_EXPORTER_CONFIG
 exporter = ModelExporter(config=config, export_dir=export_path)
-exporter.export_gguf_model(model, model_dir, model_type, model_dtype)
+exporter.export_gguf_model(model, model_dir, model_type)
 ```
 After running the code above successfully, there will be a `.gguf` file under export_path, `./output_dir/llama.gguf` for example. Users can refer to [user guide](./user_guide_exporting.md#gguf-exporting) for more information.
 

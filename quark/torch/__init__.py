@@ -4,7 +4,8 @@
 #
 
 from quark.torch.quantization.api import ModelQuantizer
-from quark.torch.quantization.api import from_exported_files
+from quark.torch.quantization.api import load_params
 from quark.torch.export.api import ModelExporter
+from quark.torch.export.api import save_params
 
-__all__ = ["ModelQuantizer", "ModelExporter", "from_exported_files"]
+__all__ = ["ModelQuantizer", "ModelExporter", "load_params", "save_params"]

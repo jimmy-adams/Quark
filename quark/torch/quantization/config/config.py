@@ -6,7 +6,7 @@
 from __future__ import annotations
 import torch.nn as nn
 from dataclasses import dataclass, field
-from typing import Union, Optional, Dict, List, Type, TYPE_CHECKING
+from typing import Union, Optional, Dict, List, Type, TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from quark.torch.quantization.observer.observer import ObserverBase
     from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType
@@ -54,6 +54,28 @@ class Config:
     # The quantization mode to be used (eager_mode or fx_graph_mode)
     quant_mode: QuantizationMode = QuantizationMode.eager_mode
 
+    def to_dict(self) -> Dict[str, Any]:
+        config_dict: Dict[str, Any] = {
+            "global_quant_config": self.global_quant_config.to_dict(),
+            "exclude": self.exclude if len(self.exclude) > 0 else None,
+            "algo_config": self.algo_config.to_dict() if self.algo_config is not None else None,
+            "quant_mode": self.quant_mode.name,
+            "pre_quant_opt_config": None
+        }
+
+        layer_type_quant_config_dict: Dict[str, Any] = {}
+        for type, config in self.layer_type_quant_config.items():
+            layer_type_quant_config_dict[type.__name__] = config.to_dict()
+        config_dict["layer_type_quant_config"] = layer_type_quant_config_dict if len(
+            layer_type_quant_config_dict) > 0 else None
+
+        layer_quant_config_dict: Dict[str, Any] = {}
+        for name, config in self.layer_quant_config.items():
+            layer_quant_config_dict[name] = config.to_dict()
+        config_dict["layer_quant_config"] = layer_quant_config_dict if len(layer_quant_config_dict) > 0 else None
+
+        return config_dict
+
 
 @dataclass(eq=True)
 class QuantizationConfig:
@@ -77,6 +99,15 @@ class QuantizationConfig:
     bias: Optional[QuantizationSpec] = None
 
     target_device: Optional[DeviceType] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "input_tensors": self.input_tensors.to_dict() if self.input_tensors is not None else None,
+            "output_tensors": self.output_tensors.to_dict() if self.output_tensors is not None else None,
+            "weight": self.weight.to_dict() if self.weight is not None else None,
+            "bias": self.bias.to_dict() if self.bias is not None else None,
+            "target_device": self.target_device.name if self.target_device is not None else None
+        }
 
 
 @dataclass(eq=True, frozen=True)
@@ -130,6 +161,18 @@ class QuantizationSpec:
     def __post_init__(self) -> None:
         pass
 
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "dtype": self.dtype.name,
+            "is_dynamic": self.is_dynamic,
+            "qscheme": self.qscheme.name if self.qscheme is not None else None,
+            "ch_axis": self.ch_axis,
+            "group_size": self.group_size,
+            "symmetric": self.symmetric,
+            "round_method": self.round_method.name if self.round_method is not None else None,
+            "scale_type": self.scale_type.name if self.scale_type is not None else None
+        }
+
     @classmethod
     def from_dict(cls, config_dict: Dict[str, Union[str, int, bool, None]]) -> QuantizationSpec:
         dtype = Dtype[config_dict["dtype"]]  # type:ignore
@@ -179,6 +222,9 @@ class PreQuantOptConfig:
 class AlgoConfig:
     name: str = ""
 
+    def to_dict(self) -> Dict[str, Optional[str]]:
+        return {"name": self.name if self.name != "" else None}
+
 
 @dataclass
 class SmoothQuantConfig(AlgoConfig):
@@ -202,6 +248,16 @@ class SmoothQuantConfig(AlgoConfig):
     model_decoder_layers: Optional[str] = None
     processor: type[SmoothQuantProcessor] = SmoothQuantProcessor
 
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "name": self.name,
+            "alpha": self.alpha,
+            "scale_clamp_min": self.scale_clamp_min,
+            "scaling_layers": self.scaling_layers if self.scaling_layers is not None else None,
+            "embedding_layers": self.embedding_layers if self.embedding_layers is not None else None,
+            "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None
+        }
+
 
 @dataclass
 class RotationConfig(PreQuantOptConfig):
@@ -216,6 +272,9 @@ class RotationConfig(PreQuantOptConfig):
     random: bool = False
     processor: type[RotationProcessor] = RotationProcessor
     pre_quant_config_info: Dict[str, str] = field(default_factory=dict)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"name": self.name, "random": self.random, "pre_quant_config_info": self.pre_quant_config_info}
 
 
 @dataclass
@@ -234,6 +293,14 @@ class AWQConfig(AlgoConfig):
     scaling_layers: Optional[List[Dict[str, str]]] = None
     model_decoder_layers: Optional[str] = None
     embedding_layers: Optional[List[str]] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "name": self.name,
+            "scaling_layers": self.scaling_layers if self.scaling_layers is not None else None,
+            "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None,
+            "embedding_layers": self.embedding_layers if self.embedding_layers is not None else None
+        }
 
 
 @dataclass
@@ -260,3 +327,15 @@ class GPTQConfig(AlgoConfig):
     model_decoder_layers: Optional[str] = None
     embedding_layers: Optional[List[str]] = None
     processor: type[GptqProcessor] = GptqProcessor
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "name": self.name,
+            "damp_percent": self.damp_percent,
+            "desc_act": self.desc_act,
+            "static_groups": self.static_groups,
+            "true_sequential": self.true_sequential,
+            "inside_layer_modules": self.inside_layer_modules if self.inside_layer_modules is not None else None,
+            "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None,
+            "embedding_layers": self.embedding_layers if self.embedding_layers is not None else None
+        }

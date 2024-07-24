@@ -236,7 +236,7 @@ def test_smoke_export_vllm_adopt_safetensors():
         from quark.torch import ModelExporter
         from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-        exporter.export_model_info(quant_model, "llama", torch.bfloat16, export_type="vllm-adopt")
+        exporter.export_model_info(quant_model, model_type="llama", model_dtype=torch.bfloat16, export_type="vllm-adopt")
         if os.path.isdir(export_path):
             try:
                 os.rmdir(export_path)

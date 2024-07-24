@@ -22,9 +22,7 @@ from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver, PerTensorMinMaxObserver
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
-from quark.torch import from_exported_files
-from quark.torch import ModelExporter
+from quark.torch import load_params
 
 EXCLUDE_LAYERS = ["*time_embedding*", "*time_emb_proj*", "*conv_in*", "*conv_out*", "*conv_shortcut*", "*add_embedding*", "*to_out.0*", "*proj_out*", "*proj_in*"]
 
@@ -361,7 +359,7 @@ if __name__ == "__main__":
 
     elif g_args.load:
         wrapping_model = WrappingModelForExtendInterface(pipe.unet)
-        wrapping_model = from_exported_files(wrapping_model, g_args.model_name + ".json", g_args.model_name + ".safetensors")
+        wrapping_model = load_params(wrapping_model, g_args.model_name + ".json", g_args.model_name + ".safetensors")
         pipe.unet = wrapping_model.inner_model
     else:
         module_name = "unet"
@@ -390,10 +388,8 @@ if __name__ == "__main__":
         if g_args.export:
             dataloader = DumpDatasetFrom(module_name)
             input_data = dataloader.__getitem__(0)
-            UP_GATE_MERGE_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"]])
-            config = ExporterConfig(json_export_config=UP_GATE_MERGE_CONFIG, onnx_export_config=OnnxExporterConfig())
-            exporter = ModelExporter(config=config, export_dir="./")
-            exporter.export_model_info(pipe.__dict__[module_name], g_args.model_name, torch.float16, export_type="native")
+            from quark.torch import save_params
+            save_params(pipe.__dict__[module_name], g_args.model_name, export_dir="./")
 
     if len(g_args.prompt.strip()) != 0:
         image = get_image_by_prompt(g_args.prompt, pipe)

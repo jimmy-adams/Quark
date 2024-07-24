@@ -6,11 +6,13 @@
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
 # Up_proj gate_proj merge config
-UP_GATE_MERGE_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"]])
+MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"],
+                                                             ["*q_proj", "*k_proj", "*v_proj"]],
+                                        kv_cache_group=["*q_proj", "*k_proj", "*v_proj"],
+                                        weight_format="real_quantized")
 
 # default exporter config
-DEFAULT_EXPORTER_CONFIG = ExporterConfig(json_export_config=UP_GATE_MERGE_CONFIG,
-                                         onnx_export_config=OnnxExporterConfig())
+DEFAULT_EXPORTER_CONFIG = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
 
 # empty exporter config
 EMPTY_EXPORTER_CONFIG = ExporterConfig(json_export_config=JsonExporterConfig(), onnx_export_config=OnnxExporterConfig())

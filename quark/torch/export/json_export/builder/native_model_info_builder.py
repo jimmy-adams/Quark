@@ -12,10 +12,8 @@ from quark.torch.export.config.config import JsonExporterConfig
 
 class NativeModelInfoBuilder:
 
-    def __init__(self, model: nn.Module, model_type: str, model_dtype: torch.dtype, config: JsonExporterConfig) -> None:
+    def __init__(self, model: nn.Module, config: JsonExporterConfig) -> None:
         self.model = model
-        self.decoder_type = model_type
-        self.model_dtype = model_dtype
         self.config = config
 
     @staticmethod

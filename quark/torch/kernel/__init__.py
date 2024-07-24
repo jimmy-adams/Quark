@@ -143,3 +143,29 @@ class FakeQuantizeFunction(Function):
 
 
 fake_quantize = FakeQuantizeFunction.apply
+
+
+class RealQuantizeFunction(Function):
+
+    @staticmethod
+    def forward(ctx: Any, quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: Union[torch.Tensor,
+                                                                                                         None],
+                axis: Union[int, None], group_size: Union[int, None], quant_min: Union[int, float],
+                quant_max: Union[int, float], round_mode: Union[int, None], qscheme: Union[str, None]) -> torch.Tensor:
+
+        # Default value setting
+        zero_point = zero_point if zero_point is not None else torch.Tensor([])  # Set illegal value for zero_point
+        axis = axis if axis is not None else 1  # Set same default value as ONNX QuantLinear
+        group_size = group_size if group_size is not None else 1  # Set same default value as ONNX QuantLinear
+        round_mode = round_mode if round_mode is not None else -1  # Set illegal value for round_mode
+        qscheme = qscheme if qscheme is not None else 'None'
+
+        return ops.quark.real_quantize(quant_dtype, inputs, scale, zero_point, axis, group_size, quant_min, quant_max,
+                                       round_mode, qscheme)
+
+    @staticmethod
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
+        return None, grad_outputs, None, None, None, None, None, None, None, None
+
+
+real_quantize = RealQuantizeFunction.apply

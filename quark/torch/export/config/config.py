@@ -4,7 +4,7 @@
 #
 """Quark Exporting Config API for PyTorch"""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, List
 
 
@@ -34,6 +34,8 @@ class JsonExporterConfig:
     """
 
     weight_merge_groups: Optional[List[List[str]]] = None
+    kv_cache_group: List[str] = field(default_factory=list)
+    weight_format: str = "real_quantized"
 
 
 @dataclass(eq=True)

@@ -105,13 +105,13 @@ def main(args: argparse.Namespace) -> None:
         from quark.torch import ModelExporter
         from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=args.output_dir)
-        exporter.export_model_info_from_gguf(model, args.gguf_path, model_type, model_dtype)
+        exporter.export_model_info_from_gguf(model, args.gguf_path, model_type)
         json_dir = f"{args.output_dir}/{model_type}_from_gguf.json"
         safetensors_dir = f"{args.output_dir}/{model_type}_from_gguf.safetensors"
 
     print("\nRestore quantized model from json and safetensors file ...")
-    from quark.torch import from_exported_files
-    model = from_exported_files(model, json_dir, safetensors_dir)
+    from quark.torch import load_params
+    model = load_params(model, json_dir, safetensors_dir)
 
     print("\nEvaluating ...")
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')

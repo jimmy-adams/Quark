@@ -5,18 +5,18 @@
 
 from abc import abstractmethod
 from collections import OrderedDict
-import fnmatch
 import torch
 import torch.nn as nn
 from typing import Dict, List, Any, Optional
 from typing import no_type_check
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 from quark.torch.export.config.config import JsonExporterConfig
-from .llm_model_info import (CURRENT_VERSION, EmbeddingType, LayerNormType, QuantInfo, EmbeddingInfo, LayerNormInfo,
-                             LinearInfo, ActInfo, AttentionInfo, MLPInfo, DecoderInfo, ModelInfo)
+from quark.torch.export.utils import find_patterns_groups
+from .llm_info import (CURRENT_VERSION, EmbeddingType, LayerNormType, QuantInfo, EmbeddingInfo, LayerNormInfo,
+                       LinearInfo, ActInfo, AttentionInfo, MLPInfo, DecoderInfo, ModelInfo)
 
 
-class LLMModelInfoBuilder:
+class LLMInfoBuilder:
 
     def __init__(self, model: nn.Module, model_type: str, model_dtype: torch.dtype, config: JsonExporterConfig) -> None:
         self.model = model
@@ -106,8 +106,8 @@ class LLMModelInfoBuilder:
                                    dtype=quantizer.dtype.name,
                                    qscheme=quantizer.qscheme.name,
                                    ch_axis=quantizer.ch_axis)
-            quant_info.scale = LLMModelInfoBuilder.get_scale(quantizer)
-            quant_info.zero_point = LLMModelInfoBuilder.get_zero_point(quantizer)
+            quant_info.scale = LLMInfoBuilder.get_scale(quantizer)
+            quant_info.zero_point = LLMInfoBuilder.get_zero_point(quantizer)
             linear_info.input_quant_info = quant_info
 
         if hasattr(module, "_weight_quantizer") and module._weight_quantizer is not None:
@@ -116,8 +116,8 @@ class LLMModelInfoBuilder:
                                    dtype=quantizer.dtype.name,
                                    qscheme=quantizer.qscheme.name,
                                    ch_axis=quantizer.ch_axis)
-            quant_info.scale = LLMModelInfoBuilder.get_scale(quantizer)
-            quant_info.zero_point = LLMModelInfoBuilder.get_zero_point(quantizer)
+            quant_info.scale = LLMInfoBuilder.get_scale(quantizer)
+            quant_info.zero_point = LLMInfoBuilder.get_zero_point(quantizer)
             quant_info.group_size = quantizer.group_size if quantizer.group_size is not None else 0
             linear_info.weight_quant_info = quant_info
 
@@ -127,8 +127,8 @@ class LLMModelInfoBuilder:
                                    dtype=quantizer.dtype.name,
                                    qscheme=quantizer.qscheme.name,
                                    ch_axis=quantizer.ch_axis)
-            quant_info.scale = LLMModelInfoBuilder.get_scale(quantizer)
-            quant_info.zero_point = LLMModelInfoBuilder.get_zero_point(quantizer)
+            quant_info.scale = LLMInfoBuilder.get_scale(quantizer)
+            quant_info.zero_point = LLMInfoBuilder.get_zero_point(quantizer)
             linear_info.output_quant_info = quant_info
 
         self.linear_infos_dict[name] = linear_info
@@ -228,7 +228,7 @@ class LLMModelInfoBuilder:
         group_weight_scale = torch.stack(weight_scale_list, ).max(dim=0).values
 
         for linear_info in linear_group:
-            linear_info.weight_quant_info.name = weight_quant_name
+            # inear_info.weight_quant_info.name = weight_quant_name
             linear_info.weight_quant_info.scale = group_weight_scale
 
         output_quant_or_not = all(linear_info.output_quant_info is not None for linear_info in linear_group)
@@ -248,27 +248,14 @@ class LLMModelInfoBuilder:
         group_output_scale = torch.stack(output_scale_list, ).max(dim=0).values
 
         for linear_info in linear_group:
-            linear_info.output_quant_info.name = output_quant_name
+            # linear_info.output_quant_info.name = output_quant_name
             linear_info.output_quant_info.scale = group_output_scale
 
     def virtual_merge_weight_matrix(self) -> None:
         if self.config.weight_merge_groups is None or len(self.config.weight_merge_groups) == 0:
             return
         linear_keys = list(self.linear_infos_dict.keys())
-
-        for pattern in self.config.weight_merge_groups:
-            pattern0 = pattern[0]
-            for key in linear_keys:
-                if fnmatch.fnmatch(key, pattern0):
-                    word0 = pattern0.replace("*", "")
-                    key_list = [key]
-                    for other in pattern[1:]:
-                        other_word = other.replace("*", "")
-                        other_key = key.replace(word0, other_word)
-                        if other_key in linear_keys:
-                            key_list.append(other_key)
-                    if key_list and len(key_list) > 1:
-                        self.linear_weight_merged_groups.append(key_list)
+        self.linear_weight_merged_groups = find_patterns_groups(self.config.weight_merge_groups, linear_keys)
         for key_group in self.linear_weight_merged_groups:
             linear_merge_group = [self.linear_infos_dict[key] for key in key_group]
             self.merge_scaling_factor(linear_merge_group)
@@ -296,7 +283,7 @@ class LLMModelInfoBuilder:
         return model_info
 
 
-class LlamaModelInfoBuilder(LLMModelInfoBuilder):
+class LlamaModelInfoBuilder(LLMInfoBuilder):
 
     def get_flatten_layers(self) -> Dict[str, nn.Module]:
         flatten_layers = OrderedDict()
@@ -329,8 +316,8 @@ class LlamaModelInfoBuilder(LLMModelInfoBuilder):
         return mlp_info
 
 
-def create_llm_model_builder(model: nn.Module, model_type: str, model_dtype: torch.dtype,
-                             config: JsonExporterConfig) -> LLMModelInfoBuilder:
+def create_llm_builder(model: nn.Module, model_type: str, model_dtype: torch.dtype,
+                       config: JsonExporterConfig) -> LLMInfoBuilder:
     if "llama" in model_type:
         return LlamaModelInfoBuilder(model, model_type, model_dtype, config)
     else:

@@ -112,7 +112,8 @@ class ModelQuantizer:
 
         return model
 
-    def freeze(self, model: nn.Module) -> nn.Module:
+    @staticmethod
+    def freeze(model: nn.Module) -> nn.Module:
         """
         Freezes the quantized model by replacing FakeQuantize modules with FreezedFakeQuantize modules.
         If Users want to export quantized model to torch_compile, please freeze model first.
@@ -322,7 +323,7 @@ def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any],
     return quant_module
 
 
-def from_exported_files(model: nn.Module, json_path: str, safetensors_path: str) -> nn.Module:
+def load_params(model: nn.Module, json_path: str, safetensors_path: str) -> nn.Module:
     import json
     from safetensors.torch import load_file
     # load model structure and parameters
@@ -355,6 +356,6 @@ def from_exported_files(model: nn.Module, json_path: str, safetensors_path: str)
             float_module.weight.data = params_dict[module_info.get("weight", None)].to(device)
 
         # print(name, module_info)
-
+    model = ModelQuantizer.freeze(model)
     logger.info("In-place OPs replacement end.")
     return model

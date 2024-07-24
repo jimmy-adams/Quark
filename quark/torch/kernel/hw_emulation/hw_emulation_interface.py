@@ -298,3 +298,181 @@ def fake_quantize_mx(input_tensor: torch.Tensor,
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     output_tensor = output_tensor[:, :shape_list[-1]].reshape(shape_list).to(input_dtype)
     return output_tensor.transpose(axis, -1)
+
+
+quant_scope_lib.define(
+    "real_quantize(str quant_dtype, Tensor inputs, Tensor scale, Tensor zero_point, int axis, int group_size, float quant_min, float quant_max, int round_mode, str qscheme) -> Tensor"
+)
+
+
+@impl(quant_scope_lib, "real_quantize", "CompositeExplicitAutograd")
+def real_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
+                  group_size: int, quant_min: float, quant_max: float, round_mode: int, qscheme: str) -> torch.Tensor:
+    real_quantizers = {
+        Dtype.int4.value: real_quantize_int,
+        Dtype.uint4.value: real_quantize_int,
+        Dtype.int8.value: real_quantize_int,
+        Dtype.fp8_e4m3.value: real_quantize_fp8_e4m3,
+        Dtype.bfloat16.value: real_quantize_with_dtype_convert,
+        Dtype.float16.value: real_quantize_with_dtype_convert,
+    }
+
+    if quant_dtype not in real_quantizers:
+        raise ValueError(f"Unsupported Quant Data Type: {quant_dtype}")
+
+    return real_quantizers[quant_dtype](inputs,
+                                        scale=scale,
+                                        zero_point=zero_point,
+                                        axis=axis,
+                                        group_size=group_size,
+                                        quant_min=quant_min,
+                                        quant_max=quant_max,
+                                        round_mode=round_mode,
+                                        qscheme=qscheme,
+                                        quant_dtype=quant_dtype)
+
+
+def real_quantize_int(inputs: torch.Tensor,
+                      scale: Optional[torch.Tensor] = None,
+                      zero_point: Optional[torch.Tensor] = None,
+                      axis: Optional[int] = None,
+                      group_size: Optional[int] = None,
+                      quant_min: Optional[float] = None,
+                      quant_max: Optional[float] = None,
+                      round_mode: Optional[int] = None,
+                      qscheme: Optional[str] = None,
+                      quant_dtype: Optional[str] = None,
+                      **kwargs: Any) -> torch.Tensor:
+    quant_min = int(quant_min)
+    quant_max = int(quant_max)
+    if qscheme == QSchemeType.per_tensor.value:
+        return real_quantize_int_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max, round_mode)
+    elif qscheme == QSchemeType.per_channel.value:
+        return real_quantize_int_per_channel_affine(inputs, scale, zero_point, axis, quant_min, quant_max, round_mode)
+    elif qscheme == QSchemeType.per_group.value:
+        return real_quantize_int_per_group_affine(inputs, scale, zero_point, axis, group_size, quant_min, quant_max,
+                                                  round_mode)
+    else:
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")
+
+
+def real_quantize_fp8_e4m3(inputs: torch.Tensor,
+                           scale: Optional[torch.Tensor] = None,
+                           axis: Optional[int] = None,
+                           qscheme: Optional[str] = None,
+                           quant_dtype: Optional[str] = None,
+                           **kwargs: Any) -> torch.Tensor:
+    if qscheme == QSchemeType.per_tensor.value:
+        return real_quantize_fp8_e4m3_per_tensor_with_scale(inputs, scale)
+    elif qscheme == QSchemeType.per_channel.value:
+        return real_quantize_fp8_e4m3_per_channel_with_scale(inputs, scale, axis)
+    else:
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")
+
+
+def real_quantize_with_dtype_convert(inputs: torch.Tensor,
+                                     quant_dtype: Optional[str] = None,
+                                     **kwargs: Any) -> torch.Tensor:
+    return _real_quantize_with_dtype_convert(inputs, quant_dtype)
+
+
+def real_quantize_int_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
+                                        quant_min: int, quant_max: int, round_mode: int) -> torch.Tensor:
+    inputs_cpu = inputs.cpu()
+    scale_cpu = scale.cpu()
+    zp_cpu = zero_point.cpu()
+    inputs_type = inputs_cpu.dtype
+    scale_type = scale_cpu.dtype
+    if inputs_type != torch.float:
+        inputs_cpu = inputs_cpu.to(torch.float)
+    if scale_type != inputs_cpu.dtype:
+        scale_cpu = scale_cpu.to(inputs_cpu.dtype)
+
+    res = torch.round(inputs_cpu / scale_cpu + zp_cpu).clamp_(quant_min, quant_max)
+
+    return res.contiguous().to(torch.int)
+
+
+def real_quantize_int_per_channel_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
+                                         quant_min: int, quant_max: int, round_mode: int) -> torch.Tensor:
+    inputs_cpu = inputs.cpu()
+    scale_cpu = scale.cpu()
+    zp_cpu = zero_point.cpu()
+    inputs_type = inputs_cpu.dtype
+    scale_type = scale_cpu.dtype
+    if inputs_type != torch.float:
+        inputs_cpu = inputs_cpu.to(torch.float)
+    if scale_type != inputs_cpu.dtype:
+        scale_cpu = scale_cpu.to(inputs_cpu.dtype)
+
+    res = torch.empry_like(inputs_cpu, dtype=torch.int32)
+    for i in range(inputs_cpu.shape[axis]):
+        indices = [slice(None)] * inputs_cpu.ndimension()
+        indices[axis] = i
+
+        channel_slice = tensor[tuple(indices)]
+        channel_quant = torch.round(channel_slice / scale_cpu[i] + zp_cpu[i]).clamp_(quant_min, quant_max)
+        res[tuple(indices)] = channel_quant
+    return res.contiguous().to(torch.int)
+
+
+def real_quantize_int_per_group_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
+                                       group_size: int, quant_min: int, quant_max: int,
+                                       round_mode: int) -> torch.Tensor:
+    inputs_cpu = inputs.cpu()
+    scale_cpu = scale.cpu()
+    zp_cpu = zero_point.cpu()
+    inputs_type = inputs_cpu.dtype
+    scale_type = scale_cpu.dtype
+    if inputs_type != torch.float:
+        inputs_cpu = inputs_cpu.to(torch.float)
+    if scale_type != inputs_cpu.dtype:
+        scale_cpu = scale_cpu.to(inputs_cpu.dtype)
+
+    inputs_transpose = torch.transpose(inputs_cpu, axis, -1)
+    scale_transpose = torch.transpose(scale_cpu, axis, -1)
+    zp_transpose = torch.transpose(zp_cpu, axis, -1)
+
+    inputs_shape = inputs_transpose.shape
+
+    inputs_reshape = torch.reshape(inputs_transpose, (-1, inputs_transpose.shape[-1]))
+    scale_reshape = torch.reshape(scale_transpose, (-1, scale_transpose.shape[-1]))
+    zp_reshape = torch.reshape(zp_transpose, (-1, zp_transpose.shape[-1]))
+
+    quant_dim = inputs_transpose.shape[-1]
+    inputs_div = inputs_reshape / scale_reshape[:, torch.arange(quant_dim) //
+                                                group_size] + zp_reshape[:, torch.arange(quant_dim) // group_size]
+    res = torch.round(inputs_div).clamp(quant_min, quant_max)
+    res = res.reshape(inputs_shape).transpose(-1, axis)
+
+    return res.contiguous().to(torch.int)
+
+
+def real_quantize_fp8_e4m3_per_tensor_with_scale(inputs: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
+    inputs_cpu = inputs.cpu() / scale.cpu()
+    inputs_cpu = torch.clamp(inputs_cpu, min=-448, max=448)
+    return inputs_cpu.to(torch.float8_e4m3fn)
+
+
+def real_quantize_fp8_e4m3_per_channel_with_scale(inputs: torch.Tensor, scale: torch.Tensor, axis: int) -> torch.Tensor:
+    inputs_type = inputs.dtype
+    inputs_cpu = inputs.cpu()
+    scale_cpu = scale.cpu().to(inputs_type)
+    if axis >= 0:
+        for k in range(inputs_cpu.dim() - axis - 1):
+            scale_cpu = scale_cpu.unsqueeze(-1)
+    else:
+        for k in range(-1 - axis):
+            scale_cpu = scale_cpu.unsqueeze(-1)
+    inputs_cpu = inputs_cpu / scale_cpu
+    inputs_cpu = torch.clamp(inputs_cpu, min=-448, max=448)
+    return inputs_cpu.to(torch.float8_e4m3fn)
+
+
+def _real_quantize_with_dtype_convert(inputs: torch.Tensor, quant_dtype: str) -> torch.Tensor:
+    quant_torch_dtype = {"bfloat16": torch.bfloat16, "float16": torch.float16}.get(quant_dtype)
+    input_origin_type = inputs.dtype
+    res = inputs.cpu()
+    if input_origin_type != quant_torch_dtype:
+        res = res.to(quant_torch_dtype)
+    return res

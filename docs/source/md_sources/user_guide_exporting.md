@@ -25,18 +25,18 @@ exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
 
 ```
 
-## Json-Safetensors(vLLM Adopted) Exporting
+## VLLM Adopted Exporting
 
-Json-safetensors exporting is specifically designed for the VLLM compiler. Currently, the supported quantization formats include only fp8 per_tensor quantization, weight-only int4 per_group quantization, and w4a8 per_group quantization. The models supported include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
+VLLM Adopted Exporting is customized for the VLLM compiler, and it's in JSON+safetensors format. Currently, the supported quantization formats include only fp8 per_tensor quantization, weight-only int4 per_group quantization, and w4a8 per_group quantization. The models supported include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
 
-### Example of Json-Safetensors(vLLM Adopted) Exporting
+### Example of VLLM Adopted Exporting
 
 ``` python
 export_path = "./output_dir"
 from quark.torch import ModelExporter
 from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
 exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-exporter.export_model_info(model, model_type, model_dtype, export_type="vllm-adopt")
+exporter.export_model_info(model, model_type=model_type, model_dtype=model_dtype, export_type="vllm-adopt")
 
 ```
 
@@ -51,7 +51,7 @@ export_path = "./output_dir"
 from quark.torch import ModelExporter
 from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
 exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-exporter.export_gguf_model(model, tokenizer_path, model_type, model_dtype)
+exporter.export_gguf_model(model, tokenizer_path, model_type)
 
 ```
 After running the code above successfully, there will be a `.gguf` file under export_path, `./output_dir/llama.gguf` for example.

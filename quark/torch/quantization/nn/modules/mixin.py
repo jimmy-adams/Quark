@@ -5,21 +5,21 @@
 import torch
 from typing import Optional, Any, Dict
 from quark.torch.quantization.tensor_quantize import FakeQuantize
-from quark.torch.quantization.config.config import QuantizationConfig
+from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
 
 
 class QuantMixin(torch.nn.Module):
 
     def init_quantizer(self, quant_config: QuantizationConfig, **kwargs: Any) -> None:
 
-        input_qspec = quant_config.input_tensors
-        output_qspec = quant_config.output_tensors
-        weight_qspec = quant_config.weight
-        bias_qspec = quant_config.bias
-        self._input_quantizer = FakeQuantize(input_qspec, **kwargs) if input_qspec is not None else None
-        self._output_quantizer = FakeQuantize(output_qspec, **kwargs) if output_qspec is not None else None
-        self._weight_quantizer = FakeQuantize(weight_qspec, **kwargs) if weight_qspec is not None else None
-        self._bias_quantizer = FakeQuantize(bias_qspec, **kwargs) if bias_qspec is not None else None
+        self._input_qspec = quant_config.input_tensors
+        self._output_qspec = quant_config.output_tensors
+        self._weight_qspec = quant_config.weight
+        self._bias_qspec = quant_config.bias
+        self._input_quantizer = FakeQuantize(self._input_qspec, **kwargs) if self._input_qspec is not None else None
+        self._output_quantizer = FakeQuantize(self._output_qspec, **kwargs) if self._output_qspec is not None else None
+        self._weight_quantizer = FakeQuantize(self._weight_qspec, **kwargs) if self._weight_qspec is not None else None
+        self._bias_quantizer = FakeQuantize(self._bias_qspec, **kwargs) if self._bias_qspec is not None else None
 
     @property
     def input_quantizer(self) -> Optional[FakeQuantize]:
@@ -32,6 +32,26 @@ class QuantMixin(torch.nn.Module):
     @property
     def output_quantizer(self) -> Optional[FakeQuantize]:
         return self._output_quantizer
+
+    @property
+    def bias_quantizer(self) -> Optional[FakeQuantize]:
+        return self._bias_quantizer
+
+    @property
+    def input_qspec(self) -> Optional[QuantizationSpec]:
+        return self._input_qspec
+
+    @property
+    def output_qspec(self) -> Optional[QuantizationSpec]:
+        return self._output_qspec
+
+    @property
+    def weight_qspec(self) -> Optional[QuantizationSpec]:
+        return self._weight_qspec
+
+    @property
+    def bias_qspec(self) -> Optional[QuantizationSpec]:
+        return self._bias_qspec
 
     def get_quant_input(self, x: torch.Tensor) -> torch.Tensor:
         if self._input_quantizer is not None:

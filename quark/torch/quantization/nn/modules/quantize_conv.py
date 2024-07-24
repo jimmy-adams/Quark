@@ -2,6 +2,7 @@
 # Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -11,6 +12,9 @@ from quark.torch.quantization.config.config import QuantizationConfig
 from torch import Tensor
 from torch.nn.modules.utils import _pair
 from .mixin import QuantMixin
+from quark.torch.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 __all__ = ["QuantConv2d"]
 
