@@ -103,7 +103,7 @@ else:
     QDQRegistry["InstanceNormalization"] = QDQNormalization
     QDQRegistry["LayerNormalization"] = QDQLayerNorm
 
-IPUCnnRegistry = {
+NPUCnnRegistry = {
     "HardSigmoid": QDQHardSigmoid,
     "LayerNormalization": QDQLayerNorm,
     "Div": QDQOperatorBase,
@@ -121,7 +121,7 @@ IPUCnnRegistry = {
     "AveragePool": QDQOperatorBase,
 }
 
-IPUTransformerRegistry = {
+NPUTransformerRegistry = {
     "Gemm": QDQGemm,
     "MatMul": QDQMatMul,
 }
@@ -140,16 +140,16 @@ def CreateOpQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QuantOperat
     return QuantOperatorBase(onnx_quantizer, node)
 
 
-def CreateIPUTransformerQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QDQOperatorBase, Any]:
-    if node.op_type in IPUTransformerRegistry:
-        return IPUTransformerRegistry[node.op_type](onnx_quantizer, node)
+def CreateNPUTransformerQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QDQOperatorBase, Any]:
+    if node.op_type in NPUTransformerRegistry:
+        return NPUTransformerRegistry[node.op_type](onnx_quantizer, node)
     else:
         return QDQOperatorBase(onnx_quantizer, node)
 
 
-def CreateIPUCnnQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QDQOperatorBase, Any]:
-    if node.op_type in IPUCnnRegistry:
-        return IPUCnnRegistry[node.op_type](onnx_quantizer, node)
+def CreateNPUCnnQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QDQOperatorBase, Any]:
+    if node.op_type in NPUCnnRegistry:
+        return NPUCnnRegistry[node.op_type](onnx_quantizer, node)
 
     elif node.op_type in QDQRegistry:
         return QDQRegistry[node.op_type](onnx_quantizer, node)

@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 class Optimize(object):
     """
-    A class for pre-quantization optimizations on DPU/IPU
+    A class for pre-quantization optimizations on NPU
     Args:
         model (onnx.ModelProto): The ONNX model to be optimized.
         op_types_to_quantize (list): A list of operation types to be quantized.
@@ -998,7 +998,7 @@ def optimize(model: ModelProto,
              fold_batch_norm: bool = True,
              convert_clip_to_relu: bool = True,
              fold_batch_norm_after_concat: bool = True) -> ModelProto:
-    """optimizing models to meet the DPU/IPU constraints."""
+    """optimizing models to meet the NPU constraints."""
 
     optimizer = Optimize(
         model,

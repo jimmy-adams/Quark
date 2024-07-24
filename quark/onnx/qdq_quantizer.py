@@ -55,7 +55,7 @@ from .quant_utils import (
     modified_annotate_input,
     get_tensor_type_from_qType,
 )
-from .registry import CreateQDQQuantizer, CreateIPUCnnQDQQuantizer, CreateIPUTransformerQDQQuantizer
+from .registry import CreateQDQQuantizer, CreateNPUCnnQDQQuantizer, CreateNPUTransformerQDQQuantizer
 from .refine import adjust_quantize_info, align_quantize_info
 from .simulate_dpu import simulate_transforms
 from .onnx_quantizer import VitisONNXQuantizer
@@ -235,7 +235,7 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
             self.model.add_node(dequant_node)
 
 
-class QDQIPUTransformerQuantizer(QDQQuantizer):
+class QDQNPUTransformerQuantizer(QDQQuantizer):
 
     def __init__(
         self,
@@ -289,7 +289,7 @@ class QDQIPUTransformerQuantizer(QDQQuantizer):
 
         for node in self.model.nodes():
             if self.should_quantize_node(node):
-                op_quantizer = CreateIPUTransformerQDQQuantizer(self, node)
+                op_quantizer = CreateNPUTransformerQDQQuantizer(self, node)
                 op_quantizer.quantize()
 
                 if self.dedicated_qdq_pair:
@@ -782,7 +782,7 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
         return tensor_name in self.tensors_to_quantize or tensor_name in self.bias_to_quantize
 
 
-class VitisQDQIPUCNNQuantizer(VitisQDQQuantizer):
+class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
 
     def __init__(
         self,
@@ -846,7 +846,7 @@ class VitisQDQIPUCNNQuantizer(VitisQDQQuantizer):
 
         for node in self.model.nodes():
             if self.should_quantize_node(node):
-                op_quantizer = CreateIPUCnnQDQQuantizer(self, node)
+                op_quantizer = CreateNPUCnnQDQQuantizer(self, node)
                 op_quantizer.quantize()
 
                 if self.dedicated_qdq_pair:
@@ -876,7 +876,7 @@ class VitisQDQIPUCNNQuantizer(VitisQDQQuantizer):
         if "SimulateDPU" not in self.extra_options or self.extra_options["SimulateDPU"] is True:
             self._simulate_transforms()
 
-        if "IPULimitationCheck" not in self.extra_options or self.extra_options["IPULimitationCheck"] is True:
+        if "NPULimitationCheck" not in self.extra_options or self.extra_options["NPULimitationCheck"] is True:
             self._quantize_refine()
         if not self.add_qdq_pair_to_weight:
             self.model.clean_initializers()
@@ -1073,7 +1073,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
 
         for node in self.model.nodes():
             if self.should_quantize_node(node):
-                op_quantizer = CreateIPUCnnQDQQuantizer(self, node)
+                op_quantizer = CreateNPUCnnQDQQuantizer(self, node)
                 op_quantizer.quantize()
 
                 if self.dedicated_qdq_pair:

@@ -300,7 +300,7 @@ def simulate_transforms(
     convert_softmax_to_dpu_version: bool = True,
     convert_instance_norm_to_dpu_version: bool = True,
 ) -> tuple[onnx.ModelProto, List[str]]:
-    """Transforming models to meet the DPU IPU constraints."""
+    """Transforming models to meet the DPU constraints."""
 
     simulate_dpu = SimulateDPU(model, should_quantize_node, nodes_to_quantize, nodes_to_exclude)
 

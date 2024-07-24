@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 '''
-Convert the A8W8_IPU model to A8W8_CPU model.
+Convert the A8W8_NPU model to A8W8_CPU model.
 
     Example : python -m quark.onnx.tools.convert_a8w8_npu_to_a8w8_cpu --input [INPUT_PATH] --output [OUTPUT_PATH]
 
@@ -100,4 +100,4 @@ if __name__ == '__main__':
     input_model = onnx.load(args.input)
     output_model = convert_a8w8_npu_to_a8w8_cpu(input_model)
     onnx.save(output_model, args.output)
-    print(f"Converted the A8W8_IPU model {args.input} to the A8W8_CPU model {args.output}.")
+    print(f"Converted the A8W8_NPU model {args.input} to the A8W8_CPU model {args.output}.")

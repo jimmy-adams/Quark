@@ -27,8 +27,8 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           skip_node_with_inf_tensor, add_or_update_opset_import)
 from .cpu_quantizer import VitisQDQCPUQuantizer
 from .onnx_quantizer import VitisONNXQuantizer, ONNXQuantizer
-from .qdq_quantizer import VitisExtendedQuantizer, VitisQDQQuantizer, VitisQDQIPUCNNQuantizer, VitisBFPQuantizer, QDQIPUTransformerQuantizer
-from .registry import QLinearOpsRegistry, QDQRegistry, IPUCnnRegistry, IPUTransformerRegistry
+from .qdq_quantizer import VitisExtendedQuantizer, VitisQDQQuantizer, VitisQDQNPUCNNQuantizer, VitisBFPQuantizer, QDQNPUTransformerQuantizer
+from .registry import QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry
 from .bias_correction import bias_correction
 from .smooth_quant import smooth_transforms
 from typing import Union, Optional, List, Dict, Any, Tuple
@@ -188,12 +188,12 @@ def quantize_static(
 
     if not op_types_to_quantize or len(op_types_to_quantize) == 0:
         if enable_npu_transformer:
-            op_types_to_quantize = list(IPUTransformerRegistry.keys())
+            op_types_to_quantize = list(NPUTransformerRegistry.keys())
         else:
             q_linear_ops = list(QLinearOpsRegistry.keys())
             qdq_ops = list(QDQRegistry.keys())
             if enable_npu_cnn or quant_format is VitisQuantFormat.QDQ:
-                dpu_ops = list(IPUCnnRegistry.keys())
+                dpu_ops = list(NPUCnnRegistry.keys())
                 qdq_ops = list(set(dpu_ops + qdq_ops))
             op_types_to_quantize = list(set(q_linear_ops + qdq_ops))
 
@@ -566,7 +566,7 @@ def quantize_static(
                     extra_options,
                 )
             else:
-                quantizer = QDQIPUTransformerQuantizer(
+                quantizer = QDQNPUTransformerQuantizer(
                     model,
                     per_channel,
                     reduce_range,
@@ -655,7 +655,7 @@ def quantize_static(
                     extra_options,
                 )
             else:
-                quantizer = VitisQDQIPUCNNQuantizer(
+                quantizer = VitisQDQNPUCNNQuantizer(
                     model,
                     per_channel,
                     reduce_range,

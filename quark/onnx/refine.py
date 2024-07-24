@@ -374,7 +374,7 @@ class QuantPosManager(object):
 
         shift_read = max(ipos) - min(ipos)
 
-        IPU compiler constraints of shift_read:
+        NPU compiler constraints of shift_read:
         1. 0 <= shift_read <= 7
         """
         for i, node in enumerate(self.model.model.graph.node):
@@ -435,13 +435,13 @@ class QuantPosManager(object):
         For Add:
         shift_write = min(ipos) - opos
 
-        IPU compiler constraints of shift_write:
+        NPU compiler constraints of shift_write:
         1. -7 <= shift_write <= 25
 
         For Mul:
         shift_write = sum(ipos) - opos
 
-        IPU compiler constraints of shift_write:
+        NPU compiler constraints of shift_write:
         1. 0 <= shift_write <= 32
         """
         for i, node in enumerate(self.model.model.graph.node):
