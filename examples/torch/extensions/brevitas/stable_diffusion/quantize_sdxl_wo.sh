@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# python main_quark.py --resolution 1024 --batch 1 --model stabilityai/stable-diffusion-xl-base-1.0 --prompt 500 --conv-weight-bit-width 8 --linear-weight-bit-width 8 --dtype float16 --weight-quant-type sym  --calibration-steps 8 --guidance-scale 8. --use-negative-prompts --calibration-prompt 500  --activation-eq --use-mlperf
+python main_quark.py --resolution 1024 --batch 1 --model stabilityai/stable-diffusion-xl-base-1.0 --conv-weight-bit-width 8 --linear-weight-bit-width 8 --dtype float16 --weight-quant-type sym  --calibration-steps 8 --guidance-scale 8. --use-negative-prompts --activation-eq --use-mlperf
