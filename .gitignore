@@ -137,3 +137,6 @@ quark/version.py
 
 # test
 test/smoke_test_output/
+
+# onnx files
+*.onnx
