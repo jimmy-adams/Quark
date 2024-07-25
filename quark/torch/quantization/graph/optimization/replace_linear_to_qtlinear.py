@@ -8,6 +8,9 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
 from quark.torch.quantization.config.config import QuantizationConfig
 from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr
+from quark.torch.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 def replace_linear_qtlinear(m: GraphModule) -> None:
@@ -18,6 +21,7 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
         required: [input, weight]
         optional: [bias=None]
     '''
+    count_replace_num = 0  # used for debug and trace
     for n in m.graph.nodes:
         if n.op != "call_function" or n.target != ops.aten.linear.default:
             continue
@@ -51,6 +55,9 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
             quant_linear_node.meta["val"] = linear_node.meta["val"]
             linear_node.replace_all_uses_with(quant_linear_node)
         [m.graph.erase_node(node) for node in need_to_delete_node]
+        count_replace_num += 1
+
+    logger.info("Totally replace ops.aten.linear to {} count:\t{}".format(QuantLinear.__name__, count_replace_num))
 
     m.graph.eliminate_dead_code()
     m.recompile()
