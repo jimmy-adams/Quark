@@ -282,22 +282,25 @@ class AwqProcessor(BaseAlgoProcessor):
                                linear_layer: nn.Linear,
                                get_scale_zp: bool = False) -> torch.Tensor:
         from quark.torch.quantization.tensor_quantize import FakeQuantize
-        org_w_shape = w.shape
-        group_size = linear_layer._weight_quantizer.group_size
-        if group_size > 0:
-            assert org_w_shape[-1] % group_size == 0
-            w = w.reshape(-1, group_size)
-        else:
-            w = w.reshape(-1, w.shape[-1])
-        assert w.dim() == 2
-
         for module in linear_layer.modules():
             if isinstance(module, FakeQuantize):
                 module.enable_observer()
                 module.enable_fake_quant()
-        w_q = linear_layer._weight_quantizer(w)
 
-        w_q = w_q.reshape(org_w_shape)
+        if not get_scale_zp:
+            org_w_shape = w.shape
+            group_size = linear_layer._weight_quantizer.group_size
+            if group_size > 0:
+                assert org_w_shape[-1] % group_size == 0
+                w = w.reshape(-1, group_size)
+            else:
+                w = w.reshape(-1, w.shape[-1])
+            assert w.dim() == 2
+            w_q = linear_layer._weight_quantizer(w)
+            w_q = w_q.reshape(org_w_shape)
+        else:
+            w_q = linear_layer._weight_quantizer(w)
+
         linear_layer._weight_quantizer.observer.reset_min_max_vals()
         linear_layer._weight_quantizer.observer.to(self.device)
         for module in linear_layer.modules():
