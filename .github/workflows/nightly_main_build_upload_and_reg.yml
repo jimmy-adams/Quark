@@ -77,7 +77,8 @@ jobs:
         ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'
 
   test:
-    runs-on: [ MI210-3 ]
+    # runs-on: [ MI210-3 ]
+    runs-on: [ ROCM ]
     needs: build_and_upload_whl
     outputs:
       result_exists: ${{ steps.check_and_upload_reg.outputs.result_exists }}
@@ -112,10 +113,11 @@ jobs:
       env:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
         HF_DATASETS_CACHE: /group/amdneuralopt/huggingface/datasets/
-        CUDA_VISIBLE_DEVICES: 2
+        CUDA_VISIBLE_DEVICES: 0
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
+        IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE -e HF_DATASETS_CACHE=$HF_DATASETS_CACHE -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR -e BRANCH=${{ github.ref_name }} -e TRIGGER=${{ github.event_name }} rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE -e HF_DATASETS_CACHE=$HF_DATASETS_CACHE -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR -e BRANCH=${{ github.ref_name }} -e TRIGGER=${{ github.event_name }} -e IMAGE_DATA_DIR=$IMAGE_DATA_DIR rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh
     - name: Check and upload regresion result
       id: check_and_upload_reg
       uses: ./.github/actions/check_and_upload

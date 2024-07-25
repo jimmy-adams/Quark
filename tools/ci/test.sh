@@ -49,6 +49,7 @@ set_conda(){
     source ~/.bashrc
     conda activate quark_reg
     pip install torch==2.3.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
+    pip install torchvision==0.18.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
     pip install -r ${WKSPACE_ROOT_DIR}/requirements.txt
     pip install -r ${WKSPACE_ROOT_DIR}/test/requirements.txt
     pip install setuptools wheel
@@ -68,6 +69,7 @@ verify_envs(){
     echo "PRETRAINED_MODEL_DIR in test.sh is: $PRETRAINED_MODEL_DIR"
     echo "BRANCH in test.sh is: $BRANCH"
     echo "TRIGGER in test.sh is: $TRIGGER"
+    echo "IMAGE_DATA_DIR in test.sh is: $IMAGE_DATA_DIR"
 }
 
 verify_quark(){
@@ -89,12 +91,15 @@ run_regression(){
     cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling/internal_scripts/
     chmod a+x run_regression_testing_export.sh
     HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE HF_DATASETS_CACHE=$HF_DATASETS_CACHE CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR WKSPACE_ROOT_DIR=$WKSPACE_ROOT_DIR ./run_regression_testing_export.sh
+    cd ${WKSPACE_ROOT_DIR}/examples/torch/vision/internal_scripts/
+    chmod a+x run_regression_test.sh
+    IMAGE_DATA_DIR=$IMAGE_DATA_DIR WKSPACE_ROOT_DIR=$WKSPACE_ROOT_DIR ./run_regression_test.sh
 }
 
 summarize_reg_results(){
     cd ${WKSPACE_ROOT_DIR}/tools/ci/
     pip install -r  requirements.txt
-    python analyze_reg_result.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test MI210_accs.csv
+    python analyze_reg_result.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test llm_MI210_accs.csv vision_MI210_accs.csv
 }
 
 turn_results_to_htmls(){

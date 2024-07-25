@@ -1,3 +1,4 @@
+pandas
 sphinx-markdown-tables
 sphinx_pdj_theme
 tabulate

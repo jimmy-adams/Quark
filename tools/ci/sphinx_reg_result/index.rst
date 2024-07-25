@@ -16,19 +16,25 @@ Result Overview:
 
 Result Details:
 
-# 1. Quant results:
+# 1. torch/language_modeling Quant results:
 
 .. include::
-   compared_result.md
+   llm_compared_acc.md
    :literal:
 
-# 2. Export results:
+# 2. torch/language_modeling Export results:
 
 .. include::
-   export_result.md
+   llm_export_result.md
    :literal:
 
-# 3. Regression environment:
+# 3. torch/vision Quant results:
+
+.. include::
+   vision_compared_acc.md
+   :literal:
+
+# 4. Regression environment:
 
 .. include::
    quant_env.md

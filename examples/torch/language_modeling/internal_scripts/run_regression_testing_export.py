@@ -65,10 +65,10 @@ def main():
         "W_Int4_Per_Channel_Sym",
         "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic",
         "W_Int8_A_Int8_Per_Tensor_Sym",
-        "W_UInt4_A_Bfloat16_Per_Group_Asym",
-        "W_UInt4_Per_Group_Asym_with_SmoothQuant",
-        "W_UInt4_Per_Group_Asym_with_GPTQ",
-        "W_UInt4_Per_Group_Asym_with_AWQ"
+        "W_UInt4_A_Bfloat16_Per_Group_Asym"
+        # "W_UInt4_Per_Group_Asym_with_SmoothQuant",
+        # "W_UInt4_Per_Group_Asym_with_GPTQ",
+        # "W_UInt4_Per_Group_Asym_with_AWQ"
     ]
 
     if not os.path.exists(log_dir):
