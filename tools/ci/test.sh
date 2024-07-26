@@ -53,8 +53,6 @@ set_conda(){
     pip install -r ${WKSPACE_ROOT_DIR}/requirements.txt
     pip install -r ${WKSPACE_ROOT_DIR}/test/requirements.txt
     pip install setuptools wheel
-    # tmp version, need to upgrade later.
-    pip install transformers==4.37.2
 }
 
 verify_envs(){
