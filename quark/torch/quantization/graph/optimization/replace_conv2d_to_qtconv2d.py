@@ -68,7 +68,7 @@ def replace_conv2d_qtconv2d(m: GraphModule) -> None:
             conv2d_node.replace_all_uses_with(quant_linear_node)
         [m.graph.erase_node(node) for node in need_to_delete_node]
         count_replace_num += 1
-    logger.info("Totally replace op.conv2d->op.bn to {} count:\t{}".format(QuantConv2d.__name__, count_replace_num))
+    logger.info("Totally replace op.conv2d to {} count:\t{}".format(QuantConv2d.__name__, count_replace_num))
 
     m.graph.eliminate_dead_code()
     m.recompile()
