@@ -2,7 +2,6 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-
 import os
 import glob
 import types
@@ -26,6 +25,8 @@ from quark.torch import load_params
 
 EXCLUDE_LAYERS = ["*time_embedding*", "*time_emb_proj*", "*conv_in*", "*conv_out*", "*conv_shortcut*", "*add_embedding*", "*to_out.0*", "*proj_out*", "*proj_in*"]
 
+latents_path = "inference/text_to_image/tools/latents.pt"
+latents = torch.load(latents_path).to(torch.float16)
 def lora_forward(self, x, scale=None):
     return self._torch_forward(x)
 
@@ -301,7 +302,7 @@ def evaluating_coco_result():
 
 def get_image_by_prompt(prompt, pipe):
     prompts = [prompt]
-    latents = None
+    global latents
     image = pipe(
         prompt=prompts,
         num_inference_steps=g_args.n_steps,

@@ -19,6 +19,7 @@ export PYTHONPATH="${DIFFUSERS_ROOT}/inference/text_to_image/:$PYTHONPATH"
 ## Dataset Files
 
 - The calibration dataset file will be downloaded to `${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/calibration/captions.tsv`.
+- The test dataset file will be downloaded to `${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/captions/captions_source.tsv`.
 
 ## Quantization & Export Scripts
 You can run the following python scripts in the `examples/torch/diffusers` path.
@@ -34,9 +35,24 @@ You can run the following python scripts in the `examples/torch/diffusers` path.
     python quantize_sdxl.py --input_scheme {'per-tensor'} --weight_scheme {'per-tensor', 'per-channel'} --calib_data_tsv_file_path {your calibration dataset file path} --export
     ```
 
+### Load SafeTensor and Test
+
+- Load and Test:
+    ```shell
+    python quantize_sdxl.py --input_scheme {'per-tensor'} --weight_scheme {'per-tensor', 'per-channel'}  --test_data_tsv_file_path {your calibration dataset file path} --load --test
+    ```
 ### Load SafeTensor and Run with a prompt
 
 - Load and Run:
     ```shell
     python quantize_sdxl.py --input_scheme {'per-tensor'} --weight_scheme {'per-tensor', 'per-channel'} --load --prompt "A city at night with people walking around."
     ```
+
+## SDXL Benchmark
+
+**MI210** GPU, diffusers==0.21.2
+
+| Model Name                | FP16  (Without Quantization)   | FP8 + Per-Tensor
+| ------------------------- | ------- |--- |
+| clip score| 31.74845 | 31.83954 |
+| fid | 23.56758 | 23.614748 |
