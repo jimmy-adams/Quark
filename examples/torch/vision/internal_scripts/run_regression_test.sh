@@ -81,4 +81,4 @@ for key in "${!MODEL_WEIGHT[@]}"; do
     # rm $pre_train_weight
     # rm -rf $quant_rst
 done
-echo "${TOTAL_TIME}" |tee -a ${log_dir}/total_time.log
+echo "${TOTAL_TIME}" |tee -a ${log_dir}/vision_total_time.log

@@ -117,4 +117,4 @@ do
         if [[ -d ./output_dir ]];then rm -r ./output_dir ;fi
     done
 done
-echo "${TOTAL_TIME}" |tee -a ${log_dir}/total_time.log
+echo "${TOTAL_TIME}" |tee -a ${log_dir}/llm_total_time.log

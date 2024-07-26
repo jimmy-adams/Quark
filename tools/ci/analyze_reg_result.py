@@ -251,7 +251,7 @@ def search_onnx_state(line):
     return False
 
 def search_safetensors_state(line):
-    match = re.search(r"Quantized model exported to output_dir successfully.", line)
+    match = re.search(r"VLLM adopted quantized model exported to output_dir successfully.", line)
     if match:
         return True
     return False
@@ -374,7 +374,7 @@ def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx
         markdown_str += "These quant cases have different ppl compared with golden:\n"
         if quant_diff_count != 0:
             markdown_str += quant_diff_df.to_markdown(index=False) + '\n'
-        if vision_diff_df != 0:
+        if vision_diff_count != 0:
             markdown_str += vision_diff_df.to_markdown(index=False) + '\n'
     with open(overview_csv, 'w', encoding='utf-8') as file:
         file.write(markdown_str)

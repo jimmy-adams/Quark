@@ -79,7 +79,7 @@ def main():
     with multiprocessing.Pool(processes=10) as pool:
         pool.starmap(run_subprocess, cmd_list)
     overall_timecost = time.time() - start_time
-    with open(os.path.join(log_dir, 'total_time.log'), 'a') as log:
+    with open(os.path.join(log_dir, 'llm_total_time.log'), 'a') as log:
         log.write(f"{overall_timecost}\n")
 
 def get_options(cfg, model_dir, model_name):
