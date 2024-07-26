@@ -43,7 +43,7 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
         empty_config = QuantizationConfig()  # Note Set to empty config
 
         # init convbn
-        quantized_linear = QuantLinear(in_features, out_features, bias, empty_config)
+        quantized_linear = QuantLinear(in_features, out_features, linear_weight.device, bias, empty_config)
         quantized_linear.weight = linear_weight
         if bias:
             quantized_linear.bias = get_param_and_del_attr(m, bias_node)

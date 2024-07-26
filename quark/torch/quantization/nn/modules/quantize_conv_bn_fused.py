@@ -57,7 +57,7 @@ class _ConvBnNd(nn.modules.conv._ConvNd, QuantMixin):
         self.dim = dim
         self.bn = _BN_CLASS_MAP[dim](out_channels, eps, momentum, True, True)
         # TODO haoliang
-        self.init_quantizer(quant_config)
+        self.init_quantizer(quant_config, self.weight.device)
         if bias:
             self.bias = Parameter(torch.Tensor(out_channels))
         else:

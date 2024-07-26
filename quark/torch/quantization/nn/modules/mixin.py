@@ -10,16 +10,20 @@ from quark.torch.quantization.config.config import QuantizationConfig, Quantizat
 
 class QuantMixin(torch.nn.Module):
 
-    def init_quantizer(self, quant_config: QuantizationConfig, **kwargs: Any) -> None:
+    def init_quantizer(self, quant_config: QuantizationConfig, device: torch.device, **kwargs: Any) -> None:
 
         self._input_qspec = quant_config.input_tensors
         self._output_qspec = quant_config.output_tensors
         self._weight_qspec = quant_config.weight
         self._bias_qspec = quant_config.bias
-        self._input_quantizer = FakeQuantize(self._input_qspec, **kwargs) if self._input_qspec is not None else None
-        self._output_quantizer = FakeQuantize(self._output_qspec, **kwargs) if self._output_qspec is not None else None
-        self._weight_quantizer = FakeQuantize(self._weight_qspec, **kwargs) if self._weight_qspec is not None else None
-        self._bias_quantizer = FakeQuantize(self._bias_qspec, **kwargs) if self._bias_qspec is not None else None
+        self._input_quantizer = FakeQuantize(self._input_qspec, device, **
+                                             kwargs) if self._input_qspec is not None else None
+        self._output_quantizer = FakeQuantize(self._output_qspec, device, **
+                                              kwargs) if self._output_qspec is not None else None
+        self._weight_quantizer = FakeQuantize(self._weight_qspec, device, **
+                                              kwargs) if self._weight_qspec is not None else None
+        self._bias_quantizer = FakeQuantize(self._bias_qspec, device, **
+                                            kwargs) if self._bias_qspec is not None else None
 
     @property
     def input_quantizer(self) -> Optional[FakeQuantize]:

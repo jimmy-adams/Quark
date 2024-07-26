@@ -34,13 +34,14 @@ class _QuantizedConvNd(nn.modules.conv._ConvNd, QuantMixin):
                  bias: bool,
                  padding_mode: str,
                  quant_config: QuantizationConfig,
-                 reload: bool = False) -> None:
+                 reload: bool = False,
+                 device: torch.device = torch.device("cpu")) -> None:
         super().__init__(in_channels, out_channels, kernel_size, stride, padding, dilation, transposed, output_padding,
                          groups, bias, padding_mode)
         if not bias:
             # if bias is None Modify user settings
             quant_config.bias = None
-        self.init_quantizer(quant_config, reload=reload)
+        self.init_quantizer(quant_config, device, reload=reload)
 
 
 class _QuantizedConv(_QuantizedConvNd):
@@ -72,7 +73,8 @@ class _QuantizedConv(_QuantizedConvNd):
                          bias=float_module.bias is not None,
                          padding_mode=float_module.padding_mode,
                          quant_config=quant_config,
-                         reload=reload)  # type: ignore
+                         reload=reload,
+                         device=float_module.weight.device)  # type: ignore
         if reload is True and weight_tensor is not None:
             quant_conv.weight.data = weight_tensor.to(float_module.weight.device)
         else:
@@ -102,14 +104,15 @@ class QuantConv2d(_QuantizedConv):
                  bias: bool = True,
                  padding_mode: str = 'zeros',
                  quant_config: QuantizationConfig = QuantizationConfig(),
-                 reload: bool = False) -> None:
+                 reload: bool = False,
+                 device: torch.device = torch.device("cpu")) -> None:
         kernel_size = _pair(kernel_size)
         stride = _pair(stride)
         padding = _pair(padding)
         output_padding = _pair(output_padding)
         dilation = _pair(dilation)
         super().__init__(in_channels, out_channels, kernel_size, stride, padding, dilation, False, output_padding,
-                         groups, bias, padding_mode, quant_config, reload)
+                         groups, bias, padding_mode, quant_config, reload, device)
 
     def _conv_forward(self, input: Tensor, weight: Tensor, bias: Optional[Tensor]) -> torch.Tensor:
         if self.padding_mode != 'zeros':

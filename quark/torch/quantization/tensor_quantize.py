@@ -30,14 +30,14 @@ class FakeQuantizeBase(ABC, nn.Module):
     fake_quant_enabled: torch.Tensor
     observer_enabled: torch.Tensor
 
-    def __init__(self) -> None:
+    def __init__(self, device: Optional[torch.device] = None) -> None:
         """Set fake_quant_enabled and observer_enabled."""
         super().__init__()
         # fake_quant_enabled and observer_enabled are buffers to support their
         # replication in DDP. Data type is uint8 because Multi-GPU does not support
         # bool tensors.
-        self.register_buffer('fake_quant_enabled', torch.tensor([1], dtype=torch.uint8))
-        self.register_buffer('observer_enabled', torch.tensor([1], dtype=torch.uint8))
+        self.register_buffer('fake_quant_enabled', torch.tensor([1], dtype=torch.uint8, device=device))
+        self.register_buffer('observer_enabled', torch.tensor([1], dtype=torch.uint8, device=device))
 
     @abstractmethod
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -98,9 +98,10 @@ class FakeQuantize(FakeQuantizeBase):
     def __init__(
             self,
             quant_spec: QuantizationSpec,
+            device: Optional[torch.device] = None,
             **kwargs: Any,  # TODO: Delete kwargs here
     ) -> None:
-        super().__init__()
+        super().__init__(device)
 
         # Set properties with Quant Config
         self.dtype = quant_spec.dtype
@@ -120,16 +121,15 @@ class FakeQuantize(FakeQuantizeBase):
             self.quant_min, self.quant_max = calculate_qmin_qmax(self.mx_element_dtype)
         else:
             self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
-        self.observer = self.create_observer(quant_spec)
+        self.observer = self.create_observer(quant_spec, device)
         self.verify_observer(quant_spec, self.observer)
-
-        self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
-        self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
+        self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float, device=device))
+        self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int, device=device))
 
     @staticmethod
-    def create_observer(quant_spec: QuantizationSpec) -> ObserverBase:
+    def create_observer(quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> ObserverBase:
         if quant_spec.observer_cls is not None:
-            return quant_spec.observer_cls(quant_spec)
+            return quant_spec.observer_cls(quant_spec, device)
         else:
             return PlaceholderObserver(quant_spec)
 

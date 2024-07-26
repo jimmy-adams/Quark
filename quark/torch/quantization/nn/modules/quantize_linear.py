@@ -21,13 +21,13 @@ class QuantLinear(nn.Linear, QuantMixin):
 
     """
 
-    def __init__(self, in_features: int, out_features: int, bias: bool, quant_config: QuantizationConfig,
-                 **kwargs: Any) -> None:
+    def __init__(self, in_features: int, out_features: int, device: torch.device, bias: bool,
+                 quant_config: QuantizationConfig, **kwargs: Any) -> None:
         super(QuantLinear, self).__init__(in_features, out_features, bias)
         if not bias:
             # if bias is None Modify user settings
             quant_config.bias = None
-        self.init_quantizer(quant_config, **kwargs)
+        self.init_quantizer(quant_config, device, **kwargs)
 
     def forward(self, *args: Any, **kwargs: Any) -> torch.Tensor:
         quant_input = self.get_quant_input(args[0])
@@ -46,7 +46,12 @@ class QuantLinear(nn.Linear, QuantMixin):
                    weight_tensor: Optional[torch.Tensor] = None,
                    bias_tensor: Optional[torch.Tensor] = None) -> nn.Linear:
         bias = False if (float_module.bias is None) and (reload is False or bias_tensor is None) else True
-        quant_linear = cls(float_module.in_features, float_module.out_features, bias, layer_quant_config, reload=reload)
+        quant_linear = cls(float_module.in_features,
+                           float_module.out_features,
+                           float_module.weight.device,
+                           bias,
+                           layer_quant_config,
+                           reload=reload)
         if reload is True and weight_tensor is not None:
             quant_linear.weight.data = weight_tensor.to(float_module.weight.device)
         else:
