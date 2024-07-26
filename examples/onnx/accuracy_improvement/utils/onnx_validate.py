@@ -18,10 +18,13 @@ import numpy as np
 import torch
 import torchvision
 from torchvision import transforms
+from timm.models import create_model
+from timm.data import resolve_data_config
 import onnxruntime
 
 parser = argparse.ArgumentParser(description='ONNX Validation')
 parser.add_argument('data', metavar='DIR', help='path to dataset')
+parser.add_argument('--model-name', default='', type=str, help='timm model name')
 parser.add_argument('--onnx-input', default='', type=str, metavar='PATH', help='path to onnx model/weights file')
 parser.add_argument('--onnx-float', default='', type=str, metavar='PATH', help='path to onnx model/weights file')
 parser.add_argument('--onnx-quant', default='', type=str, metavar='PATH', help='path to onnx model/weights file')
@@ -61,10 +64,13 @@ class AverageMeter:
         self.avg = self.sum / self.count
 
 
-def load_loader(data_dir, batch_size, workers):
+def load_loader(model_name, data_dir, batch_size, workers):
+    timm_model = create_model(model_name, pretrained=False,)
+    data_config = resolve_data_config(model=timm_model, use_test_size=True)
+    width = data_config['input_size'][-1]
     data_transform = transforms.Compose([
         transforms.Resize(256),
-        transforms.CenterCrop(224),
+        transforms.CenterCrop(width),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ])
@@ -133,11 +139,11 @@ def main():
         providers = ['CPUExecutionProvider']
 
     if args.onnx_input:
-        val_loader = load_loader(args.data, args.batch_size, args.workers)
+        val_loader = load_loader(args.model_name, args.data, args.batch_size, args.workers)
         f_top1, f_top5 = evaluate(args.onnx_input, sess_options, providers, val_loader, args.print_freq)
         print(f' * Prec@1 {f_top1.avg:.3f} ({100-f_top1.avg:.3f}) Prec@5 {f_top5.avg:.3f} ({100.-f_top5.avg:.3f})')
     elif args.onnx_float and args.onnx_quant:
-        val_loader = load_loader(args.data, args.batch_size, args.workers)
+        val_loader = load_loader(args.model_name, args.data, args.batch_size, args.workers)
         f_top1, f_top5 = evaluate(args.onnx_float, sess_options, providers, val_loader, args.print_freq)
         f_top1 = format(f_top1.avg, '.2f')
         f_top5 = format(f_top5.avg, '.2f')

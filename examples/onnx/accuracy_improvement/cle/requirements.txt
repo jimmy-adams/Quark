@@ -1,8 +1,0 @@
-numpy
-onnx
-onnxruntime~=1.17.0
-onnxruntime_extensions
-Pillow
-protobuf
-rich
-timm

@@ -15,13 +15,13 @@ The example has the following parts:
 ## Pip requirements
 Install the necessary python packages:
 ```
-python -m pip install -r requirements.txt
+python -m pip install -r ../utils/requirements.txt
 ```
 
 ## Prepare model
 Export onnx model from mobilenetv2_050.lamb_in1k torch model:
 ```
-mkdir models && python export_onnx.py mobilenetv2_050.lamb_in1k
+mkdir models && python ../utils/export_onnx.py mobilenetv2_050.lamb_in1k
 ```
 
 ## Prepare data
@@ -34,7 +34,7 @@ To prepare the test data, please check the download section of the main website:
 Then, create the validation dataset and calibration dataset:
 ```
 mkdir val_data && tar -xzf val_images.tar.gz -C val_data
-python prepare_data.py val_data calib_data
+python ../utils/prepare_data.py val_data calib_data
 ```
 The storage format of the val_data of the ImageNet dataset organized as follows:
 
@@ -93,15 +93,15 @@ This command will generate a quantized model under the **models** folder, which 
 
 Test the accuracy of the float model on ImageNet val dataset:
 ```
-python onnx_validate.py val_data --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k.onnx
+python ../utils/onnx_validate.py val_data --model-name mobilenetv2_050.lamb_in1k --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k.onnx
 ```
 Test the accuracy of the quantized model without ADAQUANT on ImageNet val dataset:
 ```
-python onnx_validate.py val_data --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_quantized.onnx
+python ../utils/onnx_validate.py val_data --model-name mobilenetv2_050.lamb_in1k --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_quantized.onnx
 ```
 Test the accuracy of the quantized model with ADAQUANT on ImageNet val dataset:
 ```
-python onnx_validate.py val_data --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx
+python ../utils/onnx_validate.py val_data --model-name mobilenetv2_050.lamb_in1k --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx
 ```
 
 |            | Float Model                  | Quantized Model without ADAQUANT | Quantized Model with ADAQUANT |
