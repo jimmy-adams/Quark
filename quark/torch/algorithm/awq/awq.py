@@ -20,7 +20,7 @@ from quark.torch.algorithm.utils.prepare import cache_model_inps
 import functools
 from collections import defaultdict
 from transformers import PreTrainedModel
-from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_model_layers
+from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_model_layers, init_device_map
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 
 __all__ = ["AwqProcessor"]
@@ -37,6 +37,7 @@ class AwqProcessor(BaseAlgoProcessor):
         self.embedding_layers = quant_algo_config.embedding_layers
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
         self.scaling_layers = quant_algo_config.scaling_layers
+        self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
 
         # self.fake_quantize = self.init_fake_quantize()
@@ -46,8 +47,8 @@ class AwqProcessor(BaseAlgoProcessor):
             # Move module and inputs to correct device
             common_device = next(self.modules[i].parameters()).device
             if common_device is None or str(common_device) == "cpu":
-                self.modules[i] = self.modules[i].to(self.device)
-                common_device = next(self.modules[i].parameters()).device
+                common_device = self.device_map[f"{self.model_decoder_layers}.{i}"]
+                self.modules[i] = self.modules[i].to(common_device)
 
             self.inps = self.inps.to(common_device)
 
@@ -60,12 +61,12 @@ class AwqProcessor(BaseAlgoProcessor):
             module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
                                                                          self.module_kwargs, self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], **layer) for layer in module_config]
-            apply_scale(self.modules[i], scales_list, input_feat_dict=input_feat, device=self.device)
+            apply_scale(self.modules[i], scales_list, input_feat_dict=input_feat, device=common_device)
             scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
 
             # [STEP 3]: Compute and apply clipping list
             clip_list = self._search_best_clip(named_linears, input_feat)
-            apply_clip(self.modules[i], clip_list, self.device)
+            apply_clip(self.modules[i], clip_list, common_device)
             clip_list = append_str_prefix(clip_list, get_op_name(self.model, self.modules[i]) + ".")
             # clear_memory()
 
@@ -334,7 +335,7 @@ class AwqProcessor(BaseAlgoProcessor):
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
         modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, [batched_samples], self.embedding_layers,
-                                                         self.device)
+                                                         self.model_decoder_layers, self.device_map)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs[0]
 

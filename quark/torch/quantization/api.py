@@ -43,6 +43,7 @@ class ModelQuantizer:
         self.config = config
         self.is_all_dynamic: Optional[bool] = None
         self.is_weight_only: Optional[bool] = None
+        self._is_accelerate: Optional[bool] = None
         self.init_config()
 
     def quantize_model(
@@ -97,6 +98,8 @@ class ModelQuantizer:
                 quant_model = quantizer.quantize(model, calib_dataloader)
 
         """
+        # Step0: Pre quant device check
+        self._check_model_device(model)
 
         # Step1[optional]: Pre quant optimization
         model = self._apply_pre_quantization_optimization(model, dataloader)
@@ -111,6 +114,16 @@ class ModelQuantizer:
         model = self._do_calibration(model, dataloader)
 
         return model
+
+    def _check_model_device(self, model: nn.Module) -> None:
+        # using accelerate cause, device can not be cpu or disk, temporarily
+        if hasattr(model, 'hf_device_map'):
+            for layer_name, layer_device in model.hf_device_map.items():
+                if layer_device == "cpu" or layer_device == "disk":
+                    raise RuntimeError(f"Layer '{layer_name}' is assigned to '{layer_device}', which is not supported.")
+            self._is_accelerate = True
+        else:
+            self._is_accelerate = False
 
     @staticmethod
     def freeze(model: nn.Module) -> nn.Module:
@@ -165,7 +178,7 @@ class ModelQuantizer:
         dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
                                    DataLoader[Dict[str, torch.Tensor]]]] = None
     ) -> nn.Module:
-        return apply_advanced_quant_algo(model, self.config, dataloader)
+        return apply_advanced_quant_algo(model, self.config, self._is_accelerate, dataloader)
 
     def _do_calibration(
         self,

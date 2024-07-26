@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from quark.torch.quantization.config.config import GPTQConfig
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_linears, move_to_device)
-from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers
+from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, init_device_map
 from quark.torch.quantization.utils import get_num_bits
 from tqdm import tqdm
 from transformers import PreTrainedModel
@@ -238,6 +238,7 @@ class GptqProcessor(BaseAlgoProcessor):
         self.embedding_layers = quant_algo_config.embedding_layers
         # seqlen = getattr(self.model.config,  self.gptq_model.max_new_tokens_key)
         self.data_loader = data_loader
+        self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
@@ -247,7 +248,7 @@ class GptqProcessor(BaseAlgoProcessor):
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
         modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader, self.embedding_layers,
-                                                         self.device)
+                                                         self.model_decoder_layers, self.device_map)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs
 
@@ -263,7 +264,7 @@ class GptqProcessor(BaseAlgoProcessor):
             layer = self.modules[i]
             force_layer_back_to_cpu = False
             if get_device(layer) == CPU:
-                move_to_device(layer, self.device)
+                move_to_device(layer, self.device_map[f"{self.model_decoder_layers}.{i}"])
                 force_layer_back_to_cpu = True
             cur_layer_device = get_device(layer)
 

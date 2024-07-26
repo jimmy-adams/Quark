@@ -16,7 +16,7 @@ import torch.nn as nn
 from quark.torch.algorithm.awq.scale import apply_scale
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_linears, get_op_name, move_to_device)
-from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, get_layers_for_scaling
+from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, get_layers_for_scaling, init_device_map
 from quark.torch.quantization.utils import clear_memory
 from tqdm import tqdm
 from transformers import PreTrainedModel
@@ -39,6 +39,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
         self.embedding_layers = quant_algo_config.embedding_layers
         self.scaling_layers = quant_algo_config.scaling_layers
+        self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
 
     def apply(self) -> None:
@@ -48,7 +49,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             # [STEP 1]: Get layer, extract linear modules, extract act scales
             force_layer_back_to_cpu = False
             if get_device(self.modules[i]) == CPU:
-                move_to_device(self.modules[i], self.device)
+                move_to_device(self.modules[i], self.device_map[f"{self.model_decoder_layers}.{i}"])
                 force_layer_back_to_cpu = True
             cur_layer_device = get_device(self.modules[i])
 
@@ -150,6 +151,6 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
         modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader, self.embedding_layers,
-                                                         self.device)
+                                                         self.model_decoder_layers, self.device_map)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs

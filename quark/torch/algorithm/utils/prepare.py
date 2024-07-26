@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 import torch
-from typing import List, Tuple, Any, Dict, cast
+from typing import List, Tuple, Any, Dict, cast, Union
 import torch.nn as nn
 from quark.torch.algorithm.utils.module import get_device, move_to_device
 from quark.torch.algorithm.utils.utils import clear_memory
@@ -14,14 +14,13 @@ from quark.torch.algorithm.utils.module import get_nested_attr_from_module
 
 
 def cache_model_inps(model: PreTrainedModel, modules: nn.ModuleList, samples: List[Dict[str, Any]],
-                     embedding_layer_name_list: List[str],
-                     device: torch.device) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+                     embedding_layer_name_list: List[str], model_decoder_layers: str,
+                     device_map: Dict[str, torch.device]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
 
     inps: List[torch.Tensor] = []
     layer_kwargs: Dict[str, Any] = {}
-
-    modules[0] = modules[0].to(device)
-    move_embed(model, embedding_layer_name_list, device)
+    modules[0] = modules[0].to(device_map[f"{model_decoder_layers}.0"])
+    move_embed(model, embedding_layer_name_list, device_map)
 
     # get input and kwargs to layer 0
     # with_kwargs is only supported in PyTorch 2.0
@@ -69,20 +68,25 @@ def cache_model_inps(model: PreTrainedModel, modules: nn.ModuleList, samples: Li
     # inps = inps[0]
 
     modules[0] = modules[0].cpu()
+
     move_embed(model, embedding_layer_name_list, torch.device("cpu"))
 
     clear_memory()
 
-    if layer_kwargs.get("attention_mask") is not None:
-        layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to(device)
+    # if layer_kwargs.get("attention_mask") is not None:
+    #     layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to(device)
 
     return modules, layer_kwargs, inps
 
 
-def move_embed(model: nn.Module, embedding_layer_name_list: List[str], device: torch.device) -> None:
+def move_embed(model: nn.Module, embedding_layer_name_list: List[str], device: Union[Dict[str, torch.device],
+                                                                                     torch.device]) -> None:
     for embedding_layer_name in embedding_layer_name_list:
         embedding_layer = get_nested_attr_from_module(model, embedding_layer_name)
-        embedding_layer = embedding_layer.to(device)
+        if isinstance(device, dict):
+            embedding_layer = embedding_layer.to(device[embedding_layer_name])
+        else:
+            embedding_layer = embedding_layer.to(device)
 
 
 def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module_kwargs: Dict[str, Any],
@@ -119,3 +123,23 @@ def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module
 def get_model_layers(model: nn.Module, layers_name: str) -> nn.ModuleList:
     model_layer = get_nested_attr_from_module(model, layers_name)
     return cast(nn.ModuleList, model_layer)
+
+
+def init_device_map(model: nn.Module) -> dict[str, torch.device]:
+    from collections import defaultdict
+    k_name_v_device: dict[Any, torch.device] = {}
+    if hasattr(model, 'hf_device_map'):
+        if len(model.hf_device_map) == 1:
+            device = [v for _, v in model.hf_device_map.items()][0]
+            k_name_v_device = defaultdict(lambda: device)
+        else:
+            k_name_v_device = {
+                layer_name:
+                (torch.device(layer_device) if isinstance(layer_device, str) else torch.device(f'cuda:{layer_device}'))
+                for layer_name, layer_device in model.hf_device_map.items()
+            }
+    else:
+        # it is needed
+        device = model.device
+        k_name_v_device = defaultdict(lambda: device)
+    return k_name_v_device

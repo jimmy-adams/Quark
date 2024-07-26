@@ -28,6 +28,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           # --device cpu \
                           # --data_type bfloat16
                           # --model_export torch_compile
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int8 A Int8 Per Tensor  Sym Dynamic"
@@ -35,6 +36,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_int8_a_int8_per_tensor_sym_dynamic \
                           --num_calib_data 128
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "W FP8 A FP8 KV_Cache FP8"
@@ -44,6 +46,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --kv_cache_dtype fp8 \
                           --num_calib_data 128
                           # --model_export vllm_adopted_safetensors
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "Only KV_Cache FP8"
@@ -51,6 +54,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --kv_cache_dtype fp8 \
                           --num_calib_data 128
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "Only W FP8 A FP8"
@@ -60,6 +64,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --num_calib_data 128 \
                           # --model_export onnx
                           # --model_export vllm_adopted_safetensors
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "W FP8 A FP8 O FP8"
@@ -69,6 +74,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --num_calib_data 128 \
                           # --model_export onnx
                           # --model_export vllm_adopted_safetensors
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int4 Per Channel Sym"
@@ -77,6 +83,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --quant_scheme w_int4_per_channel_sym \
                           --num_calib_data 128 \
                           # --model_export onnx
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "W Int4 Per Group Sym"
@@ -86,6 +93,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --num_calib_data 128 \
                           # --model_export onnx
                           # --model_export vllm_adopted_safetensors
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "W UInt4 Per Group Asym"
@@ -94,6 +102,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --quant_scheme w_uint4_per_group_asym \
                           --num_calib_data 128 \
                           # --model_export onnx
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "W UInt4 A Bfloat16 Per Group Asym"
@@ -102,6 +111,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --quant_scheme w_uint4_a_bfloat16_per_group_asym \
                           --num_calib_data 128 \
                           # --model_export onnx
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "W UInt4 Per Group Asym with AWQ"
@@ -114,6 +124,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --seq_len 512 \
                           # --model_export onnx
                           # --model_export vllm_adopted_safetensors
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "W UInt4 Per Group Asym with GPTQ"
@@ -125,6 +136,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --dataset wikitext_for_gptq_benchmark \
                           --seq_len 2048 \
                           # --model_export onnx
+                          # --multi_gpu
 
 echo -n "--------------------------------------------\n"
 echo -n "W UInt4 Per Group Asym with SmoothQuant"
@@ -136,3 +148,4 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --dataset pileval_for_awq_benchmark \
                           --seq_len 512 \
                           # --model_export onnx
+                          # --multi_gpu

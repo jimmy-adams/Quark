@@ -44,13 +44,16 @@ def apply_pre_quantization_optimization(
 def apply_advanced_quant_algo(
     model: nn.Module,
     config: Config,
+    is_accelerate: Optional[bool],
     dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
                                DataLoader[Dict[str, torch.Tensor]]]] = None
 ) -> nn.Module:
     if config.algo_config is not None:
         logger.info("Advanced algorithm start.")
         assert hasattr(config.algo_config, "processor")
-        device = model.device
+        device_map = {"": model.device}
+        if is_accelerate:
+            device_map = model.hf_device_map
 
         for module in model.modules():
             if isinstance(module, FakeQuantize):
@@ -60,7 +63,12 @@ def apply_advanced_quant_algo(
         quantizer = config.algo_config.processor(model, config.algo_config, dataloader)
         quantizer.apply()
 
-        model = model.cpu()
-        model = model.to(device)
+        if len(device_map) == 1:
+            model = model.to(device_map[""])
+        else:
+            for name, module in model.named_modules(remove_duplicate=False):
+                if name in device_map:
+                    module.to(torch.device(device_map[name])) if isinstance(device_map[name], int) else model.to(
+                        device_map[name])
         logger.info("Advanced algorithm end.")
     return model
