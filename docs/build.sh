@@ -12,6 +12,7 @@ cp  ./source/md_sources/user_guide_feature_description.md   ./source/md_sources/
 cp  ./source/md_sources/user_guide_quick_start.md   ./source/md_sources/user_guide_quick_start_gen.md
 cp  ./source/md_sources/tutorial.md   ./source/md_sources/tutorial_gen.md
 cp  ./source/md_sources/tutorial_gguf.md   ./source/md_sources/tutorial_gguf_gen.md
+cp  ./source/md_sources/tutorial_mx.md   ./source/md_sources/tutorial_mx_gen.md
 cp  ./source/md_sources/faq.md   ./source/md_sources/faq_gen.md
 
 sed -i "s|docs/source/md_sources/install\.md|./install.md|g" ./source/md_sources/quark_torch_main_gen.md
@@ -31,6 +32,7 @@ sed -i "s|user_guide_dataloader.md|./user_guide_dataloader_gen.md|g" ./source/md
 sed -i "s|user_guide_exporting.md|./user_guide_exporting_gen.md|g" ./source/md_sources/user_guide_gen.md
 sed -i "s|user_guide_feature_description.md|./user_guide_feature_description_gen.md|g" ./source/md_sources/user_guide_gen.md
 sed -i "s|user_guide_quick_start.md|./user_guide_quick_start_gen.md|g" ./source/md_sources/user_guide_gen.md
+sed -i "s|tutorial_mx.md|./tutorial_mx_gen.md|g" ./source/md_sources/tutorial_gen.md
 sed -i "s|tutorial_gguf.md|./tutorial_gguf_gen.md|g" ./source/md_sources/tutorial_gen.md
 sed -i "s|user_guide_exporting.md|./user_guide_exporting_gen.md|g" ./source/md_sources/tutorial_gguf_gen.md
 sed -i "s|../../../examples/torch/language_modeling/README.md|./quark_torch_llm_example_gen.md|g" ./source/md_sources/tutorial_gguf_gen.md

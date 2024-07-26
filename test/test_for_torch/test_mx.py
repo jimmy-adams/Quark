@@ -14,7 +14,7 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.observer.observer import PerBlockMXObserver
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
 
-from quark.torch.quantization.utils import reshape_to_blocks, get_dtype_params
+from quark.torch.quantization.utils import reshape_to_blocks, get_dtype_params, calculate_qmin_qmax
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx
 
 import math
@@ -248,6 +248,187 @@ def test_simple_network():
     MXFP8_PER_BLOCK_SPEC = QuantizationSpec(dtype=Dtype.mx, is_dynamic=False, observer_cls=PerBlockMXObserver, qscheme=QSchemeType.per_group, mx_element_dtype=Dtype.fp8_e4m3, ch_axis=1, group_size=32)
     TEST_WEIGHT = QuantizationConfig(weight=MXFP8_PER_BLOCK_SPEC)
     create_quantize_run_simple_network(TEST_WEIGHT)
+
+def generate_test_case_input_normal():
+    normal_input = torch.tensor([[-406., -881., 227., -676., 404., 291., 267., 286.],
+                                [-557., 505., -175., -252., -518., -136., -134., 990.],
+                                [-148., 413., -346., -954., 748., -877., -201., 338.],
+                                [-262., 437., 755., 756., 772., 767., 968., -989.],
+                                [336., -38., 601., -162., 585., -686., 610., 98.],
+                                [-718., 957., -854., -985., -570., 989., -774., 695.],
+                                [708., -71., 863., 260., -252., 558., -750., -849.],
+                                [-396., -986., -329., 814., -340., -291., 141., 784.]], dtype=torch.float32)
+    return normal_input
+
+def generate_test_case_input():
+    test_data = {
+        'normal': generate_test_case_input_normal(),
+        'zeros': torch.tensor([[0., 0., 0., 0., 0., 0., 0., 0.],
+                               [-557., 505., -175., -252., -518., -136., -134., 990.],
+                               [-148., 413., -346., -954., 748., -877., -201., 338.],
+                               [-262., 437., 755., 756., 772., 767., 968., -989.],
+                               [336., -38., 601., -162., 585., -686., 610., 98.],
+                               [-718., 957., -854., -985., -570., 989., -774., 695.],
+                               [708., -71., 863., 260., -252., 558., -750., -849.],
+                               [-396., -986., -329., 814., -340., -291., 141., 784.]], dtype=torch.float32),
+        'nan': torch.tensor([[-406., torch.nan, 227., -676., 404., 291., 267., 286.],
+                             [-557., 505., -175., -252., -518., -136., -134., 990.],
+                             [-148., 413., -346., -954., 748., -877., -201., 338.],
+                             [-262., 437., 755., 756., 772., 767., 968., -989.],
+                             [336., -38., 601., -162., 585., -686., 610., 98.],
+                             [-718., 957., -854., -985., -570., 989., -774., 695.],
+                             [708., -71., 863., 260., -252., 558., -750., -849.],
+                             [-396., -986., -329., 814., -340., -291., 141., 784.]], dtype=torch.float32),
+        'inf': torch.tensor([[-406., torch.inf, 227., -676., 404., 291., 267., 286.],
+                             [-557., 505., -175., -252., -518., -136., -134., 990.],
+                             [-148., 413., -346., -954., 748., -877., -201., 338.],
+                             [-262., 437., 755., 756., 772., 767., 968., -989.],
+                             [336., -38., 601., -162., 585., -686., 610., 98.],
+                             [-718., 957., -854., -985., -570., 989., -774., 695.],
+                             [708., -71., 863., 260., -252., 558., -750., -849.],
+                             [-396., -986., -329., 814., -340., -291., 141., 784.]], dtype=torch.float32),
+        'maximum': torch.tensor([[-406., math.e**60, 227., -676., 404., 291., 267., 286.],
+                                 [-557., 505., -175., -252., -518., -136., -134., 990.],
+                                 [-148., 413., -346., -954., 748., -877., -201., 338.],
+                                 [-262., 437., 755., 756., 772., 767., 968., -989.],
+                                 [336., -38., 601., -162., 585., -686., 610., 98.],
+                                 [-718., 957., -854., -985., -570., 989., -774., 695.],
+                                 [708., -71., 863., 260., -252., 558., -750., -849.],
+                                 [-396., -986., -329., 814., -340., -291., 141., 784.]], dtype=torch.float32),
+    }
+    return test_data
+
+def load_test_case_result():
+    result = {
+        'input': generate_test_case_input_normal(),
+        'fp8_e4m3': {
+            'torchao_result': torch.tensor([[-416., -896., 224., -704., 416., 288., 256., 288.],
+                                            [-576., 512., -176., -256., -512., -128., -128., 896.],
+                                            [-144., 416., -352., -896., 768., -896., -208., 352.],
+                                            [-256., 448., 768., 768., 768., 768., 896., -896.],
+                                            [320., -40., 576., -160., 576., -704., 640., 96.],
+                                            [-704., 896., -832., -896., -576., 896., -768., 704.],
+                                            [704., -72., 832., 256., -256., 576., -768., -832.],
+                                            [-384., -896., -320., 832., -352., -288., 144., 768.]], dtype=torch.float32),
+            'MX_result': torch.tensor([[-416., -896., 224., -704., 416., 288., 256., 288.],
+                                       [-576., 512., -176., -256., -512., -128., -128., 896.],
+                                       [-144., 416., -352., -896., 768., -896., -208., 352.],
+                                       [-256., 448., 768., 768., 768., 768., 896., -896.],
+                                       [320., -40., 576., -160., 576., -704., 640., 96.],
+                                       [-704., 896., -832., -896., -576., 896., -768., 704.],
+                                       [704., -72., 832., 256., -256., 576., -768., -832.],
+                                       [-384., -896., -320., 832., -352., -288., 144., 768.]], dtype=torch.float32),
+        },
+        'fp6_e3m2': {
+            'torchao_result': torch.tensor([[-384., -896., 224., -640., 384., 320., 256., 256.],
+                                            [-512., 512., -160., -256., -512., -128., -128., 896.],
+                                            [-160., 384., -320., -896., 768., -896., -192., 320.],
+                                            [-256., 448., 768., 768., 768., 768., 896., -896.],
+                                            [320., -40., 640., -160., 640., -640., 640., 96.],
+                                            [-768., 896., -896., -896., -512., 896., -768., 640.],
+                                            [768., -64., 896., 256., -256., 512., -768., -896.],
+                                            [-384., -896., -320., 768., -320., -320., 128., 768.]], dtype=torch.float32),
+            'MX_result': torch.tensor([[-384., -896., 224., -640., 384., 320., 256., 256.],
+                                       [-512., 512., -160., -256., -512., -128., -128., 896.],
+                                       [-160., 384., -320., -896., 768., -896., -192., 320.],
+                                       [-256., 448., 768., 768., 768., 768., 896., -896.],
+                                       [320., -40., 640., -160., 640., -640., 640., 96.],
+                                       [-768., 896., -896., -896., -512., 896., -768., 640.],
+                                       [768., -64., 896., 256., -256., 512., -768., -896.],
+                                       [-384., -896., -320., 768., -320., -320., 128., 768.]], dtype=torch.float32),
+        },
+        'fp6_e2m3': {
+            'torchao_result': torch.tensor([[-416., -896., 224., -704., 416., 288., 256., 288.],
+                                            [-576., 512., -176., -256., -512., -128., -128., 960.],
+                                            [-144., 416., -352., -960., 768., -896., -208., 352.],
+                                            [-256., 448., 768., 768., 768., 768., 960., -960.],
+                                            [320., -32., 576., -160., 576., -704., 640., 96.],
+                                            [-704., 960., -832., -960., -576., 960., -768., 704.],
+                                            [704., -64., 832., 256., -256., 576., -768., -832.],
+                                            [-384., -960., -320., 832., -352., -288., 144., 768.]], dtype=torch.float32),
+            'MX_result': torch.tensor([[-416., -896., 224., -704., 416., 288., 256., 288.],
+                                       [-576., 512., -176., -256., -512., -128., -128., 960.],
+                                       [-144., 416., -352., -960., 768., -896., -208., 352.],
+                                       [-256., 448., 768., 768., 768., 768., 960., -960.],
+                                       [320., -32., 576., -160., 576., -704., 640., 96.],
+                                       [-704., 960., -832., -960., -576., 960., -768., 704.],
+                                       [704., -64., 832., 256., -256., 576., -768., -832.],
+                                       [-384., -960., -320., 832., -352., -288., 144., 768.]], dtype=torch.float32),
+        },
+        'fp4': {
+            'torchao_result': torch.tensor([[-384., -768., 256., -768., 384., 256., 256., 256.],
+                                            [-512., 512., -192., -256., -512., -128., -128., 768.],
+                                            [-128., 384., -384., -768., 768., -768., -192., 384.],
+                                            [-256., 384., 768., 768., 768., 768., 768., -768.],
+                                            [384., -64., 512., -192., 512., -768., 512., 128.],
+                                            [-768., 768., -768., -768., -512., 768., -768., 768.],
+                                            [768., -64., 768., 256., -256., 512., -768., -768.],
+                                            [-384., -768., -384., 768., -384., -256., 128., 768.]], dtype=torch.float32),
+            'MX_result': torch.tensor([[-384., -768., 256., -768., 384., 256., 256., 256.],
+                                       [-512., 512., -192., -256., -512., -128., -128., 768.],
+                                       [-128., 384., -384., -768., 768., -768., -192., 384.],
+                                       [-256., 384., 768., 768., 768., 768., 768., -768.],
+                                       [384., -64., 512., -192., 512., -768., 512., 128.],
+                                       [-768., 768., -768., -768., -512., 768., -768., 768.],
+                                       [768., -64., 768., 256., -256., 512., -768., -768.],
+                                       [-384., -768., -384., 768., -384., -256., 128., 768.]], dtype=torch.float32),
+        }
+    }
+    return result
+
+quark_mx_dtype_lst = [Dtype.fp8_e4m3, Dtype.fp6_e3m2, Dtype.fp6_e2m3, Dtype.fp4, Dtype.int8]
+
+@pytest.mark.parametrize("quark_mx_dtype", quark_mx_dtype_lst)
+def test_fake_quantize_mx(quark_mx_dtype):
+    test_data = generate_test_case_input()
+    for scene, test_tensor in test_data.items():
+        block_size = 32
+        axis = 1
+        mx_element_dtype = quark_mx_dtype
+        _, _, emax = get_dtype_params(mx_element_dtype)
+
+        block_x = reshape_to_blocks(test_tensor, block_size, axis)
+        scale, _ = torch.max(torch.abs(block_x), dim=axis + 1, keepdim=True)
+        scale = torch.pow(2, torch.floor(torch.log2(scale)) - emax)
+        _, q_max = calculate_qmin_qmax(mx_element_dtype)
+
+        fake_quantize_mx(input_tensor=test_tensor.clone(), scale=scale, mx_element_dtype=mx_element_dtype, axis=axis, block_size=block_size, quant_max=q_max)
+
+quark_supported_elem_dtype = {
+    "fp8_e4m3": Dtype.fp8_e4m3,
+    "fp6_e3m2": Dtype.fp6_e3m2,
+    "fp6_e2m3": Dtype.fp6_e2m3,
+    "fp4": Dtype.fp4,
+    "int8": Dtype.int8,
+}
+elem_dtype_lst = ["fp8_e4m3", "fp6_e3m2", "fp6_e2m3", "fp4"]
+
+@pytest.mark.parametrize("elem_dtype", elem_dtype_lst)
+def test_compare_quark_ao_mx_repo(elem_dtype):
+    """
+    compare the performance of quark, torchao, MX
+    quark: 0.1.0+559df62f
+    torchao: 0.3.1
+    """
+    result = load_test_case_result()
+    test_tensor = result["input"]
+
+    block_size, axis = 32, 1
+    mx_element_dtype = quark_supported_elem_dtype[elem_dtype]
+    _, _, emax = get_dtype_params(mx_element_dtype)
+    block_x = reshape_to_blocks(test_tensor, block_size, axis)
+    scale, _ = torch.max(torch.abs(block_x), dim=axis + 1, keepdim=True)
+    scale = torch.pow(2, torch.floor(torch.log2(scale)) - emax)
+    _, q_max = calculate_qmin_qmax(mx_element_dtype)
+
+    quark_output_tensor = fake_quantize_mx(input_tensor=test_tensor.clone(), scale=scale, mx_element_dtype=mx_element_dtype, axis=axis, block_size=block_size, quant_max=q_max)
+    torchao_result = result[elem_dtype]["torchao_result"]
+    MX_result = result[elem_dtype]["MX_result"]
+
+    max_diff_ao = torch.max(abs(quark_output_tensor - torchao_result))
+    max_diff_MX = torch.max(abs(quark_output_tensor - MX_result))
+    assert max_diff_ao == 0, f"The {elem_dtype} quantization result of quark and torchao is different"
+    assert max_diff_MX == 0, f"The {elem_dtype} quantization result of quark and MX is different"
 
 if __name__ == '__main__':
     # test_per_block_to_fake_quantize_mx(1, 8)

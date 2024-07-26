@@ -120,6 +120,24 @@ If the code runs successfully, it will produce one JSON file and one .safetensor
                               --model_export gguf
 
 If the code runs successfully, it will produce one gguf file in `[output_dir]` and the terminal will display `GGUF quantized model exported to ... successfully.`
+
+**Recipe 10: MX Quantization**
+
+Quark now supports the datatype microscaling which is abbreviated as MX. Use the following command to quantize model to datatype MX:
+
+    python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+                              --output_dir output_dir \
+                              --quant_scheme w_mx_fp8 \
+                              --num_calib_data 32 \
+                              --group_size 32
+
+the command above is weight-only quantization. If uses want activations to be quantized as well, use the command below:
+
+    python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+                              --output_dir output_dir \
+                              --quant_scheme w_mx_fp8_a_mx_fp8 \
+                              --num_calib_data 32 \
+                              --group_size 32
 <!--
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
