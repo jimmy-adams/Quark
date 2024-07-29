@@ -67,7 +67,7 @@ quant_config = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
 config = Config(global_quant_config=quant_config)
 
 quantizer = ModelQuantizer(config)
-quantizer.quantize_model(input_model_path, output_model_path, dr)
+quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None)
 ```
 
 #### Configurations For NPU_Transformer 
@@ -85,7 +85,7 @@ quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
 config = Config(global_quant_config=quant_config)
 
 quantizer = ModelQuantizer(config)
-quantizer.quantize_model(input_model_path, output_model_path, dr)
+quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None)
 ```
 
 #### Configurations For CPU  
@@ -102,7 +102,7 @@ quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
 config = Config(global_quant_config=quant_config)
 
 quantizer = ModelQuantizer(config)
-quantizer.quantize_model(input_model_path, output_model_path, dr)
+quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None)
 ```
 
 <!--

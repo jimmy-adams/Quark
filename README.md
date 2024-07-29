@@ -98,13 +98,45 @@ If the code runs successfully, the terminal will display `[QUARK-INFO]: Model qu
 After successfully installing the necessary packages, you can now proceed to run your first quantization program.
 
 ``` python
+from onnxruntime.quantization.calibrate import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import DEFAULT_U8S8_AAWS_CONFIG
 
+class ImageDataReader(CalibrationDataReader):
+
+    def __init__(self, calibration_image_folder: str, input_name: str,
+     input_height: int, input_width: int):
+        self.enum_data = None
+        self.input_name = input_name
+        self.data_list = self._preprocess_images(
+                calibration_image_folder, input_height, input_width)
+
+    # The pre-processing of calibration images should be defined by users.
+    def _preprocess_images(self, image_folder: str, input_height: int, input_width: int):
+        data_list = []
+        '''
+        The pre-processing for each image
+        '''
+        return data_list
+
+    def get_next(self):
+        if self.enum_data is None:
+            self.enum_data = iter([{self.input_name: data} for data in self.data_list])
+        return next(self.enum_data, None)
+
+input_model_path = "path/to/your/resnet50.onnx"
+output_model_path = "path/to/your/resnet50_quantized.onnx"
+calibration_image_folder = "path/to/your/images"
+
+input_name = 'input_tensor_name'
+input_shape = (1, 3, 224, 224)
+calib_datareader = ImageDataReader(calibration_image_folder, input_name,
+ input_shape[2], input_shape[3])
+
 quant_config = Config(global_quant_config=DEFAULT_U8S8_AAWS_CONFIG)
 quantizer = ModelQuantizer(quant_config)
-quantized_model_path = quantizer.quantize_model(input_model_path, output_model_path)
+quantizer.quantize_model(input_model_path, output_model_path, calib_datareader)
 ```
 
 If the code runs successfully, the terminal will display `[QUARK-INFO]: Model quantization has been completed.`
