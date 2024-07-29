@@ -1,5 +1,9 @@
 # Introduction
-This script serves as a demonstration example for showcasing the integration of pytorch-light into quark. Using the memory patch approach does not modify Quark.
+
+This script demonstrates the integration of `Pytorch-light` into Quark. `Pytorch-light` is a lightweight model optimization library based on PyTorch, designed primarily for developers.`Pytorch-light` is an internal [quantization framework](https://gitenterprise.xilinx.com/AIG-AIE-ML/pytorch-light) (external users need to request access). Ensure `Pytorch-light` is installed before running this example.
+
+
+`Pytorch-light` supports a variety of quantization methods and advanced quantization data types. `Quark` provides a user-friendly interface, allowing users to easily leverage these quantization techniques. This example combines the strengths of both frameworks, enabling users to invoke `Pytorch-light` through Quark's interface. We have prepared three examples that demonstrate the use of `Pytorch-light`'s BFP16, INTK, and BRECQ quantization schemes via Quark's interface.
 
 # Example 1
 In this example, we use the llama2 model and call pytorch-light to perform the int_k model quantization.
