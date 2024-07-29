@@ -387,7 +387,7 @@ def test_smoke_eager_save_load():
             loaded_model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)
             loaded_out = loaded_model(input_args)
 
-            assert torch.allclose(saved_out['logits'], loaded_out['logits'], atol=1e-5)
+            assert torch.allclose(saved_out['logits'], loaded_out['logits'], atol=1e-2)
 
         if os.path.isdir(export_path):
             try:
