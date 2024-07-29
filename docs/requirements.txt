@@ -1,7 +1,7 @@
 myst-parser
 recommonmark
-sphinx==6.1.1
-sphinx-autoapi
+sphinx==7.3.7
+sphinx-autoapi==3.0.0
 sphinx-markdown-tables
 sphinx-md
 sphinx_rtd_theme

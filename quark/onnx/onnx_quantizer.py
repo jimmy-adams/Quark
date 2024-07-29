@@ -43,6 +43,26 @@ logger = logging.getLogger(__name__)
 
 
 class ONNXQuantizer(OrtONNXQuantizer):  # type: ignore
+    """
+    A class to perform quantization on an ONNX model.
+
+    Args:
+        model (ModelProto): The ONNX model to be quantized.
+        per_channel (bool): Whether to perform per-channel quantization.
+        reduce_range (bool): Whether to reduce the quantization range.
+        mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+        static (bool): Whether to use static quantization.
+        weight_qType (Any): The quantization type for weights.
+        activation_qType (Any): The quantization type for activations.
+        tensors_range (Any): The range of tensors for quantization.
+        nodes_to_quantize (List[str]): List of node names to be quantized.
+        nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+        op_types_to_quantize (List[str]): List of operation types to be quantized.
+        extra_options (Optional[Dict[str, Any]]): Additional options for quantization.
+
+    Inherits from:
+        OrtONNXQuantizer: Base class for ONNX quantization.
+    """
 
     def __init__(
         self,
@@ -76,6 +96,28 @@ class ONNXQuantizer(OrtONNXQuantizer):  # type: ignore
 
 
 class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
+    """
+    A class to perform quantization on an ONNX model specifically optimized for Vitis AI.
+
+    Args:
+        model (ModelProto): The ONNX model to be quantized.
+        per_channel (bool): Whether to perform per-channel quantization.
+        reduce_range (bool): Whether to reduce the quantization range.
+        mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+        static (bool): Whether to use static quantization.
+        weight_qType (Any): The quantization type for weights.
+        activation_qType (Any): The quantization type for activations.
+        tensors_range (Any): Dictionary specifying the min and max values for tensors.
+        nodes_to_quantize (List[str]): List of node names to be quantized.
+        nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+        op_types_to_quantize (List[str]): List of operation types to be quantized.
+        calibrate_method (Any): The calibration method to be used.
+        quantized_tensor_type (Dict[Any, Any], optional): Dictionary specifying the types for quantized tensors.
+        extra_options (Optional[Dict[str, Any]], optional): Additional options for quantization.
+
+    Inherits from:
+        OrtONNXQuantizer: Base class for ONNX quantization.
+    """
 
     def __init__(
         self,
@@ -157,18 +199,18 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                                   self.extra_options["UseUnsignedReLU"])
         self.activation_qType = get_tensor_type_from_qType(activation_qType)
         self.weight_qType = get_tensor_type_from_qType(weight_qType)
-        """
-            Dictionary specifying the min and max values for tensors. It has following format:
-                {
-                    "param_name": [min, max]
-                }
-            example:
-                {
-                    'Conv_3:0': [np.float32(0), np.float32(0.5)],
-                    'Conv_4:0': [np.float32(1), np.float32(3.5)]
-                }
-        """
         self.tensors_range = tensors_range
+
+        #    Dictionary specifying the min and max values for tensors. It has following format:
+        #        {
+        #            "param_name": [min, max]
+        #        }
+        #    example:
+        #        {
+        #            'Conv_3:0': [np.float32(0), np.float32(0.5)],
+        #            'Conv_4:0': [np.float32(1), np.float32(3.5)]
+        #        }
+
         self.nodes_to_quantize = nodes_to_quantize  # specific nodes to quantize
         self.nodes_to_exclude = nodes_to_exclude  # specific nodes to exclude
         self.op_types_to_quantize = op_types_to_quantize
@@ -369,6 +411,18 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             raise ValueError("ORT version must be between 1.15 and 1.17")
 
     def find_quant_scale_zp(self, input_name: str) -> Any:
+        """
+        Finds the quantization scale and zero-point for a given input.
+
+        This method looks up the quantization scale and zero-point values for the specified input name.
+        It first checks the current instance's `used_scale_zp_map`. If not found, it recursively checks
+        the parent instance if one exists.
+
+        :param input_name: The name of the input for which to find the quantization scale and zero-point.
+        :type input_name: str
+        :return: A tuple containing the quantization scale and zero-point if found, otherwise (None, None).
+        :rtype: Any
+        """
         if input_name in self.used_scale_zp_map:
             return self.used_scale_zp_map[input_name]
         if self.parent is not None:
@@ -376,6 +430,18 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         return (None, None)
 
     def find_quantized_value(self, input_name: str) -> Any:
+        """
+        Finds the quantized value for a given input.
+
+        This method looks up the quantized value for the specified input name.
+        It first checks the current instance's `quantized_value_map`. If not found, it recursively checks
+        the parent instance if one exists.
+
+        :param input_name: The name of the input for which to find the quantized value.
+        :type input_name: str
+        :return: The quantized value if found, otherwise None.
+        :rtype: Any
+        """
         if input_name in self.quantized_value_map:
             return self.quantized_value_map[input_name]
         if self.parent is not None:
@@ -420,7 +486,30 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
 
     def quantize_bias_static(self, bias_name: str, input_name: str, weight_name: str, beta: float = 1.0) -> Any:
         """
-        Quantized the bias. Zero Point == 0 and Scale == Input_Scale * Weight_Scale
+        Quantizes the bias using static quantization. Zero Point == 0 and Scale == Input_Scale * Weight_Scale.
+
+        This method performs the following steps:
+        1. Validates the weight quantization type.
+        2. Retrieves the scale for the weight.
+        3. Retrieves the bias data and its scale.
+        4. Retrieves the scale for the input.
+        5. Calculates the scale for the bias.
+        6. Quantizes the bias data.
+        7. Updates the bias, scale, and zero-point initializers in the model.
+        8. Updates the quantized value map with the new quantized bias information.
+
+        :param bias_name: The name of the bias to be quantized.
+        :type bias_name: str
+        :param input_name: The name of the input associated with the bias.
+        :type input_name: str
+        :param weight_name: The name of the weight associated with the bias.
+        :type weight_name: str
+        :param beta: A scaling factor applied during quantization. Default is 1.0.
+        :type beta: float
+        :return: The name of the quantized bias.
+        :rtype: Any
+
+        :raises ValueError: If the weight quantization type is not supported or if the input name is not found in the quantized value map.
         """
 
         if self.weight_qType in ONNX_FP_QTYPES_LIST:
@@ -508,6 +597,29 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         axis: int = -1,
         from_subgraph: bool = False,
     ) -> Any:
+        """
+        Quantizes the weights of a given node.
+
+        In some circumstances, a weight is not an initializer. For example, in MatMul, if both A and B are not initializers,
+        B can still be considered as a weight.
+
+        This method calls `__quantize_inputs` to perform the weight quantization.
+
+        :param node: The node containing the weights to be quantized.
+        :type node: NodeProto
+        :param indices: The indices of the inputs to be quantized.
+        :type indices: Any
+        :param reduce_range: Flag to indicate whether to reduce the quantization range. Default is False.
+        :type reduce_range: bool, optional
+        :param op_level_per_channel: Flag to indicate whether to use per-channel quantization at the operator level. Default is False.
+        :type op_level_per_channel: bool, optional
+        :param axis: The axis for per-channel quantization. Default is -1.
+        :type axis: int, optional
+        :param from_subgraph: Flag to indicate whether the node is from a subgraph. Default is False.
+        :type from_subgraph: bool, optional
+        :return: The result of the weight quantization process.
+        :rtype: Any
+        """
         return self.__quantize_inputs(
             node=node,
             indices=indices,
@@ -722,7 +834,28 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         reduce_range: bool = True,
         keep_float_weight: bool = False,
     ) -> Tuple[str, str, str]:
-        # Find if this input is already quantized
+        """
+        Quantizes the given weight tensor per channel.
+
+        This method quantizes the weights per channel, creating separate quantization parameters (scale and zero-point) for each channel.
+
+        :param weight_name: The name of the weight tensor to be quantized.
+        :type weight_name: str
+        :param weight_qType: The data type to use for quantization.
+        :type weight_qType: Any
+        :param channel_axis: The axis representing the channel dimension in the weight tensor.
+        :type channel_axis: Any
+        :param method: The quantization method to use.
+        :type method: Any
+        :param reduce_range: Whether to reduce the quantization range. Default is True.
+        :type reduce_range: bool, optional
+        :param keep_float_weight: Whether to keep the original floating-point weights. Default is False.
+        :type keep_float_weight: bool, optional
+        :return: A tuple containing the names of the quantized weight tensor, zero-point tensor, and scale tensor.
+        :rtype: Tuple[str, str, str]
+
+        :raises ValueError: If the specified weight is not an initializer.
+        """
         if weight_name in self.quantized_value_map:
             quantized_value = self.quantized_value_map[weight_name]
             return (
@@ -801,6 +934,25 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         return q_weight_name, zp_name, scale_name
 
     def calculate_quantization_params(self) -> Any:
+        """
+        Calculates the quantization parameters for each tensor in the model.
+
+        This method computes the quantization parameters (scale and zero-point) for each tensor in the model
+        based on its range (rmin and rmax). It adjusts the tensor ranges for the inputs of Clip and Relu nodes
+        and ensures the correct quantization parameters are used for each tensor type.
+
+        :return: A dictionary containing the quantization parameters for each tensor.
+        :rtype: Any
+
+        :raises ValueError: If a weight is not an initializer.
+
+        Notes:
+            - If `self.tensors_range` is None, the method returns immediately.
+            - Adjusts tensor ranges for Clip and Relu nodes.
+            - For versions of ONNX Runtime below 1.16.0, specific quantization parameters are computed.
+            - For versions of ONNX Runtime 1.16.0 and above, the `QuantizationParams` class is used.
+            - Forces asymmetric quantization for ReLU-like output tensors if `self.use_unsigned_relu` is True.
+        """
         if self.tensors_range is None:
             return
 

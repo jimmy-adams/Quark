@@ -1,4 +1,4 @@
-# Configuration Description
+# Quark for Pytorch - Configuration Description
 
 Configuration of quantization in `Quark for Pytorch` is set by python `dataclass` because it is rigorous and can help users avoid typos. We provide a class `Config` in `quark.torch.quantization.config.config` for configuration, as demonstrated in the example above. In `Config`, users should set certain instances (all instances are optional except global_quant_config):
 
@@ -25,7 +25,7 @@ quant_config = Config(global_quant_config=..., layer_type_quant_config=..., laye
 + `output_tensors(QuantizationSpec)`: Output tensors quantization specification. Defaults to None. If None, the same as above.
 + `weight(QuantizationSpec)`: The weights tensors quantization specification. Defaults to None. If None, the same as above.
 + `bias(QuantizationSpec)`: The bias tensors quantization specification. Defaults to None. If None, the same as above.
-+ `target_device(DeviceType)`: Configuration specifying the target device (e.g., CPU, GPU, IPU) for the quantized model.
++ `target_device(DeviceType)`: Configuration specifying the target device (e.g., CPU, GPU, NPU) for the quantized model.
 
 The `QuantizationConfig` should be like:
 

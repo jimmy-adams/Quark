@@ -18,7 +18,7 @@ This allows for better accuracy with more fine-grained scaling while still reduc
 # How to use MX in Quark
 
 ## 1. Install Quark:
-Follow the steps in the [installation guide](install.md).
+Follow the steps in the [installation guide](../install.md).
 
 ## 2. Set the model:
 ``` python

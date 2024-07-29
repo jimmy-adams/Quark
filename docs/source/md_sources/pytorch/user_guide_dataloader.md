@@ -1,4 +1,4 @@
-# Adding Calibration Datasets
+# Quark for Pytorch - Adding Calibration Datasets
 
 Quark utilizes [Pytorch Dataloader](https://pytorch.org/tutorials/beginner/basics/data_tutorial.html) for normalization during quantization calibration. The Pytorch Dataloader accepts instances of the Pytorch Dataset class as input. Pytorch datasets can be formatted as torch.Tensors, lists, or other types, provided they conform to specific rules (For the official guide on creating a Dataset, please refer to this [link](https://pytorch.org/tutorials/beginner/basics/data_tutorial.html)). 
 

@@ -33,13 +33,32 @@ class ModelQuantizer:
     """
 
     def __init__(self, config: Config) -> None:
+        """
+        Initializes the ModelQuantizer with the provided configuration.
+
+        Args:
+            config (Config): Configuration object containing global quantization settings.
+        """
         self.config = config.global_quant_config
 
     def quantize_model(self,
                        model_input: str,
                        model_output: str,
                        calibration_data_reader: Union[CalibrationDataReader, None] = None) -> None:
+        """
+        Quantizes the given ONNX model and saves the output to the specified path.
 
+        Args:
+            model_input (str): Path to the input ONNX model file.
+            model_output (str): Path where the quantized ONNX model will be saved.
+            calibration_data_reader (Union[CalibrationDataReader, None], optional): Data reader for model calibration. Defaults to None.
+
+        Returns:
+            None
+
+        Raises:
+            ValueError: If the input model path is invalid or the file does not exist.
+        """
         if model_input is None or not isinstance(model_input, str):
             logger.error(f"Invalid path {model_input} of the input model.")
             return None

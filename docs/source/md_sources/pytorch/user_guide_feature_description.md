@@ -1,4 +1,4 @@
-# Feature Description
+# Quark for Pytorch - Feature Description
 
 Quark for PyTorch provides the key features as below:
 
@@ -8,7 +8,7 @@ Quark for PyTorch provides the key features as below:
 | Quant Strategy         | Static quant / Dynamic quant / Weight only quant     |
 | Quant Scheme           | Per tensor / Per channel / Per group                 |
 | Symmetric              | Symmetric / Asymmetric                               |
-| Calibration method     | Maxmin / Percentile                                  |
+| Calibration method     | MinMax / Percentile                                  |
 | Scale Type             | Float32 / Float16                                    |
 | KV-Cache Quant         | FP8 KV-Cache Quant                                   |
 | In-Place Replace OP    | nn.Linear                                            |

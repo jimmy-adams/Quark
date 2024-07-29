@@ -66,6 +66,26 @@ logger = logging.getLogger(__name__)
 
 
 class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
+    """
+    A class to perform quantization on an ONNX model using Quantize-Dequantize (QDQ) nodes.
+
+    Args:
+        model (ModelProto): The ONNX model to be quantized.
+        per_channel (bool): Whether to perform per-channel quantization.
+        reduce_range (bool): Whether to reduce the quantization range.
+        mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+        static (bool): Whether to use static quantization.
+        weight_qType (Any): The quantization type for weights.
+        activation_qType (Any): The quantization type for activations.
+        tensors_range (Any): Dictionary specifying the min and max values for tensors.
+        nodes_to_quantize (List[str]): List of node names to be quantized.
+        nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+        op_types_to_quantize (List[str]): List of operation types to be quantized.
+        extra_options (Any, optional): Additional options for quantization.
+
+    Inherits from:
+        OrtQDQQuantizer: Base class for ONNX QDQ quantization.
+    """
 
     def __init__(
         self,
@@ -103,9 +123,6 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
         self.weights_only = False if "WeightsOnly" not in extra_options else extra_options["WeightsOnly"]
 
     def _is_tensor_quantizable(self, tensor_name: str) -> bool:
-        """
-        Check if tensor can be quantized
-        """
         weight = find_by_name(tensor_name, self.model.initializer())
         if weight is not None:
             if weight.data_type in (onnx_proto.TensorProto.FLOAT, onnx_proto.TensorProto.FLOAT16):
@@ -236,6 +253,27 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
 
 
 class QDQNPUTransformerQuantizer(QDQQuantizer):
+    """
+    A class to perform quantization on an ONNX model using Quantize-Dequantize (QDQ) nodes
+    optimized for NPU (Neural Processing Unit) Transformers.
+
+    Args:
+        model (ModelProto): The ONNX model to be quantized.
+        per_channel (bool): Whether to perform per-channel quantization.
+        reduce_range (bool): Whether to reduce the quantization range.
+        mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+        static (bool): Whether to use static quantization.
+        weight_qType (Any): The quantization type for weights.
+        activation_qType (Any): The quantization type for activations.
+        tensors_range (Any): Dictionary specifying the min and max values for tensors.
+        nodes_to_quantize (List[str]): List of node names to be quantized.
+        nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+        op_types_to_quantize (List[str]): List of operation types to be quantized.
+        extra_options (Optional[Dict[str, Any]], optional): Additional options for quantization.
+
+    Inherits from:
+        QDQQuantizer: Base class for ONNX QDQ quantization.
+    """
 
     def __init__(
         self,
@@ -285,6 +323,7 @@ class QDQNPUTransformerQuantizer(QDQQuantizer):
             logging.warning(f"Expected {bias_name} to be a weight")
 
     def quantize_model(self) -> Any:
+
         annotate_tensors = get_annotate_tensors(self.model.model)
 
         for node in self.model.nodes():
@@ -329,6 +368,42 @@ class QDQNPUTransformerQuantizer(QDQQuantizer):
 
 
 class VitisQDQQuantizer(VitisONNXQuantizer):
+    """
+    A class to perform Vitis-specific Quantize-Dequantize (QDQ) quantization on an ONNX model.
+
+    Args:
+        model (ModelProto): The ONNX model to be quantized.
+        per_channel (bool): Whether to perform per-channel quantization.
+        reduce_range (bool): Whether to reduce the quantization range.
+        mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+        static (bool): Whether to use static quantization.
+        weight_qType (Any): The quantization type for weights.
+        activation_qType (Any): The quantization type for activations.
+        tensors_range (Any): Dictionary specifying the min and max values for tensors.
+        nodes_to_quantize (List[str]): List of node names to be quantized.
+        nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+        op_types_to_quantize (List[str]): List of operation types to be quantized.
+        calibrate_method (Any): The method used for calibration.
+        quantized_tensor_type (Dict[Any, Any], optional): Dictionary specifying quantized tensor types.
+        extra_options (Any, optional): Additional options for quantization.
+
+    Inherits from:
+        VitisONNXQuantizer: Base class for Vitis-specific ONNX quantization.
+
+    Attributes:
+        tensors_to_quantize (Dict[Any, Any]): Dictionary of tensors to be quantized.
+        bias_to_quantize (List[Any]): List of bias tensors to be quantized.
+        nodes_to_remove (List[Any]): List of nodes to be removed during quantization.
+        op_types_to_exclude_output_quantization (List[str]): List of op types to exclude from output quantization.
+        quantize_bias (bool): Whether to quantize bias tensors.
+        add_qdq_pair_to_weight (bool): Whether to add QDQ pairs to weights.
+        dedicated_qdq_pair (bool): Whether to create dedicated QDQ pairs for each node.
+        tensor_to_its_receiving_nodes (Dict[Any, Any]): Dictionary mapping tensors to their receiving nodes.
+        qdq_op_type_per_channel_support_to_axis (Dict[str, int]): Dictionary mapping op types to channel axis for per-channel quantization.
+        int32_bias (bool): Whether to quantize bias using int32.
+        weights_only (bool): Whether to perform weights-only quantization.
+
+    """
 
     def __init__(
         self,
@@ -347,6 +422,25 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
         quantized_tensor_type: Dict[Any, Any] = {},
         extra_options: Any = None,
     ):
+        """
+        Initializes the VitisQDQQuantizer with the provided configuration.
+
+        Args:
+            model (ModelProto): The ONNX model to be quantized.
+            per_channel (bool): Whether to perform per-channel quantization.
+            reduce_range (bool): Whether to reduce the quantization range.
+            mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+            static (bool): Whether to use static quantization.
+            weight_qType (Any): The quantization type for weights.
+            activation_qType (Any): The quantization type for activations.
+            tensors_range (Any): Dictionary specifying the min and max values for tensors.
+            nodes_to_quantize (List[str]): List of node names to be quantized.
+            nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+            op_types_to_quantize (List[str]): List of operation types to be quantized.
+            calibrate_method (Any): The method used for calibration.
+            quantized_tensor_type (Dict[Any, Any], optional): Dictionary specifying quantized tensor types.
+            extra_options (Any, optional): Additional options for quantization.
+        """
         self.calibrate_method = calibrate_method
         VitisONNXQuantizer.__init__(
             self,
@@ -417,9 +511,6 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
         self.weights_only = False if "WeightsOnly" not in extra_options else extra_options["WeightsOnly"]
 
     def _get_tensor_type(self, tensor_name: str) -> Any:
-        """
-        Get tensor's data type
-        """
         weight = find_by_name(tensor_name, self.model.initializer())
         if weight is not None:
             return weight.data_type
@@ -430,9 +521,6 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
         return None
 
     def _is_tensor_quantizable(self, tensor_name: str) -> bool:
-        """
-        Check if tensor can be quantized
-        """
         weight = find_by_name(tensor_name, self.model.initializer())
         if weight is not None:
             if weight.data_type == onnx_proto.TensorProto.FLOAT:
@@ -454,15 +542,6 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
                           tensor_name: str,
                           quant_sharing_param: Any = None,
                           tensor_type: Any = QDQQuantTensorType.ACTIVATION) -> None:
-        """
-        Quantize tensors. If quant_param_tensor is not None, tensor with name tensor_name will be quantized with same
-        quantization parameters as tensor quant_param_tensor
-
-        Args:
-            tensor_name: name of the tensor to quantize
-            quant_sharing_param: name of the tensor that provides quantization parameter
-            tensor_type: QDQQuantTensorType default ACTIVATION
-        """
         if self._is_tensor_quantizable(tensor_name):
             if quant_sharing_param:
                 data_type = self._get_tensor_type(tensor_name)
@@ -474,26 +553,13 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
                 self.tensors_to_quantize[tensor_name] = QDQTensorQuantInfo(tensor_type=tensor_type, data_type=data_type)
 
     def quantize_activation_tensor(self, tensor_name: str, quant_sharing_param: Any = None) -> Any:
-        """
-        Quantize Activation Tensor
-        Args:
-            tensor_name: name of the tensor to quantize
-            quant_sharing_param: name of the tensor that provides quantization parameter
-
-        """
         return self.__quantize_tensor(tensor_name, quant_sharing_param, QDQQuantTensorType.ACTIVATION)
 
     def quantize_weight_tensor(self, tensor_name: str, quant_sharing_param: Any = None) -> Any:
-        """
-        Quantize Weight Tensor
-        Args:
-            tensor_name: name of the tensor to quantize
-            quant_sharing_param: name of the tensor that provides quantization parameter
-
-        """
         return self.__quantize_tensor(tensor_name, quant_sharing_param, QDQQuantTensorType.WEIGHT)
 
     def quantize_weight_tensor_per_channel(self, tensor_name: str, axis: Any) -> None:
+
         weight = find_by_name(tensor_name, self.model.initializer())
         if weight:
             if weight.data_type == onnx_proto.TensorProto.FLOAT:
@@ -783,6 +849,34 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
 
 
 class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
+    """
+    A class to perform Vitis-specific Quantize-Dequantize (QDQ) quantization for NPU (Neural Processing Unit) on CNN models.
+
+    Args:
+        model (ModelProto): The ONNX model to be quantized.
+        per_channel (bool): Whether to perform per-channel quantization (must be False for NPU).
+        reduce_range (bool): Whether to reduce the quantization range (must be False for NPU).
+        mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+        static (bool): Whether to use static quantization.
+        weight_qType (Any): The quantization type for weights (must be QuantType.QInt8 for NPU).
+        activation_qType (Any): The quantization type for activations.
+        tensors_range (Any): Dictionary specifying the min and max values for tensors.
+        nodes_to_quantize (List[str]): List of node names to be quantized.
+        nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+        op_types_to_quantize (List[str]): List of operation types to be quantized.
+        calibrate_method (Any): The method used for calibration.
+        quantized_tensor_type (Dict[Any, Any], optional): Dictionary specifying quantized tensor types.
+        extra_options (Optional[Dict[str, Any]], optional): Additional options for quantization.
+
+    Inherits from:
+        VitisQDQQuantizer: Base class for Vitis-specific QDQ quantization.
+
+    Attributes:
+        tensors_to_quantize (Dict[Any, Any]): Dictionary of tensors to be quantized.
+        is_weight_symmetric (bool): Whether to enforce symmetric quantization for weights.
+        is_activation_symmetric (bool): Whether to enforce symmetric quantization for activations.
+
+    """
 
     def __init__(
         self,
@@ -801,6 +895,25 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
         quantized_tensor_type: Dict[Any, Any] = {},
         extra_options: Optional[Dict[str, Any]] = None,
     ):
+        """
+        Initializes the VitisQDQNPUCNNQuantizer with the provided configuration.
+
+        Args:
+            model (ModelProto): The ONNX model to be quantized.
+            per_channel (bool): Whether to perform per-channel quantization (must be False for NPU).
+            reduce_range (bool): Whether to reduce the quantization range (must be False for NPU).
+            mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+            static (bool): Whether to use static quantization.
+            weight_qType (Any): The quantization type for weights (must be QuantType.QInt8 for NPU).
+            activation_qType (Any): The quantization type for activations.
+            tensors_range (Any): Dictionary specifying the min and max values for tensors.
+            nodes_to_quantize (List[str]): List of node names to be quantized.
+            nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+            op_types_to_quantize (List[str]): List of operation types to be quantized.
+            calibrate_method (Any): The method used for calibration.
+            quantized_tensor_type (Dict[Any, Any], optional): Dictionary specifying quantized tensor types.
+            extra_options (Optional[Dict[str, Any]], optional): Additional options for quantization.
+        """
         self.calibrate_method = calibrate_method
         VitisQDQQuantizer.__init__(
             self,
@@ -1015,6 +1128,36 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
 
 
 class VitisExtendedQuantizer(VitisQDQQuantizer):
+    """
+    A class to perform extended Vitis-specific Quantize-Dequantize (QDQ) quantization.
+
+    Args:
+        model (ModelProto): The ONNX model to be quantized.
+        per_channel (bool): Whether to perform per-channel quantization.
+        reduce_range (bool): Whether to reduce the quantization range.
+        mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+        quant_format (Any): The format for quantization.
+        static (bool): Whether to use static quantization.
+        weight_qType (Any): The quantization type for weights.
+        activation_qType (Any): The quantization type for activations.
+        tensors_range (Any): Dictionary specifying the min and max values for tensors.
+        nodes_to_quantize (List[str]): List of node names to be quantized.
+        nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+        op_types_to_quantize (List[str]): List of operation types to be quantized.
+        calibrate_method (Any): The method used for calibration.
+        quantized_tensor_type (Dict[Any, Any]): Dictionary specifying quantized tensor types.
+        extra_options (Optional[Dict[str, Any]], optional): Additional options for quantization.
+
+    Inherits from:
+        VitisQDQQuantizer: Base class for Vitis-specific QDQ quantization.
+
+    Attributes:
+        tensors_to_quantize (Dict[Any, Any]): Dictionary of tensors to be quantized.
+        quant_format (Any): The format for quantization.
+        add_qdq_pair_to_weight (bool): Whether to add QDQ pair to weight (and bias).
+        fold_relu (bool): Whether to fold ReLU layers.
+
+    """
 
     def __init__(
         self,
@@ -1034,6 +1177,26 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         quantized_tensor_type: Dict[Any, Any],
         extra_options: Optional[Dict[str, Any]] = None,
     ):
+        """
+        Initializes the VitisExtendedQuantizer with the provided configuration.
+
+        Args:
+            model (ModelProto): The ONNX model to be quantized.
+            per_channel (bool): Whether to perform per-channel quantization.
+            reduce_range (bool): Whether to reduce the quantization range.
+            mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+            quant_format (Any): The format for quantization.
+            static (bool): Whether to use static quantization.
+            weight_qType (Any): The quantization type for weights.
+            activation_qType (Any): The quantization type for activations.
+            tensors_range (Any): Dictionary specifying the min and max values for tensors.
+            nodes_to_quantize (List[str]): List of node names to be quantized.
+            nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+            op_types_to_quantize (List[str]): List of operation types to be quantized.
+            calibrate_method (Any): The method used for calibration.
+            quantized_tensor_type (Dict[Any, Any]): Dictionary specifying quantized tensor types.
+            extra_options (Optional[Dict[str, Any]], optional): Additional options for quantization.
+        """
         self.calibrate_method = calibrate_method
         VitisQDQQuantizer.__init__(
             self,
@@ -1115,15 +1278,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         return self.model.model
 
     def try_replacing_upstream_output(self, upstream_output_name: str, output_name: str) -> bool:
-        '''
-        if (output_name in self.quantization_params.keys() and len(
-                self.model.input_name_to_nodes()[upstream_output_name]) == 1 and
-                not self.model.is_graph_output(upstream_output_name) and
-                not self.model.is_graph_input(upstream_output_name)):
-            if upstream_output_name in self.tensors_to_quantize:
-                del self.tensors_to_quantize[upstream_output_name]
-            return True
-        '''
         # TODO : Understand the principle here and fix the issue caused by QDQRemovableActivation.
         # As showed at onnxruntime/quantization/operators/activation.py, if activation uses asymmetric,
         # the QDQRemovableActivation remove nodes, which caused the graph broken.
@@ -1631,6 +1785,33 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
 
 
 class VitisBFPQuantizer(VitisQDQQuantizer):
+    """
+    A class to perform Vitis-specific Block Floating Point (BFP) Quantization-Dequantization (QDQ) quantization.
+
+    Args:
+        model (ModelProto): The ONNX model to be quantized.
+        per_channel (bool): Whether to perform per-channel quantization.
+        reduce_range (bool): Whether to reduce the quantization range.
+        mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+        static (bool): Whether to use static quantization.
+        weight_qType (Any): The quantization type for weights.
+        activation_qType (Any): The quantization type for activations.
+        tensors_range (Any): Dictionary specifying the min and max values for tensors.
+        nodes_to_quantize (List[str]): List of node names to be quantized.
+        nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+        op_types_to_quantize (List[str]): List of operation types to be quantized.
+        calibrate_method (Any): The method used for calibration.
+        quantized_tensor_type (Dict[Any, Any], optional): Dictionary specifying quantized tensor types.
+        extra_options (Optional[Dict[str, Any]], optional): Additional options for quantization.
+
+    Inherits from:
+        VitisQDQQuantizer: Base class for Vitis-specific QDQ quantization.
+
+    Attributes:
+        int32_bias (bool): Whether to quantize bias as int32.
+        is_activation_symmetric (bool): Whether to use symmetric quantization for activations.
+        bfp_attrs (Dict[str, Any]): Attributes for BFP quantization.
+    """
 
     def __init__(self,
                  model: ModelProto,
@@ -1647,6 +1828,25 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
                  calibrate_method: Any,
                  quantized_tensor_type: Dict[Any, Any] = {},
                  extra_options: Optional[Dict[str, Any]] = None):
+        """
+        Initializes the VitisBFPQuantizer with the provided configuration.
+
+        Args:
+            model (ModelProto): The ONNX model to be quantized.
+            per_channel (bool): Whether to perform per-channel quantization.
+            reduce_range (bool): Whether to reduce the quantization range.
+            mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+            static (bool): Whether to use static quantization.
+            weight_qType (Any): The quantization type for weights.
+            activation_qType (Any): The quantization type for activations.
+            tensors_range (Any): Dictionary specifying the min and max values for tensors.
+            nodes_to_quantize (List[str]): List of node names to be quantized.
+            nodes_to_exclude (List[str]): List of node names to be excluded from quantization.
+            op_types_to_quantize (List[str]): List of operation types to be quantized.
+            calibrate_method (Any): The method used for calibration.
+            quantized_tensor_type (Dict[Any, Any], optional): Dictionary specifying quantized tensor types.
+            extra_options (Optional[Dict[str, Any]], optional): Additional options for quantization.
+        """
         super().__init__(model, per_channel, reduce_range, mode, static, weight_qType, activation_qType, tensors_range,
                          nodes_to_quantize, nodes_to_exclude, op_types_to_quantize, calibrate_method,
                          quantized_tensor_type, extra_options)

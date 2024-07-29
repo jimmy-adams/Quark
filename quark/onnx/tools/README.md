@@ -3,7 +3,7 @@
 - [Convert a float16 model to a float32 model](#convert-a-float16-model-to-a-float32-model)
 - [Convert a NCHW input model to a NHWC model](#convert-a-nchw-input-model-to-a-nhwc-model)
 - [Quantize ONNX model using random input](#quantize-onnx-model-using-random-input)
-- [Convert a A8W8 IPU model to a A8W8 CPU model](#convert-a-a8w8-npu-model-to-a-a8w8-cpu-model)
+- [Convert a A8W8 NPU model to a A8W8 CPU model](#convert-a-a8w8-npu-model-to-a-a8w8-cpu-model)
 
 ## Convert a float16 model to a float32 model
 
@@ -38,9 +38,9 @@ Use the random_quantize tool to quantize a onnx model:
 python -m quark.onnx.tools.random_quantize --input_model $FLOAT_ONNX_MODEL_PATH --quant_model $QUANTIZED_ONNX_MODEL_PATH
 ```
 
-## Convert a A8W8 IPU model to a A8W8 CPU model
+## Convert a A8W8 NPU model to a A8W8 CPU model
 
-Given that some models are quantized by A8W8 IPU, it's convenient and efficient to convert them to A8W8 CPU models.
+Given that some models are quantized by A8W8 NPU, it's convenient and efficient to convert them to A8W8 CPU models.
 
 Use the convert_a8w8_npu_to_a8w8_cpu tool to convert a A8W8 NPU model to a A8W8 CPU model:
 
@@ -65,12 +65,10 @@ Models with ir_version below 4 requires to include initilizer in graph input tha
 Use the remove_initializer_from_input tool to upgrade ir versions if it is below 4 and remove initializers from input.
 
 ```
-python -m vai_q_onnx.tools.remove_initializer_from_input --input [INPUT_PATH] --output [OUTPUT_PATH]
+python -m quark.onnx.tools.remove_initializer_from_input --input [INPUT_PATH] --output [OUTPUT_PATH]
 ```
 
-<!-- omit in toc -->
+<!--
 ## License
-<!-- omit in toc -->
-
-Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

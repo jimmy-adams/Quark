@@ -1,4 +1,4 @@
-# Quick Start
+# Quark for Pytorch - Quick Start
 
 If users want to quantize `opt-125m` model with the `int8` data type for `symmetric` `per tensor` `weight-only` quantization, they can write their Python script as shown below. Detailed explanations for each step will be provided on other chapter of the User Guide. 
 

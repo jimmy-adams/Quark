@@ -10,10 +10,10 @@ Welcome to Quark's documentation!
 .. toctree::
    :maxdepth: 1
    
-   Quark for Pytorch <md_sources/quark_torch_main_gen.md>
+   Quark Overview <md_sources/quark_main_gen.md>
    Installation Guide <md_sources/install.md>
    User Guide <md_sources/user_guide_gen.md>
-   APIs <api_doc/apis.rst>
+   APIs <apis.rst>
    Examples <md_sources/example_gen.md>
    Tutorial <md_sources/tutorial_gen.md>
    FAQ <md_sources/faq.md>

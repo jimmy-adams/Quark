@@ -6,7 +6,7 @@ The example has the following parts:
 
 - [Pip requirements](#pip-requirements)
 - [Prepare data and model](#prepare-data-and-model)
-- [Quantization](#quantization)
+- [Model Quantization](#model-quantization)
 - [Evaluation](#evaluation)
 
 
@@ -58,10 +58,10 @@ The storage format of the calib_data of the ImageNet dataset organized as follow
 
 Finally, download the onnx float model from onnx/models repo.
 ```
-mkdir models && cd models && wget https://github.com/onnx/models/raw/new-models/vision/classification/resnet/model/resnet50-v1-12.onnx
+mkdir models && wget https://github.com/onnx/models/blob/new-models/vision/classification/resnet/model/resnet50-v1-12.onnx
 ```
 
-## Quantization
+## Model Quantization
 
 The quantizer takes the float model and produce a quantized model.
 
@@ -89,9 +89,7 @@ python onnx_validate.py val_data --batch-size 1 --onnx-input models/resnet50-v1-
 | Prec@1     | 74.114 %                     | 73.444 %                       |
 | Prec@5     | 91.716 %                     | 91.274 %                       |
 
-<!-- omit in toc -->
+<!--
 ## License
-
-Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT
-<!-- omit in toc -->
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

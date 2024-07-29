@@ -21,13 +21,12 @@ author = 'Quark team'
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
 extensions = [
-    "myst_parser", "sphinx_markdown_tables", "sphinx.ext.coverage", "sphinx.ext.autosummary", "sphinx_md",
+    "myst_parser", "sphinx_markdown_tables", "sphinx.ext.coverage", "sphinx_md",
     "sphinx.ext.napoleon", "sphinx.ext.githubpages", "autoapi.extension"
 ]
 autoapi_dirs = ['../../quark']
 autoapi_keep_files = True
 autoapi_add_toctree_entry = False
-autosummary_generate = True
 autoapi_options = ["members", "show-module-summary"]
 autoapi_ignore = []
 

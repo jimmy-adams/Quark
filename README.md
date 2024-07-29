@@ -11,10 +11,15 @@
 
 **Quark** is a deep learning model quantization toolkit for quantizing models from PyTorch, ONNX and other frameworks. It provides easy-to-use APIs for quantization and more advanced features than native frameworks, in support for multiple HW backends.
 
+If the model is in Pytorch format, please refer to the [Quark for Pytorch](#quark-for-pytorch) below. If the model is in ONNX format, please refer to the [Quark for ONNX](#quark-for-onnx) below.
+
+
 ## Quark for Pytorch
 
 [![python](https://img.shields.io/badge/python-3.9%2B-green)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.2%2B-green)](https://pytorch.org/)
+
+### Introduction
 
 **Quark for PyTorch** aims to provide developers with a flexible, efficient, and easy-to-use toolkit for quantizing deep learning models from PyTorch. The current quantization method is based on PyTorch in-place operator replacement. In particular, the tool provides the key features and verified models as below:
 
@@ -28,15 +33,6 @@
 
 > **Note**:
 > Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md). Details of verified models can be found in the [Language Model Examples](examples/torch/language_modeling/README.md). Check out our [FAQ](./docs/source/md_sources/faq.md) for more details.
-
-### Resources
-
-- [📖Documentation](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs): contains **APIs**, **User Guide** and other detailed information.
-- [💡Examples](examples/torch/language_modeling/README.md)
-
-### Installation
-
-- [🛠️Installation Guide](docs/source/md_sources/install.md)
 
 ### Getting Started
 
@@ -75,6 +71,54 @@ quant_model = quantizer.quantize_model(model, calib_dataloader)
 ```
 
 If the code runs successfully, the terminal will display `[QUARK-INFO]: Model quantization has been completed.`
+
+## Quark for ONNX
+
+[![python](https://img.shields.io/badge/python-3.9%2B-green)](https://www.python.org/)
+[![onnx](https://img.shields.io/badge/onnx-1.12%2B-green)](https://onnx.ai/)
+[![onnxruntime](https://img.shields.io/badge/onnxruntime-1.17.0%2B-green)](https://onnxruntime.ai/)
+[![onnxruntime-extensions](https://img.shields.io/badge/onnxruntime_extensions-0.4.2%2B-green)](https://onnxruntime.ai/docs/extensions/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.2%2B-green)](https://pytorch.org/)
+
+
+**Quark for ONNX** aims to provide developers with a flexible, efficient, and easy-to-use toolkit for quantizing deep learning models from ONNX. The tool is based on [Quantization Tool](https://github.com/microsoft/onnxruntime/tree/main/onnxruntime/python/tools/quantization) of ONNXRuntime and provides the key features as below:
+
++ Support symmetric/asymmetric post-training quantization (PTQ) strategies (dynamic/static PTQ), for various quantization levels (per tensor/channel/group) with multiple data types (uint32/int32/float16/bfloat16/int16/uint16/int8/uint8/bfp).
++ Support multiple deployment targets and models, including NPU_CNN, NPU_Transformer and CPU.
++ Support configuring different calibration methods, including MinMax, Entropy, Percentile, NonOverflow and MinMSE.
++ Support various scale types, including float scale, int16 scale and power-of-2 scale.
++ Support advanced quantization algorithms, including **CLE**, **BiasCorrection**, **AdaQuant**, **AdaRound** and **SmoothQuant**.
++ Support operation on Linux and Windows operating systems.
+
+> **Note**:
+> Details of key features can be found in the [User Guide](./docs/source/md_sources/user_guide.md). Details of verified models can be found in the [Image Classification Examples](examples/onnx/image_classification/README.md). Check out our [FAQ](./docs/source/md_sources/faq.md) for more details.
+
+### Getting Started
+
+After successfully installing the necessary packages, you can now proceed to run your first quantization program.
+
+``` python
+from quark.onnx import ModelQuantizer
+from quark.onnx.quantization.config.config import Config
+from quark.onnx.quantization.config.custom_config import DEFAULT_U8S8_AAWS_CONFIG
+
+quant_config = Config(global_quant_config=DEFAULT_U8S8_AAWS_CONFIG)
+quantizer = ModelQuantizer(quant_config)
+quantized_model_path = quantizer.quantize_model(input_model_path, output_model_path)
+```
+
+If the code runs successfully, the terminal will display `[QUARK-INFO]: Model quantization has been completed.`
+
+## Installation
+
+- [🛠️Installation Guide](docs/source/md_sources/install.md)
+
+## Resources
+
+- [📖Documentation](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs): Contains **APIs**, **User Guide** and other detailed information.
+- [💡Examples](./docs/source/md_sources/example.md): Examples of Language Model and Image Classification are provided to demonstrate the usage of Quark.
+- [💡FAQ](./docs/source/md_sources/faq.md): Check out our FAQ for more details.
+
 
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
