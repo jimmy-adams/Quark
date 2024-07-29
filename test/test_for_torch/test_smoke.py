@@ -218,6 +218,98 @@ def test_smoke_calibration_method():
         quantize_model(quant_config)
         # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
+def test_smoke_export_quark_fp8_safetensors():
+    '''
+    Test Features:
+        Export Format:            Quark FP8 SafeTensors
+    '''
+    quant_config = Config(global_quant_config=DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG,
+                          exclude=EXCLUDE_LAYERS)
+
+    with torch.inference_mode():
+        export_path = "./smoke_test_output"
+        from quark.torch import ModelExporter
+        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        for multi_gpu in [False]:
+            model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
+            exporter.export_model_info(model, quant_config=quant_config)
+        if os.path.isdir(export_path):
+            try:
+                os.rmdir(export_path)
+            except OSError as e:
+                pass
+
+def test_smoke_export_quark_pergroup_safetensors():
+    '''
+    Test Features:
+        Export Format:            Quark Per_group SafeTensors
+    '''
+    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG,
+                          exclude=EXCLUDE_LAYERS)
+
+    with torch.inference_mode():
+        export_path = "./smoke_test_output"
+        from quark.torch import ModelExporter
+        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        for multi_gpu in [False]:
+            model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
+            exporter.export_model_info(model, quant_config=quant_config)
+        if os.path.isdir(export_path):
+            try:
+                os.rmdir(export_path)
+            except OSError as e:
+                pass
+
+def test_smoke_export_quark_pertensor_safetensors():
+    '''
+    Test Features:
+        Export Format:            Quark Per_tensor SafeTensors
+    '''
+    quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG,
+                          exclude=EXCLUDE_LAYERS)
+
+    with torch.inference_mode():
+        export_path = "./smoke_test_output"
+        from quark.torch import ModelExporter
+        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        for multi_gpu in [False]:
+            model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
+            exporter.export_model_info(model, quant_config=quant_config)
+        if os.path.isdir(export_path):
+            try:
+                os.rmdir(export_path)
+            except OSError as e:
+                pass
+
+def test_smoke_export_quark_perchannel_safetensors():
+    '''
+    Test Features:
+        Export Format:            Quark Per_channel SafeTensors
+    '''
+    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG,
+                          exclude=EXCLUDE_LAYERS)
+
+    with torch.inference_mode():
+        export_path = "./smoke_test_output"
+        from quark.torch import ModelExporter
+        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        for multi_gpu in [False]:
+            model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
+            exporter.export_model_info(model, quant_config=quant_config)
+        if os.path.isdir(export_path):
+            try:
+                os.rmdir(export_path)
+            except OSError as e:
+                pass
+
 def test_smoke_export_vllm_adopt_safetensors():
     '''
     Test Features:
@@ -264,6 +356,45 @@ def test_smoke_export_onnx():
                 os.rmdir(export_path)
             except OSError as e:
                 pass
+
+def test_smoke_eager_save_load():
+    '''
+    Test Features:
+        Eager mode save and load functions
+    '''
+    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG,
+                          exclude=EXCLUDE_LAYERS)
+
+    with torch.inference_mode():
+        calib_dataloader = get_dataloader()
+        batch_iter = iter(calib_dataloader)
+        input_args = next(batch_iter)
+
+        export_path = "./smoke_test_output"
+#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        for multi_gpu in [False]:
+            quant_model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu)
+            saved_out = quant_model(input_args)
+            from quark.torch import save_params
+            save_params(quant_model, model_type="opt", export_dir=export_path)
+
+            from quark.torch import load_params
+            model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+            model.eval()
+            model = model.to(default_device)
+            json_path = export_path + "/opt.json"
+            safetensors_path = export_path + "/opt.safetensors"
+            loaded_model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)
+            loaded_out = loaded_model(input_args)
+
+            assert torch.allclose(saved_out['logits'], loaded_out['logits'], atol=1e-5)
+
+        if os.path.isdir(export_path):
+            try:
+                os.rmdir(export_path)
+            except OSError as e:
+                pass
+
 def set_config_for_quant_algo(quant_config):
     quant_config.algo_config.scaling_layers = [
         {"prev_op": "self_attn_layer_norm", "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"], "inp": "self_attn.q_proj", "module2inspect": "self_attn", "has_kwargs": True, "help": "attention input"},

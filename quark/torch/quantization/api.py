@@ -336,39 +336,56 @@ def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any],
     return quant_module
 
 
-def load_params(model: nn.Module, json_path: str, safetensors_path: str) -> nn.Module:
-    import json
-    from safetensors.torch import load_file
-    # load model structure and parameters
-    with open(json_path, "r") as file:
-        model_dict = json.load(file)
-    params_dict = load_file(safetensors_path)
+def load_params(model: Optional[nn.Module] = None,
+                json_path: str = "",
+                safetensors_path: str = "",
+                pth_path: str = "",
+                quant_mode: QuantizationMode = QuantizationMode.eager_mode) -> nn.Module:
+    if quant_mode is QuantizationMode.eager_mode:
+        if model is None:
+            raise ValueError("Model should not be none if loading eager_mode quantized model")
+        if json_path == "" or safetensors_path == "":
+            raise ValueError("Json_path and safetenros_path should not be empty if loading eager_mode quantized model")
+        import json
+        from safetensors.torch import load_file
+        # load model structure and parameters
+        with open(json_path, "r") as file:
+            model_dict = json.load(file)
+        params_dict = load_file(safetensors_path)
 
-    # verify exported model and float model have the same configuration
-    model_config = model_dict["config"]
-    if model_config:
-        float_model_config: Dict[str, Any] = {}
-        if hasattr(model.config, "to_diff_dict"):
-            float_model_config = model.config.to_diff_dict()
-        elif hasattr(model.config, "items"):
-            float_model_config = dict(model.config.items())
+        # verify exported model and float model have the same configuration
+        model_config = model_dict["config"]
+        if model_config:
+            float_model_config: Dict[str, Any] = {}
+            if hasattr(model.config, "to_diff_dict"):
+                float_model_config = model.config.to_diff_dict()
+            elif hasattr(model.config, "items"):
+                float_model_config = dict(model.config.items())
 
-        if not deep_compare(model_config, float_model_config):
-            logger.error("Exported model and float model are not the same model!")
-    # assert ((json.dumps(model_config) == json.dumps(float_model_config)),
-    #         "Exported model and float model are not the same model!")
+            if not deep_compare(model_config, float_model_config):
+                logger.error("Exported model and float model are not the same model!")
+        # assert ((json.dumps(model_config) == json.dumps(float_model_config)),
+        #         "Exported model and float model are not the same model!")
 
-    logger.info("In-place OPs replacement start.")
-    for name, module_info in get_name_and_info(model_dict["structure"]):
-        float_module = get_op_by_name(model, name)
-        if module_info["type"] in [QuantLinear.__name__, QuantConv2d.__name__]:
-            module = from_float_and_dict(float_module, module_info, params_dict)
-            set_op_by_name(model, name, module)
-        else:
-            device = float_module.weight.device
-            float_module.weight.data = params_dict[module_info.get("weight", None)].to(device)
+        logger.info("In-place OPs replacement start.")
+        for name, module_info in get_name_and_info(model_dict["structure"]):
+            float_module = get_op_by_name(model, name)
+            if module_info["type"] in [QuantLinear.__name__, QuantConv2d.__name__]:
+                module = from_float_and_dict(float_module, module_info, params_dict)
+                set_op_by_name(model, name, module)
+            else:
+                device = float_module.weight.device
+                float_module.weight.data = params_dict[module_info.get("weight", None)].to(device)
+                if module_info.get("bias", None) is not None:
+                    float_module.bias.data = params_dict[module_info.get("bias", None)].to(device)
 
-        # print(name, module_info)
-    model = ModelQuantizer.freeze(model)
-    logger.info("In-place OPs replacement end.")
+            # print(name, module_info)
+        model = ModelQuantizer.freeze(model)
+        logger.info("In-place OPs replacement end.")
+    elif quant_mode is QuantizationMode.fx_graph_mode:
+        if pth_path == "":
+            raise ValueError("Pth_path should not be empty if loading eager_mode quantized model")
+        loaded_quantized_ep = torch.export.load(pth_path)
+        model = loaded_quantized_ep.module()
+
     return model

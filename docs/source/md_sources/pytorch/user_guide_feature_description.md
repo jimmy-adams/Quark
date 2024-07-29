@@ -14,7 +14,7 @@ Quark for PyTorch provides the key features as below:
 | In-Place Replace OP    | nn.Linear                                            |
 | Pre-Quant Optimization | SmoothQuant (Single_GPU/CPU)                         |
 | Quant Algorithm        | AWQ / GPTQ (Single_GPU/CPU)                          |
-| Export Format          | [ONNX](#onnx-exporting) / [Json-Safetensors(vLLM Adopted)](#json-safetensors-exporting)|
+| Export Format          | ONNX / Json-Safetensors / GGUF                       |
 | Operating Systems      | Linux(ROCm/CUDA) / Windows(CPU)                      |
 
 We present detailed explanations of these features:

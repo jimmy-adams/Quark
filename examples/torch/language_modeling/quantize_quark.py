@@ -106,7 +106,7 @@ def main(args: argparse.Namespace) -> None:
     if args.params_load:
         print("\nRestore quantized model from json and safetensors file ...")
         from quark.torch import load_params
-        model = load_params(model, args.json_path, args.safetensors_path)
+        model = load_params(model, json_path=args.json_path, safetensors_path=args.safetensors_path)
         args.skip_quantization = True
 
     # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
@@ -145,15 +145,16 @@ def main(args: argparse.Namespace) -> None:
             exporter = ModelExporter(config=config, export_dir=export_path)
             exporter.export_model_info(model, model_type=model_type, model_dtype=model_dtype, export_type="vllm-adopt")
     # Export option 2: huggingface format
-    elif args.model_export == "hf_format":
+    elif args.model_export == "quark_safetensors":
         print("\n[INFO]: Exporting huggingface format json and safetensors...")
         with torch.inference_mode():
             export_path = args.output_dir
             from quark.torch import ModelExporter
             from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
             config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
+            quant_config = get_config(args, model_type)
             exporter = ModelExporter(config=config, export_dir=export_path)
-            exporter.export_model_info(model, quant_config=quant_config, export_type="hf-format")
+            exporter.export_model_info(model, quant_config=quant_config)
     # Export option 3: onnx
     elif args.model_export == "onnx":
         print("\n[INFO]: Exporting onnx graph...")
@@ -190,7 +191,7 @@ def main(args: argparse.Namespace) -> None:
     # 6. (Optional) Model Parameters Save
     if args.params_save:
         from quark.torch import save_params
-        save_params(model, model_type, args.save_dir)
+        save_params(model, model_type=model_type, export_dir=args.save_dir)
 
     # 7. (Optional) Model Evaluation
     if not args.skip_evaluation:
@@ -251,7 +252,7 @@ if __name__ == "__main__":
                         default=None,
                         choices=["awq", "smoothquant", "gptq", None])
 
-    parser.add_argument("--model_export", help="Model export format", default=None, choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors", "hf_format", "gguf"])
+    parser.add_argument("--model_export", help="Model export format", default=None, choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors", "quark_safetensors", "gguf"])
 
     parser.add_argument("--params_save", help="Model parameters save", action='store_true')
     parser.add_argument("--save_dir", default="directory to save model parameters")

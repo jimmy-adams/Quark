@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Dict, List
+from typing import Dict, List, Optional
 
+from tqdm import tqdm
 import torch
 import torch.nn as nn
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
@@ -29,17 +30,19 @@ class ModelPostProcessor:
     def model(self) -> nn.Module:
         return self._model
 
-    def process(self) -> nn.Module:
+    def process(self, custom_mode: Optional[str] = None) -> nn.Module:
         logger.info("Model post process start.")
+
+        logger.info("Simplifying quantized operators...")
         named_modules = dict(self._model.named_modules(remove_duplicate=False))
-        for name, module in named_modules.items():
+        for name, module in tqdm(named_modules.items()):
             if isinstance(module, QuantLinear):
                 self._name_module_map[name] = module
-                export_linear = ExportLinear(module)
+                export_linear = ExportLinear(module, custom_mode)
                 set_op_by_name(self._model, name, export_linear)
             elif isinstance(module, QuantConv2d):
                 self._name_module_map[name] = module
-                export_conv2d = ExportConv2d(module)
+                export_conv2d = ExportConv2d(module, custom_mode)
                 set_op_by_name(self._model, name, export_conv2d)
 
         if self._config.weight_merge_groups and len(self._config.weight_merge_groups) > 0:
@@ -49,11 +52,14 @@ class ModelPostProcessor:
             self._insert_kv_scale()
 
         if self._config.weight_format == "real_quantized":
+            logger.info("Doing real quantization for operators...")
             named_modules = dict(self._model.named_modules(remove_duplicate=False))
-            for name, module in named_modules.items():
+            for name, module in tqdm(named_modules.items()):
                 if isinstance(module, ExportOperator):
                     module.to_quantized_weight()
                     module.to_quantized_bias()
+                    module.to_packed_scales()
+                    module.to_packed_zero_point()
 
         logger.info("Model post process end")
         return self._model
@@ -77,6 +83,9 @@ class ModelPostProcessor:
         weight_quant_or_not = all(module.weight_qspec is not None for module in module_group)
         if not weight_quant_or_not:
             return
+        static_quant_or_not = all(module.weight_qspec.is_dynamic is False for module in module_group)
+        if not static_quant_or_not:
+            return
         per_tensor_or_not = all(module.weight_qspec.qscheme.name == "per_tensor" for module in module_group)
         if not per_tensor_or_not:
             return
@@ -87,15 +96,18 @@ class ModelPostProcessor:
             if not symmetric_quant_or_not:
                 return
 
-        weight_scale_list = [module.weight_scale for module in module_group]
+        weight_scale_list = [module.weight_scales for module in module_group]
 
         group_weight_scale = torch.stack(weight_scale_list, ).max(dim=0).values
 
         for module in module_group:
-            module.weight_scale.data = group_weight_scale.cpu().clone()
+            module.weight_scales = group_weight_scale.cpu().clone()
 
         output_quant_or_not = all(module.output_qspec is not None for module in module_group)
         if not output_quant_or_not:
+            return
+        static_quant_or_not = all(module.output_qspec.is_dynamic is False for module in module_group)
+        if not static_quant_or_not:
             return
         per_tensor_or_not = all(module.output_qspec.qscheme.name == "per_tensor" for module in module_group)
         if not per_tensor_or_not:
@@ -126,6 +138,9 @@ class ModelPostProcessor:
     def _build_kv_scale(self, module_names: List[str], module_group: List[nn.Module]) -> None:
         output_quant_or_not = all(module.output_qspec is not None for module in module_group)
         if not output_quant_or_not:
+            return
+        static_quant_or_not = all(module.output_qspec.is_dynamic is False for module in module_group)
+        if not static_quant_or_not:
             return
         per_tensor_or_not = all(module.output_qspec.qscheme.name == "per_tensor" for module in module_group)
         if not per_tensor_or_not:

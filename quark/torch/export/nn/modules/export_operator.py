@@ -13,6 +13,7 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.utils.log import ScreenLogger
+from quark.torch.utils.pack import create_pack_method
 
 logger = ScreenLogger(__name__)
 
@@ -23,10 +24,14 @@ INT_QUANT_DTYPES = [Dtype.int2, Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8
 
 class ExportOperator(nn.Module):
 
-    def init_quant_info(self, quant_module: QuantMixin) -> None:
-        if quant_module.weight_qspec is not None and quant_module.weight_quantizer is not None:
-            self.weight_scale = torch.nn.Parameter(quant_module.weight_quantizer.scale.to(torch.float),
-                                                   requires_grad=False)
+    def init_quant_info(self, quant_module: QuantMixin, custom_mode: Optional[str] = None) -> None:
+        if quant_module.weight_qspec is not None and quant_module.weight_quantizer is not None and quant_module.weight_qspec.is_dynamic is False:
+            if custom_mode == "awq":
+                self.scales = torch.nn.Parameter(quant_module.weight_quantizer.scale.to(torch.float),
+                                                 requires_grad=False)
+            else:
+                self.weight_scale = torch.nn.Parameter(quant_module.weight_quantizer.scale.to(torch.float),
+                                                       requires_grad=False)
             if quant_module.weight_qspec.dtype in INT_QUANT_DTYPES:
                 self.weight_zero_point = torch.nn.Parameter(quant_module.weight_quantizer.zero_point.to(torch.int),
                                                             requires_grad=False)
@@ -34,7 +39,7 @@ class ExportOperator(nn.Module):
             self.weight_quant_min = getattr(quant_module.weight_quantizer, 'quant_min', None)
             self.weight_quant_max = getattr(quant_module.weight_quantizer, 'quant_max', None)
 
-        if quant_module.input_qspec is not None and quant_module.input_quantizer is not None:
+        if quant_module.input_qspec is not None and quant_module.input_quantizer is not None and quant_module.input_qspec.is_dynamic is False:
             self.input_scale = torch.nn.Parameter(quant_module.input_quantizer.scale.to(torch.float),
                                                   requires_grad=False)
             if quant_module.input_qspec.dtype in INT_QUANT_DTYPES:
@@ -44,7 +49,7 @@ class ExportOperator(nn.Module):
             self.input_quant_min = getattr(quant_module.input_quantizer, 'quant_min', None)
             self.input_quant_max = getattr(quant_module.input_quantizer, 'quant_max', None)
 
-        if quant_module.output_qspec is not None and quant_module.output_quantizer is not None:
+        if quant_module.output_qspec is not None and quant_module.output_quantizer is not None and quant_module.output_qspec.is_dynamic is False:
             self.output_scale = torch.nn.Parameter(quant_module.output_quantizer.scale.to(torch.float),
                                                    requires_grad=False)
             if quant_module.output_qspec.dtype in INT_QUANT_DTYPES:
@@ -54,7 +59,7 @@ class ExportOperator(nn.Module):
             self.output_quant_min = getattr(quant_module.output_quantizer, 'quant_min', None)
             self.output_quant_max = getattr(quant_module.output_quantizer, 'quant_max', None)
 
-        if quant_module.bias_qspec is not None and quant_module.bias_quantizer is not None:
+        if quant_module.bias_qspec is not None and quant_module.bias_quantizer is not None and quant_module.bias_qspec.is_dynamic is False:
             self.bias_scale = torch.nn.Parameter(quant_module.bias_quantizer.scale.to(torch.float), requires_grad=False)
             if quant_module.bias_qspec.dtype in INT_QUANT_DTYPES:
                 self.bias_zero_point = torch.nn.Parameter(quant_module.bias_quantizer.zero_point.to(torch.int),
@@ -63,6 +68,7 @@ class ExportOperator(nn.Module):
             self.bias_quant_min = getattr(quant_module.bias_quantizer, 'quant_min', None)
             self.bias_quant_max = getattr(quant_module.bias_quantizer, 'quant_max', None)
 
+        self._custom_mode = custom_mode
         self._input_qspec = quant_module.input_qspec
         self._output_qspec = quant_module.output_qspec
         self._weight_qspec = quant_module.weight_qspec
@@ -87,26 +93,25 @@ class ExportOperator(nn.Module):
     def bias_qspec(self) -> Optional[QuantizationSpec]:
         return self._bias_qspec
 
-    def pack(self, to_pack: torch.Tensor, reorder: bool = True, tensor_type: str = "uint4") -> torch.Tensor:
-        if tensor_type == "int4":
-            to_pack += 8
-        elif tensor_type == "uint4":
-            pass
-        else:
-            return to_pack
+    @property
+    def custom_mode(self) -> Optional[str]:
+        return self._custom_mode
 
-        if reorder:
-            order_map = [0, 2, 4, 6, 1, 3, 5, 7]
+    @property
+    def weight_scales(self) -> Optional[torch.nn.Parameter]:
+        if self.weight_qspec is None:
+            return None
+        elif self.custom_mode == "awq":
+            return self.scales
         else:
-            order_map = [0, 1, 2, 3, 4, 5, 6, 7]
-        pack_num = 8
-        packed = torch.zeros(to_pack.shape[0], to_pack.shape[1] // pack_num, dtype=torch.int32, device=to_pack.device)
-        new_c = to_pack.shape[1] // pack_num
-        for c in range(new_c):
-            for i in range(pack_num):
-                packed_col = to_pack[:, c * pack_num + order_map[i]]
-                packed[:, c] |= packed_col << (i * 4)
-        return packed
+            return self.weight_scale
+
+    @weight_scales.setter
+    def weight_scales(self, data: torch.Tensor) -> None:
+        if self.custom_mode == "awq":
+            self.scales.data = data
+        else:
+            self.weight_scale.data = data
 
     def to_quantized_weight(self) -> None:
         if (not hasattr(self, "weight")) or (self.weight is None):
@@ -115,6 +120,9 @@ class ExportOperator(nn.Module):
         if self.weight_qspec is None:
             # logger.warning("There is no weight quantization info in this module, could not get quantized weight")
             return
+        if self.weight_qspec.is_dynamic is not False:
+            return
+
         dtype = self.weight_qspec.dtype.value
         ch_axis = self.weight_qspec.ch_axis
         group_size = self.weight_qspec.group_size
@@ -123,15 +131,21 @@ class ExportOperator(nn.Module):
 
         quant_min = self.weight_quant_min
         quant_max = self.weight_quant_max
-        scale = self.weight_scale
+        scale = self.weight_scales
         zero_point = getattr(self, "weight_zero_point", None)
 
         res = quark.torch.kernel.real_quantize(  # type: ignore[attr-defined]
             dtype, self.weight, scale, zero_point, ch_axis, group_size, quant_min, quant_max, round_method,
             qscheme_str_name)
-        res = self.pack(res, reorder=True, tensor_type=dtype)
+        weight_pack = create_pack_method(self.custom_mode, self.weight_qspec.dtype.value)
+        res = weight_pack.pack(to_pack=res, reorder=True)
         assert isinstance(res, torch.Tensor)
-        self.weight.data = res.data
+
+        if self._custom_mode == "awq":
+            self.qweight = torch.nn.Parameter(res, requires_grad=False)
+            del self.weight
+        else:
+            self.weight.data = res.data
 
     def to_quantized_bias(self) -> None:
         if (not hasattr(self, "bias")) or (self.bias is None):
@@ -139,6 +153,8 @@ class ExportOperator(nn.Module):
             return
         if self.bias_qspec is None:
             # logger.warning("There is no bias quantization info in this module, could not get quantized bias")
+            return
+        if self.bias_qspec.is_dynamic is not False:
             return
 
         dtype = self.bias_qspec.dtype.value
@@ -155,8 +171,42 @@ class ExportOperator(nn.Module):
             dtype, self.bias, scale, zero_point, ch_axis, group_size, quant_min, quant_max, round_method,
             qscheme_str_name)
         assert isinstance(res, torch.Tensor)
-        res = self.pack(res, reorder=True, tensor_type=dtype)
+        bias_pack = create_pack_method(self.custom_mode, self.bias_qspec.dtype.value)
+        res = bias_pack.pack(to_pack=res, reorder=True)
         self.bias.data = res.data
+
+    def to_packed_scales(self) -> None:
+        if self.weight_scales is None:
+            return
+
+        if self.custom_mode == "awq":
+            self.scales.data = self.scales.data.t().contiguous()
+
+    def to_packed_zero_point(self) -> None:
+        if hasattr(self, "weight_zero_point") and self.weight_qspec and hasattr(self.weight_qspec, "dtype"):
+            weight_zero_point_pack = create_pack_method(self.custom_mode, self.weight_qspec.dtype.value)
+            if self.custom_mode == "awq":
+                self.qzeros = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point, reorder=True),
+                                           requires_grad=False)
+                del self.weight_zero_point
+            else:
+                self.weight_zero_point = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point, reorder=True),
+                                                      requires_grad=False)
+
+        if hasattr(self, "bias_zero_point") and self.bias_qspec and hasattr(self.bias_qspec, "dtype"):
+            bias_zero_point_pack = create_pack_method(self.custom_mode, self.bias_qspec.dtype.value)
+            self.bias_zero_point = nn.Parameter(bias_zero_point_pack.pack(self.bias_zero_point, reorder=True),
+                                                requires_grad=False)
+
+        if hasattr(self, "input_zero_point") and self.input_qspec and hasattr(self.input_qspec, "dtype"):
+            input_zero_point_pack = create_pack_method(self.custom_mode, self.input_qspec.dtype.value)
+            self.input_zero_point = nn.Parameter(input_zero_point_pack.pack(self.input_zero_point, reorder=True),
+                                                 requires_grad=False)
+
+        if hasattr(self, "output_zero_point") and self.output_qspec and hasattr(self.output_qspec, "dtype"):
+            output_zero_point_pack = create_pack_method(self.custom_mode, self.output_qspec.dtype.value)
+            self.output_zero_point = nn.Parameter(output_zero_point_pack.pack(self.output_zero_point, reorder=True),
+                                                  requires_grad=False)
 
 
 class ExportLinear(nn.Linear, ExportOperator):
@@ -164,7 +214,7 @@ class ExportLinear(nn.Linear, ExportOperator):
 
     """
 
-    def __init__(self, quant_linear: QuantLinear) -> None:
+    def __init__(self, quant_linear: QuantLinear, custom_mode: Optional[str] = None) -> None:
         bias = False if (quant_linear.bias is None) else True
         super(ExportLinear, self).__init__(quant_linear.in_features, quant_linear.out_features, bias)
         self.weight.data = quant_linear.weight.data
@@ -172,7 +222,7 @@ class ExportLinear(nn.Linear, ExportOperator):
         if quant_linear.bias is not None:
             self.bias.data = quant_linear.bias.data
             self.bias.requires_grad_(False)
-        self.init_quant_info(quant_linear)
+        self.init_quant_info(quant_linear, custom_mode)
 
 
 class ExportConv2d(nn.Conv2d, ExportOperator):
@@ -180,7 +230,7 @@ class ExportConv2d(nn.Conv2d, ExportOperator):
 
     """
 
-    def __init__(self, quant_conv2d: QuantConv2d) -> None:
+    def __init__(self, quant_conv2d: QuantConv2d, custom_mode: Optional[str] = None) -> None:
         bias = False if (quant_conv2d.bias is None) else True
         super(ExportConv2d, self).__init__(
             quant_conv2d.in_channels,
@@ -197,4 +247,4 @@ class ExportConv2d(nn.Conv2d, ExportOperator):
         if quant_conv2d.bias is not None and self.bias is not None:
             self.bias.data = quant_conv2d.bias.data
             self.bias.requires_grad_(False)
-        self.init_quant_info(quant_conv2d)
+        self.init_quant_info(quant_conv2d, custom_mode)

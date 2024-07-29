@@ -360,7 +360,7 @@ if __name__ == "__main__":
 
     elif g_args.load:
         wrapping_model = WrappingModelForExtendInterface(pipe.unet)
-        wrapping_model = load_params(wrapping_model, g_args.model_name + ".json", g_args.model_name + ".safetensors")
+        wrapping_model = load_params(wrapping_model, json_path=g_args.model_name + ".json", safetensors_path=g_args.model_name + ".safetensors")
         pipe.unet = wrapping_model.inner_model
     else:
         module_name = "unet"
@@ -390,7 +390,7 @@ if __name__ == "__main__":
             dataloader = DumpDatasetFrom(module_name)
             input_data = dataloader.__getitem__(0)
             from quark.torch import save_params
-            save_params(pipe.__dict__[module_name], g_args.model_name, export_dir="./")
+            save_params(pipe.__dict__[module_name], model_type=g_args.model_name, export_dir="./")
 
     if len(g_args.prompt.strip()) != 0:
         image = get_image_by_prompt(g_args.prompt, pipe)

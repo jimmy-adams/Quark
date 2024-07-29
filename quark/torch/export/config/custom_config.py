@@ -11,8 +11,12 @@ MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate
                                         kv_cache_group=["*q_proj", "*k_proj", "*v_proj"],
                                         weight_format="real_quantized")
 
+NO_MERGE_REALQ_CONFIG = JsonExporterConfig(kv_cache_group=["*q_proj", "*k_proj", "*v_proj"],
+                                           weight_format="real_quantized")
+
 # default exporter config
 DEFAULT_EXPORTER_CONFIG = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
 
 # empty exporter config
-EMPTY_EXPORTER_CONFIG = ExporterConfig(json_export_config=JsonExporterConfig(), onnx_export_config=OnnxExporterConfig())
+EMPTY_EXPORTER_CONFIG = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG,
+                                       onnx_export_config=OnnxExporterConfig())

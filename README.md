@@ -27,7 +27,7 @@ If the model is in Pytorch format, please refer to the [Quark for Pytorch](#quar
 + Support **configuring calibration methods**, including MinMax, Percentile, and MSE.
 + Support **kv-cache** quantization for large language models.
 + Support advanced quantization algorithms, including **SmoothQuant**, **AWQ**, and **GPTQ**, for uint4 quantization on GPU.
-+ Support exporting quantized models to **ONNX** and **vLLM-adopted** JSON-safetensors format.
++ Support exporting quantized models to **ONNX**, **JSON-safetensors** and **GGUF** format.
 + Support operation on Linux (GPU mode) and Windows (CPU mode) operating systems.
 + Provide examples for LLM models, such as OPT, **Llama 2**, **Llama 3**, **Qwen1.5** models with typical datasets, such as "pileval", "wikitext". Users can set up their own models and add custom datasets.
 

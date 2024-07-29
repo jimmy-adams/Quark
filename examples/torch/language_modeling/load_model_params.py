@@ -111,7 +111,7 @@ def main(args: argparse.Namespace) -> None:
 
     print("\nRestore quantized model from json and safetensors file ...")
     from quark.torch import load_params
-    model = load_params(model, json_dir, safetensors_dir)
+    model = load_params(model, json_path=json_dir, safetensors_path=safetensors_dir)
 
     print("\nEvaluating ...")
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')

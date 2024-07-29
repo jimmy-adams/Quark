@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import tempfile
 from pathlib import Path
-from typing import Union, List, Dict, Tuple, Optional
+from typing import Union, List, Dict, Tuple, Optional, Any
 import dataclasses
 
 import torch
@@ -18,13 +18,14 @@ from transformers import AutoTokenizer
 
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.config.type import QuantizationMode
 from quark.torch.export.config.config import ExporterConfig
 from quark.torch.export.json_export.builder.llm_info_builder import create_llm_builder
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.json_export.utils.utils import split_model_info
 from quark.torch.export.json_export.converter.llm_info_converter import LLMInfoConverter
-from quark.torch.export.hf_export.model_post_process import ModelPostProcessor
-from quark.torch.export.hf_export.quant_config_parser import parse_quant_config
+from quark.torch.export.main_export.model_post_process import ModelPostProcessor
+from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch.utils.log import ScreenLogger
 
 __all__ = ["ModelExporter"]
@@ -52,7 +53,7 @@ class ModelExporter:
                           model_type: str = "",
                           model_dtype: torch.dtype = torch.float16,
                           quant_config: Optional[Config] = None,
-                          export_type: str = "vllm-adopt") -> None:
+                          export_type: Optional[str] = None) -> None:
         """
         This function aims to export json and safetensors files of the quantized Pytorch model.
         The model's network architecture or configuration is stored in the json file, and parameters including weight, bias, scale, and zero_point are stored in the safetensors file.
@@ -61,13 +62,21 @@ class ModelExporter:
             model_type (str): The type of the model, e.g. gpt2, gptj, llama or gptnext.
             model_dtype (torch.dtype): The weight data type of the quantized model. Default is torch.float16.
             quant_config (Optional[Config]): Configuration object containing settings for quantization. Default is None.
-            export_type (str): The specific format in which the JSON and safetensors files are stored.
-                The choices include 'vllm-adopt' and 'hf-format'. Default is vllm-adopt.
-                If set to 'vllm-adopt', the exported files are customized for the VLLM compiler.
-                If set to 'hf-format', the exported files list are the same as original huggingface files list, and quantization information is added to exported json and safetensors files.
+            export_type (Optional[str]): The specific format in which the JSON and safetensors files are stored. Default is None.
+                The file list of the default exporting format is the same as the original HuggingFace file list. On the basis of these files, add quantization information into them.
+                If set to 'vllm-adopt', the exported files are customized for the VLLM compiler. This option is going to be deprecated soon.
         Returns:
             None
         **Examples**:
+
+            default exporting:
+            .. code-block:: python
+                export_path = "./output_dir"
+                from quark.torch import ModelExporter
+                from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+                exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+                exporter.export_model_info(model, quant_config=quant_config)
+
             vllm adopted exporting:
             .. code-block:: python
                 export_path = "./output_dir"
@@ -75,27 +84,19 @@ class ModelExporter:
                 from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
                 exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
                 exporter.export_model_info(model, model_type=model_type, model_dtype=model_dtype, export_type="vllm-adopt")
-            huggingface format exporting:
-            .. code-block:: python
-                export_path = "./output_dir"
-                from quark.torch import ModelExporter
-                from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
-                exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-                exporter.export_model_info(model, quant_config=quant_config, export_type="hf-format")
+
         Note:
+            Currently, default exporting format supports large language models(LLM) in HuggingFace.
             If set to 'vllm-adopt', supported quantization types include fp8, int4_per_group, and w4a8_per_group, and supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
-            If set to 'hf-format', the only supported quantization type is fp8, and supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
         """
         if export_type == "vllm-adopt":
             if model_type == "":
                 raise ValueError("model_type should not be empty when exporting vllm-adopt files")
             self._export_vllm_adopt_info(model, model_type, model_dtype)
-        elif export_type == "hf-format":
-            if quant_config is None:
-                raise ValueError("quant_config should not be None when exporting hf-format files")
-            self._export_hf_format_info(model, quant_config)
         else:
-            raise ValueError("Only support vllm-adopt and hf-format export_type")
+            if quant_config is None:
+                raise ValueError("quant_config should not be None when exporting default format files")
+            self._export_quark_model_info(model, quant_config)
 
     def _export_vllm_adopt_info(self,
                                 model: nn.Module,
@@ -131,21 +132,22 @@ class ModelExporter:
 
         logger.info("VLLM adopted quantized model exported to {} successfully.".format(self.export_dir))
 
-    def _export_hf_format_info(self, model: nn.Module, quant_config: Config) -> None:
-        logger.info("Start exporting huggingface format quantized model ...")
-        processor = ModelPostProcessor(model, self.config.json_export_config)
-        model = processor.process()
-
-        config_dict = parse_quant_config(quant_config)
+    def _export_quark_model_info(self, model: nn.Module, quant_config: Config) -> None:
+        logger.info("Start exporting json-safetensors quantized model ...")
+        parser = QuantConfigParser(quant_config)
+        config_dict = parser.parse()
         if config_dict and len(config_dict) > 0:
             model.config.update({"quantization_config": config_dict})
+
+        processor = ModelPostProcessor(model, self.config.json_export_config)
+        model = processor.process(parser.custom_mode)
 
         model.save_pretrained(self.export_dir)
         tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path)
         tokenizer.save_pretrained(self.export_dir)
 
         model = processor.reset()
-        logger.info("Start exporting huggingface format quantized model ...")
+        logger.info("Json-safetensors quantized model exported to {} successfully.".format(self.export_dir))
 
     def export_onnx_model(self,
                           model: nn.Module,
@@ -274,30 +276,41 @@ class ModelExporter:
         logger.info("Exported quantized model from gguf model to {} successfully.".format(self.export_dir))
 
 
-def save_params(model: nn.Module, model_type: str, export_dir: Union[Path, str] = tempfile.gettempdir()) -> None:
+def save_params(model: nn.Module,
+                model_type: str,
+                args: Optional[Tuple[Any, ...]] = None,
+                kwargs: Optional[Dict[str, Any]] = None,
+                export_dir: Union[Path, str] = tempfile.gettempdir(),
+                quant_mode: QuantizationMode = QuantizationMode.eager_mode) -> None:
     logger.info("Start saving parameters of quantized model ...")
-    params_dict: Dict[str, torch.Tensor] = {}
-    from quark.torch.export.config.custom_config import EMPTY_EXPORTER_CONFIG
-    config = EMPTY_EXPORTER_CONFIG
-    builder = NativeModelInfoBuilder(model=model, config=config.json_export_config)
-    info = builder.build_model_info(params_dict)
-
     export_dir = Path(export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
+    if quant_mode is QuantizationMode.eager_mode:
+        params_dict: Dict[str, torch.Tensor] = {}
+        from quark.torch.export.config.custom_config import EMPTY_EXPORTER_CONFIG
+        config = EMPTY_EXPORTER_CONFIG
+        builder = NativeModelInfoBuilder(model=model, config=config.json_export_config)
+        info = builder.build_model_info(params_dict)
 
-    json_path = export_dir / f"{model_type}.json"
-    with open(json_path, "w") as f:
-        json.dump(info, f, indent=4)
+        json_path = export_dir / f"{model_type}.json"
+        with open(json_path, "w") as f:
+            json.dump(info, f, indent=4)
 
-    # handle tensors shared
-    data_ptr_list: List[str] = []
-    for key, value in params_dict.items():
-        if str(value.data_ptr()) in data_ptr_list:
-            params_dict[key] = value.clone()
-        else:
-            data_ptr_list.append(str(value.data_ptr()))
+        # handle tensors shared
+        data_ptr_list: List[str] = []
+        for key, value in params_dict.items():
+            if str(value.data_ptr()) in data_ptr_list:
+                params_dict[key] = value.clone()
+            else:
+                data_ptr_list.append(str(value.data_ptr()))
 
-    params_path = export_dir / f"{model_type}.safetensors"
-    save_file(params_dict, params_path)
+        params_path = export_dir / f"{model_type}.safetensors"
+        save_file(params_dict, params_path)
+    elif quant_mode is QuantizationMode.fx_graph_mode:
+        if args is None:
+            raise ValueError("args should not be None when saving fx_graph_mode quantized model")
+        model_file_path = export_dir / f"{model_type}_quantized.pth"
+        exported_model = torch.export.export(model, args, kwargs=kwargs)
+        torch.export.save(exported_model, model_file_path)
 
     logger.info("Parameters of quantized model saved to {} successfully.".format(export_dir))

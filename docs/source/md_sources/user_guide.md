@@ -17,7 +17,7 @@ More details:
 
 - [Adding Calibration Datasets](./pytorch/user_guide_dataloader.md)
 
-- [Exporting for ONNX & Json-Safetensors(vLLM Adopted)](./pytorch/user_guide_exporting.md)
+- [Exporting for ONNX & Json-Safetensors & GGUF](./pytorch/user_guide_exporting.md)
 
 - [Feature Description](./pytorch/user_guide_feature_description.md)
 

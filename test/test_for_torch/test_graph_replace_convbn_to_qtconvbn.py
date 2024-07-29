@@ -330,12 +330,19 @@ def test_quant_res18_and_export():
     example_inputs = example_inputs
     model_file_path = "./test_model_quantized.pth"
     try:
-        exported_model = torch.export.export(freezeded_model, example_inputs)
-        torch.export.save(exported_model, model_file_path)
+        from quark.torch.export.api import save_params
+        save_params(freezeded_model,
+                    model_type="test_model",
+                    args=example_inputs,
+                    export_dir="./",
+                    quant_mode=QuantizationMode.fx_graph_mode)
+        # exported_model = torch.export.export(freezeded_model, example_inputs)
+        # torch.export.save(exported_model, model_file_path)
 
-
-        loaded_exported_model = torch.export.load(model_file_path)
-        loaded_quantized_model = loaded_exported_model.module()
+        from quark.torch.quantization.api import load_params
+        loaded_quantized_model = load_params(pth_path=model_file_path, quant_mode=QuantizationMode.fx_graph_mode)
+        # loaded_exported_model = torch.export.load(model_file_path)
+        # loaded_quantized_model = loaded_exported_model.module()
 
         ref_out = freezeded_model(*example_inputs)
         exp_out = loaded_quantized_model(*example_inputs)

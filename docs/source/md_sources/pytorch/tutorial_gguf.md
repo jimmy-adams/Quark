@@ -8,7 +8,7 @@
 
 [Quark](https://quark.docs.amd.com/latest/) is a deep learning model quantization toolkit for quantizing models from PyTorch, ONNX and other frameworks. It provides easy-to-use APIs for quantization and more advanced features than native frameworks. Quark supports multiple hardware backends and a variety of datatypes with state of the art quantization algorithms integrated, such as AWQ, SmoothQaunt, GPTQ, and more.
 
-After quantization, Quark can export the quantized model in different formats. Quark has already implemented [ONNX exporting](./pytorch/user_guide_exporting.md#onnx-exporting) and [JSON-Safetensors(vLLM Adopted) exporting](./pytorch/user_guide_exporting.md#json-safetensorsvllm-adopted-exporting). Now we introduce GGUF exporting in this tutorial. Thanks to this feature, users can obtain both high accuracy with Quark and high performance with GGML based frameworks like `llama.cpp`.
+After quantization, Quark can export the quantized model in different formats. Quark has already implemented [ONNX exporting](./user_guide_exporting.md#onnx-exporting) and [JSON-Safetensors exporting](./user_guide_exporting.md#json-safetensors-exporting). Now we introduce GGUF exporting in this tutorial. Thanks to this feature, users can obtain both high accuracy with Quark and high performance with GGML based frameworks like `llama.cpp`.
 
 ## What Is GGUF
 

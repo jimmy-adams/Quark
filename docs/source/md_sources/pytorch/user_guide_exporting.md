@@ -25,18 +25,31 @@ exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
 
 ```
 
-## VLLM Adopted Exporting
+## Json-Safetensors Exporting
 
-VLLM Adopted Exporting is customized for the VLLM compiler, and it's in JSON+safetensors format. Currently, the supported quantization formats include only fp8 per_tensor quantization, weight-only int4 per_group quantization, and w4a8 per_group quantization. The models supported include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
+Json-safetensors exporting format is the default exporting format for Quark, and the file list of this exporting format is the same as the file list of the original HuggingFace model, with quantization information added to these files. Taking the llama2-7b model as an example, the exported file list and added information are as below:
 
-### Example of VLLM Adopted Exporting
+| File name                    | Additional Quantization Information                        |
+| ---------------------------- | ---------------------------------------------------------- |
+| config.json                  | Quantization configurations                                |
+| generation_config.json       | -                                                          |
+| model*.safetensors            | Quantization info (tensors of scaling factor, zero point)  |
+| model.safetensors.index.json | Mapping information of scaling factor and zero point to Safetensors files. |
+| special_tokens_map.json      | -                                                          |
+| tokenizer_config.json        | -                                                          |
+| tokenizer.json               | -                                                          |
+
+For fp8 per_tensor quantization, this exporting format is the same as the exporting format of AutoFP8. 
+And for AWQ quantization, this exporting format is the same as the exporting format of AutoAWQ when the version is 'gemm'.
+
+### Example of Json-Safetensors Exporting
 
 ``` python
 export_path = "./output_dir"
 from quark.torch import ModelExporter
 from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
 exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-exporter.export_model_info(model, model_type=model_type, model_dtype=model_dtype, export_type="vllm-adopt")
+exporter.export_model_info(model, quant_config=quant_config)
 
 ```
 

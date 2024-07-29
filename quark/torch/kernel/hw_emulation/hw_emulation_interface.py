@@ -405,14 +405,9 @@ def real_quantize_int_per_channel_affine(inputs: torch.Tensor, scale: torch.Tens
     if scale_type != inputs_cpu.dtype:
         scale_cpu = scale_cpu.to(inputs_cpu.dtype)
 
-    res = torch.empry_like(inputs_cpu, dtype=torch.int32)
-    for i in range(inputs_cpu.shape[axis]):
-        indices = [slice(None)] * inputs_cpu.ndimension()
-        indices[axis] = i
-
-        channel_slice = tensor[tuple(indices)]
-        channel_quant = torch.round(channel_slice / scale_cpu[i] + zp_cpu[i]).clamp_(quant_min, quant_max)
-        res[tuple(indices)] = channel_quant
+    inputs_transpose = torch.transpose(inputs_cpu, axis, -1)
+    res = torch.round(inputs_transpose / scale_cpu + zp_cpu).clamp(quant_min, quant_max)
+    res = res.transpose(-1, axis)
     return res.contiguous().to(torch.int)
 
 
