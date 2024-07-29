@@ -9,8 +9,7 @@ from dataclasses import dataclass, field
 from typing import Union, Optional, Dict, List, Type, TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from quark.torch.quantization.observer.observer import ObserverBase
-    from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType
-from quark.torch.quantization.config.type import QuantizationMode
+from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
