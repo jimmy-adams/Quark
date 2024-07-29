@@ -19,9 +19,16 @@ inputs:
   github_token:
     description: github token, used when push to page_branch
     required: true
+  platform:
+    description: needed when deploy_type is testreports. it will be recorded in testrecord file.
+    required: false
+    default: linux_gpu_amd
+
 
 runs:
   using: composite
+  # env:
+  #   SHELLOPTS: igncr
   steps:
     - name: Checkout
       uses: actions/checkout@v3
@@ -35,6 +42,8 @@ runs:
     - name: Get subdir name
       id: get_subdir
       shell: bash
+      env:
+        SHELLOPTS: igncr
       run: |
         if [ "${{ inputs.deploy_type }}" == "tmp" ]; then
           target_subdir="${{ inputs.deploy_type }}/${{ inputs.source_branch }}"
@@ -50,6 +59,7 @@ runs:
     - name: Update gh-pages and Record commit id of testreports
       shell: bash
       env:
+        SHELLOPTS: igncr
         GITHUB_TOKEN: ${{ inputs.github_token }}
       run: |
         if [ -d ${{ steps.get_subdir.outputs.target_subdir }} ]; then
@@ -64,7 +74,7 @@ runs:
             touch testreports_history.md
           fi
           current_time=$(date "+%Y%m%d")
-          echo -e "$current_time, ${{ inputs.source_branch }}, ${GITHUB_SHA} \n" >> testreports_history.md
+          echo -e "$current_time, ${{ inputs.source_branch }}, ${{ inputs.platform }}, ${GITHUB_SHA} \n" >> testreports_history.md
         fi
         git add --all
         if git status --porcelain | grep -q .
@@ -89,6 +99,7 @@ runs:
       shell: bash
       if: inputs.deploy_type != 'tmp'
       env:
+        SHELLOPTS: igncr
         GITHUB_TOKEN: ${{ inputs.github_token }}
       run: |
         home_md="wiki/Home.md"

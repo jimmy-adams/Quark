@@ -388,7 +388,7 @@ if __name__ == '__main__':
     parser.add_argument("vision_golden_file", help="Golden data file in CSV format.")
     args = parser.parse_args()
     log_dir = args.log_dir
-    current_acc_csv = os.path.join(args.output_dir, "llm_acc.csv")
+    current_acc_csv = os.path.join(args.output_dir, "llm_acc.md")
     llm_golden_file = args.llm_golden_file
     vision_golden_file = args.vision_golden_file
     compared_acc_result = os.path.join(args.output_dir, "llm_compared_acc.md")

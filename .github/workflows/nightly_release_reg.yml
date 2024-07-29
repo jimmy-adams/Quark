@@ -42,7 +42,7 @@ jobs:
             json_string="["
             for branch in "${branches[@]}"; do
                 commit_id=$(git rev-parse origin/$branch)
-                if grep -q "$commit_id" $GITHUB_WORKSPACE/testreports_history.md; then
+                if grep -q "linux_gpu_amd, $commit_id" $GITHUB_WORKSPACE/testreports_history.md; then
                   echo "This commit '$commit_id' has testreports."
                 else
                   json_string+="\"$branch\","

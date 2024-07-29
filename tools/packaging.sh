@@ -7,10 +7,10 @@ mkdir -p $temp_dir
 
 if [ -n "$NIGHTLY" ]; then
     echo "Building nightly wheel..."
-    NIGHTLY=$NIGHTLY python setup.py bdist_wheel --dist-dir $temp_dir --python-tag py39
+    NIGHTLY=$NIGHTLY python setup.py bdist_wheel --dist-dir $temp_dir
 else
     echo "Building regular wheel..."
-    python setup.py bdist_wheel --dist-dir $temp_dir --python-tag py39
+    python setup.py bdist_wheel --dist-dir $temp_dir
 fi
 
 wheel_file=$(ls $temp_dir/*.whl)

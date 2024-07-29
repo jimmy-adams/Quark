@@ -52,6 +52,7 @@ jobs:
     - name: Build wheel
       run: |
         NIGHTLY=TRUE ./tools/packaging.sh
+        NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
 
     - name: unit test
       run: |
@@ -70,6 +71,7 @@ jobs:
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}/nightly
         $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
+        $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
         echo "::set-output name=published::true"
       env:
         JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli

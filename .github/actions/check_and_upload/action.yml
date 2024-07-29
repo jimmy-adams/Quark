@@ -16,21 +16,27 @@ outputs:
 
 runs:
   using: composite
+  # env:
+  #   SHELLOPTS: igncr
   steps:
     - name: Check the Path
       id: check
       shell: bash
+      env:
+        SHELLOPTS: igncr
       run: |
         if [ -d "${{ inputs.upload_path }}" ]; then
           echo "upload_path exists"
           echo "::set-output name=result_exists::true"
         else
-        echo "upload_path does not exist"
+          echo "upload_path does not exist"
           echo "::set-output name=result_exists::false"
         fi
     - name: Upload coverage result
       if: steps.check.outputs.result_exists == 'true'
       uses: actions/upload-pages-artifact@v1
+      env:
+        SHELLOPTS: igncr
       with:
         path: ${{ inputs.upload_path }}
         name: ${{ inputs.artifact_name }}

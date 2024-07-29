@@ -37,7 +37,8 @@ install_quark_from_current_src(){
         git config --global --add safe.directory $WKSPACE_ROOT_DIR
     fi
     cd $WKSPACE_ROOT_DIR
-    NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39
+    # NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39
+    NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
     pip install output_whl/*.whl
 }
 
@@ -53,6 +54,7 @@ set_conda(){
     pip install -r ${WKSPACE_ROOT_DIR}/requirements.txt
     pip install -r ${WKSPACE_ROOT_DIR}/test/requirements.txt
     pip install setuptools wheel
+    pip install transformers==4.43.2
 }
 
 verify_envs(){

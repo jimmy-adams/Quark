@@ -30,6 +30,7 @@ jobs:
     - name: Build wheel
       run: |
         ./tools/packaging.sh
+        python setup.py sdist bdist_wheel -d output_whl
 
     - name: unit test
       run: |
@@ -40,6 +41,7 @@ jobs:
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}
         $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
+        $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
       env:
         JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
         REPO_ROOT: uai-pip-local/com/amd/quark
