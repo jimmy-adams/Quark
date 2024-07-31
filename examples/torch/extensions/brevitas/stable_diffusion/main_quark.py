@@ -22,16 +22,21 @@ from diffusers import StableDiffusionXLPipeline
 from torchmetrics.image.fid import FrechetInceptionDistance
 from tqdm import tqdm
 
-from sd_quant.constants import SD_2_1_EMBEDDINGS_SHAPE
-from sd_quant.constants import SD_XL_EMBEDDINGS_SHAPE
-from sd_quant.utils import generate_latents
-from sd_quant.utils import generate_unet_21_rand_inputs
-from sd_quant.utils import generate_unet_xl_rand_inputs
-from sd_quant.utils import unet_input_shape
+from brevitas_examples.stable_diffusion.sd_quant.constants import (
+    SD_2_1_EMBEDDINGS_SHAPE,
+)
+from brevitas_examples.stable_diffusion.sd_quant.constants import SD_XL_EMBEDDINGS_SHAPE
+from brevitas_examples.stable_diffusion.sd_quant.utils import generate_latents
+from brevitas_examples.stable_diffusion.sd_quant.utils import (
+    generate_unet_21_rand_inputs,
+)
+from brevitas_examples.stable_diffusion.sd_quant.utils import (
+    generate_unet_xl_rand_inputs,
+)
+from brevitas_examples.stable_diffusion.sd_quant.utils import unet_input_shape
 
-from parse_utils import add_bool_arg
-from parse_utils import quant_format_validator
-from mlperf_evaluation.accuracy import compute_mlperf_fid
+from brevitas_examples.common.parse_utils import add_bool_arg
+from brevitas_examples.common.parse_utils import quant_format_validator
 
 from brevitas.nn.quant_activation import QuantIdentity
 from brevitas.export.onnx.standard.qcdq.manager import StdQCDQONNXManager
@@ -225,7 +230,7 @@ def main(args):
     print(f"Moving model to {args.device}...")
     pipe = pipe.to(args.device)
 
-    if args.prompt > 0 and not args.use_mlperf_inference:
+    if args.prompt > 0:
         print("Running inference with prompt ...")
         testing_prompts = TESTING_PROMPTS[: args.prompt]
         float_images = run_test_inference(
@@ -353,54 +358,43 @@ def main(args):
 
     # Perform inference
     if args.prompt > 0:
-        # with brevitas_proxy_inference_mode(pipe.unet):
-        if args.use_mlperf_inference:
-            print("Computing accuracy with MLPerf pipeline")
-            compute_mlperf_fid(
-                args.model, args.path_to_coco, pipe, args.prompt, output_dir
-            )
-        else:
-            print("Computing accuracy on default prompt")
-            testing_prompts = TESTING_PROMPTS[: args.prompt]
-            assert args.prompt <= len(
-                TESTING_PROMPTS
-            ), f"Only {len(TESTING_PROMPTS)} prompts are available"
+        print("Computing accuracy on default prompt")
+        testing_prompts = TESTING_PROMPTS[: args.prompt]
+        assert args.prompt <= len(
+            TESTING_PROMPTS
+        ), f"Only {len(TESTING_PROMPTS)} prompts are available"
 
-            quant_images = run_test_inference(
-                pipe,
-                args.resolution,
-                testing_prompts,
-                test_seeds,
-                output_dir,
-                args.device,
-                dtype,
-                use_negative_prompts=args.use_negative_prompts,
-                guidance_scale=args.guidance_scale,
-                name_prefix="quant_",
-            )
+        quant_images = run_test_inference(
+            pipe,
+            args.resolution,
+            testing_prompts,
+            test_seeds,
+            output_dir,
+            args.device,
+            dtype,
+            use_negative_prompts=args.use_negative_prompts,
+            guidance_scale=args.guidance_scale,
+            name_prefix="quant_",
+        )
 
-            float_images_values = float_images.values()
-            float_images_values = [
-                x for x_nested in float_images_values for x in x_nested
-            ]
-            float_images_values = torch.tensor(
-                [np.array(image) for image in float_images_values]
-            )
-            float_images_values = float_images_values.permute(0, 3, 1, 2)
+        float_images_values = float_images.values()
+        float_images_values = [x for x_nested in float_images_values for x in x_nested]
+        float_images_values = torch.tensor(
+            [np.array(image) for image in float_images_values]
+        )
+        float_images_values = float_images_values.permute(0, 3, 1, 2)
 
-            quant_images_values = quant_images.values()
-            quant_images_values = [
-                x for x_nested in quant_images_values for x in x_nested
-            ]
-            quant_images_values = torch.tensor(
-                [np.array(image) for image in quant_images_values]
-            )
-            quant_images_values = quant_images_values.permute(0, 3, 1, 2)
+        quant_images_values = quant_images.values()
+        quant_images_values = [x for x_nested in quant_images_values for x in x_nested]
+        quant_images_values = torch.tensor(
+            [np.array(image) for image in quant_images_values]
+        )
+        quant_images_values = quant_images_values.permute(0, 3, 1, 2)
 
-            fid = FrechetInceptionDistance(normalize=False)
-            fid.update(float_images_values, real=True)
-            fid.update(quant_images_values, real=False)
-            print(f"FID: {float(fid.compute())}")
+        fid = FrechetInceptionDistance(normalize=False)
+        fid.update(float_images_values, real=True)
+        fid.update(quant_images_values, real=False)
+        print(f"FID: {float(fid.compute())}")
 
     if args.export_target:
         # Move to cpu and to float32 to enable CPU export
@@ -488,12 +482,6 @@ if __name__ == "__main__":
         type=str,
         default=None,
         help="Load pre-defined latents. If not provided, they are generated based on an internal seed.",
-    )
-    parser.add_argument(
-        "--path-to-coco",
-        type=str,
-        default=None,
-        help="Path to MLPerf compliant Coco dataset. Used when the --use-mlperf flag is set. Default: None",
     )
     parser.add_argument(
         "--resolution",
@@ -706,12 +694,6 @@ if __name__ == "__main__":
         "export-cpu-float32",
         default=False,
         help="Export FP32 on CPU. Default: Disabled",
-    )
-    add_bool_arg(
-        parser,
-        "use-mlperf-inference",
-        default=False,
-        help="Evaluate FID score with MLPerf pipeline. Default: False",
     )
     add_bool_arg(
         parser,
