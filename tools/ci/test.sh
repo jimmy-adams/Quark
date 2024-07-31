@@ -23,12 +23,22 @@ install_quark_from_artifactory(){
     else
         part_url="/main/nightly"
     fi
-    whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory | grep -o 'quark-.*\.zip"'| sed 's/"$//')
+    whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory | grep -o 'quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')
     whl_with_url="${base_url}${base_part_url}${part_url}/${whlname}"
     wget --no-check-certificate $whl_with_url
-    unzip $whlname
-    zip_name=$(echo "$whlname" | sed 's/\.zip$//')
-    pip install  --trusted-host xcoartifactory  ${zip_name}/*.whl
+    if [[ "$whlname" == *".whl" ]]; then
+        pip install --trusted-host xcoartifactory $whlname
+    fi
+    if [[ "$whlname" == *".zip" ]]; then
+        unzip $whlname
+        zip_name=$(echo "$whlname" | sed 's/\.zip$//')
+        pip install --trusted-host xcoartifactory ${zip_name}/*.whl
+    fi
+    if [[ "$whlname" == *".tar.gz" ]]; then
+        tar -zxvf $whlname
+        tar_name=$(echo "$whlname" | sed 's/\.tar\.gz$//')
+        pip install  --trusted-host xcoartifactory  ${tar_name}/*.whl
+    fi
 }
 
 install_quark_from_current_src(){

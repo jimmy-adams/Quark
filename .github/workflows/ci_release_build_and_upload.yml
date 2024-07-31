@@ -8,9 +8,9 @@ on:
 jobs:
   build-install-test-dist:
     runs-on: ROCM
-    outputs:
-      result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
-      branch: ${{ github.ref_name }}
+    # outputs:
+    #   result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
+    #   branch: ${{ github.ref_name }}
     steps:
 
     - uses: actions/checkout@v3
@@ -47,30 +47,30 @@ jobs:
         REPO_ROOT: uai-pip-local/com/amd/quark
         ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'
 
-    - name: Check and upload coverage result
-      id: check_and_upload_cov
-      uses: ./.github/actions/check_and_upload
-      with:
-        upload_path: ./test/htmlcov
-        artifact_name: release_cov_result
+  #   - name: Check and upload coverage result
+  #     id: check_and_upload_cov
+  #     uses: ./.github/actions/check_and_upload
+  #     with:
+  #       upload_path: ./test/htmlcov
+  #       artifact_name: release_cov_result
 
 
-  deploy-doc:
-    runs-on:
-      group: enterpriseRunnerGroupAllOrgs
-      labels: Ubuntu-20.04
-    needs:
-      - build-install-test-dist
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v3
-        with:
-          ref: gh-pages
-      - name: Deploy coverage
-        if: needs.build-install-test-dist.outputs.result_exists == 'true'
-        uses: ./.github/actions/download_and_deploy
-        with:
-          artifact_name: release_cov_result
-          source_branch: ${{ needs.build-install-test-dist.outputs.branch }}
-          deploy_type: coverage
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+  # deploy-doc:
+  #   runs-on:
+  #     group: enterpriseRunnerGroupAllOrgs
+  #     labels: Ubuntu-20.04
+  #   needs:
+  #     - build-install-test-dist
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v3
+  #       with:
+  #         ref: gh-pages
+  #     - name: Deploy coverage
+  #       if: needs.build-install-test-dist.outputs.result_exists == 'true'
+  #       uses: ./.github/actions/download_and_deploy
+  #       with:
+  #         artifact_name: release_cov_result
+  #         source_branch: ${{ needs.build-install-test-dist.outputs.branch }}
+  #         deploy_type: coverage
+  #         github_token: ${{ secrets.GITHUB_TOKEN }}

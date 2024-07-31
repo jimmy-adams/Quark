@@ -85,6 +85,22 @@ def get_vision_result(model_list, config_list, log_dir, output_csv):
         df.at[model_name, 'qat'] = QAT_result
     df.to_csv(output_csv)
 
+def compare_ptq_acc(num_a, num_b):
+    num_a = decimal.Decimal(num_a)
+    num_b = decimal.Decimal(num_b)
+
+    if not num_b.is_nan():
+        result = num_b - num_a
+        if num_a == num_b:
+            msg = "-"
+        elif num_a > num_b:
+            msg = f"drops by {result:.3f}"
+        elif num_a < num_b:
+            msg = f"rises by {result:.3f}"
+    else:
+        msg = 'ERROR'
+    return msg
+
 def compare_vision_accs(model_list, quant_config_list, golden_file, curr_file, log_dir, output):
     # exactly same with golden, resnet18 qat > qat, mobilenet qat -3 > ptq
     golden_file = pathlib.Path(golden_file)
@@ -114,12 +130,12 @@ def compare_vision_accs(model_list, quant_config_list, golden_file, curr_file, l
             #     continue
             golden_data = df_gold.at[model, config]
             curr_data = df_curr.at[model, config]
-            compared_result = compare_single_acc(golden_data, curr_data)
+            compared_result = compare_ptq_acc(golden_data, curr_data)
             # compared_line = {'model': model, 'type': config, 'golden': golden_data, 'current': curr_data, 'diff': compared_result, 'duration': date_str}
             compared_line = {'model': model, 'type': config, 'golden': golden_data, 'current': curr_data, 'diff': compared_result}
             result_df.loc[len(result_df)] = compared_line
             if config == "ptq":
-                if compared_result == 'ERROR' or compared_result != "-":
+                if compared_result == 'ERROR' or 'drops' in compared_result:
                     error_count += 1
                     err_overview_df.loc[len(err_overview_df)] = compared_line
             if config == "qat":
@@ -127,14 +143,14 @@ def compare_vision_accs(model_list, quant_config_list, golden_file, curr_file, l
                     if curr_data - df_curr.at[model, 'ptq'] < 3:
                         error_count += 1
                         err_overview_df.loc[len(err_overview_df)] = compared_line
-                    elif compared_result != "-":
+                    elif 'drops' in compared_result:
                         acc_diff_count += 1
                         acc_diff_df.loc[len(acc_diff_df)] = compared_line
                 if model == 'resnet18':
                     if curr_data < df_curr.at[model, 'ptq']:
                         error_count += 1
                         err_overview_df.loc[len(err_overview_df)] = compared_line
-                    elif compared_result != "-":
+                    elif 'drops' in compared_result:
                         acc_diff_count += 1
                         acc_diff_df.loc[len(acc_diff_df)] = compared_line
     md_ctx = result_df.to_markdown(index=False)
@@ -388,7 +404,7 @@ if __name__ == '__main__':
     parser.add_argument("vision_golden_file", help="Golden data file in CSV format.")
     args = parser.parse_args()
     log_dir = args.log_dir
-    current_acc_csv = os.path.join(args.output_dir, "llm_acc.md")
+    current_acc_csv = os.path.join(args.output_dir, "llm_acc.csv")
     llm_golden_file = args.llm_golden_file
     vision_golden_file = args.vision_golden_file
     compared_acc_result = os.path.join(args.output_dir, "llm_compared_acc.md")
