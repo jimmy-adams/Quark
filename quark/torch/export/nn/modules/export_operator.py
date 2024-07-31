@@ -138,7 +138,7 @@ class ExportOperator(nn.Module):
             dtype, self.weight, scale, zero_point, ch_axis, group_size, quant_min, quant_max, round_method,
             qscheme_str_name)
         weight_pack = create_pack_method(self.custom_mode, self.weight_qspec.dtype.value)
-        res = weight_pack.pack(to_pack=res, reorder=True)
+        res = weight_pack.pack(res, True)
         assert isinstance(res, torch.Tensor)
 
         if self._custom_mode == "awq":
@@ -172,7 +172,7 @@ class ExportOperator(nn.Module):
             qscheme_str_name)
         assert isinstance(res, torch.Tensor)
         bias_pack = create_pack_method(self.custom_mode, self.bias_qspec.dtype.value)
-        res = bias_pack.pack(to_pack=res, reorder=True)
+        res = bias_pack.pack(res, True)
         self.bias.data = res.data
 
     def to_packed_scales(self) -> None:
@@ -186,26 +186,26 @@ class ExportOperator(nn.Module):
         if hasattr(self, "weight_zero_point") and self.weight_qspec and hasattr(self.weight_qspec, "dtype"):
             weight_zero_point_pack = create_pack_method(self.custom_mode, self.weight_qspec.dtype.value)
             if self.custom_mode == "awq":
-                self.qzeros = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point, reorder=True),
+                self.qzeros = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point, True),
                                            requires_grad=False)
                 del self.weight_zero_point
             else:
-                self.weight_zero_point = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point, reorder=True),
+                self.weight_zero_point = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point, True),
                                                       requires_grad=False)
 
         if hasattr(self, "bias_zero_point") and self.bias_qspec and hasattr(self.bias_qspec, "dtype"):
             bias_zero_point_pack = create_pack_method(self.custom_mode, self.bias_qspec.dtype.value)
-            self.bias_zero_point = nn.Parameter(bias_zero_point_pack.pack(self.bias_zero_point, reorder=True),
+            self.bias_zero_point = nn.Parameter(bias_zero_point_pack.pack(self.bias_zero_point, True),
                                                 requires_grad=False)
 
         if hasattr(self, "input_zero_point") and self.input_qspec and hasattr(self.input_qspec, "dtype"):
             input_zero_point_pack = create_pack_method(self.custom_mode, self.input_qspec.dtype.value)
-            self.input_zero_point = nn.Parameter(input_zero_point_pack.pack(self.input_zero_point, reorder=True),
+            self.input_zero_point = nn.Parameter(input_zero_point_pack.pack(self.input_zero_point, True),
                                                  requires_grad=False)
 
         if hasattr(self, "output_zero_point") and self.output_qspec and hasattr(self.output_qspec, "dtype"):
             output_zero_point_pack = create_pack_method(self.custom_mode, self.output_qspec.dtype.value)
-            self.output_zero_point = nn.Parameter(output_zero_point_pack.pack(self.output_zero_point, reorder=True),
+            self.output_zero_point = nn.Parameter(output_zero_point_pack.pack(self.output_zero_point, True),
                                                   requires_grad=False)
 
 
