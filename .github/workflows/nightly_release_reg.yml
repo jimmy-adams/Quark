@@ -50,10 +50,12 @@ jobs:
             done
             json_string="${json_string%,}"
             json_string+="]"
-            echo "::set-output name=branches_to_run::$json_string"
           else
-            echo "::set-output name=branches_to_run::${{ steps.manual_triggered.outputs.manual_branch }}"
+            json_string="["
+            json_string+="\"${{ steps.manual_triggered.outputs.manual_branch }}\","
+            json_string+="]"
           fi
+          echo "::set-output name=branches_to_run::$json_string"
           echo $branches_to_run
 
   test:

@@ -25,10 +25,21 @@ jobs:
 
     - name: Check if updated
       id: check_is_updated
+      # only main branch will upload whl, so needs to check if source is updated
+      if: github.ref == 'refs/heads/main'
       run: |
         url="https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/${{ github.ref_name }}/nightly?lastModified"
         whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.zip"'| sed 's/"$//')
-        commit_of_whl=$(echo $whlname | sed 's/.*+\([^\.]*\).*/\1/')
+        echo $whlname
+        if [[ ! -n $whlname ]]; then
+            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.whl"'| sed 's/"$//')
+        fi
+        echo $whlname
+        if [[ ! -n $whlname ]]; then
+            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.tar.gz"'| sed 's/"$//')
+        fi
+        echo $whlname
+        commit_of_whl=$(echo "$whlname" | grep -o -P '\+([a-f0-9]+)' | grep -o -P '[a-f0-9]+')
         echo $commit_of_whl
         if ! git config --global --get-all safe.directory | grep -q "^$GITHUB_WORKSPACE$"; then
           git config --global --add safe.directory $GITHUB_WORKSPACE
@@ -67,6 +78,7 @@ jobs:
 
     - name: Publish whl
       id: publish_whl
+      # only main branch will upload whl
       if: github.ref == 'refs/heads/main' && steps.check_is_updated.outputs.IS_UPDATED != ''
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}/nightly

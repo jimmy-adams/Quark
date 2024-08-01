@@ -37,6 +37,9 @@ cd ..
 temp_doc_dir="_docs_build/"
 mkdir -p $target_dir/docs/source
 cp -r $temp_doc_dir* $target_dir/docs/
+if [ -n "$RELEASE" ]; then
+    find "$target_dir" -type d -name 'internal*' -exec rm -r {} +
+fi
 
 final_tar_path="$target_dir.zip"
 
