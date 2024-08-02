@@ -133,6 +133,22 @@ class VitisQuantType(Enum):
         except KeyError:
             raise ValueError()
 
+    @property
+    def tensor_type(self) -> Any:
+        if self == VitisQuantType.QUInt16:
+            return TensorProto.UINT16
+        if self == VitisQuantType.QInt16:
+            return TensorProto.INT16
+        if self == VitisQuantType.QInt32:
+            return TensorProto.INT32
+        if self == VitisQuantType.QUInt32:
+            return TensorProto.UINT32
+        if self == VitisQuantType.QFloat16:
+            return TensorProto.FLOAT16
+        if self == VitisQuantType.QBFloat16:
+            return TensorProto.BFLOAT16
+        raise ValueError(f"Unexpected value qtype={self!r}.")
+
 
 class VitisQuantFormat(Enum):
     QDQ = 2

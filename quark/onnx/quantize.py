@@ -10,6 +10,7 @@
 import logging
 import tempfile
 from pathlib import Path
+from typing import Union, Optional, List, Dict, Any, Tuple
 
 import time
 import onnx
@@ -25,13 +26,21 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes, print_fp32_nodes,
                           check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
                           skip_node_with_inf_tensor, add_or_update_opset_import)
-from .cpu_quantizer import VitisQDQCPUQuantizer
-from .onnx_quantizer import VitisONNXQuantizer, ONNXQuantizer
-from .qdq_quantizer import VitisExtendedQuantizer, VitisQDQQuantizer, VitisQDQNPUCNNQuantizer, VitisBFPQuantizer, QDQNPUTransformerQuantizer
 from .registry import QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry
 from .bias_correction import bias_correction
 from .smooth_quant import smooth_transforms
-from typing import Union, Optional, List, Dict, Any, Tuple
+if is_ort_version_below("1.18.0"):
+    from .cpu_quantizer import VitisQDQCPUQuantizer
+    from .onnx_quantizer import VitisONNXQuantizer, ONNXQuantizer
+    from .qdq_quantizer import VitisExtendedQuantizer, VitisQDQQuantizer, VitisQDQNPUCNNQuantizer, VitisBFPQuantizer, QDQNPUTransformerQuantizer
+else:
+    from .quantizers.cpu_quantizer import VitisQDQCPUQuantizer  # type: ignore
+    from .quantizers.onnx_quantizer import ONNXQuantizer, VitisONNXQuantizer
+    from .quantizers.qdq_quantizer import VitisQDQQuantizer
+    from .quantizers.npu_cnn_quantizer import VitisQDQNPUCNNQuantizer
+    from .quantizers.npu_transformer_quantizer import QDQNPUTransformerQuantizer
+    from .quantizers.extended_quantizer import VitisExtendedQuantizer
+    from .quantizers.bfp_quantizer import VitisBFPQuantizer
 
 
 def check_static_quant_arguments(quant_format: VitisQuantFormat, activation_type: Union[QuantType, VitisQuantType],

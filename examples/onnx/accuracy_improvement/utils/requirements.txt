@@ -1,6 +1,6 @@
 numpy
 onnx
-onnxruntime~=1.17.0
+onnxruntime>=1.17.0,<1.19.0
 onnxruntime_extensions
 Pillow
 protobuf

@@ -30,7 +30,6 @@ from typing import Union, Any
 
 from .operators.vai_ops.hardsigmoid import QDQHardSigmoid
 from .operators.vai_ops.layernorm import QDQLayerNorm
-from .operators.vai_ops.softmax import QDQSoftmax
 from .operators.vai_ops.prelu import QDQPRelu
 from .quant_utils import is_ort_version_below
 
@@ -90,7 +89,6 @@ QDQRegistry = {
     "MatMul": QDQMatMul,
     "Split": QDQSplit,
     "Gather": QDQGather,
-    "Softmax": QDQSoftmax,
     "Where": QDQWhere,
     "Tanh": QDQOperatorBase,
 }
@@ -102,6 +100,10 @@ else:
     from onnxruntime.quantization.operators.norm import QDQNormalization
     QDQRegistry["InstanceNormalization"] = QDQNormalization
     QDQRegistry["LayerNormalization"] = QDQLayerNorm
+
+if is_ort_version_below("1.18.0"):
+    from .operators.vai_ops.softmax import QDQSoftmax
+    QDQRegistry["Softmax"] = QDQSoftmax
 
 NPUCnnRegistry = {
     "HardSigmoid": QDQHardSigmoid,

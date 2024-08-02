@@ -31,7 +31,7 @@ class QDQLayerNorm(QDQOperatorBase):  # type: ignore
             self.quantizer.quantize_weight_tensor(node.input[2])
         elif self.quantizer.is_tensor_quantized(self.node.input[0]) and not self.disable_qdq_for_node_output:
             # Input
-            self.quantizer.quantize_activation_tensor(self.node.output[0], self.node.input[0])
+            self.quantizer.quantize_activation_tensor(self.node.output[0])
             # Scale
             if self.quantizer.is_per_channel():
                 self.quantizer.quantize_weight_tensor_per_channel(node.input[1], axis=0)
