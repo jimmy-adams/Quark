@@ -169,3 +169,26 @@ class RealQuantizeFunction(Function):
 
 
 real_quantize = RealQuantizeFunction.apply
+
+
+class DeQuantizeFunction(Function):
+
+    @staticmethod
+    def forward(ctx: Any, quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: Union[torch.Tensor,
+                                                                                                         None],
+                axis: Union[int, None], group_size: Union[int, None], qscheme: Union[str, None]) -> torch.Tensor:
+
+        # Default value setting
+        zero_point = zero_point if zero_point is not None else torch.Tensor([])  # Set illegal value for zero_point
+        axis = axis if axis is not None else 1  # Set same default value as ONNX QuantLinear
+        group_size = group_size if group_size is not None else 1  # Set same default value as ONNX QuantLinear
+        qscheme = qscheme if qscheme is not None else 'None'
+
+        return ops.quark.dequantize(quant_dtype, inputs, scale, zero_point, axis, group_size, qscheme)
+
+    @staticmethod
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
+        return None, grad_outputs, None, None, None, None, None
+
+
+dequantize = DeQuantizeFunction.apply

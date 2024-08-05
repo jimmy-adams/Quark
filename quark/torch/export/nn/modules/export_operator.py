@@ -135,8 +135,9 @@ class ExportOperator(nn.Module):
         zero_point = getattr(self, "weight_zero_point", None)
 
         res = quark.torch.kernel.real_quantize(  # type: ignore[attr-defined]
-            dtype, self.weight, scale, zero_point, ch_axis, group_size, quant_min, quant_max, round_method,
-            qscheme_str_name)
+            dtype, self.weight if self.weight is None else self.weight.cpu(), scale if scale is None else scale.cpu(),
+            zero_point if zero_point is None else zero_point.cpu(), ch_axis, group_size, quant_min, quant_max,
+            round_method, qscheme_str_name)
         weight_pack = create_pack_method(self.custom_mode, self.weight_qspec.dtype.value)
         res = weight_pack.pack(res, True)
         assert isinstance(res, torch.Tensor)
