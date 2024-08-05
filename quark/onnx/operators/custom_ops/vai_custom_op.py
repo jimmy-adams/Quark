@@ -94,7 +94,7 @@ def compile_custom_op() -> None:
     shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + platform_lib_name)
     end_time = time.time()
     execution_time = end_time - start_time
-    logging.info(
+    logger.info(
         "custom op compilation is already complete. Ending the custom op kernel compilation check. Total time: {:.4f} seconds"
         .format(execution_time))
 

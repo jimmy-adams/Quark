@@ -137,7 +137,7 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
             ):
                 return True
         else:
-            logging.warning(
+            logger.warning(
                 f"failed to infer the type of tensor: {tensor_name}. Skip to quantize it. Please check if it is expected."
             )
 
@@ -156,7 +156,7 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
                         else:
                             self.quantize_weight_tensor(bias_name)
         else:
-            logging.warning(f"Expected {bias_name} to be a weight")
+            logger.warning(f"Expected {bias_name} to be a weight")
 
     def quantize_model(self) -> Any:
         annotate_tensors = get_annotate_tensors(self.model.model)
@@ -320,7 +320,7 @@ class QDQNPUTransformerQuantizer(QDQQuantizer):
                         else:
                             self.quantize_weight_tensor(bias_name)
         else:
-            logging.warning(f"Expected {bias_name} to be a weight")
+            logger.warning(f"Expected {bias_name} to be a weight")
 
     def quantize_model(self) -> Any:
 
@@ -583,7 +583,7 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
                         else:
                             self.quantize_weight_tensor(bias_name)
         else:
-            logging.warning(f"Expected {bias_name} to be a weight")
+            logger.warning(f"Expected {bias_name} to be a weight")
 
     def remove_node(self, node: NodeProto) -> None:
         self.nodes_to_remove.append(node)
@@ -1696,7 +1696,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                         else:
                             self.quantize_weight_tensor(bias_name)
         else:
-            logging.warning(f"Expected {bias_name} to be a weight")
+            logger.warning(f"Expected {bias_name} to be a weight")
 
     def _adjust_model_scale(self) -> None:
         for node in self.model.model.graph.node:

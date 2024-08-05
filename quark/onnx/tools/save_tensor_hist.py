@@ -333,7 +333,7 @@ def save_tensor_hist_figure(input_model_path: str,
     # Collect data and save data to histogram_dict
     calibrator.collect_data(cached_data_reader)
 
-    logging.info("Saving the tensor histogram")
+    logger.info("Saving the tensor histogram")
 
     save_figure(calibrator, output_figure_path)
     # Reset the CachedDataReader

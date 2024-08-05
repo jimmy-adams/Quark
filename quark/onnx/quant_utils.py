@@ -624,7 +624,7 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
         def _deal_shape_value(
                 list_or_tuple_shape: Union[List[int], Tuple[int], List[List[int]], List[Any], Any]) -> Any:
             if not isinstance(list_or_tuple_shape, (list, tuple)):
-                logging.warning("Invalid input shape {}".format(list_or_tuple_shape))
+                logger.warning("Invalid input shape {}".format(list_or_tuple_shape))
                 return []
 
             input_shape = []
@@ -635,7 +635,7 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
                     if index == 0:
                         input_shape.append(self.batch_size)
                     else:
-                        logging.warning("Invalid input shape {} in #{} : {}".format(list_or_tuple_shape, index, shape))
+                        logger.warning("Invalid input shape {} in #{} : {}".format(list_or_tuple_shape, index, shape))
                         return []
             return input_shape
 
@@ -774,9 +774,9 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
                 so.register_custom_ops_library(ext_lib_path())
                 so.register_custom_ops_library(vai_lib_path())
             except Exception:
-                logging.warning("Could not register the custom op libraries, "
-                                "since your onnxruntime is higher than 1.16.0 "
-                                "or GLIBC does not match in your environment.")
+                logger.warning("Could not register the custom op libraries, "
+                               "since your onnxruntime is higher than 1.16.0 "
+                               "or GLIBC does not match in your environment.")
             session = ort.InferenceSession(self._model_path, so, providers=['CPUExecutionProvider'])
 
             # load data from data path
