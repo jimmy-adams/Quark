@@ -69,7 +69,8 @@ The storage format of the calib_data of the ImageNet dataset organized as follow
 The quantizer takes the float model and produce a quantized model without CLE.
 
 ```
-python quantize_model.py --input_model_path models/resnet152.onnx \
+python quantize_model.py --model_name resnet152 \
+                         --input_model_path models/resnet152.onnx \
                          --output_model_path models/resnet152_quantized.onnx \
                          --calibration_dataset_path calib_data
 ```
@@ -80,7 +81,8 @@ This command will generate a quantized model under the **models** folder, which 
 The quantizer takes the float model and produce a quantized model with CLE.
 
 ```
-python quantize_model.py --input_model_path models/resnet152.onnx \
+python quantize_model.py --model_name resnet152 \
+                         --input_model_path models/resnet152.onnx \
                          --output_model_path models/resnet152_cle_quantized.onnx \
                          --include_cle \
                          --calibration_dataset_path calib_data
@@ -106,8 +108,8 @@ python ../utils/onnx_validate.py val_data --model-name resnet152 --batch-size 1 
 |            | Float Model                  | Quantized Model without CLE    | Quantized Model with CLE   |
 |------------|------------------------------|--------------------------------|----------------------------|
 | Model Size | 232 MB                       | 59 MB                          | 59 MB                      |
-| Prec@1     | 83.418 %                     | 70.754 %                       | 79.144 %                   |
-| Prec@5     | 96.610 %                     | 88.790 %                       | 94.744 %                   |
+| Prec@1     | 83.456 %                     | 70.042 %                       | 79.664 %                   |
+| Prec@5     | 96.580 %                     | 88.502 %                       | 94.854 %                   |
 
 <!-- omit in toc -->
 ## License

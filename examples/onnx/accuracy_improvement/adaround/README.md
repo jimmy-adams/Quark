@@ -69,7 +69,8 @@ The storage format of the calib_data of the ImageNet dataset organized as follow
 The quantizer takes the float model and produce a quantized model without ADAROUND.
 
 ```
-python quantize_model.py --input_model_path models/mobilenetv2_050.lamb_in1k.onnx \
+python quantize_model.py --model_name mobilenetv2_050.lamb_in1k \
+                         --input_model_path models/mobilenetv2_050.lamb_in1k.onnx \
                          --output_model_path models/mobilenetv2_050.lamb_in1k_quantized.onnx \
                          --calibration_dataset_path calib_data \
                          --config S8S8_AAWS
@@ -81,7 +82,8 @@ This command will generate a quantized model under the **models** folder, which 
 The quantizer takes the float model and produce a quantized model with ADAROUND.
 
 ```
-python quantize_model.py --input_model_path models/mobilenetv2_050.lamb_in1k.onnx \
+python quantize_model.py --model_name mobilenetv2_050.lamb_in1k \
+                         --input_model_path models/mobilenetv2_050.lamb_in1k.onnx \
                          --output_model_path models/mobilenetv2_050.lamb_in1k_adaround_quantized.onnx \
                          --calibration_dataset_path calib_data \
                          --config S8S8_AAWS_ADAROUND
@@ -107,8 +109,8 @@ python ../utils/onnx_validate.py val_data --model-name mobilenetv2_050.lamb_in1k
 |            | Float Model                  | Quantized Model without ADAROUND | Quantized Model with ADAROUND |
 |------------|------------------------------|----------------------------------|-------------------------------|
 | Model Size | 8.4 MB                       | 2.3 MB                           | 2.4 MB                        |
-| Prec@1     | 65.424 %                     | 1.750 %                          | 42.876 %                      |
-| Prec@5     | 85.788 %                     | 5.736 %                          | 65.996 %                      |
+| Prec@1     | 65.424 %                     | 1.708 %                          | 41.420 %                      |
+| Prec@5     | 85.788 %                     | 5.690 %                          | 64.802 %                      |
 
 Note: Different machine models can lead to minor variations in the accuracy of quantized model with adaround.
 
