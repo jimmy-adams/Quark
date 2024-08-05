@@ -67,9 +67,11 @@ class AverageMeter:
 def load_loader(model_name, data_dir, batch_size, workers):
     timm_model = create_model(model_name, pretrained=False,)
     data_config = resolve_data_config(model=timm_model, use_test_size=True)
-    width = data_config['input_size'][-1]
+    crop_pct = data_config['crop_pct']
+    input_size = data_config['input_size']
+    width = input_size[-1]
     data_transform = transforms.Compose([
-        transforms.Resize(256),
+        transforms.Resize(int(width / crop_pct)),
         transforms.CenterCrop(width),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
