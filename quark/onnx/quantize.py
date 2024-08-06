@@ -21,11 +21,12 @@ from onnxsim import simplify
 from .calibrate import create_calibrator_power_of_two, create_calibrator_float_scale
 from .optimize import optimize
 from .equalization import cle_transforms, replace_all_clip6_to_relu
-from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantFormat, get_exclude_nodes, CachedDataReader,
-                          RandomDataReader, check_onnx_model, run_onnx_model, print_quantize_info, is_ort_version_below,
-                          Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes, print_fp32_nodes,
-                          check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
-                          skip_node_with_inf_tensor, add_or_update_opset_import)
+from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantFormat, get_exclude_nodes,
+                          get_matmul_nodes_without_weights, CachedDataReader, RandomDataReader, check_onnx_model,
+                          run_onnx_model, print_quantize_info, is_ort_version_below, Int16Method, PathDataReader,
+                          remove_initializer_from_input, fp32_nodes, print_fp32_nodes, check_model_quantizable,
+                          save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq, skip_node_with_inf_tensor,
+                          add_or_update_opset_import)
 from .registry import QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry
 from .bias_correction import bias_correction
 from .smooth_quant import smooth_transforms
@@ -194,6 +195,9 @@ def quantize_static(
             nodes_to_exclude += get_exclude_nodes(model_input, input_nodes, output_nodes)
         else:
             nodes_to_exclude = get_exclude_nodes(model_input, input_nodes, output_nodes)
+
+    if extra_options.get("MatMulConstBOnly", enable_npu_transformer):
+        nodes_to_exclude += get_matmul_nodes_without_weights(model_input)
 
     if not op_types_to_quantize or len(op_types_to_quantize) == 0:
         if enable_npu_transformer:

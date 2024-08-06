@@ -1603,6 +1603,23 @@ def get_exclude_nodes(model_path: str, input_nodes: Union[List[str], None], outp
     return exclude_nodes
 
 
+def get_matmul_nodes_without_weights(model_path: str) -> List[str]:
+    model = ONNXModel(onnx.load(model_path))
+    model.topological_sort()
+
+    initializer_names = {init.name for init in model.model.graph.initializer}
+
+    matmul_without_weights_nodes_name = []
+
+    for node in model.model.graph.node:
+        if node.op_type == 'MatMul':
+            _, input2 = node.input
+            if input2 not in initializer_names:
+                matmul_without_weights_nodes_name.append(node.name)
+
+    return matmul_without_weights_nodes_name
+
+
 def run_onnx_model(model_path: str, data_reader: Any) -> None:
     """
     Check if the input ONNX can run successfully
