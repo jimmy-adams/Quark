@@ -230,7 +230,7 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             else:
                 zero_point_type = get_tensor_type_from_qType(zero_point_type)
             if self.quantization_params is None or param_name not in self.quantization_params:
-                logging.info(f'Quantization parameters for tensor:"{param_name}" not specified')
+                logger.info(f'Quantization parameters for tensor:"{param_name}" not specified')
                 return False, "", "", "", ""
 
             params = self.quantization_params[param_name]

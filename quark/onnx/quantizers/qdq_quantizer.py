@@ -109,7 +109,7 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
             ):
                 return True
         else:
-            logging.warning(
+            logger.warning(
                 f"failed to infer the type of tensor: {tensor_name}. Skip to quantize it. Please check if it is expected."
             )
 
@@ -135,7 +135,7 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
         """
         # If the user provided quantization overrides for this tensor, treat it as a regular weight.
         if self.tensor_quant_overrides.get(bias_name):
-            logging.info(
+            logger.info(
                 f"Quantizing bias tensor '{bias_name}' as a weight due to the presence of user-specified overrides")
             is_per_channel, axis = self.is_tensor_per_channel(bias_name, default_axis=0)
             if is_per_channel:
@@ -158,9 +158,9 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
                             else:
                                 self.quantize_weight_tensor(bias_name)
                     else:
-                        logging.warning(f"Bias {bias_name} has already been marked for quantization")
+                        logger.warning(f"Bias {bias_name} has already been marked for quantization")
         else:
-            logging.warning(f"Expected {bias_name} to be a weight")
+            logger.warning(f"Expected {bias_name} to be a weight")
 
     def quantize_model(self) -> Any:
         annotate_tensors = get_annotate_tensors(self.model.model)
@@ -354,7 +354,7 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
             overrides_have_int16 = any(t.tensor_type in int16_types for t in self.tensor_quant_override_qtypes)
             if not self.qdq_op_domain and (self.activation_qType in int16_types or self.weight_qType in int16_types
                                            or overrides_have_int16):
-                logging.warning(
+                logger.warning(
                     "ONNX QuantizeLinear and DequantizeLinear operators do not support "
                     "16-bit integer quantization types prior to opset 21. "
                     f"The domain of QuantizeLinear and DequantizeLinear operators will be set to '{ms_domain}' to "
@@ -425,7 +425,7 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
         """
         # If the user provided quantization overrides for this tensor, treat it as a regular weight.
         if self.tensor_quant_overrides.get(bias_name):
-            logging.info(
+            logger.info(
                 f"Quantizing bias tensor '{bias_name}' as a weight due to the presence of user-specified overrides")
             is_per_channel, axis = self.is_tensor_per_channel(bias_name, default_axis=0)
             if is_per_channel:
@@ -448,9 +448,9 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                             else:
                                 self.quantize_weight_tensor(bias_name)
                     else:
-                        logging.warning(f"Bias {bias_name} has already been marked for quantization")
+                        logger.warning(f"Bias {bias_name} has already been marked for quantization")
         else:
-            logging.warning(f"Expected {bias_name} to be a weight")
+            logger.warning(f"Expected {bias_name} to be a weight")
 
     def quantize_model(self) -> Any:
         annotate_tensors = get_annotate_tensors(self.model.model)
