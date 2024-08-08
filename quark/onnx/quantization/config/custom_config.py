@@ -35,6 +35,8 @@ DEFAULT_ADAQUANT_PARAMS = {
     'EarlyStop': True,
 }
 
+DEFAULT_UINT8_DYNAMIC_QUANT_CONFIG = QuantizationConfig(weight_type=QuantType.QUInt8, use_static_quant=False)
+
 DEFAULT_XINT8_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
                                           activation_type=QuantType.QUInt8,
                                           weight_type=QuantType.QInt8,
@@ -181,6 +183,7 @@ DEFAULT_INT8_TRANSFORMER_CONFIG = QuantizationConfig(calibrate_method=Calibratio
                                                      enable_npu_transformer=True)
 
 DefaultConfigMapping = {
+    'UINT8_DYNAMIC_QUANT': DEFAULT_UINT8_DYNAMIC_QUANT_CONFIG,
     'XINT8': DEFAULT_XINT8_CONFIG,
     'XINT8_ADAROUND': DEFAULT_XINT8_ADAROUND_CONFIG,
     'XINT8_ADAQUANT': DEFAULT_XINT8_ADAQUANT_CONFIG,

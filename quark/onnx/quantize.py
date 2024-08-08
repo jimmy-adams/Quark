@@ -23,10 +23,10 @@ from .optimize import optimize
 from .equalization import cle_transforms, replace_all_clip6_to_relu
 from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantFormat, get_exclude_nodes,
                           get_matmul_nodes_without_weights, CachedDataReader, RandomDataReader, check_onnx_model,
-                          run_onnx_model, print_quantize_info, is_ort_version_below, Int16Method, PathDataReader,
-                          remove_initializer_from_input, fp32_nodes, print_fp32_nodes, check_model_quantizable,
-                          save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq, skip_node_with_inf_tensor,
-                          add_or_update_opset_import)
+                          run_onnx_model, print_quantize_info, print_quantize_dynamic_info, is_ort_version_below,
+                          Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes, print_fp32_nodes,
+                          check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
+                          skip_node_with_inf_tensor, add_or_update_opset_import)
 from .registry import QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry
 from .bias_correction import bias_correction
 from .smooth_quant import smooth_transforms
@@ -787,3 +787,113 @@ def quantize_static(
 
     if print_summary and fp32_nodes_dict:
         print_fp32_nodes(fp32_nodes_dict, model_output)
+
+
+def quantize_dynamic(
+    model_input: Union[str, Path, onnx.ModelProto],
+    model_output: Union[str, Path],
+    op_types_to_quantize: Union[List[str], None] = [],
+    per_channel: bool = False,
+    reduce_range: bool = False,
+    weight_type: QuantType = QuantType.QInt8,
+    nodes_to_quantize: List[str] = [],
+    nodes_to_exclude: List[str] = [],
+    use_external_data_format: bool = False,
+    debug_mode: bool = False,
+    extra_options: Optional[Dict[str, Any]] = {},
+) -> None:
+    """Given an onnx model, create a quantized onnx model and save it into a file
+
+    Args:
+        model_input: file path of model or ModelProto to quantize
+        model_output: file path of quantized model
+        op_types_to_quantize:
+            specify the types of operators to quantize, like ['Conv'] to quantize Conv only.
+            It quantizes all supported operators by default.
+        per_channel: quantize weights per channel
+        reduce_range:
+            quantize weights with 7-bits. It may improve the accuracy for some models running on non-VNNI machine,
+            especially for per-channel mode
+        weight_type:
+            quantization data type of weight. Please refer to
+            https://onnxruntime.ai/docs/performance/quantization.html for more details on data type selection
+        nodes_to_quantize:
+            List of nodes names to quantize. When this list is not None only the nodes in this list
+            are quantized.
+            example:
+            [
+                'Conv__224',
+                'Conv__252'
+            ]
+        nodes_to_exclude:
+            List of nodes names to exclude. The nodes in this list will be excluded from quantization
+            when it is not None.
+        use_external_data_format: option used for large size (>2GB) model. Set to False by default.
+        extra_options:
+            key value pair dictionary for various options in different case. Current used:
+                extra.Sigmoid.nnapi = True/False  (Default is False)
+                ActivationSymmetric = True/False: symmetrize calibration data for activations (default is False).
+                WeightSymmetric = True/False: symmetrize calibration data for weights (default is True).
+                EnableSubgraph = True/False :
+                    Default is False. If enabled, subgraph will be quantized. Dynamic mode currently is supported. Will
+                    support more in the future.
+                ForceQuantizeNoInputCheck = True/False :
+                    By default, some latent operators like maxpool, transpose, do not quantize if their input is not
+                    quantized already. Setting to True to force such operator always quantize input and so generate
+                    quantized output. Also the True behavior could be disabled per node using the nodes_to_exclude.
+                MatMulConstBOnly = True/False:
+                    Default is True for dynamic mode. If enabled, only MatMul with const B will be quantized.
+    """
+    from onnxruntime.quantization.registry import IntegerOpsRegistry
+    from onnxruntime.quantization.quant_utils import load_model_with_shape_infer, model_has_pre_process_metadata, save_and_reload_model_with_shape_infer
+
+    extra_options = extra_options or {}
+    nodes_to_exclude = nodes_to_exclude or []
+    nodes_to_quantize = nodes_to_quantize or []
+    op_types_to_quantize = op_types_to_quantize or []
+
+    mode = QuantizationMode.IntegerOps
+
+    if not op_types_to_quantize or len(op_types_to_quantize) == 0:
+        op_types_to_quantize = list(IntegerOpsRegistry.keys())
+
+    if debug_mode:
+        logging.basicConfig(level=logging.DEBUG)
+    else:
+        logging.basicConfig(level=logging.INFO)
+    logger = logging.getLogger(__name__)
+
+    print_quantize_dynamic_info(model_input, model_output, op_types_to_quantize, per_channel, reduce_range, weight_type,
+                                nodes_to_quantize, nodes_to_exclude, use_external_data_format, debug_mode,
+                                extra_options)
+
+    model = (save_and_reload_model_with_shape_infer(model_input)
+             if isinstance(model_input, onnx.ModelProto) else load_model_with_shape_infer(Path(model_input)))
+
+    pre_processed: bool = model_has_pre_process_metadata(model)
+    if not pre_processed:
+        logger.warning(
+            "Please consider to run pre-processing before quantization. Refer to example: "
+            "https://github.com/microsoft/onnxruntime-inference-examples/blob/main/quantization/image_classification"
+            "/cpu/ReadMe.md ")
+
+    if "MatMulConstBOnly" not in extra_options:
+        extra_options["MatMulConstBOnly"] = True
+
+    quantizer = ONNXQuantizer(
+        model,
+        per_channel,
+        reduce_range,
+        mode,
+        False,  # static
+        weight_type,
+        QuantType.QUInt8,  # dynamic activation only supports uint8
+        None,
+        nodes_to_quantize,
+        nodes_to_exclude,
+        op_types_to_quantize,
+        extra_options,
+    )
+
+    quantizer.quantize_model()
+    quantizer.model.save_model_to_file(model_output, use_external_data_format)

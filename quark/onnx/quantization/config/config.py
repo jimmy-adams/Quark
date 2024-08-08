@@ -83,6 +83,7 @@ class QuantizationConfig:
     per_channel: bool = False
     reduce_range: bool = False
     optimize_model: bool = False
+    use_static_quant: bool = True
     use_external_data_format: bool = False
 
     convert_fp16_to_fp32: bool = False

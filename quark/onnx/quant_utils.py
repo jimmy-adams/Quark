@@ -1975,6 +1975,81 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
         pass
 
 
+def print_quantize_dynamic_info(model_input: Union[str, Path, onnx.ModelProto], model_output: Union[str, Path],
+                                op_types_to_quantize: Union[List[str], None], per_channel: bool, reduce_range: bool,
+                                weight_type: Union[Any, VitisQuantType], nodes_to_quantize: List[str],
+                                nodes_to_exclude: List[str], use_external_data_format: bool, debug_mode: bool,
+                                extra_options: Dict[str, Any]) -> None:
+    """
+    print os_cpu, time, tool_version, quantized_configuration information.
+    """
+
+    def _print_time_info() -> None:
+        """
+        print time information.
+        """
+        now = datetime.now()
+        print("[VAI_Q_ONNX_INFO]: Time information:")
+        print(now)
+
+    def _print_os_cpu_info() -> None:
+        """
+        print os_cpu information.
+        """
+        system_info = platform.system()
+        node_info = platform.node()
+        release_info = platform.release()
+        version_info = platform.version()
+        machine_info = platform.machine()
+        processor_info = platform.processor()
+        print("[VAI_Q_ONNX_INFO]: OS and CPU information:")
+        print("{:>50}".format("system ---"), system_info)
+        print("{:>50}".format("node ---"), node_info)
+        print("{:>50}".format("release ---"), release_info)
+        print("{:>50}".format("version ---"), version_info)
+        print("{:>50}".format("machine ---"), machine_info)
+        print("{:>50}".format("processor ---"), processor_info)
+
+    def _print_tools_version_info() -> None:
+        """
+        print tools version information.
+        """
+        python_version = platform.python_version()
+        onnx_version = onnx.__version__  # type: ignore[attr-defined]
+        onnxruntime_version = ort.__version__
+        quark_onnx_version = __version__
+        print("[VAI_Q_ONNX_INFO]: Tools version information:")
+        print("{:>50}".format("python ---"), python_version)
+        print("{:>50}".format("onnx ---"), onnx_version)
+        print("{:>50}".format("onnxruntime ---"), onnxruntime_version)
+        print("{:>50}".format("quark.onnx ---"), quark_onnx_version)
+
+    def _print_quantized_config_info() -> None:
+        """
+        print quantized configuration information.
+        """
+        print("[VAI_Q_ONNX_INFO]: Quantized Configuration information:")
+        print("{:>50}".format("model_input ---"), model_input)
+        print("{:>50}".format("model_output ---"), model_output)
+        print("{:>50}".format("op_types_to_quantize ---"), op_types_to_quantize)
+        print("{:>50}".format("per_channel ---"), per_channel)
+        print("{:>50}".format("reduce_range ---"), reduce_range)
+        print("{:>50}".format("weight_type ---"), weight_type)
+        print("{:>50}".format("nodes_to_quantize ---"), nodes_to_quantize)
+        print("{:>50}".format("nodes_to_exclude ---"), nodes_to_exclude)
+        print("{:>50}".format("use_external_data_format ---"), use_external_data_format)
+        print("{:>50}".format("debug_mode ---"), debug_mode)
+        print("{:>50}".format("extra_options ---"), extra_options)
+
+    try:
+        _print_time_info()
+        _print_os_cpu_info()
+        _print_tools_version_info()
+        _print_quantized_config_info()
+    except Exception as e:
+        pass
+
+
 def find_int16_scale(x: float) -> Tuple[float, float, float]:
     """
     Given a float value, find the closest value corresponding to  M and 2**N,
