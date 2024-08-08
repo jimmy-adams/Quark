@@ -2,12 +2,13 @@
 # Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from torch import ops  # type: ignore[attr-defined]
+import torch
 from torch.fx import GraphModule
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
 from quark.torch.quantization.config.config import QuantizationConfig
-from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr
+from quark.torch.quantization.graph.torch_utils import is_linear_node
+from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr, is_all_nodes_save_parameters
 from quark.torch.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -22,8 +23,9 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
         optional: [bias=None]
     '''
     count_replace_num = 0  # used for debug and trace
+    recognized_but_not_optimized = 0
     for n in m.graph.nodes:
-        if n.op != "call_function" or n.target != ops.aten.linear.default:
+        if not is_linear_node(n):
             continue
         linear_node = n
         input_activation_node = linear_node.args[0]
@@ -33,6 +35,12 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
         need_to_delete_node = [linear_node, weight_node]
         if bias_node is not None:
             need_to_delete_node.append(bias_node)
+
+        # pre check if linear's weight/bias is not parameters, we skip replace
+        need_check_node = [weight_node] if bias_node is None else [weight_node, bias_node]
+        if not is_all_nodes_save_parameters(m, need_check_node):
+            recognized_but_not_optimized += 1
+            continue
 
         linear_weight = get_param_and_del_attr(m, weight_node)
         assert linear_weight is not None
@@ -46,7 +54,9 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
         quantized_linear = QuantLinear(in_features, out_features, linear_weight.device, bias, empty_config)
         quantized_linear.weight = linear_weight
         if bias:
-            quantized_linear.bias = get_param_and_del_attr(m, bias_node)
+            linear_bias = get_param_and_del_attr(m, bias_node)
+            assert isinstance(linear_bias, torch.nn.Parameter)
+            quantized_linear.bias = linear_bias
 
         quant_linear_name = linear_node.name + replace_ops_module_name_suffix[QuantLinear]
         setattr(m, quant_linear_name, quantized_linear)
@@ -57,7 +67,8 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
         [m.graph.erase_node(node) for node in need_to_delete_node]
         count_replace_num += 1
 
-    logger.info("Totally replace ops.aten.linear to {} count:\t{}".format(QuantLinear.__name__, count_replace_num))
+    logger.info("Totally replace ops.aten.linear to {} count:\t{}, found but skip: {}".format(
+        QuantLinear.__name__, count_replace_num, recognized_but_not_optimized))
 
     m.graph.eliminate_dead_code()
     m.recompile()

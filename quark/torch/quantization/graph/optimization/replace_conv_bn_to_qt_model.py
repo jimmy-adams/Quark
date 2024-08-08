@@ -3,11 +3,10 @@
 # SPDX-License-Identifier: MIT
 #
 import torch
-from torch import ops  # type: ignore[attr-defined]
 from torch.fx import GraphModule
 # from torch.nn.utils.fusion import fuse_conv_bn_weights
-from quark.torch.quantization.graph.torch_utils import is_conv2d_node
-from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr
+from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm2d_node
+from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr, is_all_nodes_save_parameters
 from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.config.config import QuantizationConfig
@@ -28,12 +27,10 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         required: [input, weight]
         optional: [bias, running_mean, running_var, training]
     '''
-    batch_norm_ops = (ops.aten.batch_norm.default, ops.aten.cudnn_batch_norm.default,
-                      ops.aten.native_batch_norm.default, ops.aten._native_batch_norm_legit.default,
-                      ops.aten.miopen_batch_norm.default)
     count_replace_num = 0  # used for track
+    recognized_but_not_optimized = 0
     for n in m.graph.nodes:
-        if n.op != "call_function" or n.target not in batch_norm_ops:
+        if not is_batchnorm2d_node(n):
             continue
         bn_node = n
         maybe_conv_node = bn_node.args[0]
@@ -54,6 +51,13 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         bn_rm_node = bn_node.args[3]
         bn_rv_node = bn_node.args[4]
         need_to_delete_node += [bn_w_node, bn_b_node, bn_rm_node, bn_rv_node]
+
+        # pre check if conv's weight/bias bn'weight/bias is not parameters, we skip replace
+        need_check_node = [conv_weight_node] if conv_bias_node is None else [conv_weight_node, conv_bias_node]
+        need_check_node += [bn_w_node, bn_b_node]
+        if not is_all_nodes_save_parameters(m, need_check_node):
+            recognized_but_not_optimized += 1
+            continue
 
         # conv and bn param
         conv_weight = get_param_and_del_attr(m, conv_weight_node)
@@ -82,6 +86,8 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         bn_b = get_param_and_del_attr(m, bn_b_node)
         bn_run_m = get_param_and_del_attr(m, bn_rm_node)
         bn_run_v = get_param_and_del_attr(m, bn_rv_node)
+        assert isinstance(bn_w, torch.nn.Parameter)
+        assert isinstance(bn_b, torch.nn.Parameter)
 
         bn_training = bn_node.args[5]  # not used
         bn_momentum = bn_node.args[6]
@@ -122,8 +128,8 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
                 need_to_delete_node.insert(0, next_node)
         [m.graph.erase_node(node) for node in need_to_delete_node]
         count_replace_num += 1
-    logger.info("Totally replace op.conv2d->op.bn to {} count:\t{}".format(QuantizedConvBatchNorm2d.__name__,
-                                                                           count_replace_num))
+    logger.info("Totally replace op.conv2d->op.bn to {} count:\t{}, found but skip: {}".format(
+        QuantizedConvBatchNorm2d.__name__, count_replace_num, recognized_but_not_optimized))
     m.graph.eliminate_dead_code()
     m.recompile()
     return

@@ -7,7 +7,6 @@ import types
 import torch
 import torch.fx
 from torch import ops  # type: ignore[attr-defined]
-from quark.torch.quantization.graph.optimization.activate_dropout import ActivateDropoutNode
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 from quark.torch.utils.log import DebugLogger, ScreenLogger
@@ -15,9 +14,28 @@ from quark.torch.utils.log import DebugLogger, ScreenLogger
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
+# NOTE different torch version and device may parse to different ops
+LINEAR_OPS = [ops.aten.linear.default]
+CONV1D_OPS = [ops.aten.conv1d.default]
+CONV2D_OPS = [ops.aten.conv2d.default]
+CONV3D_OPS = [ops.aten.conv3d.default]
+# the possible dropout ops that parse from nn.Dropout()
+DROPOUT_OPS = [ops.aten.dropout.default, ops.aten.dropout_.default, ops.aten.native_dropout.default]
+# return type -> (Tensor, Tensor)
+
+# the possible batchnorm ops that parse from nn.BatchNorm2d()
+BATCHNORM_OPS = [
+    ops.aten.batch_norm.default, ops.aten.cudnn_batch_norm.default, ops.aten.native_batch_norm.default,
+    ops.aten._native_batch_norm_legit.default, ops.aten.miopen_batch_norm.default
+]
+
+
+def is_linear_node(node: torch.fx.Node) -> bool:
+    return node.op == "call_function" and node.target in LINEAR_OPS
+
 
 def is_conv_like_node(node: torch.fx.Node) -> bool:
-    return node.target in [ops.aten.conv2d.default, ops.aten.linear.default, ops.aten.conv1d.default]
+    return node.target in LINEAR_OPS + CONV1D_OPS + CONV2D_OPS + CONV3D_OPS
 
 
 def is_call_module_node(node: torch.fx.Node) -> bool:
@@ -28,21 +46,35 @@ def is_conv1d_node(n: torch.fx.Node) -> bool:
     """
     Return whether the node refers to an aten conv1d op.
     """
-    return n.op == "call_function" and n.target == ops.aten.conv1d.default
+    return n.op == "call_function" and n.target in CONV1D_OPS
 
 
 def is_conv2d_node(n: torch.fx.Node) -> bool:
     """
     Return whether the node refers to an aten conv2d op.
     """
-    return n.op == "call_function" and n.target == ops.aten.conv2d.default
+    return n.op == "call_function" and n.target in CONV2D_OPS
 
 
 def is_conv3d_node(n: torch.fx.Node) -> bool:
     """
     Return whether the node refers to an aten conv3d op.
     """
-    return n.op == "call_function" and n.target == ops.aten.conv3d.default
+    return n.op == "call_function" and n.target in CONV3D_OPS
+
+
+def is_batchnorm2d_node(n: torch.fx.Node) -> bool:
+    """
+    Return whether the node refers to an aten batch_norm op.
+    """
+    return n.op == "call_function" and n.target in BATCHNORM_OPS
+
+
+def is_dropout_node(n: torch.fx.Node) -> bool:
+    """
+    Return whether the node refers to an aten dropout op.
+    """
+    return n.op == "call_function" and n.target in DROPOUT_OPS
 
 
 # ------------------------QAT -----------------
@@ -99,6 +131,7 @@ def _move_exported_model_to_eval(model: torch.fx.GraphModule) -> torch.fx.GraphM
     This is equivalent to model.eval() but only for certain special ops like dropout, batchnorm.
     QAT users should call this before performing inference on the model.
     """
+    from quark.torch.quantization.graph.optimization.activate_dropout import ActivateDropoutNode
     _active_bn_(model=model, enable=False)
     _enable_observer(model=model, enable=False)
     _enable_fake_quant(model=model, enable=True)
@@ -113,6 +146,7 @@ def _move_exported_model_to_train(model: torch.fx.GraphModule) -> torch.fx.Graph
     This is equivalent to model.train() but only for certain special ops like dropout, batchnorm.
     QAT users should call this before performing training on the model.
     """
+    from quark.torch.quantization.graph.optimization.activate_dropout import ActivateDropoutNode
     _active_bn_(model=model, enable=True)
     _enable_observer(model=model, enable=True)
     _enable_fake_quant(model=model, enable=True)

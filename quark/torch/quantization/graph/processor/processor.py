@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-
+import types
 import torch.fx
 from torch.fx import Node
 from typing import Callable, Optional
@@ -16,6 +16,8 @@ from quark.torch.quantization.graph.processor.processor_utils import _convert_sc
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR
 from quark.torch.quantization.graph.processor.processor_utils import propagate_annotation
 from quark.torch.quantization.graph.torch_utils import allow_exported_model_train_eval
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
+# from quark.torch.quantization.graph.optimization.remove_dropout_node import RemoveDropoutNode
 from quark.torch.utils.log import DebugLogger, ScreenLogger
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
@@ -45,7 +47,7 @@ def _quant_optimize(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
         '''
     # 1: [ops.aten.conv2d -> ops.aten.cudnn_batch_norm] -> QuantizedConvBatchNorm2d/QuantizedConv2d
     # TODO further refin 1.if CLE etc. con + bn -> qconv 2. IF NO FOLD: conv + vn -> QuantizedConvBatchNorm2d
-    replace_conv2dbn_quantizedconv_module(model)  # PTQ (QuantizedConv2d) QAT(QuantizedConvBatchNorm2d)
+    replace_conv2dbn_quantizedconv_module(model)
     # 2: [ops.aten.linear] -> QuantLinear
     replace_linear_qtlinear(model)
     # 3: [ops.aten.conv2d] -> QuantConv2d
@@ -88,6 +90,21 @@ def annotate(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModul
     return model
 
 
+def freeze_model(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
+    '''
+    After quantization, we need to export model (e.g onnx, torch.export),
+    we regard the users will not need further calibration, training, optimization.
+    '''
+    # 1 if find QuantizedConvBatchNorm2d, then merge bn to conv, let the forward like a naive conv
+    for module in model.modules():
+        if isinstance(module, QuantizedConvBatchNorm2d):
+            module.merge_bn_to_conv()
+    # 2 if find dropout layer, delete them
+    # model = RemoveDropoutNode().apply(model)
+    logger.info('Freeze quantized torch.fx.GraphModule ')
+    return model
+
+
 def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
     model_device = [module for module in model.parameters()][0].device
     original_graph_meta = model.meta
@@ -100,4 +117,5 @@ def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx
     # inset the quantizer
     model = insert_quantizer(model)
     model.meta.update(original_graph_meta)
+    model.freeze_model = types.MethodType(freeze_model, model)  # type: ignore [assignment]
     return allow_exported_model_train_eval(model)

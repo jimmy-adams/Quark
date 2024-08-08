@@ -4,7 +4,9 @@
 #
 import copy
 from torch.fx import GraphModule, Node
+import torch
 from torch.nn.parameter import Parameter
+from typing import Union, List
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
@@ -20,11 +22,27 @@ replace_ops_module_name_suffix = {
 }
 
 
-def get_param_and_del_attr(m: GraphModule, node: Node) -> Parameter:
+def is_all_nodes_save_parameters(m: GraphModule, nodes: List[Node]) -> bool:
+    is_parameters = True
+    for node in nodes:
+        assert len(node._input_nodes) == 0, "node: {}'s input is not None, Please check".format(node.name)
+        assert node.op == "get_attr"
+        assert node is not None
+        if not isinstance(
+                _get_tensor_constant_from_node(node, m),  # type: ignore [no-untyped-call]
+                torch.nn.Parameter):
+            is_parameters = False
+            return is_parameters
+    return is_parameters
+
+
+def get_param_and_del_attr(m: GraphModule, node: Node) -> Union[Parameter, torch.Tensor]:
     assert len(node._input_nodes) == 0, "node: {}'s input is not None, can not delete directly".format(node.name)
     assert node.op == "get_attr"
     assert node is not None
-    param_or_tensor: Parameter = copy.deepcopy(_get_tensor_constant_from_node(node, m))  # type: ignore
+    param_or_tensor: Union[Parameter, torch.Tensor] = copy.deepcopy(_get_tensor_constant_from_node(
+        node, m))  # type: ignore [no-untyped-call]
+    assert isinstance(param_or_tensor, (Parameter, torch.Tensor))
     assert type(node.target) is str
     delattr(m, node.target)
     return param_or_tensor

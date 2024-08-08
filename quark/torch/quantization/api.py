@@ -19,7 +19,6 @@ from quark.torch.quantization.graph.processor.processor import prepare_quant_mod
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
-from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.tensor_quantize import FakeQuantize, FreezedFakeQuantize
 from quark.torch.quantization.utils import deep_compare
 from quark.torch.utils.log import ScreenLogger
@@ -150,10 +149,9 @@ class ModelQuantizer:
                     freezed_quantized_module = FreezedFakeQuantize.from_fake_quantize(module)
                     set_op_by_name(model, name, freezed_quantized_module)
 
-        # ----Flod bn layer to conv's weight and conv's bias(inactivate bn layer) --------------
-        for module in model.modules():
-            if isinstance(module, QuantizedConvBatchNorm2d):
-                module.merge_bn_to_conv()
+        # ----if model is quantized in fx.graph mode--------------
+        if isinstance(model, torch.fx.GraphModule):
+            model = model.freeze_model()
         logger.info("Freeze model end.")
         return model
 
