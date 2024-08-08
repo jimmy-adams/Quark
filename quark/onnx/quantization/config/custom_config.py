@@ -174,6 +174,12 @@ DEFAULT_S16S16_MIXED_S8S8_CONFIG = QuantizationConfig(calibrate_method=Calibrati
                                                           }
                                                       })
 
+DEFAULT_INT8_TRANSFORMER_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                                     quant_format=QuantFormat.QDQ,
+                                                     activation_type=QuantType.QInt8,
+                                                     weight_type=QuantType.QInt8,
+                                                     enable_npu_transformer=True)
+
 DefaultConfigMapping = {
     'XINT8': DEFAULT_XINT8_CONFIG,
     'XINT8_ADAROUND': DEFAULT_XINT8_ADAROUND_CONFIG,
@@ -193,6 +199,7 @@ DefaultConfigMapping = {
     'BF16': DEFAULT_BF16_CONFIG,
     'BFP16': DEFAULT_BFP16_CONFIG,
     'S16S16_MIXED_S8S8': DEFAULT_S16S16_MIXED_S8S8_CONFIG,
+    'INT8_TRANSFORMER': DEFAULT_INT8_TRANSFORMER_CONFIG,
 }
 
 
