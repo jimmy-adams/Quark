@@ -15,7 +15,6 @@ jobs:
     runs-on: ROCM
     outputs:
       published: ${{ steps.publish_whl.outputs.published }}
-      conv_result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
     steps:
 
     - uses: actions/checkout@v3
@@ -68,13 +67,6 @@ jobs:
     - name: unit test
       run: |
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
-
-    - name: Check and upload coverage result
-      id: check_and_upload_cov
-      uses: ./.github/actions/check_and_upload
-      with:
-        upload_path: ./test/htmlcov
-        artifact_name: nightly_cov_result
 
     - name: Publish whl
       id: publish_whl
@@ -160,12 +152,3 @@ jobs:
           artifact_name: nightly_reports
           source_branch: ${{ needs.test.outputs.branch }}
           deploy_type: testreports
-
-      - name: Deploy cov results
-        if: needs.build_and_upload_whl.outputs.conv_result_exists == 'true'
-        uses: ./.github/actions/download_and_deploy
-        with:
-          artifact_name: nightly_cov_result
-          source_branch: ${{ needs.test.outputs.branch }}
-          deploy_type: coverage
-          github_token: ${{ secrets.GITHUB_TOKEN }}

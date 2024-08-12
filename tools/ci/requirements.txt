@@ -1,4 +1,6 @@
 pandas
+recommonmark
+sphinx==7.3.7
 sphinx-markdown-tables
 sphinx_pdj_theme
 tabulate

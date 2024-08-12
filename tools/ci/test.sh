@@ -114,7 +114,6 @@ summarize_reg_results(){
 
 turn_results_to_htmls(){
     cd ${WKSPACE_ROOT_DIR}/tools/ci/
-    pip install -r ${WKSPACE_ROOT_DIR}/docs/requirements.txt
     cp -r ${WKSPACE_ROOT_DIR}/logs_regression_test/* ./sphinx_reg_result/
     sphinx-build -M html sphinx_reg_result ./_docs_build/
 }
