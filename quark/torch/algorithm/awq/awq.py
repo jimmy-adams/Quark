@@ -100,7 +100,7 @@ class AwqProcessor(BaseAlgoProcessor):
         group_size = layers[0]._weight_quantizer.group_size
         for _m in layers:
             assert _m._weight_quantizer.group_size == group_size
-        if group_size > 0:
+        if group_size is not None and group_size > 0:
             weight = weight.view(-1, group_size)
         w_scale = weight.abs() / weight.abs().amax(dim=1, keepdim=True)
         w_scale = w_scale.view(org_shape)
@@ -208,7 +208,7 @@ class AwqProcessor(BaseAlgoProcessor):
         # w           [co, ci]      -> [co, 1, n_group, group size]
         # input_feat  [n_token, ci] -> [1, n_token, n_group, group size]
         tmp_group_size = named_linears._weight_quantizer.group_size
-        group_size = tmp_group_size if tmp_group_size > 0 else w.shape[1]
+        group_size = tmp_group_size if tmp_group_size is not None and tmp_group_size > 0 else w.shape[1]
         input_feat = input_feat.view(-1, input_feat.shape[-1])
         input_feat = input_feat.reshape(1, input_feat.shape[0], -1, group_size)
         n_sample_token = min(input_feat.shape[1], n_sample_token)
@@ -291,7 +291,7 @@ class AwqProcessor(BaseAlgoProcessor):
         if not get_scale_zp:
             org_w_shape = w.shape
             group_size = linear_layer._weight_quantizer.group_size
-            if group_size > 0:
+            if group_size is not None and group_size > 0:
                 assert org_w_shape[-1] % group_size == 0
                 w = w.reshape(-1, group_size)
             else:

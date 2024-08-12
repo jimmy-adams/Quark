@@ -158,7 +158,12 @@ class QuantizationSpec:
     mx_element_dtype: Optional[Dtype] = None
 
     def __post_init__(self) -> None:
-        pass
+        self._verify_config()
+
+    def _verify_config(self) -> None:
+        if self.qscheme == QSchemeType.per_group:
+            assert self.ch_axis is not None
+            assert self.group_size is not None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
