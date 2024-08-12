@@ -106,7 +106,7 @@ AdaRound
 
 An example of quantizing a mobilenetv2_050.lamb_in1k model using the
 AadRound in ONNX for Quark is provided
-examples/onnx/accuracy_improvement/adaround/README.rst. The table below
+examples/onnx/accuracy_improvement/adaround/README. The table below
 shows the accuracy improved by applying AdaRound. 
 
 +-------+-------------------+---------------------+-------------------+
@@ -130,7 +130,7 @@ AdaQuant
 
 An example of quantizing a mobilenetv2_050.lamb_in1k model using the
 AdaQuant in ONNX for Quark is provided
-examples/onnx/accuracy_improvement/adaquant/README.rst. The table below
+examples/onnx/accuracy_improvement/adaquant/README. The table below
 shows the accuracy improved by applying AdaQuant. 
 
 +-------+-------------------+---------------------+-------------------+

@@ -119,4 +119,4 @@ Examples
 
 Here is an example of quantizing a densenet121.ra_in1k model using the
 mixed precision provided in Quark for ONNX in
-examples/onnx/accuracy_improvement/mixed_precision/README.rst.
+examples/onnx/accuracy_improvement/mixed_precision/README.
