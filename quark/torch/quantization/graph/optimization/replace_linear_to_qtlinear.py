@@ -39,6 +39,8 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
         # pre check if linear's weight/bias is not parameters, we skip replace
         need_check_node = [weight_node] if bias_node is None else [weight_node, bias_node]
         if not is_all_nodes_save_parameters(m, need_check_node):
+            logger.warning(
+                "Not all Nodes: {} save Parameters, skip replace to QuantLinear model".format(need_check_node))
             recognized_but_not_optimized += 1
             continue
 
