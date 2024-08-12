@@ -140,3 +140,7 @@ test/smoke_test_output/
 
 # onnx files
 *.onnx
+
+# document generation
+_docs_build
+/docs/_docs

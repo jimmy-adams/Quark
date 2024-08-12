@@ -69,16 +69,18 @@ class ModelExporter:
             None
         **Examples**:
 
-            default exporting:
             .. code-block:: python
+
+                # default exporting:
                 export_path = "./output_dir"
                 from quark.torch import ModelExporter
                 from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
                 exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
                 exporter.export_model_info(model, quant_config=quant_config)
 
-            vllm adopted exporting:
             .. code-block:: python
+
+                # vllm adopted exporting:
                 export_path = "./output_dir"
                 from quark.torch import ModelExporter
                 from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG

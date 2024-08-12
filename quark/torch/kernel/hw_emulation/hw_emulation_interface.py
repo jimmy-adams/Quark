@@ -431,6 +431,8 @@ def real_quantize_int_per_group_affine(inputs: torch.Tensor, scale: torch.Tensor
     zp_transpose = torch.transpose(zero_point, axis, -1)
 
     inputs_shape = inputs_transpose.shape
+    scale_shape = scale_transpose.shape
+    g_size = inputs_shape[-1] // scale_shape[-1]
 
     inputs_reshape = torch.reshape(inputs_transpose, (-1, inputs_transpose.shape[-1]))
     scale_reshape = torch.reshape(scale_transpose, (-1, scale_transpose.shape[-1]))
@@ -438,7 +440,7 @@ def real_quantize_int_per_group_affine(inputs: torch.Tensor, scale: torch.Tensor
 
     quant_dim = inputs_transpose.shape[-1]
     inputs_div = inputs_reshape / scale_reshape[:, torch.arange(quant_dim) //
-                                                group_size] + zp_reshape[:, torch.arange(quant_dim) // group_size]
+                                                g_size] + zp_reshape[:, torch.arange(quant_dim) // g_size]
     res = torch.round(inputs_div).clamp(quant_min, quant_max)
     res = res.reshape(inputs_shape).transpose(-1, axis)
 

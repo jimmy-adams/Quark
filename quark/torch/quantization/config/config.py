@@ -240,7 +240,7 @@ class SmoothQuantConfig(AlgoConfig):
     :param type[SmoothQuantProcessor] processor: The processor object that applies the algorithm.
     """
     name: str = "smoothquant"
-    alpha: int = 1
+    alpha: float = 1
     scale_clamp_min: float = 1e-3
     scaling_layers: Optional[List[Dict[str, str]]] = None
     embedding_layers: Optional[List[str]] = None

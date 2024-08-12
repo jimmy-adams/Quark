@@ -26,4 +26,6 @@ ignore =
 
 exclude =
     setup.py,
-    __init__.py
+    __init__.py,
+    ./docs/source/conf.py,
+    ./docs/source/conf_for_github.py

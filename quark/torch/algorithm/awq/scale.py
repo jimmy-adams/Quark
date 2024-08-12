@@ -100,6 +100,11 @@ def scale_fc_fc(fc1: nn.Module, fc2: nn.Module, scales: torch.Tensor) -> None:
     assert isinstance(fc2, nn.Linear)
     scales = scales.to(fc1.weight.device)
 
+    if fc1.weight.shape[0] != scales.size(0):
+        import warnings
+        warnings.warn("Smoothing for group query attention is not supported. Skipped!")
+        return
+
     fc1.weight[-scales.size(0):].div_(scales.view(-1, 1))
     if fc1.bias is not None:
         fc1.bias.div_(scales.view(-1))

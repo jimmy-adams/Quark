@@ -217,7 +217,7 @@ class _ConvBnNd(nn.modules.conv._ConvNd, QuantMixin):
     def broadcast_correction(self, c: torch.Tensor) -> torch.Tensor:
         """Broadcasts a correction factor to the output for elementwise operations.
 
-    Two tensors are “broadcastable” if the following rules hold:
+    Two tensors are "broadcastable" if the following rules hold:
       - Each tensor has at least one dimension.
       - When iterating over the dimension sizes, starting at the trailing
         dimension, the dimension sizes must either be equal,

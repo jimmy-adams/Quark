@@ -27,7 +27,7 @@ mv $temp_dir/*.whl $target_dir/
 
 echo "Copying examples directory..."
 cp -r examples LICENSE $target_dir/
-cp docs/source/md_sources/readme_for_tar.md $target_dir/README.md
+cp docs/source/readme_for_zip.md $target_dir/README.md
 
 echo "Compiling Sphinx documentation..."
 cd docs

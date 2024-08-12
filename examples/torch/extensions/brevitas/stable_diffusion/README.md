@@ -25,3 +25,7 @@ This example applies PTQ quantization on SDXL model. It applies activation equal
 ```bash
 python main_quark.py --resolution 1024 --batch 1 --model stabilityai/stable-diffusion-xl-base-1.0 --conv-weight-bit-width 8 --linear-weight-bit-width 8 --dtype float16 --weight-quant-type sym  --calibration-steps 8 --guidance-scale 8. --use-negative-prompts --activation-eq
 ```
+<!--
+## License
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

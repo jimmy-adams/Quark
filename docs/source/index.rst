@@ -10,13 +10,16 @@ Welcome to Quark's documentation!
 .. toctree::
    :maxdepth: 1
    
-   Quark Overview <md_sources/quark_main_gen.md>
-   Installation Guide <md_sources/install.md>
-   User Guide <md_sources/user_guide_gen.md>
+   What's New <whats_new.rst>
+   Quark Overview <quark_overview.rst>
+   Installation <install.rst>
+   Getting Started <getting_started.rst>
+   Highlight Features <highlight_features.rst>
+   User Guide <user_guide.rst>
    APIs <apis.rst>
-   Examples <md_sources/example_gen.md>
-   Tutorial <md_sources/tutorial_gen.md>
-   FAQ <md_sources/faq.md>
+   Examples <example.rst>
+   Release Note <release_note.rst>
+   FAQ <faq.rst>
 
 ..
   ------------
