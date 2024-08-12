@@ -2496,3 +2496,23 @@ class ONNXQuantizedModel(object):
                 break  # Got the target node and break
 
         return node_struct
+
+
+def check_ir_version(model_path: str) -> bool:
+    model = onnx.load(model_path)
+    ir_version = model.ir_version
+    return ir_version >= 4
+
+
+def check_opset_version(model_path: str) -> bool:
+    model = onnx.load(model_path)
+    opset_version: int = model.opset_import[0].version
+    return opset_version >= 10
+
+
+def check_qdq_model(model_path: str) -> bool:
+    model = onnx.load(model_path)
+    nodes = [node.op_type for node in model.graph.node]
+    qdq_ops = {'QuantizeLinear', 'DequantizeLinear', 'VitisQuantizeLinear', 'VitisDequantizeLinear', 'BFPFixNeuron'}
+    is_qdq_model = any(op in qdq_ops for op in nodes)
+    return is_qdq_model

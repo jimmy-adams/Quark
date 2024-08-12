@@ -26,7 +26,8 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           run_onnx_model, print_quantize_info, print_quantize_dynamic_info, is_ort_version_below,
                           Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes, print_fp32_nodes,
                           check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
-                          skip_node_with_inf_tensor, add_or_update_opset_import)
+                          skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version, check_opset_version,
+                          check_qdq_model)
 from .registry import QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry
 from .bias_correction import bias_correction
 from .smooth_quant import smooth_transforms
@@ -167,6 +168,15 @@ def quantize_static(
             input_data_range=None if "RandomDataReaderInputDataRange" not in extra_options else
             extra_options["RandomDataReaderInputDataRange"])
     check_onnx_model(model_input)
+    if not check_ir_version(model_input):
+        logger.warning(
+            'The ir version of input model is below 4. It is recommended to upgrade ir version to 7 or higher.')
+    if not check_opset_version(model_input):
+        logger.warning(
+            'The opset version of input model is below 10. It is recommended to upgrade opset version to 17 or higher.')
+    if check_qdq_model(model_input):
+        logger.error(
+            "The input model is already a quantized model. Please make sure that input model is a float model.")
     calib_data_size = extra_options.get('CalibDataSize', None)
     if calib_data_size is not None:
         logger.info(f'CalibDataSize is {calib_data_size}, use the {calib_data_size} data for calibration')
@@ -787,6 +797,18 @@ def quantize_static(
 
     if print_summary and fp32_nodes_dict:
         print_fp32_nodes(fp32_nodes_dict, model_output)
+        if not check_ir_version(model_input):
+            print(
+                'WARNING: The ir version of input model is below 4. It is recommended to upgrade ir version to 7 or higher.'
+            )
+        if not check_opset_version(model_input):
+            print(
+                'WARNING: The opset version of input model is below 10. It is recommended to upgrade opset version to 17 or higher.'
+            )
+        if check_qdq_model(model_input):
+            print(
+                "ERROR: The input model is already a quantized model. Please make sure that input model is a float model."
+            )
 
 
 def quantize_dynamic(
