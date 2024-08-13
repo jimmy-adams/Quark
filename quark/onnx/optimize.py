@@ -639,7 +639,6 @@ class Optimize(object):
         TARGET_OPS = ('ConvTranspose', 'Gemm')
 
         remove_nodes = []
-        remove_inits = []
 
         for node in onnx_model.model.graph.node:
             if node.op_type != 'BatchNormalization' or self.should_quantize_node(node):
@@ -734,12 +733,10 @@ class Optimize(object):
 
             # TODO: has shared initializers?
             remove_nodes.append(node)
-            remove_inits.extend([bn_gamma_init, bn_beta_init, bn_mean_init, bn_var_init])
 
             logger.info(f"Folded {node.op_type} {node.name} to {target_node.op_type} {target_node.name}.")
 
         onnx_model.remove_nodes(remove_nodes)
-        onnx_model.remove_initializers(remove_inits)
         onnx_model.clean_initializers()
         onnx_model.topological_sort()
         self.model = onnx_model.model
@@ -843,7 +840,6 @@ class Optimize(object):
         TARGET_OPS = ('ConvTranspose', 'Gemm', 'Conv')
 
         remove_nodes = []
-        remove_inits = []
 
         for node in onnx_model.model.graph.node:
 
@@ -974,12 +970,10 @@ class Optimize(object):
 
             # TODO: has shared initializers?
             remove_nodes.append(node)
-            remove_inits.extend([bn_gamma_init, bn_beta_init, bn_mean_init, bn_var_init])
 
             logger.info(f"Folded {node.op_type} {node.name} to {target_node.op_type} {target_node.name}.")
 
         onnx_model.remove_nodes(remove_nodes)
-        onnx_model.remove_initializers(remove_inits)
         onnx_model.clean_initializers()
         onnx_model.topological_sort()
         self.model = onnx_model.model
