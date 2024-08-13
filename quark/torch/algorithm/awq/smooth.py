@@ -41,6 +41,14 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         self.scaling_layers = quant_algo_config.scaling_layers
         self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
+        if hasattr(quant_algo_config, "num_attention_heads"):
+            self.num_attention_heads = quant_algo_config.num_attention_heads
+        else:
+            self.num_attention_heads = -1
+        if hasattr(quant_algo_config, "num_key_value_heads"):
+            self.num_key_value_heads = quant_algo_config.num_key_value_heads
+        else:
+            self.num_key_value_heads = -1
 
     def apply(self) -> None:
         forward_pass_use_cache = self.model.config.use_cache
@@ -62,7 +70,12 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
                                                                          self.module_kwargs, self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], act_scales, **layer) for layer in module_config]
-            apply_scale(self.modules[i], scales_list, input_feat_dict=None, device=self.device)
+            apply_scale(self.modules[i],
+                        scales_list,
+                        input_feat_dict=None,
+                        device=self.device,
+                        num_attention_heads=self.num_attention_heads,
+                        num_key_value_heads=self.num_key_value_heads)
             self.modules[i] = cast(
                 nn.Module, move_to_device(self.modules[i], CPU if force_layer_back_to_cpu else cur_layer_device))
             clear_memory()

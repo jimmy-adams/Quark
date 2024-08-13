@@ -32,12 +32,12 @@ def apply_clip(module: nn.Module, clip_list: List[Tuple[str, torch.Tensor]], dev
         layer.cpu()
 
 
-def apply_scale(
-    module: nn.Module,
-    scales_list: List[Tuple[str, Tuple[str, ...], torch.Tensor]],
-    input_feat_dict: Optional[Dict[str, torch.Tensor]] = None,
-    device: Optional[torch.device] = torch.device('cuda')
-) -> None:
+def apply_scale(module: nn.Module,
+                scales_list: List[Tuple[str, Tuple[str, ...], torch.Tensor]],
+                input_feat_dict: Optional[Dict[str, torch.Tensor]] = None,
+                device: Optional[torch.device] = torch.device('cuda'),
+                num_attention_heads: int = 1,
+                num_key_value_heads: int = 1) -> None:
     for prev_op_name, layer_names, scales in scales_list:
         prev_op = get_op_by_name(module, prev_op_name)
         layers = [get_op_by_name(module, name) for name in layer_names]
@@ -48,7 +48,7 @@ def apply_scale(
 
         if isinstance(prev_op, nn.Linear):
             assert len(layers) == 1
-            scale_fc_fc(prev_op, layers[0], scales)
+            scale_fc_fc(prev_op, layers[0], scales, num_attention_heads, num_key_value_heads)
 
         elif any(isinstance(prev_op, t) for t in allowed_norms) or 'rmsnorm' in str(prev_op.__class__).lower():
             scale_ln_fcs(prev_op, layers, scales)
@@ -95,19 +95,34 @@ def scale_ln_fcs(ln: nn.Module, fcs: List[nn.Module], scales: torch.Tensor) -> N
 
 
 @torch.no_grad()
-def scale_fc_fc(fc1: nn.Module, fc2: nn.Module, scales: torch.Tensor) -> None:
+def scale_fc_fc(fc1: nn.Module,
+                fc2: nn.Module,
+                scales: torch.Tensor,
+                num_attention_heads: int = 1,
+                num_key_value_heads: int = 1) -> None:
     assert isinstance(fc1, nn.Linear)
     assert isinstance(fc2, nn.Linear)
     scales = scales.to(fc1.weight.device)
 
-    if fc1.weight.shape[0] != scales.size(0):
-        import warnings
-        warnings.warn("Smoothing for group query attention is not supported. Skipped!")
-        return
+    def get_group_query_attention_scales(scales: torch.Tensor, num_attention_heads: int,
+                                         num_key_value_heads: int) -> Tuple[torch.Tensor, ...]:
+        num_head_repeats = num_attention_heads // num_key_value_heads
+        head_dims = scales.numel() // num_attention_heads
+        scales_tmp = scales.view(num_key_value_heads, num_head_repeats,
+                                 head_dims).max(dim=1, keepdim=True)[0]  # (num_key_value_heads, 1, head_dims)
+        prev_scales = scales_tmp.reshape(-1)
+        scales = scales_tmp.expand(num_key_value_heads, num_head_repeats, head_dims).reshape(-1)
+        return prev_scales, scales
 
-    fc1.weight[-scales.size(0):].div_(scales.view(-1, 1))
+    # Group Query Attention
+    if fc1.weight.shape[0] != scales.size(0):
+        prev_scales, scales = get_group_query_attention_scales(scales, num_attention_heads, num_key_value_heads)
+    else:
+        # Multi-head Attention
+        prev_scales = scales
+    fc1.weight.div_(prev_scales.view(-1, 1))
     if fc1.bias is not None:
-        fc1.bias.div_(scales.view(-1))
+        fc1.bias.div_(prev_scales.view(-1))
 
     fc2.weight.mul_(scales.view(1, -1))
 

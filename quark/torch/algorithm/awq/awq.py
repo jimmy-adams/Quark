@@ -39,7 +39,14 @@ class AwqProcessor(BaseAlgoProcessor):
         self.scaling_layers = quant_algo_config.scaling_layers
         self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
-
+        if hasattr(quant_algo_config, "num_attention_heads"):
+            self.num_attention_heads = quant_algo_config.num_attention_heads
+        else:
+            self.num_attention_heads = -1
+        if hasattr(quant_algo_config, "num_key_value_heads"):
+            self.num_key_value_heads = quant_algo_config.num_key_value_heads
+        else:
+            self.num_key_value_heads = -1
         # self.fake_quantize = self.init_fake_quantize()
 
     def apply(self) -> None:
@@ -61,7 +68,12 @@ class AwqProcessor(BaseAlgoProcessor):
             module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
                                                                          self.module_kwargs, self.scaling_layers)
             scales_list = [self._search_best_scale(self.modules[i], **layer) for layer in module_config]
-            apply_scale(self.modules[i], scales_list, input_feat_dict=input_feat, device=common_device)
+            apply_scale(self.modules[i],
+                        scales_list,
+                        input_feat_dict=input_feat,
+                        device=common_device,
+                        num_attention_heads=self.num_attention_heads,
+                        num_key_value_heads=self.num_key_value_heads)
             scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
 
             # [STEP 3]: Compute and apply clipping list
