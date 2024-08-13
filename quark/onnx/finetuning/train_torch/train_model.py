@@ -53,7 +53,7 @@ class ModelOptimizer:
             quantizer = quant_module._module.weight_quantizer
             quantizer.use_soft_rounding = True
 
-            optimizer = torch.optim.Adam([quantizer.alpha], lr=params.lr)
+            optimizer = torch.optim.Adam([quantizer.alpha], lr=params.lr)  # type: ignore
         elif params.algorithm == "adaquant":
             optimize_vars = [quant_module._module.weight]
 
@@ -61,7 +61,7 @@ class ModelOptimizer:
             if params.update_bias and quant_module._module.bias_quantizer is not None:
                 optimize_vars.append(quant_module._module.bias)
 
-            optimizer = torch.optim.Adam(optimize_vars, lr=params.lr)
+            optimizer = torch.optim.Adam(optimize_vars, lr=params.lr)  # type: ignore
         else:
             logger.error("Unsupported algorithm {}".format(params.algorithm))
             raise NotImplementedError("Optimization algorithm not implemented.")

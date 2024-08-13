@@ -12,11 +12,11 @@ import torch
 class RoundHalfToEven(torch.autograd.Function):
 
     @staticmethod
-    def forward(ctx: torch.autograd.Function, t: torch.Tensor) -> torch.Tensor:  # type: ignore
+    def forward(ctx: torch.autograd.Function, t: torch.Tensor) -> torch.Tensor:
         return torch.round(t)
 
-    @staticmethod
-    def backward(ctx: torch.autograd.Function, grad_output: torch.Tensor) -> torch.Tensor:  # type: ignore
+    @staticmethod  # type: ignore
+    def backward(ctx: torch.autograd.Function, grad_output: torch.Tensor) -> torch.Tensor:
         grad_input = grad_output.clone()
         return grad_input
 
@@ -24,9 +24,8 @@ class RoundHalfToEven(torch.autograd.Function):
 class BaseQuantFunction(torch.autograd.Function):
 
     @staticmethod
-    def forward(  # type: ignore
-            ctx: Any, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, min_q: torch.Tensor,
-            max_q: torch.Tensor, round_func: Any) -> torch.Tensor:
+    def forward(ctx: Any, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, min_q: torch.Tensor,
+                max_q: torch.Tensor, round_func: Any) -> torch.Tensor:
         quant_t = round_func(tensor / scale) + zero_point
 
         # Save context for backward
@@ -41,9 +40,8 @@ class BaseQuantFunction(torch.autograd.Function):
 
         return quant_t
 
-    @staticmethod
-    def backward(  # type: ignore
-            ctx: Any, grad_output: torch.Tensor) -> Tuple[Optional[torch.Tensor], None, None, None, None, None]:
+    @staticmethod  # type: ignore
+    def backward(ctx: Any, grad_output: torch.Tensor) -> Tuple[Optional[torch.Tensor], None, None, None, None, None]:
         grad_mask, grad_mask_clip_boundary, scale = ctx.saved_tensors
 
         grad_input = grad_output * grad_mask
@@ -56,16 +54,14 @@ class BaseQuantFunction(torch.autograd.Function):
 class BaseDeQuantFunction(torch.autograd.Function):
 
     @staticmethod
-    def forward(  # type: ignore
-            ctx: torch.autograd.Function, tensor: torch.Tensor, scale: torch.Tensor,
-            zero_point: torch.Tensor) -> torch.Tensor:
+    def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, scale: torch.Tensor,
+                zero_point: torch.Tensor) -> torch.Tensor:
         ctx.save_for_backward(scale)
         ctx.save_for_backward(zero_point)
         return (tensor - zero_point) * scale
 
-    @staticmethod
-    def backward(  # type: ignore
-            ctx: torch.autograd.Function, grad_output: torch.Tensor) -> Tuple[torch.Tensor, None, None]:
+    @staticmethod  # type: ignore
+    def backward(ctx: torch.autograd.Function, grad_output: torch.Tensor) -> Tuple[torch.Tensor, None, None]:
         scale = ctx.saved_tensors
         zero_point = ctx.saved_tensors
         return (grad_output - zero_point) * scale, None, None
@@ -74,9 +70,8 @@ class BaseDeQuantFunction(torch.autograd.Function):
 class BaseQuantDequantFunction(torch.autograd.Function):
 
     @staticmethod
-    def forward(  # type: ignore
-            ctx: Any, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, min_q: torch.Tensor,
-            max_q: torch.Tensor, round_func: Any) -> torch.Tensor:
+    def forward(ctx: Any, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, min_q: torch.Tensor,
+                max_q: torch.Tensor, round_func: Any) -> torch.Tensor:
         quant_t = round_func(tensor / scale) + zero_point
         # quant_t = torch.minimum(torch.maximum(quant_t, min_q), max_q)
 
@@ -91,9 +86,8 @@ class BaseQuantDequantFunction(torch.autograd.Function):
 
         return quant_t
 
-    @staticmethod
-    def backward(  # type: ignore
-            ctx: Any, grad_output: torch.Tensor) -> Tuple[torch.Tensor, None, None, None, None, None]:
+    @staticmethod  # type: ignore
+    def backward(ctx: Any, grad_output: torch.Tensor) -> Tuple[torch.Tensor, None, None, None, None, None]:
         grad_mask, grad_mask_clip_boundary = ctx.saved_tensors
         grad_input = grad_output * grad_mask
         grad_input = grad_input * (1.0 - grad_mask_clip_boundary.to(torch.float32) + grad_mask_clip_boundary * 0.5)
@@ -103,9 +97,8 @@ class BaseQuantDequantFunction(torch.autograd.Function):
 class INTQuantFunction(torch.autograd.Function):
 
     @staticmethod
-    def forward(  # type: ignore
-            ctx: torch.autograd.Function, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
-            min_q: torch.Tensor, max_q: torch.Tensor, round_func: torch.autograd.Function) -> torch.Tensor:
+    def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
+                min_q: torch.Tensor, max_q: torch.Tensor, round_func: torch.autograd.Function) -> torch.Tensor:
         quant_t = round_func(tensor / scale) + zero_point
 
         # quant_t = torch.minimum(torch.maximum(quant_t, min_q), max_q)
@@ -113,24 +106,21 @@ class INTQuantFunction(torch.autograd.Function):
 
         return quant_t
 
-    @staticmethod
-    def backward(  # type: ignore
-            ctx: torch.autograd.Function,
-            grad_output: torch.Tensor) -> Tuple[torch.Tensor, None, None, None, None, None]:
+    @staticmethod  # type: ignore
+    def backward(ctx: torch.autograd.Function,
+                 grad_output: torch.Tensor) -> Tuple[torch.Tensor, None, None, None, None, None]:
         return grad_output, None, None, None, None, None
 
 
 class INTDeQuantFunction(torch.autograd.Function):
 
     @staticmethod
-    def forward(  # type: ignore
-            ctx: Any, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor) -> torch.Tensor:
+    def forward(ctx: Any, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor) -> torch.Tensor:
         ctx.save_for_backward(scale, zero_point)
         return (tensor - zero_point) * scale
 
-    @staticmethod
-    def backward(  # type: ignore
-            ctx: Any, grad_output: torch.Tensor) -> Tuple[torch.Tensor, None, None]:
+    @staticmethod  # type: ignore
+    def backward(ctx: Any, grad_output: torch.Tensor) -> Tuple[torch.Tensor, None, None]:
         scale, zero_point = ctx.saved_tensors
         return (grad_output - zero_point) * scale, None, None
 
@@ -138,17 +128,15 @@ class INTDeQuantFunction(torch.autograd.Function):
 class INTQuantDequantFunction(torch.autograd.Function):
 
     @staticmethod
-    def forward(  # type: ignore
-            ctx: torch.autograd.Function, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
-            min_q: torch.Tensor, max_q: torch.Tensor, round_func: torch.autograd.Function) -> torch.Tensor:
+    def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
+                min_q: torch.Tensor, max_q: torch.Tensor, round_func: torch.autograd.Function) -> torch.Tensor:
         quant_t = round_func(tensor / scale) + zero_point
         quant_t = (torch.clamp(quant_t, min_q, max_q) - zero_point) * scale
         return quant_t
 
-    @staticmethod
-    def backward(  # type: ignore
-            ctx: torch.autograd.Function,
-            grad_output: torch.Tensor) -> Tuple[torch.Tensor, None, None, None, None, None]:
+    @staticmethod  # type: ignore
+    def backward(ctx: torch.autograd.Function,
+                 grad_output: torch.Tensor) -> Tuple[torch.Tensor, None, None, None, None, None]:
         grad_input = grad_output.clone()
         return grad_input, None, None, None, None, None
 

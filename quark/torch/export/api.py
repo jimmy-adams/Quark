@@ -157,7 +157,7 @@ class ModelExporter:
                           input_names: List[str] = [],
                           output_names: List[str] = [],
                           verbose: bool = False,
-                          opset_version: Optional[str] = None,
+                          opset_version: Optional[int] = None,
                           do_constant_folding: bool = True,
                           operator_export_type: torch.onnx.OperatorExportTypes = torch.onnx.OperatorExportTypes.ONNX,
                           uint4_int4_flag: bool = False) -> None:
@@ -170,7 +170,7 @@ class ModelExporter:
             input_names (List[str]): Names to assign to the input nodes of the onnx graph, in order. Default is empty list.
             output_names (List[str]): Names to assign to the output nodes of the onnx graph, in order. Default is empty list.
             verbose (bool): Flag to control showing verbose log or no. Default is False
-            opset_version (Optional[str]): The version of the default (ai.onnx) opset to target.
+            opset_version (Optional[int]): The version of the default (ai.onnx) opset to target.
                 If not set, it will be valued the latest version that is stable for the current version of PyTorch.
             do_constant_folding (bool): Apply the constant-folding optimization. Default is False
             operator_export_type (torch.onnx.OperatorExportTypes): Export operator type in onnx graph.

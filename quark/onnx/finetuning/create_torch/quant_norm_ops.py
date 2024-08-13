@@ -17,14 +17,15 @@ class QInstanceNorm1d(QuantizeWrapper, InstanceNorm1d):
         InstanceNorm1d.__init__(self, **kwargs)
 
     def forward_impl(self, input: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
-        return torch.nn.functional.instance_norm(input,
-                                                 running_mean=None,
-                                                 running_var=None,
-                                                 weight=weight,
-                                                 bias=None,
-                                                 use_input_stats=True,
-                                                 momentum=self.momentum,
-                                                 eps=self.eps)
+        return torch.nn.functional.instance_norm(
+            input,
+            running_mean=None,
+            running_var=None,
+            weight=weight,
+            bias=None,
+            use_input_stats=True,
+            momentum=self.momentum,  # type: ignore
+            eps=self.eps)
 
 
 class QInstanceNorm2d(QuantizeWrapper, InstanceNorm2d):
@@ -34,14 +35,15 @@ class QInstanceNorm2d(QuantizeWrapper, InstanceNorm2d):
         InstanceNorm2d.__init__(self, **kwargs)
 
     def forward_impl(self, input: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
-        return torch.nn.functional.instance_norm(input,
-                                                 running_mean=None,
-                                                 running_var=None,
-                                                 weight=weight,
-                                                 bias=None,
-                                                 use_input_stats=True,
-                                                 momentum=self.momentum,
-                                                 eps=self.eps)
+        return torch.nn.functional.instance_norm(
+            input,
+            running_mean=None,
+            running_var=None,
+            weight=weight,
+            bias=None,
+            use_input_stats=True,
+            momentum=self.momentum,  # type: ignore
+            eps=self.eps)
 
 
 class QInstanceNorm3d(QuantizeWrapper, InstanceNorm3d):
@@ -51,11 +53,12 @@ class QInstanceNorm3d(QuantizeWrapper, InstanceNorm3d):
         InstanceNorm3d.__init__(self, **kwargs)
 
     def forward_impl(self, input: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
-        return torch.nn.functional.instance_norm(input,
-                                                 running_mean=None,
-                                                 running_var=None,
-                                                 weight=weight,
-                                                 bias=None,
-                                                 use_input_stats=True,
-                                                 momentum=self.momentum,
-                                                 eps=self.eps)
+        return torch.nn.functional.instance_norm(
+            input,
+            running_mean=None,
+            running_var=None,
+            weight=weight,
+            bias=None,
+            use_input_stats=True,
+            momentum=self.momentum,  # type: ignore
+            eps=self.eps)

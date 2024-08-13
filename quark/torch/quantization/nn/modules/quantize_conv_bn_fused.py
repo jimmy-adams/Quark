@@ -158,7 +158,7 @@ class _ConvBnNd(nn.modules.conv._ConvNd, QuantMixin):
             running_mean = self.bn.running_mean.detach().cpu().numpy() if self.bn.running_mean is not None else 0
             epsilon = self.bn.eps
 
-            scale = gamma / np.sqrt(running_var + epsilon)
+            scale = gamma / np.sqrt(running_var + epsilon)  # type: ignore[operator]
             offset = beta - running_mean * scale
 
             weight = self.weight.detach().cpu().numpy()
@@ -207,7 +207,7 @@ class _ConvBnNd(nn.modules.conv._ConvNd, QuantMixin):
             running_var = self.bn.running_var.detach().cpu().numpy() if self.bn.running_var is not None else 1
             epsilon = self.bn.eps
 
-            scale = gamma / np.sqrt(running_var + epsilon)
+            scale = gamma / np.sqrt(running_var + epsilon)  # type: ignore[operator]
 
             bias = self.bias.detach().cpu().numpy()
             beta = torch.from_numpy(bias * scale + beta)
