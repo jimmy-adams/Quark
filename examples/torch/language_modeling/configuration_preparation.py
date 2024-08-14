@@ -300,7 +300,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
         quant_config.algo_config.num_attention_heads = algo_config_info.get('num_attention_heads', -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
         quant_config.algo_config.num_key_value_heads = algo_config_info.get('num_key_value_heads', -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
-        quant_config.algo_config.alpha = algo_config_info.get('alpha', 0.85)  # set smooth alpha: default value 0.85
+        quant_config.algo_config.alpha = algo_config_info.get('alpha', 1.0)  # set smooth alpha: default value 1.0
 
     if args.quant_algo is not None and model_type is None:
         raise ValueError(f"{args.quant_algo} is not tested for current model")
