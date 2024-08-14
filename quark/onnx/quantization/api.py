@@ -7,7 +7,7 @@
 import os
 import logging
 
-from typing import Union
+from typing import Union, Optional
 
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
@@ -44,7 +44,8 @@ class ModelQuantizer:
     def quantize_model(self,
                        model_input: str,
                        model_output: str,
-                       calibration_data_reader: Union[CalibrationDataReader, None] = None) -> None:
+                       calibration_data_reader: Union[CalibrationDataReader, None] = None,
+                       calibration_data_path: Optional[str] = None) -> None:
         """
         Quantizes the given ONNX model and saves the output to the specified path.
 
@@ -70,6 +71,7 @@ class ModelQuantizer:
             quantize_static(model_input=model_input,
                             model_output=model_output,
                             calibration_data_reader=calibration_data_reader,
+                            calibration_data_path=calibration_data_path,
                             calibrate_method=self.config.calibrate_method,
                             quant_format=self.config.quant_format,
                             activation_type=self.config.activation_type,

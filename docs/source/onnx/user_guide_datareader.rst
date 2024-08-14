@@ -98,12 +98,18 @@ Example Code:
 .. code-block:: python
 
    import onnxruntime
+   from quark.onnx import ModelQuantizer
+   from quark.onnx.quantization.config.config import (Config, get_default_config)
 
    input_model_path = "path/to/your/resnet50.onnx"
    output_model_path = "path/to/your/resnet50_quantized.onnx"
-   calib_data_path= "path/to/your/images"
+   calib_data_path= "path/to/your/calib/data/folder"
 
-   quantize_static(input_model_path, output_model_path, calibration_data_reader=None, calibration_data_path=calib_data_path)
+   quant_config = get_default_config("U8S8_AAWS")
+   config = Config(global_quant_config=quant_config)
+
+   quantizer = ModelQuantizer(config)
+   quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None, calibration_data_path=calib_data_path)
 
 .. raw:: html
 
