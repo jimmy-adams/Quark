@@ -90,6 +90,9 @@ def prepare_model():
 def prepare_config():
     config_copy = copy.deepcopy(DEFAULT_U8S8_AAWS_CONFIG)
     config_copy.include_cle = True
+    config_copy.extra_options['ReplaceClip6Relu'] = True
+    config_copy.extra_options['CLESteps'] = 2
+    config_copy.extra_options['CLEScaleAppendBias'] = True
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
@@ -134,7 +137,7 @@ class TestTensorQuantize(unittest.TestCase):
 
     def test_quantize_cle(self):
         output = tensor_quantize()
-        golden = np.array([[-0.5092658]], dtype=np.float32)
+        golden = np.array([[-0.5092657]], dtype=np.float32)
         self.assertEqual(output, golden)
 
 

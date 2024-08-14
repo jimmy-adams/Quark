@@ -27,7 +27,7 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.29879457, 0.79916527, 0.02905061, 0.20115725]]]]).astype(np.float32)
 
 output_tensor = np.array([[
-    0.15445568, 0.7118392, -0.7118392, -0.79242474, 0.34920412, 0.42307422, 0.18803298, 0.8998722, -0.04029278, -0.7454165
+    0.14102472, 0.72527003, -0.7118391, -0.78570914, 0.3290577, 0.42978963, 0.17460203, 0.8864411, -0.03357732, -0.7454164
 ]]).astype(np.float32)
 
 
@@ -122,6 +122,7 @@ def prepare_model():
 def prepare_config():
     config_copy = copy.deepcopy(DEFAULT_U8S8_AAWS_CONFIG)
     config_copy.include_sq = True
+    config_copy.extra_options['SmoothAlpha'] = 0.8
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
