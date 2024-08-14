@@ -101,3 +101,21 @@ jobs:
               -X POST \
               -d '{"body":"The coverage difference between this PR with ${{ github.event.pull_request.base.ref }} is: https://pages.gitenterprise.xilinx.com/${{ github.repository }}/tmp/${{ needs.build-install-test.outputs.branch }}"}' \
               "https://gitenterprise.xilinx.com/api/v3/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
+
+      - name: (Pull Request) Check diff coverage rate
+        if: needs.build-install-test.outputs.diff_result_exists == 'true' && github.event_name == 'pull_request'
+        run: |
+          threshold="95"
+          html_file="tmp/${{ needs.build-install-test.outputs.branch }}/index.html"
+          if [[ -f $html_file ]]; then
+            if grep -q "No lines with coverage information in this diff." "$html_file"; then
+              echo "coverage rate does not exist"
+            else
+              coverage=$(grep -oP '<li><b>Coverage</b>: \K[0-9]+' "$html_file")
+              echo $coverage
+              if [[ -n "$coverage" && "$coverage" -lt "$threshold" ]]; then
+                echo "The diff coverage rate is lower than $threshold, so CI fails."
+                exit 1
+              fi
+            fi
+          fi
