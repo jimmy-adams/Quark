@@ -10,7 +10,7 @@ import onnxruntime
 import copy
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.custom_config import DEFAULT_U8S8_AAWS_CONFIG
+from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
@@ -120,7 +120,7 @@ def prepare_model():
 
 
 def prepare_config():
-    config_copy = copy.deepcopy(DEFAULT_U8S8_AAWS_CONFIG)
+    config_copy = copy.deepcopy(U8S8_AAWS_CONFIG)
     config_copy.include_sq = True
     config_copy.extra_options['SmoothAlpha'] = 0.8
     quant_config = Config(global_quant_config=config_copy)

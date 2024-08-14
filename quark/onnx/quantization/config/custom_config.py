@@ -35,174 +35,242 @@ DEFAULT_ADAQUANT_PARAMS = {
     'EarlyStop': True,
 }
 
-DEFAULT_UINT8_DYNAMIC_QUANT_CONFIG = QuantizationConfig(weight_type=QuantType.QUInt8, use_static_quant=False)
+# configs for pro
+UINT8_DYNAMIC_QUANT_CONFIG = QuantizationConfig(weight_type=QuantType.QUInt8, use_static_quant=False)
 
-DEFAULT_XINT8_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
-                                          activation_type=QuantType.QUInt8,
-                                          weight_type=QuantType.QInt8,
-                                          enable_npu_cnn=True,
-                                          extra_options={'ActivationSymmetric': True})
+XINT8_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
+                                  activation_type=QuantType.QUInt8,
+                                  weight_type=QuantType.QInt8,
+                                  enable_npu_cnn=True,
+                                  extra_options={'ActivationSymmetric': True})
 
-DEFAULT_XINT8_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
-                                                   activation_type=QuantType.QUInt8,
-                                                   weight_type=QuantType.QInt8,
-                                                   enable_npu_cnn=True,
-                                                   include_fast_ft=True,
-                                                   extra_options={
-                                                       'ActivationSymmetric': True,
-                                                       'FastFinetune': DEFAULT_ADAROUND_PARAMS
-                                                   })
+XINT8_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
+                                           activation_type=QuantType.QUInt8,
+                                           weight_type=QuantType.QInt8,
+                                           enable_npu_cnn=True,
+                                           include_fast_ft=True,
+                                           extra_options={
+                                               'ActivationSymmetric': True,
+                                               'FastFinetune': DEFAULT_ADAROUND_PARAMS
+                                           })
 
-DEFAULT_XINT8_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
-                                                   activation_type=QuantType.QUInt8,
-                                                   weight_type=QuantType.QInt8,
-                                                   enable_npu_cnn=True,
-                                                   include_fast_ft=True,
-                                                   extra_options={
-                                                       'ActivationSymmetric': True,
-                                                       'FastFinetune': DEFAULT_ADAQUANT_PARAMS
-                                                   })
+XINT8_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
+                                           activation_type=QuantType.QUInt8,
+                                           weight_type=QuantType.QInt8,
+                                           enable_npu_cnn=True,
+                                           include_fast_ft=True,
+                                           extra_options={
+                                               'ActivationSymmetric': True,
+                                               'FastFinetune': DEFAULT_ADAQUANT_PARAMS
+                                           })
 
-DEFAULT_S8S8_AAWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+S8S8_AAWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                      quant_format=QuantFormat.QDQ,
+                                      activation_type=QuantType.QInt8,
+                                      weight_type=QuantType.QInt8,
+                                      extra_options={'Percentile': 99.9999})
+
+S8S8_AAWS_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                               quant_format=QuantFormat.QDQ,
+                                               activation_type=QuantType.QInt8,
+                                               weight_type=QuantType.QInt8,
+                                               include_fast_ft=True,
+                                               extra_options={
+                                                   'Percentile': 99.9999,
+                                                   'FastFinetune': DEFAULT_ADAROUND_PARAMS
+                                               })
+
+S8S8_AAWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                               quant_format=QuantFormat.QDQ,
+                                               activation_type=QuantType.QInt8,
+                                               weight_type=QuantType.QInt8,
+                                               include_fast_ft=True,
+                                               extra_options={
+                                                   'Percentile': 99.9999,
+                                                   'FastFinetune': DEFAULT_ADAQUANT_PARAMS
+                                               })
+
+U8S8_AAWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                      quant_format=QuantFormat.QDQ,
+                                      activation_type=QuantType.QUInt8,
+                                      weight_type=QuantType.QInt8)
+
+U8S8_AAWS_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                               quant_format=QuantFormat.QDQ,
+                                               activation_type=QuantType.QUInt8,
+                                               weight_type=QuantType.QInt8,
+                                               include_fast_ft=True,
+                                               extra_options={'FastFinetune': DEFAULT_ADAROUND_PARAMS})
+
+U8S8_AAWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                               quant_format=QuantFormat.QDQ,
+                                               activation_type=QuantType.QUInt8,
+                                               weight_type=QuantType.QInt8,
+                                               include_fast_ft=True,
+                                               extra_options={'FastFinetune': DEFAULT_ADAQUANT_PARAMS})
+
+S16S8_ASWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                       quant_format=VitisQuantFormat.QDQ,
+                                       activation_type=VitisQuantType.QInt16,
+                                       weight_type=QuantType.QInt8,
+                                       extra_options={'ActivationSymmetric': True})
+
+S16S8_ASWS_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                                quant_format=VitisQuantFormat.QDQ,
+                                                activation_type=VitisQuantType.QInt16,
+                                                weight_type=QuantType.QInt8,
+                                                include_fast_ft=True,
+                                                extra_options={
+                                                    'ActivationSymmetric': True,
+                                                    'FastFinetune': DEFAULT_ADAROUND_PARAMS
+                                                })
+
+S16S8_ASWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                                quant_format=VitisQuantFormat.QDQ,
+                                                activation_type=VitisQuantType.QInt16,
+                                                weight_type=QuantType.QInt8,
+                                                include_fast_ft=True,
+                                                extra_options={
+                                                    'ActivationSymmetric': True,
+                                                    'FastFinetune': DEFAULT_ADAQUANT_PARAMS
+                                                })
+
+U16S8_AAWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                       quant_format=VitisQuantFormat.QDQ,
+                                       activation_type=VitisQuantType.QUInt16,
+                                       weight_type=QuantType.QInt8)
+
+U16S8_AAWS_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                                quant_format=VitisQuantFormat.QDQ,
+                                                activation_type=VitisQuantType.QUInt16,
+                                                weight_type=QuantType.QInt8,
+                                                include_fast_ft=True,
+                                                extra_options={'FastFinetune': DEFAULT_ADAROUND_PARAMS})
+
+U16S8_AAWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                                quant_format=VitisQuantFormat.QDQ,
+                                                activation_type=VitisQuantType.QUInt16,
+                                                weight_type=QuantType.QInt8,
+                                                include_fast_ft=True,
+                                                extra_options={'FastFinetune': DEFAULT_ADAQUANT_PARAMS})
+
+BF16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                 quant_format=VitisQuantFormat.QDQ,
+                                 activation_type=VitisQuantType.QBFloat16,
+                                 weight_type=VitisQuantType.QBFloat16)
+
+BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax, quant_format=VitisQuantFormat.BFPFixNeuron)
+
+S16S16_MIXED_S8S8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                              quant_format=VitisQuantFormat.QDQ,
+                                              activation_type=VitisQuantType.QInt16,
+                                              weight_type=VitisQuantType.QInt16,
+                                              include_auto_mp=True,
+                                              extra_options={
+                                                  'Percentile': 99.9999,
+                                                  'Int32Bias': False,
+                                                  'AutoMixprecision': {
+                                                      'ActTargetQuantType': QuantType.QInt8,
+                                                      'WeightTargetQuantType': QuantType.QInt8,
+                                                      'OutputIndex': 0,
+                                                  }
+                                              })
+
+# configs for amateurs
+INT8_CNN_DEFAULT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                             quant_format=QuantFormat.QDQ,
+                                             activation_type=QuantType.QUInt8,
+                                             weight_type=QuantType.QInt8)
+
+INT16_CNN_DEFAULT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                              quant_format=VitisQuantFormat.QDQ,
+                                              activation_type=VitisQuantType.QUInt16,
+                                              weight_type=VitisQuantType.QInt16)
+
+INT8_TRANSFORMER_DEFAULT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                                     quant_format=QuantFormat.QDQ,
+                                                     activation_type=QuantType.QUInt8,
+                                                     weight_type=QuantType.QInt8,
+                                                     enable_npu_transformer=True)
+
+INT16_TRANSFORMER_DEFAULT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                                      quant_format=VitisQuantFormat.QDQ,
+                                                      activation_type=VitisQuantType.QUInt16,
+                                                      weight_type=VitisQuantType.QInt16,
+                                                      enable_npu_transformer=True)
+
+INT8_CNN_ACCURATE_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
                                               quant_format=QuantFormat.QDQ,
-                                              activation_type=QuantType.QInt8,
+                                              activation_type=QuantType.QUInt8,
                                               weight_type=QuantType.QInt8,
-                                              extra_options={'Percentile': 99.9999})
+                                              include_fast_ft=True,
+                                              extra_options={
+                                                  'Percentile': 99.9999,
+                                                  'FastFinetune': DEFAULT_ADAROUND_PARAMS
+                                              })
 
-DEFAULT_S8S8_AAWS_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                                       quant_format=QuantFormat.QDQ,
-                                                       activation_type=QuantType.QInt8,
-                                                       weight_type=QuantType.QInt8,
+INT16_CNN_ACCURATE_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                               quant_format=VitisQuantFormat.QDQ,
+                                               activation_type=VitisQuantType.QUInt16,
+                                               weight_type=VitisQuantType.QInt16,
+                                               include_fast_ft=True,
+                                               extra_options={
+                                                   'Percentile': 99.9999,
+                                                   'FastFinetune': DEFAULT_ADAROUND_PARAMS
+                                               })
+
+INT8_TRANSFORMER_ACCURATE_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                                      quant_format=QuantFormat.QDQ,
+                                                      activation_type=QuantType.QUInt8,
+                                                      weight_type=QuantType.QInt8,
+                                                      enable_npu_transformer=True,
+                                                      include_fast_ft=True,
+                                                      extra_options={
+                                                          'Percentile': 99.9999,
+                                                          'FastFinetune': DEFAULT_ADAROUND_PARAMS
+                                                      })
+
+INT16_TRANSFORMER_ACCURATE_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
+                                                       quant_format=VitisQuantFormat.QDQ,
+                                                       activation_type=VitisQuantType.QUInt16,
+                                                       weight_type=VitisQuantType.QInt16,
+                                                       enable_npu_transformer=True,
                                                        include_fast_ft=True,
                                                        extra_options={
                                                            'Percentile': 99.9999,
                                                            'FastFinetune': DEFAULT_ADAROUND_PARAMS
                                                        })
 
-DEFAULT_S8S8_AAWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                                       quant_format=QuantFormat.QDQ,
-                                                       activation_type=QuantType.QInt8,
-                                                       weight_type=QuantType.QInt8,
-                                                       include_fast_ft=True,
-                                                       extra_options={
-                                                           'Percentile': 99.9999,
-                                                           'FastFinetune': DEFAULT_ADAQUANT_PARAMS
-                                                       })
-
-DEFAULT_U8S8_AAWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                              quant_format=QuantFormat.QDQ,
-                                              activation_type=QuantType.QUInt8,
-                                              weight_type=QuantType.QInt8)
-
-DEFAULT_U8S8_AAWS_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                                       quant_format=QuantFormat.QDQ,
-                                                       activation_type=QuantType.QUInt8,
-                                                       weight_type=QuantType.QInt8,
-                                                       include_fast_ft=True,
-                                                       extra_options={'FastFinetune': DEFAULT_ADAROUND_PARAMS})
-
-DEFAULT_U8S8_AAWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                                       quant_format=QuantFormat.QDQ,
-                                                       activation_type=QuantType.QUInt8,
-                                                       weight_type=QuantType.QInt8,
-                                                       include_fast_ft=True,
-                                                       extra_options={'FastFinetune': DEFAULT_ADAQUANT_PARAMS})
-
-DEFAULT_S16S8_ASWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                               quant_format=VitisQuantFormat.QDQ,
-                                               activation_type=VitisQuantType.QInt16,
-                                               weight_type=QuantType.QInt8,
-                                               extra_options={'ActivationSymmetric': True})
-
-DEFAULT_S16S8_ASWS_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                                        quant_format=VitisQuantFormat.QDQ,
-                                                        activation_type=VitisQuantType.QInt16,
-                                                        weight_type=QuantType.QInt8,
-                                                        include_fast_ft=True,
-                                                        extra_options={
-                                                            'ActivationSymmetric': True,
-                                                            'FastFinetune': DEFAULT_ADAROUND_PARAMS
-                                                        })
-
-DEFAULT_S16S8_ASWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                                        quant_format=VitisQuantFormat.QDQ,
-                                                        activation_type=VitisQuantType.QInt16,
-                                                        weight_type=QuantType.QInt8,
-                                                        include_fast_ft=True,
-                                                        extra_options={
-                                                            'ActivationSymmetric': True,
-                                                            'FastFinetune': DEFAULT_ADAQUANT_PARAMS
-                                                        })
-
-DEFAULT_U16S8_AAWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                               quant_format=VitisQuantFormat.QDQ,
-                                               activation_type=VitisQuantType.QUInt16,
-                                               weight_type=QuantType.QInt8)
-
-DEFAULT_U16S8_AAWS_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                                        quant_format=VitisQuantFormat.QDQ,
-                                                        activation_type=VitisQuantType.QUInt16,
-                                                        weight_type=QuantType.QInt8,
-                                                        include_fast_ft=True,
-                                                        extra_options={'FastFinetune': DEFAULT_ADAROUND_PARAMS})
-
-DEFAULT_U16S8_AAWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                                        quant_format=VitisQuantFormat.QDQ,
-                                                        activation_type=VitisQuantType.QUInt16,
-                                                        weight_type=QuantType.QInt8,
-                                                        include_fast_ft=True,
-                                                        extra_options={'FastFinetune': DEFAULT_ADAQUANT_PARAMS})
-
-DEFAULT_BF16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
-                                         quant_format=VitisQuantFormat.QDQ,
-                                         activation_type=VitisQuantType.QBFloat16,
-                                         weight_type=VitisQuantType.QBFloat16)
-
-DEFAULT_BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
-                                          quant_format=VitisQuantFormat.BFPFixNeuron)
-
-DEFAULT_S16S16_MIXED_S8S8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
-                                                      quant_format=VitisQuantFormat.QDQ,
-                                                      activation_type=VitisQuantType.QInt16,
-                                                      weight_type=VitisQuantType.QInt16,
-                                                      include_auto_mp=True,
-                                                      extra_options={
-                                                          'Percentile': 99.9999,
-                                                          'Int32Bias': False,
-                                                          'AutoMixprecision': {
-                                                              'ActTargetQuantType': QuantType.QInt8,
-                                                              'WeightTargetQuantType': QuantType.QInt8,
-                                                              'OutputIndex': 0,
-                                                          }
-                                                      })
-
-DEFAULT_INT8_TRANSFORMER_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
-                                                     quant_format=QuantFormat.QDQ,
-                                                     activation_type=QuantType.QInt8,
-                                                     weight_type=QuantType.QInt8,
-                                                     enable_npu_transformer=True)
-
 DefaultConfigMapping = {
-    'UINT8_DYNAMIC_QUANT': DEFAULT_UINT8_DYNAMIC_QUANT_CONFIG,
-    'XINT8': DEFAULT_XINT8_CONFIG,
-    'XINT8_ADAROUND': DEFAULT_XINT8_ADAROUND_CONFIG,
-    'XINT8_ADAQUANT': DEFAULT_XINT8_ADAQUANT_CONFIG,
-    'S8S8_AAWS': DEFAULT_S8S8_AAWS_CONFIG,
-    'S8S8_AAWS_ADAROUND': DEFAULT_S8S8_AAWS_ADAROUND_CONFIG,
-    'S8S8_AAWS_ADAQUANT': DEFAULT_S8S8_AAWS_ADAQUANT_CONFIG,
-    'U8S8_AAWS': DEFAULT_U8S8_AAWS_CONFIG,
-    'U8S8_AAWS_ADAROUND': DEFAULT_U8S8_AAWS_ADAROUND_CONFIG,
-    'U8S8_AAWS_ADAQUANT': DEFAULT_U8S8_AAWS_ADAQUANT_CONFIG,
-    'S16S8_ASWS': DEFAULT_S16S8_ASWS_CONFIG,
-    'S16S8_ASWS_ADAROUND': DEFAULT_S16S8_ASWS_ADAROUND_CONFIG,
-    'S16S8_ASWS_ADAQUANT': DEFAULT_S16S8_ASWS_ADAQUANT_CONFIG,
-    'U16S8_AAWS': DEFAULT_U16S8_AAWS_CONFIG,
-    'U16S8_AAWS_ADAROUND': DEFAULT_U16S8_AAWS_ADAROUND_CONFIG,
-    'U16S8_AAWS_ADAQUANT': DEFAULT_U16S8_AAWS_ADAQUANT_CONFIG,
-    'BF16': DEFAULT_BF16_CONFIG,
-    'BFP16': DEFAULT_BFP16_CONFIG,
-    'S16S16_MIXED_S8S8': DEFAULT_S16S16_MIXED_S8S8_CONFIG,
-    'INT8_TRANSFORMER': DEFAULT_INT8_TRANSFORMER_CONFIG,
+    # configs for pro
+    'UINT8_DYNAMIC_QUANT': UINT8_DYNAMIC_QUANT_CONFIG,
+    'XINT8': XINT8_CONFIG,
+    'XINT8_ADAROUND': XINT8_ADAROUND_CONFIG,
+    'XINT8_ADAQUANT': XINT8_ADAQUANT_CONFIG,
+    'S8S8_AAWS': S8S8_AAWS_CONFIG,
+    'S8S8_AAWS_ADAROUND': S8S8_AAWS_ADAROUND_CONFIG,
+    'S8S8_AAWS_ADAQUANT': S8S8_AAWS_ADAQUANT_CONFIG,
+    'U8S8_AAWS': U8S8_AAWS_CONFIG,
+    'U8S8_AAWS_ADAROUND': U8S8_AAWS_ADAROUND_CONFIG,
+    'U8S8_AAWS_ADAQUANT': U8S8_AAWS_ADAQUANT_CONFIG,
+    'S16S8_ASWS': S16S8_ASWS_CONFIG,
+    'S16S8_ASWS_ADAROUND': S16S8_ASWS_ADAROUND_CONFIG,
+    'S16S8_ASWS_ADAQUANT': S16S8_ASWS_ADAQUANT_CONFIG,
+    'U16S8_AAWS': U16S8_AAWS_CONFIG,
+    'U16S8_AAWS_ADAROUND': U16S8_AAWS_ADAROUND_CONFIG,
+    'U16S8_AAWS_ADAQUANT': U16S8_AAWS_ADAQUANT_CONFIG,
+    'BF16': BF16_CONFIG,
+    'BFP16': BFP16_CONFIG,
+    'S16S16_MIXED_S8S8': S16S16_MIXED_S8S8_CONFIG,
+    # configs for amateur
+    'INT8_CNN_DEFAULT': INT8_CNN_DEFAULT_CONFIG,
+    'INT16_CNN_DEFAULT': INT16_CNN_DEFAULT_CONFIG,
+    'INT8_TRANSFORMER_DEFAULT': INT8_TRANSFORMER_DEFAULT_CONFIG,
+    'INT16_TRANSFORMER_DEFAULT': INT16_TRANSFORMER_DEFAULT_CONFIG,
+    'INT8_CNN_ACCURATE': INT8_CNN_ACCURATE_CONFIG,
+    'INT16_CNN_ACCURATE': INT16_CNN_ACCURATE_CONFIG,
+    'INT8_TRANSFORMER_ACCURATE': INT8_TRANSFORMER_ACCURATE_CONFIG,
+    'INT16_TRANSFORMER_ACCURATE': INT16_TRANSFORMER_ACCURATE_CONFIG,
 }
 
 

@@ -10,7 +10,7 @@ import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx import get_library_path
-from quark.onnx.quantization.config.custom_config import DEFAULT_XINT8_CONFIG, DEFAULT_XINT8_ADAROUND_CONFIG, DEFAULT_XINT8_ADAQUANT_CONFIG, DEFAULT_S8S8_AAWS_CONFIG, DEFAULT_S8S8_AAWS_ADAROUND_CONFIG, DEFAULT_S8S8_AAWS_ADAQUANT_CONFIG, DEFAULT_U8S8_AAWS_CONFIG, DEFAULT_U8S8_AAWS_ADAROUND_CONFIG, DEFAULT_U8S8_AAWS_ADAQUANT_CONFIG, DEFAULT_S16S8_ASWS_CONFIG, DEFAULT_U16S8_AAWS_CONFIG, DEFAULT_U16S8_AAWS_ADAROUND_CONFIG, DEFAULT_U16S8_AAWS_ADAQUANT_CONFIG, DEFAULT_BF16_CONFIG, DEFAULT_BFP16_CONFIG
+from quark.onnx.quantization.config.custom_config import XINT8_CONFIG, XINT8_ADAROUND_CONFIG, XINT8_ADAQUANT_CONFIG, S8S8_AAWS_CONFIG, S8S8_AAWS_ADAROUND_CONFIG, S8S8_AAWS_ADAQUANT_CONFIG, U8S8_AAWS_CONFIG, U8S8_AAWS_ADAROUND_CONFIG, U8S8_AAWS_ADAQUANT_CONFIG, S16S8_ASWS_CONFIG, U16S8_AAWS_CONFIG, U16S8_AAWS_ADAROUND_CONFIG, U16S8_AAWS_ADAQUANT_CONFIG, BF16_CONFIG, BFP16_CONFIG
 from quark.onnx.quantization.config.config import Config
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
@@ -196,91 +196,91 @@ def tensor_quantize(config):
 class TestTensorQuantize(unittest.TestCase):
 
     def test_quantize_XINT8(self):
-        config = DEFAULT_XINT8_CONFIG
+        config = XINT8_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, XINT8_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_XINT8_ADAROUND(self):
-        config = DEFAULT_XINT8_ADAROUND_CONFIG
+        config = XINT8_ADAROUND_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, XINT8_ADAROUND_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_XINT8_ADAQUANT(self):
-        config = DEFAULT_XINT8_ADAQUANT_CONFIG
+        config = XINT8_ADAQUANT_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, XINT8_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_S8S8_AAWS(self):
-        config = DEFAULT_S8S8_AAWS_CONFIG
+        config = S8S8_AAWS_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, S8S8_AAWS_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_S8S8_AAWS_ADAROUND(self):
-        config = DEFAULT_S8S8_AAWS_ADAROUND_CONFIG
+        config = S8S8_AAWS_ADAROUND_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, S8S8_AAWS_ADAROUND_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_S8S8_AAWS_ADAQUANT(self):
-        config = DEFAULT_S8S8_AAWS_ADAQUANT_CONFIG
+        config = S8S8_AAWS_ADAQUANT_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, S8S8_AAWS_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_U8S8_AAWS(self):
-        config = DEFAULT_U8S8_AAWS_CONFIG
+        config = U8S8_AAWS_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, U8S8_AAWS_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_U8S8_AAWS_ADAROUND(self):
-        config = DEFAULT_U8S8_AAWS_ADAROUND_CONFIG
+        config = U8S8_AAWS_ADAROUND_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, U8S8_AAWS_ADAROUND_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_U8S8_AAWS_ADAQUANT(self):
-        config = DEFAULT_U8S8_AAWS_ADAQUANT_CONFIG
+        config = U8S8_AAWS_ADAQUANT_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, U8S8_AAWS_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_S16S8_ASWS(self):
-        config = DEFAULT_S16S8_ASWS_CONFIG
+        config = S16S8_ASWS_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, S16S8_ASWS_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_U16S8_AAWS(self):
-        config = DEFAULT_U16S8_AAWS_CONFIG
+        config = U16S8_AAWS_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, U16S8_AAWS_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_U16S8_AAWS_ADAROUND(self):
-        config = DEFAULT_U16S8_AAWS_ADAROUND_CONFIG
+        config = U16S8_AAWS_ADAROUND_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, U16S8_AAWS_ADAROUND_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_U16S8_AAWS_ADAQUANT(self):
-        config = DEFAULT_U16S8_AAWS_ADAQUANT_CONFIG
+        config = U16S8_AAWS_ADAQUANT_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, U16S8_AAWS_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_BF16(self):
-        config = DEFAULT_BF16_CONFIG
+        config = BF16_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, BF16_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_BFP16(self):
-        config = DEFAULT_BFP16_CONFIG
+        config = BFP16_CONFIG
         output = tensor_quantize(config)
         comp_equal = np.allclose(output, BFP16_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)

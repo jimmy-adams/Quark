@@ -8,7 +8,7 @@ import torch.nn as nn
 import numpy as np
 import onnxruntime
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.custom_config import DEFAULT_UINT8_DYNAMIC_QUANT_CONFIG
+from quark.onnx.quantization.config.custom_config import UINT8_DYNAMIC_QUANT_CONFIG
 from quark.onnx.quantization.config.config import Config
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
@@ -67,7 +67,7 @@ def prepare_model():
 
 
 def prepare_config():
-    quant_config = Config(global_quant_config=DEFAULT_UINT8_DYNAMIC_QUANT_CONFIG)
+    quant_config = Config(global_quant_config=UINT8_DYNAMIC_QUANT_CONFIG)
     return quant_config
 
 

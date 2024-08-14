@@ -10,7 +10,7 @@ import onnxruntime
 import copy
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.custom_config import DEFAULT_S16S16_MIXED_S8S8_CONFIG
+from quark.onnx.quantization.config.custom_config import S16S16_MIXED_S8S8_CONFIG
 from quark.onnx.quantization.config.config import Config
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
@@ -81,7 +81,7 @@ def prepare_model():
 
 
 def prepare_config():
-    config_copy = copy.deepcopy(DEFAULT_S16S16_MIXED_S8S8_CONFIG)
+    config_copy = copy.deepcopy(S16S16_MIXED_S8S8_CONFIG)
     config_copy.extra_options['AutoMixprecision']['L2Target'] = 10000
     quant_config = Config(global_quant_config=config_copy)
     return quant_config

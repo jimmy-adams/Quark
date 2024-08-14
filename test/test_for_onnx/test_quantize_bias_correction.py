@@ -10,7 +10,7 @@ import onnxruntime
 import copy
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.custom_config import DEFAULT_XINT8_CONFIG
+from quark.onnx.quantization.config.custom_config import XINT8_CONFIG
 from quark.onnx.quantization.config.config import Config
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
@@ -80,7 +80,7 @@ def prepare_model():
 
 
 def prepare_config():
-    config_copy = copy.deepcopy(DEFAULT_XINT8_CONFIG)
+    config_copy = copy.deepcopy(XINT8_CONFIG)
     config_copy.extra_options = {
         'BiasCorrection': True,
     }
