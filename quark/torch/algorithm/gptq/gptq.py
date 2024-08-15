@@ -235,7 +235,6 @@ class GptqProcessor(BaseAlgoProcessor):
         self.true_sequential = quant_algo_config.true_sequential
         self.inside_layer_modules = quant_algo_config.inside_layer_modules
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
-        self.embedding_layers = quant_algo_config.embedding_layers
         # seqlen = getattr(self.model.config,  self.gptq_model.max_new_tokens_key)
         self.data_loader = data_loader
         self.device_map = init_device_map(self.model)
@@ -243,12 +242,10 @@ class GptqProcessor(BaseAlgoProcessor):
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
         assert self.model_decoder_layers is not None
-        assert self.embedding_layers is not None
         modules = get_model_layers(self.model, self.model_decoder_layers)
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader, self.embedding_layers,
-                                                         self.model_decoder_layers, self.device_map)
+        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs
 

@@ -37,7 +37,6 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         self.alpha = quant_algo_config.alpha
         self.clamp_min = quant_algo_config.scale_clamp_min
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
-        self.embedding_layers = quant_algo_config.embedding_layers
         self.scaling_layers = quant_algo_config.scaling_layers
         self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
@@ -55,12 +54,6 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         self.model.config.use_cache = False
         for i in tqdm(range(len(self.modules)), desc="SmoothQuant"):
             # [STEP 1]: Get layer, extract linear modules, extract act scales
-            force_layer_back_to_cpu = False
-            if get_device(self.modules[i]) == CPU:
-                move_to_device(self.modules[i], self.device_map[f"{self.model_decoder_layers}.{i}"])
-                force_layer_back_to_cpu = True
-            cur_layer_device = get_device(self.modules[i])
-
             named_linears = get_named_linears(self.modules[i])
             input_feat, act_scales = self._get_act_scale_and_input_feat(self.modules[i], named_linears)
             clear_memory()
@@ -76,8 +69,6 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
                         device=self.device,
                         num_attention_heads=self.num_attention_heads,
                         num_key_value_heads=self.num_key_value_heads)
-            self.modules[i] = cast(
-                nn.Module, move_to_device(self.modules[i], CPU if force_layer_back_to_cpu else cur_layer_device))
             clear_memory()
 
         self.model.config.use_cache = forward_pass_use_cache
@@ -97,13 +88,11 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             assert fc.in_features == act_scales[get_op_name(module, fc)].numel()
 
         # [STEP 1]: Compute maximum of weight
-
         device, dtype = layers[0].weight.device, layers[0].weight.dtype
         layer_act_scales = act_scales[get_op_name(module, layers[0])].to(device).to(dtype)
         weight_scales = torch.cat([fc.weight.abs().max(dim=0, keepdim=True)[0] for fc in layers], dim=0)
         weight_scales = weight_scales.max(dim=0)[0].clamp(min=1e-5)
         # [STEP 2]: Balance quant error between weight and act
-
         best_scales = (layer_act_scales.pow(self.alpha) / weight_scales.pow(1 - self.alpha)).clamp(min=self.clamp_min)
         assert torch.isnan(best_scales).sum() == 0, best_scales
         return (get_op_name(module, prev_op), tuple([get_op_name(module, m) for m in layers]), best_scales)
@@ -122,7 +111,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         def stat_tensor(name: str, tensor: torch.Tensor) -> None:
             hidden_dim = tensor.shape[-1]
             tensor = tensor.view(-1, hidden_dim).abs().detach()
-            comming_max = torch.max(tensor, dim=0)[0].float().cpu()
+            comming_max = torch.max(tensor, dim=0)[0].float()
             if name in act_scales:
                 act_scales[name] = torch.max(act_scales[name], comming_max)
             else:
@@ -132,7 +121,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         def cache_input_hook(m: nn.Module, x: Tuple[torch.Tensor, ...], y: torch.Tensor, name: str,
                              feat_dict: Dict[str, List[torch.Tensor]]) -> None:
             x = x[0]
-            x = x.detach().cpu()
+            x = x.detach()
             feat_dict[name] = []
             stat_tensor(name, x)
 
@@ -159,11 +148,9 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
         assert self.model_decoder_layers is not None
-        assert self.embedding_layers is not None
         modules = get_model_layers(self.model, self.model_decoder_layers)
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader, self.embedding_layers,
-                                                         self.model_decoder_layers, self.device_map)
+        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs

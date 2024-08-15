@@ -346,8 +346,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 batched_samples[k] = v
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, [batched_samples], self.embedding_layers,
-                                                         self.model_decoder_layers, self.device_map)
+        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, [batched_samples])
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs[0]
 

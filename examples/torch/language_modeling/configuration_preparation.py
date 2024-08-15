@@ -243,13 +243,35 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     # Set up `Config` with `pre_quant_opt_config`
-    if args.pre_quantization_optimization == "rotation":
+    if "rotation" in args.pre_quantization_optimization:
         from quark.torch.quantization.config.config import RotationConfig
-        quant_config = replace(quant_config, pre_quant_opt_config=RotationConfig)
+        pre_quant_optimization = RotationConfig()
         pre_quant_config_file = 'models/' + model_type + '/rotation_config.json'
         with open(pre_quant_config_file, 'r') as file:
             pre_quant_config_info = json.load(file)
-        quant_config.pre_quant_opt_config.pre_quant_config_info = pre_quant_config_info
+        pre_quant_optimization.pre_quant_config_info = pre_quant_config_info
+        quant_config.pre_quant_opt_config.append(pre_quant_optimization)
+    if 'smoothquant' in args.pre_quantization_optimization:
+        pre_quant_optimization = SmoothQuantConfig()
+        # SmoothQuant and AWQ share the same algo_config_file
+        if "llama-3-8" in args.model_dir.lower():  # LLaMA-3 has GQA (Group Query Attention)
+            pre_quant_config_file = 'models/' + model_type + '/llama3_8b_awq_config.json'
+        elif "qwen2-7b" in args.model_dir.lower():  # QWen2 has GQA
+            pre_quant_config_file = 'models/' + model_type + '/qwen2_7b_awq_config.json'
+        else:
+            pre_quant_config_file = 'models/' + model_type + '/awq_config.json'
+        with open(pre_quant_config_file, 'r') as file:
+            pre_quant_config_info = json.load(file)
+        assert pre_quant_optimization is not None and hasattr(pre_quant_optimization, 'scaling_layers')
+        pre_quant_optimization.scaling_layers = pre_quant_config_info['scaling_layers']
+        pre_quant_optimization.model_decoder_layers = pre_quant_config_info['model_decoder_layers']
+        pre_quant_optimization.embedding_layers = pre_quant_config_info['embedding_layers']
+        # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
+        # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
+        pre_quant_optimization.num_attention_heads = pre_quant_config_info.get('num_attention_heads', -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
+        pre_quant_optimization.num_key_value_heads = pre_quant_config_info.get('num_key_value_heads', -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
+        pre_quant_optimization.alpha = pre_quant_config_info.get('alpha', 1.0)  # set smooth alpha: default value 1.0
+        quant_config.pre_quant_opt_config.append(pre_quant_optimization)
 
     # Set up `Config` with `algo_config`
     if args.quant_algo == 'awq':
@@ -281,26 +303,6 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config.algo_config.inside_layer_modules = algo_config_info['inside_layer_modules']
         quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
         quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
-    elif args.quant_algo == 'smoothquant':
-        quant_config = replace(quant_config, algo_config=SmoothQuantConfig())
-        # SmoothQuant and AWQ share the same algo_config_file
-        if "llama-3-8" in args.model_dir.lower():  # LLaMA-3 has GQA (Group Query Attention)
-            algo_config_file = 'models/' + model_type + '/llama3_8b_awq_config.json'
-        elif "qwen2-7b" in args.model_dir.lower():  # QWen2 has GQA
-            algo_config_file = 'models/' + model_type + '/qwen2_7b_awq_config.json'
-        else:
-            algo_config_file = 'models/' + model_type + '/awq_config.json'
-        with open(algo_config_file, 'r') as file:
-            algo_config_info = json.load(file)
-        assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'scaling_layers')
-        quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
-        quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
-        quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
-        # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
-        # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
-        quant_config.algo_config.num_attention_heads = algo_config_info.get('num_attention_heads', -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
-        quant_config.algo_config.num_key_value_heads = algo_config_info.get('num_key_value_heads', -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
-        quant_config.algo_config.alpha = algo_config_info.get('alpha', 1.0)  # set smooth alpha: default value 1.0
 
     if args.quant_algo is not None and model_type is None:
         raise ValueError(f"{args.quant_algo} is not tested for current model")

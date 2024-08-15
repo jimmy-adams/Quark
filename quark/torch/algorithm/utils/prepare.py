@@ -13,14 +13,11 @@ from transformers import PreTrainedModel
 from quark.torch.algorithm.utils.module import get_nested_attr_from_module
 
 
-def cache_model_inps(model: PreTrainedModel, modules: nn.ModuleList, samples: List[Dict[str, Any]],
-                     embedding_layer_name_list: List[str], model_decoder_layers: str,
-                     device_map: Dict[str, torch.device]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+def cache_model_inps(model: PreTrainedModel, modules: nn.ModuleList,
+                     samples: List[Dict[str, Any]]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
 
     inps: List[torch.Tensor] = []
     layer_kwargs: Dict[str, Any] = {}
-    modules[0] = modules[0].to(device_map[f"{model_decoder_layers}.0"])
-    move_embed(model, embedding_layer_name_list, device_map)
 
     # get input and kwargs to layer 0
     # with_kwargs is only supported in PyTorch 2.0
@@ -65,16 +62,8 @@ def cache_model_inps(model: PreTrainedModel, modules: nn.ModuleList, samples: Li
                 pass
     del samples
     modules[0] = modules[0].module  # restore
-    # inps = inps[0]
-
-    modules[0] = modules[0].cpu()
-
-    move_embed(model, embedding_layer_name_list, torch.device("cpu"))
 
     clear_memory()
-
-    # if layer_kwargs.get("attention_mask") is not None:
-    #     layer_kwargs["attention_mask"] = layer_kwargs["attention_mask"].to(device)
 
     return modules, layer_kwargs, inps
 

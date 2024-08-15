@@ -29,11 +29,13 @@ def apply_pre_quantization_optimization(
 
         if not isinstance(config.pre_quant_opt_config, List):
             pre_quant_opts = [config.pre_quant_opt_config]
+        else:
+            pre_quant_opts = config.pre_quant_opt_config
 
         for pre_quant_opt_config in pre_quant_opts:
-            assert hasattr(config.pre_quant_opt_config, "processor")
+            assert hasattr(pre_quant_opt_config, "processor")
 
-            pre_quant_optimizer = config.pre_quant_opt_config.processor(model, pre_quant_opt_config, dataloader)
+            pre_quant_optimizer = pre_quant_opt_config.processor(model, pre_quant_opt_config, dataloader)
             pre_quant_optimizer.apply()
 
         logger.info("Pre-quantization optimization end.")

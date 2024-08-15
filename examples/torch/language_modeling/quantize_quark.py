@@ -246,11 +246,15 @@ if __name__ == "__main__":
                             "w_int8_a_int8_per_tensor_sym_dynamic", "w_fp8_a_fp8_o_fp8", "w_mx_fp8", "w_mx_fp8_a_mx_fp8", "w_int8_a_int8_per_token_dynamic", None
                         ])
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
-    parser.add_argument("--pre_quantization_optimization", help="Pre Quantization Optimization.", default=None, choices=["rotation", "smooth_quant"])
+    parser.add_argument("--pre_quantization_optimization",
+                        help="Pre Quantization Optimization.",
+                        choices=["rotation", "smoothquant"],
+                        action='append',
+                        default=[])
     parser.add_argument("--quant_algo",
                         help="Quantization Algorithms.",
                         default=None,
-                        choices=["awq", "smoothquant", "gptq", None])
+                        choices=["awq", "gptq", None])
 
     parser.add_argument("--model_export", help="Model export format", default=None, choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors", "quark_safetensors", "gguf"])
 

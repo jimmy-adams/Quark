@@ -98,5 +98,5 @@ do
 
     echo -n "--------------------------------------------\n"
     echo -n "W UInt4 Per Group Asym with SmoothQuant"
-    python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512 >> "${log_dir}/${PREFIX}_W_UInt4_Per_Group_Asym_with_SmoothQuant.log"
+    python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --pre_quantization_optimization smoothquant --dataset pileval_for_awq_benchmark --seq_len 512 >> "${log_dir}/${PREFIX}_W_UInt4_Per_Group_Asym_with_SmoothQuant.log"
 done

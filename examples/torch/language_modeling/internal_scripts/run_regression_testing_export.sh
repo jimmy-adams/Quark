@@ -104,7 +104,7 @@ do
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_GPTQ" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_SmoothQuant" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512"
+            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --pre_quantization_optimization smoothquant --dataset pileval_for_awq_benchmark --seq_len 512"
         fi
         SECONDS=0
         log_file="${log_dir}/${model_name}_${cfg}.log"

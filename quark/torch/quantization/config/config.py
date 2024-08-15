@@ -27,7 +27,7 @@ class Config:
     :param List[str] exclude: A list of layer names to be excluded from quantization, enabling selective quantization of the model. Default is an empty list.
     :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ and AWQ. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is None.
     :param QuantizationMode quant_mode: The quantization mode to be used (eager_mode or fx_graph_mode). Default is eager_mode.
-    :param Optional[Union[PreQuantOptConfig, List[PreQuantOptConfig]]] pre_quant_opt_config: Optional pre-processing optimization, such as Equalization and SmoothQuant. After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same. Default is None.
+    :param List[PreQuantOptConfig] pre_quant_opt_config: Optional pre-processing optimization, such as Equalization and SmoothQuant. After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same. Default is an empty list.
     """
 
     # Global quantization configuration applied to the entire model unless overridden at the layer level.
@@ -48,7 +48,7 @@ class Config:
 
     # Optional pre-processing optimization, such as Equalization and SmoothQuant.
     # After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same.
-    pre_quant_opt_config: Optional[Union[PreQuantOptConfig, List[PreQuantOptConfig]]] = None
+    pre_quant_opt_config: List[PreQuantOptConfig] = field(default_factory=list)
 
     # The quantization mode to be used (eager_mode or fx_graph_mode)
     quant_mode: QuantizationMode = QuantizationMode.eager_mode
@@ -231,7 +231,7 @@ class AlgoConfig:
 
 
 @dataclass
-class SmoothQuantConfig(AlgoConfig):
+class SmoothQuantConfig(PreQuantOptConfig):
     # Change base class of SmoothQuantConfig to PreQuantOptConfig
     """
     A data class that defines the specifications for Smooth Quantization.

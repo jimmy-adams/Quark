@@ -41,10 +41,6 @@ def apply_scale(module: nn.Module,
     for prev_op_name, layer_names, scales in scales_list:
         prev_op = get_op_by_name(module, prev_op_name)
         layers = [get_op_by_name(module, name) for name in layer_names]
-        prev_op.to(device)
-        for layer in layers:
-            layer.to(device)
-        scales.to(device)
 
         if isinstance(prev_op, nn.Linear):
             assert len(layers) == 1
@@ -67,11 +63,6 @@ def apply_scale(module: nn.Module,
                 inp = input_feat_dict[layer_name]
                 inp.div_(scales.view(1, -1).to(inp.device))
 
-        prev_op.cpu()
-        for layer in layers:
-            layer.cpu()
-        scales.cpu()
-
 
 @torch.no_grad()
 def scale_ln_fcs(ln: nn.Module, fcs: List[nn.Module], scales: torch.Tensor) -> None:
@@ -80,12 +71,12 @@ def scale_ln_fcs(ln: nn.Module, fcs: List[nn.Module], scales: torch.Tensor) -> N
 
     scales = scales.to(ln.weight.device)
 
-    ln.weight.div_(scales)
+    ln.weight.div_(scales.to(ln.weight.device))
     if hasattr(ln, 'bias') and ln.bias is not None:
-        ln.bias.div_(scales)
+        ln.bias.div_(scales.to(ln.bias.device))
 
     for fc in fcs:
-        fc.weight.mul_(scales.view(1, -1))
+        fc.weight.mul_(scales.to(fc.weight.device).view(1, -1))
 
     for p in ln.parameters():
         assert torch.isnan(p).sum() == 0
@@ -102,7 +93,6 @@ def scale_fc_fc(fc1: nn.Module,
                 num_key_value_heads: int = 1) -> None:
     assert isinstance(fc1, nn.Linear)
     assert isinstance(fc2, nn.Linear)
-    scales = scales.to(fc1.weight.device)
 
     def get_group_query_attention_scales(scales: torch.Tensor, num_attention_heads: int,
                                          num_key_value_heads: int) -> Tuple[torch.Tensor, ...]:
@@ -120,11 +110,11 @@ def scale_fc_fc(fc1: nn.Module,
     else:
         # Multi-head Attention
         prev_scales = scales
-    fc1.weight.div_(prev_scales.view(-1, 1))
+    fc1.weight.div_(prev_scales.to(fc1.weight.device).view(-1, 1))
     if fc1.bias is not None:
-        fc1.bias.div_(prev_scales.view(-1))
+        fc1.bias.div_(prev_scales.to(fc1.bias.device).view(-1))
 
-    fc2.weight.mul_(scales.view(1, -1))
+    fc2.weight.mul_(scales.to(fc2.weight.device).view(1, -1))
 
     for p in fc1.parameters():
         assert torch.isnan(p).sum() == 0

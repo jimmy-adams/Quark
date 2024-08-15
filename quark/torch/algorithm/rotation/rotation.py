@@ -41,7 +41,9 @@ class RotationProcessor(BaseAlgoProcessor):
     def transform_normalize_linear(self) -> None:
         prev_modules = get_model_layers(self.model, self.pre_quant_config_info["prev_layer"])
         prev_out_channels_dims = int(self.pre_quant_config_info["prev_out_channels_dims"])
-        for layer in tqdm(self.layers, desc="Transforming norm and linear", total=self.model.config.num_hidden_layers):
+        for layer in tqdm(self.layers,
+                          desc="Rotation: Transforming norm and linear",
+                          total=self.model.config.num_hidden_layers):
             transform_norm_and_linear(
                 parent=layer,
                 norm_name=self.pre_quant_config_info["attn_ln_name"],
@@ -82,28 +84,30 @@ class RotationProcessor(BaseAlgoProcessor):
 
         proj_out, proj_2nd = [], []
         # Rotate decoder layers
-        for layer in tqdm(self.layers, desc="Rotating decoder layers", total=self.model.config.num_hidden_layers):
-            layer.proj_qkv = [
+        for layer in tqdm(self.layers,
+                          desc="Rotation: Rotating decoder layers",
+                          total=self.model.config.num_hidden_layers):
+            layer_proj_qkv = [
                 get_model_layers(layer, layer_name) for layer_name in self.pre_quant_config_info["proj_qkv"]
             ]
-            layer.proj_o = get_model_layers(layer, self.pre_quant_config_info["o_proj"])
-            layer.proj_1st = [
+            layer_proj_o = get_model_layers(layer, self.pre_quant_config_info["o_proj"])
+            layer_proj_1st = [
                 get_model_layers(layer, layer_name) for layer_name in self.pre_quant_config_info["proj_1st"]
             ]
-            layer.proj_2nd = [get_model_layers(layer, self.pre_quant_config_info["proj_2nd"])]
-            for proj in layer.proj_qkv:
+            layer_proj_2nd = [get_model_layers(layer, self.pre_quant_config_info["proj_2nd"])]
+            for proj in layer_proj_qkv:
                 rotation = rotation.to(proj.weight.device)
                 rotate_in_channels(proj.weight, rotation=rotation)
-            rotation = rotation.to(layer.proj_o.weight.device)
-            rotate_out_channels(layer.proj_o.weight, rotation=rotation, bias=layer.proj_o.bias)
-            proj_out.append(layer.proj_o)
-            for fc in layer.proj_1st:
+            rotation = rotation.to(layer_proj_o.weight.device)
+            rotate_out_channels(layer_proj_o.weight, rotation=rotation, bias=layer_proj_o.bias)
+            proj_out.append(layer_proj_o)
+            for fc in layer_proj_1st:
                 rotation = rotation.to(fc.weight.device)
                 rotate_in_channels(fc.weight, rotation=rotation)
-            for fc in layer.proj_2nd:
+            for fc in layer_proj_2nd:
                 rotation = rotation.to(fc.weight.device)
                 rotate_out_channels(fc.weight, rotation=rotation, bias=fc.bias)
-            proj_2nd.extend(layer.proj_2nd)
+            proj_2nd.extend(layer_proj_2nd)
             gc.collect()
             torch.cuda.empty_cache()
 

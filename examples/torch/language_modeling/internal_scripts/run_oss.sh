@@ -11,6 +11,7 @@ export MODEL_DIR=facebook/opt-125m
 # export MODEL_DIR=facebook/opt-6.7b
 # export MODEL_DIR=Qwen/Qwen1.5-0.5B
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-7b
+# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-13b-hf
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Meta-Llama-3-8B
 
 echo -n "--------------------------------------------\n"
@@ -144,7 +145,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group_asym \
                           --num_calib_data 128 \
-                          --quant_algo smoothquant \
+                          --pre_quantization_optimization smoothquant \
                           --dataset pileval_for_awq_benchmark \
                           --seq_len 512 \
                           # --model_export onnx

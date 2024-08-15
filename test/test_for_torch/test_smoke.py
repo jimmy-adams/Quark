@@ -11,7 +11,7 @@ from dataclasses import replace
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig, RotationConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
 
@@ -114,7 +114,7 @@ DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG
 
 # Default SmoothQuant Config
 DEFAULT_SMOOTH_QUANT_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
-                                     algo_config=SmoothQuantConfig())
+                                     pre_quant_opt_config=SmoothQuantConfig())
 
 # Default GPTQ Config
 DEFAULT_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig())
@@ -395,17 +395,16 @@ def test_smoke_eager_save_load():
             except OSError as e:
                 pass
 
-def set_config_for_quant_algo(quant_config):
-    quant_config.algo_config.scaling_layers = [
+def set_config_for_awq_or_smooth(algo_config):
+    algo_config.scaling_layers = [
         {"prev_op": "self_attn_layer_norm", "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"], "inp": "self_attn.q_proj", "module2inspect": "self_attn", "has_kwargs": True, "help": "attention input"},
         {"prev_op": "self_attn.v_proj", "layers": ["self_attn.out_proj"], "inp": "self_attn.out_proj", "module2inspect": None, "has_kwargs": False, "help": "attention out"},
         {"prev_op": "final_layer_norm", "layers": ["fc1"], "inp": "fc1", "module2inspect": None, "has_kwargs": False, "help": "linear 1"},
         {"prev_op": "fc1", "layers": ["fc2"], "inp": "fc2", "module2inspect": None, "has_kwargs": False, "help": "linear 2"}
     ]
-    quant_config.algo_config.model_decoder_layers = "model.decoder.layers"
-    quant_config.algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
-    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
-    return quant_config
+    algo_config.model_decoder_layers = "model.decoder.layers"
+    algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
+    return algo_config
 
 def test_smoke_smooth_quant_quantization():
     '''
@@ -413,7 +412,8 @@ def test_smoke_smooth_quant_quantization():
         Pre-Quant Optimization:   SmoothQuant
     '''
     quant_config = DEFAULT_SMOOTH_QUANT_CONFIG
-    quant_config = set_config_for_quant_algo(quant_config)
+    quant_config.pre_quant_opt_config = set_config_for_awq_or_smooth(quant_config.pre_quant_opt_config)
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
@@ -423,10 +423,21 @@ def test_smoke_awq_quantization():
         Quant Algorithm:          AWQ
     '''
     quant_config = DEFAULT_AWQ_CONFIG
-    quant_config = set_config_for_quant_algo(quant_config)
+    quant_config.algo_config = set_config_for_awq_or_smooth(quant_config.algo_config)
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
+def test_smoke_smooth_quant_and_awq_quantization():
+    '''
+    Test Features:
+        Pre-Quant Optimization:   SmoothQuant
+        Quant Algorithm:          AWQ
+    '''
+    quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, pre_quant_opt_config=SmoothQuantConfig(), algo_config=AWQConfig(), exclude=EXCLUDE_LAYERS)
+    quant_config.pre_quant_opt_config = set_config_for_awq_or_smooth(quant_config.pre_quant_opt_config)
+    quant_config.algo_config = set_config_for_awq_or_smooth(quant_config.algo_config)
+    quantize_model(quant_config)
 
 def test_smoke_gptq_quantization():
     '''
@@ -439,4 +450,28 @@ def test_smoke_gptq_quantization():
     quant_config.algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
+    # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
+
+def test_smoke_ratation():
+    '''
+    Test Features:
+        Pre-Quant Optimization:   Rotation
+    '''
+    rotation_config = RotationConfig(
+        pre_quant_config_info={'backbone': 'model',
+                               'model_decoder_layers': 'model.layers',
+                               'prev_layer': 'model.embed_tokens',
+                               'prev_out_channels_dims': '1',
+                               'attn_ln_name': 'input_layernorm',
+                               'proj_qkv': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'],
+                               'o_proj': 'self_attn.o_proj',
+                               'ffn_ln_name': 'post_attention_layernorm',
+                               'proj_1st': ['mlp.up_proj', 'mlp.gate_proj'],
+                               'proj_2nd': 'mlp.down_proj',
+                               'final_ln_name': 'norm',
+                               'final_fc': 'lm_head',
+                               'inside_layer_modules': ['self_attn.k_proj', 'self_attn.v_proj', 'self_attn.q_proj', 'self_attn.o_proj', 'mlp.up_proj', 'mlp.gate_proj', 'mlp.down_proj'],
+                               'embedding_layers': ['model.embed_tokens']})
+    quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, pre_quant_opt_config=rotation_config, exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B")
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
