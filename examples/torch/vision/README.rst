@@ -8,8 +8,7 @@ quantization process, after annotation and insertion quantizers, this
 modified ``fx.GraphModule`` can be used to perform PTQ (Post Training
 Quantization), or/and QAT (Quantization Aware Training). We supply a
 demonstration code and show how users assign ``quant config``, more
-information can be found in `User
-Guide <./../../../docs/source/md_sources/user_guide.rst>`__.
+information can be found in User Guide.
 
 PTQ
 ~~~

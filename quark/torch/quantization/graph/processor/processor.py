@@ -57,7 +57,7 @@ def _quant_optimize(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
 
 def transform_for_annotation(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     '''Prepare before annotation, for both PTQ and QAT'''
-    _convert_scalars_to_attrs(model)
+    model = _convert_scalars_to_attrs(model)
     return model
 
 
@@ -111,7 +111,7 @@ def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx
     # node_name_to_scope = _get_node_name_to_scope(model)
     # optimize before annotation
     model = _quant_optimize(model)
-    transform_for_annotation(model)
+    model = transform_for_annotation(model)
     annotate(model, config)
     model.to(model_device)
     # inset the quantizer

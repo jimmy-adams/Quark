@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import torch
-from torch.fx import GraphModule
+from torch.fx import GraphModule, Node
 # from torch.nn.utils.fusion import fuse_conv_bn_weights
 from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm2d_node
 from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr, is_all_nodes_save_parameters
@@ -61,7 +61,8 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         # pre check if conv's weight/bias bn'weight/bias is not parameters, we skip replace
         need_check_node = [conv_weight_node] if conv_bias_node is None else [conv_weight_node, conv_bias_node]
         need_check_node += [bn_w_node, bn_b_node]
-        if not is_all_nodes_save_parameters(m, need_check_node):
+        if (not all(isinstance(item, Node)
+                    for item in need_check_node)) or (not is_all_nodes_save_parameters(m, need_check_node)):
             logger.warning("Not all Nodes: {} save Parameters, skip replace to QuantizedConvBatchNorm2d model".format(
                 need_check_node))
             recognized_but_not_optimized += 1

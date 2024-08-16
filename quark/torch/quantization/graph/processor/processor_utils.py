@@ -491,15 +491,15 @@ def _annotate_add_relu(
             continue
         input_qspec = get_input_act_qspec(quantization_config)
         input_qspec_map: Dict[Node, Optional[QuantizationSpec]] = {}
+        # args of torch.ops.aten.add maybe Node or a const value
         input_act0 = add_node.args[0]
-        assert isinstance(input_act0, Node)
-        if input_qspec:
+        if isinstance(input_act0, Node) and input_qspec:
             input_qspec_map[input_act0] = input_qspec
 
         input_act1 = add_node.args[1]
-        assert isinstance(input_act1, Node)
-        if input_qspec:
+        if isinstance(input_act1, Node) and input_qspec:
             input_qspec_map[input_act1] = input_qspec
+
         partition = [act_node, add_node]
         if _is_annotated(partition):
             continue

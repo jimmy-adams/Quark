@@ -25,9 +25,9 @@ replace_ops_module_name_suffix = {
 def is_all_nodes_save_parameters(m: GraphModule, nodes: List[Node]) -> bool:
     is_parameters = True
     for node in nodes:
-        assert len(node._input_nodes) == 0, "node: {}'s input is not None, Please check".format(node.name)
-        assert node.op == "get_attr"
-        assert node is not None
+        if node.op != "get_attr":
+            is_parameters = False
+            break
         if not isinstance(
                 _get_tensor_constant_from_node(node, m),  # type: ignore [no-untyped-call]
                 torch.nn.Parameter):
