@@ -67,7 +67,7 @@ class ModelQuantizer:
             logger.error(f"Input model file {model_input} does not exist.")
             return None
 
-        if self.config.use_static_quant:
+        if not self.config.use_dynamic_quant:
             quantize_static(model_input=model_input,
                             model_output=model_output,
                             calibration_data_reader=calibration_data_reader,

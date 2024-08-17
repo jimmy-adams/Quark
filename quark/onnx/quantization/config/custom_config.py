@@ -36,7 +36,7 @@ DEFAULT_ADAQUANT_PARAMS = {
 }
 
 # configs for pro
-UINT8_DYNAMIC_QUANT_CONFIG = QuantizationConfig(weight_type=QuantType.QUInt8, use_static_quant=False)
+UINT8_DYNAMIC_QUANT_CONFIG = QuantizationConfig(weight_type=QuantType.QUInt8, use_dynamic_quant=True)
 
 XINT8_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
                                   activation_type=QuantType.QUInt8,

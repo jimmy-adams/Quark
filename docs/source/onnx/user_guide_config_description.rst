@@ -49,8 +49,10 @@ Quark for ONNX provides user with the default configurations to quickly start mo
 
 Quark for ONNX also provide more advanced default configurations to help users to quantize models with more options.
 
--  ``XINT8``: Perform uint8 activation, int8 weight,
-   optimized for NPU quantization.
+-  ``UINT8_DYNAMIC_QUANT``: Perform dynamic activation, uint8 weight
+   quantization.
+-  ``XINT8``: Perform uint8 activation, int8 weight, optimized for NPU
+   quantization.
 -  ``XINT8_ADAROUND``: Perform uint8 activation, int8
    weight, optimized for NPU quantization. The adaround fast finetune
    will be applied to perserve quantized accuracy.
@@ -130,6 +132,7 @@ refer to `Full List of Quantization Config Features <./appendix_full_quant_confi
        nodes_to_quantize=[],
        nodes_to_exclude=[],
        optimize_model=True,
+       use_dynamic_quant=False,
        use_external_data_format=False,
        execution_providers=['CPUExecutionProvider'],
        enable_npu_cnn=False,
