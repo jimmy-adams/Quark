@@ -1,4 +1,4 @@
-name: Nightly Main Build Upload and Reg
+name: Nightly Main Reg
 
 on:
   schedule:
@@ -11,91 +11,47 @@ permissions:
   id-token: write
 
 jobs:
-  build_and_upload_whl:
-    runs-on: ROCM
+  get_branch:
+    runs-on: [ Ubuntu20.04 ]
     outputs:
-      published: ${{ steps.publish_whl.outputs.published }}
+      branch_to_run: ${{ steps.get_names.outputs.branch_to_run }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - name: Get Manually triggered Branch name
+        id: manual_triggered
+        if:  ${{ github.event_name }} == "workflow_dispatch"
+        run: |
+            echo "::set-output name=manual_branch::${{ github.ref_name }}"
+      - name: Checkout repository
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+          ref: gh-pages
+      - name: Check if updated
+        id: get_names
+        run: |
+          if [[ ${{ github.event_name }} == "schedule" ]]; then
+            commit_id=$(git rev-parse origin/main)
+            if grep -q "linux_gpu_amd, $commit_id" $GITHUB_WORKSPACE/testreports_history.md; then
+              echo "This commit in main '$commit_id' has testreports."
+              branch_name=''
+            else
+              echo "This commit in main '$commit_id' doesnot have testreports, needs to run regression."
+              branch_name='main'
+            fi
+          else
+            branch_name="${{ steps.manual_triggered.outputs.manual_branch }}"
+          fi
+          echo $branch_name
+          echo "::set-output name=branch_to_run::$branch_name"
 
-    - uses: actions/checkout@v3
-      name: Check out source code
-      with:
-        fetch-depth: 50
-
-    - name: Check if updated
-      id: check_is_updated
-      # only main branch will upload whl, so needs to check if source is updated
-      if: github.ref == 'refs/heads/main'
-      run: |
-        url="https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/${{ github.ref_name }}/nightly?lastModified"
-        whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.zip"'| sed 's/"$//')
-        echo $whlname
-        if [[ ! -n $whlname ]]; then
-            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.whl"'| sed 's/"$//')
-        fi
-        echo $whlname
-        if [[ ! -n $whlname ]]; then
-            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.tar.gz"'| sed 's/"$//')
-        fi
-        echo $whlname
-        commit_of_whl=$(echo "$whlname" | grep -o -P '\+([a-f0-9]+)' | grep -o -P '[a-f0-9]+')
-        echo $commit_of_whl
-        if ! git config --global --get-all safe.directory | grep -q "^$GITHUB_WORKSPACE$"; then
-          git config --global --add safe.directory $GITHUB_WORKSPACE
-        fi
-        git rev-parse HEAD
-        updated=$(git diff --name-only $commit_of_whl HEAD)
-        echo $updated
-        echo "::set-output name=IS_UPDATED::${updated}"
-
-    - name: Set up Python
-      uses: actions/setup-python@v4
-      with:
-        python-version: '3.9'
-
-    - name: Install dependencies
-      run: |
-        pip install --upgrade pip
-        pip install setuptools wheel
-        pip install torch --index-url https://download.pytorch.org/whl/rocm6.0
-
-    - name: Build wheel
-      run: |
-        NIGHTLY=TRUE ./tools/packaging.sh
-        NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
-
-    - name: unit test
-      run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
-
-    - name: Publish whl
-      id: publish_whl
-      # only main branch will upload whl
-      if: github.ref == 'refs/heads/main' && steps.check_is_updated.outputs.IS_UPDATED != ''
-      run: |
-        export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}/nightly
-        $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
-        $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
-        echo "::set-output name=published::true"
-      env:
-        JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
-        REPO_ROOT: uai-pip-local/com/amd/quark
-        ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'
-
-  test:
-    # runs-on: [ MI210-3 ]
-    runs-on: [ ROCM ]
-    needs: build_and_upload_whl
+  check_permission:
+    runs-on: [ Ubuntu20.04 ]
+    needs: get_branch
     outputs:
-      result_exists: ${{ steps.check_and_upload_reg.outputs.result_exists }}
-      branch: ${{ github.ref_name }}
+      permitted: ${{ steps.check_permission.outputs.permitted }}
     steps:
-    - uses: actions/checkout@v3
-      with:
-        fetch-depth: 50
-    - name: Setup Pages
-      id: pages
-      uses: actions/configure-pages@v2
     - name: Check Manual User Permission
       id: check_permission
       if: github.event_name == 'workflow_dispatch'
@@ -106,7 +62,7 @@ jobs:
         # team_url="https://gitenterprise.xilinx.com/api/v3/orgs/AMDNeuralOpt/teams/quark-managers/members"
         # curl -H "Authorization: token $GITHUB_TOKEN" ${team_url} --insecure  https://gitenterprise.xilinx.com
         # users_in_team=$(curl -H "Authorization: token $GITHUB_TOKEN" ${team_url} --insecure  https://gitenterprise.xilinx.com | grep -o '"login": *"[^"]*"' | sed 's/"login": *"//;s/"//')
-        users_in_team="fanjiang, xniu, yuw, xsheng, luow, sptiwari, tfernand"
+        users_in_team="fanjiang, xniu, luow, sptiwari, tfernand"
         echo $users_in_team
         permitted="false"
         if [[ " ${users_in_team[@]} " =~ " ${{ github.actor }} " ]] || [[ "${{ github.actor }}" == "yuzho" ]] || [[ "${{ github.actor }}" == "xinlithu" ]]; then
@@ -114,41 +70,14 @@ jobs:
           permitted="true"
         fi
         echo "::set-output name=permitted::${permitted}"
-    - name: Run regresion test
-      if: needs.build_and_upload_whl.outputs.published == 'true' || (github.event_name == 'workflow_dispatch' && steps.check_permission.outputs.permitted == 'true')
-      env:
-        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
-        HF_DATASETS_CACHE: /group/amdneuralopt/huggingface/datasets/
-        CUDA_VISIBLE_DEVICES: 0
-        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
-        IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
-      run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE -e HF_DATASETS_CACHE=$HF_DATASETS_CACHE -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR -e BRANCH=${{ github.ref_name }} -e TRIGGER=${{ github.event_name }} -e IMAGE_DATA_DIR=$IMAGE_DATA_DIR rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh
-    - name: Check and upload regresion result
-      id: check_and_upload_reg
-      uses: ./.github/actions/check_and_upload
-      with:
-        upload_path: ./tools/ci/_docs_build/html
-        artifact_name: nightly_reports
-    - name: Send email notification of regression result
-      uses: ./.github/actions/send_email
-      with:
-        subject: "Regression Result of Quark ${{ github.ref_name }} branch: ${{ github.workflow }}"
-        type: regression
 
-  # Deployment job
-  deploy:
-    runs-on: [ROCM]
+  regression:
     needs:
-      - build_and_upload_whl
-      - test
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v3
-      - name: Deploy testreports
-        if: needs.test.outputs.result_exists == 'true'
-        uses: ./.github/actions/download_and_deploy
-        with:
-          artifact_name: nightly_reports
-          source_branch: ${{ needs.test.outputs.branch }}
-          deploy_type: testreports
+      - get_branch
+      - check_permission
+    uses: ./.github/workflows/_reg-test.yml
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && needs.check_permission.outputs.permitted == 'true')
+    with:
+      branch: ${{ needs.get_branch.outputs.branch_to_run }}
+      trigger: ${{ github.event_name }}
+      caller_name: ${{ github.workflow }}

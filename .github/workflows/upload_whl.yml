@@ -1,0 +1,92 @@
+name: Build and Upload Package
+
+on:
+  push:
+    branches:
+      - 'release/**'
+  schedule:
+  - cron: '00 12 * * *'
+  workflow_dispatch:
+
+jobs:
+  build_and_upload:
+    runs-on: ROCM
+    steps:
+    - uses: actions/checkout@v3
+      name: Check out source code
+      with:
+        fetch-depth: 50
+
+    - name: Check if updated
+      id: check_is_updated
+      # only main branch triggered by schedule needs to check if source is updated
+      if: github.ref == 'refs/heads/main'
+      run: |
+        url="https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/main/nightly?lastModified"
+        whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.zip"'| sed 's/"$//')
+        echo $whlname
+        if [[ ! -n $whlname ]]; then
+            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.whl"'| sed 's/"$//')
+        fi
+        echo $whlname
+        if [[ ! -n $whlname ]]; then
+            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.tar.gz"'| sed 's/"$//')
+        fi
+        echo $whlname
+        commit_of_whl=$(echo "$whlname" | grep -o -P '\+([a-f0-9]+)' | grep -o -P '[a-f0-9]+')
+        echo $commit_of_whl
+        if ! git config --global --get-all safe.directory | grep -q "^$GITHUB_WORKSPACE$"; then
+          git config --global --add safe.directory $GITHUB_WORKSPACE
+        fi
+        git rev-parse HEAD
+        # updated=$(git diff --name-only $commit_of_whl HEAD)
+        updated="yes"
+        echo $updated
+        echo "::set-output name=IS_UPDATED::${updated}"
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+
+    - name: Install dependencies
+      run: |
+        pip install --upgrade pip
+        pip install setuptools wheel
+        pip install torch --index-url https://download.pytorch.org/whl/rocm6.0
+
+    - name: Build wheel
+      run: |
+        RELEASE=TRUE ./tools/packaging.sh
+        python setup.py sdist bdist_wheel -d output_whl
+
+    - name: unit test
+      run: |
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
+
+    - name: demo of Publish whl
+      if: ( github.ref_name == 'main' && steps.check_is_updated.outputs.IS_UPDATED != '' ) || startsWith(github.ref_name, 'release/')
+      env:
+        JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
+        REPO_ROOT: uai-pip-local/com/amd/quark
+        ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'
+      run: |
+        export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}
+        if [[ ${{ github.ref_name }} == 'main' ]]; then
+          export ARTIFACTORY_DIR=$ARTIFACTORY_DIR/nightly
+        fi
+        echo ${ARTIFACTORY_DIR}
+
+    # - name: Publish whl
+    #   if: ( github.ref_name == 'main' && steps.check_is_updated.outputs.IS_UPDATED != '' ) || startsWith(github.ref_name, 'release/')
+    #   env:
+    #     JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
+    #     REPO_ROOT: uai-pip-local/com/amd/quark
+    #     ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'
+    #   run: |
+    #     export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}
+    #     if [[ ${{ github.ref_name }} == 'main' ]]; then
+    #       export ARTIFACTORY_DIR=$ARTIFACTORY_DIR/nightly
+    #     fi
+    #     $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
+    #     $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/

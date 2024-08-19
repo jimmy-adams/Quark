@@ -10,7 +10,7 @@ inputs:
     required: true
     default: main
   deploy_type:
-    description: the type of artifact, including docs, testreports, coverage. this message will be used in commit message. and if deploy_type is testreports, github_sha and source_branch will be recorded in testrecord file.
+    description: the type of artifact, including docs, testreports, coverage, diff_cov. this message will be used in commit message. and if deploy_type is testreports, github_sha and source_branch will be recorded in testrecord file.
     required: true
   page_branch:
     description: upload to which branch to deploy github pages
@@ -45,14 +45,10 @@ runs:
       env:
         SHELLOPTS: igncr
       run: |
-        if [ "${{ inputs.deploy_type }}" == "tmp" ]; then
-          target_subdir="${{ inputs.deploy_type }}/${{ inputs.source_branch }}"
+        if [ "${{ inputs.source_branch }}" == "main" ]; then
+          target_subdir="${{ inputs.deploy_type }}"
         else
-          if [ "${{ inputs.source_branch }}" == "main" ]; then
-            target_subdir="${{ inputs.deploy_type }}"
-          else
-            target_subdir="${{ inputs.source_branch }}/${{ inputs.deploy_type }}"
-          fi
+          target_subdir="${{ inputs.source_branch }}/${{ inputs.deploy_type }}"
         fi
         echo $target_subdir
         echo "::set-output name=target_subdir::$target_subdir"
@@ -77,8 +73,7 @@ runs:
           echo -e "$current_time, ${{ inputs.source_branch }}, ${{ inputs.platform }}, ${GITHUB_SHA} \n" >> testreports_history.md
         fi
         git add --all
-        if git status --porcelain | grep -q .
-        then
+        if git status --porcelain | grep -q .;then
           echo "Need to push new commit."
           git config --global user.name "yuzho"
           git config --global user.email "yuzho@users.noreply.github.com"
@@ -90,6 +85,7 @@ runs:
         fi
 
     - name: Checkout Wiki repository
+      if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
       uses: actions/checkout@v3
       with:
         repository: ${{ github.repository }}.wiki
@@ -97,7 +93,7 @@ runs:
 
     - name: Update Wiki Home.md
       shell: bash
-      if: inputs.deploy_type != 'tmp'
+      if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
       env:
         SHELLOPTS: igncr
         GITHUB_TOKEN: ${{ inputs.github_token }}
@@ -125,32 +121,10 @@ runs:
           sed -i "/${escaped_branch_line}/ a${wiki_line}" $home_md
           cat $home_md
         fi
-        if [ "${{ inputs.source_branch }}" == "main" ]; then
-          echo "Need to check all branches, if any feature/** branch was deleted, need to delete its url in wiki."
-          repo_feature_branches=$(git branch -r | grep 'origin/feature/' | sed 's/ *origin\///' | paste -sd, -)
-          echo $repo_feature_branches
-          wiki_feature_branches=$(awk '/^## feature/ { sub("^## ", "", $0); print $0 }' $home_md)
-          wiki_feature_branches=$(echo "$wiki_feature_branches" | paste -sd, -)
-          echo $wiki_feature_branches
-          if [ -n "$wiki_feature_branches" ]; then
-            IFS=',' read -r -a wiki_feature_branches <<< "$wiki_feature_branches"
-            for branch in "${wiki_feature_branches[@]}"; do
-              if [[ ! "$repo_feature_branches" =~ "$branch" ]]; then
-                echo "$branch was deleted, now need to delete its url in wiki."
-                sed -i "\#${branch}\/docs#d" $home_md
-                sed -i "\#${branch}\/testreports#d" $home_md
-                sed -i "\#${branch}\/coverage#d" $home_md
-                sed -i "\|^## ${branch}$|d" $home_md
-              fi
-            done
-            unset IFS
-          fi
-        fi
         cd wiki
         git status
         git add --all
-        if git status --porcelain | grep -q .
-        then
+        if git status --porcelain | grep -q .; then
           echo "Need to push new commit of wiki."
           git config --global user.name "yuzho"
           git config --global user.email "yuzho@users.noreply.github.com"

@@ -20,7 +20,7 @@ runs:
         if [[ ${{ github.event_name }} == "schedule" ]]; then
           echo "schedule triggered, send email to the users who committed in 48h and cc to quark managers."
           COMMITTERS=$(git log --since="48 hours ago" --pretty=format:"%ae" | sort | uniq)
-          CC_TO="wei.luo@amd.com, xinjun.niu@amd.com, yu.w@amd.com, xin.li01@amd.com, yuzho@amd.com"
+          CC_TO="wei.luo@amd.com, xinjun.niu@amd.com, xin.li01@amd.com, yuzho@amd.com"
         else
           echo "workflow_dispatch triggered, only send email to the user who triggered this action."
           COMMITTERS="${{ github.actor }}@amd.com"
@@ -39,7 +39,7 @@ runs:
           cp $GITHUB_WORKSPACE/tools/ci/_docs_build/html/index.html $GITHUB_WORKSPACE/index.html
           sed -i '/Result Overview/,$!d' $GITHUB_WORKSPACE/index.html
           sed -i '/LogFiles/,$d' $GITHUB_WORKSPACE/index.html
-          mutt -s "${{ inputs.subject }}" -e "set content_type=text/html" -c "${{ steps.get_committers.outputs.cc_to }}" -F /scratch/yuzho/env/muttrc.config -- "${{ steps.get_committers.outputs.committers }}"  < $GITHUB_WORKSPACE/index.html
+          mutt -s "${{ inputs.subject }}" -e "set content_type=text/html" -c "${{ steps.get_committers.outputs.cc_to }}" -F /proj/xcohdstaff7/yuzho/env/muttrc.config -- "${{ steps.get_committers.outputs.committers }}"  < $GITHUB_WORKSPACE/index.html
         else
           echo "$GITHUB_WORKSPACE/tools/ci/_docs_build/html/index.html dose not exsit."
         fi

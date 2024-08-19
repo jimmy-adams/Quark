@@ -3,7 +3,6 @@ name: Nightly Release Reg
 on:
   schedule:
   - cron: '00 15 * * *'
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,7 +15,7 @@ defaults:
 
 jobs:
   get_updated_branches:
-    runs-on: [ ROCM ]
+    runs-on: [ Ubuntu20.04 ]
     outputs:
       branches_to_run: ${{ steps.get_names.outputs.branches_to_run }}
     steps:
@@ -58,47 +57,15 @@ jobs:
           echo "::set-output name=branches_to_run::$json_string"
           echo $branches_to_run
 
-  test:
-    runs-on: [ ROCM ]
-    needs: get_updated_branches
+  regression:
+    needs:
+      - get_updated_branches
     if: needs.get_updated_branches.outputs.branches_to_run !='[]'
     strategy:
       matrix:
         branch: ${{fromJson(needs.get_updated_branches.outputs.branches_to_run)}}
-    outputs:
-      result_exists: ${{ steps.check_and_upload_testreports.outputs.result_exists }}
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v3
-      with:
-        ref: ${{ matrix.branch }}
-        fetch-depth: 50
-    - name: Run regresion test
-      id: run_reg
-      env:
-        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
-        HF_DATASETS_CACHE: /group/amdneuralopt/huggingface/datasets/
-        CUDA_VISIBLE_DEVICES: 0
-        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
-        IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
-      run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -v /group/amdneuralopt:/group/amdneuralopt -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE -e HF_DATASETS_CACHE=$HF_DATASETS_CACHE -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR -e BRANCH=${{ matrix.branch }} -e TRIGGER=${{ github.event_name }} -e IMAGE_DATA_DIR=$IMAGE_DATA_DIR rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/test.sh
-    - name: Check and upload testreports
-      id: check_and_upload_testreports
-      uses: ./.github/actions/check_and_upload
-      with:
-        upload_path: ./tools/ci/_docs_build/html
-        artifact_name: release_reports
-    - name: Send email notification of regression result
-      uses: ./.github/actions/send_email
-      with:
-        subject: "Regression Result of Quark ${{ matrix.branch }} branch: ${{ github.workflow }}"
-        type: regression
-    - name: Deploy testreports
-      if: steps.check_and_upload_testreports.outputs.result_exists == 'true'
-      uses: ./.github/actions/download_and_deploy
-      with:
-        artifact_name: release_reports
-        source_branch: ${{ matrix.branch }}
-        deploy_type: testreports
-        github_token: ${{ secrets.GITHUB_TOKEN }}
+    uses: ./.github/workflows/_reg-test.yml
+    with:
+      branch: ${{ matrix.branch }}
+      trigger: ${{ github.event_name }}
+      caller_name: ${{ github.workflow }}

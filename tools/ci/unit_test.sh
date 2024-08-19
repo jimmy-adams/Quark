@@ -3,17 +3,26 @@
 set_conda(){
     python_version=$1
     export HOME=/scratch
-    conda create -y -n quark_reg python=${python_version}
+    conda create -y -n quark_reg_ort17 python=${python_version}
+    conda create -y -n quark_reg_ort18 python=${python_version}
     conda init
     source ~/.bashrc
-    conda activate quark_reg
+    conda activate quark_reg_ort17
+    install_requirements
+    pip install onnxruntime==1.17.0
+    conda activate quark_reg_ort18
+    install_requirements
+    pip install onnxruntime==1.18.0
+}
+
+install_requirements(){
     pip install torch==2.3.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
     pip install torchvision==0.18.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
     pip install -r ${WKSPACE_ROOT_DIR}/requirements.txt
     pip install -r ${WKSPACE_ROOT_DIR}/test/requirements.txt
     pip install setuptools wheel
+    install_quark_from_current_src
 }
-
 verify_envs(){
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     [ -n "$WKSPACE_ROOT_DIR" ] || WKSPACE_ROOT_DIR="${SCRIPT_DIR}/../../"
@@ -47,8 +56,14 @@ unit_test(){
     cd ${WKSPACE_ROOT_DIR}
     ./test/install_requirements.sh
     if [ "$COVERAGE"=="TRUE" ]; then
-        echo "Running COVERAGE=$COVERAGE ./test/run_all_test.sh..."
-        COVERAGE=$COVERAGE ./test/run_all_test.sh
+        cd ${WKSPACE_ROOT_DIR}/test
+        echo "Running unit test with COVERAGE=$COVERAGE in multi ort envs..."
+        #COVERAGE=$COVERAGE ./test/run_all_test.sh
+        conda activate quark_reg_ort17
+        pytest -s --cov=../quark/ --cov-append --cov-report=html test_for_torch/
+        pytest -s --cov=../quark/ --cov-append --cov-report=html test_for_onnx/
+        conda activate quark_reg_ort18
+        pytest -s --cov=../quark/ --cov-append --cov-report=html test_for_onnx/
         run_all_test_exit_code=$?
         rm ./test/htmlcov/.gitignore
         get_torch_and_onnx_coverage
@@ -81,7 +96,6 @@ get_torch_and_onnx_coverage(){
 
 verify_envs
 set_conda 3.9
-install_quark_from_current_src
 verify_quark
 clear_compile_path
 unit_test
