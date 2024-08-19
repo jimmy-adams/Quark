@@ -26,6 +26,8 @@ def calculate_qmin_qmax(dtype: Dtype) -> tuple[Union[int, float], Union[int, flo
     # Fallback onto default 8-bit qmin and qmax calculation if dynamic range is not used.
     if dtype == Dtype.int8:
         return -128, 127
+    elif dtype == Dtype.uint8:
+        return 0, 255
     elif dtype == Dtype.int4:
         return -8, 7
     elif dtype == Dtype.uint4:
@@ -51,7 +53,7 @@ def calculate_qmin_qmax(dtype: Dtype) -> tuple[Union[int, float], Union[int, flo
 def get_num_bits(dtype: Dtype) -> Optional[Union[int, Tuple[int, int]]]:
     if dtype in [Dtype.int4, Dtype.uint4]:
         return 4
-    elif dtype == Dtype.int8:
+    elif dtype in [Dtype.int8, Dtype.uint8]:
         return 8
     elif dtype == Dtype.fp8_e4m3:
         return (4, 3)

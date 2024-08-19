@@ -68,6 +68,16 @@ DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                                      is_dynamic=False,
                                                      group_size=128)
 
+DEFAULT_UINT8_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint8,
+                                                     observer_cls=PerGroupMinMaxObserver,
+                                                     symmetric=False,
+                                                     scale_type=ScaleType.float,
+                                                     round_method=RoundType.half_even,
+                                                     qscheme=QSchemeType.per_group,
+                                                     ch_axis=1,
+                                                     is_dynamic=False,
+                                                     group_size=128)
+
 INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         qscheme=QSchemeType.per_tensor,
                                         observer_cls=PerTensorMinMaxObserver,
@@ -120,8 +130,14 @@ DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_S
 
 DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 
+DEFAULT_W_UINT8_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT8_PER_GROUP_ASYM_SPEC)
+
 DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_SPEC,
                                                                  weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
+
+DEFAULT_W_UINT8_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_SPEC,
+                                                                 weight=DEFAULT_UINT8_PER_GROUP_ASYM_SPEC)
+
 
 # Default AWQ Config
 DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=AWQConfig())
@@ -187,6 +203,8 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     (DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG),
     (DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG),
     (DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG),
+    (DEFAULT_W_UINT8_PER_GROUP_CONFIG),
+    (DEFAULT_W_UINT8_A_BFLOAT16_PER_GROUP_CONFIG),
 ])
 def test_smoke_basic_quantization(quant_config):
     '''
@@ -197,7 +215,6 @@ def test_smoke_basic_quantization(quant_config):
         Symmetric:                Symmetric / Asymmetric
         In-Place Replace OP:      nn.Linear
     '''
-
     quant_config = Config(global_quant_config=quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU

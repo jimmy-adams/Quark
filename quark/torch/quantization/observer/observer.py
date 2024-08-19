@@ -558,7 +558,7 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
 
         for i in range(start_bin, len(centers), stride):
             amax = centers[i]
-            if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
+            if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]:
                 quant_centers = self.int_fake_tensor_quant(centers, min_value, amax)
             elif self.dtype in [Dtype.fp8_e4m3, Dtype.fp8_e5m2]:
                 quant_centers = self.scaling_fp8(centers, amax)

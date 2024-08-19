@@ -138,7 +138,7 @@ class FakeQuantize(FakeQuantizeBase):
     def verify_observer(quant_spec: QuantizationSpec, observer: ObserverBase) -> None:
         if quant_spec.dtype in [Dtype.bfloat16, Dtype.float16]:
             assert isinstance(observer, PlaceholderObserver), f"{quant_spec.dtype} only suuport for PlaceholderObserver"
-        # elif quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
+        # elif quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]:
         #     assert isinstance(observer, UniformScalingObserver)
         # elif quant_spec.dtype in [Dtype.fp8_e4m3]:
         #     assert isinstance(
@@ -182,7 +182,7 @@ class FakeQuantize(FakeQuantizeBase):
         # We cannot currently register scalar values as buffers, so need to manually
         # specify serialization here.
         super()._save_to_state_dict(destination, prefix, keep_vars)  # type: ignore
-        if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx]:
+        if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx]:
             destination[prefix + 'scale'] = self.scale
             destination[prefix + 'zero_point'] = self.zero_point
 
@@ -251,7 +251,9 @@ class FreezedFakeQuantize(nn.Module):
     @classmethod
     def from_fake_quantize(cls, fake_quantize_model: FakeQuantize) -> nn.Module:
         freezed_fake_quantize_model = cls(fake_quantize_model.dtype)
-        if fake_quantize_model.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx]:
+        if fake_quantize_model.dtype in [
+                Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx
+        ]:
             freezed_fake_quantize_model.register_buffer('scale', fake_quantize_model.scale)
             freezed_fake_quantize_model.register_buffer('zero_point', fake_quantize_model.zero_point)
         freezed_fake_quantize_model.qscheme = fake_quantize_model.qscheme

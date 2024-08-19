@@ -91,6 +91,15 @@ INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         round_method=RoundType.half_even,
                                         is_dynamic=False)
 
+UINT8_PER_TENSER_ASPEC = QuantizationSpec(dtype=Dtype.uint8,
+                                          qscheme=QSchemeType.per_tensor,
+                                          observer_cls=PerTensorMinMaxObserver,
+                                          symmetric=False,
+                                          scale_type=ScaleType.float,
+                                          round_method=RoundType.half_even,
+                                          is_dynamic=False)
+
+
 INT8_PER_TOKEN_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                observer_cls=PerChannelMinMaxObserver,
                                                symmetric=True,
@@ -117,6 +126,16 @@ INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                            ch_axis=1,
                                            is_dynamic=False,
                                            group_size=128)
+
+UINT8_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint8,
+                                             observer_cls=PerGroupMinMaxObserver,
+                                             symmetric=False,
+                                             scale_type=ScaleType.float,
+                                             round_method=RoundType.half_even,
+                                             qscheme=QSchemeType.per_group,
+                                             ch_axis=1,
+                                             is_dynamic=False,
+                                             group_size=128)
 
 W_MX_FP8_SPEC = QuantizationSpec(dtype=Dtype.mx,
                                  observer_cls=PerBlockMXObserver,
@@ -157,6 +176,9 @@ W_INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT8_PER_TENSER_SPEC)
 W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
                                                      weight=INT8_PER_TENSER_SPEC)
 
+W_UINT8_A_UINT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=UINT8_PER_TENSER_ASPEC,
+                                                       weight=UINT8_PER_TENSER_ASPEC)
+
 W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_DYNAMIC_SPEC,
                                                              weight=INT8_PER_TENSER_DYNAMIC_SPEC)
 
@@ -172,6 +194,8 @@ W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_
                                                          weight=UINT4_PER_GROUP_ASYM_SPEC)
 
 W_INT8_PER_GROUP_CONFIG = QuantizationConfig(weight=INT8_PER_GROUP_SYM_SPEC)
+
+W_UINT8_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT8_PER_GROUP_ASYM_SPEC)
 
 W_MX_FP8_CONFIG = QuantizationConfig(weight=W_MX_FP8_SPEC)
 W_MX_FP8_A_MX_FP8_CONFIG = QuantizationConfig(weight=W_MX_FP8_SPEC, input_tensors=A_MX_FP8_SPEC)
@@ -206,8 +230,12 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config = Config(global_quant_config=W_INT8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int8_per_group_sym':
         quant_config = Config(global_quant_config=W_INT8_PER_GROUP_CONFIG)
+    elif args.quant_scheme == 'w_uint8_per_group_asym':
+        quant_config = Config(global_quant_config=W_UINT8_PER_GROUP_CONFIG)
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym':
         quant_config = Config(global_quant_config=W_INT8_A_INT8_PER_TENSOR_CONFIG)
+    elif args.quant_scheme == 'w_uint8_a_uint8_per_tensor_asym':
+        quant_config = Config(global_quant_config=W_UINT8_A_UINT8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym_dynamic':
         quant_config = Config(global_quant_config=W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG)
     elif args.quant_scheme == "w_mx_fp8":
@@ -276,7 +304,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     # Set up `Config` with `algo_config`
     if args.quant_algo == 'awq':
         # AWQ is only tested with w_int4/uint4_per_group quantization in Quark
-        assert args.quant_scheme in ['w_uint4_per_group_asym', "w_int4_per_group_sym", "w_int8_per_group_sym"]
+        assert args.quant_scheme in ['w_uint4_per_group_asym', "w_int4_per_group_sym", "w_int8_per_group_sym", "w_uint8_per_group_asym"]
         quant_config = replace(quant_config, algo_config=AWQConfig())
         if "Qwen2-7B" in args.model_dir:  # QWen2 has GQA (Group Query Attention)
             algo_config_file = 'models/' + model_type + '/qwen2_7b_awq_config.json'
