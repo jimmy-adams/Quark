@@ -3,11 +3,14 @@
 # SPDX-License-Identifier: MIT
 #
 
+import pytest
 import torch
+from torch import ops
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver
 from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.kernel import quant_fp8_e4m3, dequant_fp8_e4m3, quant_fp8_e5m2, dequant_fp8_e5m2
 
 input_tensor = torch.tensor([[0.6191, 0.7309, 0.3578, 0.8316, 0.5851, 0.2182, 0.9903, 0.2811, 0.0726, 0.3206],
                              [0.7251, 0.3405, 0.0916, 0.1509, 0.7608, 0.1274, 0.8781, 0.1523, 0.4676, 0.9383],
@@ -20,6 +23,7 @@ input_tensor = torch.tensor([[0.6191, 0.7309, 0.3578, 0.8316, 0.5851, 0.2182, 0.
                              [0.3523, 0.9880, 0.0434, 0.8566, 0.3969, 0.2502, 0.3937, 0.0752, 0.1865, 0.8141],
                              [0.0093, 0.2886, 0.2003, 0.2778, 0.7022, 0.0261, 0.7897, 0.2308, 0.6554, 0.3933]])
 
+
 def process_int_per_tensor_quantize(quantization_spec, device, scale, zero_point):
 
     fake_quantize = FakeQuantize(quantization_spec)
@@ -30,8 +34,9 @@ def process_int_per_tensor_quantize(quantization_spec, device, scale, zero_point
     input_tensor = input_tensor.to(device)
     output_tensor = fake_quantize(input_tensor)
     golden_tensor = torch.fake_quantize_per_tensor_affine(  # type: ignore[attr-defined]
-                        input_tensor, fake_quantize.scale, fake_quantize.zero_point.to(torch.int), -128, 127)
+        input_tensor, fake_quantize.scale, fake_quantize.zero_point.to(torch.int), -128, 127)
     assert torch.equal(output_tensor, golden_tensor)
+
 
 def test_int_per_tensor_quantize_cpu():
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
@@ -44,6 +49,7 @@ def test_int_per_tensor_quantize_cpu():
     scale = torch.tensor([13.3567])
     zero_point = torch.tensor([2])
     process_int_per_tensor_quantize(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch.device("cpu"), scale, zero_point)
+
 
 def test_int_per_tensor_quantize_cuda():
     if torch.cuda.is_available():
@@ -58,6 +64,7 @@ def test_int_per_tensor_quantize_cuda():
         zero_point = torch.tensor([2])
         process_int_per_tensor_quantize(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch.device("cuda"), scale, zero_point)
 
+
 def process_int_per_channel_quantize(quantization_spec, device, scale, zero_point):
 
     fake_quantize = FakeQuantize(quantization_spec)
@@ -68,8 +75,9 @@ def process_int_per_channel_quantize(quantization_spec, device, scale, zero_poin
     input_tensor = input_tensor.to(device)
     output_tensor = fake_quantize(input_tensor)
     golden_tensor = torch.fake_quantize_per_channel_affine(  # type: ignore[attr-defined]
-                        input_tensor, fake_quantize.scale, fake_quantize.zero_point.to(torch.int), 1, -128, 127)
+        input_tensor, fake_quantize.scale, fake_quantize.zero_point.to(torch.int), 1, -128, 127)
     assert torch.equal(output_tensor, golden_tensor)
+
 
 def test_int_per_channel_quantize_cpu():
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
@@ -83,6 +91,7 @@ def test_int_per_channel_quantize_cpu():
     scale = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
     zero_point = torch.tensor([2, 3, 2, 1, 4, 1, 0, 2, 6, 1])
     process_int_per_channel_quantize(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch.device("cpu"), scale, zero_point)
+
 
 def test_int_per_channel_quantize_cuda():
     if torch.cuda.is_available():
@@ -98,7 +107,8 @@ def test_int_per_channel_quantize_cuda():
         zero_point = torch.tensor([2, 3, 2, 1, 4, 1, 0, 2, 6, 1])
         process_int_per_channel_quantize(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch.device("cuda"), scale, zero_point)
 
-def process_fp8_per_tensor_quantize(quantization_spec, device, scale, zero_point):
+
+def process_fp8_per_tensor_quantize(quantization_spec, device, scale, zero_point, torch_dtype, max_norm):
 
     fake_quantize = FakeQuantize(quantization_spec)
     fake_quantize.observer_enabled = torch.tensor([1], dtype=torch.uint8)
@@ -110,13 +120,18 @@ def process_fp8_per_tensor_quantize(quantization_spec, device, scale, zero_point
 
     input_origin_type = input_tensor.dtype
     golden_tensor = input_tensor / fake_quantize.scale
-    golden_tensor = torch.clamp(golden_tensor, min=-448, max=448)
-    golden_tensor = golden_tensor.to(torch.float8_e4m3fn).to(input_origin_type) * fake_quantize.scale
+    golden_tensor = torch.clamp(golden_tensor, min=-max_norm, max=max_norm)
+    golden_tensor = golden_tensor.to(torch_dtype).to(input_origin_type) * fake_quantize.scale
 
     assert torch.equal(output_tensor, golden_tensor)
 
-def test_fp8_per_tensor_quantize_cpu():
-    DEFAULT_FP8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+
+@pytest.mark.parametrize("dtype,max_norm,torch_dtype", [
+    (Dtype.fp8_e4m3, 448, torch.float8_e4m3fn),
+    (Dtype.fp8_e5m2, 57344, torch.float8_e5m2),
+])
+def test_fp8_per_tensor_quantize_cpu(dtype, max_norm, torch_dtype):
+    DEFAULT_FP8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=dtype,
                                                        qscheme=QSchemeType.per_tensor,
                                                        observer_cls=PerTensorMinMaxObserver,
                                                        symmetric=True,
@@ -125,20 +140,42 @@ def test_fp8_per_tensor_quantize_cpu():
                                                        is_dynamic=False)
     scale = torch.tensor([13.3567])
     zero_point = torch.tensor([0])
-    process_fp8_per_tensor_quantize(DEFAULT_FP8_PER_TENSOR_SYM_SPEC, torch.device("cpu"), scale, zero_point)
+    process_fp8_per_tensor_quantize(DEFAULT_FP8_PER_TENSOR_SYM_SPEC, torch.device("cpu"), scale, zero_point,
+                                    torch_dtype, max_norm)
 
-def test_fp8_per_tensor_quantize_cuda():
+
+@pytest.mark.parametrize("dtype,max_norm,torch_dtype", [
+    (Dtype.fp8_e4m3, 448, torch.float8_e4m3fn),
+    (Dtype.fp8_e5m2, 57344, torch.float8_e5m2),
+])
+def test_fp8_per_tensor_quantize_cuda(dtype, max_norm, torch_dtype):
     if torch.cuda.is_available():
-        DEFAULT_FP8_PER_TENSOR_SYM_SPEC = QuantizationSpec(
-                                                        dtype=Dtype.fp8_e4m3,
-                                                        qscheme=QSchemeType.per_tensor,
-                                                        observer_cls=PerTensorMinMaxObserver,
-                                                        symmetric=True,
-                                                        scale_type=ScaleType.float,
-                                                        round_method=RoundType.half_even,
-                                                        is_dynamic=False)
+        DEFAULT_FP8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=dtype,
+                                                           qscheme=QSchemeType.per_tensor,
+                                                           observer_cls=PerTensorMinMaxObserver,
+                                                           symmetric=True,
+                                                           scale_type=ScaleType.float,
+                                                           round_method=RoundType.half_even,
+                                                           is_dynamic=False)
         scale = torch.tensor([13.3567])
         zero_point = torch.tensor([0])
-        process_fp8_per_tensor_quantize(DEFAULT_FP8_PER_TENSOR_SYM_SPEC, torch.device("cuda"), scale, zero_point)
+        process_fp8_per_tensor_quantize(DEFAULT_FP8_PER_TENSOR_SYM_SPEC, torch.device("cuda"), scale, zero_point,
+                                        torch_dtype, max_norm)
 
-test_fp8_per_tensor_quantize_cuda()
+
+@pytest.mark.parametrize("quant_func,dequant_func,qdq_op,scale", [
+    (quant_fp8_e4m3, dequant_fp8_e4m3, ops.quark.quant_dequant_fp8_e4m3, None),
+    (quant_fp8_e4m3, dequant_fp8_e4m3, ops.quark.quant_dequant_fp8_e4m3, 1.0),
+    (quant_fp8_e5m2, dequant_fp8_e5m2, ops.quark.quant_dequant_fp8_e5m2, None),
+    (quant_fp8_e5m2, dequant_fp8_e5m2, ops.quark.quant_dequant_fp8_e5m2, 1.0),
+])
+def test_fp8_qdq_functions(quant_func, dequant_func, qdq_op, scale):
+    w = torch.nn.Parameter(input_tensor, requires_grad=True)
+    wq = quant_func(w, scale)
+    wr = dequant_func(wq, scale)
+    loss = torch.nn.functional.l1_loss(wr, input_tensor.to(torch.float16))
+    assert loss < 0.05
+    loss.backward()
+    assert w.grad is not None
+    wd = qdq_op(input_tensor).to(torch.float16)
+    assert torch.all(torch.isclose(wd, wr))

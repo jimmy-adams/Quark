@@ -32,6 +32,8 @@ def calculate_qmin_qmax(dtype: Dtype) -> tuple[Union[int, float], Union[int, flo
         return 0, 15
     elif dtype == Dtype.fp8_e4m3:
         return -448, 448
+    elif dtype == Dtype.fp8_e5m2:
+        return -57344, 57344
     elif dtype == Dtype.bfloat16:
         return torch.finfo(torch.bfloat16).min, torch.finfo(torch.bfloat16).max
     elif dtype == Dtype.float16:

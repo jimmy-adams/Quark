@@ -3,10 +3,12 @@
 # SPDX-License-Identifier: MIT
 #
 
+import pytest
 import torch
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerTensorHistogramObserver
+
 
 def test_calculate_int_quant_params():
     # Test Symmetric
@@ -39,17 +41,23 @@ def test_calculate_int_quant_params():
     assert torch.allclose(scale, torch.Tensor([0.733333333333, 0.733333333333]), atol=1e-6)
     assert torch.equal(zero_point, torch.Tensor([1, 1]))
 
-def test_calculate_fp8_quant_parameters():
-    FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+
+@pytest.mark.parametrize("dtype,max_norm,observer_cls", [
+    (Dtype.fp8_e4m3, 448, PerTensorMinMaxObserver),
+    (Dtype.fp8_e5m2, 57344, PerTensorMinMaxObserver),
+])
+def test_calculate_fp8_quant_parameters(dtype, max_norm, observer_cls):
+    FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=dtype,
                                            qscheme=QSchemeType.per_tensor,
-                                           observer_cls=PerTensorMinMaxObserver,
+                                           observer_cls=observer_cls,
                                            is_dynamic=False)
-    observer = PerTensorMinMaxObserver(FP8_PER_TENSOR_SPEC)
+    observer = observer_cls(FP8_PER_TENSOR_SPEC)
     min_val = torch.Tensor([0.0])
     max_val = torch.Tensor([1.0])
     scale, zero_point = observer.calculate_fp8_quant_parameters(min_val, max_val)
-    assert torch.allclose(scale, torch.Tensor([1 / 448]), atol=1e-6)
+    assert torch.allclose(scale, torch.Tensor([1 / max_norm]), atol=1e-6)
     assert torch.equal(zero_point, torch.Tensor([0]))
+
 
 def test_PerTensorMinMaxObserver():
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
@@ -66,6 +74,7 @@ def test_PerTensorMinMaxObserver():
     assert torch.allclose(observer.max_val, torch.Tensor([3.0]), atol=1e-6)
     assert torch.allclose(observer.min_val, torch.Tensor([-1.0]), atol=1e-6)
 
+
 def test_PerChannelMinMaxObserver():
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                         qscheme=QSchemeType.per_tensor,
@@ -81,6 +90,7 @@ def test_PerChannelMinMaxObserver():
     assert torch.equal(x_orig, x_after_observer)
     assert torch.allclose(observer.max_val, torch.Tensor([3.0, 4.0]), atol=1e-6)
     assert torch.allclose(observer.min_val, torch.Tensor([-1.0, 0.0]), atol=1e-6)
+
 
 def test_PerTensorHistogramObserver():
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,

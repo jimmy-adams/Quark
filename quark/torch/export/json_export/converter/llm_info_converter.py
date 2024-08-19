@@ -9,7 +9,8 @@ import quark.torch.kernel  # noqa
 from quark.torch.export.config.config import JsonExporterConfig
 
 QUANTIZE_NONE = ""
-QUANTIZE_FP8 = "fp8"
+QUANTIZE_FP8_E4M3 = "fp8_e4m3"
+QUANTIZE_FP8_E5M2 = "fp8_e5m2"
 QUANTIZE_INT4_AWQ = "int4_awq"
 QUANTIZE_W4A8_AWQ = "w4a8_awq"
 
@@ -34,8 +35,10 @@ class LLMInfoConverter:
             w_qscheme = w_quantizer.get("qscheme", None)
             if w_dtype is None:
                 return QUANTIZE_NONE
-            elif "fp8" in w_dtype and w_qscheme == "per_tensor":
-                return QUANTIZE_FP8
+            elif w_dtype == "fp8_e4m3" and w_qscheme == "per_tensor":
+                return QUANTIZE_FP8_E4M3
+            elif w_dtype == "fp8_e5m2" and w_qscheme == "per_tensor":
+                return QUANTIZE_FP8_E5M2
             elif w_dtype == "int4" and w_qscheme == "per_group":
                 if i_quantizer is None:
                     return QUANTIZE_INT4_AWQ
@@ -66,8 +69,10 @@ class LLMInfoConverter:
         weight = weight.to("cpu")
         scale = scale.to("cpu")
 
-        if self.quant_type == QUANTIZE_FP8:
+        if self.quant_type == QUANTIZE_FP8_E4M3:
             return quark.torch.kernel.quant_fp8_e4m3(weight, scale).view(torch.int8)
+        elif self.quant_type == QUANTIZE_FP8_E5M2:
+            return quark.torch.kernel.quant_fp8_e5m2(weight, scale).view(torch.int8)
         elif self.quant_type in [QUANTIZE_INT4_AWQ, QUANTIZE_W4A8_AWQ]:
 
             dim_out = weight.size(0)
@@ -300,8 +305,10 @@ class LLMInfoConverter:
         self.params_info[kv_cache_scale_name] = kv_cache_scale
 
         kv_cache_dtype = None
-        if "fp8" in qkv_output_dtypes[0].lower():
-            kv_cache_dtype = "FP8"
+        if "fp8_e4m3" in qkv_output_dtypes[0].lower():
+            kv_cache_dtype = "fp8_e4m3"
+        elif "fp8_e5m2" in qkv_output_dtypes[0].lower():
+            kv_cache_dtype = "fp8_e5m2"
         elif "int8" in qkv_output_dtypes[0].lower():
             kv_cache_dtype = "INT8"
 

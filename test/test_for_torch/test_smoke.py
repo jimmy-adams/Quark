@@ -5,6 +5,7 @@
 
 import os
 import sys
+import pytest
 import torch
 from torch.utils.data import DataLoader
 from dataclasses import replace
@@ -13,7 +14,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig, RotationConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
-from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
+from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerTensorPercentileObserver, PerTensorMSEObserver
 
 # Quant_Spec
 FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
@@ -24,6 +25,11 @@ FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
                                        qscheme=QSchemeType.per_tensor,
                                        observer_cls=PerTensorMinMaxObserver,
                                        is_dynamic=False)
+
+FP8_E5M2_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e5m2,
+                                            qscheme=QSchemeType.per_tensor,
+                                            observer_cls=PerTensorMinMaxObserver,
+                                            is_dynamic=False)
 
 INT4_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                         qscheme=QSchemeType.per_tensor,
@@ -89,6 +95,14 @@ DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP
                                                                 weight=FP8_PER_TENSOR_SPEC,
                                                                 output_tensors=FP8_PER_TENSOR_SPEC)
 
+# Fp8(e5m2) config
+DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_E5M2_PER_TENSOR_SPEC,
+                                                                   weight=FP8_E5M2_PER_TENSOR_SPEC)
+
+DEFAULT_W_FP8E5M2_A_FP8E5M2_OFP8E5M2_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_E5M2_PER_TENSOR_SPEC,
+                                                                            weight=FP8_E5M2_PER_TENSOR_SPEC,
+                                                                            output_tensors=FP8_E5M2_PER_TENSOR_SPEC)
+
 # Per tensor config
 DEFAULT_W_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSER_SPEC)
 
@@ -125,6 +139,7 @@ EXCLUDE_LAYERS = ["lm_head"]
 sys.path.append("..")
 default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+
 def get_dataloader(model_name="facebook/opt-125m", device=default_device):
     text = "Hello, how are you?"
     tokenizer = AutoTokenizer.from_pretrained(model_name)
@@ -132,13 +147,17 @@ def get_dataloader(model_name="facebook/opt-125m", device=default_device):
     calib_dataloader = DataLoader(tokenized_outputs['input_ids'].to(device))
     return calib_dataloader
 
+
 def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False):
 
     # Get quantizer
     quantizer = ModelQuantizer(quant_config)
 
     if multi_gpu:
-        model = AutoModelForCausalLM.from_pretrained(model_name, device_map="auto", torch_dtype="auto", trust_remote_code=True)
+        model = AutoModelForCausalLM.from_pretrained(model_name,
+                                                     device_map="auto",
+                                                     torch_dtype="auto",
+                                                     trust_remote_code=True)
         model.eval()
     else:
         model = AutoModelForCausalLM.from_pretrained(model_name)
@@ -154,84 +173,93 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
 
     return quant_model
 
-def test_smoke_basic_quantization():
+
+@pytest.mark.parametrize("quant_config", [
+    (DEFAULT_FLOAT16_CONFIG),
+    (DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG),
+    (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG),
+    (DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG),
+    (DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG),
+    (DEFAULT_W_FP8E5M2_A_FP8E5M2_OFP8E5M2_PER_TENSOR_CONFIG),
+    (DEFAULT_W_INT4_PER_TENSOR_CONFIG),
+    (DEFAULT_W_INT4_PER_CHANNEL_CONFIG),
+    (DEFAULT_W_UINT4_PER_GROUP_CONFIG),
+    (DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG),
+    (DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG),
+    (DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG),
+])
+def test_smoke_basic_quantization(quant_config):
     '''
     Test Features:
-        Data Type:                Float16 / Bfloat16 / Int4 / Uint4 / Int8 / FP8(e4m3fn)
+        Data Type:                Float16 / Bfloat16 / Int4 / Uint4 / Int8 / FP8(e4m3fn) / FP8(e5m2)
         Quantization Strategies:  Post Training Weight-Only Quantization / Post Training Dynamic Quantization / Post Training Static Quantization
         Quantization Scheme:      Per tensor / Per channel / Per group
         Symmetric:                Symmetric / Asymmetric
         In-Place Replace OP:      nn.Linear
     '''
-    quant_config_list = [
-        DEFAULT_FLOAT16_CONFIG,
-        DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG,
-        DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG,
-        DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG,
-        DEFAULT_W_INT4_PER_TENSOR_CONFIG,
-        DEFAULT_W_INT4_PER_CHANNEL_CONFIG,
-        DEFAULT_W_UINT4_PER_GROUP_CONFIG,
-        DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG,
-        DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG,
-        DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG,
-    ]
 
-    for quant_config in quant_config_list:
-        quant_config = Config(global_quant_config=quant_config, exclude=EXCLUDE_LAYERS)
-        quantize_model(quant_config)
-        # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
+    quant_config = Config(global_quant_config=quant_config, exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config)
+    # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
-def test_smoke_kv_cache_quant():
+
+@pytest.mark.parametrize("global_config,kv_config", [
+    (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, FP8_PER_TENSOR_SPEC),
+    (DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG, FP8_E5M2_PER_TENSOR_SPEC),
+])
+def test_smoke_kv_cache_quant(global_config, kv_config):
     '''
     Test Features:
         KV-Cache Quant:           FP8 KV-Cache Quant
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG)
+    quant_config = Config(global_quant_config=global_config)
     KV_CACHE_CFG = {
-                    "*.v_proj":
-                    QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                                       output_tensors=FP8_PER_TENSOR_SPEC,
-                                       weight=FP8_PER_TENSOR_SPEC),
-                    "*.k_proj":
-                    QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                                       output_tensors=FP8_PER_TENSOR_SPEC,
-                                       weight=FP8_PER_TENSOR_SPEC),
-                }
+        "*.v_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
+        "*.k_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
+    }
     quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG, exclude=EXCLUDE_LAYERS)
 
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
-def test_smoke_calibration_method():
+
+@pytest.mark.parametrize("global_config,observer_cls", [
+    (DEFAULT_W_INT4_PER_TENSOR_CONFIG, PerTensorPercentileObserver),
+    (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, PerTensorPercentileObserver),
+    (DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG, PerTensorPercentileObserver),
+    (DEFAULT_W_INT4_PER_TENSOR_CONFIG, PerTensorMSEObserver),
+    (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, PerTensorMSEObserver),
+    (DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG, PerTensorMSEObserver),
+])
+def test_smoke_calibration_method(global_config, observer_cls):
     '''
     Test Features:
         Calibration method:       MinMax / Percentile / MSE
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
+    quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight,
+                                                      observer_cls=observer_cls)
+    quantize_model(quant_config)
+    # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
-    from quark.torch.quantization.observer.observer import PerTensorPercentileObserver, PerTensorMSEObserver
 
-    supported_observers = [PerTensorPercentileObserver, PerTensorMSEObserver]
-
-    for observer in supported_observers:
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, observer_cls=observer)
-        quantize_model(quant_config)
-        # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
-
-def test_smoke_export_quark_fp8_safetensors():
+@pytest.mark.parametrize("global_config", [
+    (DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG),
+    (DEFAULT_W_FP8E5M2_A_FP8E5M2_OFP8E5M2_PER_TENSOR_CONFIG),
+])
+def test_smoke_export_quark_fp8_safetensors(global_config):
     '''
     Test Features:
         Export Format:            Quark FP8 SafeTensors
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG,
-                          exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
         from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
             exporter.export_model_info(model, quant_config=quant_config)
@@ -240,21 +268,21 @@ def test_smoke_export_quark_fp8_safetensors():
                 os.rmdir(export_path)
             except OSError as e:
                 pass
+
 
 def test_smoke_export_quark_pergroup_safetensors():
     '''
     Test Features:
         Export Format:            Quark Per_group SafeTensors
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG,
-                          exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
         from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
             exporter.export_model_info(model, quant_config=quant_config)
@@ -263,21 +291,21 @@ def test_smoke_export_quark_pergroup_safetensors():
                 os.rmdir(export_path)
             except OSError as e:
                 pass
+
 
 def test_smoke_export_quark_pertensor_safetensors():
     '''
     Test Features:
         Export Format:            Quark Per_tensor SafeTensors
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG,
-                          exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
         from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
             exporter.export_model_info(model, quant_config=quant_config)
@@ -286,21 +314,21 @@ def test_smoke_export_quark_pertensor_safetensors():
                 os.rmdir(export_path)
             except OSError as e:
                 pass
+
 
 def test_smoke_export_quark_perchannel_safetensors():
     '''
     Test Features:
         Export Format:            Quark Per_channel SafeTensors
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG,
-                          exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
         from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
             exporter.export_model_info(model, quant_config=quant_config)
@@ -310,19 +338,30 @@ def test_smoke_export_quark_perchannel_safetensors():
             except OSError as e:
                 pass
 
-def test_smoke_export_vllm_adopt_safetensors():
+
+@pytest.mark.parametrize("global_config,kv_config", [
+    (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, FP8_PER_TENSOR_SPEC),
+    (DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG, FP8_E5M2_PER_TENSOR_SPEC),
+])
+def test_smoke_export_vllm_adopt_safetensors(global_config, kv_config):
     '''
     Test Features:
         Export Format:            SafeTensors
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
+
+    quant_config = Config(global_quant_config=global_config)
+    KV_CACHE_CFG = {
+        "*.v_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
+        "*.k_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
+    }
+    quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
         from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
             exporter.export_model_info(model, "llama", torch.bfloat16, export_type="vllm-adopt")
@@ -332,12 +371,18 @@ def test_smoke_export_vllm_adopt_safetensors():
             except OSError as e:
                 pass
 
-def test_smoke_export_onnx():
+
+@pytest.mark.parametrize("global_config", [
+    (DEFAULT_W_INT4_PER_TENSOR_CONFIG),
+    (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG),
+    (DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG),
+])
+def test_smoke_export_onnx(global_config):
     '''
     Test Features:
         Export Format:            ONNX
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
     with torch.inference_mode():
         calib_dataloader = get_dataloader()
         batch_iter = iter(calib_dataloader)
@@ -357,13 +402,13 @@ def test_smoke_export_onnx():
             except OSError as e:
                 pass
 
+
 def test_smoke_eager_save_load():
     '''
     Test Features:
         Eager mode save and load functions
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG,
-                          exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         calib_dataloader = get_dataloader()
@@ -371,7 +416,7 @@ def test_smoke_eager_save_load():
         input_args = next(batch_iter)
 
         export_path = "./smoke_test_output"
-#        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             quant_model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu)
             saved_out = quant_model(input_args)
@@ -395,16 +440,41 @@ def test_smoke_eager_save_load():
             except OSError as e:
                 pass
 
+
 def set_config_for_awq_or_smooth(algo_config):
-    algo_config.scaling_layers = [
-        {"prev_op": "self_attn_layer_norm", "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"], "inp": "self_attn.q_proj", "module2inspect": "self_attn", "has_kwargs": True, "help": "attention input"},
-        {"prev_op": "self_attn.v_proj", "layers": ["self_attn.out_proj"], "inp": "self_attn.out_proj", "module2inspect": None, "has_kwargs": False, "help": "attention out"},
-        {"prev_op": "final_layer_norm", "layers": ["fc1"], "inp": "fc1", "module2inspect": None, "has_kwargs": False, "help": "linear 1"},
-        {"prev_op": "fc1", "layers": ["fc2"], "inp": "fc2", "module2inspect": None, "has_kwargs": False, "help": "linear 2"}
-    ]
+    algo_config.scaling_layers = [{
+        "prev_op": "self_attn_layer_norm",
+        "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+        "inp": "self_attn.q_proj",
+        "module2inspect": "self_attn",
+        "has_kwargs": True,
+        "help": "attention input"
+    }, {
+        "prev_op": "self_attn.v_proj",
+        "layers": ["self_attn.out_proj"],
+        "inp": "self_attn.out_proj",
+        "module2inspect": None,
+        "has_kwargs": False,
+        "help": "attention out"
+    }, {
+        "prev_op": "final_layer_norm",
+        "layers": ["fc1"],
+        "inp": "fc1",
+        "module2inspect": None,
+        "has_kwargs": False,
+        "help": "linear 1"
+    }, {
+        "prev_op": "fc1",
+        "layers": ["fc2"],
+        "inp": "fc2",
+        "module2inspect": None,
+        "has_kwargs": False,
+        "help": "linear 2"
+    }]
     algo_config.model_decoder_layers = "model.decoder.layers"
     algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
     return algo_config
+
 
 def test_smoke_smooth_quant_quantization():
     '''
@@ -417,6 +487,7 @@ def test_smoke_smooth_quant_quantization():
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
+
 def test_smoke_awq_quantization():
     '''
     Test Features:
@@ -428,16 +499,21 @@ def test_smoke_awq_quantization():
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
+
 def test_smoke_smooth_quant_and_awq_quantization():
     '''
     Test Features:
         Pre-Quant Optimization:   SmoothQuant
         Quant Algorithm:          AWQ
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, pre_quant_opt_config=SmoothQuantConfig(), algo_config=AWQConfig(), exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
+                          pre_quant_opt_config=SmoothQuantConfig(),
+                          algo_config=AWQConfig(),
+                          exclude=EXCLUDE_LAYERS)
     quant_config.pre_quant_opt_config = set_config_for_awq_or_smooth(quant_config.pre_quant_opt_config)
     quant_config.algo_config = set_config_for_awq_or_smooth(quant_config.algo_config)
     quantize_model(quant_config)
+
 
 def test_smoke_gptq_quantization():
     '''
@@ -445,12 +521,15 @@ def test_smoke_gptq_quantization():
         Quant Algorithm:          GPTQ
     '''
     quant_config = DEFAULT_GPTQ_CONFIG
-    quant_config.algo_config.inside_layer_modules = ["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"]
+    quant_config.algo_config.inside_layer_modules = [
+        "self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"
+    ]
     quant_config.algo_config.model_decoder_layers = "model.decoder.layers"
     quant_config.algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
+
 
 def test_smoke_ratation():
     '''
@@ -458,20 +537,37 @@ def test_smoke_ratation():
         Pre-Quant Optimization:   Rotation
     '''
     rotation_config = RotationConfig(
-        pre_quant_config_info={'backbone': 'model',
-                               'model_decoder_layers': 'model.layers',
-                               'prev_layer': 'model.embed_tokens',
-                               'prev_out_channels_dims': '1',
-                               'attn_ln_name': 'input_layernorm',
-                               'proj_qkv': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'],
-                               'o_proj': 'self_attn.o_proj',
-                               'ffn_ln_name': 'post_attention_layernorm',
-                               'proj_1st': ['mlp.up_proj', 'mlp.gate_proj'],
-                               'proj_2nd': 'mlp.down_proj',
-                               'final_ln_name': 'norm',
-                               'final_fc': 'lm_head',
-                               'inside_layer_modules': ['self_attn.k_proj', 'self_attn.v_proj', 'self_attn.q_proj', 'self_attn.o_proj', 'mlp.up_proj', 'mlp.gate_proj', 'mlp.down_proj'],
-                               'embedding_layers': ['model.embed_tokens']})
-    quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, pre_quant_opt_config=rotation_config, exclude=EXCLUDE_LAYERS)
+        pre_quant_config_info={
+            'backbone':
+            'model',
+            'model_decoder_layers':
+            'model.layers',
+            'prev_layer':
+            'model.embed_tokens',
+            'prev_out_channels_dims':
+            '1',
+            'attn_ln_name':
+            'input_layernorm',
+            'proj_qkv': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'],
+            'o_proj':
+            'self_attn.o_proj',
+            'ffn_ln_name':
+            'post_attention_layernorm',
+            'proj_1st': ['mlp.up_proj', 'mlp.gate_proj'],
+            'proj_2nd':
+            'mlp.down_proj',
+            'final_ln_name':
+            'norm',
+            'final_fc':
+            'lm_head',
+            'inside_layer_modules': [
+                'self_attn.k_proj', 'self_attn.v_proj', 'self_attn.q_proj', 'self_attn.o_proj', 'mlp.up_proj',
+                'mlp.gate_proj', 'mlp.down_proj'
+            ],
+            'embedding_layers': ['model.embed_tokens']
+        })
+    quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
+                          pre_quant_opt_config=rotation_config,
+                          exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B")
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU

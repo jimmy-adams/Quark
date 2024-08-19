@@ -4,6 +4,7 @@
 #
 
 import os
+import pytest
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -12,7 +13,9 @@ from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QS
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
 
+
 class SimpleModel(nn.Module):
+
     def __init__(self):
         super(SimpleModel, self).__init__()
         self.fc1 = nn.Linear(10, 20)
@@ -39,7 +42,6 @@ def quantize_and_compile_model(device, QUANT_SPEC):
     quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model, calib_dataloader)
 
-
     input_data = torch.randn(10, 10).to(device)
     output1 = quant_model(input_data)
 
@@ -63,8 +65,7 @@ def quantize_and_compile_model(device, QUANT_SPEC):
             gm,
             sample_inputs,
             # decompositions=decompositions,
-            fw_compiler=custom_compiler
-        )
+            fw_compiler=custom_compiler)
 
     freezed_quant_model = torch.compile(backend=custom_backend)(freezed_quant_model)
     output2 = freezed_quant_model(input_data)
@@ -85,6 +86,7 @@ def test_int_per_tensor_for_torch_compile():
     quantize_and_compile_model(torch.device("cpu"), QUANT_SPEC)
     quantize_and_compile_model(torch.device("cuda"), QUANT_SPEC)
 
+
 def test_int_per_channel_for_torch_compile():
     QUANT_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                   qscheme=QSchemeType.per_channel,
@@ -96,6 +98,7 @@ def test_int_per_channel_for_torch_compile():
                                   is_dynamic=False)
     quantize_and_compile_model(torch.device("cpu"), QUANT_SPEC)
     quantize_and_compile_model(torch.device("cuda"), QUANT_SPEC)
+
 
 def test_int_per_group_for_torch_compile():
     # Per Tensor int
@@ -111,9 +114,14 @@ def test_int_per_group_for_torch_compile():
     quantize_and_compile_model(torch.device("cpu"), QUANT_SPEC)
     quantize_and_compile_model(torch.device("cuda"), QUANT_SPEC)
 
-def test_fp8_per_tensor_for_torch_compile():
+
+@pytest.mark.parametrize("dtype", [
+    (Dtype.fp8_e4m3),
+    (Dtype.fp8_e5m2),
+])
+def test_fp8_per_tensor_for_torch_compile(dtype):
     # Per Tensor int
-    QUANT_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+    QUANT_SPEC = QuantizationSpec(dtype=dtype,
                                   qscheme=QSchemeType.per_tensor,
                                   observer_cls=PerTensorMinMaxObserver,
                                   symmetric=True,

@@ -47,8 +47,8 @@ class QuantE4M3Function(Function):
             return ops.quark.quant_fp8_e4m3_with_scale(inputs, scale)
 
     @staticmethod
-    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
-        return grad_outputs
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore # pragma: no cover
+        return grad_outputs, None
 
 
 class DequantE4M3Function(Function):
@@ -61,12 +61,44 @@ class DequantE4M3Function(Function):
             return ops.quark.dequant_fp8_e4m3_with_scale(inputs, scale)
 
     @staticmethod
-    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore
-        return grad_outputs
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore # pragma: no cover
+        return grad_outputs, None
 
 
 quant_fp8_e4m3 = QuantE4M3Function.apply
 dequant_fp8_e4m3 = DequantE4M3Function.apply
+
+
+class QuantE5M2Function(Function):
+
+    @staticmethod
+    def forward(ctx: Any, inputs: torch.Tensor, scale: Union[float, None] = None) -> Any:  # type: ignore
+        if scale is None:
+            return ops.quark.quant_fp8_e5m2(inputs)
+        else:
+            return ops.quark.quant_fp8_e5m2_with_scale(inputs, scale)
+
+    @staticmethod
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore # pragma: no cover
+        return grad_outputs, None
+
+
+class DequantE5M2Function(Function):
+
+    @staticmethod
+    def forward(ctx: Any, inputs: torch.Tensor, scale: Union[float, None] = None) -> Any:  # type: ignore
+        if scale is None:
+            return ops.quark.dequant_fp8_e5m2(inputs)
+        else:
+            return ops.quark.dequant_fp8_e5m2_with_scale(inputs, scale)
+
+    @staticmethod
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore # pragma: no cover
+        return grad_outputs, None
+
+
+quant_fp8_e5m2 = QuantE5M2Function.apply
+dequant_fp8_e5m2 = DequantE5M2Function.apply
 
 
 class FakeQuantizeFunction(Function):
@@ -112,6 +144,10 @@ class FakeQuantizeFunction(Function):
 
         if quant_dtype == 'fp8_e4m3':
             zero_point = torch.tensor(0, dtype=torch.float8_e4m3fn)
+            quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)
+            return g.op("DequantizeLinear", quantized, scale, zero_point, axis_i=axis)
+        elif quant_dtype == 'fp8_e5m2':
+            zero_point = torch.tensor(0, dtype=torch.float8_e5m2)
             quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)
             return g.op("DequantizeLinear", quantized, scale, zero_point, axis_i=axis)
         elif quant_dtype in ["int4", "uint4", "int8"]:

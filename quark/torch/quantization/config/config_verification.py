@@ -30,7 +30,7 @@ def verify_quantization_spec(any_config: Any) -> None:
 
 
 def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
-    if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.mx]:
+    if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx]:
         if quantization_spec.is_dynamic is None:
             logger.error(
                 f"The is_dynamic cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly.",
@@ -83,8 +83,9 @@ def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[b
     for field in fields(QuantizationConfig):
         quantization_spec = getattr(quantization_config, field.name)
         if isinstance(quantization_spec, QuantizationSpec):
-            if quantization_spec.dtype in [Dtype.int8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.mx
-                                           ] and quantization_spec.is_dynamic is False:
+            if quantization_spec.dtype in [
+                    Dtype.int8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx
+            ] and quantization_spec.is_dynamic is False:
                 is_dynamic = False
             if field.name in ["input_tensors", "output_tensors"
                               ] and quantization_spec.dtype not in [Dtype.float16, Dtype.bfloat16]:

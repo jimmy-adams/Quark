@@ -13,6 +13,9 @@ if TYPE_CHECKING:
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.nn.utils import check_min_max_valid
 from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params
+from quark.torch.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 class ObserverBase(ABC, nn.Module):
@@ -91,7 +94,7 @@ class UniformScalingObserver(ObserverBase):
 
     def calculate_qparams(self, min_val: torch.Tensor, max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         r"""Calculates the quantization parameters."""
-        if self.dtype in [Dtype.fp8_e4m3]:
+        if self.dtype in [Dtype.fp8_e4m3, Dtype.fp8_e5m2]:
             return self.calculate_fp8_quant_parameters(min_val, max_val)
         else:
             return self.calculate_int_quant_params(min_val, max_val)
@@ -140,7 +143,8 @@ class UniformScalingObserver(ObserverBase):
         zero_point = torch.zeros(min_val_neg.size(), dtype=torch.int32, device=device)
 
         amax = torch.maximum(torch.abs(min_val_neg), torch.abs(max_val_pos))
-        scale = amax / 448
+        _, max_norm = calculate_qmin_qmax(self.dtype)
+        scale = amax / max_norm
         return scale, zero_point
 
     def extra_repr(self) -> str:
@@ -344,7 +348,7 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
 
     def calculate_qparams(self, min_val: torch.Tensor, max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         r"""Calculates the quantization parameters."""
-        if self.dtype in [Dtype.fp8_e4m3]:
+        if self.dtype in [Dtype.fp8_e4m3, Dtype.fp8_e5m2]:
             _scale, _zero_point = super().calculate_fp8_quant_parameters(min_val, max_val)
         else:
             _scale, _zero_point = super().calculate_int_quant_params(min_val, max_val)
@@ -556,10 +560,11 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
             amax = centers[i]
             if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8]:
                 quant_centers = self.int_fake_tensor_quant(centers, min_value, amax)
-            elif self.dtype in [Dtype.fp8_e4m3]:
-                quant_centers = self.scaling_fp8e4m3(centers, amax)
+            elif self.dtype in [Dtype.fp8_e4m3, Dtype.fp8_e5m2]:
+                quant_centers = self.scaling_fp8(centers, amax)
             else:
-                raise TypeError("Invalid dtype. dtype must be a positive integer or fp8_e4m3.")
+                logger.error(f"Invalid dtype {self.dtype}. dtype must be a positive integer, fp8_e4m3 or fp8_e5m2."
+                             )  # pragma: no cover
 
             mse = ((quant_centers - centers)**2 * counts).mean()
 
@@ -581,10 +586,17 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
                                                   self.quant_max)
         return X
 
-    def scaling_fp8e4m3(self, X: torch.Tensor, amax: torch.Tensor) -> torch.Tensor:
+    def scaling_fp8(self, X: torch.Tensor, amax: torch.Tensor) -> torch.Tensor:
+        min_norm, max_norm = calculate_qmin_qmax(self.dtype)
         X_orig_dtype = X.dtype
-        scale = amax / 448.0
+        scale = amax / max_norm
         X = X / scale
-        X = torch.clamp(X, min=-448, max=448)
-        X = X.to(torch.float8_e4m3fn).to(X_orig_dtype) * scale
+        X = torch.clamp(X, min=min_norm, max=max_norm)
+        if self.dtype == Dtype.fp8_e4m3:
+            fp8_dtype = torch.float8_e4m3fn
+        elif self.dtype == Dtype.fp8_e5m2:
+            fp8_dtype = torch.float8_e5m2
+        else:
+            logger.error(f"Invalid dtype {self.dtype}. Supported fp8 formats: fp8_e4m3, fp8_e5m2.")  # pragma: no cover
+        X = X.to(fp8_dtype).to(X_orig_dtype) * scale
         return X
