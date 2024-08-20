@@ -77,9 +77,10 @@ runs:
           echo "Need to push new commit."
           git config --global user.name "yuzho"
           git config --global user.email "yuzho@users.noreply.github.com"
-          git pull
+          git fetch origin
+          git merge -X ours origin/${{ inputs.page_branch }}
           git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
-          git push origin gh-pages
+          git push origin ${{ inputs.page_branch }}
         else
           echo "The working directory is clean. Do not need to push."
         fi

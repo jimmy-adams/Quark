@@ -57,14 +57,20 @@ jobs:
 
     - name: Build wheel
       run: |
-        RELEASE=TRUE ./tools/packaging.sh
-        python setup.py sdist bdist_wheel -d output_whl
+        if [[ ${{ github.ref_name }} == 'main' ]]; then
+          NIGHTLY=TRUE ./tools/packaging.sh
+          NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
+        fi
+        if [[ ${{ github.ref_name }} == release/* ]]; then
+          RELEASE=TRUE ./tools/packaging.sh
+          python setup.py sdist bdist_wheel -d output_whl
+        fi
 
     - name: unit test
       run: |
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
-    - name: demo of Publish whl
+    - name: Publish whl
       if: ( github.ref_name == 'main' && steps.check_is_updated.outputs.IS_UPDATED != '' ) || startsWith(github.ref_name, 'release/')
       env:
         JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
@@ -75,18 +81,5 @@ jobs:
         if [[ ${{ github.ref_name }} == 'main' ]]; then
           export ARTIFACTORY_DIR=$ARTIFACTORY_DIR/nightly
         fi
-        echo ${ARTIFACTORY_DIR}
-
-    # - name: Publish whl
-    #   if: ( github.ref_name == 'main' && steps.check_is_updated.outputs.IS_UPDATED != '' ) || startsWith(github.ref_name, 'release/')
-    #   env:
-    #     JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
-    #     REPO_ROOT: uai-pip-local/com/amd/quark
-    #     ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'
-    #   run: |
-    #     export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}
-    #     if [[ ${{ github.ref_name }} == 'main' ]]; then
-    #       export ARTIFACTORY_DIR=$ARTIFACTORY_DIR/nightly
-    #     fi
-    #     $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
-    #     $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
+        $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
+        $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/

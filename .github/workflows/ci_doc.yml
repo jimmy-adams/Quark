@@ -53,7 +53,7 @@ jobs:
       - name: Get Branch name
         id: get_branch_name
         run: |
-          if [ ${{ github.event_name }} == 'push' ]; then
+          if [[ ${{ github.event_name }} == 'push' || ${{ github.event_name }} == 'workflow_dispatch' ]]; then
             branch=${{ github.ref_name }}
           fi
           if [ ${{ github.event_name  }} == 'pull_request' ]; then
