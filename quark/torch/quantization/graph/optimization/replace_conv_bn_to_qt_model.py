@@ -27,6 +27,7 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         required: [input, weight]
         optional: [bias, running_mean, running_var, training]
     '''
+    device = [module for module in m.parameters()][0].device  # cpu/gpu
     count_replace_num = 0  # used for track
     recognized_but_not_optimized = 0
     for n in m.graph.nodes:
@@ -115,15 +116,15 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
             bn_eps,
             bn_momentum,
             False,
-            QuantizationConfig())
+            QuantizationConfig()).to(device=device)
         conv_module.weight = conv_weight
         conv_module.bias = conv_bias
         conv_module.bn.weight = bn_w
         conv_module.bn.bias = bn_b
         conv_module.bn.running_mean = bn_run_m
         conv_module.bn.running_var = bn_run_v
-        conv_module.bn.num_batches_tracked = torch.tensor(
-            0, device=conv_weight.device) if conv_weight is not None else torch.tensor(0)
+        conv_module.bn.num_batches_tracked = torch.tensor(0,
+                                                          device=device) if conv_weight is not None else torch.tensor(0)
         conv_module.bn.eps = bn_node.args[7]
 
         input_activation_node = conv_node.args[0]

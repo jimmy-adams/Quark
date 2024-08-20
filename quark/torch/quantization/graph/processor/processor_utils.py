@@ -169,6 +169,19 @@ def _mark_nodes_as_annotated(nodes: List[Node]) -> None:
 
 
 def _convert_scalars_to_attrs(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
+    '''
+    Convert constant number to tensor
+    e.g.
+
+    before:
+        torch.ops.aten.mul.Tensor(unsqueeze, 1.0)
+    after:
+        _tensor_constant0 = self._tensor_constant0 # self._tensor_constant0 is a tensor
+        torch.ops.aten.mul.Tensor(unsqueeze, _tensor_constant0)
+
+    NOTE: In some case, like model samvit_base_patch16_224(TIMM)(VisionTransformerSAM), we need to check deivce
+    TODO: haoliang, at present skip this func, fix in the future
+    '''
     for n in model.graph.nodes:
         if n.op != "call_function" or n.target not in [
                 ops.aten.add.Tensor,

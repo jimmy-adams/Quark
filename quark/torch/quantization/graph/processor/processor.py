@@ -110,8 +110,10 @@ def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx
     original_graph_meta = model.meta
     # node_name_to_scope = _get_node_name_to_scope(model)
     # optimize before annotation
+    # TODO haoliang optimize check e.g(1. one param/tensor share over one time 2.)
     model = _quant_optimize(model)
-    model = transform_for_annotation(model)
+    # TODO skip(transform_for_annotation), hard to handle network like VisionTransformer
+    # model = transform_for_annotation(model)
     annotate(model, config)
     model.to(model_device)
     # inset the quantizer

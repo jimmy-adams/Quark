@@ -24,6 +24,7 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
     '''
     count_replace_num = 0  # used for debug and trace
     recognized_but_not_optimized = 0
+    device = [module for module in m.parameters()][0].device  # cpu/gpu
     for n in m.graph.nodes:
         if not is_linear_node(n):
             continue
@@ -54,7 +55,7 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
         empty_config = QuantizationConfig()  # Note Set to empty config
 
         # init convbn
-        quantized_linear = QuantLinear(in_features, out_features, linear_weight.device, bias, empty_config)
+        quantized_linear = QuantLinear(in_features, out_features, device, bias, empty_config).to(device=device)
         quantized_linear.weight = linear_weight
         if bias:
             linear_bias = get_param_and_del_attr(m, bias_node)

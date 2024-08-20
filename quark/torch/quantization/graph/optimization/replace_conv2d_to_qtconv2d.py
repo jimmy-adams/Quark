@@ -24,6 +24,7 @@ def replace_conv2d_qtconv2d(m: GraphModule) -> None:
     '''
     count_replace_num = 0
     recognized_but_not_optimized = 0
+    device = [module for module in m.parameters()][0].device  # cpu/gpu
     for n in m.graph.nodes:
         if not is_conv2d_node(n):
             continue
@@ -65,9 +66,19 @@ def replace_conv2d_qtconv2d(m: GraphModule) -> None:
         empty_config = QuantizationConfig()  # Note Set to empty config
 
         # init conv
-        quantized_conv2d = QuantConv2d(conv_in_channels, conv_out_channels, conv_kernel_size, conv_stride, conv_padding,
-                                       conv_dilation, 0, conv_groups, conv2d_bias is not None, conv_padding_mode,
-                                       empty_config, False)
+        quantized_conv2d = QuantConv2d(conv_in_channels,
+                                       conv_out_channels,
+                                       conv_kernel_size,
+                                       conv_stride,
+                                       conv_padding,
+                                       conv_dilation,
+                                       0,
+                                       conv_groups,
+                                       conv2d_bias is not None,
+                                       conv_padding_mode,
+                                       empty_config,
+                                       reload=False,
+                                       device=device).to(device=device)
         quantized_conv2d.weight = conv2d_weight
         if conv2d_bias is not None:
             quantized_conv2d.bias = conv2d_bias
