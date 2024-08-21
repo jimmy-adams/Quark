@@ -143,17 +143,19 @@ def fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, z
     if quant_dtype not in fake_quantizers:
         logger.error(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
 
-    return fake_quantizers[quant_dtype](inputs,
-                                        scale=scale,
-                                        zero_point=zero_point,
-                                        axis=axis,
-                                        group_size=group_size,
-                                        quant_min=quant_min,
-                                        quant_max=quant_max,
-                                        round_mode=round_mode,
-                                        qscheme=qscheme,
-                                        quant_dtype=quant_dtype,
-                                        mx_element_dtype=mx_element_dtype)
+    return fake_quantizers[quant_dtype](
+        inputs,
+        scale=scale,
+        zero_point=zero_point,
+        axis=axis,
+        group_size=group_size,
+        quant_min=quant_min,
+        quant_max=quant_max,
+        round_mode=round_mode,
+        qscheme=qscheme,
+        quant_dtype=quant_dtype,
+        mx_element_dtype=mx_element_dtype,
+    )
 
 
 @impl_abstract("quark::fake_quantize")

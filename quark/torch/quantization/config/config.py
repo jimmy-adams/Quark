@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Union, Optional, Dict, List, Type, TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from quark.torch.quantization.observer.observer import ObserverBase
-from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode
+from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
@@ -153,6 +153,7 @@ class QuantizationSpec:
 
     scale_type: Optional[ScaleType] = None
 
+    qat_spec: Optional[QATSpec] = None
     ###################################################################################################
     # Quantization Specification for Dtype in [MX]
     mx_element_dtype: Optional[Dtype] = None
@@ -220,6 +221,16 @@ class QuantizationSpec:
 @dataclass
 class PreQuantOptConfig:
     pass
+
+
+@dataclass
+class TQTSpec:
+    # TODO: @Ruiying add comment for TQTSpec
+
+    threshold_init_meth: Optional[TQTThresholdInitMeth] = None
+
+
+QATSpec = Union[TQTSpec]
 
 
 @dataclass

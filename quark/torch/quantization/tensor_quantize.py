@@ -6,10 +6,13 @@ import quark.torch.kernel  # noqa
 
 from typing import Optional, List, Dict, Any, Union
 from abc import ABC, abstractmethod
+import math
 import torch
 import torch.nn as nn
 from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver
 from quark.torch.quantization.config.config import QuantizationSpec
+from quark.torch.quantization.observer.tqt_observer import TQTObserver
+from quark.torch.quantization.observer.lsq_observer import LSQObserver
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
 
@@ -155,7 +158,6 @@ class FakeQuantize(FakeQuantizeBase):
             self.update_buffer('zero_point', _zero_point, X.device)
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
-
         # Do observation
         if self.is_observer_enabled or self.is_dynamic:
             self.observer(X.detach())
@@ -163,11 +165,30 @@ class FakeQuantize(FakeQuantizeBase):
 
         # Do fake quantize
         if self.is_fake_quant_enabled:
-            mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
+            if isinstance(self.observer, TQTObserver):
+                X = quark.torch.kernel.tqt_quantize(  # type: ignore[attr-defined]
+                    X, self.observer.log_threshold, self.zero_point, self.observer.domain, self.round_method)
+            elif isinstance(self.observer, LSQObserver):
+                grad_factor = 1.0 / math.sqrt(X.numel() * self.observer.quant_max)
+                X = quark.torch.kernel.lsq_quantize(  # type: ignore[attr-defined]
+                    X, self.observer.scale + self.observer.eps, self.observer.zero_point, grad_factor,
+                    self.observer.quant_min, self.observer.quant_max, self.ch_axis, self.round_method)
+            else:
+                mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
 
-            X = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
-                self.dtype.value, X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.group_size,
-                self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name, mx_element_dtype_value)
+                X = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
+                    self.dtype.value,
+                    X,
+                    self.scale,
+                    self.zero_point.to(torch.int),
+                    self.ch_axis,
+                    self.group_size,
+                    self.quant_min,
+                    self.quant_max,
+                    self.round_method,
+                    self.qscheme_str_name,
+                    mx_element_dtype_value,
+                )
 
         return X
 

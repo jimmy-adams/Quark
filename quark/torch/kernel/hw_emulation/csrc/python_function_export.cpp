@@ -19,6 +19,10 @@ torch::Tensor fake_quantize_to_low_precision_fp(
         uint32_t round_mode
 );
 
+std::vector<at::Tensor> tqt_backward(
+    at::Tensor& x, at::Tensor& scale, at::Tensor& quant_max,
+    at::Tensor& quant_min, at::Tensor& logt, at::Tensor& grad_output);
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
 #ifdef USE_CUDA
   m.def("fake_quantize_per_tensor_affine", &fake_quantize_per_tensor_affine, "fake_quantize_per_tensor_affine function",
@@ -36,5 +40,14 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         py::arg("mbits"),
         py::arg("max_norm"),
         py::arg("round_mode")
+  );
+
+  m.def("tqt_backward", &tqt_backward, "tqt_backward function",
+	py::arg("x"),
+	py::arg("scale"),
+	py::arg("quant_max"),
+	py::arg("quant_min"),
+	py::arg("logt"),
+	py::arg("grad_output")
   );
 }

@@ -109,3 +109,14 @@ class QuantizationMode(Enum):
     """
     eager_mode = auto()
     fx_graph_mode = auto()
+
+
+class TQTThresholdInitMeth(Enum):
+    """
+    The method of threshold initialization of TQT algorithm in QAT. See Table 2 in https://arxiv.org/pdf/1903.08066.pdf
+
+    - `_3SD`: The method of threshold initialization with std and 3 as hyperparameters.
+    - `_LL_J`: The method of threshold initialization in the Algorithm 1 of paper "Quantizing Convolutional Neural Networks for Low-Power High-Throughput Inference Engines" - Sean Settle et al. https://arxiv.org/pdf/1805.07941.pdf
+    """
+    _3SD = '_3sd'
+    _KL_J = '_kl_j'

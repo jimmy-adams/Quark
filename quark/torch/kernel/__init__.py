@@ -30,6 +30,7 @@ from types import ModuleType
 from typing import Any, List, Optional
 from torch import ops  # type: ignore[attr-defined]
 from .hw_emulation import hw_emulation_interface
+from .hw_emulation.extensions import kernel_ext
 from torch.autograd import Function
 from typing import Any, Union
 from torch.onnx._internal import jit_utils
@@ -231,3 +232,83 @@ class DeQuantizeFunction(Function):
 
 
 dequantize = DeQuantizeFunction.apply
+
+
+class TQTQuantize(Function):
+
+    @staticmethod
+    def forward(  # type: ignore
+            ctx: Any, inputs: torch.Tensor, log_threshold: torch.Tensor, zero_point: torch.Tensor, domain: torch.Tensor,
+            round_mode: int) -> Any:
+        scale = 2**(torch.ceil(log_threshold)) / domain
+        quant_max = domain - 1
+        quant_min = -domain
+        ctx.save_for_backward(inputs, scale, quant_max, quant_min, log_threshold)
+        return kernel_ext.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max, round_mode)
+
+    @staticmethod
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore # pragma: no cover
+        inputs, scale, quant_max, quant_min, log_threshold = ctx.saved_tensors
+        grad_inputs, grad_log_threshold = kernel_ext.tqt_backward(inputs, scale, quant_max, quant_min, log_threshold,
+                                                                  grad_outputs)
+        return grad_inputs, grad_log_threshold, None, None, None
+
+
+tqt_quantize = TQTQuantize.apply
+
+
+class LSQQuantize(Function):
+
+    @staticmethod
+    def forward(
+            ctx: Any,  # type: ignore
+            x: torch.tensor,
+            scale: torch.tensor,
+            zero_point: torch.tensor,
+            grad_factor: float,
+            quant_min: int,
+            quant_max: int,
+            ch_axis: Optional[int] = None,
+            rounding_key: int = 8) -> Any:
+        ctx.save_for_backward(x, scale, zero_point)
+        ctx.others = quant_min, quant_max, ch_axis, grad_factor
+
+        if ch_axis is not None:
+            # Per channel
+            result = hw_emulation_interface.fake_quantize_int_per_channel_affine(x, scale, zero_point, ch_axis,
+                                                                                 quant_min, quant_max, rounding_key)
+        else:
+            result = kernel_ext.fake_quantize_per_tensor_affine(x, scale, zero_point, quant_min, quant_max,
+                                                                rounding_key)
+        return result
+
+    @staticmethod
+    def backward(ctx: Any, grad_output: torch.Tensor) -> Any:  # type: ignore # pragma: no cover
+        x, scale, zero_point = ctx.saved_tensors
+        quant_min, quant_max, ch_axis, grad_factor = ctx.others
+
+        if ch_axis is not None:
+            scaled_x = x.transpose(ch_axis, -1) / scale + zero_point
+            scaled_x = scaled_x.transpose(ch_axis, -1)
+            dims = [i for i in range(x.dim()) if i != ch_axis]
+        else:
+            scaled_x = x / scale + zero_point
+            dims = [i for i in range(x.dim())]
+
+        rounded_scaled_x = torch.round(scaled_x)
+        is_lt_min = (rounded_scaled_x < quant_min).float()
+        is_gt_max = (rounded_scaled_x > quant_max).float()
+        is_ge_min_and_le_max = torch.ones(is_lt_min.shape, device=is_lt_min.device) - is_lt_min - is_gt_max
+
+        grad_x = is_ge_min_and_le_max * grad_output
+        grad_scale = ((is_lt_min * quant_min + is_gt_max * quant_max + is_ge_min_and_le_max *
+                       (rounded_scaled_x - scaled_x)) * grad_output * grad_factor)
+        # For channel-only tensor like conv2d's bias we don't do sum computation.
+        if dims:
+            # torch.sum() will return a scalar tensor if the computation is performed
+            # on whole dims of the tensor. Use unsequeeze to make it a normal tensor.
+            grad_scale = grad_scale.sum(dims).unsqueeze(0)
+        return grad_x, grad_scale, None, None, None, None, None, None
+
+
+lsq_quantize = LSQQuantize.apply

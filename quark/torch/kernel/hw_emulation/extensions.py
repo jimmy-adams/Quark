@@ -30,10 +30,16 @@ def compile_kernel(kernel_name: str, compile_dir: Optional[str], extra_cuda_cfla
             if not os.path.exists(compile_dir):
                 os.makedirs(compile_dir)
 
-            sources = [str(path / "csrc/python_function_export.cpp"), str(path / "csrc/mx/funcs.cpp")]
+            sources = [
+                str(path / "csrc/python_function_export.cpp"),
+                str(path / "csrc/mx/funcs.cpp"),
+                str(path / "csrc/tqt/tqt_op.cpp")
+            ]
             if torch.cuda.is_available():
                 sources.append(str(path / "csrc/fake_tensor_cuda_hip.cu"))
                 sources.append(str(path / "csrc/mx/funcs.cu"))
+                sources.append(str(path / "csrc/tqt/tqt.cu"))
+                sources.append(str(path / "csrc/tqt/cu_utils.cc"))
                 extra_cflags.append("-DUSE_CUDA")
                 extra_cuda_cflags.append("-DUSE_CUDA")
 
