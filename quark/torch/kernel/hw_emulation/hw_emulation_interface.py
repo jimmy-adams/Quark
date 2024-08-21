@@ -12,7 +12,7 @@ from typing import Optional, Any
 from .extensions import kernel_ext
 from torch.library import Library, impl, impl_abstract
 from quark.torch.quantization.config.type import QSchemeType, Dtype
-from quark.torch.quantization.utils import get_dtype_params, reshape_to_blocks
+from quark.torch.quantization.utils import get_dtype_params, reshape_to_blocks, t_exponent
 from quark.torch.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -136,6 +136,8 @@ def fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, z
         Dtype.bfloat16.value: fake_quantize_with_dtype_convert,
         Dtype.float16.value: fake_quantize_with_dtype_convert,
         Dtype.mx.value: fake_quantize_mx,
+        Dtype.mx6.value: partial(fake_quantize_mx6_mx9, quant_bit=5),
+        Dtype.mx9.value: partial(fake_quantize_mx6_mx9, quant_bit=8),
     }
 
     if quant_dtype not in fake_quantizers:
@@ -345,7 +347,6 @@ def fake_quantize_mx(input_tensor: torch.Tensor,
                      axis: int = -1,
                      group_size: int = 32,
                      round_mode: int = 0,
-                     quant_max: float = 0.0,
                      **kwargs: Any) -> torch.Tensor:
     """Fake Quantization Function for OCP MX datatypes
 
@@ -357,7 +358,6 @@ def fake_quantize_mx(input_tensor: torch.Tensor,
         axis (int, optional): Quantization axis. Defaults to -1.
         group_size (int, optional): MX group size. Defaults to 32.
         round_mode (int, optional): Rounding mode. Defaults to 0.
-        quant_max (float, optional): IGNORED. Defaults to 0.0.
 
     Returns:
         torch.Tensor: Output tensor after QDQ.
@@ -377,9 +377,8 @@ def fake_quantize_mx(input_tensor: torch.Tensor,
 
     # convert input_tensor to different element_dtypes
     if element_dtype == Dtype.int8:
-        scale /= 64
         output_tensor = fake_quantize_int_per_group_affine(inputs=input_tensor,
-                                                           scale=scale,
+                                                           scale=scale / 64,
                                                            zero_point=torch.zeros_like(scale),
                                                            axis=-1,
                                                            group_size=group_size,
@@ -403,6 +402,65 @@ def fake_quantize_mx(input_tensor: torch.Tensor,
         output_tensor *= scale
     else:
         logger.error(f"unsupported element dtype : {element_dtype}")  # pragma: no cover
+
+    output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
+    output_tensor = output_tensor[:, :shape_list[-1]].reshape(shape_list).to(input_dtype)
+    return output_tensor.transpose(axis, -1)
+
+
+def fake_quantize_mx6_mx9(input_tensor: torch.Tensor,
+                          scale: torch.Tensor,
+                          axis: int = -1,
+                          group_size: int = 16,
+                          round_mode: int = 0,
+                          quant_bit: int = 5,
+                          **kwargs: Any) -> torch.Tensor:
+    """Fake Quantization Function for Shared Microexponents with Multi-Level Scaling (MX6, MX9)
+
+    Args:
+        input_tensor (torch.Tensor): Input tensor.
+        scale (torch.Tensor): Scaling factor.
+        axis (int, optional): Quantization axis. Defaults to -1.
+        group_size (int, optional): MX group size. Defaults to 16.
+        round_mode (int, optional): Rounding mode. Defaults to 0.
+        quant_bit (int, optional): 5 for mx6, 8 for mx9. Defaults to 5.
+
+    Returns:
+        torch.Tensor: Output tensor after QDQ.
+    """
+
+    input_dtype = input_tensor.dtype
+    max_exp = scale
+
+    shape_list = list(input_tensor.shape)
+    shape_list[axis], shape_list[-1] = shape_list[-1], shape_list[axis]
+    input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
+
+    t_exp = t_exponent(input_tensor)
+    idx2 = max_exp - t_exp >= 1
+
+    # shared prime bit
+    number_count_shared_prime_bit = 2
+    assert idx2.shape[-1] % number_count_shared_prime_bit == 0
+    old_shape = idx2.shape
+    target_shape = old_shape[0:-1] + (old_shape[-1] // number_count_shared_prime_bit, number_count_shared_prime_bit)
+    idx2 = idx2.reshape(target_shape)
+    idx2 = torch.sum(idx2, -1, keepdim=True) == number_count_shared_prime_bit
+    repeat_times = [1 for i in range(len(idx2.shape))]
+    repeat_times[-1] = number_count_shared_prime_bit
+    idx2 = idx2.repeat(repeat_times)
+    idx2 = idx2.reshape(old_shape)
+
+    shared_exp = idx2 * (-1) + max_exp
+    scale = torch.pow(2.0, shared_exp - quant_bit + 2)
+
+    quant_max = torch.clamp_max(torch.pow(2.0,
+                                          max_exp.to(torch.float64) + 1) - scale,
+                                torch.finfo(torch.float32).max).to(torch.float32) / scale
+
+    # TODO: support different rounding mode
+    output_tensor = torch.round(input_tensor / scale)
+    output_tensor = torch.clamp(output_tensor, -quant_max, quant_max) * scale
 
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     output_tensor = output_tensor[:, :shape_list[-1]].reshape(shape_list).to(input_dtype)

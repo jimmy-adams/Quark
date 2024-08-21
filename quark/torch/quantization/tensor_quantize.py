@@ -119,6 +119,8 @@ class FakeQuantize(FakeQuantizeBase):
         if self.dtype is Dtype.mx:
             assert self.mx_element_dtype is not None
             self.quant_min, self.quant_max = calculate_qmin_qmax(self.mx_element_dtype)
+        elif self.dtype in [Dtype.mx6, Dtype.mx9]:
+            self.quant_min = self.quant_max = 0.0
         else:
             self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
         self.observer = self.create_observer(quant_spec, device)
@@ -182,7 +184,10 @@ class FakeQuantize(FakeQuantizeBase):
         # We cannot currently register scalar values as buffers, so need to manually
         # specify serialization here.
         super()._save_to_state_dict(destination, prefix, keep_vars)  # type: ignore
-        if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx]:
+        if self.dtype in [
+                Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
+                Dtype.mx9
+        ]:
             destination[prefix + 'scale'] = self.scale
             destination[prefix + 'zero_point'] = self.zero_point
 
@@ -252,7 +257,8 @@ class FreezedFakeQuantize(nn.Module):
     def from_fake_quantize(cls, fake_quantize_model: FakeQuantize) -> nn.Module:
         freezed_fake_quantize_model = cls(fake_quantize_model.dtype)
         if fake_quantize_model.dtype in [
-                Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx
+                Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
+                Dtype.mx9
         ]:
             freezed_fake_quantize_model.register_buffer('scale', fake_quantize_model.scale)
             freezed_fake_quantize_model.register_buffer('zero_point', fake_quantize_model.zero_point)

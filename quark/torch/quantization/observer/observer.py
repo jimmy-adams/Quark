@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.nn.utils import check_min_max_valid
-from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params
+from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params, t_exponent
 from quark.torch.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -244,10 +244,17 @@ class PerBlockMXObserver(ObserverBase):
         super().__init__(qspec=qspec, device=device)
         self.qspec = qspec
 
-        assert self.qspec.dtype is Dtype.mx
+        assert self.qspec.dtype in [Dtype.mx, Dtype.mx6, Dtype.mx9]
         assert qspec.group_size is not None
         assert qspec.ch_axis is not None
-        assert qspec.mx_element_dtype is not None
+        if self.qspec.dtype == Dtype.mx:
+            assert qspec.mx_element_dtype is not None
+            self.quant_bit = None
+        else:
+            if self.qspec.dtype == Dtype.mx6:
+                self.quant_bit = 5
+            elif self.qspec.dtype == Dtype.mx9:
+                self.quant_bit = 8
 
         self.block_size = qspec.group_size
         self.axis = qspec.ch_axis
@@ -261,19 +268,25 @@ class PerBlockMXObserver(ObserverBase):
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         block_x = reshape_to_blocks(x_orig, self.block_size, self.axis)
+        if self.qspec.dtype in [Dtype.mx6, Dtype.mx9]:
+            block_x.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
         amax, _ = torch.max(torch.abs(block_x), dim=-1, keepdim=True)
         if self.is_dynamic:
             self.amax = amax
         else:
             self.amax = torch.max(self.amax, amax)
+
         return x_orig
 
     def calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
-        _, _, emax = get_dtype_params(self.mx_element_dtype)
-        scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - emax)
-        scale = scale.masked_fill(scale == 0.0, self.eps)
-        self.scale = scale
-        self.zero_point = torch.zeros_like(scale)
+        if self.qspec.dtype == Dtype.mx and self.mx_element_dtype is not None:
+            _, _, emax = get_dtype_params(self.mx_element_dtype)
+            scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - emax)
+            scale = scale.masked_fill(scale == 0.0, self.eps)
+            self.scale = scale
+            self.zero_point = torch.zeros_like(scale)
+        else:
+            self.scale = t_exponent(self.amax)
         return self.scale, self.zero_point
 
     def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:

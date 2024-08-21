@@ -11,7 +11,8 @@ from torch.utils.data import DataLoader
 
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
-from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
+from quark.torch.quantization.observer.observer import (PerTensorMinMaxObserver, PerChannelMinMaxObserver,
+                                                        PerGroupMinMaxObserver, PerBlockMXObserver)
 
 
 class SimpleModel(nn.Module):
@@ -75,7 +76,6 @@ def quantize_and_compile_model(device, QUANT_SPEC):
 
 
 def test_int_per_tensor_for_torch_compile():
-    # Per Tensor int
     QUANT_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                   qscheme=QSchemeType.per_tensor,
                                   observer_cls=PerTensorMinMaxObserver,
@@ -101,7 +101,6 @@ def test_int_per_channel_for_torch_compile():
 
 
 def test_int_per_group_for_torch_compile():
-    # Per Tensor int
     QUANT_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                   qscheme=QSchemeType.per_group,
                                   observer_cls=PerGroupMinMaxObserver,
@@ -120,12 +119,34 @@ def test_int_per_group_for_torch_compile():
     (Dtype.fp8_e5m2),
 ])
 def test_fp8_per_tensor_for_torch_compile(dtype):
-    # Per Tensor int
     QUANT_SPEC = QuantizationSpec(dtype=dtype,
                                   qscheme=QSchemeType.per_tensor,
                                   observer_cls=PerTensorMinMaxObserver,
                                   symmetric=True,
                                   scale_type=ScaleType.float,
+                                  round_method=RoundType.half_even,
+                                  is_dynamic=False)
+    quantize_and_compile_model(torch.device("cpu"), QUANT_SPEC)
+    quantize_and_compile_model(torch.device("cuda"), QUANT_SPEC)
+
+
+@pytest.mark.parametrize("dtype,element_dtype", [
+    (Dtype.mx6, None),
+    (Dtype.mx9, None),
+    (Dtype.mx, Dtype.int8),
+    (Dtype.mx, Dtype.fp8_e4m3),
+    (Dtype.mx, Dtype.fp8_e5m2),
+    (Dtype.mx, Dtype.fp6_e2m3),
+    (Dtype.mx, Dtype.fp6_e3m2),
+    (Dtype.mx, Dtype.fp4),
+])
+def test_mx_for_torch_compile(dtype, element_dtype):
+    QUANT_SPEC = QuantizationSpec(dtype=dtype,
+                                  mx_element_dtype=element_dtype,
+                                  qscheme=QSchemeType.per_group,
+                                  observer_cls=PerBlockMXObserver,
+                                  ch_axis=-1,
+                                  group_size=16,
                                   round_method=RoundType.half_even,
                                   is_dynamic=False)
     quantize_and_compile_model(torch.device("cpu"), QUANT_SPEC)

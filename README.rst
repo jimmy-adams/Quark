@@ -15,7 +15,7 @@ Quark
 - Support **Eager Mode** post-training quantization (PTQ) based on PyTorch in-place operator replacement.
 - Support **FX Graph Mode** PTQ and Quantization-Aware Training (QAT) based on torch.fx.GraphModule.
 - Support symmetric/asymmetric quantization strategies (weight-only/dynamic/static quantization), for various quantization levels (per tensor/channel/group).
-- Support data types as float16/bfloat16/int4/uint4/int8/fp8 (e4m3fn) and Microscaling (MX) data types as int8, fp8(e4m3fn), fp4, fp6_e3m2, and fp6_e2m3
+- Support data types as float16/bfloat16/int4/uint4/int8/fp8 (e4m3fn,e5m2), Shared Microexponents with Multi-Level Scaling (MX6, MX9) and Microscaling (MX) data types with int8/fp8_e4m3fn/fp8_e5m2/fp4/fp6_e3m2/fp6_e2m3 elements.
 - Support **configuring calibration methods**, including MinMax, Percentile, and MSE.
 - Support **kv-cache** quantization for large language models.
 - Support advanced quantization algorithms, including **SmoothQuant**, **AWQ**, and **GPTQ**, for uint4 quantization on GPU.

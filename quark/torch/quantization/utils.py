@@ -8,6 +8,9 @@ import gc
 import torch
 import torch.nn as nn
 from quark.torch.quantization.config.type import Dtype
+from quark.torch.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 def clear_memory(weight: Optional[torch.Tensor] = None) -> None:
@@ -115,11 +118,11 @@ _FORMAT_CACHE: Dict[Dtype, tuple[int, int, int]] = {}
 
 
 def get_dtype_params(dtype: Union[str, Dtype]) -> tuple[int, int, int]:
-    if type(dtype) is str:
+    if isinstance(dtype, str):
         dtype = Dtype.from_str(dtype)
 
     if dtype in _FORMAT_CACHE:
-        return _FORMAT_CACHE[dtype]  # type: ignore
+        return _FORMAT_CACHE[dtype]
 
     if dtype == Dtype.int8:
         ebits, mbits = 0, 8
@@ -174,3 +177,41 @@ def reshape_to_blocks(x: torch.Tensor, block_size: int, axis: int) -> torch.Tens
     x = x.reshape(-1, x.size(-1))
     x, _ = pad_to_blocks(x, block_size)
     return x.reshape(x.size(0), x.size(1) // block_size, block_size)
+
+
+def exponent_frexp_no_exception(t: torch.Tensor) -> torch.Tensor:
+    with torch.no_grad():
+        t_dtype = t.dtype
+
+        if t_dtype == torch.float32:
+            int_tensor = t.view(torch.int32)
+            t_exp = ((int_tensor >> 23) & 0xFF) - 127
+        elif t_dtype == torch.bfloat16:
+            int_tensor = t.view(torch.int16)
+            t_exp = ((int_tensor >> 7) & 0xFF) - 127
+        elif t_dtype == torch.float16:
+            # zero has a different exponent here comparing to the original version
+            # exponent bias is now defined as -15
+            int_tensor = t.view(torch.int16)
+            t_exp = ((int_tensor >> 10) & 0x1F) - 15
+        else:
+            logger.error(f"Unsupported data type: {t_dtype}")  # pragma: no cover
+
+        return t_exp
+
+
+def t_exponent(t: torch.Tensor) -> torch.Tensor:
+    """Get element exponents
+
+    Args:
+        t (torch.Tensor): Input tensor
+
+    Returns:
+        torch.Tensor: Exponents for each elements. NaN and Inf are treated as zeros.
+
+    """
+    with torch.no_grad():
+        t = torch.nan_to_num(t, nan=0, posinf=0, neginf=0)
+        t_exp = exponent_frexp_no_exception(t)
+
+        return t_exp

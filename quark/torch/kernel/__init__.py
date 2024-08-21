@@ -140,7 +140,10 @@ class FakeQuantizeFunction(Function):
                  mx_element_dtype: Union[str, None] = None) -> torch.Value:
 
         if quant_dtype == 'mx':
-            raise NotImplementedError("MX datatype not supported yet.")
+            raise NotImplementedError("Exporting MX datatypes to ONNX is not supported yet.")  # pragma: no cover
+        if quant_dtype in ['mx6', 'mx9']:
+            raise NotImplementedError(
+                "Exporting MX6 or MX9 datatypes to ONNX is not supported yet.")  # pragma: no cover
 
         if quant_dtype == 'fp8_e4m3':
             zero_point = torch.tensor(0, dtype=torch.float8_e4m3fn)

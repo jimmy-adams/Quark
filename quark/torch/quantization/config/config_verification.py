@@ -31,7 +31,8 @@ def verify_quantization_spec(any_config: Any) -> None:
 
 def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
     if quantization_spec.dtype in [
-            Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx
+            Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
+            Dtype.mx9
     ]:
         if quantization_spec.is_dynamic is None:
             logger.error(
@@ -65,8 +66,8 @@ def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
                     (quant_config_spec is not None):
                 logger.warning(
                     f"{field.name} will not be used when Dtype is {quantization_spec.dtype.name} in QuantizationSpec.")
-    if quantization_spec.dtype in [Dtype.mx]:
-        if quantization_spec.mx_element_dtype is None:
+    if quantization_spec.dtype in [Dtype.mx, Dtype.mx6, Dtype.mx9]:
+        if quantization_spec.dtype == Dtype.mx and quantization_spec.mx_element_dtype is None:
             logger.error(f"Element dtype cannot be none for Dtype: {quantization_spec.dtype.name}.")
 
         if quantization_spec.observer_cls is not qobs.PerBlockMXObserver:
@@ -86,7 +87,8 @@ def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[b
         quantization_spec = getattr(quantization_config, field.name)
         if isinstance(quantization_spec, QuantizationSpec):
             if quantization_spec.dtype in [
-                    Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx
+                    Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx,
+                    Dtype.mx6, Dtype.mx9
             ] and quantization_spec.is_dynamic is False:
                 is_dynamic = False
             if field.name in ["input_tensors", "output_tensors"
