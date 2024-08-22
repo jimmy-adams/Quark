@@ -24,6 +24,28 @@ Install from ZIP
 
       pip install [quark whl package].whl
 
+Install from source code
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Download and open repository:
+
+   .. code:: bash
+
+      git clone https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark.git
+      cd Quark
+
+2. Install other dependencies:
+
+   .. code:: bash
+
+      pip install -r requirements.txt
+
+3. Install the main component:
+
+   .. code:: bash
+
+      pip install -e .
+
 Installation Verification
 -------------------------
 
