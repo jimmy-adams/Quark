@@ -14,6 +14,7 @@ import numpy as np
 import onnx
 import os
 import sys
+import csv
 from typing import Any, Union, Tuple, List, Dict, Optional, Iterator
 from onnx import onnx_pb as onnx_proto
 import onnx.helper as helper
@@ -2134,6 +2135,9 @@ def print_fp32_nodes(fp32_nodes_dict: Dict[str, int], output_model_path: str) ->
         table.add_section()
         table.add_row("Quantized model path", output_model_path)
 
+        print(
+            "The operation types and their corresponding quantities of the input float model is shown in the table below."
+        )
         console.print(table)
 
     except Exception as e:
@@ -2516,3 +2520,210 @@ def check_qdq_model(model_path: str) -> bool:
     qdq_ops = {'QuantizeLinear', 'DequantizeLinear', 'VitisQuantizeLinear', 'VitisDequantizeLinear', 'BFPFixNeuron'}
     is_qdq_model = any(op in qdq_ops for op in nodes)
     return is_qdq_model
+
+
+def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
+    try:
+        data_type_dict = {
+            0: "",
+            1: 'FLOAT',
+            2: 'UINT8',
+            3: 'INT8',
+            4: 'UINT16',
+            5: 'INT16',
+            6: 'INT32',
+            7: 'INT64',
+            10: 'FLOAT16',
+            11: 'DOUBLE',
+            12: 'UINT32',
+            13: 'UINT64',
+            16: 'BFLOAT16',
+            17: 'UINT4',
+            18: 'UINT8',
+            19: 'BFP'
+        }
+        qdq_ops = {'QuantizeLinear', 'DequantizeLinear', 'VitisQuantizeLinear', 'VitisDequantizeLinear', 'BFPFixNeuron'}
+
+        op_type_with_weights_bias = [
+            "Conv", "ConvTranspose", "Gemm", "LayerNormalization", "EmbedLayerNormalization", "InstanceNormalization",
+            "PRelu"
+        ]
+        quantized_data = []
+
+        quantized_model = onnx.load(quantized_model_path)
+        onnx_model = ONNXModel(quantized_model)
+
+        tensor_to_node_dict = {}
+        tensor_to_init_dict = {}
+        for node in onnx_model.model.graph.node:
+            for output in node.output:
+                tensor_to_node_dict[output] = node
+        for init in onnx_model.model.graph.initializer:
+            tensor_to_init_dict[init.name] = init
+
+        nodes_quantized_info_list = []
+
+        for node in onnx_model.model.graph.node:
+            if len(node.input) >= 1:
+                if node.input[0] in tensor_to_node_dict and tensor_to_node_dict[
+                        node.input[0]].op_type == 'DequantizeLinear':
+                    act_dq_data_type = 0
+                    weights_dq_data_type = 0
+                    bias_dq_data_type = 0
+                    act_dq_node = tensor_to_node_dict[node.input[0]]
+                    weights_dq_node = None
+                    bias_dq_node = None
+                    if len(node.input) >= 2 and node.input[1] in tensor_to_node_dict:
+                        weights_dq_node = tensor_to_node_dict[node.input[1]]
+                    if len(node.input) >= 3 and node.input[2] in tensor_to_node_dict:
+                        bias_dq_node = tensor_to_node_dict[node.input[2]]
+                    act_init = tensor_to_init_dict[act_dq_node.input[2]]
+                    act_dq_data_type = act_init.data_type
+                    weights_init = None
+                    bias_init = None
+                    if weights_dq_node is not None and node.op_type in op_type_with_weights_bias:
+                        weights_init = tensor_to_init_dict[weights_dq_node.input[2]]
+                        weights_dq_data_type = weights_init.data_type
+                    if bias_dq_node is not None and node.op_type in op_type_with_weights_bias:
+                        bias_init = tensor_to_init_dict[bias_dq_node.input[2]]
+                        bias_dq_data_type = bias_init.data_type
+                    nodes_quantized_info_list.append(
+                        [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
+                if node.input[0] in tensor_to_node_dict and tensor_to_node_dict[
+                        node.input[0]].op_type == 'BFPFixNeuron':
+                    act_dq_node = tensor_to_node_dict[node.input[0]]
+                    weights_dq_node = None
+                    bias_dq_node = None
+                    if len(node.input) >= 2 and node.input[1] in tensor_to_node_dict:
+                        weights_dq_node = tensor_to_node_dict[node.input[1]]
+                    if len(node.input) >= 3 and node.input[2] in tensor_to_node_dict:
+                        bias_dq_node = tensor_to_node_dict[node.input[2]]
+                    act_dq_data_type = 0
+                    weights_dq_data_type = 0
+                    bias_dq_data_type = 0
+                    if act_dq_node is not None and act_dq_node.op_type == "BFPFixNeuron":
+                        act_dq_data_type = 19
+                    if weights_dq_node is not None and weights_dq_node.op_type == "BFPFixNeuron":
+                        weights_dq_data_type = 19
+                    if bias_dq_node is not None and bias_dq_node.op_type == "BFPFixNeuron":
+                        bias_dq_data_type = 19
+                    nodes_quantized_info_list.append(
+                        [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
+                if node.input[0] in tensor_to_node_dict and tensor_to_node_dict[
+                        node.input[0]].op_type == 'VitisDequantizeLinear':
+                    act_dq_node = tensor_to_node_dict[node.input[0]]
+                    weights_dq_node = None
+                    bias_dq_node = None
+                    if len(node.input) >= 2 and node.input[1] in tensor_to_node_dict:
+                        weights_dq_node = tensor_to_node_dict[node.input[1]]
+                    if len(node.input) >= 3 and node.input[2] in tensor_to_node_dict:
+                        bias_dq_node = tensor_to_node_dict[node.input[2]]
+                    act_dq_data_type = 0
+                    weights_dq_data_type = 0
+                    bias_dq_data_type = 0
+                    act_init = tensor_to_init_dict[act_dq_node.input[2]]
+                    act_dq_data_type = act_init.data_type
+                    weights_init = None
+                    bias_init = None
+                    if weights_dq_node is not None and node.op_type in op_type_with_weights_bias:
+                        weights_init = tensor_to_init_dict[weights_dq_node.input[2]]
+                        weights_dq_data_type = weights_init.data_type
+                    if bias_dq_node is not None and node.op_type in op_type_with_weights_bias:
+                        bias_init = tensor_to_init_dict[bias_dq_node.input[2]]
+                        bias_dq_data_type = bias_init.data_type
+                    nodes_quantized_info_list.append(
+                        [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
+                else:
+                    if node.op_type not in qdq_ops:
+                        act_dq_data_type = 1
+                        weights_dq_data_type = 0
+                        bias_dq_data_type = 0
+                        if len(node.input) >= 2:
+                            weights_dq_data_type = 1
+                        if len(node.input) >= 3:
+                            bias_dq_data_type = 1
+                        nodes_quantized_info_list.append(
+                            [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
+        from rich.console import Console
+        from rich.table import Table
+
+        console = Console()
+
+        table = Table()
+        table.add_column('Node Name')
+        table.add_column('Op Type')
+        table.add_column('Activation', style='bold green1')
+        table.add_column('Weights', style='bold green1')
+        table.add_column('Bias', style='bold green1')
+        quantized_data.append(['Node Name', 'Op Type', 'Activation', 'Weights', 'Bias'])
+
+        for node_quantized_info in nodes_quantized_info_list:
+            table.add_row(node_quantized_info[0], node_quantized_info[1], data_type_dict[node_quantized_info[2]],
+                          data_type_dict[node_quantized_info[3]], data_type_dict[node_quantized_info[4]])
+            quantized_data.append([
+                node_quantized_info[0], node_quantized_info[1], data_type_dict[node_quantized_info[2]],
+                data_type_dict[node_quantized_info[3]], data_type_dict[node_quantized_info[4]]
+            ])
+        if debug_mode:
+            print("The quantized information for all nodes is shown in the table below.")
+            console.print(table)
+
+        op_types_dict: Any = {}
+        for node_quantized_info in nodes_quantized_info_list:
+            op_type = node_quantized_info[1]
+            if op_type not in op_types_dict:
+                op_types_dict[op_type] = {"act": {}, "weights": {}, "bias": {}}
+            if data_type_dict[node_quantized_info[2]] not in op_types_dict[op_type]["act"]:
+                op_types_dict[op_type]["act"][data_type_dict[node_quantized_info[2]]] = 0
+            if data_type_dict[node_quantized_info[3]] not in op_types_dict[op_type]["weights"]:
+                op_types_dict[op_type]["weights"][data_type_dict[node_quantized_info[3]]] = 0
+            if data_type_dict[node_quantized_info[4]] not in op_types_dict[op_type]["bias"]:
+                op_types_dict[op_type]["bias"][data_type_dict[node_quantized_info[4]]] = 0
+            op_types_dict[op_type]["act"][data_type_dict[node_quantized_info[2]]] += 1
+            op_types_dict[op_type]["weights"][data_type_dict[node_quantized_info[3]]] += 1
+            op_types_dict[op_type]["bias"][data_type_dict[node_quantized_info[4]]] += 1
+
+        console = Console()
+
+        table = Table()
+        table.add_column('Op Type')
+        table.add_column('Activation', style='bold green1')
+        table.add_column('Weights', style='bold green1')
+        table.add_column('Bias', style='bold green1')
+        quantized_data.append([])
+        quantized_data.append(['Op Type', 'Activation', 'Weights', 'Bias'])
+
+        for op_type in op_types_dict.keys():
+            act_list = []
+            weights_list = []
+            bias_list = []
+            for data_type in op_types_dict[op_type]['act'].keys():
+                if data_type != "":
+                    act_list.append(data_type + "(" + str(op_types_dict[op_type]['act'][data_type]) + ")")
+            act_list.sort()
+            act_str = " ".join(act_list)
+            for data_type in op_types_dict[op_type]['weights'].keys():
+                if data_type != "":
+                    weights_list.append(data_type + "(" + str(op_types_dict[op_type]['weights'][data_type]) + ")")
+            weights_list.sort()
+            weights_str = " ".join(weights_list)
+            for data_type in op_types_dict[op_type]['bias'].keys():
+                if data_type != "":
+                    bias_list.append(data_type + "(" + str(op_types_dict[op_type]['bias'][data_type]) + ")")
+            bias_list.sort()
+            bias_str = " ".join(bias_list)
+            table.add_row(op_type, act_str, weights_str, bias_str)
+            quantized_data.append([op_type, act_str, weights_str, bias_str])
+        if not debug_mode:
+            print("The quantized information for all operation types is shown in the table below.")
+            print(
+                "The discrepancy between the operation types in the quantized model and the float model is due to the application of graph optimization."
+            )
+            console.print(table)
+
+        with open('quantized_info.csv', 'w', newline='') as file:
+            writer = csv.writer(file)
+            writer.writerows(quantized_data)
+
+    except Exception as e:
+        pass
