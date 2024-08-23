@@ -132,7 +132,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
 
         self._quantize_normal_tensors()
         self._quantize_sharing_param_tensors()
-        if self.quantize_bias and self.int32_bias:
+        if self.quantize_bias and self.int32_bias and not self.weights_only:
             self._quantize_bias_tensors()
 
         self.remove_nodes()

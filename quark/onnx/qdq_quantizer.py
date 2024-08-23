@@ -174,7 +174,7 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
 
         self._quantize_normal_tensors()
         self._quantize_sharing_param_tensors()
-        if self.quantize_bias and self.int32_bias:
+        if self.quantize_bias and self.int32_bias and not self.weights_only:
             self._quantize_bias_tensors()
         self.remove_nodes()
 
@@ -340,7 +340,7 @@ class QDQNPUTransformerQuantizer(QDQQuantizer):
         self.remove_nodes()
         self._quantize_normal_tensors()
         self._quantize_sharing_param_tensors()
-        if self.quantize_bias and self.int32_bias:
+        if self.quantize_bias and self.int32_bias and not self.weights_only:
             self._quantize_bias_tensors()
 
         dq_nodes_to_remove, q_nodes_to_remove, input_node_mapping = get_qdq_to_remove(
@@ -607,7 +607,7 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
 
         self._quantize_normal_tensors()
         self._quantize_sharing_param_tensors()
-        if self.quantize_bias and self.int32_bias:
+        if self.quantize_bias and self.int32_bias and not self.weights_only:
             self._quantize_bias_tensors()
 
         self.remove_nodes()
@@ -1247,7 +1247,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
 
         self._quantize_normal_tensors()
         self._quantize_sharing_param_tensors()
-        if self.quantize_bias and self.int32_bias:
+        if self.quantize_bias and self.int32_bias and not self.weights_only:
             self._quantize_bias_tensors()
 
         self.remove_nodes()
