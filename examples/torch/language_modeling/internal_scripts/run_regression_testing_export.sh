@@ -59,6 +59,22 @@ declare -a QCONFIG=(\
 "W_UInt4_Per_Group_Asym_with_AWQ"
 )
 
+# all export cases except quark_safetensors are:
+declare -A export_pairs=( \
+    ["Facebook_Opt_125m+W_UInt4_A_Bfloat16_Per_Group_Asym"]="onnx" \
+    ["Facebook_Opt_125m+W_Int4_Per_Group_Sym"]="onnx" \
+    ["Facebook_Opt_125m+W_Int4_Per_Channel_Sym"]="onnx" \
+    ["Facebook_Opt_125m+W_Int8_A_Int8_Per_Tensor_Sym"]="onnx" \
+    ["Facebook_Opt_125m+W_FP8_A_FP8_O_FP8"]="onnx" \
+    ["Facebook_Opt_125m+W_FP8_A_FP8_KV_Cache_FP8"]="onnx" \
+    ["Facebook_Opt_125m+W_UInt4_Per_Group_Asym_with_SmoothQuant"]="onnx" \
+    ["Facebook_Opt_125m+W_UInt4_Per_Group_Asym_with_AWQ"]="onnx" \
+    ["Meta_Llama_2_7b+W_Int4_Per_Group_Sym"]="vllm_adopted_safetensors" \
+    ["Meta_Llama_2_7b+W_FP8_A_FP8_O_FP8"]="vllm_adopted_safetensors" \
+    ["Meta_Llama_2_7b+W_FP8_A_FP8_KV_Cache_FP8"]="vllm_adopted_safetensors" \
+    ["Meta_Llama_2_7b+W_UInt4_Per_Group_Asym_with_AWQ"]="gguf"
+)
+
 if [ ! -d "$log_dir" ]; then
     mkdir -p "$log_dir"
 fi
@@ -70,16 +86,21 @@ for model_name in "${order[@]}"
 do
     MODEL_DIR=${MODEL_DATAPATH[$model_name]}
     for cfg in ${QCONFIG[@]};do
-        # Reset export onnx, safetensors options
-        if [[ $model_name == "Facebook_Opt_125m" && $cfg != "Without_Quantization" && \
-            $cfg != "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic" && $cfg != "W_UInt4_Per_Group_Asym_with_GPTQ" ]];then
-            OPT_EX='--model_export onnx'
-        else
-            OPT_EX=''
+        # the cases of export quark_safetensors are:
+        OPT_EX=''
+        if [[ $model_name != "Meta_Llama_3_8B" && $cfg != "Without_Quantization" && \
+            $cfg != "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic" && $cfg != "W_UInt4_Per_Group_Asym_with_GPTQ" ]]; then
+            OPT_EX="${OPT_EX} --model_export quark_safetensors"
         fi
-        if [[ $model_name == "Meta_Llama_2_7b" && $cfg == "W_UInt4_Per_Group_Asym_with_AWQ" ]];then
-            OPT_EX='--model_export gguf --group_size 32'
+        # other export cases are:
+        pair="${model_name}+${cfg}"
+        if [[ -n "${export_pairs[$pair]}" ]]; then
+            OPT_EX="${OPT_EX} --model_export ${export_pairs[$pair]}"
+            if [[ ${export_pairs[$pair]} == "gguf" ]]; then
+                OPT_EX="${OPT_EX} --group_size 32"
+            fi
         fi
+        # quant cases are:
         if [[ $cfg == "Without_Quantization" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --skip_quantization"
         elif [[ $cfg == "W_Int8_A_Int8_Per_Tensor_Sym" ]];then
@@ -88,15 +109,12 @@ do
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym_dynamic --num_calib_data 128"
         elif [[ $cfg == "W_FP8_A_FP8_KV_Cache_FP8" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128"
-            if [[ ${model_name} == "Meta_Llama_2_7b" ]];then OPT_EX="${OPT_EX} --model_export vllm_adopted_safetensors";fi
         elif [[ $cfg == "W_FP8_A_FP8_O_FP8" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_a_fp8_o_fp8 --num_calib_data 128"
-            if [[ ${model_name} == "Meta_Llama_2_7b" ]];then OPT_EX="${OPT_EX} --model_export vllm_adopted_safetensors";fi
         elif [[ $cfg == "W_Int4_Per_Channel_Sym" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_channel_sym --num_calib_data 128"
         elif [[ $cfg == "W_Int4_Per_Group_Sym" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_group_sym --num_calib_data 128"
-            if [[ ${model_name} == "Meta_Llama_2_7b" ]];then OPT_EX="${OPT_EX} --model_export vllm_adopted_safetensors";fi
         elif [[ $cfg == "W_UInt4_A_Bfloat16_Per_Group_Asym" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_a_bfloat16_per_group_asym --num_calib_data 128"
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_AWQ" ]];then
@@ -108,13 +126,12 @@ do
         fi
         SECONDS=0
         log_file="${log_dir}/${model_name}_${cfg}.log"
-        cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX} > ${log_file} 2>&1"
+        cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX} >> ${log_file} 2>&1"
         echo ${cmd} |tee ${log_file}
         eval ${cmd}
         date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
         TOTAL_TIME=$((TOTAL_TIME+SECONDS))
-        #XXX clean dir
-        if [[ -d ./output_dir ]];then rm -r ./output_dir ;fi
+        # if [[ -d ./output_dir ]];then rm -r ./output_dir ;fi
     done
 done
 echo "${TOTAL_TIME}" |tee -a ${log_dir}/llm_total_time.log

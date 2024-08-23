@@ -2,7 +2,7 @@ name: Nightly Main Reg
 
 on:
   schedule:
-  - cron: '00 12 * * *'
+  - cron: '30 12 * * *'
   workflow_dispatch:
 
 permissions:

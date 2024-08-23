@@ -39,8 +39,7 @@ jobs:
           git config --global --add safe.directory $GITHUB_WORKSPACE
         fi
         git rev-parse HEAD
-        # updated=$(git diff --name-only $commit_of_whl HEAD)
-        updated="yes"
+        updated=$(git diff --name-only $commit_of_whl HEAD)
         echo $updated
         echo "::set-output name=IS_UPDATED::${updated}"
 

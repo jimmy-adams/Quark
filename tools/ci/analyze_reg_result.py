@@ -15,19 +15,16 @@ from pathlib import Path
 llm_model_list = ["Facebook_Opt_125m", "Qwen_Qwen1.5-0.5B", "Meta_Llama_2_7b", "Meta_Llama_3_8B"]
 
 quant_config_list = [
-    'Without_Quantization', \
-    # 'W_UInt4_Per_Group_Asym', \
-    'W_UInt4_A_Bfloat16_Per_Group_Asym', \
-    'W_Int4_Per_Group_Sym', \
-    'W_Int4_Per_Channel_Sym', \
-    'W_Int8_A_Int8_Per_Tensor_Sym_Dynamic', \
-    'W_Int8_A_Int8_Per_Tensor_Sym', \
-    'W_FP8_A_FP8_O_FP8', \
-    'W_FP8_A_FP8_KV_Cache_FP8', \
-    # 'Only_W_FP8_A_FP8', \
-    # 'Only_KV_Cache_FP8', \
-    'W_UInt4_Per_Group_Asym_with_SmoothQuant', \
-    'W_UInt4_Per_Group_Asym_with_GPTQ', \
+    'Without_Quantization',
+    'W_UInt4_A_Bfloat16_Per_Group_Asym',
+    'W_Int4_Per_Group_Sym',
+    'W_Int4_Per_Channel_Sym',
+    'W_Int8_A_Int8_Per_Tensor_Sym_Dynamic',
+    'W_Int8_A_Int8_Per_Tensor_Sym',
+    'W_FP8_A_FP8_O_FP8',
+    'W_FP8_A_FP8_KV_Cache_FP8',
+    'W_UInt4_Per_Group_Asym_with_SmoothQuant',
+    'W_UInt4_Per_Group_Asym_with_GPTQ',
     'W_UInt4_Per_Group_Asym_with_AWQ'
 ]
 
@@ -42,10 +39,34 @@ export_onnx_list = [
     ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_AWQ')
 ]
 
-export_safetensors_list = [
+export_vsafetensors_list = [
     ('Meta_Llama_2_7b', 'W_Int4_Per_Group_Sym'),
     ('Meta_Llama_2_7b', 'W_FP8_A_FP8_O_FP8'),
     ('Meta_Llama_2_7b', 'W_FP8_A_FP8_KV_Cache_FP8')
+]
+
+export_qsafetensors_list = [
+    ('Facebook_Opt_125m', 'W_UInt4_A_Bfloat16_Per_Group_Asym'),
+    ('Facebook_Opt_125m', 'W_Int4_Per_Group_Sym'),
+    ('Facebook_Opt_125m', 'W_Int4_Per_Channel_Sym'),
+    ('Facebook_Opt_125m', 'W_Int8_A_Int8_Per_Tensor_Sym'),
+    ('Facebook_Opt_125m', 'W_FP8_A_FP8_O_FP8'),
+    ('Facebook_Opt_125m', 'W_FP8_A_FP8_KV_Cache_FP8'),
+    ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_AWQ'),
+    ('Qwen_Qwen1.5-0.5B', 'W_UInt4_A_Bfloat16_Per_Group_Asym'),
+    ('Qwen_Qwen1.5-0.5B', 'W_Int4_Per_Group_Sym'),
+    ('Qwen_Qwen1.5-0.5B', 'W_Int4_Per_Channel_Sym'),
+    ('Qwen_Qwen1.5-0.5B', 'W_Int8_A_Int8_Per_Tensor_Sym'),
+    ('Qwen_Qwen1.5-0.5B', 'W_FP8_A_FP8_O_FP8'),
+    ('Qwen_Qwen1.5-0.5B', 'W_FP8_A_FP8_KV_Cache_FP8'),
+    ('Qwen_Qwen1.5-0.5B', 'W_UInt4_Per_Group_Asym_with_AWQ'),
+    ('Meta_Llama_2_7b', 'W_UInt4_A_Bfloat16_Per_Group_Asym'),
+    ('Meta_Llama_2_7b', 'W_Int4_Per_Group_Sym'),
+    ('Meta_Llama_2_7b', 'W_Int4_Per_Channel_Sym'),
+    ('Meta_Llama_2_7b', 'W_Int8_A_Int8_Per_Tensor_Sym'),
+    ('Meta_Llama_2_7b', 'W_FP8_A_FP8_O_FP8'),
+    ('Meta_Llama_2_7b', 'W_FP8_A_FP8_KV_Cache_FP8'),
+    ('Meta_Llama_2_7b', 'W_UInt4_Per_Group_Asym_with_AWQ')
 ]
 
 export_gguf_list = [
@@ -266,14 +287,20 @@ def search_onnx_state(line):
         return True
     return False
 
-def search_safetensors_state(line):
-    match = re.search(r"VLLM adopted quantized model exported to output_dir successfully.", line)
+def search_vsafetensors_state(line):
+    match = re.search(r"VLLM adopted quantized model exported to [^ ]+ successfully.", line)
+    if match:
+        return True
+    return False
+
+def search_qsafetensors_state(line):
+    match = re.search(r"Json-safetensors quantized model exported to [^ ]+ successfully.", line)
     if match:
         return True
     return False
 
 def search_gguf_state(line):
-    match = re.search(r"GGUF quantized model exported to output_dir/llama.gguf successfully.", line)
+    match = re.search(r"GGUF quantized model exported to [^ ]+ successfully.", line)
     if match:
         return True
     return False
@@ -291,15 +318,14 @@ def check_repeat_then_update_export_df(export_df, result, md, cfg, column_state,
     return export_df
 
 def get_export_state_from_log(log_dir, output):
-    # ret_cols = ['model', 'config', 'onnx', 'safetensors']
-    ret_cols = ['model', 'config', 'export onnx', 'export safetensors', 'export gguf']
+    ret_cols = ['model', 'config', 'export onnx', 'export vllmsafetensors', 'export quarksafetensors', 'export gguf']
     result_df = pd.DataFrame(columns=ret_cols)
     err_overview_df = pd.DataFrame(columns=ret_cols)
-    # checkout export onnx result
+    # validate export onnx result
     onnx_err_count = 0
     for md, cfg in export_onnx_list:
-        # init with default 'N/A'
-        result = {i: 'N/A' for i in ret_cols}
+        # init with default '--'
+        result = {i: '--' for i in ret_cols}
         tgt = Path(f"{log_dir}/{md}_{cfg}.log")
         if tgt.is_file():
             with open(tgt) as f:
@@ -317,30 +343,50 @@ def get_export_state_from_log(log_dir, output):
             onnx_err_count += 1
             err_overview_df.loc[len(err_overview_df)] = result
             continue
-    # checkout export safetensors result
-    safetensors_err_count = 0
-    for md, cfg in export_safetensors_list:
-        result = {i: 'N/A' for i in ret_cols}
+    # validate export vllm safetensors result
+    vsafetensors_err_count = 0
+    for md, cfg in export_vsafetensors_list:
+        result = {i: '--' for i in ret_cols}
         tgt = Path(f"{log_dir}/{md}_{cfg}.log")
         if tgt.is_file():
             with open(tgt) as f:
                 ctx = f.read()
-            safetensors_state = search_safetensors_state(ctx)
-            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export safetensors')
+            safetensors_state = search_vsafetensors_state(ctx)
+            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export vllmsafetensors')
             if safetensors_state is False:
-                safetensors_err_count += 1
-                err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export safetensors')
+                vsafetensors_err_count += 1
+                err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export vllmsafetensors')
         else:
             print(f"file not found {tgt}")
-            safetensors_err_count += 1
+            vsafetensors_err_count += 1
             safetensors_state = False
-            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export safetensors')
-            err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export safetensors')
+            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export vllmsafetensors')
+            err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export vllmsafetensors')
             continue
-    # checkout export gguf result
+    # validate export quark safetensors result
+    q_safetensors_err_count = 0
+    for md, cfg in export_qsafetensors_list:
+        result = {i: '--' for i in ret_cols}
+        tgt = Path(f"{log_dir}/{md}_{cfg}.log")
+        if tgt.is_file():
+            with open(tgt) as f:
+                ctx = f.read()
+            safetensors_state = search_qsafetensors_state(ctx)
+            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export quarksafetensors')
+            if safetensors_state is False:
+                q_safetensors_err_count += 1
+                err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export quarksafetensors')
+        else:
+            print(f"file not found {tgt}")
+            q_safetensors_err_count += 1
+            safetensors_state = False
+            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export quarksafetensors')
+            err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export quarksafetensors')
+            continue
+    # validate export gguf result
     gguf_err_count = 0
     for md, cfg in export_gguf_list:
-        result = {i: 'N/A' for i in ret_cols}
+        result = {i: '--' for i in ret_cols}
         tgt = Path(f"{log_dir}/{md}_{cfg}.log")
         if tgt.is_file():
             with open(tgt) as f:
@@ -360,29 +406,30 @@ def get_export_state_from_log(log_dir, output):
 
     result_df.to_markdown(output, index=False)
     print(f"Success to get_export_state_from_log, export state file is: {output}")
-    return onnx_err_count, safetensors_err_count, gguf_err_count, err_overview_df
+    return onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, err_overview_df
 
-def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx_err_count, safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, overview_csv):
+def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, overview_csv):
     quant_total_case = len(model_list) * len(quant_config_list)
     onnx_total_case = len(export_onnx_list)
-    safetensors_case = len(export_safetensors_list)
+    vsafetensors_case = len(export_vsafetensors_list)
+    qsafetensors_case = len(export_qsafetensors_list)
     gguf_case = len(export_gguf_list)
     vision_case = len(vison_model_list) * len(vison_quant_type_list)
     case_num_data = {
-        'Example Path': ['torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/vision'],
-        'Case Type': ['LLM Quant', 'Export ONNX', 'Export Safetensors', 'Export GGUF', 'PTQ&QAT'],
-        'Total Case': [quant_total_case, onnx_total_case, safetensors_case, gguf_case, vision_case],
-        'Passed Case': [quant_total_case - quant_err_count, onnx_total_case - onnx_err_count, safetensors_case - safetensors_err_count, gguf_case - gguf_err_count, vision_case - vision_err_count],
-        'Failed Case': [quant_err_count, onnx_err_count, safetensors_err_count, gguf_err_count, vision_err_count]
+        'Example Path': ['torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/vision'],
+        'Case Type': ['LLM Quant', 'Export ONNX', 'Export VLLM Safetensors', 'Export Quark Safetensors', 'Export GGUF', 'PTQ&QAT'],
+        'Total Case': [quant_total_case, onnx_total_case, vsafetensors_case, qsafetensors_case, gguf_case, vision_case],
+        'Passed Case': [quant_total_case - quant_err_count, onnx_total_case - onnx_err_count, vsafetensors_case - vsafetensors_err_count, qsafetensors_case - q_safetensors_err_count, gguf_case - gguf_err_count, vision_case - vision_err_count],
+        'Failed Case': [quant_err_count, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, vision_err_count]
     }
     case_num_df = pd.DataFrame(case_num_data)
     markdown_str = ''
     markdown_str += case_num_df.to_markdown(index=False) + '\n\n'
-    if quant_err_count != 0 or onnx_err_count != 0 or safetensors_err_count != 0 or vision_err_count != 0:
+    if quant_err_count != 0 or onnx_err_count != 0 or vsafetensors_err_count != 0 or q_safetensors_err_count != 0 or gguf_err_count != 0 or vision_err_count != 0:
         markdown_str += "The failed cases are:\n"
         if quant_err_count != 0:
             markdown_str += quant_err_overview_df.to_markdown(index=False) + '\n'
-        if onnx_err_count != 0 or safetensors_err_count != 0:
+        if onnx_err_count != 0 or vsafetensors_err_count != 0 or q_safetensors_err_count != 0 or gguf_err_count != 0:
             markdown_str += export_err_overview_df.to_markdown(index=False) + '\n'
         if vision_err_count != 0:
             markdown_str += vision_err_overview_df.to_markdown(index=False) + '\n'
@@ -404,7 +451,7 @@ if __name__ == '__main__':
     parser.add_argument("vision_golden_file", help="Golden data file in CSV format.")
     args = parser.parse_args()
     log_dir = args.log_dir
-    current_acc_csv = os.path.join(args.output_dir, "llm_acc.csv")
+    current_acc_csv = os.path.join(args.output_dir, "llm_acc.md")
     llm_golden_file = args.llm_golden_file
     vision_golden_file = args.vision_golden_file
     compared_acc_result = os.path.join(args.output_dir, "llm_compared_acc.md")
@@ -415,9 +462,9 @@ if __name__ == '__main__':
     # analyze torch/llm result
     get_accs_from_log(log_dir, current_acc_csv, llm_model_list)
     quant_err_count, quant_err_overview_df, quant_diff_count, quant_diff_df = compare_llm_accs(llm_model_list, llm_golden_file, current_acc_csv, log_dir, compared_acc_result)
-    onnx_err_count, safetensors_err_count, gguf_err_count, export_err_overview_df = get_export_state_from_log(log_dir, export_state_csv)
+    onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df = get_export_state_from_log(log_dir, export_state_csv)
     # analyze torch/vision result
     get_vision_result(vison_model_list, vison_quant_type_list, log_dir, vision_acc_csv)
     vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df = compare_vision_accs(vison_model_list, vison_quant_type_list, vision_golden_file, vision_acc_csv, log_dir, vision_compared_acc)
     # overview
-    get_overview_result(llm_model_list, quant_err_count, quant_err_overview_df, onnx_err_count, safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, overview_csv)
+    get_overview_result(llm_model_list, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, overview_csv)
