@@ -177,7 +177,7 @@ class ExportOperator(nn.Module):
         self.bias.data = res.data
 
     def to_packed_scales(self) -> None:
-        if self.weight_scales is None:
+        if (not hasattr(self, "weight_scale")) or (self.weight_scales is None):
             return
 
         if self.custom_mode == "awq":

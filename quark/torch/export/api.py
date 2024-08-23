@@ -117,7 +117,10 @@ class ModelExporter:
         converter = LLMInfoConverter(info, params_dict, config=self.config.json_export_config)
         info = converter.convert()
 
-        json_path = self.export_dir / f"{model_type}.json"
+        vllm_adopt_dir = self.export_dir / "vllm_adopted"
+        vllm_adopt_dir.mkdir(parents=True, exist_ok=True)
+
+        json_path = vllm_adopt_dir / f"{model_type}.json"
         with open(json_path, "w") as f:
             json.dump(info, f, indent=4)
 
@@ -129,13 +132,17 @@ class ModelExporter:
             else:
                 data_ptr_list.append(str(value.data_ptr()))
 
-        params_path = self.export_dir / f"{model_type}.safetensors"
+        params_path = vllm_adopt_dir / f"{model_type}.safetensors"
         save_file(params_dict, params_path)
 
         logger.info("VLLM adopted quantized model exported to {} successfully.".format(self.export_dir))
 
     def _export_quark_model_info(self, model: nn.Module, quant_config: Config) -> None:
         logger.info("Start exporting json-safetensors quantized model ...")
+
+        json_safetensors_dir = self.export_dir / "json_safetensors"
+        json_safetensors_dir.mkdir(parents=True, exist_ok=True)
+
         parser = QuantConfigParser(quant_config)
         config_dict = parser.parse()
         if config_dict and len(config_dict) > 0:
@@ -144,12 +151,12 @@ class ModelExporter:
         processor = ModelPostProcessor(model, self.config.json_export_config)
         model = processor.process(parser.custom_mode)
 
-        model.save_pretrained(self.export_dir)
+        model.save_pretrained(json_safetensors_dir)
         tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path)
-        tokenizer.save_pretrained(self.export_dir)
+        tokenizer.save_pretrained(json_safetensors_dir)
 
         model = processor.reset()
-        logger.info("Json-safetensors quantized model exported to {} successfully.".format(self.export_dir))
+        logger.info("Json-safetensors quantized model exported to {} successfully.".format(json_safetensors_dir))
 
     def export_onnx_model(self,
                           model: nn.Module,
@@ -196,11 +203,15 @@ class ModelExporter:
         """
         from quark.torch.export.onnx import convert_model_to_uint4_int4
         logger.info("Start exporting quantized onnx model ...")
+
+        onnx_dir = self.export_dir / "onnx"
+        onnx_dir.mkdir(parents=True, exist_ok=True)
+
         for module in model.modules():
             if isinstance(module, FakeQuantize):
                 module.disable_observer()
                 module.enable_fake_quant()
-        onnx_path = str(self.export_dir / "quark_model.onnx")
+        onnx_path = str(onnx_dir / "quark_model.onnx")
         torch.onnx.export(model.eval(),
                           input_args,
                           onnx_path,
@@ -243,10 +254,13 @@ class ModelExporter:
         """
 
         logger.info("Start exporting gguf quantized model ...")
-        save_params(model, model_type, export_dir=self.export_dir)
-        json_path = self.export_dir / f"{model_type}.json"
-        params_path = self.export_dir / f"{model_type}.safetensors"
-        gguf_path = self.export_dir / f"{model_type}.gguf"
+
+        gguf_dir = self.export_dir / "gguf"
+        save_params(model, model_type, export_dir=gguf_dir)
+
+        json_path = gguf_dir / f"{model_type}.json"
+        params_path = gguf_dir / f"{model_type}.safetensors"
+        gguf_path = gguf_dir / f"{model_type}.gguf"
         from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf
         convert_exported_model_to_gguf(model_type, json_path, params_path, tokenizer_path, gguf_path)
         logger.info("GGUF quantized model exported to {} successfully.".format(gguf_path))
@@ -287,6 +301,7 @@ def save_params(model: nn.Module,
     logger.info("Start saving parameters of quantized model ...")
     export_dir = Path(export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
+
     if quant_mode is QuantizationMode.eager_mode:
         params_dict: Dict[str, torch.Tensor] = {}
         from quark.torch.export.config.custom_config import EMPTY_EXPORTER_CONFIG

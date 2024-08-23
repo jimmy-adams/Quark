@@ -157,3 +157,78 @@ def test_convert_from_gguf():
     with pytest.raises(AssertionError):
         converted_inpt, converted_scale, converted_zp = convert_from_gguf(
             inpt=result[:, :-1], gguf_type=GGMLQuantizationType.Q4_1)
+
+
+default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+def get_dataloader(model_name="facebook/opt-125m", device=default_device):
+    from torch.utils.data import DataLoader
+    from transformers import AutoTokenizer
+    text = "Hello, how are you?"
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    tokenized_outputs = tokenizer(text, return_tensors="pt")
+    calib_dataloader = DataLoader(tokenized_outputs['input_ids'].to(device))
+    return calib_dataloader
+
+
+def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False):
+    from transformers import AutoModelForCausalLM
+    from quark.torch import ModelQuantizer
+    # Get quantizer
+    quantizer = ModelQuantizer(quant_config)
+
+    if multi_gpu:
+        model = AutoModelForCausalLM.from_pretrained(model_name,
+                                                     device_map="auto",
+                                                     torch_dtype="auto",
+                                                     trust_remote_code=True)
+        model.eval()
+    else:
+        model = AutoModelForCausalLM.from_pretrained(model_name)
+        model.eval()
+        model = model.to(default_device)
+    # Get dataloader, if multi_gpu, give the first layer's device
+    calib_dataloader = get_dataloader(model_name, model.device)
+
+    quant_model = quantizer.quantize_model(model, calib_dataloader)
+    # Inference with quantized model
+    for i in calib_dataloader:
+        quant_model(i)
+
+    return quant_model
+
+
+def test_gguf_export():
+    '''
+    Test Features:
+        Export Format:            GGUF
+    '''
+
+    from unittest.mock import patch
+    from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
+    from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
+    from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
+    UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
+                                                 observer_cls=PerGroupMinMaxObserver,
+                                                 symmetric=False,
+                                                 scale_type=ScaleType.float,
+                                                 round_method=RoundType.half_even,
+                                                 qscheme=QSchemeType.per_group,
+                                                 ch_axis=1,
+                                                 is_dynamic=False,
+                                                 group_size=32)
+    W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+    quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
+    with patch('quark.torch.export.gguf_export.api.convert_exported_model_to_gguf'):
+        with torch.inference_mode():
+            export_path = "./smoke_test_output"
+            from quark.torch import ModelExporter
+            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+            exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+            for multi_gpu in [False]:
+                model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu)
+                exporter.export_gguf_model(model, tokenizer_path="facebook/opt-125m", model_type="llama")
+            if os.path.isdir(export_path):
+                try:
+                    os.rmdir(export_path)
+                except OSError as e:
+                    pass

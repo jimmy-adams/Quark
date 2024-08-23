@@ -131,22 +131,12 @@ def main(args: argparse.Namespace) -> None:
         model = quantizer.quantize_model(model, calib_dataloader)
 
     # 5. (Optional) Model exporting
-    if args.model_export is not None or args.params_save:
+    if not args.skip_quantization and (args.model_export is not None or args.params_save):
         # If user want to export the quantized model, please freeze the quantized model first
         model = quantizer.freeze(model)
-    # Export option 1: vllm adopted .json and .safetensors
-    if args.model_export == "vllm_adopted_safetensors":
-        print("\n[INFO]: Exporting vllm adopted json and safetensors...")
-        with torch.inference_mode():
-            export_path = args.output_dir
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
-            config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
-            exporter = ModelExporter(config=config, export_dir=export_path)
-            exporter.export_model_info(model, model_type=model_type, model_dtype=model_dtype, export_type="vllm-adopt")
-    # Export option 2: huggingface format
-    elif args.model_export == "quark_safetensors":
-        print("\n[INFO]: Exporting huggingface format json and safetensors...")
+    # Export option 1: quark native json-safetensors format
+    if args.model_export is not None and "quark_safetensors" in args.model_export:
+        print("\n[INFO]: Exporting quark native json and safetensors...")
         with torch.inference_mode():
             export_path = args.output_dir
             from quark.torch import ModelExporter
@@ -155,8 +145,18 @@ def main(args: argparse.Namespace) -> None:
             quant_config = get_config(args, model_type)
             exporter = ModelExporter(config=config, export_dir=export_path)
             exporter.export_model_info(model, quant_config=quant_config)
+    # Export option 2: vllm adopted .json and .safetensors
+    if args.model_export is not None and "vllm_adopted_safetensors" in args.model_export:
+        print("\n[INFO]: Exporting vllm adopted json and safetensors...")
+        with torch.inference_mode():
+            export_path = args.output_dir
+            from quark.torch import ModelExporter
+            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
+            config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
+            exporter = ModelExporter(config=config, export_dir=export_path)
+            exporter.export_model_info(model, model_type=model_type, model_dtype=model_dtype, export_type="vllm-adopt")
     # Export option 3: onnx
-    elif args.model_export == "onnx":
+    if args.model_export is not None and "onnx" in args.model_export:
         print("\n[INFO]: Exporting onnx graph...")
         with torch.inference_mode():
             export_path = args.output_dir
@@ -172,13 +172,8 @@ def main(args: argparse.Namespace) -> None:
             config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
             exporter = ModelExporter(config=config, export_dir=export_path)
             exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
-    # Export option 4: torch.compile
-    elif args.model_export == "torch_compile":
-        print("\n[INFO]: Calling PyTorch 2 torch.compile...")
-        # Note: The model after torch.compile may not be able to export to other format
-        model = torch.compile(model)
-    # Export option 5: gguf
-    elif args.model_export == "gguf":
+    # Export option 4: gguf
+    if args.model_export is not None and "gguf" in args.model_export:
         print("\n[INFO]: Exporting gguf model...")
         with torch.inference_mode():
             export_path = args.output_dir
@@ -187,6 +182,11 @@ def main(args: argparse.Namespace) -> None:
             config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
             exporter = ModelExporter(config=config, export_dir=export_path)
             exporter.export_gguf_model(model, args.model_dir, model_type)
+    # Export option 5: torch.compile
+    if args.model_export is not None and "torch_compile" in args.model_export:
+        print("\n[INFO]: Calling PyTorch 2 torch.compile...")
+        # Note: The model after torch.compile may not be able to export to other format
+        model = torch.compile(model)
 
     # 6. (Optional) Model Parameters Save
     if args.params_save:
@@ -256,7 +256,11 @@ if __name__ == "__main__":
                         default=None,
                         choices=["awq", "gptq", None])
 
-    parser.add_argument("--model_export", help="Model export format", default=None, choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors", "quark_safetensors", "gguf"])
+    parser.add_argument("--model_export",
+                        help="Model export format",
+                        default=None,
+                        action="append",
+                        choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors", "quark_safetensors", "gguf"])
 
     parser.add_argument("--params_save", help="Model parameters save", action='store_true')
     parser.add_argument("--save_dir", default="directory to save model parameters")

@@ -46,6 +46,7 @@ parser.add_argument('--quant_ckpt', default=None, help='Dir to save model state_
 parser.add_argument("--model_export",
                     help="Model export format",
                     default=None,
+                    action="append",
                     choices=[None, "torch_compile", "onnx", "torch_save"])
 parser.add_argument('--export_dir', default=None, help='Dir to save export onnx model.')
 args, _ = parser.parse_known_args()
@@ -415,14 +416,14 @@ def main():
 
     if args.model_export is not None:
         freezeded_model = quantizer.freeze(quantized_model.eval())
-        if args.model_export == "onnx":
+        if "onnx" in args.model_export:
             from quark.torch import ModelExporter
             from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
             config = DEFAULT_EXPORTER_CONFIG
             exporter = ModelExporter(config=config, export_dir=args.export_dir)
             example_inputs = (torch.rand(args.train_batch_size, 3, 224, 224).to(device), )
             exporter.export_onnx_model(freezeded_model, example_inputs[0])
-        elif args.model_export == "torch_save":
+        if "torch_save" in args.model_export:
             # save session
             from quark.torch.export.api import save_params
             example_inputs = (next(iter(val_loader))[0].to(device), )
@@ -435,7 +436,7 @@ def main():
             # model_file_path = os.path.join(args.export_dir, args.model_name + "_quantized.pth")
             # exported_model = torch.export.export(freezeded_model, example_inputs)
             # torch.export.save(exported_model, model_file_path)
-        elif args.model_export == "torch_compile":
+        if "torch_compile" in args.model_export:
             print("\nCalling PyTorch 2 torch.compile...")
             # Note: The model after torch.compile may not be able to export to other format
             freezeded_model = torch.compile(freezeded_model)
