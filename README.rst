@@ -122,7 +122,7 @@ Releases and contributing
 -------------------------
 
 Quark is in very active development with several releases a year.
-Please let us know if you encounter a bug by `filing an issue (internal only)<https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues>`__.
+Please let us know if you encounter a bug by `filing an issue (internal only) <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues>`__.
 
 Any contribution is much appreciated, and the following are some recommendations:
 
@@ -130,8 +130,8 @@ Any contribution is much appreciated, and the following are some recommendations
 * If you plan to contribute new features, or extensions to the core, please open an issue and discuss the feature with us first.
 
 To learn more about making a contribution to Quark,
-please see our `Contributing (internal only)<https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/CONTRIBUTING.md>`__ page.
-For more information about Quark releases, see `Releases (internal only)<https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/releases>`__ page.
+please see our `Contributing (internal only) <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/CONTRIBUTING.md>`__ page.
+For more information about Quark releases, see `Releases (internal only) <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/releases>`__ page.
 
 Communication
 -------------
@@ -143,13 +143,13 @@ The Team
 
 Quark is an AMD project led by `Spandan Tiwari <spandan.tiwari@amd.com>`__ and is maintained by several skillful
 engineers and researchers contributing to it.
-Refer to `CODEOWNERS (internal only)<https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/CODEOWNERS>`__ to identify
+Refer to `CODEOWNERS (internal only) <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/CODEOWNERS>`__ to identify
 the team members responsible for each part of the project.
 
 Resources
 ---------
 
-- `📖Documentation <quark.docs.amd.com>`__: Contains **Getting Started**, **APIs**, **User Guide**, and other detailed information.
+- `📖Documentation <https://quark.docs.amd.com>`__: Contains **Getting Started**, **APIs**, **User Guide**, and other detailed information.
 - `💡Examples <./docs/source/example.rst>`__: Examples of Language Model and Image Classification are provided to demonstrate the usage of Quark.
 - `📄FAQ <./docs/source/faq.rst>`__: Check out our FAQ for more details.
 
