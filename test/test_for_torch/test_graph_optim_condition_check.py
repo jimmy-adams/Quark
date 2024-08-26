@@ -352,9 +352,9 @@ class TinyAttentionModel(nn.Module):
         x = torch.flatten(x, 1)
         x = self.routing_fn(x)
         # NOTE test convert the scalar to attrs
-        x = x + 1
-        x = x * 2
-        x = x / 2.0
+        x = x + int(1)
+        x = x * int(2)
+        x = x / float(2.0)
         x = self.linear(x)
         return x
 
@@ -364,7 +364,6 @@ def test_graph_scalar_convert_insert_quantizer_condition():
     float_model = TinyAttentionModel().to(device).eval()
     example_inputs = (torch.rand(1, 3, 14, 14).to(device), )
     # prepare the torch.fx.GraphModule
-    float_model(example_inputs[0])
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
     quantizer = ModelQuantizer(quant_config)
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(1, 3, 14, 14).to(device) for _ in range(3)])
@@ -416,5 +415,3 @@ def test_graph_skip_fold_conv_bn_condition():
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(1, 3, 14, 14).to(device) for _ in range(3)])
     quantized_model(example_inputs[0])
     print("Finish test: test_graph_skip_fold_conv_bn_condition")
-
-test_graph_skip_fold_conv_bn_condition()
