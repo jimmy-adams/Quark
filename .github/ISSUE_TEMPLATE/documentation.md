@@ -7,10 +7,13 @@ assignees: ''
 
 ---
 
-**Describe the doc issue**
-A clear and concise description of what content in Quark's documentation is an issue.
+## Describe the doc issue
 
-**Suggest a potential alternative/fix**
+A clear and concise description of what content in https://quark.docs.amd.com/ is an issue.
+Feel free to include screenshots or full URLs to help identifying the exact page, section, diagram, etc. that is an issue.
+
+## Suggest a potential alternative/fix
+
 Tell us how we could improve the documentation in this regard.
 
 <!--
