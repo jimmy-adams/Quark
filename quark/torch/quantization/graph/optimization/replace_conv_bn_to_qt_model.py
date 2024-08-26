@@ -42,7 +42,7 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         # because we want to delete conv_node, need to check whether other nodes use this conv_node
         if len(conv_node.users) > 1:
             recognized_but_not_optimized += 1
-            logger.warning("Conv Node: {} have multi users, skip replace to QuantizedConvBatchNorm2d model".format(
+            logger.warning("Conv Node: {} have multi users, skip replace to QuantizedConvBatchNorm2d.".format(
                 conv_node.name))
             continue
         # get param
@@ -64,8 +64,10 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         need_check_node += [bn_w_node, bn_b_node]
         if (not all(isinstance(item, Node)
                     for item in need_check_node)) or (not is_all_nodes_save_parameters(m, need_check_node)):
-            logger.warning("Not all Nodes: {} save Parameters, skip replace to QuantizedConvBatchNorm2d model".format(
-                need_check_node))
+            logger.warning(
+                "Skip replace node: {} and {} to QuantizedConvBatchNorm2d, bacause not all args (Nodes): {} save Parameters."
+                .format(conv_node.name, bn_node.name, need_check_node))
+
             recognized_but_not_optimized += 1
             continue
 

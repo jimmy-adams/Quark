@@ -42,7 +42,8 @@ def replace_conv2d_qtconv2d(m: GraphModule) -> None:
         if (not all(isinstance(item, Node)
                     for item in need_check_node)) or (not is_all_nodes_save_parameters(m, need_check_node)):
             logger.warning(
-                "Not all Nodes: {} save Parameters, skip replace to QuantConv2d model".format(need_check_node))
+                "Skip replace node: {} to QuantConv2d. Because not all args(Nodes): {} save Parameters,  ".format(
+                    conv2d_node.name, need_check_node))
             recognized_but_not_optimized += 1
             continue
 

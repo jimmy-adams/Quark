@@ -12,6 +12,9 @@ from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import Quantized
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from torch.ao.quantization.pt2e.prepare import _get_edge_or_node_to_qspec, _get_edge_or_node_to_group_id
+from quark.torch.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 def _create_fq_from_qspec(quantization_spec: Optional[QuantizationSpec]) -> FakeQuantize:
@@ -110,11 +113,31 @@ def _insert_obs_or_fkq(model: GraphModule, edge_or_node_to_group_id: Dict[EdgeOr
         if group_id in processed_obs_or_fkq_id:
             continue
         processed_obs_or_fkq_id.append(group_id)
+        # Skip insert quantizer if node's tensor device is not equal to model device
+        if isinstance(edge_or_node, tuple):
+            tensor_1_device = edge_or_node[0].meta['val'].device if isinstance(edge_or_node[0], Node) and hasattr(
+                edge_or_node[0], "meta") and "val" in edge_or_node[0].meta else None
+            tensor_2_device = edge_or_node[1].meta['val'].device if isinstance(edge_or_node[1], Node) and hasattr(
+                edge_or_node[1], "meta") and "val" in edge_or_node[1].meta else None
+            if tensor_1_device != tensor_2_device or tensor_1_device != model_device:
+                logger.warning(
+                    "During insert Quantizer, edge: {} contains multi/diff devices with model device: {}, skip insert".
+                    format(edge_or_node, model_device))
+                continue
+        if isinstance(edge_or_node, Node):
+            tensor_device = edge_or_node.meta['val'].device if hasattr(edge_or_node,
+                                                                       "meta") and "val" in edge_or_node.meta else None
+            if tensor_device != model_device:
+                logger.warning(
+                    "During insert Quantizer, Node: {} contains multi/diff devices with model device: {}, skip insert".
+                    format(edge_or_node, model_device))
+                continue
+
         fake_quant = obs_or_fq_map[edge_or_node].to(model_device)
         if isinstance(edge_or_node, Node):
             _insert_obs_or_fq(edge_or_node, fake_quant, model)
         else:
-            _insert_obs_or_fq(edge_or_node[0], fake_quant, model)  # type: ignore [index]
+            _insert_obs_or_fq(edge_or_node[0], fake_quant, model)
     model.graph.eliminate_dead_code()
     model.recompile()
     return

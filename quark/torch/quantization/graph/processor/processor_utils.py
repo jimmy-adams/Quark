@@ -19,6 +19,9 @@ from quark.torch.quantization.config.config import QuantizationConfig, Quantizat
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+from quark.torch.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 @dataclass
@@ -178,17 +181,29 @@ def _convert_scalars_to_attrs(model: torch.fx.GraphModule) -> torch.fx.GraphModu
     after:
         _tensor_constant0 = self._tensor_constant0 # self._tensor_constant0 is a tensor
         torch.ops.aten.mul.Tensor(unsqueeze, _tensor_constant0)
-
-    NOTE: In some case, like model samvit_base_patch16_224(TIMM)(VisionTransformerSAM), we need to check deivce
-    TODO: haoliang, at present skip this func, fix in the future
+    NOTE:
+        In some case, like model samvit_base_patch16_224(TIMM)(VisionTransformerSAM)
+        e.g The model in GPU, but some operations/Tensors in CPU
+        In this case, we will skip convert if one operation's Tensor device diff with model.
     '''
+    model_device = [module for module in model.parameters()][0].device  # cpu/gpu
     for n in model.graph.nodes:
-        if n.op != "call_function" or n.target not in [
-                ops.aten.add.Tensor,
-                ops.aten.mul.Tensor,
-        ]:
+        if n.op != "call_function" or n.target not in {
+                ops.aten.add.Tensor, ops.aten.sub.Tensor, ops.aten.mul.Tensor, ops.aten.div.Tensor
+        }:
             continue
         args = list(n.args)
+
+        # NOTE in some case
+        # model in GPU, but some operations/Tensor in CPU
+        nodes = list(filter(lambda n: isinstance(n, torch.fx.Node) and ('val' in n.meta), args))
+        tensor_device = [n.meta['val'].device for n in nodes]
+        if len(set(tensor_device)) >= 2 or (len(tensor_device) >= 1 and tensor_device[0] != model_device):
+            logger.warning(
+                "In Node: {}'s args, contaion multi/diff (with model) devices:{}, skip convert to attrs".format(
+                    n.name, tensor_device))
+            continue
+
         new_args = []
         for i in range(len(args)):
             if isinstance(args[i], torch.fx.Node):
@@ -197,13 +212,14 @@ def _convert_scalars_to_attrs(model: torch.fx.GraphModule) -> torch.fx.GraphModu
             prefix = "_tensor_constant_"
             get_new_attr_name = get_new_attr_name_with_prefix(prefix)
             tensor_constant_name = get_new_attr_name(model)
-            float_tensor = torch.tensor(float(args[i]))
+            float_tensor = torch.tensor(float(args[i])).to(model_device)
             model.register_buffer(tensor_constant_name, float_tensor)
             fake_mode = n.meta["val"].fake_mode
             with model.graph.inserting_before(n):
                 get_attr_node = model.graph.create_node("get_attr", tensor_constant_name, (), {})
                 get_attr_node.meta["val"] = fake_mode.from_tensor(float_tensor, static_shapes=True)
                 new_args.append(get_attr_node)
+            logger.info("For Node: {}'s {}_th args, convert scalar: {},  to attr Node".format(n.name, i, args[i]))
         n.args = tuple(new_args)
     model.recompile()
     return model
@@ -474,6 +490,36 @@ def _annotate_add(
         input_qspec_map = add_node_input(add_node, input_qspec_map, input_act_qspec)
 
         add_node.meta["quantization_annotation"] = QuantizationAnnotation(
+            input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
+            output_qspec=output_act_qspec,
+            _annotated=True)
+
+    return annotated_partitions
+
+
+@register_annotator("mul")
+def _annotate_mul(
+    gm: torch.fx.GraphModule,
+    quantization_config: Optional[QuantizationConfig],
+    filter_fn: Optional[Callable[[Node], bool]] = None,
+) -> Optional[List[List[Node]]]:
+    mul_partitions = get_source_partitions(gm.graph, [operator.mul, torch.mul], filter_fn)
+    mul_partitions = list(itertools.chain(*mul_partitions.values()))
+    annotated_partitions = []
+    for mul_partition in mul_partitions:
+        annotated_partitions.append(mul_partition.nodes)
+        mul_node = mul_partition.output_nodes[0]
+        if _is_annotated([mul_node]):
+            continue
+
+        input_act_qspec = get_input_act_qspec(quantization_config)
+        output_act_qspec = get_output_act_qspec(quantization_config)
+
+        input_qspec_map: Dict[Node, QuantizationSpec] = {}
+
+        input_qspec_map = add_node_input(mul_node, input_qspec_map, input_act_qspec)
+
+        mul_node.meta["quantization_annotation"] = QuantizationAnnotation(
             input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
             output_qspec=output_act_qspec,
             _annotated=True)
