@@ -3,9 +3,9 @@ datasets
 evaluate>=0.4.0
 ninja
 numpy
-onnx>1.12.0
+onnx>=1.12.0
 onnxruntime>=1.17.0,<1.19.0
-onnxruntime_extensions
+onnxruntime_extensions>=0.4.2
 onnxsim
 protobuf
 rich

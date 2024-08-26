@@ -1,6 +1,6 @@
 ---
 name: 📚 Documentation
-about: Report an issue related to https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs
+about: Report an issue related to https://quark.docs.amd.com or https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs (internal only)
 title: ''
 labels: 'documentation'
 assignees: ''

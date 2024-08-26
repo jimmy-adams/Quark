@@ -1,223 +1,344 @@
 # Contributing to Quark
-Welcome to the Quark project! We're excited to have you on board and look forward to your contributions. This document is designed to give you a clear understanding of the project's development process and how you can contribute effectively.
 
-## How-to-contribute-to-Quark
+Welcome to the Quark project! We're excited to have you on board and look forward to your contributions.
+This document is designed to give you a clear understanding of the project's development process and how you can
+contribute effectively.
 
-1. Install Prerequisites:<br>
-   Please follow the prerequisites instructions in [Installation Guide](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs/install.html).
+## Developing Quark (internal only)
 
-2. Clone the Quark project and Create your own branch:<br>
-   - Clone the repo, then create a new personal development branch or feature branch from the latest main branch, and set up a development environment.
-   - About how to name the new branch, please refer to [Branching Strategy](#Branching-Strategy).<br>
+Although Quark is not available publicly, you can still contribute to Quark as Team Member who can work directly
+on the repo or as an external contributor through a Github fork.
 
-     ```bash
-     git clone https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark.git
-     cd Quark
-     git checkout -b a-new-branch-name
-     pip install -e .
-     ```
+### Setup the development environment
 
-3. Develop in your branch:<br>
+**Get the Source Code as a Quark team member:**
 
-   - Code quality: <br>
+```bash
+git clone --recursive https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark
+cd Quark
+# if you are updating an existing checkout
+git submodule sync
+git submodule update --init --recursive
+```
 
-     While working on your branch, please ensure code quality by running code linting and unit tests. These tests will also run in the CI when you open a pull request.
+**Get the Source Code as an external contributor:**
 
-     How to run code linting test in your local environment:
-     ```bash
-     ./tools/pre_commit.sh
-     ```
+External contributors don't have write permission on Quark, so you will need to fork the Quark project on your
+GitHub account and follow the instructions at
+[Connecting to GitHub with SSH](https://docs.github.com/en/authentication/connecting-to-github-with-ssh) to setup
+your SSH authentication credentials.
 
-     How to run unit tests in your local environment:
-     ```bash
-     ./test/install_requirements.sh
-     ./test/run_all_test.sh
-     ```
+```bash
+git clone --recursive https://gitenterprise.xilinx.com/USERNAME/Quark
+cd Quark
+# if you are updating an existing checkout
+git submodule sync
+git submodule update --init --recursive
+```
 
-   - If you add a new feature, or you think your code should be tested, please add related unit test cases in ./test/.
+**Install Prerequisites:**
 
-   - Documents must be updated if you've changed APIs, so that other contributors will know how to use new APIs according to docs. For more details about how to write, build and preview the documents, please take a look at [Writing-Document](#Writing-Document).<br>
+If you are installing from source, you will need:
 
-   - Kindly reminder: Please rebase to the main branch regularly during development.
-     ```bash
-     git pull
-     git rebase main
-     ```
+* Python 3.9 or later
+* Install PyTorch >= 2.2.0
+* Install ONNX >= 1.12.0
+* Install ONNX Runtime >= 1.17.0, <1.19.0
+* Install ONNX Runtime Extensions >= 0.4.2
 
-   - Push to your branch
-     ```bash
-     git push -u origin a-new-branch-name
-     ```
+We highly recommend installing an [Anaconda](https://docs.anaconda.com/anaconda/install/)  environment.
 
-4. Create a Pull Request :<br>
+```bash
+pip install -r requirements.txt
+```
 
-   - Summarize your contribution in the pull request title and description:<br>
-    ☐ Use clear labels to categorize commits: [fix], [feat], [docs], [style], [refactor], [test].<br>
-    ☐ Example: [feat][export]: Support internal format for quantized model.<br>
-    ☐ **One story one commit**<br>
-    ☐ If your pull request addresses an issue, please mention the issue number in the pull request description to make sure they are linked.<br>
+Please refer to our [Installation Guide (internal only)](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs/install.html)
+for more information.
 
-   - CI Checks:<br>
-   Each Pull Request will trigger several CI checks, including unit tests, code linting, build docs.<br>
-   If any CI check fails, you will receive mail notifications. Please  check the link in this mail and fix the issues according to error logs.<br>
-   All the triggered CI checks must pass before merging.<br>
-   For more information about CI, please refer to [CI Workflow](#CI-Workflow)
+**Create your own branch and build Quark:**
 
-   - If Needs Rebase:<br>
-   If you see 'This branch is out-of-date with the base branch' in the PR status, it means the target branch of your PR has been updated after you created the PR. Please use 'Update with rebase' instead of 'Update branch' or 'Update with merge commit'.
+Create a new branch according to our [Branching Strategy](#branching-strategy).
 
-   - Needs Reviewers:<br>
-   Each PR must be reviewed by at least one other developer. <br>
-   PRs involving collaborative code should include all relevant developers.
-   About the codeowner rule, please refer to ./CODEOWNERS file.
+```bash
+git checkout -b a-new-branch-name
+pip install -e .
+```
 
-   - Diff Coverage rate:<br>
-   Your PR will receive a comment, which is a link of diff coverage report. It shows the coverage rate of your new code by unit test cases in ./test/*.<br>
-   If the diff coverage rate is lower than **95%**, CI check will fail. So you need to add unit test cases.
+### Develop in your branch
 
-   - Code Merging:<br>
-   After the steps above, you can merge now. Please use the Squash and Merge strategy to reduce the number of commits and keep the history clean.
+At this point you are all set to start coding. Once you are done, there are a couple extra steps before you can create
+a Pull Request:
 
-   - After Merging:<br>
-   If your code is merged into main branch or release/* branch, you will receive regression test result mail at night. If the regression test has errors related to your code, please fix it.<br>
-   For more information about regression test, please refer to [CI Workflow](#CI-Workflow)
+#### Code linting
 
-## Writing-Document
-  - Document format<br>
-    Please ensure that the newly added documentation files are in '.rst' format.
+Once you are done, run code linting to properly format the code and perform static analysis on the code.
+Linting is also executed in the CI when you open a pull request and will prevent the PR from being merged with any
+unformatted code.
 
-  - How to build document in your local environment:<br>
-    This check will also run in the CI when you open a pull request.
-    ```bash
-    pip install --upgrade pip
-    cd docs
-    ./install_requirements.sh
-    ./build.sh
-    ```
-    Then documentation files in '.rst' format will be turned into '.html' format in ./_docs_build/html, and you can click ./_docs_build/html/index.html to preview its layout.
+```bash
+./tools/pre_commit.sh
+```
 
-## Branching-Strategy
+#### Run unit tests
 
-The protected branches are main, feature/* and release/*. You need to submit a PR (Pull Request) to update these branches.
+Run the unit tests before pushing the PR to save time and CI resources.
+The tests are also executed in the CI when you open a pull request and will prevent PRs with failing tests from
+being merged.
 
-**Main Branch**: <br>
-This branch should remain stable and ready for deployment at any time, usually called main, master, or dev. Only merge commits that have been thoroughly reviewed are accepted here.
+```bash
+./test/install_requirements.sh
+./test/run_all_test.sh
+```
 
-**Feature Branches (feature/\<description\>)**: <br>
-These branches are for the development of new features or bug fixes. For example, use feature/AWRQ for specific features. If a feature involves multiple contributors, create a feature branch first.
+If you add a new feature or fix a bug that was not detected by existing tests, please add related unit test cases in
+`./test/`. The CI checks code coverage and will prevent the PR from being merged if the coverage drops from 95%.
 
-**Release Branches (release/\<description\>)**: <br>
-The release branch is created when the codebase is ready for a stable release. No new features should be added in this branch. After the release is completed, the release branch will be merged into main.
+#### Update documentation
 
-**Temporary Personal Development Branches**: <br>
-Use the format username/work/\<description\> for personal tasks, such as luow/FP8_kv_cache. These branches will be deleted automatically after merging back to a longer-term branch or the main branch.
+Documents must be updated if you've added or changed APIs, so that other users will know how to use new APIs according
+to docs.
 
-## CD-packages
+For more details about how to write, build and preview the documents, please refer to
+[Writing documentation](#writing-documentation).
 
-CD workflow will build and upload whl package to artifactory.<br>
+#### Update your branch
 
-Here are instructions of how to download and install quark from artifactory, with stable release versions or unstable nightly versions.<br>
+Quark code might have changed from the moment you started your branch. Rebase to the main branch regularly during
+development and before pushing the Pull Request.
 
-The stable versions are built from release/* branch, will be uploaded to artifactory on each push.<br>
+**Rebase as a Quark team member:**
 
-The unstable versions are built from main branch, will be uploaded to artifactory once every night if there are code updates.<br>
+```bash
+git pull --rebase origin main
+```
 
-**Install Latest Stable Version of Quark**:
-  - download the latest package of release.
+**Rebase as an external contributor:**
 
-    ```bash
-    wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/release/0.2.0/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/release/0.2.0?lastModified" --insecure | grep -o 'quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
-    ```
+```bash
+git remote add upstream https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark
+git fetch upstream
 
-  - Install this whl package:
-    ```bash
-    pip install [quark whl package].whl
-    ```
+git pull --rebase upstream main
+```
 
-**Install Latest Unstable Version of Quark**:
-  - download the latest package of main.
+#### Push your changes
 
-    ```bash
-    wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/main/nightly/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/main/nightly?lastModified" --insecure | grep -o 'quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
-     ```
+This is the last step before you can create a Pull Request.
 
-  - Install this whl package:
-    ```bash
-    pip install [quark whl package].whl
-    ```
+```bash
+git push -u origin a-new-branch-name
+```
 
-**Install Previous Stable Version of Quark**:<br>
+#### Create a Pull Request
 
-   - download the latest package of release v0.1.0.
+Go to Quark Github page and click on *Pull Requests* tab, then *New Pull Request* and select your branch before
+clicking on *Create Pull Request*.
 
-     ```bash
-     wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/release/0.1.0/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/release/0.1.0?lastModified" --insecure | grep -o 'quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
-     ```
+**Summarize your contribution in the pull request title and description:**
 
-   - Install this whl package:
-     ```bash
-     pip install [quark whl package].whl
-     ```
-## CI-Workflow
+* Use clear labels to categorize commits: [fix], [feat], [docs], [style], [refactor], [test].
+* Use the *One story, one commit* philosophy (single bug fix or feature per PR). Break them in individual PRs instead!
+* If your pull request addresses an issue, mention the issue number in the PR description to make sure they are linked.
 
-**Supported Envs in CI**:<br>
+Example: *\[feat\]\[export\]: Support internal format for quantized model*
 
-Python: 3.9
+**CI Checks:**
 
-OS: Linux( Ubuntu 20.04 ), Windows( Windows 11 Enterprise )
+Each Pull Request triggers several CI checks, including code builds, unit test runs, code linting, document generation, etc.
+Some checks are **optional**, while others are **required**. If any *required* CI check fails, the merge will be
+blocked until you fix the issues.
 
-Compute Platform: ROCm( 6.1 ), CPU( AMD EPYC )
+Each check generate:
+
+* Logs that are useful for debugging and/or identifying the issue
+* Code coverage reports (a URL is posted as a comment in the PR)
+* Document preview (a URL is posted as a comment in the PR)
+
+For more information about CI, please refer to [CI Workflow](#ci-workflow)
+
+The PR can raise warnings and/errors that must be addressed. Below is a summary of the main ones:
+
+**Needs Rebase:**
+
+If you see "This branch is out-of-date with the base branch" in the PR status, it means the target branch of your PR has
+been updated after you created the PR. Please use "Update with rebase" instead of "Update branch" or
+"Update with merge commit".
+
+**Needs Reviewers:**
+
+Each PR must be reviewed by at least one other code owner. Please refer to `./CODEOWNERS` file.
+
+**Diff Coverage rate:**
+
+Automatic code coverage analysis is performed for each PR.
+Your PR will receive a comment, which contains a link to the coverage report.
+It shows the coverage rate of your new code by unit test cases in `./test/*`.
+
+If the diff coverage rate is lower than **95%**, the CI check will fail and you will need to add unit test cases to
+increase coverage again.
+
+**Code Merging:**
+
+After the steps above, the Quark team will review and eventually approve your PR. You can merge now.
+Please use the "Squash and Merge strategy" to reduce the number of commits and keep the history clean.
+
+If your code is merged into `main` or `release/*` branches, you will receive a regression test result by email.
+If the regression test has errors related to your code, please fix it.
+
+For more information about regression test, please refer to [CI Workflow](#ci-workflow)
+
+## Writing documentation
+
+**Documentation format:**
+
+Quark uses [reStructuredText and Sphinx](https://www.sphinx-doc.org/en/master/usage/restructuredtext/index.html) as its
+markup language. Thus, ensure that the newly added documentation files are in ".rst" format.
+
+### Building documentation
+
+Quark uses Sphinx to build the documentation and you can build it for local visualization.
+The documentation is also also generated by the CI when you open/update a pull request.
+
+To build the documentation, first build and install Quark.
+Next, install the documentation build prerequisites.
+
+```bash
+pip install --upgrade pip
+cd docs
+./install_requirements.sh
+./build.sh
+```
+
+The build processes generates ".html" pages from the `.rst` files and save them into `./_docs_build/html`.
+To preview the documentation, open `./_docs_build/html/index.html` in your browser.
+
+## Branching strategy
+
+The protected branches are `main`, `feature/*` and `release/*`.
+You need to submit a PR (Pull Request) to update these branches.
+
+**Main Branch**:
+
+This branch should remain stable and ready for deployment at any time.
+Only merge commits that have been thoroughly reviewed and tested are accepted here.
+
+**Feature Branches (feature/\<description\>)**:
+
+Feature branches are for the development of new features (e.g. `feature/AWRQ).
+
+**Release Branches (release/\<description\>)**:
+
+The release branch is created when the codebase is ready for a new official release.
+No new features should be added in this branch. After the release is completed, the release branch will be merged into main.
+Future minor releases are done on top of the original release branch.
+
+**Temporary Personal Development Branches**:
+
+Use the format username/\<description\> for personal tasks (e.g. luow/FP8_kv_cache).
+These branches will be deleted automatically after merging back to a longer-term branch or the main branch.
+
+## Install Quark binaries from Artifactory
+
+The CI workflow builds and uploads wheel package to [Artifactory](https://xcoartifactory.xilinx.com/ui/packages) server.
+You can visit [Artifactory](https://xcoartifactory.xilinx.com/ui/packages) and search for `Quark`and download the
+version you want or use the following script.
+
+Below are instructions of how to download and install quark from Artifactory using CLI, for stable or nightly releases.
+The stable release are built from `release/*` branch, and is uploaded to artifactory on each push.
+The nightly builds come from `main` branch, and is uploaded to artifactory on a daily basis.
+
+**Install Stable Release**:
+
+Use the [Artifactory](https://xcoartifactory.xilinx.com/ui/packages) page to search for all available quark releases.
+
+```bash
+QUARK_VERSION="0.2.0"  # Assuming you want to download version 0.2.0.
+wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}?lastModified" --insecure | grep -o 'quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
+
+pip install [quark_whl_package].whl
+```
+
+**Install Latest Nightly Release**:
+
+```bash
+wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/main/nightly/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/main/nightly?lastModified" --insecure | grep -o 'quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
+
+pip install [quark_whl_package].whl
+```
+
+**Install Previous Stable Releases**:
+
+The process is identical to the latest stable release, but you must select an older version instead.
+
+```bash
+QUARK_VERSION="0.1.0"
+wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}?lastModified" --insecure | grep -o 'quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
+
+pip install [quark_whl_package].whl
+```
+
+## CI Workflow
+
+**Supported environment:**
+
+* Python: 3.9
+* Operating System: Linux (Ubuntu 20.04), Windows (Windows 11 Enterprise)
+* Compute Platform: ROCm (6.1), CPU (AMD EPYC)
 
 > **Note**: Only CPU is supported on Windows.
 
-**CI Checks Triggered by PRs**:<br>
+**CI Checks Triggered by PRs on `feature/*`, `release/*` or `main` branches:**
 
-| Action | Event | Related scripts | Time cost |
-|----------|----------|----------|----------|
-| CI Code linting | check code format |.pre-commit-config.yaml|2min|
-| CI Docs | build and deploy docs |./docs/build.sh|2min|
-| CI Build and UnitTest | build whl and run unit tests |./tools/ci/unit_test.sh ./test/run_all_test.sh|9min|
+| Action                | Event                        | Related scripts                                | Avg. Time |
+|-----------------------|------------------------------|------------------------------------------------|-----------|
+| CI Code linting       | check code format            |.pre-commit-config.yaml                         | 2min      |
+| CI Docs               | build and deploy docs        | ./docs/build.sh                                | 2min      |
+| CI Build and UnitTest | build whl and run unit tests | ./tools/ci/unit_test.sh ./test/run_all_test.sh | 9min      |
 
-These actions are triggered by: <br>
-push or pull request on feature/* branch, release/* branch or main branch; workflow_dispatch
+**CI Checks Triggered by PRs on `release/*` branch:**
 
-| Action | Event | Related scripts | Time cost |
-|----------|----------|----------|----------|
-| CI Release Build and Upload | build whl, install whl, run unit test, upload whl to artifactory |./tools/packaging.sh ./tools/ci/unit_test.sh ./test/run_all_test.sh|10min|
+| Action                      | Event                                                            | Related scripts                                                   | Avg. Time |
+|-----------------------------|------------------------------------------------------------------|-------------------------------------------------------------------|-----------|
+| CI Release Build and Upload | build whl, install whl, run unit test, upload whl to artifactory |./tools/packaging.sh ./tools/ci/unit_test.sh ./test/run_all_test.sh| 10min     |
 
-This action is triggered by: <br>
-push on release/* branch; workflow_dispatch
+**CI Nightly builds**:
 
-**CI Checks Scheduled Nightly**:<br>
-| Action | Event | Related scripts | Time cost |
-|----------|----------|----------|----------|
-| Nightly Main Build Upload and Reg | build whl, install whl, run unit test, upload whl to artifactory, run regression test of main branch, send mail notify, deploy testreports |./tools/packaging.sh, ./tools/ci/unit_test.sh, ./test/run_all_test.sh, ./tools/ci/test.sh, internal_scripts in ./examples, ./tools/ci/analyze_reg_result.py|3.5h|
-| Nightly Release Reg | run regression test of release/* branch, send mail notify, deploy testreports |./tools/ci/test.sh, internal_scripts in ./examples, ./tools/ci/analyze_reg_result.py|3.5h|
-
+| Action                            | Event                                                                                                                                       | Related scripts                                                                                                                                             | Avg. Time |
+|-----------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
+| Nightly Main Build Upload and Reg | build whl, install whl, run unit test, upload whl to artifactory, run regression test of main branch, send mail notify, deploy test reports | ./tools/packaging.sh, ./tools/ci/unit_test.sh, ./test/run_all_test.sh, ./tools/ci/test.sh, internal_scripts in ./examples, ./tools/ci/analyze_reg_result.py | 3.5h      |
+| Nightly Release Reg               | run regression test of release/* branch, send mail notify, deploy test reports                                                              | ./tools/ci/test.sh, internal_scripts in ./examples, ./tools/ci/analyze_reg_result.py                                                                        | 3.5h      |
 
 ## WiKi
-Quark wiki page now provides some useful links, including deployed github pages of docs, coverage reports and regression testreports of important branches.<br>
 
-**Docs**: <br>
-This is the Quark documentation page, including installation guide, user guide, APIs, examples, FAQ.
+The Quark [Wiki page (internal only)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki) provides extra information,
+including the official documentation page, code coverage reports and regression test report.
 
-**Coverage**: <br>
-This is the coverage test report of Quark.<br>
-It shows the coverage of all code by unit test cases. If you have any concerns about the coverage for a specific code file, you can click on that file, and the uncovered sections will be highlighted in red.
+**Documentation:**
 
-**Test Reports**: <br>
-This is the regression test report of Quark.<br>
-It includes result overview, result details, regression environment and all logfiles.
+Quark documentation page includes the installation guide, user guide, API references, examples, etc.
 
-For more information, please refer to [wiki](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki)
+**Coverage**:
+
+The coverage test report shows the coverage of all code by unit test cases. If you have any concerns about the coverage
+for a specific code file, you can click on that file, and the uncovered sections will be highlighted in red.
+
+**Test Reports**:
+
+The regression test report of Quark includes an overview, detailed information and the regression environment
+with all log files.
+
+For more information, please refer to [wiki (internal only)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki)
 
 ## Issues
 
-If you find a bug or find an issue in docs, or want a new feature, please open an issue at [create issuse](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues/new/choose) according to the templates.<br>
-
+If you find a bug in the code/documentation, would like to request a new feature or any other inquiry,
+please [open an issue (internal only)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues/new/choose).
+The more information you provide, the faster we can resolve the issue.
 
 ## License
-By contributing to Quark, you agree that your contributions will be licensed under the terms specified in the LICENSE file located in the root directory of this source tree.
+
+By contributing to Quark, you agree that your contributions will be licensed under the terms specified in the `LICENSE`
+file located in the root directory of this source tree.
 
 <!--
 ## License

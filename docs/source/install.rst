@@ -24,8 +24,11 @@ Install from ZIP
 
       pip install [quark whl package].whl
 
-Install from source code
-~~~~~~~~~~~~~~~~~~~~~~~~
+Install from source code (internal only)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Quark is an internal project and the source code is hosted on Xilinx Github Enterprise.
+To install Quark from source, follow the steps below:
 
 1. Download and open repository:
 
