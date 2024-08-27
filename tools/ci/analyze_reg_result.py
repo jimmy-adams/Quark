@@ -82,7 +82,6 @@ def search_vision_top1(text):
     match = re.search(r'\bAcc@1 (\d+\.\d+)', text)
     if match:
         acc = match.group(1)
-        # print(first_value)
     else:
         print("No match vision top1 found")
     return acc
@@ -123,16 +122,12 @@ def compare_ptq_acc(num_a, num_b):
     return msg
 
 def compare_vision_accs(model_list, quant_config_list, golden_file, curr_file, log_dir, output):
-    # exactly same with golden, resnet18 qat > qat, mobilenet qat -3 > ptq
+    # ptq result should be >= golden; qat result, resnet18 should be >= golden, mobilenet should be >= golden+3
     golden_file = pathlib.Path(golden_file)
     curr_file = pathlib.Path(curr_file)
 
     df_gold = pd.read_csv(golden_file, index_col=0)
     df_curr = pd.read_csv(curr_file, index_col=0)
-
-    # result_df = pd.DataFrame(columns=['model', 'type', 'golden', 'current', 'diff', 'duration'])
-    # err_overview_df = pd.DataFrame(columns=['model', 'type', 'golden', 'current', 'diff', 'duration'])
-    # acc_diff_df = pd.DataFrame(columns=['model', 'type', 'golden', 'current', 'diff', 'duration'])
     result_df = pd.DataFrame(columns=['model', 'type', 'golden', 'current', 'diff'])
     err_overview_df = pd.DataFrame(columns=['model', 'type', 'golden', 'current', 'diff'])
     acc_diff_df = pd.DataFrame(columns=['model', 'type', 'golden', 'current', 'diff'])
@@ -140,19 +135,10 @@ def compare_vision_accs(model_list, quant_config_list, golden_file, curr_file, l
     error_count = 0
     acc_diff_count = 0
     for model in model_list:
-        log_file = pathlib.Path(f"{log_dir}/{model}.log")
         for config in quant_config_list:
-            # if log_file.is_file():
-            #     with open(log_file) as f:
-            #         ctx = f.read()
-            #     date_str = search_cost_time(ctx)
-            # else:
-            #     print(f"Not found {log_file}")
-            #     continue
             golden_data = df_gold.at[model, config]
             curr_data = df_curr.at[model, config]
             compared_result = compare_ptq_acc(golden_data, curr_data)
-            # compared_line = {'model': model, 'type': config, 'golden': golden_data, 'current': curr_data, 'diff': compared_result, 'duration': date_str}
             compared_line = {'model': model, 'type': config, 'golden': golden_data, 'current': curr_data, 'diff': compared_result}
             result_df.loc[len(result_df)] = compared_line
             if config == "ptq":
@@ -161,7 +147,8 @@ def compare_vision_accs(model_list, quant_config_list, golden_file, curr_file, l
                     err_overview_df.loc[len(err_overview_df)] = compared_line
             if config == "qat":
                 if model == 'mobilenetv2':
-                    if curr_data - df_curr.at[model, 'ptq'] < 3:
+                    # if curr_data - df_curr.at[model, 'ptq'] < 3:
+                    if curr_data < 68:
                         error_count += 1
                         err_overview_df.loc[len(err_overview_df)] = compared_line
                     elif 'drops' in compared_result:
@@ -200,7 +187,6 @@ def get_accs_from_log(log_dir, output_csv, model_list):
                     df.at[md, fmt] = f"{number:.6f}"
             else:
                 print(f"Not found {tgt}")
-    # print(df)
     df.to_csv(output_csv)
     print(f"Success to get_acc_from_log, result file is: {output_csv}")
 

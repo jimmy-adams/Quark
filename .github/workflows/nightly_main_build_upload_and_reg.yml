@@ -76,7 +76,7 @@ jobs:
       - get_branch
       - check_permission
     uses: ./.github/workflows/_reg-test.yml
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && needs.check_permission.outputs.permitted == 'true')
+    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && needs.check_permission.outputs.permitted == 'true')) && needs.get_branch.outputs.branch_to_run != ''
     with:
       branch: ${{ needs.get_branch.outputs.branch_to_run }}
       trigger: ${{ github.event_name }}

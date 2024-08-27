@@ -90,7 +90,12 @@ jobs:
       - name: (Pull Request) Add comment of docs preview link
         if: needs.build.outputs.result_exists == 'true' && github.event_name == 'pull_request'
         run: |
-          curl -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-              -X POST \
-              -d '{"body":"The doc preview of this PR is: https://pages.gitenterprise.xilinx.com/${{ github.repository }}/${{ needs.build.outputs.branch }}/docs"}' \
-              "https://gitenterprise.xilinx.com/api/v3/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
+          comment_body="The doc preview of this PR is: https://pages.gitenterprise.xilinx.com/${{ github.repository }}/${{ needs.build.outputs.branch }}/docs"
+          comment_link="https://gitenterprise.xilinx.com/api/v3/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
+          get_comment_result=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" ${comment_link})
+          if echo "$get_comment_result" | grep -q "$comment_body"; then
+            echo "This PR already has this comment. $comment_body"
+          else
+            echo "This PR does not have this comment. So make comment now. $comment_body"
+            curl -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -X POST -d "{\"body\":\"$comment_body\"}" "$comment_link"
+          fi
