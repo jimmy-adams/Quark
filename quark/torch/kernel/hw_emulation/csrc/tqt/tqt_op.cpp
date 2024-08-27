@@ -6,8 +6,11 @@
 #include <iostream>
 #include <math.h>
 #include <cmath>
-#include <c10/cuda/CUDAGuard.h>
 #include <torch/extension.h>
+
+#ifdef USE_CUDA
+#include <c10/cuda/CUDAGuard.h>
+#endif
 
 void tqt_backward_kernel(const int N, float *x, float *scale, float *quant_min, float *quant_max, float *grad_logt, float *grad_output);
 
