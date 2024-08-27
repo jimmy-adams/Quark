@@ -1,0 +1,23 @@
+{
+    "scaling_layers":[
+        {
+            "prev_op": "ln_1",
+            "layers": ["attn.q_proj", "attn.k_proj", "attn.v_proj", "mlp.fc_in"],
+            "inp": "attn.q_proj",
+            "module2inspect": "",
+            "has_kwargs": true
+        },
+        {
+            "prev_op": "attn.v_proj",
+            "layers": ["attn.out_proj"],
+            "inp": "attn.out_proj"
+        },
+        {
+            "prev_op": "mlp.act",
+            "layers": ["mlp.fc_out"],
+            "inp": "mlp.fc_out"
+        }
+    ],
+    "model_decoder_layers": "transformer.h",
+    "embedding_layers":["transformer.wte"]
+}

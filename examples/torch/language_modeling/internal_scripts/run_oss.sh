@@ -9,10 +9,18 @@ export CUDA_VISIBLE_DEVICES=4
 export MODEL_DIR=facebook/opt-125m
 # export MODEL_DIR=facebook/opt-1.3b
 # export MODEL_DIR=facebook/opt-6.7b
-# export MODEL_DIR=Qwen/Qwen1.5-0.5B
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-7b
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-13b-hf
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Meta-Llama-3-8B
+# export MODEL_DIR=Qwen/Qwen-7B
+# export MODEL_DIR=Qwen/Qwen1.5-0.5B
+# export MODEL_DIR=Qwen/Qwen2-7B-instruct
+# export MODEL_DIR=EleutherAI/gpt-j-6b
+# export MODEL_DIR=THUDM/chatglm3-6b
+# export MODEL_DIR=microsoft/phi-2
+# export MODEL_DIR=microsoft/Phi-3-mini-4k-instruct
+# export MODEL_DIR=microsoft/Phi-3-mini-128k-instruct
+# export MODEL_DIR=mistralai/Mistral-7B-v0.1
 
 echo -n "--------------------------------------------\n"
 echo -n "Without Quantization"

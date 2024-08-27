@@ -60,8 +60,10 @@ def apply_scale(module: nn.Module,
         # apply the scaling to input feat if given; prepare it for clipping
         if input_feat_dict is not None:
             for layer_name in layer_names:
-                inp = input_feat_dict[layer_name]
-                inp.div_(scales.view(1, -1).to(inp.device))
+                # Skip the modules that are not quantized
+                if layer_name in input_feat_dict:
+                    inp = input_feat_dict[layer_name]
+                    inp.div_(scales.view(1, -1).to(inp.device))
 
 
 @torch.no_grad()
@@ -105,12 +107,14 @@ def scale_fc_fc(fc1: nn.Module,
         return prev_scales, scales
 
     # Group Query Attention
-    if fc1.weight.shape[0] != scales.size(0):
+    if fc1.weight.shape[0] != scales.size(0) and ((num_attention_heads // num_key_value_heads) != 1):
         prev_scales, scales = get_group_query_attention_scales(scales, num_attention_heads, num_key_value_heads)
+        fc1.weight.div_(prev_scales.to(fc1.weight.device).view(-1, 1))
     else:
         # Multi-head Attention
         prev_scales = scales
-    fc1.weight.div_(prev_scales.to(fc1.weight.device).view(-1, 1))
+        fc1.weight[-prev_scales.size(0):].div_(prev_scales.to(fc1.weight.device).view(-1,
+                                                                                      1))  # For layer which merge qkv
     if fc1.bias is not None:
         fc1.bias.div_(prev_scales.to(fc1.bias.device).view(-1))
 

@@ -266,9 +266,8 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
 
 
     # Set up `Config` with `exclude`
-    if model_type in ["llama", 'opt', 'qwen2']:
-        EXCLUDE_LAYERS = ["lm_head"]
-        quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+    EXCLUDE_LAYERS = ["lm_head"]
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     # Set up `Config` with `pre_quant_opt_config`
     if "rotation" in args.pre_quantization_optimization:

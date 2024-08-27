@@ -38,7 +38,7 @@ class AwqProcessor(BaseAlgoProcessor):
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
         self.scaling_layers = quant_algo_config.scaling_layers
         self.device_map = init_device_map(self.model)
-        self.modules, self.module_kwargs, self.inps = self.init_quant()
+        self.modules, self.module_kwargs, self.inps, self.args_num = self.init_quant()
         if hasattr(quant_algo_config, "num_attention_heads"):
             self.num_attention_heads = quant_algo_config.num_attention_heads
         else:
@@ -56,8 +56,6 @@ class AwqProcessor(BaseAlgoProcessor):
             if common_device is None or str(common_device) == "cpu":
                 common_device = self.device_map[f"{self.model_decoder_layers}.{i}"]
                 self.modules[i] = self.modules[i].to(common_device)
-
-            self.inps = self.inps.to(common_device)
 
             # [STEP 1]: Get layer, extract linear modules, extract input features
             named_linears = get_named_linears(self.modules[i])
@@ -80,7 +78,6 @@ class AwqProcessor(BaseAlgoProcessor):
             clip_list = self._search_best_clip(named_linears, input_feat)
             apply_clip(self.modules[i], clip_list, common_device)
             clip_list = append_str_prefix(clip_list, get_op_name(self.model, self.modules[i]) + ".")
-            # clear_memory()
 
             # [STEP 4]: Quantize weights
             self._apply_quant(named_linears)
@@ -279,9 +276,13 @@ class AwqProcessor(BaseAlgoProcessor):
         for name in named_linears:
             handles.append(named_linears[name].register_forward_hook(
                 functools.partial(cache_input_hook, name=name, feat_dict=input_feat)))
-        self.inps = self.inps.to(next(layer.parameters()).device)  # in case multi-gpu
+        for inp in self.inps:
+            if inp is not None:
+                inp = inp.to(next(layer.parameters()).device)
         # get output as next layer's input
-        self.inps = layer(self.inps, **self.module_kwargs)[0]
+
+        self.inps = self.inps + [None] * (self.args_num - len(self.inps))
+        self.inps = [*layer(*self.inps, **self.module_kwargs)]
         for h in handles:
             h.remove()
         # now solve for scaling and clipping
@@ -325,7 +326,7 @@ class AwqProcessor(BaseAlgoProcessor):
             linear_layer.weight.data = w_q
         return cast(torch.Tensor, w_q)
 
-    def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], torch.Tensor]:
+    def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[Any], int]:
         modules = get_model_layers(self.model, self.model_decoder_layers)
         batch_inps = []
         for sample in self.data_loader:
@@ -346,9 +347,9 @@ class AwqProcessor(BaseAlgoProcessor):
                 batched_samples[k] = v
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, [batched_samples])
+        modules, layer_kwargs, inputs, args_num = cache_model_inps(self.model, modules, [batched_samples])
         self.model.config.use_cache = forward_pass_use_cache
-        return modules, layer_kwargs, inputs[0]
+        return modules, layer_kwargs, inputs, args_num
 
     def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:
         for name, linear_layer in named_linears.items():

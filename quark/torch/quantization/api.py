@@ -17,6 +17,7 @@ from quark.torch.quantization.config.config import Config, QuantizationConfig, Q
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
 from quark.torch.quantization.graph.processor.processor import prepare_quant_model
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
+from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.tensor_quantize import FakeQuantize, FreezedFakeQuantize
@@ -194,15 +195,13 @@ class ModelQuantizer:
                     module.enable_observer()
                     module.disable_fake_quant()
 
-            # TODO: Change SmoothQuant to Pre-Process
-            if (self.config.algo_config is None) or self.config.algo_config.name in ['smoothquant']:
-                assert dataloader is not None
-                for data in dataloader:
-                    if isinstance(data, dict):
-                        model(**data)
-                    else:
-                        model(data)
-                    break
+            for module in tqdm(model.modules()):
+                if isinstance(module, QuantMixin):
+                    if module._weight_qspec is not None:
+                        module.weight = module.get_quant_weight(module.weight)
+                    if module._bias_qspec is not None:
+                        module.bias = module.get_quant_bias(module.bias)
+
             logger.info("Weight only quantization end.")
         else:
             logger.info("Calibration start.")

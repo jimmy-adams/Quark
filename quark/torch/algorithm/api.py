@@ -65,7 +65,7 @@ def apply_advanced_quant_algo(
         quantizer = config.algo_config.processor(model, config.algo_config, dataloader)
         quantizer.apply()
 
-        if len(device_map) == 1:
+        if len(device_map) == 1 and "" in device_map.keys():
             model = model.to(device_map[""])
         else:
             for name, module in model.named_modules(remove_duplicate=False):

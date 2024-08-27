@@ -22,7 +22,7 @@ def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[
                                               padding_side="left",
                                               trust_remote_code=True,
                                               use_fast=False)
-    if model_type and model_type == "qwen2":
+    if model_type and model_type in ["qwen", "qwen2"]:
         # qwen2 use token id 151643 as pad and eos tokens
         tokenizer.pad_token = tokenizer.convert_ids_to_tokens(151643)
         tokenizer.eos_token = tokenizer.convert_ids_to_tokens(151643)
@@ -61,7 +61,13 @@ def get_model_type(model: nn.Module) -> str:
     MODEL_NAME_PATTERN_MAP = {
         "Llama": "llama",
         "OPT": "opt",
-        "QWen2": 'qwen2',
+        "QWen2": "qwen2",
+        "QWen": "qwen",
+        "ChatGLM": "chatglm",
+        "Phi3": "phi3",
+        "Phi": "phi",
+        "Mistral": "mistral",
+        "GPTJ": "gptj",
     }
     for k, v in MODEL_NAME_PATTERN_MAP.items():
         if k.lower() in type(model).__name__.lower():

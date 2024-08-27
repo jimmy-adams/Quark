@@ -14,10 +14,11 @@ from quark.torch.algorithm.utils.module import get_nested_attr_from_module
 
 
 def cache_model_inps(model: PreTrainedModel, modules: nn.ModuleList,
-                     samples: List[Dict[str, Any]]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+                     samples: List[Dict[str, Any]]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor], int]:
 
     inps: List[torch.Tensor] = []
     layer_kwargs: Dict[str, Any] = {}
+    required_args_list: List[int] = []  # For additional args such as in ChatGLM
 
     # get input and kwargs to layer 0
     # with_kwargs is only supported in PyTorch 2.0
@@ -32,11 +33,14 @@ def cache_model_inps(model: PreTrainedModel, modules: nn.ModuleList,
             # assume first input to forward is hidden states
             if len(args) > 0:
                 hidden_states = args[0]
+                required_args_list.append(
+                    len(args))  # For condition attention model have other args not from the attention model before
                 del args
             else:
                 first_key = list(kwargs.keys())[0]
                 hidden_states = kwargs.pop(first_key)
 
+            required_args_list.append(1)  # For condition that model does not have args
             inps.append(hidden_states)
             layer_kwargs.update(kwargs)
             raise ValueError  # early exit to break later inference
@@ -64,8 +68,8 @@ def cache_model_inps(model: PreTrainedModel, modules: nn.ModuleList,
     modules[0] = modules[0].module  # restore
 
     clear_memory()
-
-    return modules, layer_kwargs, inps
+    args_num: int = required_args_list[0]
+    return modules, layer_kwargs, inps, args_num
 
 
 def move_embed(model: nn.Module, embedding_layer_name_list: List[str], device: Union[Dict[str, torch.device],
@@ -99,9 +103,12 @@ def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module
             inp=input_feat[layer['inp']],
         )
 
-        if layer['module2inspect'] is not None:
-            layer_dict['module2inspect'] = get_nested_attr_from_module(module, layer['module2inspect'])
-        if layer['has_kwargs'] is True:
+        if 'module2inspect' in layer and layer['module2inspect'] is not None:
+            if layer['module2inspect'] == '':
+                layer_dict['module2inspect'] = module
+            else:
+                layer_dict['module2inspect'] = get_nested_attr_from_module(module, layer['module2inspect'])
+        if 'has_kwargs' in layer and layer['has_kwargs'] is True:
             layer_dict['kwargs'] = module_kwargs
 
         layers.append(layer_dict)

@@ -245,7 +245,7 @@ class GptqProcessor(BaseAlgoProcessor):
         modules = get_model_layers(self.model, self.model_decoder_layers)
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
+        modules, layer_kwargs, inputs, args_num = cache_model_inps(self.model, modules, self.data_loader)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs
 
