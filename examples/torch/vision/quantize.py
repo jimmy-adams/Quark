@@ -15,9 +15,11 @@ import torch.fx
 from torch._export import capture_pre_autograd_graph
 import torchvision.transforms as transforms
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
-from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
+from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config, TQTSpec
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode, TQTThresholdInitMeth
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
+from quark.torch.quantization.observer.tqt_observer import TQTObserver
+from quark.torch.quantization.observer.lsq_observer import LSQObserver
 
 from quark.torch.utils.log import ScreenLogger
 
@@ -28,6 +30,8 @@ parser.add_argument('--data_dir', default='/group/modelzoo/test_dataset/Imagenet
 parser.add_argument('--model_name', default='resnet18', choices=['mobilenetv2', 'resnet18'], help='Model to be used.')
 parser.add_argument('--pretrained', default=None, help='Pre trained model weights')
 parser.add_argument('--qat', default=True, type=bool, help='Perform QAT to further improve accuracy.')
+parser.add_argument('--tqt', default=False, type=bool, help='Perform TQT to further improve accuracy.')
+parser.add_argument('--lsq', default=False, type=bool, help='Perform LSQ to further improve accuracy.')
 parser.add_argument('--early_stop', default=True, type=bool, help='During training whether to early stop.')
 parser.add_argument('--early_stop_step', default=2, type=int, help='Condition to early stop.')
 parser.add_argument('--workers', default=4, type=int, help='Number of data loading workers to be used.')
@@ -387,6 +391,9 @@ def main():
     float_model = load_model(args.model_name).to(device)
     criterion = nn.CrossEntropyLoss().to(device)
 
+    if args.tqt or args.lsq:
+        assert args.qat, "Must set qat is True!"
+
     # Init quantization config and instance quantizer
     INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                             qscheme=QSchemeType.per_tensor,
@@ -395,10 +402,53 @@ def main():
                                             scale_type=ScaleType.float,
                                             round_method=RoundType.half_even,
                                             is_dynamic=False)
-    quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                      output_tensors=INT8_PER_TENSER_SPEC,
-                                      weight=INT8_PER_TENSER_SPEC,
-                                      bias=INT8_PER_TENSER_SPEC)
+    if args.tqt:
+        DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT = QuantizationSpec(dtype=Dtype.int8,
+                                                                       qscheme=QSchemeType.per_tensor,
+                                                                       observer_cls=TQTObserver,
+                                                                       symmetric=True,
+                                                                       scale_type=ScaleType.float,
+                                                                       round_method=RoundType.half_even,
+                                                                       is_dynamic=False,
+                                                                       qat_spec=TQTSpec(threshold_init_meth=TQTThresholdInitMeth._3SD))
+
+        DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_INPUT = QuantizationSpec(dtype=Dtype.int8,
+                                                                      qscheme=QSchemeType.per_tensor,
+                                                                      observer_cls=TQTObserver,
+                                                                      symmetric=True,
+                                                                      scale_type=ScaleType.float,
+                                                                      round_method=RoundType.half_even,
+                                                                      is_dynamic=False,
+                                                                      qat_spec=TQTSpec(threshold_init_meth=TQTThresholdInitMeth._KL_J))
+        quant_config = QuantizationConfig(weight=DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT,
+                                          input_tensors=DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_INPUT,
+                                          output_tensors=INT8_PER_TENSER_SPEC,
+                                          bias=INT8_PER_TENSER_SPEC)
+    elif args.lsq:
+        DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_WEIGHT = QuantizationSpec(dtype=Dtype.int8,
+                                                                       qscheme=QSchemeType.per_tensor,
+                                                                       observer_cls=LSQObserver,
+                                                                       symmetric=True,
+                                                                       scale_type=ScaleType.float,
+                                                                       round_method=RoundType.half_even,
+                                                                       is_dynamic=False)
+
+        DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_INPUT = QuantizationSpec(dtype=Dtype.int8,
+                                                                      qscheme=QSchemeType.per_tensor,
+                                                                      observer_cls=LSQObserver,
+                                                                      symmetric=True,
+                                                                      scale_type=ScaleType.float,
+                                                                      round_method=RoundType.half_even,
+                                                                      is_dynamic=False)
+        quant_config = QuantizationConfig(weight=DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_WEIGHT,
+                                          input_tensors=DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_INPUT,
+                                          output_tensors=INT8_PER_TENSER_SPEC,
+                                          bias=INT8_PER_TENSER_SPEC)
+    else:
+        quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
+                                          output_tensors=INT8_PER_TENSER_SPEC,
+                                          weight=INT8_PER_TENSER_SPEC,
+                                          bias=INT8_PER_TENSER_SPEC)
     quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(quant_config)
     # prepare the torch.fx.GraphModule
@@ -414,6 +464,7 @@ def main():
     if args.qat is True:
         train(quantized_model, train_loader, val_loader, criterion, device_ids)
 
+    # Currently, model export is not supported for TQT and LSQ.
     if args.model_export is not None:
         freezeded_model = quantizer.freeze(quantized_model.eval())
         if "onnx" in args.model_export:
