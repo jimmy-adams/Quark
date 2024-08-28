@@ -15,11 +15,12 @@ import numpy as np
 import matplotlib.pyplot as plt
 import os
 import logging
+from quark.shares.utils.log import ScreenLogger
 from tqdm import tqdm
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 def sanitize_filename(name: str) -> str:

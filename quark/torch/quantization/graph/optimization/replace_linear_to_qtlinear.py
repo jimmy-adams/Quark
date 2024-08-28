@@ -9,7 +9,7 @@ from quark.torch.quantization.graph.optimization.utils import replace_ops_module
 from quark.torch.quantization.config.config import QuantizationConfig
 from quark.torch.quantization.graph.torch_utils import is_linear_node
 from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr, is_all_nodes_save_parameters
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

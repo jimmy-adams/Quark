@@ -13,9 +13,9 @@ from .train_model_param import TrainParameters
 
 from quark.onnx.finetuning.create_torch.quant_base_ops import AdaroundQuantizer
 
-import logging
+from quark.shares.utils.log import ScreenLogger
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class ModelOptimizer:

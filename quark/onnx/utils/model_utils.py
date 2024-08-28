@@ -8,14 +8,14 @@
 import onnx
 import enum
 import copy
-import logging
+from quark.shares.utils.log import ScreenLogger
 import numpy as np
 from typing import Any, Union, Dict, List
 from onnx import TensorProto, ModelProto, NodeProto, ValueInfoProto, TensorShapeProto
 from google.protobuf import text_format
 from onnxruntime.quantization.onnx_model import ONNXModel
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 def get_tensor_value(initializer: TensorProto) -> np.ndarray[Any, np.dtype[np.float32]]:

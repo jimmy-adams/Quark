@@ -9,7 +9,7 @@
 # --------------------------------------------------------------------------
 import copy
 import numpy as np
-import logging
+from quark.shares.utils.log import ScreenLogger
 from typing import Any, List, Dict, Optional
 
 import onnx
@@ -52,7 +52,7 @@ from ..quant_utils import (
 )
 from ..registry import CreateQDQQuantizer
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class QDQQuantizer(OrtQDQQuantizer):  # type: ignore

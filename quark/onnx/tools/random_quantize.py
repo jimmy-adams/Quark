@@ -5,10 +5,10 @@
 from quark.onnx import quantize_static, PowerOfTwoMethod  # type: ignore
 import argparse
 import os
-import logging
+from quark.shares.utils.log import ScreenLogger
 from typing import Optional
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 def is_valid_path(path: Optional[str]) -> bool:

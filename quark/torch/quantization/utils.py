@@ -8,7 +8,7 @@ import gc
 import torch
 import torch.nn as nn
 from quark.torch.quantization.config.type import Dtype
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

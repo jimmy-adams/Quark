@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.nn.utils import check_min_max_valid
 from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params, t_exponent
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

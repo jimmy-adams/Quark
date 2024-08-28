@@ -10,12 +10,12 @@ from torch.utils.cpp_extension import load
 import os
 import time
 import platform
-import logging
+from quark.shares.utils.log import ScreenLogger
 import onnxruntime as ort
 import shutil
 from packaging import version
 
-logger = logging
+logger = ScreenLogger(__name__)
 path = Path(__file__).parent
 
 

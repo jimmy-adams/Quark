@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import numpy as np
-import logging
+from quark.shares.utils.log import ScreenLogger
 import onnx
 import onnx.numpy_helper
 
@@ -18,7 +18,7 @@ refine_scale_op_type = QUANT_OP_TYPES + DEQUANT_OP_TYPES
 
 postfix = "_Output"
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class QuantPosManager(object):

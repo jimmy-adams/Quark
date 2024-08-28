@@ -18,9 +18,9 @@ from .create_torch.create_model import TorchModel
 from .train_torch.train_model import ModelOptimizer
 from .train_torch.train_model_param import TrainParameters
 
-import logging
+from quark.shares.utils.log import ScreenLogger
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 def setup_seed(seed: int) -> None:

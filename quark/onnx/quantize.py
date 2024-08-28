@@ -7,7 +7,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-import logging
+from quark.shares.utils.log import ScreenLogger
 import tempfile
 from pathlib import Path
 from typing import Union, Optional, List, Dict, Any, Tuple
@@ -43,6 +43,9 @@ else:
     from .quantizers.npu_transformer_quantizer import QDQNPUTransformerQuantizer
     from .quantizers.extended_quantizer import VitisExtendedQuantizer
     from .quantizers.bfp_quantizer import VitisBFPQuantizer
+import logging
+
+logger = ScreenLogger(__name__)
 
 
 def check_static_quant_arguments(quant_format: VitisQuantFormat, activation_type: Union[QuantType, VitisQuantType],
@@ -56,7 +59,6 @@ def check_static_quant_arguments(quant_format: VitisQuantFormat, activation_type
 
 def check_fast_fintune_arguments(extra_options: Dict[str, Any], activation_type: Union[QuantType, VitisQuantType],
                                  weight_type: Union[QuantType, VitisQuantType]) -> None:
-    logger = logging.getLogger(__name__)
 
     fp_types = [VitisQuantType.QFloat16, VitisQuantType.QBFloat16]
     if activation_type in fp_types or weight_type in fp_types:
@@ -108,11 +110,12 @@ def quantize_static(
         nodes_to_exclude = []
     if extra_options is None:
         extra_options = {}
+    '''
     if debug_mode:
         logging.basicConfig(level=logging.DEBUG)
     else:
         logging.basicConfig(level=logging.INFO)
-    logger = logging.getLogger(__name__)
+    '''
 
     if enable_dpu:
         logger.warning(

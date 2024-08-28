@@ -26,7 +26,7 @@ from quark.torch.export.json_export.utils.utils import split_model_info
 from quark.torch.export.json_export.converter.llm_info_converter import LLMInfoConverter
 from quark.torch.export.main_export.model_post_process import ModelPostProcessor
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 __all__ = ["ModelExporter"]
 

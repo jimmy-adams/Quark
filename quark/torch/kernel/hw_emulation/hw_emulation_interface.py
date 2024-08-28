@@ -13,7 +13,7 @@ from .extensions import kernel_ext
 from torch.library import Library, impl, impl_abstract
 from quark.torch.quantization.config.type import QSchemeType, Dtype
 from quark.torch.quantization.utils import get_dtype_params, reshape_to_blocks, t_exponent
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

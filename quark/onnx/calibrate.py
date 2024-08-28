@@ -9,7 +9,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-import logging
+from quark.shares.utils.log import ScreenLogger
 from tqdm import tqdm
 
 import numpy as np
@@ -23,7 +23,7 @@ from onnxruntime.quantization.quant_utils import QuantType
 from .quant_utils import PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, is_ort_version_below, VitisQuantType
 from typing import List, Dict, Any, Union, Optional, Sequence
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 calib_quant_type = [
     QuantType.QInt8,
     QuantType.QUInt8,

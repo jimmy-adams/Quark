@@ -10,7 +10,7 @@
 import copy
 import numpy as np
 
-import logging
+from quark.shares.utils.log import ScreenLogger
 
 import onnx
 import onnx.numpy_helper
@@ -62,7 +62,7 @@ from .onnx_quantizer import VitisONNXQuantizer
 
 from typing import Any, List, Dict, Optional
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class QDQQuantizer(OrtQDQQuantizer):  # type: ignore

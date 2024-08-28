@@ -14,9 +14,9 @@ import onnxruntime
 import numpy as np
 from argparse import ArgumentParser, Namespace
 
-import logging
+from quark.shares.utils.log import ScreenLogger
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 def parse_args() -> Namespace:

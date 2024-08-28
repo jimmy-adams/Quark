@@ -6,6 +6,7 @@
 
 import os
 import logging
+from quark.shares.utils.log import ScreenLogger
 
 from typing import Union, Optional
 
@@ -16,7 +17,7 @@ from quark.onnx.quantize import quantize_static, quantize_dynamic
 
 __all__ = ["ModelQuantizer"]
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class ModelQuantizer:
@@ -40,6 +41,20 @@ class ModelQuantizer:
             config (Config): Configuration object containing global quantization settings.
         """
         self.config = config.global_quant_config
+
+        self.set_logging_level()
+
+    def set_logging_level(self) -> None:
+        if self.config.log_severity_level == 0 or self.config.debug_mode:
+            logging.basicConfig(level=logging.DEBUG)
+        elif self.config.log_severity_level == 1:
+            logging.basicConfig(level=logging.INFO)
+        elif self.config.log_severity_level == 2:
+            logging.basicConfig(level=logging.WARNING)
+        elif self.config.log_severity_level == 3:
+            logging.basicConfig(level=logging.ERROR)
+        else:
+            logging.basicConfig(level=logging.CRITICAL)
 
     def quantize_model(self,
                        model_input: str,

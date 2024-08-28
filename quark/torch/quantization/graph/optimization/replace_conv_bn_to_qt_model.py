@@ -10,7 +10,7 @@ from quark.torch.quantization.graph.optimization.utils import get_param_and_del_
 from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.config.config import QuantizationConfig
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

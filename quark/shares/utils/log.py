@@ -5,7 +5,7 @@
 
 import logging
 import os
-from typing import Any, Optional, Set
+from typing import Any, Set
 from logging import LogRecord
 
 
@@ -34,12 +34,16 @@ class CustomFormatter(logging.Formatter):
     RED = "\033[31m"
     GREEN = "\033[32m"
     YELLOW = "\033[33m"
+    BLUE = "\033[34m"
+    PURPLE = "\033[35m"
     RESET = "\033[0m"
     default_fmt = "\n[QUARK-%(levelname)s]: %(message)s"
     FORMATS = {
         logging.ERROR: RED + default_fmt + RESET,
         logging.WARNING: YELLOW + default_fmt + RESET,
         logging.INFO: GREEN + default_fmt + RESET,
+        logging.DEBUG: BLUE + default_fmt + RESET,
+        logging.CRITICAL: PURPLE + default_fmt + RESET,
     }
 
     def format(self, record: LogRecord) -> str:
@@ -66,32 +70,52 @@ class ScreenLogger:
 
     def __init__(self, name: str):
         self.logger = logging.getLogger(f'{name}_screen')
-        self.logger.setLevel(logging.INFO)
 
         console_handler = logging.StreamHandler()
-        console_handler.setLevel(logging.INFO)
         self.logger.propagate = False
         console_formatter = CustomFormatter()
         console_handler.setFormatter(console_formatter)
 
         self.logger.addHandler(console_handler)
 
-    def info(self, msg: str, allow_duplicate: bool = True, *args: Any, **kwargs: Any) -> None:
+    def info(self, msg: str, *args: Any, **kwargs: Any) -> None:
+        allow_duplicate = True
+        if 'allow_duplicate' in kwargs:
+            allow_duplicate = kwargs['allow_duplicate']
+            kwargs.pop('allow_duplicate')
+
         self.logger.info(msg, extra={'allow_duplicate': allow_duplicate}, *args, **kwargs)
 
-    def warning(self, msg: str, allow_duplicate: bool = True, *args: Any, **kwargs: Any) -> None:
+    def warning(self, msg: str, *args: Any, **kwargs: Any) -> None:
+        allow_duplicate = True
+        if 'allow_duplicate' in kwargs:
+            allow_duplicate = kwargs['allow_duplicate']
+            kwargs.pop('allow_duplicate')
+
         self.logger.warning(msg, extra={'allow_duplicate': allow_duplicate}, *args, **kwargs)
 
-    def error(self,
-              msg: str,
-              error_code: Optional[str] = None,
-              allow_duplicate: bool = True,
-              *args: Any,
-              **kwargs: Any) -> None:
-        if error_code:
+    def error(self, msg: str, *args: Any, **kwargs: Any) -> None:
+        allow_duplicate = True
+        if 'allow_duplicate' in kwargs:
+            allow_duplicate = kwargs['allow_duplicate']
+            kwargs.pop('allow_duplicate')
+
+        error_code = None
+        if 'error_code' in kwargs:
+            error_code = kwargs['error_code']
+            kwargs.pop('error_code')
+        if error_code is not None:
             msg = f"[Error Code: {error_code}] {msg}"
+
         self.logger.error(msg, extra={'allow_duplicate': allow_duplicate}, *args, **kwargs)
         exit(1)
 
+    def debug(self, msg: str, *args: Any, **kwargs: Any) -> None:
+        self.logger.debug(msg, *args, **kwargs)
+
     def exception(self, msg: str, *args: Any, **kwargs: Any) -> None:
         self.logger.exception(msg, *args, **kwargs)
+
+    def critical(self, msg: str, *args: Any, **kwargs: Any) -> None:
+        self.logger.critical(msg, *args, **kwargs)
+        exit(1)

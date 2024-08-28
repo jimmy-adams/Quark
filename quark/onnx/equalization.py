@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import logging
+from quark.shares.utils.log import ScreenLogger
 import numpy as np
 import onnx
 import copy
@@ -13,7 +13,7 @@ from typing import Tuple, Any, Dict, List, Optional
 from onnx import ModelProto, NodeProto, TensorProto
 from numpy.typing import NDArray
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 def check_conv_layers_group(cle_conv: NodeProto, model_node_name_dict: Dict[str, str],

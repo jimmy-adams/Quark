@@ -8,7 +8,7 @@
 # license information.
 # --------------------------------------------------------------------------
 import copy
-import logging
+from quark.shares.utils.log import ScreenLogger
 from typing import List, Any, Dict, Optional
 
 import numpy as np
@@ -55,7 +55,7 @@ from ..registry import CreateNPUCnnQDQQuantizer
 from ..refine import align_quantize_info
 from ..simulate_dpu import simulate_transforms
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class VitisExtendedQuantizer(VitisQDQQuantizer):

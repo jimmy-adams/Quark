@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import logging
+from quark.shares.utils.log import ScreenLogger
 import numpy as np
 import onnx
 
@@ -11,7 +11,7 @@ from quark.onnx.quant_utils import (BFPFIX_OP_NAME, COP_DOMAIN, QUANT_OP_TYPES, 
                                     infer_custom_op_shape)
 from typing import List, Dict, Any
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 NONLINEAR_OP_TYPE = ["Relu", "LeakyRelu", "PRelu"]
 QDQ_OP_TYPE = QUANT_OP_TYPES + DEQUANT_OP_TYPES

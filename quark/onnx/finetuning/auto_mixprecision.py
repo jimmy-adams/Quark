@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import logging
+from quark.shares.utils.log import ScreenLogger
 import numpy as np
 import onnx
 import time
@@ -21,7 +21,7 @@ from tqdm import tqdm
 import copy
 from typing import Any, Dict
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 ONNX_INT_TYPE_RANGE = {
     onnx_proto.TensorProto.UINT8: (0, 255),

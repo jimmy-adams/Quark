@@ -10,13 +10,13 @@ Convert the input NCHW model to the NHWC model.
 '''
 
 import onnx
-import logging
+from quark.shares.utils.log import ScreenLogger
 import onnxruntime
 from argparse import ArgumentParser, Namespace
 
 from quark.onnx.utils.model_utils import convert_nchw_to_nhwc
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 def parse_args() -> Namespace:

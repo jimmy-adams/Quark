@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import logging
+from quark.shares.utils.log import ScreenLogger
 import copy
 import numpy as np
 import onnx
@@ -16,7 +16,7 @@ from onnxruntime.quantization.onnx_model import ONNXModel
 from typing import Dict, List, Tuple, Union, Any
 from numpy.typing import NDArray
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 TARGET_OPS = ['Conv', 'ConvTranspose', 'InstanceNormalization', 'VitisInstanceNormalization', 'Gemm']
 Q = ["QuantizeLinear", "VitisQuantizeLinear"]

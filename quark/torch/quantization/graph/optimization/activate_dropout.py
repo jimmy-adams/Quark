@@ -5,7 +5,7 @@
 from torch.fx import GraphModule
 from quark.torch.quantization.graph.fx.base import GraphTransform
 from quark.torch.quantization.graph.torch_utils import is_dropout_node
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

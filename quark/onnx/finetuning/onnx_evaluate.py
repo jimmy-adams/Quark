@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-import logging
+from quark.shares.utils.log import ScreenLogger
 import numpy as np
 import onnx
 import onnxruntime
@@ -11,7 +11,7 @@ import onnxruntime
 from typing import Union, List, Any
 from quark.onnx.quant_utils import register_custom_ops_library, CachedDataReader
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 def create_session(onnx_model: Union[onnx.ModelProto, str]) -> onnxruntime.InferenceSession:

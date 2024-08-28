@@ -25,7 +25,7 @@ from tqdm import tqdm
 
 from .quantizer import Quantizer
 
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

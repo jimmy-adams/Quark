@@ -28,6 +28,7 @@ class Config:
     :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ and AWQ. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is None.
     :param QuantizationMode quant_mode: The quantization mode to be used (eager_mode or fx_graph_mode). Default is eager_mode.
     :param List[PreQuantOptConfig] pre_quant_opt_config: Optional pre-processing optimization, such as Equalization and SmoothQuant. After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same. Default is an empty list.
+    :param Optional[int] log_severity_level: 0:DEBUG, 1:INFO, 2:WARNING. 3:ERROR, 4:CRITICAL/FATAL. Default is 1.
     """
 
     # Global quantization configuration applied to the entire model unless overridden at the layer level.
@@ -53,13 +54,17 @@ class Config:
     # The quantization mode to be used (eager_mode or fx_graph_mode)
     quant_mode: QuantizationMode = QuantizationMode.eager_mode
 
+    # Log level for printing on screen
+    log_severity_level: Optional[int] = None
+
     def to_dict(self) -> Dict[str, Any]:
         config_dict: Dict[str, Any] = {
             "global_quant_config": self.global_quant_config.to_dict(),
             "exclude": self.exclude if len(self.exclude) > 0 else None,
             "algo_config": self.algo_config.to_dict() if self.algo_config is not None else None,
             "quant_mode": self.quant_mode.name,
-            "pre_quant_opt_config": None
+            "pre_quant_opt_config": None,
+            "log_severity_level": self.log_severity_level if self.log_severity_level is not None else 1
         }
 
         layer_type_quant_config_dict: Dict[str, Any] = {}

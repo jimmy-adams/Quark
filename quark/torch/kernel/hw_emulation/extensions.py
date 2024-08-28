@@ -10,7 +10,7 @@ from torch.utils.cpp_extension import load, _get_build_directory
 import os
 import time
 import platform
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 path = Path(__file__).parent
@@ -52,7 +52,7 @@ def compile_kernel(kernel_name: str, compile_dir: Optional[str], extra_cuda_cfla
                         extra_include_paths=[str(path / "csrc")],
                         verbose=verbose_flag)
         except Exception as e:
-            logger.error("C++ kernel compile error\n" + str(e))
+            logger.exception("C++ kernel compile error\n" + str(e))
     return None
 
 

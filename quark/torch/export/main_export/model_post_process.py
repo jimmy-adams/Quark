@@ -14,7 +14,7 @@ from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.export.nn.modules.export_operator import ExportLinear, ExportConv2d, ExportOperator
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.export.utils import find_patterns_groups
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

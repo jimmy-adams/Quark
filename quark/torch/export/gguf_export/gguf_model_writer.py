@@ -16,17 +16,20 @@ from pathlib import Path
 from hashlib import sha256
 from typing import Any, Callable, ContextManager, Iterator, Sequence, TypeVar, cast, Dict
 
-import numpy as np
 import torch
 from .tensor_convert import convert_to_gguf
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 try:
     import gguf  # type: ignore
 except ImportError as e:
-    raise ImportError("please install gguf==0.6.0") from e
+    logger.exception(str(e))
+    raise ImportError("please install gguf==0.6.0")
 
-from .utils import LlamaHfVocab, permute
-from quark.torch.utils.log import ScreenLogger
+from .utils import permute
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
@@ -124,7 +127,7 @@ class ModelWriter(ABC):
         raise KeyError(f"could not find any of: {keys}")
 
     def set_vocab(self) -> None:
-        self._set_vocab_gpt2()
+        pass
 
     def get_tensors(self) -> Iterator[tuple[str, torch.Tensor]]:
         ctx: ContextManager[Any]
@@ -222,8 +225,9 @@ class ModelWriter(ABC):
     def from_model_architecture(cls: type[ModelWriter], arch: str) -> type[ModelWriter]:
         try:
             return cls._model_classes[arch]
-        except KeyError:
-            raise NotImplementedError(f'Architecture {arch!r} not supported!') from None
+        except KeyError as e:
+            logger.exception(str(e))
+            raise NotImplementedError(f'Architecture {arch!r} not supported!')
 
     # used for GPT-2 BPE and WordPiece vocabs
     def get_vocab_base(self) -> tuple[list[str], list[int], str]:
@@ -323,16 +327,6 @@ class ModelWriter(ABC):
 
         return res
 
-    def _set_vocab_gpt2(self) -> None:
-        tokens, toktypes, tokpre = self.get_vocab_base()
-        self.gguf_writer.add_tokenizer_model("gpt2")
-        self.gguf_writer.add_tokenizer_pre(tokpre)
-        self.gguf_writer.add_token_list(tokens)
-        self.gguf_writer.add_token_types(toktypes)
-
-        special_vocab = gguf.SpecialVocab(self.tokenizer_dir, load_merges=True)
-        special_vocab.add_to_gguf(self.gguf_writer)
-
     def _set_vocab_sentencepiece(self) -> None:
         from sentencepiece import SentencePieceProcessor  # type: ignore
 
@@ -397,42 +391,13 @@ class ModelWriter(ABC):
         special_vocab = gguf.SpecialVocab(self.tokenizer_dir, n_vocab=len(tokens))
         special_vocab.add_to_gguf(self.gguf_writer)
 
-    def _set_vocab_llama_hf(self) -> None:
-        vocab = LlamaHfVocab(self.tokenizer_dir)
-        tokens = []
-        scores = []
-        toktypes = []
-
-        for text, score, toktype in vocab.all_tokens():
-            tokens.append(text)
-            scores.append(score)
-            toktypes.append(toktype)
-
-        assert len(tokens) == vocab.vocab_size
-
-        self.gguf_writer.add_tokenizer_model("llama")
-        self.gguf_writer.add_tokenizer_pre("default")
-        self.gguf_writer.add_token_list(tokens)
-        self.gguf_writer.add_token_scores(scores)
-        self.gguf_writer.add_token_types(toktypes)
-
-        special_vocab = gguf.SpecialVocab(self.tokenizer_dir, n_vocab=len(tokens))
-        special_vocab.add_to_gguf(self.gguf_writer)
-
 
 @ModelWriter.register("LlamaForCausalLM", "MistralForCausalLM", "MixtralForCausalLM")
 class LlamaModelWriter(ModelWriter):
     model_arch = gguf.MODEL_ARCH.LLAMA
 
     def set_vocab(self) -> None:
-        try:
-            self._set_vocab_sentencepiece()
-        except FileNotFoundError:
-            try:
-                self._set_vocab_llama_hf()
-            except (FileNotFoundError, TypeError):
-                # Llama 3
-                self._set_vocab_gpt2()
+        self._set_vocab_sentencepiece()
 
         # Apply to CodeLlama only (and ignore for Llama 3 with a vocab size of 128256)
         if self.hparams.get("vocab_size", 32000) == 32016:
@@ -465,7 +430,6 @@ class LlamaModelWriter(ModelWriter):
         n_head = int(self.hparams.get("num_attention_heads"))  # type: ignore
         n_kv_head = int(self.hparams.get("num_key_value_heads"))  # type: ignore
 
-        experts = dict()
         quant_info = self.parse_quant_info()
         quant_spec_map: Dict[str, QuantSpec] = {}
         for name, data_torch in self.get_tensors():
@@ -530,49 +494,9 @@ class LlamaModelWriter(ModelWriter):
 
             data = data.squeeze()
 
-            # process the experts separately
-            if name.find("block_sparse_moe.experts") != -1:
-                experts[name] = data
-                n_experts = int(self.hparams.get("num_local_experts"))  # type: ignore
-                if len(experts) >= n_experts:
-                    # merge the experts into a single 3d tensor
-                    for bid in range(block_count):
-                        for wid in range(1, 4):
-                            full = True
-                            for xid in range(n_experts):
-                                ename = f"model.layers.{bid}.block_sparse_moe.experts.{xid}.w{wid}.weight"
-                                if ename not in experts:
-                                    full = False
-                                    break
-                            if not full:
-                                continue
-
-                            datas = []
-                            for xid in range(n_experts):
-                                ename = f"model.layers.{bid}.block_sparse_moe.experts.{xid}.w{wid}.weight"
-                                datas.append(experts[ename])
-                                del experts[ename]
-
-                            data = np.stack(datas, axis=0)
-
-                            merged_name = f"layers.{bid}.feed_forward.experts.w{wid}.weight"
-
-                            new_name = tensor_map.get_name(merged_name, try_suffixes=(".weight", ".bias"))
-                            if new_name is None:
-                                raise ValueError(f"Can not map tensor {name!r}")
-
-                            logger.info(
-                                f"{new_name}, n_dims = {len(data.shape)}, shape = {data.shape} --> {data.dtype}")
-
-                            self.gguf_writer.add_tensor(new_name, data)
-                continue
-
             # map tensor names
             new_name = tensor_map.get_name(name, try_suffixes=(".weight", ".bias"))
             if new_name is None:
                 raise ValueError(f"Can not map tensor {name!r}")
 
             self.gguf_writer.add_tensor(new_name, data, raw_shape=raw_shape, raw_dtype=raw_dtype)
-
-        if len(experts) > 0:
-            raise ValueError(f"Unprocessed experts: {experts.keys()}")

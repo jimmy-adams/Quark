@@ -12,7 +12,7 @@ from quark.torch.quantization.config.config import QuantizationConfig
 from torch import Tensor
 from torch.nn.modules.utils import _pair
 from .mixin import QuantMixin
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

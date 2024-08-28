@@ -8,7 +8,7 @@
 # license information.
 # --------------------------------------------------------------------------
 import copy
-import logging
+from quark.shares.utils.log import ScreenLogger
 from typing import Any, List, Dict, Optional
 
 from onnx import ModelProto
@@ -28,7 +28,7 @@ from ..quant_utils import (
 )
 from ..registry import CreateNPUTransformerQDQQuantizer
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class QDQNPUTransformerQuantizer(QDQQuantizer):

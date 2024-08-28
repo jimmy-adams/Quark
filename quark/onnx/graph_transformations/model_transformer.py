@@ -6,7 +6,7 @@
 
 import copy
 import re
-import logging
+from quark.shares.utils.log import ScreenLogger
 
 import onnx
 import enum
@@ -16,7 +16,7 @@ from quark.onnx.graph_transformations import transforms as transforms_mod
 from typing import Any, Dict, List, Optional, Union, Tuple
 from onnx import ModelProto, NodeProto, TensorProto, ValueInfoProto
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 NodeTree = transforms_mod.NodeTree
 

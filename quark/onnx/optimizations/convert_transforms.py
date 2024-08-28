@@ -15,7 +15,7 @@ from onnx import helper
 from quark.onnx.graph_transformations import transforms
 from quark.onnx.utils import model_utils
 
-import logging
+from quark.shares.utils.log import ScreenLogger
 
 Transform = transforms.Transform
 OpTypePattern = transforms.OpTypePattern
@@ -23,7 +23,7 @@ NodeTree = transforms.NodeTree
 onnx_domain = "ai.onnx"
 ms_domain = "com.microsoft"
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class ConvQDQToQOPTransform(transforms.Transform):

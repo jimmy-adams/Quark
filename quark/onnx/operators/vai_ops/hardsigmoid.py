@@ -2,14 +2,14 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import logging
+from quark.shares.utils.log import ScreenLogger
 from typing import Any
 
 from onnx import NodeProto
 from onnxruntime.quantization.operators.qdq_base_operator import QDQOperatorBase
 from ...quant_utils import check_hard_sigmoid_condition
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class QDQHardSigmoid(QDQOperatorBase):  # type: ignore

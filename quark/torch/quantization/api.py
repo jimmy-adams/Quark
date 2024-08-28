@@ -22,8 +22,9 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.tensor_quantize import FakeQuantize, FreezedFakeQuantize
 from quark.torch.quantization.utils import deep_compare
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo
+import logging
 
 __all__ = ["ModelQuantizer"]
 
@@ -45,6 +46,18 @@ class ModelQuantizer:
         self.is_weight_only: Optional[bool] = None
         self._is_accelerate: Optional[bool] = None
         self.init_config()
+
+    def set_logging_level(self) -> None:
+        if self.config.log_severity_level == 0:
+            logging.basicConfig(level=logging.DEBUG)
+        elif self.config.log_severity_level == 1:
+            logging.basicConfig(level=logging.INFO)
+        elif self.config.log_severity_level == 2:
+            logging.basicConfig(level=logging.WARNING)
+        elif self.config.log_severity_level == 3:
+            logging.basicConfig(level=logging.ERROR)
+        else:
+            logging.basicConfig(level=logging.CRITICAL)
 
     def quantize_model(
         self,
@@ -236,6 +249,7 @@ class ModelQuantizer:
         return model
 
     def init_config(self) -> None:
+        self.set_logging_level()  # set log level: default info
         logger.info("Configuration checking start.")
         config = self.config
         verify_quantization_spec(config)

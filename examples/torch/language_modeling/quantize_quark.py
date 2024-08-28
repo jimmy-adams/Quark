@@ -109,6 +109,8 @@ def main(args: argparse.Namespace) -> None:
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
 
+    from quark.shares.utils.log import ScreenLogger
+    logger = ScreenLogger(__name__)
     # 2. (Optional) Reload quantized model parameters
     if args.params_load:
         print("\nRestore quantized model from json and safetensors file ...")

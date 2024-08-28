@@ -7,9 +7,8 @@ from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
 from quark.torch.quantization.config.config import QuantizationConfig
 from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr, is_all_nodes_save_parameters
-
 from quark.torch.quantization.graph.torch_utils import is_conv2d_node
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

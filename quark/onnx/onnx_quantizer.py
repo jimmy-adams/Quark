@@ -7,7 +7,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-import logging
+from quark.shares.utils.log import ScreenLogger
 import numpy as np
 import onnx
 import onnx.numpy_helper
@@ -39,7 +39,7 @@ from .quant_utils import (__producer__, __version__, VitisQuantType, ONNX_WBIT_Q
                           get_tensor_type_from_qType, get_qmin_qmax_for_qType, compute_scale_zp, compute_scale_zp_fp,
                           quantize_data_pof2s, check_relu_like_node, is_ort_version_below)
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class ONNXQuantizer(OrtONNXQuantizer):  # type: ignore

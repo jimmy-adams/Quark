@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 from typing import Dict, List, Optional, Union
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 

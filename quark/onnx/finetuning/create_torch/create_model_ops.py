@@ -17,9 +17,9 @@ from .quant_gemm_ops import (QGemm)
 from .quant_norm_ops import QInstanceNorm2d
 from typing import Any, Tuple, Dict, List, Union, Optional
 from numpy.typing import NDArray
-import logging
+from quark.shares.utils.log import ScreenLogger
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 AttributeType = dict(
     UNDEFINED=0,

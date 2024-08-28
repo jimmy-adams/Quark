@@ -10,7 +10,7 @@ A tool for showing the activation distribution of a model.
 '''
 
 import os
-import logging
+from quark.shares.utils.log import ScreenLogger
 import argparse
 import numpy as np
 import onnx
@@ -28,7 +28,7 @@ from onnxruntime.quantization.calibrate import CalibrationDataReader, Calibratio
 from typing import List, Dict, Any, Optional, Iterator
 from numpy.typing import NDArray
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 preprocess_range = "[-1,1]"
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import numpy as np
-import logging
+from quark.shares.utils.log import ScreenLogger
 import onnxruntime
 import itertools
 import onnx
@@ -17,7 +17,7 @@ from typing import Tuple, Set, Optional, Any, Union, Dict, List
 from onnxruntime.quantization.quant_utils import QuantType
 from .quant_utils import VitisQuantType, CachedDataReader
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class BiasCorrection():

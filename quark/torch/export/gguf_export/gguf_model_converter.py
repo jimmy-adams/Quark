@@ -11,12 +11,16 @@ from __future__ import annotations
 from pathlib import Path
 import torch
 from typing import Sequence, Dict, Tuple, Any, Iterable
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 try:
     import gguf  # type: ignore
     from gguf.constants import MODEL_ARCH, GGMLQuantizationType  # type: ignore
     from gguf.tensor_mapping import get_tensor_name_map  # type: ignore
 except ImportError as e:
-    raise ImportError("please install gguf==0.6.0") from e
+    logger.exception(str(e))
+    raise ImportError("please install gguf==0.6.0")
 
 from .tensor_convert import convert_from_gguf, build_quant_cfg, gguf_shape
 from .utils import inverse_permute

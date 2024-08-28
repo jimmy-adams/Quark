@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import logging
+from quark.shares.utils.log import ScreenLogger
 import numpy as np
 import onnx
 import os
@@ -13,7 +13,7 @@ from tqdm import tqdm
 from typing import Any, Optional
 import time
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 def fast_finetune(float_model_path: str, quant_model_path: str, dr: Any, extra_options: Any) -> Any:

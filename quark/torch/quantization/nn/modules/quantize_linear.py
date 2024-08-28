@@ -9,7 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 from .mixin import QuantMixin
 from quark.torch.quantization.config.config import QuantizationConfig
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

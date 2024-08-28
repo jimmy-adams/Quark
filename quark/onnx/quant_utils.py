@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import itertools
-import logging
+from quark.shares.utils.log import ScreenLogger
 import tempfile
 import platform
 from enum import Enum
@@ -40,7 +40,7 @@ except Exception:
     from quark.onnx.operators.custom_ops import _COP_DOMAIN
     vai_library_path = None  # type: ignore
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 __producer__ = "quark.onnx"
 __version__ = '{}+{}'.format(versions, commitid)

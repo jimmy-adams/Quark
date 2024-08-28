@@ -8,7 +8,7 @@
 # license information.
 # --------------------------------------------------------------------------
 import copy
-import logging
+from quark.shares.utils.log import ScreenLogger
 from typing import Any, List, Dict, Optional
 
 import onnx
@@ -36,7 +36,7 @@ from ..quant_utils import (
 from .qdq_quantizer import VitisQDQQuantizer
 from ..registry import CreateQDQQuantizer
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class VitisBFPQuantizer(VitisQDQQuantizer):

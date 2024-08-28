@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import logging
+from quark.shares.utils.log import ScreenLogger
 import numpy as np
 from math import sqrt
 
@@ -14,7 +14,7 @@ from typing import Tuple, List, Optional, Union, Any
 from numpy.typing import NDArray
 from onnx import ModelProto, NodeProto
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 class Optimize(object):

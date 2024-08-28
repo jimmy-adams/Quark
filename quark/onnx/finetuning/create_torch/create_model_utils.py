@@ -12,9 +12,9 @@ from onnx.onnx_ml_pb2 import TensorProto, NodeProto
 
 import torch
 
-import logging
+from quark.shares.utils.log import ScreenLogger
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 ComputeOperations = ('Conv', 'ConvTranspose', 'Gemm')
 NormalizationOperations = ("InstanceNormalization", "VitisInstanceNormalization")

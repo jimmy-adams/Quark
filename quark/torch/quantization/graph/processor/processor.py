@@ -18,7 +18,7 @@ from quark.torch.quantization.graph.processor.processor_utils import propagate_a
 from quark.torch.quantization.graph.torch_utils import allow_exported_model_train_eval
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 # from quark.torch.quantization.graph.optimization.remove_dropout_node import RemoveDropoutNode
-from quark.torch.utils.log import DebugLogger, ScreenLogger
+from quark.shares.utils.log import DebugLogger, ScreenLogger
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)

@@ -13,7 +13,7 @@ from torch.utils.data import Dataset, DataLoader
 
 from quark.torch.algorithm.awq.scale import scale_fc_fc
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig
-from quark.torch.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
