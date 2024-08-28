@@ -62,7 +62,7 @@ mdurl==0.1.2
     # via markdown-it-py
 myst-parser==1.0.0
     # via rocm-docs-core
-packaging==23.1
+packaging==24.1
     # via
     #   pydata-sphinx-theme
     #   sphinx
