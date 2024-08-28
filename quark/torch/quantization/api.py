@@ -195,12 +195,13 @@ class ModelQuantizer:
                     module.enable_observer()
                     module.disable_fake_quant()
 
-            for module in tqdm(model.modules()):
-                if isinstance(module, QuantMixin):
-                    if module._weight_qspec is not None:
-                        module.weight = module.get_quant_weight(module.weight)
-                    if module._bias_qspec is not None:
-                        module.bias = module.get_quant_bias(module.bias)
+            if self.config.algo_config is None:
+                for module in tqdm(model.modules()):
+                    if isinstance(module, QuantMixin):
+                        if module._weight_qspec is not None:
+                            module.weight = module.get_quant_weight(module.weight)
+                        if module._bias_qspec is not None:
+                            module.bias = module.get_quant_bias(module.bias)
 
             logger.info("Weight only quantization end.")
         else:

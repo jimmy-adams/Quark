@@ -467,32 +467,20 @@ def set_config_for_awq_or_smooth(algo_config):
         "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
         "inp": "self_attn.q_proj",
         "module2inspect": "self_attn",
-        "has_kwargs": True,
-        "help": "attention input"
     }, {
         "prev_op": "self_attn.v_proj",
         "layers": ["self_attn.out_proj"],
         "inp": "self_attn.out_proj",
-        "module2inspect": None,
-        "has_kwargs": False,
-        "help": "attention out"
     }, {
         "prev_op": "final_layer_norm",
         "layers": ["fc1"],
         "inp": "fc1",
-        "module2inspect": None,
-        "has_kwargs": False,
-        "help": "linear 1"
     }, {
         "prev_op": "fc1",
         "layers": ["fc2"],
         "inp": "fc2",
-        "module2inspect": None,
-        "has_kwargs": False,
-        "help": "linear 2"
     }]
     algo_config.model_decoder_layers = "model.decoder.layers"
-    algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
     return algo_config
 
 
@@ -545,7 +533,6 @@ def test_smoke_gptq_quantization():
         "self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"
     ]
     quant_config.algo_config.model_decoder_layers = "model.decoder.layers"
-    quant_config.algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
@@ -583,8 +570,7 @@ def test_smoke_ratation():
             'inside_layer_modules': [
                 'self_attn.k_proj', 'self_attn.v_proj', 'self_attn.q_proj', 'self_attn.o_proj', 'mlp.up_proj',
                 'mlp.gate_proj', 'mlp.down_proj'
-            ],
-            'embedding_layers': ['model.embed_tokens']
+            ]
         })
     quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
                           pre_quant_opt_config=rotation_config,

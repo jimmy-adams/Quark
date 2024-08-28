@@ -9,8 +9,8 @@ import gc
 from tqdm import tqdm
 from typing import Any, TYPE_CHECKING
 import torch
+import torch.nn as nn
 from quark.torch.algorithm.utils.utils import clear_memory
-from transformers import PreTrainedModel
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.rotation.rotation_utils import transform_norm_and_linear, get_rotation_matrix, rotate_in_channels, rotate_out_channels
 from quark.torch.algorithm.utils.prepare import get_model_layers
@@ -23,7 +23,7 @@ __all__ = ["RotationProcessor"]
 
 class RotationProcessor(BaseAlgoProcessor):
 
-    def __init__(self, model: PreTrainedModel, pre_quant_opt_config: RotationConfig, _data_loader: Any) -> None:
+    def __init__(self, model: nn.Module, pre_quant_opt_config: RotationConfig, _data_loader: Any) -> None:
         self.pre_quant_opt_config = pre_quant_opt_config
         self.pre_quant_config_info = self.pre_quant_opt_config.pre_quant_config_info
         assert self.pre_quant_config_info is not None

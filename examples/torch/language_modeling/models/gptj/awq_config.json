@@ -4,8 +4,7 @@
             "prev_op": "ln_1",
             "layers": ["attn.q_proj", "attn.k_proj", "attn.v_proj", "mlp.fc_in"],
             "inp": "attn.q_proj",
-            "module2inspect": "",
-            "has_kwargs": true
+            "module2inspect": ""
         },
         {
             "prev_op": "attn.v_proj",
@@ -18,6 +17,5 @@
             "inp": "mlp.fc_out"
         }
     ],
-    "model_decoder_layers": "transformer.h",
-    "embedding_layers":["transformer.wte"]
+    "model_decoder_layers": "transformer.h"
 }

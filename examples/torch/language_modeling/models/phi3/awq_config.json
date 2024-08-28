@@ -4,8 +4,7 @@
             "prev_op": "input_layernorm",
             "layers": ["self_attn.qkv_proj"],
             "inp": "self_attn.qkv_proj",
-            "module2inspect": "self_attn",
-            "has_kwargs": true
+            "module2inspect": "self_attn"
         },
         {
             "prev_op": "self_attn.qkv_proj",
@@ -24,6 +23,5 @@
             "inp": "mlp.down_proj"
         }
     ],
-    "model_decoder_layers": "model.layers",
-    "embedding_layers":["model.embed_tokens"]
+    "model_decoder_layers": "model.layers"
 }

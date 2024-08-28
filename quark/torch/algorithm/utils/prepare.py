@@ -9,11 +9,10 @@ from typing import List, Tuple, Any, Dict, cast, Union
 import torch.nn as nn
 from quark.torch.algorithm.utils.module import get_device, move_to_device
 from quark.torch.algorithm.utils.utils import clear_memory
-from transformers import PreTrainedModel
 from quark.torch.algorithm.utils.module import get_nested_attr_from_module
 
 
-def cache_model_inps(model: PreTrainedModel, modules: nn.ModuleList,
+def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
                      samples: List[Dict[str, Any]]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor], int]:
 
     inps: List[torch.Tensor] = []
@@ -85,6 +84,7 @@ def move_embed(model: nn.Module, embedding_layer_name_list: List[str], device: U
 def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module_kwargs: Dict[str, Any],
                            scaling_layers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     layers: List[Dict[str, Any]] = []
+    has_kwargs = True  # For first layer from module, input kwargs.
 
     for layer in scaling_layers:
 
@@ -108,8 +108,9 @@ def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module
                 layer_dict['module2inspect'] = module
             else:
                 layer_dict['module2inspect'] = get_nested_attr_from_module(module, layer['module2inspect'])
-        if 'has_kwargs' in layer and layer['has_kwargs'] is True:
+        if has_kwargs:
             layer_dict['kwargs'] = module_kwargs
+            has_kwargs = False
 
         layers.append(layer_dict)
 

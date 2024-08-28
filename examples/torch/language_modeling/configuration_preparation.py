@@ -266,7 +266,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
 
 
     # Set up `Config` with `exclude`
-    EXCLUDE_LAYERS = ["lm_head"]
+    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     # Set up `Config` with `pre_quant_opt_config`
@@ -292,7 +292,6 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         assert pre_quant_optimization is not None and hasattr(pre_quant_optimization, 'scaling_layers')
         pre_quant_optimization.scaling_layers = pre_quant_config_info['scaling_layers']
         pre_quant_optimization.model_decoder_layers = pre_quant_config_info['model_decoder_layers']
-        pre_quant_optimization.embedding_layers = pre_quant_config_info['embedding_layers']
         # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
         # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
         pre_quant_optimization.num_attention_heads = pre_quant_config_info.get('num_attention_heads', -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
@@ -314,7 +313,6 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'scaling_layers')
         quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
         quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
-        quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
         # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
         # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
         quant_config.algo_config.num_attention_heads = algo_config_info.get('num_attention_heads', -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
@@ -329,7 +327,6 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'inside_layer_modules')
         quant_config.algo_config.inside_layer_modules = algo_config_info['inside_layer_modules']
         quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
-        quant_config.algo_config.embedding_layers = algo_config_info['embedding_layers']
 
     if args.quant_algo is not None and model_type is None:
         raise ValueError(f"{args.quant_algo} is not tested for current model")

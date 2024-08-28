@@ -50,7 +50,7 @@ def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", mul
         model_dtype = data_type
     else:
         raise ValueError(f"{data_type} not support for current model")
-    model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True)
+    model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation="eager")
     model.eval()
     model_dtype = next(model.parameters()).dtype
 
@@ -61,6 +61,7 @@ def get_model_type(model: nn.Module) -> str:
     MODEL_NAME_PATTERN_MAP = {
         "Llama": "llama",
         "OPT": "opt",
+        "Qwen2Moe": "qwen2moe",
         "QWen2": "qwen2",
         "QWen": "qwen",
         "ChatGLM": "chatglm",

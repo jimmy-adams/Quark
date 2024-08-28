@@ -11,7 +11,12 @@ from functools import reduce
 
 
 def get_named_linears(module: nn.Module) -> Dict[str, nn.Linear]:
-    return {name: m for name, m in module.named_modules() if isinstance(m, nn.Linear)}
+    from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+    return {name: m for name, m in module.named_modules() if isinstance(m, QuantLinear)}
+
+
+def get_moe_layers(module: nn.Module) -> Dict[str, nn.Linear]:
+    return {name: m for name, m in module.named_modules() if "MoeBlock" in m.__class__.__name__}
 
 
 def get_op_by_name(module: nn.Module, op_name: str) -> nn.Module:
@@ -84,4 +89,5 @@ def get_nested_attr_from_module(obj: nn.Module, attr_path: str) -> Any:
     Returns:
     - The value of the nested attribute.
     """
+
     return reduce(getattr, attr_path.split('.'), obj)

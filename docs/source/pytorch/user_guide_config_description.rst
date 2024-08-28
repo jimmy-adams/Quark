@@ -130,22 +130,20 @@ Here we use the algorithms configuration of Llama2-7b as the example:
 
    ALGORITHM_CONFIG=AWQConfig(
      scaling_layers=[
-       {'prev_op': 'input_layernorm', 'layers': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'], 'inp': 'self_attn.q_proj', 'module2inspect': 'self_attn', 'has_kwargs': True, 'help': 'attention input'}, 
-       {'prev_op': 'self_attn.v_proj', 'layers': ['self_attn.o_proj'], 'inp': 'self_attn.o_proj', 'module2inspect': None, 'has_kwargs': False, 'condition': 'module.self_attn.v_proj.weight.shape == module.self_attn.o_proj.weight.shape'}, 
-       {'prev_op': 'post_attention_layernorm', 'layers': ['mlp.gate_proj', 'mlp.up_proj'], 'inp': 'mlp.gate_proj', 'module2inspect': 'mlp', 'has_kwargs': False, 'help': 'linear 1'}, 
-       {'prev_op': 'mlp.up_proj', 'layers': ['mlp.down_proj'], 'inp': 'mlp.down_proj', 'module2inspect': None, 'has_kwargs': False, 'help': 'linear 2'}], 
-     model_decoder_layers='model.layers', 
-     embedding_layers=['model.embed_tokens'])
+       {'prev_op': 'input_layernorm', 'layers': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'], 'inp': 'self_attn.q_proj', 'module2inspect': 'self_attn'}, 
+       {'prev_op': 'self_attn.v_proj', 'layers': ['self_attn.o_proj'], 'inp': 'self_attn.o_proj',  'condition': 'module.self_attn.v_proj.weight.shape == module.self_attn.o_proj.weight.shape'}, 
+       {'prev_op': 'post_attention_layernorm', 'layers': ['mlp.gate_proj', 'mlp.up_proj'], 'inp': 'mlp.gate_proj', 'module2inspect': 'mlp', 'help': 'linear 1'}, 
+       {'prev_op': 'mlp.up_proj', 'layers': ['mlp.down_proj'], 'inp': 'mlp.down_proj',  'help': 'linear 2'}], 
+     model_decoder_layers='model.layers')
 
    ALGORITHM_CONFIG=SmoothQuantConfig(
      alpha=0.5, 
      scale_clamp_min=0.001, 
      scaling_layers=[
-       {'prev_op': 'input_layernorm', 'layers': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'], 'inp': 'self_attn.q_proj', 'module2inspect': 'self_attn', 'has_kwargs': True, 'help': 'attention input'}, 
-       {'prev_op': 'self_attn.v_proj', 'layers': ['self_attn.o_proj'], 'inp': 'self_attn.o_proj', 'module2inspect': None, 'has_kwargs': False, 'condition': 'module.self_attn.v_proj.weight.shape == module.self_attn.o_proj.weight.shape'}, 
-       {'prev_op': 'post_attention_layernorm', 'layers': ['mlp.gate_proj', 'mlp.up_proj'], 'inp': 'mlp.gate_proj', 'module2inspect': 'mlp', 'has_kwargs': False, 'help': 'linear 1'}, 
-       {'prev_op': 'mlp.up_proj', 'layers': ['mlp.down_proj'], 'inp': 'mlp.down_proj', 'module2inspect': None, 'has_kwargs': False, 'help': 'linear 2'}], 
-     embedding_layers=['model.embed_tokens'], 
+       {'prev_op': 'input_layernorm', 'layers': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'], 'inp': 'self_attn.q_proj', 'module2inspect': 'self_attn'}, 
+       {'prev_op': 'self_attn.v_proj', 'layers': ['self_attn.o_proj'], 'inp': 'self_attn.o_proj',  'condition': 'module.self_attn.v_proj.weight.shape == module.self_attn.o_proj.weight.shape'}, 
+       {'prev_op': 'post_attention_layernorm', 'layers': ['mlp.gate_proj', 'mlp.up_proj'], 'inp': 'mlp.gate_proj', 'module2inspect': 'mlp', 'help': 'linear 1'}, 
+       {'prev_op': 'mlp.up_proj', 'layers': ['mlp.down_proj'], 'inp': 'mlp.down_proj',   'help': 'linear 2'}], 
      model_decoder_layers='model.layers')
 
 
@@ -155,8 +153,7 @@ Here we use the algorithms configuration of Llama2-7b as the example:
      static_groups=True, 
      true_sequential=True, 
      inside_layer_modules=['self_attn.k_proj', 'self_attn.v_proj', 'self_attn.q_proj', 'self_attn.o_proj', 'mlp.up_proj', 'mlp.gate_proj', 'mlp.down_proj'], 
-     model_decoder_layers='model.layers', 
-     embedding_layers=['model.embed_tokens'])
+     model_decoder_layers='model.layers')
 
 For AWQ, Quark for PyTorch only supports ``AWQ`` with quantization data
 type as ``uint4/int4`` and ``per group``, running on ``Linux`` with the
@@ -168,8 +165,6 @@ type as ``uint4/int4`` and ``per group``, running on ``Linux`` with the
 | ``scaling_layers``     |``Optional[List[Dict[str, str]]]``| None    |
 +------------------------+----------------------------------+---------+
 |``model_decoder_layers``| ``Optional[str]``                | None    |
-+------------------------+----------------------------------+---------+
-| ``embedding_layers``   | ``Optional[List[str]]``          | None    |
 +------------------------+----------------------------------+---------+
 
 
@@ -185,8 +180,6 @@ For SmoothQuant parameter explanation:
 | ``scaling_layers``     |``Optional[List[Dict[str, str]]]``| None    |
 +------------------------+----------------------------------+---------+
 |``model_decoder_layers``| ``Optional[str]``                | None    |
-+------------------------+----------------------------------+---------+
-| ``embedding_layers``   | ``Optional[List[str]]``          | None    |
 +------------------------+----------------------------------+---------+
 
 
@@ -208,8 +201,6 @@ the ``GPU mode`` for now. parameter explanation:
 |``inside_layer_modules``| ``Optional[List[str]]``          | None    |
 +------------------------+----------------------------------+---------+
 |``model_decoder_layers``| ``Optional[str]``                | None    |
-+------------------------+----------------------------------+---------+
-| ``embedding_layers``   | ``Optional[List[str]]``          | None    |
 +------------------------+----------------------------------+---------+
 
 

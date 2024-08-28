@@ -19,7 +19,6 @@ from quark.torch.algorithm.utils.module import (get_device, get_named_linears, g
 from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, get_layers_for_scaling, init_device_map
 from quark.torch.quantization.utils import clear_memory
 from tqdm import tqdm
-from transformers import PreTrainedModel
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import SmoothQuantConfig
 
@@ -29,7 +28,7 @@ CUDA = torch.device("cuda")
 
 class SmoothQuantProcessor(BaseAlgoProcessor):
 
-    def __init__(self, model: PreTrainedModel, quant_algo_config: SmoothQuantConfig,
+    def __init__(self, model: nn.Module, quant_algo_config: SmoothQuantConfig,
                  data_loader: List[Dict[str, torch.Tensor]]) -> None:
         self.model = model
         self.device = model.device

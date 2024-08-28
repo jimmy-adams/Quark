@@ -251,7 +251,6 @@ class SmoothQuantConfig(PreQuantOptConfig):
     :param int alpha: The factor of adjustment in the quantization formula, influencing how aggressively weights are quantized. Default is 1.
     :param float scale_clamp_min: The minimum scaling factor to be used during quantization, preventing the scale from becoming too small. Default is 1e-3.
     :param Optional[List[Dict[str, str]]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
-    :param Optional[List[str]] embedding_layers: A list of embedding layer names that require special quantization handling to maintain their performance and accuracy. Default is None.
     :param Optional[str] model_decoder_layers: Specifies any particular decoder layers in the model that might have unique quantization requirements. Default is None.
     :param type[SmoothQuantProcessor] processor: The processor object that applies the algorithm.
     """
@@ -259,7 +258,6 @@ class SmoothQuantConfig(PreQuantOptConfig):
     alpha: float = 1
     scale_clamp_min: float = 1e-3
     scaling_layers: Optional[List[Dict[str, str]]] = None
-    embedding_layers: Optional[List[str]] = None
     model_decoder_layers: Optional[str] = None
     processor: type[SmoothQuantProcessor] = SmoothQuantProcessor
 
@@ -269,7 +267,6 @@ class SmoothQuantConfig(PreQuantOptConfig):
             "alpha": self.alpha,
             "scale_clamp_min": self.scale_clamp_min,
             "scaling_layers": self.scaling_layers if self.scaling_layers is not None else None,
-            "embedding_layers": self.embedding_layers if self.embedding_layers is not None else None,
             "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None
         }
 
@@ -301,20 +298,17 @@ class AWQConfig(AlgoConfig):
     :param type[AwqProcessor] processor: The processor type that handles the AWQ algorithm logic.
     :param Optional[List[Dict[str, str]]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is None.
     :param Optional[str] model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is None.
-    :param Optional[List[str]] embedding_layers: Lists the embedding layers within the model that need to be quantized separately. Default is None.
     """
     name: str = "awq"
     processor: type[AwqProcessor] = AwqProcessor
     scaling_layers: Optional[List[Dict[str, str]]] = None
     model_decoder_layers: Optional[str] = None
-    embedding_layers: Optional[List[str]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "name": self.name,
             "scaling_layers": self.scaling_layers if self.scaling_layers is not None else None,
             "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None,
-            "embedding_layers": self.embedding_layers if self.embedding_layers is not None else None
         }
 
 
@@ -330,7 +324,6 @@ class GPTQConfig(AlgoConfig):
     :param bool true_sequential: Indicates whether the quantization should be applied in a truly sequential manner across the layers. Default is True.
     :param Optional[List[str]] inside_layer_modules: Lists the names of internal layer modules within the model that require specific quantization handling. Default is None.
     :param Optional[str] model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model. Default is None.
-    :param Optional[List[str]] embedding_layers: Identifies which embedding layers within the model need to be quantized separately to preserve embedding quality. Default is None.
     :param type[GptqProcessor] processor: Processor of the algorithm.
     """
     name: str = "gptq"
@@ -340,7 +333,6 @@ class GPTQConfig(AlgoConfig):
     true_sequential: bool = True
     inside_layer_modules: Optional[List[str]] = None
     model_decoder_layers: Optional[str] = None
-    embedding_layers: Optional[List[str]] = None
     processor: type[GptqProcessor] = GptqProcessor
 
     def to_dict(self) -> Dict[str, Any]:
@@ -352,5 +344,4 @@ class GPTQConfig(AlgoConfig):
             "true_sequential": self.true_sequential,
             "inside_layer_modules": self.inside_layer_modules if self.inside_layer_modules is not None else None,
             "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None,
-            "embedding_layers": self.embedding_layers if self.embedding_layers is not None else None
         }

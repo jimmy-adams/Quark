@@ -22,7 +22,6 @@ from quark.torch.algorithm.utils.module import (get_device, get_named_linears, m
 from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, init_device_map
 from quark.torch.quantization.utils import get_num_bits
 from tqdm import tqdm
-from transformers import PreTrainedModel
 
 from .quantizer import Quantizer
 
@@ -225,8 +224,8 @@ class GPTQ:
 
 class GptqProcessor(BaseAlgoProcessor):
 
-    def __init__(self, model: PreTrainedModel, quant_algo_config: GPTQConfig,
-                 data_loader: List[Dict[str, torch.Tensor]]) -> None:
+    def __init__(self, model: nn.Module, quant_algo_config: GPTQConfig, data_loader: List[Dict[str,
+                                                                                               torch.Tensor]]) -> None:
         self.model = model
         self.device = model.device
         self.damp_percent = quant_algo_config.damp_percent

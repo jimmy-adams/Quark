@@ -14,12 +14,11 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from quark.torch.algorithm.utils.utils import clear_memory
-from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_linears
+from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_linears, get_moe_layers
 from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 import functools
 from collections import defaultdict
-from transformers import PreTrainedModel
 from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_model_layers, init_device_map
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 
@@ -28,13 +27,12 @@ __all__ = ["AwqProcessor"]
 
 class AwqProcessor(BaseAlgoProcessor):
 
-    def __init__(self, model: PreTrainedModel, quant_algo_config: Any,
+    def __init__(self, model: nn.Module, quant_algo_config: Any,
                  data_loader: DataLoader[List[Dict[str, torch.Tensor]]]) -> None:
         # assert isinstance(quant_algo_config, AWQConfig)
         self.model = model
         self.device = model.device
         self.data_loader = data_loader
-        self.embedding_layers = quant_algo_config.embedding_layers
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
         self.scaling_layers = quant_algo_config.scaling_layers
         self.device_map = init_device_map(self.model)
@@ -59,7 +57,9 @@ class AwqProcessor(BaseAlgoProcessor):
 
             # [STEP 1]: Get layer, extract linear modules, extract input features
             named_linears = get_named_linears(self.modules[i])
-            input_feat = self._get_input_feat(self.modules[i], named_linears)
+            moe_input_layers = get_moe_layers(self.modules[i])
+            named_input_layers = {**named_linears, **moe_input_layers}
+            input_feat = self._get_input_feat(self.modules[i], named_input_layers)
             clear_memory()
 
             # [STEP 2]: Compute and apply scale list
@@ -193,6 +193,8 @@ class AwqProcessor(BaseAlgoProcessor):
         avoid_clipping = ["q_", "k_", "query", "key", "Wqkv"]
 
         for name in named_linears:
+            if name not in input_feat:  # For MoeBlock in Moe Models
+                continue
             # due to qk bmm, it is hard to clip precisely
             if any([_ in name for _ in avoid_clipping]):
                 continue

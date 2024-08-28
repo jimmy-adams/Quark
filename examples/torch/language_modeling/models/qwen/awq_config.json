@@ -4,9 +4,7 @@
             "prev_op": "ln_1",
             "layers": ["attn.c_attn"],
             "inp": "attn.c_attn",
-            "module2inspect": "attn",
-            "has_kwargs": true,
-            "help": "attention input"
+            "module2inspect": "attn"
         },
         {
             "prev_op": "ln_2",
@@ -20,6 +18,5 @@
             "inp": "mlp.c_proj"
         }
     ],
-    "model_decoder_layers": "transformer.h",
-    "embedding_layers":["transformer.wte"]
+    "model_decoder_layers": "transformer.h"
 }

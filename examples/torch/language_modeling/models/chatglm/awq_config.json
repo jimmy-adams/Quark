@@ -12,6 +12,5 @@
             "module2inspect": "mlp"
         }
     ],
-    "model_decoder_layers": "transformer.encoder.layers",
-    "embedding_layers":["transformer.wte"]
+    "model_decoder_layers": "transformer.encoder.layers"
 }

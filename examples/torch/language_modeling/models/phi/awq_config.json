@@ -8,10 +8,8 @@
         {
             "prev_op": "mlp.activation_fn",
             "layers": ["mlp.fc2"],
-            "inp": "mlp.fc2",
-            "module2inspect": null
+            "inp": "mlp.fc2"
         }
     ],
-    "model_decoder_layers": "model.layers",
-    "embedding_layers":["model.decoder.embed_tokens", "model.decoder.embed_positions"]
+    "model_decoder_layers": "model.layers"
 }
