@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 #
 
+import sys
+sys.path.append("..")
 import copy
 import argparse
 import numpy
@@ -15,7 +17,7 @@ from timm.data import create_loader, resolve_data_config, create_dataset
 
 from quark.onnx.quantization.config import (Config, get_default_config)
 from quark.onnx import ModelQuantizer
-from examples.onnx.accuracy_improvement.utils.onnx_validate import load_loader
+from utils.onnx_validate import load_loader
 
 
 def post_process_top1(output: torch.tensor) -> float:

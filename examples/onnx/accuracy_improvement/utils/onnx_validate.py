@@ -41,7 +41,7 @@ parser.add_argument('-j',
                     metavar='N',
                     help='number of data loading workers (default: 2)')
 parser.add_argument('-b', '--batch-size', default=100, type=int, metavar='N', help='mini-batch size (default: 100)')
-parser.add_argument('--print-freq', '-p', default=100, type=int, metavar='N', help='print frequency (default: 100)')
+parser.add_argument('--print-freq', '-p', default=1000, type=int, metavar='N', help='print frequency (default: 1000)')
 parser.add_argument('--gpu', action='store_true', default=False, help='Enable profiler output.')
 
 

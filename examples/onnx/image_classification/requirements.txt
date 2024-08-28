@@ -5,3 +5,4 @@ onnxruntime_extensions
 Pillow
 protobuf
 rich
+torchvision

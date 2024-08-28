@@ -1,0 +1,44 @@
+#!/bin/bash
+set -x
+
+if [ ! -n "$Calibration_DATA_DIR" ]; then
+    Calibration_DATA_DIR="/group/ossmodelzoo/quark_onnx/imagenet/data/calib_1000"
+fi
+if [ ! -n "$Validation_DATA_DIR" ]; then
+    Validation_DATA_DIR="/group/modelzoo/test_dataset/Imagenet/val"
+fi
+if [ -n "$WKSPACE_ROOT_DIR" ]; then
+    log_dir=${WKSPACE_ROOT_DIR}/logs_regression_test
+else
+    SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+    log_dir=${SCRIPT_DIR}/../../../logs_regression_test
+fi
+if [ ! -d "$log_dir" ]; then
+    mkdir -p "$log_dir"
+fi
+
+cd ../accuracy_improvement/adaquant/
+python -m pip install -r ../utils/requirements.txt
+
+if [ ! -d "models" ]; then
+    mkdir models && python ../utils/export_onnx.py mobilenetv2_050.lamb_in1k
+fi
+
+python quantize_model.py \
+    --model_name mobilenetv2_050.lamb_in1k \
+    --input_model_path models/mobilenetv2_050.lamb_in1k.onnx \
+    --output_model_path models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx \
+    --calibration_dataset_path $Calibration_DATA_DIR \
+    --config S8S8_AAWS_ADAQUANT \
+    > ${log_dir}/adaquant_mobilenetv2_050_quant_S8S8_AAWS_ADAQUANT.log 2>&1
+
+python ../utils/onnx_validate.py \
+    $Validation_DATA_DIR \
+    --model-name mobilenetv2_050.lamb_in1k \
+    --batch-size 1 \
+    --onnx-input models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx \
+    > ${log_dir}/adaquant_mobilenetv2_050_validate_S8S8_AAWS_ADAQUANT.log 2>&1
+
+python -m pip uninstall -yr ../utils/requirements.txt
+
+cd ../../internal_scripts/
