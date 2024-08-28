@@ -178,6 +178,28 @@ The command above is weight-only quantization. If uses want activations to be qu
                              --num_calib_data 32 \
                              --group_size 32
 
+
+AWQ Automatic Configuration
+==============
+
+We provide a script `awq_auto_config_helper.py` to simplify user operations by quickly identifying modules compatible with the "AWQ" and "SmoothQuant" algorithms within the model through torch.compile.
+
+Installation
+------------
+
+This script requires PyTorch version 2.4 or higher.
+
+Usage
+-----
+
+The `MODEL_DIR` variable should be set to the model name from Hugging Face, such as `facebook/opt-125m`, `Qwen/Qwen2-0.5B`, or `EleutherAI/gpt-j-6b`.
+
+To run the script, use the following command::
+
+    MODEL_DIR="your_model"
+    python awq_auto_config_helper.py --model_dir "${MODEL_DIR}"
+
+
 .. raw:: html
 
    <!--
