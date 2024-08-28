@@ -49,9 +49,10 @@ Please also paste or describe the results you observe instead of the expected re
 Please run the following and paste the output below:
 
 ```shell
-wget https://raw.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/main/tools/collect_env.py
+# Refer to https://gitenterprise.xilinx.com/AMDNeuralOpt/quark/#from-source to clone Quark repository first
+cd Quark  # Enter Quark's root directory
 # For security purposes, please check the contents of collect_env.py before running it.
-python collect_env.py
+python tools/collect_env.py
 ```
 
 (Paste the output here)
