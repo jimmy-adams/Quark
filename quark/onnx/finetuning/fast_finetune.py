@@ -103,10 +103,10 @@ def fast_finetune(float_model_path: str, quant_model_path: str, dr: Any, extra_o
             end_time = time.perf_counter()
             torch_training_time += (end_time - start_time)
         except RuntimeError as e:
-            logger.warning(f"Optimize #{i} module failed due to encountering RuntimeError ")
+            logger.warning(f"Optimize #{i} module failed due to encountering RuntimeError: {e} ")
             continue
         except Exception as e:
-            logger.warning(f"Optimize #{i} module failed due to encountering unsupported ops or OOM")
+            logger.warning(f"Optimize #{i} module failed due to encountering unsupported ops or OOM: {e}")
             continue
 
         ori_weight: onnx.TensorProto = _update_optimized_param(sg.qmodel, sg.q_weight_name_list[i], opt_weight)

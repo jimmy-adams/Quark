@@ -8,7 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 import onnx
 from onnx import onnx_pb as onnx_proto
-from onnx.onnx_ml_pb2 import TensorProto, NodeProto
+from onnx.onnx_ml_pb2 import AttributeProto, TensorProto, NodeProto
 
 import torch
 
@@ -30,6 +30,45 @@ ActivationMapping = {
 
 QuantizeLinearOps = ("QuantizeLinear", "VitisQuantizeLinear")
 DequantizeLinearOps = ("DequantizeLinear", "VitisDequantizeLinear")
+FixNeuronOps = ("FixNeuron", "BFPFixNeuron")
+
+AttributeType = dict(
+    UNDEFINED=0,
+    FLOAT=1,
+    INT=2,
+    STRING=3,
+    TENSOR=4,
+    GRAPH=5,
+    SPARSE_TENSOR=11,
+    FLOATS=6,
+    INTS=7,
+    STRINGS=8,
+    TENSORS=9,
+    GRAPHS=10,
+    SPARSE_TENSORS=12,
+)
+
+
+def extract_attr_values(attr: AttributeProto) -> Any:
+    """Extract onnx attribute values."""
+    value: Any = None
+    if attr.type == AttributeType["INT"]:
+        value = attr.i
+    elif attr.type == AttributeType["FLOAT"]:
+        value = attr.f
+    elif attr.type == AttributeType["INTS"]:
+        value = tuple(attr.ints)
+    elif attr.type == AttributeType["FLOATS"]:
+        value = tuple(attr.floats)
+    elif attr.type == AttributeType["TENSOR"]:
+        value = onnx.numpy_helper.to_array(attr.t)
+    elif attr.type == AttributeType["STRING"]:
+        value = attr.s.decode()
+    elif attr.type == AttributeType["GRAPH"]:
+        value = attr.g
+    else:
+        raise NotImplementedError("Extraction of attribute type {} not implemented.".format(attr.type))
+    return value
 
 
 class ONNXModelParser(object):
@@ -117,10 +156,27 @@ class ONNXModelParser(object):
 
         return dq_candidate, q_candidate
 
+    def _find_node_input_fn(self, node: NodeProto, index: int) -> Union[NodeProto, None]:
+        """ Find node's input fixneuron"""
+        if index < 0 or index >= len(node.input):
+            logger.error(f"index {index} exceeded the number of inputs for {node.name}")
+            return None
+
+        tensor_name = node.input[index]
+        if tensor_name not in self.out_name_to_node:
+            logger.debug(f"input {tensor_name} of {node.name} came from initializer")
+            return None
+
+        fn_candidate = self.out_name_to_node[tensor_name]
+        if fn_candidate.op_type not in FixNeuronOps:
+            logger.debug(f"input {tensor_name} of {node.name} was not quantized by FixNeuron")
+            return None
+
+        return fn_candidate
+
     def _parse_qdq_quant_info(
         self, dq: Union[NodeProto, None], q: Union[NodeProto, None]
-    ) -> Union[Tuple[NDArray[np.float32], NDArray[np.float32], NDArray[np.float32], NDArray[np.float32], int, bool],
-               None]:
+    ) -> Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], None]:
         """ Parse quantization info from the QantizeLinear or DeqantizeLinear.
         The quantization info contains scale, zero_point, max value of the quantized data type,
         min value of the quantized data type, the flag of whether QantizeLinear was folded or not.
@@ -142,6 +198,9 @@ class ONNXModelParser(object):
         if zero_point_init.data_type not in self.dtype_to_qrange:
             logger.error(f"unsupport this qdq that has data type {zero_point_init.data_type}")
             return None
+        # The torch.from_numpy does not support uint16 and uint32,
+        # therefore unified it as int64
+        zero_point = zero_point.astype(np.int64)
 
         min_q_init, max_q_init = self.dtype_to_qrange[zero_point_init.data_type]
         min_q = np.array(min_q_init)
@@ -156,20 +215,38 @@ class ONNXModelParser(object):
 
         return (scale, zero_point, min_q, max_q, ch_axis, q_folded)
 
+    def _parse_fn_quant_info(self, fn: NodeProto) -> Union[Dict[str, Any], None]:
+        """ Parse quantization info from the FixNeuron and return its attributes.
+        """
+        qnode = fn
+
+        if qnode is None:
+            logger.warning("no fixneuron for parsing quantizaion information")
+            return None
+
+        attrs = {}
+
+        for attr in qnode.attribute:
+            attrs[attr.name] = extract_attr_values(attr)
+
+        return attrs
+
     def get_inputs_qinfo(
         self, node: NodeProto
-    ) -> List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], None]]:
+    ) -> List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], Dict[str, Any],
+                    None]]:
         """ Get the quantization info of each input for the node """
         qinfos: List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool],
-                           None]] = [None] * len(node.input)
+                           Dict[str, Any], None]] = [None] * len(node.input)
 
         for index, name in enumerate(node.input):
             dq, q = self._find_node_input_qdq(node, index)
-
-            if dq is None and q is None:  # Not quantized
-                continue
-            else:
+            if dq is not None or q is not None:
                 qinfos[index] = self._parse_qdq_quant_info(dq, q)
+            else:
+                fn = self._find_node_input_fn(node, index)
+                if fn is not None:
+                    qinfos[index] = self._parse_fn_quant_info(fn)
 
         return qinfos
 
@@ -200,20 +277,40 @@ class ONNXModelParser(object):
 
         return q_candidate, dq_candidate
 
+    def _find_node_output_fn(self, node: NodeProto, index: int) -> Union[NodeProto, None]:
+        """ Find node's output fixneuron """
+        if index < 0 or index >= len(node.output):
+            logger.error(f"index {index} exceeded the number of outputs for {node.name}")
+            return None
+
+        tensor_name = node.output[index]
+        if tensor_name not in self.in_name_to_nodes:
+            logger.debug(f"output {tensor_name} of {node.name} may be model's output")
+            return None
+
+        fn_candidate = self.in_name_to_nodes[tensor_name][0]
+        if fn_candidate.op_type not in FixNeuronOps:
+            logger.debug(f"output {tensor_name} of {node.name} was not quantized by FixNeuron")
+            return None
+
+        return fn_candidate
+
     def get_outputs_qinfo(
         self, node: NodeProto
-    ) -> List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], None]]:
+    ) -> List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], Dict[str, Any],
+                    None]]:
         """ Get the quantization info of each output for the node """
         qinfos: List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool],
-                           None]] = [None] * len(node.output)
+                           Dict[str, Any], None]] = [None] * len(node.output)
 
         for index, name in enumerate(node.output):
             q, dq = self._find_node_output_qdq(node, index)
-
-            if q is None and dq is None:
-                continue
-            else:
+            if q is not None and dq is not None:
                 qinfos[index] = self._parse_qdq_quant_info(dq, q)
+            else:
+                fn = self._find_node_output_fn(node, index)
+                if fn is not None:
+                    qinfos[index] = self._parse_fn_quant_info(fn)
 
         return qinfos
 
@@ -229,16 +326,20 @@ class ONNXModelParser(object):
 
             if param_init is None:
                 dq, q = self._find_node_input_qdq(node, index)
-                # Has qdq pair
+                # Has QDQ pair
                 if q is not None:
                     param_init = self.name_to_init[q.input[0]]
-                # QuantizeLinear was folded
+                # Q was folded
                 elif dq is not None:
                     # Note this is quantized parameter not original
                     param_init = self.name_to_init[dq.input[0]]
-                # No param found
+                # May be quantized by FixNeuron
                 else:
-                    continue
+                    fn = self._find_node_input_fn(node, index)
+                    if fn is not None:
+                        param_init = self.name_to_init[fn.input[0]]
+                    else:
+                        continue  # Not quantized
 
             params.append(onnx.numpy_helper.to_array(param_init))
 

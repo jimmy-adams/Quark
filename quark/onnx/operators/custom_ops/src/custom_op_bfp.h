@@ -51,7 +51,8 @@ struct BFPFixNeuronKernel {
     int64_t rounding_mode,
     int64_t sub_block_size,
     int64_t sub_block_shift_bits,
-    int64_t convert_to_bfloat_before_bfp);
+    int64_t convert_to_bfloat_before_bfp,
+    int64_t use_compiler_version_cpu_kernel);
   ~BFPFixNeuronKernel();
   void Compute(OrtKernelContext* context);
 #if ORT_API_VERSION >= 17
@@ -93,6 +94,7 @@ struct BFPFixNeuronKernel {
   int64_t sub_block_size_ = 2;
   int64_t sub_block_shift_bits_ = 1;
   int64_t convert_to_bfloat_before_bfp_ = 0;
+  int64_t use_compiler_version_cpu_kernel_ = 0;
 };
 
 struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron, BFPFixNeuronKernel> {
@@ -111,6 +113,7 @@ struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron, BFPFixNeuronKernel> {
     int64_t sub_block_size;
     int64_t sub_block_shift_bits;
     int64_t convert_to_bfloat_before_bfp;
+    int64_t use_compiler_version_cpu_kernel;
 
     char str_ptr[50];
     auto status = api.KernelInfoGetAttribute_string(info, "bfp_method", str_ptr, &bfp_method_len);
@@ -130,10 +133,14 @@ struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron, BFPFixNeuronKernel> {
     if (status != nullptr) sub_block_shift_bits = 2;
     status = api.KernelInfoGetAttribute_int64(info, "convert_to_bfloat_before_bfp", &convert_to_bfloat_before_bfp);
     if (status != nullptr) convert_to_bfloat_before_bfp = 0;
+    status = api.KernelInfoGetAttribute_int64(info, "use_compiler_version_cpu_kernel", &use_compiler_version_cpu_kernel);
+    if (status != nullptr) use_compiler_version_cpu_kernel = 0;
 
     return new BFPFixNeuronKernel(
       api, info, bfp_method, axis, bit_width, 
-      block_size, rounding_mode, sub_block_size, sub_block_shift_bits, convert_to_bfloat_before_bfp); 
+      block_size, rounding_mode, sub_block_size, 
+      sub_block_shift_bits, convert_to_bfloat_before_bfp, 
+      use_compiler_version_cpu_kernel);
   };
 
 #if ORT_API_VERSION >= 17

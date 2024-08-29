@@ -19,28 +19,68 @@ logger = ScreenLogger(__name__)
 path = Path(__file__).parent
 
 
-def compile_vai_q_onnx_kernel(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str],
+def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str],
                               extra_cflags: List[str]) -> Any:
     try:
+        sources_list = [
+            str(path / "src/custom_op_library.cc"),
+            str(path / "src/custom_op_qdq.cc"),
+            str(path / "src/custom_op_in.cc"),
+            str(path / "src/custom_op_bfp.cc"),
+            str(path / "src/custom_op_lstm.cc"),
+            str(path / "src/bfp/cpu/bfp.cc"),
+            str(path / "src/bfp/cpu/bfp_kernel.cc"),
+            str(path / "src/bfp/cpu/nndct_cpu_math.cc"),
+            str(path / "src/bfp/cpu/nndct_fix_kernels_cpu.cc"),
+        ]
+        if '-DTORCH_OP' in extra_cflags:
+            sources_list.append(str(path / "src/torch_op_bfp.cc"))
         load(name=kernel_name,
-             sources=[
-                 str(path / "src/custom_op_library.cc"),
-                 str(path / "src/custom_op_qdq.cc"),
-                 str(path / "src/custom_op_in.cc"),
-                 str(path / "src/custom_op_bfp.cc"),
-                 str(path / "src/custom_op_lstm.cc"),
-                 str(path / "src/bfp/cpu/bfp.cc"),
-                 str(path / "src/bfp/cpu/bfp_kernel.cc"),
-                 str(path / "src/bfp/cpu/nndct_cpu_math.cc"),
-                 str(path / "src/bfp/cpu/nndct_fix_kernels_cpu.cc"),
-             ],
+             sources=sources_list,
              build_directory=compile_dir,
              extra_cuda_cflags=extra_cuda_cflags,
              extra_cflags=extra_cflags,
-             verbose=True)
+             extra_include_paths=[str(path / "include")],
+             verbose=False)
     except Exception as e:
         if type(e) == ImportError:
-            logger.info("custom op lib compile succuess")
+            logger.info("custom op lib load succuess")
+            print("custom_op lib load succuess")
+        else:
+            logger.error("custom op lib compile error\n" + str(e) + "\n\nPlease check .")
+    return None
+
+
+def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str],
+                               extra_cflags: List[str]) -> Any:
+    extra_cflags.append("-DUSE_CUDA")
+    extra_cuda_cflags.append("-DUSE_CUDA")
+    try:
+        sources_list = [
+            str(path / "src/custom_op_library.cc"),
+            str(path / "src/custom_op_qdq.cc"),
+            str(path / "src/custom_op_in.cc"),
+            str(path / "src/custom_op_bfp.cc"),
+            str(path / "src/custom_op_lstm.cc"),
+            str(path / "src/bfp/cuda/bfp.cc"),
+            str(path / "src/bfp/cuda/bfp_kernel.cu"),
+            str(path / "src/bfp/cuda/nndct_cu_utils.cc"),
+            str(path / "src/bfp/cuda/nndct_cuda_math.cu"),
+            str(path / "src/bfp/cuda/nndct_fix_kernels.cu"),
+        ]
+        if '-DTORCH_OP' in extra_cflags:
+            sources_list.append(str(path / "src/torch_op_bfp.cc"))
+        load(name=kernel_name,
+             sources=sources_list,
+             build_directory=compile_dir,
+             extra_cuda_cflags=extra_cuda_cflags,
+             extra_cflags=extra_cflags,
+             extra_include_paths=[str(path / "include")],
+             verbose=False)
+    except Exception as e:
+        if type(e) == ImportError:
+            logger.info("custom op lib load succuess")
+            print("custom_op cuda lib load succuess")
         else:
             logger.error("custom op lib compile error\n" + str(e) + "\n\nPlease check .")
     return None
@@ -51,11 +91,25 @@ def is_onnxruntime_version_greater_than(target_version: str) -> bool:
     return version.parse(current_version) > version.parse(target_version)
 
 
-def get_platform_lib_name() -> str:
-    if platform.system().lower() == 'windows':
-        lib_name = "libvai_custom_op.lib"
+def get_platform_lib_name(device: str = "cpu") -> str:
+    assert device in ["cpu", "CPU", "cuda", "CUDA", "rocm",
+                      "ROCM"], "Valid devices are cpu/CPU or cuda/CUDA or rocm/ROCM, default is cpu."
+
+    if device == "cuda" or device == "CUDA":
+        if platform.system().lower() == 'windows':
+            lib_name = "vai_custom_op_cuda.dll"
+        else:
+            lib_name = "libvai_custom_op_cuda.so"
+    elif device == "rocm" or device == "ROCM":
+        if platform.system().lower() == 'windows':
+            lib_name = "vai_custom_op_rocm.dll"
+        else:
+            lib_name = "libvai_custom_op_rocm.so"
     else:
-        lib_name = "libvai_custom_op.so"
+        if platform.system().lower() == 'windows':
+            lib_name = "vai_custom_op.dll"
+        else:
+            lib_name = "libvai_custom_op.so"
     return lib_name
 
 
@@ -83,15 +137,32 @@ def compile_custom_op() -> None:
     extra_cflags.append(include_path_prefix + ort_include)
     extra_cflags.append(include_path_prefix + ort_include + "/core/session")
     extra_cflags.append(include_path_prefix + "/include/gsl-4.0.0")
+    if platform.system().lower() == 'linux':
+        extra_cflags.append("-DTORCH_OP")
 
     extra_cuda_cflags: List[str] = []
     custom_op_name = "libvai_custom_op"
     compile_dir = str(path / "build")
     if not os.path.exists(compile_dir):
         os.makedirs(compile_dir)
-    platform_lib_name = get_platform_lib_name()
-    custom_op_ext = compile_vai_q_onnx_kernel(custom_op_name, str(compile_dir), extra_cuda_cflags, extra_cflags)
-    shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + platform_lib_name)
+    try:
+        platform_lib_name = get_platform_lib_name("cpu")
+        custom_op_ext = compile_vai_custom_op_cpu(custom_op_name, str(compile_dir), extra_cuda_cflags, extra_cflags)
+        shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + platform_lib_name)
+        logger.info("onnx custom_op so build directory " + compile_dir)
+        if torch.cuda.is_available():
+            platform_lib_name = get_platform_lib_name("cuda")
+            custom_op_name += "_cuda"
+            compile_dir = str(path / "build_cuda")
+            if not os.path.exists(compile_dir):
+                os.makedirs(compile_dir)
+            custom_op_ext = compile_vai_custom_op_cuda(custom_op_name, str(compile_dir), extra_cuda_cflags,
+                                                       extra_cflags)
+            shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + platform_lib_name)
+            logger.info("onnx custom_op_cuda so build directory " + compile_dir)
+    except Exception as e:
+        logger.warning("compiler onnx custom op failed: {e}")
+
     end_time = time.time()
     execution_time = end_time - start_time
     logger.info(

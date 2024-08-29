@@ -3,8 +3,16 @@
 // SPDX-License-Identifier: MIT
 //
 
+#pragma once
+
 #ifndef _INCLUDE_CUDA_BFP_KERNEL_H_
 #define _INCLUDE_CUDA_BFP_KERNEL_H_
+
+enum rounding_mode_enum {
+  STD_ROUND = 0, // round half away from zero
+  DPU_ROUND = 1, // round half upward
+  PY3_ROUND = 2  // round half to even
+};
 
 void LaunchBFPCUDAKernel(const float* input,
                            float* output,
@@ -12,7 +20,10 @@ void LaunchBFPCUDAKernel(const float* input,
                            const int axis_size,
                            const int bit_width,
                            const int block_size,
-                           const int rounding_mode);
+                           const int rounding_mode,
+                           int use_compiler_version_cpu_kernel);
+                           
+void LaunchBFloatCUDAKernel(float* input, int n);
 
 void LaunchBFPPrimeCUDAKernel(const float* input,
                               float* output,

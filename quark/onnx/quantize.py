@@ -28,6 +28,7 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
                           skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version, check_opset_version,
                           check_qdq_model, print_quantized_info)
+
 from .registry import QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry
 from .bias_correction import bias_correction
 from .smooth_quant import smooth_transforms
@@ -173,11 +174,7 @@ def quantize_static(
     if check_qdq_model(model_input):
         logger.error(
             "The input model is already a quantized model. Please make sure that input model is a float model.")
-    calib_data_size = extra_options.get('CalibDataSize', None)
-    if calib_data_size is not None:
-        logger.info(f'CalibDataSize is {calib_data_size}, use the {calib_data_size} data for calibration')
-        calib_data_size = int(calib_data_size)
-    cached_data_reader = CachedDataReader(calibration_data_reader, calib_data_size, convert_nchw_to_nhwc)
+    cached_data_reader = CachedDataReader(calibration_data_reader, None, convert_nchw_to_nhwc)
 
     is_save_hist = False
     if "SaveTensorHistFig" in extra_options and extra_options["SaveTensorHistFig"]:
@@ -477,6 +474,15 @@ def quantize_static(
     onnx.save_model(model, model_input, save_as_external_data=use_external_data_format)
     logger.info("Start calibration...")
     start_time = time.perf_counter()
+    # Get calib data reader with specified data size
+    calib_data_size = extra_options.get('CalibDataSize', None)
+    if calib_data_size is not None:
+        logger.info(f'CalibDataSize is {calib_data_size}, use the {calib_data_size} data for calibration')
+        calib_data_size = int(calib_data_size)
+        calib_dr = CachedDataReader(cached_data_reader, calib_data_size, convert_nchw_to_nhwc)
+    else:
+        calib_dr = cached_data_reader
+    # Do calibration
     if isinstance(calibrate_method, PowerOfTwoMethod):
         with tempfile.TemporaryDirectory(prefix="vai.quant.") as quant_tmp_dir:
             calibrator = create_calibrator_power_of_two(
@@ -492,7 +498,7 @@ def quantize_static(
             )
             logger.info(
                 "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
-            calibrator.collect_data(cached_data_reader)
+            calibrator.collect_data(calib_dr)
             if is_ort_version_below("1.16.0"):
                 tensors_range = calibrator.compute_range()
             elif calibrate_method == PowerOfTwoMethod.MinMSE:
@@ -515,7 +521,7 @@ def quantize_static(
             )
             logger.info(
                 "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
-            calibrator.collect_data(cached_data_reader)
+            calibrator.collect_data(calib_dr)
             if is_ort_version_below("1.16.0"):
                 tensors_range = calibrator.compute_range()
             else:
@@ -544,7 +550,7 @@ def quantize_static(
         annotate_op_type.append("InstanceNormalization")
 
     check_static_quant_arguments(quant_format, activation_type, weight_type)
-    if include_fast_ft:
+    if include_fast_ft and include_auto_mp is False:
         check_fast_fintune_arguments(extra_options, activation_type, weight_type)
 
     if int16_scale:
@@ -768,7 +774,11 @@ def quantize_static(
     convert_clip_to_relu = False
     if "ConvertClipToRelu" in extra_options:
         convert_clip_to_relu = extra_options["ConvertClipToRelu"]
-    if convert_clip_to_relu:
+    # This is a post processing of quantization
+    dedicate_dq_node = False
+    if "DedicateDQNode" in extra_options:
+        dedicate_dq_node = extra_options["DedicateDQNode"]
+    if convert_clip_to_relu or dedicate_dq_node:
         model = optimize(
             model,
             op_types_to_quantize,
@@ -781,6 +791,7 @@ def quantize_static(
             fuse_instance_norm=False,
             fuse_l2_norm=False,
             convert_clip_to_relu=convert_clip_to_relu,
+            dedicate_dq_node=dedicate_dq_node,
         )
         if is_ort_version_below("1.16.0"):
             from onnxruntime.quantization.quant_utils import save_and_reload_model

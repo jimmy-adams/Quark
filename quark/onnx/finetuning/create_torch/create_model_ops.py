@@ -7,11 +7,10 @@ import numpy as np
 import torch
 from torch import nn
 import onnx
-from onnx import numpy_helper
 
 from .create_model_utils import (ComputeOperations, NormalizationOperations, ActivationMapping, QuantizeLinearOps,
-                                 DequantizeLinearOps, ONNXModelParser)
-from .quant_base_ops import (QDQModule, QuantizeWrapper)
+                                 DequantizeLinearOps, FixNeuronOps, ONNXModelParser, extract_attr_values)
+from .quant_base_ops import (QuantizationModule, QuantizeWrapper)
 from .quant_conv_ops import (QConv1d, QConv2d, QConv3d, QConvTranspose1d, QConvTranspose2d, QConvTranspose3d)
 from .quant_gemm_ops import (QGemm)
 from .quant_norm_ops import QInstanceNorm2d
@@ -20,44 +19,6 @@ from numpy.typing import NDArray
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
-
-AttributeType = dict(
-    UNDEFINED=0,
-    FLOAT=1,
-    INT=2,
-    STRING=3,
-    TENSOR=4,
-    GRAPH=5,
-    SPARSE_TENSOR=11,
-    FLOATS=6,
-    INTS=7,
-    STRINGS=8,
-    TENSORS=9,
-    GRAPHS=10,
-    SPARSE_TENSORS=12,
-)
-
-
-def extract_attr_values(attr: onnx.AttributeProto) -> Any:
-    """Extract onnx attribute values."""
-    value: Any = None
-    if attr.type == AttributeType["INT"]:
-        value = attr.i
-    elif attr.type == AttributeType["FLOAT"]:
-        value = attr.f
-    elif attr.type == AttributeType["INTS"]:
-        value = tuple(attr.ints)
-    elif attr.type == AttributeType["FLOATS"]:
-        value = tuple(attr.floats)
-    elif attr.type == AttributeType["TENSOR"]:
-        value = numpy_helper.to_array(attr.t)
-    elif attr.type == AttributeType["STRING"]:
-        value = attr.s.decode()
-    elif attr.type == AttributeType["GRAPH"]:
-        value = attr.g
-    else:
-        raise NotImplementedError("Extraction of attribute type {} not implemented.".format(attr.type))
-    return value
 
 
 def param_is_symmetric(params: List[Any]) -> bool:
@@ -213,42 +174,21 @@ def convert_conv(node: onnx.NodeProto, layer_params: List[Any],
     # Create layer's quantizer
     input_quant_info = layer_qinfos[0]
     if input_quant_info is not None:
-        layer.create_input_quantizer(
-            torch.from_numpy(input_quant_info[0]),
-            # The torch.from_numpy does not support uint16 and uint32
-            torch.from_numpy(input_quant_info[1].astype(np.int64)),
-            torch.from_numpy(input_quant_info[2]),
-            torch.from_numpy(input_quant_info[3]),
-            input_quant_info[4],
-            input_quant_info[5])
+        layer.create_input_quantizer(input_quant_info)
 
     weight_quant_info = layer_qinfos[1]
     if weight_quant_info is not None:
-        layer.create_weight_quantizer(
-            torch.from_numpy(weight_quant_info[0]),
-            # The torch.from_numpy does not support uint16 and uint32
-            torch.from_numpy(weight_quant_info[1].astype(np.int64)),
-            torch.from_numpy(weight_quant_info[2]),
-            torch.from_numpy(weight_quant_info[3]),
-            weight_quant_info[4],
-            weight_quant_info[5])
+        layer.create_weight_quantizer(weight_quant_info)
         assert (layer.weight_quantizer is not None), "Layer Weight Quantizer is None"
-        if layer.weight_quantizer.q_folded:
+        if layer.weight_quantizer.q_folded:  # Restore weight
             weight = layer.weight_quantizer.dequantize(torch.tensor(weight)).numpy()
 
     if len(layer_qinfos) > 2:
         bias_quant_info = layer_qinfos[2]
         if bias_quant_info is not None:
-            layer.create_bias_quantizer(
-                torch.from_numpy(bias_quant_info[0]),
-                # The torch.from_numpy does not support uint16 and uint32
-                torch.from_numpy(bias_quant_info[1].astype(np.int64)),
-                torch.from_numpy(bias_quant_info[2]),
-                torch.from_numpy(bias_quant_info[3]),
-                bias_quant_info[4],
-                bias_quant_info[5])
+            layer.create_bias_quantizer(bias_quant_info)
             assert (layer.bias_quantizer is not None), "Layer Bias Quantizer is None"
-            if layer.bias_quantizer.q_folded:
+            if layer.bias_quantizer.q_folded:  # Restore bias
                 bias = layer.bias_quantizer.dequantize(torch.tensor(bias)).numpy()
 
     load_weight_and_bias(layer, weight, bias)
@@ -300,30 +240,21 @@ def convert_gemm(node: onnx.NodeProto, layer_params: List[Any], layer_qinfos: Li
     # Create layer's quantizer
     input_quant_info = layer_qinfos[0]
     if input_quant_info is not None:
-        layer.create_input_quantizer(torch.from_numpy(input_quant_info[0]),
-                                     torch.from_numpy(input_quant_info[1].astype(np.int64)),
-                                     torch.from_numpy(input_quant_info[2]), torch.from_numpy(input_quant_info[3]),
-                                     input_quant_info[4], input_quant_info[5])
+        layer.create_input_quantizer(input_quant_info)
 
     weight_quant_info = layer_qinfos[1]
     if weight_quant_info is not None:
-        layer.create_weight_quantizer(torch.from_numpy(weight_quant_info[0]),
-                                      torch.from_numpy(weight_quant_info[1].astype(np.int64)),
-                                      torch.from_numpy(weight_quant_info[2]), torch.from_numpy(weight_quant_info[3]),
-                                      weight_quant_info[4], weight_quant_info[5])
+        layer.create_weight_quantizer(weight_quant_info)
         assert (layer.weight_quantizer is not None), "Layer Weight Quantizer is None"
-        if layer.weight_quantizer.q_folded:
+        if layer.weight_quantizer.q_folded:  # Restore weight
             weight = layer.weight_quantizer.dequantize(torch.tensor(weight)).numpy()
 
     if len(layer_qinfos) > 2:
         bias_quant_info = layer_qinfos[2]
         if bias_quant_info is not None:
-            layer.create_bias_quantizer(torch.from_numpy(bias_quant_info[0]),
-                                        torch.from_numpy(bias_quant_info[1].astype(np.int64)),
-                                        torch.from_numpy(bias_quant_info[2]), torch.from_numpy(bias_quant_info[3]),
-                                        bias_quant_info[4], bias_quant_info[5])
+            layer.create_bias_quantizer(bias_quant_info)
             assert (layer.bias_quantizer is not None), "Layer Bias Quantizer is None"
-            if layer.bias_quantizer.q_folded:
+            if layer.bias_quantizer.q_folded:  # Restore bias
                 bias = layer.bias_quantizer.dequantize(torch.tensor(bias)).numpy()
 
     load_weight_and_bias(layer, weight, bias)
@@ -367,30 +298,21 @@ def convert_norm(node: onnx.NodeProto, layer_params: List[Any],
     # Create layer's quantizer
     input_quant_info = layer_qinfos[0]
     if input_quant_info is not None:
-        layer.create_input_quantizer(torch.from_numpy(input_quant_info[0]),
-                                     torch.from_numpy(input_quant_info[1].astype(np.int64)),
-                                     torch.from_numpy(input_quant_info[2]), torch.from_numpy(input_quant_info[3]),
-                                     input_quant_info[4], input_quant_info[5])
+        layer.create_input_quantizer(input_quant_info)
 
     weight_quant_info = layer_qinfos[1]
     if weight_quant_info is not None:
-        layer.create_weight_quantizer(torch.from_numpy(weight_quant_info[0]),
-                                      torch.from_numpy(weight_quant_info[1].astype(np.int64)),
-                                      torch.from_numpy(weight_quant_info[2]), torch.from_numpy(weight_quant_info[3]),
-                                      weight_quant_info[4], weight_quant_info[5])
+        layer.create_weight_quantizer(weight_quant_info)
         assert (layer.weight_quantizer is not None), "Layer Weight Quantizer is None"
-        if layer.weight_quantizer.q_folded:
+        if layer.weight_quantizer.q_folded:  # Restore weight
             weight = layer.weight_quantizer.dequantize(torch.tensor(weight)).numpy()
 
     if len(layer_qinfos) > 2:
         bias_quant_info = layer_qinfos[2]
         if bias_quant_info is not None:
-            layer.create_bias_quantizer(torch.from_numpy(bias_quant_info[0]),
-                                        torch.from_numpy(bias_quant_info[1].astype(np.int64)),
-                                        torch.from_numpy(bias_quant_info[2]), torch.from_numpy(bias_quant_info[3]),
-                                        bias_quant_info[4], bias_quant_info[5])
+            layer.create_bias_quantizer(bias_quant_info)
             assert (layer.bias_quantizer is not None), "Layer Bias Quantizer is None"
-            if layer.bias_quantizer.q_folded:
+            if layer.bias_quantizer.q_folded:  # Restore bias
                 bias = layer.bias_quantizer.dequantize(torch.tensor(bias)).numpy()
 
     load_weight_and_bias(layer, weight, bias)
@@ -465,7 +387,7 @@ def convert_act(node: onnx.NodeProto) -> Union[nn.Module, None]:
             return ActivationMapping[node.op_type]
 
 
-def convert_output_qdq(onnx_parser: ONNXModelParser, node: onnx.NodeProto) -> Optional[QDQModule]:
+def convert_output_nodes_to_module(onnx_parser: ONNXModelParser, node: onnx.NodeProto) -> Optional[QuantizationModule]:
     if node is None:
         logger.warning(f"Could not convert output QDQ for {node}")
         return None
@@ -474,17 +396,14 @@ def convert_output_qdq(onnx_parser: ONNXModelParser, node: onnx.NodeProto) -> Op
 
     for quant_info in qinfos:
         if quant_info is not None:
-            # Handling the QDQ in one of outputs
-            return QDQModule(torch.from_numpy(quant_info[0]), torch.from_numpy(quant_info[1].astype(np.int64)),
-                             torch.from_numpy(quant_info[2]), torch.from_numpy(quant_info[3]), quant_info[4],
-                             quant_info[5])
+            return QuantizationModule(quant_info)
 
     return None
 
 
 def convert_ops_to_modules(
     onnx_model: onnx.ModelProto
-) -> Tuple[Optional[nn.Module], Optional[nn.Module], Optional[nn.Module], Optional[QDQModule]]:
+) -> Tuple[Optional[nn.Module], Optional[nn.Module], Optional[nn.Module], Optional[QuantizationModule]]:
     """Convert ONNX operations to Torch modules."""
 
     opset_version = onnx_model.opset_import[0].version
@@ -509,9 +428,9 @@ def convert_ops_to_modules(
         if act_node is None:
             return module, module_pad, None, None
 
-        # Special circumstances 1: Has no act but has output QDQ
-        if act_node.op_type in QuantizeLinearOps + DequantizeLinearOps:
-            return module, module_pad, None, convert_output_qdq(onnx_parser, node)
+        # Special circumstances 1: Has no act but has output quantization ops
+        if act_node.op_type in QuantizeLinearOps + DequantizeLinearOps + FixNeuronOps:
+            return module, module_pad, None, convert_output_nodes_to_module(onnx_parser, node)
 
         module_act = None
 
@@ -542,7 +461,7 @@ def convert_ops_to_modules(
         if module_act is None:
             module_act = convert_act(act_node)
 
-        return module, module_pad, module_act, convert_output_qdq(onnx_parser, act_node)
+        return module, module_pad, module_act, convert_output_nodes_to_module(onnx_parser, act_node)
 
     logger.error("Not found any compute operations in the onnx model")
     return None, None, None, None

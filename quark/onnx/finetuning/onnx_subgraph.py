@@ -21,6 +21,7 @@ logger = ScreenLogger(__name__)
 TARGET_OPS = ['Conv', 'ConvTranspose', 'InstanceNormalization', 'VitisInstanceNormalization', 'Gemm']
 Q = ["QuantizeLinear", "VitisQuantizeLinear"]
 DQ = ["DequantizeLinear", "VitisDequantizeLinear"]
+BFPFN = ["BFPFixNeuron"]
 ACT_OPS = ['Relu', 'PRelu', 'LeakyRelu', 'Tanh', 'Clip', 'Sigmoid', 'Softmax']
 
 
@@ -89,6 +90,8 @@ class Subgraph(object):
         if self.parallel:
             self.q_input_data = self.get_q_paralle_input_data()
             self.q_input_data_list = list(self.q_input_data.values())
+        optim_device = extra_options.get('FastFinetune', {}).get('OptimDevice', 'cpu').lower()
+        self.ort_infer_device = extra_options.get('FastFinetune', {}).get('InferDevice', optim_device).lower()
 
     def get_f_tensor_to_producer(self) -> Dict[str, NodeProto]:
         onnx_fmodel = ONNXModel(self.fmodel)
@@ -146,6 +149,14 @@ class Subgraph(object):
                 # ensure weight of conv is initializer
                 if dq_inp_0_node.op_type in Q and isinstance(w_inp_0_node, TensorProto):
                     return dq_inp_0_node.input[0]
+            elif inp_0_node.op_type in BFPFN and inp_1_node.op_type in BFPFN:
+                w_node = inp_1_node
+                w_inp_0 = w_node.input[0]
+                w_inp_0_node = self.q_tensor_to_producer[w_inp_0]
+                # ensure weight of conv is initializer
+                if isinstance(w_inp_0_node, TensorProto):
+                    return inp_0_node.input[0]
+
             return []
         except Exception as e:
             logger.debug(f"Cannot find start tensor because {e}")
@@ -165,6 +176,13 @@ class Subgraph(object):
                     q_out_0_node = self.q_tensor_to_consumer[q_out_0]
                     if q_out_0_node.op_type in DQ:
                         return q_out_0_node.output[0], False
+
+            elif out_0_node.op_type in BFPFN:
+                if not self.output_qdq:
+                    return out_0, False
+                else:
+                    # Remove qdq after output
+                    return out_0_node.output[0], False
             else:
                 a_node = out_0_node
                 if a_node.op_type in ACT_OPS:
@@ -180,6 +198,8 @@ class Subgraph(object):
                             q_out_0_node = self.q_tensor_to_consumer[q_out_0]
                             if q_out_0_node.op_type in DQ:
                                 return q_out_0_node.output[0], True
+                        elif a_out_0_node.op_type in BFPFN:
+                            return a_out_0_node.output[0], True
                         else:
                             return a_out_0, True
                 else:
@@ -254,7 +274,8 @@ class Subgraph(object):
         f_input_data: Dict[int, Union[NDArray[Any], List[NDArray[Any]]]] = {}
         f_output_data: Dict[int, Union[NDArray[Any], List[NDArray[Any]]]] = {}
 
-        f_session = ort.InferenceSession(augmented_fmodel_path, providers=['CUDAExecutionProvider'])
+        f_session = ort.InferenceSession(augmented_fmodel_path,
+                                         providers=['CUDAExecutionProvider', 'CPUExecutionProvider'])
 
         for i, _ in enumerate(self.fsubgraph_input_tensor_list):
             f_input_data[i] = []
@@ -304,7 +325,9 @@ class Subgraph(object):
         q_sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
         register_custom_ops_library(q_sess_options)
 
-        q_session = ort.InferenceSession(augmented_qmodel_path, q_sess_options, providers=['CPUExecutionProvider'])
+        q_session = ort.InferenceSession(augmented_qmodel_path,
+                                         q_sess_options,
+                                         providers=['CPUExecutionProvider', 'CPUExecutionProvider'])
 
         for i, _ in enumerate(self.qsubgraph_input_tensor_list):
             q_input_data[i] = []
@@ -352,9 +375,40 @@ class Subgraph(object):
                 onnx.save(aug_model, augmented_qmodel_path)
         q_sess_options = ort.SessionOptions()
         q_sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+        from typing import Callable, Optional
+        vai_library_path: Optional[Callable[[str], str]] = None
+        try:
+            # The custom op library may not have been compiled
+            from quark.onnx.operators.custom_ops import get_library_path as vai_library_path
+        except Exception as e:
+            # Try to import from original path but may raise an error when call get_library_path
+            vai_library_path = None
 
-        register_custom_ops_library(q_sess_options)
-        q_session = ort.InferenceSession(augmented_qmodel_path, q_sess_options, providers=['CPUExecutionProvider'])
+        onnx_infer_device = 'cpu'
+        onnx_provider: Union[str, Tuple[str, Dict[str, int]]] = 'CPUExecutionProvider'
+        if self.ort_infer_device.startswith('cuda'):
+            onnx_infer_device = 'cuda'
+            dp_decive_ids = [int(i) for i in self.ort_infer_device[5:].split(',')]
+            onnx_provider = ('CUDAExecutionProvider', {'device_id': dp_decive_ids[0]})
+        elif self.ort_infer_device.startswith('cpu'):
+            onnx_infer_device = 'cpu'
+            onnx_provider = 'CPUExecutionProvider'
+        else:
+            onnx_infer_device = 'cpu'
+            onnx_provider = 'CPUExecutionProvider'
+
+        providers = ort.get_available_providers()
+        if 'CUDAExecutionProvider' not in providers:
+            onnx_infer_device = 'cpu'
+            onnx_provider = 'CPUExecutionProvider'
+        try:
+            if vai_library_path is not None:
+                q_sess_options.register_custom_ops_library(vai_library_path(onnx_infer_device))
+        except Exception as e:
+            logger.warning("Due to mismatch of dependent libraries, the custom op library "
+                           "from the pre-built wheel package failed to register with ORT. "
+                           "Please try to re-build the vai_q_onnx in current environment.")
+        q_session = ort.InferenceSession(augmented_qmodel_path, q_sess_options, providers=[onnx_provider])
 
         q_input_data: Union[NDArray[Any], List[NDArray[Any]]] = []
 

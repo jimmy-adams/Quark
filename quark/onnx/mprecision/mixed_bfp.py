@@ -82,6 +82,11 @@ def mixed_bfp_kernel(model: onnx.ModelProto, target_op_type: List[str], bfp_attr
                 domain=COP_DOMAIN,
             )
             for k, v in bfp_attrs.items():
+                if k == 'convert_to_bfloat_before_bfp':
+                    v = 0
+                elif k == "axis":
+                    if node.op_type == "MatMul" or tensor_index == 2:
+                        v = 0
                 fn_node.attribute.append(onnx.helper.make_attribute(k, v))
 
             input_qdqs.append(dq)
@@ -121,12 +126,16 @@ def mixed_bfp_kernel(model: onnx.ModelProto, target_op_type: List[str], bfp_attr
                 domain=COP_DOMAIN,
             )
             for k, v in bfp_attrs.items():
+                if k == "axis":
+                    if node.op_type == "ReduceMean":
+                        v = 3
                 fn_node.attribute.append(onnx.helper.make_attribute(k, v))
 
             parser.onnx_model.replace_input_of_all_nodes(insert_tensor_name, fn_output_name)
             added_fns[insert_tensor_name] = fn_node
 
     # For output activation, insert BFPFixNeurons and should skip non-linear nodes
+    """
     for node in model.graph.node:
         if node.op_type not in target_op_type:
             continue
@@ -151,10 +160,14 @@ def mixed_bfp_kernel(model: onnx.ModelProto, target_op_type: List[str], bfp_attr
                 domain=COP_DOMAIN,
             )
             for k, v in bfp_attrs.items():
+                if k == "axis":
+                    if node.op_type == "ReduceMean":
+                        v = 3
                 fn_node.attribute.append(onnx.helper.make_attribute(k, v))
 
             parser.onnx_model.replace_input_of_all_nodes(insert_tensor_name, fn_output_name)
             added_fns[insert_tensor_name] = fn_node
+    """
 
     parser.onnx_model.remove_nodes(input_qdqs)
     parser.onnx_model.add_nodes(added_fns.values())

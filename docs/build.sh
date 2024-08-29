@@ -28,6 +28,7 @@ cp -f ../examples/onnx/image_classification/README.rst ./_docs/quark_example_onn
 cp -f ../examples/onnx/accuracy_improvement/adaround/README.rst ./_docs/quark_examples_onnx_adaround_gen.rst
 cp -f ../examples/onnx/accuracy_improvement/adaquant/README.rst ./_docs/quark_example_onnx_adaquant_gen.rst
 cp -f ../examples/onnx/accuracy_improvement/cle/README.rst ./_docs/quark_example_onnx_cle_gen.rst
+cp -f ../examples/onnx/accuracy_improvement/BFP/README.rst ./_docs/quark_example_onnx_BFP_gen.rst
 cp -f ../examples/onnx/accuracy_improvement/mixed_precision/README.rst ./_docs/quark_onnx_example_mixed_precision_gen.rst
 
 echo "[QUARK-INFO] Relocate links..."
@@ -45,6 +46,7 @@ sed -i "s|../../examples/torch/extensions/brevitas/README|./quark_example_torch_
 sed -i "s|../../examples/onnx/image_classification/README|./quark_example_onnx_image_classification_gen|g" ./_docs/example.rst
 sed -i "s|../../examples/onnx/accuracy_improvement/adaround/README|./quark_examples_onnx_adaround_gen|g" ./_docs/example.rst
 sed -i "s|../../examples/onnx/accuracy_improvement/adaquant/README|./quark_example_onnx_adaquant_gen|g" ./_docs/example.rst
+sed -i "s|../../examples/onnx/accuracy_improvement/BFP/README|./quark_example_onnx_BFP_gen|g" ./_docs/example.rst
 sed -i "s|../../examples/onnx/accuracy_improvement/cle/README|./quark_example_onnx_cle_gen|g" ./_docs/example.rst
 sed -i "s|../../examples/onnx/accuracy_improvement/mixed_precision/README|./quark_onnx_example_mixed_precision_gen|g" ./_docs/example.rst
 

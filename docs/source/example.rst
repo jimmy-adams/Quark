@@ -18,6 +18,7 @@ Quark for ONNX
 * `Dynamic Quantization <../../examples/onnx/dynamic_quantization/README.rst>`__
 * `Fast Finetune AdaRound <../../examples/onnx/accuracy_improvement/adaround/README.rst>`__
 * `Fast Finetune AdaQuant <../../examples/onnx/accuracy_improvement/adaquant/README.rst>`__
+* `BFP Quantization <../../examples/onnx/accuracy_improvement/BFP/README.rst>`__
 * `Mixed Precision <../../examples/onnx/accuracy_improvement/mixed_precision/README.rst>`__
 * `Cross-Layer Equalization <../../examples/onnx/accuracy_improvement/cle/README.rst>`__
 

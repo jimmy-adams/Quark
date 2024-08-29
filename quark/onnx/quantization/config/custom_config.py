@@ -161,6 +161,23 @@ BF16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
 
 BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax, quant_format=VitisQuantFormat.BFPFixNeuron)
 
+BFP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                           quant_format=VitisQuantFormat.BFPFixNeuron,
+                                           include_fast_ft=True,
+                                           extra_options={
+                                               'FastFinetune': {
+                                                   'DataSize': 100,
+                                                   'FixedSeed': 1705472343,
+                                                   'BatchSize': 5,
+                                                   'NumIterations': 100,
+                                                   'LearningRate': 0.000001,
+                                                   'OptimAlgorithm': 'adaquant',
+                                                   'OptimDevice': 'cuda:0',
+                                                   'InferDevice': 'cuda:0',
+                                                   'EarlyStop': True,
+                                               }
+                                           })
+
 S16S16_MIXED_S8S8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
                                               quant_format=VitisQuantFormat.QDQ,
                                               activation_type=VitisQuantType.QInt16,
@@ -175,6 +192,25 @@ S16S16_MIXED_S8S8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod
                                                       'OutputIndex': 0,
                                                   }
                                               })
+
+BF16_MIXED_BFP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                                      quant_format=VitisQuantFormat.QDQ,
+                                                      activation_type=VitisQuantType.QBFloat16,
+                                                      weight_type=VitisQuantType.QBFloat16,
+                                                      include_auto_mp=True,
+                                                      include_fast_ft=True,
+                                                      extra_options={
+                                                          'ActivationSymmetric': True,
+                                                          'QuantizeBias': False,
+                                                          'DedicateDQNode': True,
+                                                          'CalibDataSize': 1,
+                                                          'AutoMixprecision': {
+                                                              'ActTargetQuantType': VitisQuantType.QBFP,
+                                                              'WeightTargetQuantType': VitisQuantType.QBFP,
+                                                              'OutputIndex': 0,
+                                                          },
+                                                          'FastFinetune': DEFAULT_ADAQUANT_PARAMS
+                                                      })
 
 # configs for amateurs
 INT8_CNN_DEFAULT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
@@ -261,7 +297,9 @@ DefaultConfigMapping = {
     'U16S8_AAWS_ADAQUANT': U16S8_AAWS_ADAQUANT_CONFIG,
     'BF16': BF16_CONFIG,
     'BFP16': BFP16_CONFIG,
+    'BFP16_ADAQUANT': BFP16_ADAQUANT_CONFIG,
     'S16S16_MIXED_S8S8': S16S16_MIXED_S8S8_CONFIG,
+    'BF16_MIXED_BFP16_ADAQUANT': BF16_MIXED_BFP16_ADAQUANT_CONFIG,
     # configs for amateur
     'INT8_CNN_DEFAULT': INT8_CNN_DEFAULT_CONFIG,
     'INT16_CNN_DEFAULT': INT16_CNN_DEFAULT_CONFIG,

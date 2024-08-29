@@ -3,10 +3,12 @@
 # SPDX-License-Identifier: MIT
 #
 
-from abc import ABC, abstractmethod
-from typing import Optional, Tuple, Dict, Any, List
-
 import torch
+import numpy
+from abc import ABC, abstractmethod
+from typing import Optional, Union, Tuple, Dict, Any, List
+
+from .quant_base_fns import BFPQuantizer as FNQuantizer
 
 
 class RoundHalfToEven(torch.autograd.Function):
@@ -311,22 +313,32 @@ class AdaroundQuantizer(Quantizer):
         return h_alpha
 
 
-class QDQModule(torch.nn.Module):
-    """ A pytorch module that behaves as ONNX's QDQ pair """
+class QuantizationModule(torch.nn.Module):
+    """ A pytorch module that behaves as ONNX quantization nodes """
 
-    def __init__(self,
-                 scale: torch.Tensor,
-                 zero_point: torch.Tensor,
-                 min_q: torch.Tensor,
-                 max_q: torch.Tensor,
-                 ch_axis: int = 0,
-                 q_folded: bool = False) -> None:
+    def __init__(
+        self, quant_info: Union[Tuple[numpy.typing.NDArray[numpy.float32], numpy.typing.NDArray[Any],
+                                      numpy.typing.NDArray[Any], numpy.typing.NDArray[Any], int, bool], Dict[str, Any],
+                                None]
+    ) -> None:
         super().__init__()
 
-        self.quantizer = Quantizer(scale, zero_point, min_q, max_q, ch_axis, q_folded)
+        self.quantizer: Optional[Union[Quantizer, FNQuantizer]] = None
+
+        if isinstance(quant_info, dict):
+            self.quantizer = FNQuantizer(quant_info)
+        elif isinstance(quant_info, tuple):
+            self.quantizer = Quantizer(torch.from_numpy(quant_info[0]), torch.from_numpy(quant_info[1]),
+                                       torch.from_numpy(quant_info[2]), torch.from_numpy(quant_info[3]), quant_info[4],
+                                       quant_info[5])
+        else:
+            raise ValueError("Invalid quantization info: {}".format(quant_info))
 
     def forward(self, tensor: torch.Tensor) -> Any:
-        return self.quantizer(tensor)  # no type ignore
+        if self.quantizer is None:
+            return tensor
+        else:
+            return self.quantizer(tensor)
 
 
 class QuantizeWrapper(torch.nn.Module, ABC):
@@ -340,9 +352,9 @@ class QuantizeWrapper(torch.nn.Module, ABC):
         self.w_alpha: float = w_alpha
         self.b_beta: float = b_beta
 
-        self.input_quantizer: Optional[Quantizer] = None
-        self.weight_quantizer: Optional[Quantizer] = None
-        self.bias_quantizer: Optional[Quantizer] = None
+        self.input_quantizer: Optional[Union[Quantizer, FNQuantizer]] = None
+        self.weight_quantizer: Optional[Union[Quantizer, FNQuantizer]] = None
+        self.bias_quantizer: Optional[Union[Quantizer, FNQuantizer]] = None
 
         # This quantize wrapper is for the modules that should have weight
         assert hasattr(self, 'weight') and f'{type(self)} does not contain weight'
@@ -351,35 +363,86 @@ class QuantizeWrapper(torch.nn.Module, ABC):
         # If false, do not to get the optimized weight or bias from the wrapperred module.
         self.opt_gained: Optional[bool] = None
 
-    def create_input_quantizer(self,
-                               scale: torch.Tensor,
-                               zero_point: torch.Tensor,
-                               min_q: torch.Tensor,
-                               max_q: torch.Tensor,
-                               ch_axis: int = 0,
-                               q_folded: bool = False) -> None:
+    def create_input_qdq_quantizer(self,
+                                   scale: torch.Tensor,
+                                   zero_point: torch.Tensor,
+                                   min_q: torch.Tensor,
+                                   max_q: torch.Tensor,
+                                   ch_axis: int = 0,
+                                   q_folded: bool = False) -> None:
         # Activation should have QuantizeLinear and DequantizeLinear pair
         self.input_quantizer = Quantizer(scale, zero_point, min_q, max_q, ch_axis, q_folded)
 
-    def create_weight_quantizer(self,
-                                scale: torch.Tensor,
-                                zero_point: torch.Tensor,
-                                min_q: torch.Tensor,
-                                max_q: torch.Tensor,
-                                ch_axis: int = 0,
-                                q_folded: bool = False) -> None:
+    def create_weight_qdq_quantizer(self,
+                                    scale: torch.Tensor,
+                                    zero_point: torch.Tensor,
+                                    min_q: torch.Tensor,
+                                    max_q: torch.Tensor,
+                                    ch_axis: int = 0,
+                                    q_folded: bool = False) -> None:
         # QuantizeLinear may be folded for weight
         self.weight_quantizer = Quantizer(scale, zero_point, min_q, max_q, ch_axis, q_folded)
 
-    def create_bias_quantizer(self,
-                              scale: torch.Tensor,
-                              zero_point: torch.Tensor,
-                              min_q: torch.Tensor,
-                              max_q: torch.Tensor,
-                              ch_axis: int = 0,
-                              q_folded: bool = False) -> None:
+    def create_bias_qdq_quantizer(self,
+                                  scale: torch.Tensor,
+                                  zero_point: torch.Tensor,
+                                  min_q: torch.Tensor,
+                                  max_q: torch.Tensor,
+                                  ch_axis: int = 0,
+                                  q_folded: bool = False) -> None:
         # QuantizeLinear always be folded for bias
         self.bias_quantizer = Quantizer(scale, zero_point, min_q, max_q, ch_axis, q_folded)
+
+    def create_input_fn_quantizer(self, attrs: Dict[str, Any]) -> None:
+        self.input_quantizer = FNQuantizer(attrs)
+
+    def create_weight_fn_quantizer(self, attrs: Dict[str, Any]) -> None:
+        self.weight_quantizer = FNQuantizer(attrs)
+
+    def create_bias_fn_quantizer(self, attrs: Dict[str, Any]) -> None:
+        self.bias_quantizer = FNQuantizer(attrs)
+
+    def create_input_quantizer(
+        self, quant_info: Union[Tuple[numpy.typing.NDArray[numpy.float32], numpy.typing.NDArray[Any],
+                                      numpy.typing.NDArray[Any], numpy.typing.NDArray[Any], int, bool], Dict[str, Any],
+                                None]
+    ) -> None:
+        if isinstance(quant_info, dict):
+            self.create_input_fn_quantizer(quant_info)
+        elif isinstance(quant_info, tuple):
+            self.create_input_qdq_quantizer(torch.from_numpy(quant_info[0]), torch.from_numpy(quant_info[1]),
+                                            torch.from_numpy(quant_info[2]), torch.from_numpy(quant_info[3]),
+                                            quant_info[4], quant_info[5])
+        else:
+            raise ValueError("Invalid quantization info: {}".format(quant_info))
+
+    def create_weight_quantizer(
+        self, quant_info: Union[Tuple[numpy.typing.NDArray[numpy.float32], numpy.typing.NDArray[Any],
+                                      numpy.typing.NDArray[Any], numpy.typing.NDArray[Any], int, bool], Dict[str, Any],
+                                None]
+    ) -> None:
+        if isinstance(quant_info, dict):
+            self.create_weight_fn_quantizer(quant_info)
+        elif isinstance(quant_info, tuple):
+            self.create_weight_qdq_quantizer(torch.from_numpy(quant_info[0]), torch.from_numpy(quant_info[1]),
+                                             torch.from_numpy(quant_info[2]), torch.from_numpy(quant_info[3]),
+                                             quant_info[4], quant_info[5])
+        else:
+            raise ValueError("Invalid quantization info: {}".format(quant_info))
+
+    def create_bias_quantizer(
+        self, quant_info: Union[Tuple[numpy.typing.NDArray[numpy.float32], numpy.typing.NDArray[Any],
+                                      numpy.typing.NDArray[Any], numpy.typing.NDArray[Any], int, bool], Dict[str, Any],
+                                None]
+    ) -> None:
+        if isinstance(quant_info, dict):
+            self.create_bias_fn_quantizer(quant_info)
+        elif isinstance(quant_info, tuple):
+            self.create_bias_qdq_quantizer(torch.from_numpy(quant_info[0]), torch.from_numpy(quant_info[1]),
+                                           torch.from_numpy(quant_info[2]), torch.from_numpy(quant_info[3]),
+                                           quant_info[4], quant_info[5])
+        else:
+            raise ValueError("Invalid quantization info: {}".format(quant_info))
 
     @abstractmethod
     def forward_impl(self, input: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
@@ -387,7 +450,9 @@ class QuantizeWrapper(torch.nn.Module, ABC):
 
     def forward(self, input: torch.Tensor, output_size: Optional[List[int]] = None) -> torch.Tensor:
         if self.input_quantizer is not None:
-            input = self.input_quantizer(input)
+            tensor = self.input_quantizer(input)
+        else:
+            tensor = input
 
         if self.weight_quantizer is not None:
             weight = self.weight_quantizer(self.weight)
@@ -396,7 +461,7 @@ class QuantizeWrapper(torch.nn.Module, ABC):
 
         weight = weight * self.w_alpha
 
-        output = self.forward_impl(input, weight)
+        output = self.forward_impl(tensor, weight)
 
         if self.bias is not None:
             if self.bias_quantizer is not None:

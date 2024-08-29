@@ -2,6 +2,9 @@
 // Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 //
+
+#pragma once
+
 #ifndef _INCLUDE_CPU_BFP_H_
 #define _INCLUDE_CPU_BFP_H_
 
@@ -16,7 +19,10 @@ void LaunchBFPCPUKernel(const float* input,
                           int n,
                           int bit_width,
                           int block_size,
-                          int rounding_mode);
+                          int rounding_mode,
+                          int use_compiler_version_cpu_kernel);
+
+void Float2BFloat(float* input, int n);
 
 void LaunchBFPPrimeCPUKernel(const float* input,
                              float* output,

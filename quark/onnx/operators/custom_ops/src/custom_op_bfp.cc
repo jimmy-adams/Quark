@@ -39,7 +39,8 @@ BFPFixNeuronKernel::BFPFixNeuronKernel(
     int64_t rounding_mode,
     int64_t sub_block_size,
     int64_t sub_block_shift_bits,
-    int64_t convert_to_bfloat_before_bfp) : 
+    int64_t convert_to_bfloat_before_bfp,
+    int64_t use_compiler_version_cpu_kernel) : 
       ort_(ort_api), 
       bfp_method_(bfp_method),
       axis_(axis),
@@ -48,7 +49,8 @@ BFPFixNeuronKernel::BFPFixNeuronKernel(
       rounding_mode_(rounding_mode),
       sub_block_size_(sub_block_size),
       sub_block_shift_bits_(sub_block_shift_bits),
-      convert_to_bfloat_before_bfp_(convert_to_bfloat_before_bfp) {
+      convert_to_bfloat_before_bfp_(convert_to_bfloat_before_bfp),
+      use_compiler_version_cpu_kernel_(use_compiler_version_cpu_kernel) {
   Ort::ConstKernelInfo info{k_info};
   info_copy_ = info.Copy();
 }
@@ -62,7 +64,7 @@ Ort::Value BFPFixNeuronKernel::do_bfp(Ort::Value &input) {
     input.GetTensorMemoryInfo(), (float*)b.get_data_ptr(), element_count, dimensions.data(), dimensions.size());
   
   if (bfp_method_ == "to_bfp") {
-    to_bfp(input, bit_width_, block_size_, rounding_mode_, output);
+    to_bfp(input, bit_width_, block_size_, rounding_mode_, output, use_compiler_version_cpu_kernel_);
   //  Here we try to be compatible with the old method name 'to_bfp_prime_shared'
   } else if (bfp_method_ == "to_bfp_prime" || bfp_method_ == "to_bfp_prime_shared") {
     to_bfp_prime(
@@ -73,6 +75,10 @@ Ort::Value BFPFixNeuronKernel::do_bfp(Ort::Value &input) {
     throw std::invalid_argument(
       "Invalid bfp_method, valid bfp_method should be one of [\"to_bfp\", \"to_bfp_prime\"], current bfp_method is " + bfp_method_);
   }
+
+  #ifdef USE_CUDA
+      cudaDeviceSynchronize();
+  #endif
   return output;
 }
 
@@ -86,14 +92,13 @@ void BFPFixNeuronKernel::Compute(OrtKernelContext* context) {
     input_value.GetTensorTypeAndShapeInfo().GetElementCount(), 
     dimensions.data(), dimensions.size());
 
-#ifndef USE_CUDA
+  #ifdef USE_CUDA
+      cudaDeviceSynchronize();
+  #endif
+
   if (convert_to_bfloat_before_bfp_ != 0) {
-    float * ptr = input_tensor.GetTensorMutableData<float>();
-    for (int i = 0; i < input_tensor.GetTensorTypeAndShapeInfo().GetElementCount(); i++) {
-      *(ptr + i) = vai_q::float2bfloat_cpu(*(ptr + i), "false");
-    }
+    to_bfloat(input_tensor);
   }
-#endif
 
   Ort::Value ret{nullptr};
   if (input_tensor.GetTensorTypeAndShapeInfo().GetElementCount() == 1) {
@@ -110,10 +115,12 @@ void BFPFixNeuronKernel::Compute(OrtKernelContext* context) {
     auto transposed_tensor = transpose(context, input_tensor, axis_, dimensions.size() - 1);
     auto padded_tensor = pad(context, transposed_tensor, block_size_);
     auto bfp_tensor = do_bfp(padded_tensor);
-    // auto bfp_tensor = std::move(padded_tensor);
     auto sliced_tensor = slice(context, bfp_tensor, dimensions[axis_]);
     ret = transpose(context, sliced_tensor, axis_, dimensions.size() - 1);
   }
+  #ifdef USE_CUDA
+      cudaDeviceSynchronize();
+  #endif
   auto output = ctx.GetOutput(0, ret.GetTensorTypeAndShapeInfo().GetShape());
 
 #ifdef USE_CUDA
@@ -141,7 +148,13 @@ void BFPFixNeuronKernel::create_pad_op() {
   std::string mode_str = "constant";
   auto mode = Ort::OpAttr("mode", mode_str.c_str(), 1, OrtOpAttrType::ORT_OP_ATTR_STRING);
   Ort::OpAttr attrs[1] = {std::move(mode)};
-  op_pad_ = Ort::Op::Create(info_copy_, "Pad", "", 18,
+  #ifdef USE_CUDA
+    int64_t opset = 13; // Op of this opset have a CUDA implementation
+  #else
+    int64_t opset = 18;
+  #endif
+
+  op_pad_ = Ort::Op::Create(info_copy_, "Pad", "", opset,
                             add_type_constraint_names,
                             add_type_constraint_values,
                             3, attrs, 1, 3, 1);
@@ -181,6 +194,9 @@ Ort::Value BFPFixNeuronKernel::pad(OrtKernelContext* context, Ort::Value &input,
   const OrtValue* inputs[3] = {input, pad_tensor, const_value_tensor};
   OrtValue* outputs[1] = {output};
   op_pad_.Invoke(context, inputs, 3, outputs, 1);
+  #ifdef USE_CUDA
+      cudaDeviceSynchronize();
+  #endif
   return output;
 }
 
@@ -223,6 +239,9 @@ Ort::Value BFPFixNeuronKernel::transpose(OrtKernelContext* context, Ort::Value &
   const OrtValue* inputs[1] = {input};
   OrtValue* outputs[1] = {output};
   op_transpose_.Invoke(context, inputs, 1, outputs, 1);
+  #ifdef USE_CUDA
+      cudaDeviceSynchronize();
+  #endif
   return output;
 }
 
@@ -279,5 +298,8 @@ Ort::Value BFPFixNeuronKernel::slice(OrtKernelContext* context, Ort::Value &inpu
   const OrtValue* inputs[] = {input, start_tensor, end_tensor, axes_tensor, steps_tensor};
   OrtValue* outputs[] = {output};
   op_slice_.Invoke(context, inputs, 5, outputs, 1);
+  #ifdef USE_CUDA
+      cudaDeviceSynchronize();
+  #endif
   return output;
 }

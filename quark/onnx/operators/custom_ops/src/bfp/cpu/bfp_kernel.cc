@@ -9,6 +9,10 @@
 #include "bfp/cpu/bfp_kernel.h"
 #include <iostream>
 
+namespace vai_q {
+  extern float float2bfloat_cpu(const float x, std::string str = "false");
+}
+
 uint32_t __float_as_uint(float x) {
   return *reinterpret_cast<uint32_t*>(&x);
 }
@@ -99,10 +103,88 @@ void BFPCPUKernel(const float* input,
   }
 }
 
-uint32_t round_bits(int sign,
-                    uint32_t x,
-                    uint32_t num_tail_bits,
-                    uint32_t upper_bound,
+void BFPCPUKernelCompiler(const float* input,
+                  float* output,
+                  int n,
+                  int index,
+                  int stride,
+                  int bit_width,
+                  rounding_mode_enum rounding_mode) {
+  uint32_t shared_exp = 0;
+  // Loop over block to find shared exponent.
+  for (int i = index; i < n; i += stride) {
+    uint32_t exp = GetExponentCPU(input[i]);
+    if (exp == 0xff) {
+      exp = 0;
+    }
+    // Shared exponent is max of exponents.
+    if (exp > shared_exp) {
+      shared_exp = exp;
+    }
+  }
+  // Minus 127 to get unbiased value.
+  int shared_exp_value = static_cast<int>(shared_exp) - 127;
+  // 1 sign bit, 8 exp bits.
+  int m_bits = bit_width - 9;
+  float scale = std::pow(2.0, shared_exp_value - (m_bits - 1));
+  for (int i = index; i < n; i += stride) {
+    uint32_t exp = GetExponentCPU(input[i]);
+    if (exp == shared_exp) {
+      float x;
+      switch (rounding_mode) {
+        case STD_ROUND:
+          x = std::round(input[i] / scale);
+          break;
+        case DPU_ROUND:
+          x = dpu_round(input[i] / scale);
+          break;
+        case PY3_ROUND:
+          x = py3_round(input[i] / scale);
+          break;
+        default:
+          break;
+      }
+      if (x >= 128 || x < -128) {
+        shared_exp += 1;
+        shared_exp_value += 1;
+        scale *= 2.0;
+        break;
+      }
+    }
+  }
+  float max_v = std::pow(2.0, shared_exp_value) * (std::pow(2.0, m_bits) - 1);
+  float min_v = -std::pow(2.0, shared_exp_value) * (std::pow(2.0, m_bits));
+  for (int i = index; i < n; i += stride) {
+    // Output +-0/NaN/Inf as is.
+    uint32_t exp = GetExponentCPU(input[i]);
+    if (exp == 0xff) {
+      output[i] = input[i];
+    } else {
+      float x;
+      switch (rounding_mode)
+      {
+      case STD_ROUND:
+        x = std::round(input[i] / scale) * scale;
+        break;
+      case DPU_ROUND:
+        x = dpu_round(input[i] / scale) * scale;
+        break;
+      case PY3_ROUND:
+        x = py3_round(input[i] / scale) * scale;
+        break;
+      default:
+        break;
+      }
+      // Clamp(x, min_v, max_v)
+      output[i] = std::max(min_v, std::min(x, max_v));
+    }
+  }
+}
+
+uint32_t round_bits(int sign, 
+                    uint32_t x, 
+                    uint32_t num_tail_bits, 
+                    uint32_t upper_bound, 
                     rounding_mode_enum rounding_mode) {
   if (num_tail_bits == 0) return x;
   if (num_tail_bits > 25) return 0;
@@ -195,16 +277,30 @@ void BFPPrimeCPUKernel(const float* input,
   }
 }
 
+void Float2BFloat(float* input, int n) {
+  for (int i = 0; i < n; i++) {
+    *(input + i) = vai_q::float2bfloat_cpu(*(input + i), "false");
+  }
+}
+
 void LaunchBFPCPUKernel(const float* input,
                           float* output,
                           int n,
                           int bit_width,
                           int block_size,
-                          int rounding_mode) {
+                          int rounding_mode,
+                          int use_compiler_version_cpu_kernel) {
   int num_blocks = n / block_size;
   for (int index = 0; index < num_blocks; index++) {
-    BFPCPUKernel(input, output, index * block_size + block_size,
-                 index * block_size, 1, bit_width, (rounding_mode_enum)rounding_mode);
+    if (use_compiler_version_cpu_kernel == 0) {
+      BFPCPUKernel(
+        input, output, index * block_size + block_size,
+        index * block_size, 1, bit_width, (rounding_mode_enum)rounding_mode);
+    } else {
+      BFPCPUKernelCompiler(
+        input, output, index * block_size + block_size,
+        index * block_size, 1, bit_width, (rounding_mode_enum)rounding_mode);
+    }
   }
 }
 

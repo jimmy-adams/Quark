@@ -5,11 +5,10 @@
 from quark.shares.utils.log import ScreenLogger
 import numpy as np
 from math import sqrt
-
+import copy
 import onnx
 from onnxruntime.quantization.onnx_model import ONNXModel
-from .quant_utils import get_clip_min_max
-
+from .quant_utils import (QUANT_OP_TYPES, DEQUANT_OP_TYPES, get_clip_min_max)
 from typing import Tuple, List, Optional, Union, Any
 from numpy.typing import NDArray
 from onnx import ModelProto, NodeProto
@@ -978,6 +977,89 @@ class Optimize(object):
         onnx_model.topological_sort()
         self.model = onnx_model.model
 
+    def dedicate_dq_node(self) -> None:
+        onnx_model = ONNXModel(self.model)
+        output_name_to_node = onnx_model.output_name_to_node()
+        input_name_to_nodes = onnx_model.input_name_to_nodes()
+
+        nodes_to_add = []
+
+        for node in onnx_model.model.graph.node:
+            if node.op_type not in DEQUANT_OP_TYPES:
+                continue
+
+            # Deal with the implicit condition of multiple consumers
+            consumers = []
+            if onnx_model.is_graph_output(node.output[0]):
+                consumers = [node]  # Just to occupy the position
+
+            if node.output[0] not in input_name_to_nodes:
+                continue
+            children = input_name_to_nodes[node.output[0]]
+            if len(children) + len(consumers) < 2:
+                continue
+
+            consumers = consumers + children
+
+            if node.input[0] not in output_name_to_node:
+                continue
+            parent = output_name_to_node[node.input[0]]
+            if parent.op_type not in QUANT_OP_TYPES:
+                continue
+
+            # If this is a shared weight, copy Q as well
+            if onnx_model.get_initializer(parent.input[0]) is not None:
+                copy_q = True
+            else:
+                copy_q = False
+
+            for index, consumer in enumerate(consumers):
+                if index == 0:
+                    continue
+
+                postfix = f"_{index}"
+
+                if copy_q:  # Copy a new QuantizedLinear node
+                    parent_new = copy.deepcopy(parent)
+                    parent_new.name = parent_new.name + postfix
+                    parent_new.output[0] = parent_new.output[0] + postfix
+                    nodes_to_add.append(parent_new)
+
+                    output_info = next(
+                        (info for info in onnx_model.model.graph.value_info if info.name == parent.output[0]), None)
+                    output_info_new = next(
+                        (info for info in onnx_model.model.graph.value_info if info.name == parent_new.output[0]), None)
+                    if output_info is not None and output_info_new is None:
+                        output_info_new = copy.deepcopy(output_info)
+                        output_info_new.name = parent_new.output[0]
+                        onnx_model.model.graph.value_info.extend([output_info_new])
+
+                # Copy a new DequantizeLinear node
+                node_new = copy.deepcopy(node)
+                node_new.name = node.name + postfix
+                node_new.output[0] = node.output[0] + postfix
+                if copy_q:  # Should Connect with the new q
+                    node_new.input[0] = parent_new.output[0]
+                nodes_to_add.append(node_new)
+
+                # Copy shape info
+                output_info = next((info for info in onnx_model.model.graph.value_info if info.name == node.output[0]),
+                                   None)
+                output_info_new = next(
+                    (info for info in onnx_model.model.graph.value_info if info.name == node_new.output[0]), None)
+                if output_info is not None and output_info_new is None:
+                    output_info_new = copy.deepcopy(output_info)
+                    output_info_new.name = node_new.output[0]
+                    onnx_model.model.graph.value_info.extend([output_info_new])
+
+                onnx_model.replace_node_input(consumer, node.output[0], node_new.output[0])
+
+        if len(nodes_to_add):
+            logger.info(f"Dedicate {len(nodes_to_add)} DQs in post-processing.")
+            onnx_model.add_nodes(nodes_to_add)
+            onnx_model.topological_sort()
+            self.model = onnx_model.model
+
 
 def optimize(model: ModelProto,
              op_types_to_quantize: List[str],
@@ -992,7 +1074,8 @@ def optimize(model: ModelProto,
              fuse_layer_norm: bool = True,
              fold_batch_norm: bool = True,
              convert_clip_to_relu: bool = True,
-             fold_batch_norm_after_concat: bool = True) -> ModelProto:
+             fold_batch_norm_after_concat: bool = True,
+             dedicate_dq_node: bool = False) -> ModelProto:
     """
     Optimize an ONNX model to meet specific constraints and requirements for deployment on an CPU/NPU.
 
@@ -1071,5 +1154,9 @@ def optimize(model: ModelProto,
 
     if fold_batch_norm_after_concat:
         optimizer.fold_batch_norm_after_concat()
+
+    # Only for quantization post-processing
+    if dedicate_dq_node:
+        optimizer.dedicate_dq_node()
 
     return optimizer.model
