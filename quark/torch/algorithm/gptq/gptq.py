@@ -18,7 +18,7 @@ import transformers
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import GPTQConfig
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.module import (get_device, get_named_linears, move_to_device)
+from quark.torch.algorithm.utils.module import (get_device, get_named_quant_linears, move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, init_device_map
 from quark.torch.quantization.utils import get_num_bits
 from tqdm import tqdm
@@ -264,7 +264,7 @@ class GptqProcessor(BaseAlgoProcessor):
                 force_layer_back_to_cpu = True
             cur_layer_device = get_device(layer)
 
-            full = get_named_linears(layer)
+            full = get_named_quant_linears(layer)
             assert self.inside_layer_modules is not None
             inside_layer_modules: List[str] = self.inside_layer_modules
             if not self.true_sequential:

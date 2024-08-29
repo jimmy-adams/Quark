@@ -11,6 +11,10 @@ from functools import reduce
 
 
 def get_named_linears(module: nn.Module) -> Dict[str, nn.Linear]:
+    return {name: m for name, m in module.named_modules() if isinstance(m, nn.Linear)}
+
+
+def get_named_quant_linears(module: nn.Module) -> Dict[str, nn.Linear]:
     from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
     return {name: m for name, m in module.named_modules() if isinstance(m, QuantLinear)}
 

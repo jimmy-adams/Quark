@@ -14,7 +14,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from quark.torch.algorithm.utils.utils import clear_memory
-from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_linears, get_moe_layers
+from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_quant_linears, get_moe_layers
 from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 import functools
@@ -56,7 +56,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 self.modules[i] = self.modules[i].to(common_device)
 
             # [STEP 1]: Get layer, extract linear modules, extract input features
-            named_linears = get_named_linears(self.modules[i])
+            named_linears = get_named_quant_linears(self.modules[i])
             moe_input_layers = get_moe_layers(self.modules[i])
             named_input_layers = {**named_linears, **moe_input_layers}
             input_feat = self._get_input_feat(self.modules[i], named_input_layers)
