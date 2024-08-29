@@ -41,7 +41,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
 
 echo -n "--------------------------------------------\n"
 echo -n "W Uint8 A Uint8 Per Tensor Sym"
-python3 quantize_quark.py --model_dir facebook/opt-125m \
+python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint8_a_uint8_per_tensor_asym \
                           --num_calib_data 128 \

@@ -34,15 +34,16 @@ class ModelPostProcessor:
         logger.info("Model post process start.")
 
         logger.info("Simplifying quantized operators...")
+        reorder = True if self._config.pack_method == "reorder" else False
         named_modules = dict(self._model.named_modules(remove_duplicate=False))
         for name, module in tqdm(named_modules.items()):
             if isinstance(module, QuantLinear):
                 self._name_module_map[name] = module
-                export_linear = ExportLinear(module, custom_mode)
+                export_linear = ExportLinear(module, reorder, custom_mode)
                 set_op_by_name(self._model, name, export_linear)
             elif isinstance(module, QuantConv2d):
                 self._name_module_map[name] = module
-                export_conv2d = ExportConv2d(module, custom_mode)
+                export_conv2d = ExportConv2d(module, reorder, custom_mode)
                 set_op_by_name(self._model, name, export_conv2d)
 
         if self._config.weight_merge_groups and len(self._config.weight_merge_groups) > 0:

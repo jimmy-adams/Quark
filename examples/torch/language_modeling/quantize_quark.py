@@ -37,7 +37,6 @@ def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[
 
 
 def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", multi_gpu: bool = False) -> Tuple[nn.Module, torch.dtype]:
-
     if multi_gpu:
         device = 'auto'
     if data_type == 'float16':
@@ -111,11 +110,16 @@ def main(args: argparse.Namespace) -> None:
 
     from quark.shares.utils.log import ScreenLogger
     logger = ScreenLogger(__name__)
-    # 2. (Optional) Reload quantized model parameters
+    # 2. (Optional) Reload quantized model
     if args.params_load:
         print("\nRestore quantized model from json and safetensors file ...")
         from quark.torch import load_params
         model = load_params(model, json_path=args.json_path, safetensors_path=args.safetensors_path)
+        args.skip_quantization = True
+    elif args.safetensors_model_reload:
+        print("\nRestore quantized model from quark_safetensors file ...")
+        from quark.torch import import_model_info
+        model = import_model_info(model, model_info_dir=args.safetensors_model_dir)
         args.skip_quantization = True
 
     # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
@@ -272,6 +276,9 @@ if __name__ == "__main__":
                         action="append",
                         choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors", "quark_safetensors", "gguf"])
 
+    parser.add_argument("--safetensors_model_reload", help="Safetensors model reload", action="store_true")
+    parser.add_argument("--safetensors_model_dir", help="directory of safetensors model")
+
     parser.add_argument("--params_save", help="Model parameters save", action='store_true')
     parser.add_argument("--save_dir", default="directory to save model parameters")
 
@@ -293,6 +300,11 @@ if __name__ == "__main__":
                         type=int,
                         help="Patch size used in PPL evaluation for KV cache.",
                         default=None)
+    parser.add_argument("--pack_method",
+                        type=str,
+                        help="Pack method for awq_export",
+                        default="reorder",
+                        choices=["order", "reorder"])
 
     args = parser.parse_args()
 

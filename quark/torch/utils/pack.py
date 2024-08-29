@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Union, Optional, Callable, TypeVar
+from typing import Optional, Callable, TypeVar
 import torch
 from functools import wraps
 
@@ -16,7 +16,7 @@ def pack_check(
     @wraps(func)
     def wrapper(self: T, to_pack: torch.Tensor, reorder: bool = True) -> torch.Tensor:
         if to_pack.ndim > 2:
-            raise ValueError("Pack_4_bits: Only support 1 and 2 dimensions tensor")
+            raise ValueError("Pack: Only support 1 and 2 dimensions tensor")
         if self.quant_algo == "awq":
             to_pack = to_pack.t().contiguous()
         return func(self, to_pack, reorder)
@@ -30,7 +30,7 @@ def unpack_check(
     @wraps(func)
     def wrapper(self: T, to_unpack: torch.Tensor, reorder: bool = True) -> torch.Tensor:
         if to_unpack.ndim > 2:
-            raise ValueError("Unpack_4_bits: Only support 1 and 2 dimensions tensor")
+            raise ValueError("Unpack: Only support 1 and 2 dimensions tensor")
         unpacked = func(self, to_unpack, reorder)
         if self.quant_algo == "awq":
             unpacked = unpacked.t().contiguous()
@@ -60,8 +60,10 @@ class Pack_4_bits(PackMethod):
     def __init__(self, quant_algo: Optional[str], dtype: str) -> None:
         super().__init__(quant_algo, dtype)
 
-    @pack_check
     def pack(self, to_pack: torch.Tensor, reorder: bool = True) -> torch.Tensor:
+        if to_pack.ndim > 2:
+            raise ValueError("Pack: Only support 1 and 2 dimensions tensor")
+        to_pack = to_pack.t().contiguous()
         if reorder:
             order_map = [0, 2, 4, 6, 1, 3, 5, 7]
         else:
@@ -93,8 +95,9 @@ class Pack_4_bits(PackMethod):
 
         return packed
 
-    @unpack_check
     def unpack(self, to_unpack: torch.Tensor, reorder: bool = True) -> torch.Tensor:
+        if to_unpack.ndim > 2:
+            raise ValueError("Unpack: Only support 1 and 2 dimensions tensor")
         shifts = torch.tensor([0, 4, 8, 12, 16, 20, 24, 28], device=to_unpack.device)
         ORDER = [0, 4, 1, 5, 2, 6, 3, 7]
         if to_unpack.ndim == 2:
@@ -127,6 +130,7 @@ class Pack_4_bits(PackMethod):
         if self.dtype == "int4":
             mask = (unpacked & 0x08).bool()
             unpacked[mask] = unpacked[mask] | 0xF0
+        unpacked = unpacked.t().contiguous()
 
         return unpacked
 
@@ -145,10 +149,10 @@ class Pack_8_bits(PackMethod):
 
     @unpack_check
     def unpack(self, to_unpack: torch.Tensor, reorder: bool) -> torch.Tensor:
-        return to_unpack
+        return to_unpack.to(torch.int32).contiguous()
 
 
-def create_pack_method(quant_algo: Optional[str], dtype: str) -> Union[PackMethod, Pack_8_bits, Pack_4_bits]:
+def create_pack_method(quant_algo: Optional[str], dtype: str) -> PackMethod:
     # awq need transpose
     if dtype == "int4" or dtype == "uint4":
         return Pack_4_bits(quant_algo, dtype)

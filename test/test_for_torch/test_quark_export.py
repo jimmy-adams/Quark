@@ -1,0 +1,180 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
+import sys
+import pytest
+import torch
+from torch.utils.data import DataLoader
+import torch.nn as nn
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from dataclasses import replace
+from quark.torch import ModelQuantizer
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
+from quark.torch.export.main_export.quant_config_parser import get_quant_config
+from quark.torch import ModelExporter
+from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
+INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                           observer_cls=PerGroupMinMaxObserver,
+                                           symmetric=True,
+                                           scale_type=ScaleType.float,
+                                           round_method=RoundType.half_even,
+                                           qscheme=QSchemeType.per_group,
+                                           ch_axis=1,
+                                           is_dynamic=False,
+                                           group_size=128)
+
+INT4_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
+                                           observer_cls=PerGroupMinMaxObserver,
+                                           symmetric=True,
+                                           scale_type=ScaleType.float,
+                                           round_method=RoundType.half_even,
+                                           qscheme=QSchemeType.per_group,
+                                           ch_axis=1,
+                                           is_dynamic=False,
+                                           group_size=128)
+
+INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
+                                         observer_cls=PerChannelMinMaxObserver,
+                                         symmetric=True,
+                                         scale_type=ScaleType.float,
+                                         round_method=RoundType.half_even,
+                                         qscheme=QSchemeType.per_channel,
+                                         ch_axis=0,
+                                         is_dynamic=False)
+
+W_INT8_PER_GROUP_CONFIG = QuantizationConfig(weight=INT8_PER_GROUP_SYM_SPEC)
+
+W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
+
+W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
+
+FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                       qscheme=QSchemeType.per_tensor,
+                                       observer_cls=PerTensorMinMaxObserver,
+                                       is_dynamic=False)
+
+W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                                   weight=FP8_PER_TENSOR_SPEC)
+
+EXCLUDE_LAYERS = ["lm_head"]
+sys.path.append("..")
+default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+def set_config_for_awq_or_smooth(algo_config):
+    algo_config.scaling_layers = [{
+        "prev_op": "self_attn_layer_norm",
+        "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+        "inp": "self_attn.q_proj",
+        "module2inspect": "self_attn",
+        "has_kwargs": True,
+        "help": "attention input"
+    }, {
+        "prev_op": "self_attn.v_proj",
+        "layers": ["self_attn.out_proj"],
+        "inp": "self_attn.out_proj",
+        "module2inspect": None,
+        "has_kwargs": False,
+        "help": "attention out"
+    }, {
+        "prev_op": "final_layer_norm",
+        "layers": ["fc1"],
+        "inp": "fc1",
+        "module2inspect": None,
+        "has_kwargs": False,
+        "help": "linear 1"
+    }, {
+        "prev_op": "fc1",
+        "layers": ["fc2"],
+        "inp": "fc2",
+        "module2inspect": None,
+        "has_kwargs": False,
+        "help": "linear 2"
+    }]
+    algo_config.model_decoder_layers = "model.decoder.layers"
+    algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
+    return algo_config
+
+def get_dataloader(model_name="facebook/opt-125m", device=default_device):
+    text = "Hello, how are you?"
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    tokenized_outputs = tokenizer(text, return_tensors="pt")
+    calib_dataloader = DataLoader(tokenized_outputs['input_ids'].to(device))
+    return calib_dataloader
+
+def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False):
+    # Get quantizer
+    quantizer = ModelQuantizer(quant_config)
+
+    if multi_gpu:
+        model = AutoModelForCausalLM.from_pretrained(model_name,
+                                                     device_map="auto",
+                                                     torch_dtype="auto",
+                                                     trust_remote_code=True)
+        model.eval()
+    else:
+        model = AutoModelForCausalLM.from_pretrained(model_name)
+        model.eval()
+        model = model.to(default_device)
+    # Get dataloader, if multi_gpu, give the first layer's device
+    calib_dataloader = get_dataloader(model_name, model.device)
+    quant_model = quantizer.quantize_model(model, calib_dataloader)
+    # Freeze model
+    model = quantizer.freeze(model)
+    # Export model
+    with torch.inference_mode():
+        export_path = "quark_safetensor"
+        config = DEFAULT_EXPORTER_CONFIG
+        config = replace(config, json_export_config=replace(config.json_export_config, pack_method="order"))
+        exporter = ModelExporter(config=config, export_dir=export_path)
+        exporter.export_model_info(model, quant_config=quant_config)
+    # Inference with quantized model
+    for i in calib_dataloader:
+        quant_model(i)
+
+    return quant_model
+
+
+
+LAYER_QUANT_CONFIG = Config(global_quant_config=W_INT8_PER_GROUP_CONFIG, layer_quant_config={"model.model.decoder.layers[0].self_attn": W_INT4_PER_GROUP_SYM_CONFIG, "model.model.decoder.layers[2].fc1": W_INT4_PER_CHANNEL_CONFIG}, exclude=EXCLUDE_LAYERS)
+
+LAYER_TYPE_QUANT_CONFIG = Config(global_quant_config=W_INT8_PER_GROUP_CONFIG, layer_type_quant_config={nn.Linear: W_INT4_PER_GROUP_SYM_CONFIG}, exclude=EXCLUDE_LAYERS)
+
+DEFAULT_AWQ_CONFIG = Config(global_quant_config=W_INT4_PER_GROUP_SYM_CONFIG, algo_config=AWQConfig(), exclude=EXCLUDE_LAYERS)
+
+DEFAULT_AWQ_CONFIG.algo_config = set_config_for_awq_or_smooth(DEFAULT_AWQ_CONFIG.algo_config)
+
+DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
+
+
+@pytest.mark.parametrize("quant_config", [
+    (LAYER_QUANT_CONFIG),
+    (LAYER_TYPE_QUANT_CONFIG),
+    (DEFAULT_AWQ_CONFIG),
+    (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG),
+])
+def test_quantization_export(quant_config):
+    quantize_model(quant_config)
+    get_quant_config(quant_config.to_dict(), nn.Linear, "model.model.decoder.layers[0].self_attn")
+
+
+
+@pytest.mark.parametrize("quant_config", [
+    {"quant_method": "fp8", "kv_cache_scheme": None, "activation_scheme": None, "ignored_layers": "model.model.decoder.layers[0].self_attn", },
+    {"quant_method": "fp8", "kv_cache_scheme": "dynamic", "activation_scheme": "dynamic", "ignored_layers": None},
+    {"quant_method": "fp8", "kv_cache_scheme": None, "activation_scheme": None, "ignored_layers": None},
+
+    {"quant_method": "awq", "group_size": 128, "modules_to_not_convert": "model.model.decoder.layers[0].self_attn"},
+    {"quant_method": "awq", "bits": 8, "zero_point": True, "group_size": 128, "modules_to_not_convert": None},
+    {"quant_method": "awq", "bits": 8, "zero_point": False, "group_size": 128, "modules_to_not_convert": None},
+    {"quant_method": "awq", "bits": 4, "zero_point": True, "group_size": 128, "modules_to_not_convert": None},
+    {"quant_method": "awq", "bits": 4, "zero_point": False, "group_size": 128, "modules_to_not_convert": None},
+
+    {"quant_method": "quark", "exclude": "model.model.decoder.layers[0].self_attn"},
+    {"quant_method": "quark1", "exclude": "model.model.decoder.layers[0].self_attn"},
+])
+def test_get_quant_config(quant_config):
+    get_quant_config(quant_config, nn.Linear, "model.model.decoder.layers[0].self_attn")

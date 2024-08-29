@@ -2,6 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+
 import quark.torch.kernel  # noqa
 
 from typing import Optional
@@ -24,7 +25,7 @@ INT_QUANT_DTYPES = [Dtype.int2, Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8
 
 class ExportOperator(nn.Module):
 
-    def init_quant_info(self, quant_module: QuantMixin, custom_mode: Optional[str] = None) -> None:
+    def init_quant_info(self, quant_module: QuantMixin, reoder: bool = True, custom_mode: Optional[str] = None) -> None:
         if quant_module.weight_qspec is not None and quant_module.weight_quantizer is not None and quant_module.weight_qspec.is_dynamic is False:
             if custom_mode == "awq":
                 self.scales = torch.nn.Parameter(quant_module.weight_quantizer.scale.to(torch.float),
@@ -73,6 +74,7 @@ class ExportOperator(nn.Module):
         self._output_qspec = quant_module.output_qspec
         self._weight_qspec = quant_module.weight_qspec
         self._bias_qspec = quant_module.bias_qspec
+        self._reorder = reoder
 
         # self.to_quantized_weight()
         # self.to_quantized_bias()
@@ -139,7 +141,7 @@ class ExportOperator(nn.Module):
             zero_point if zero_point is None else zero_point.cpu(), ch_axis, group_size, quant_min, quant_max,
             round_method, qscheme_str_name)
         weight_pack = create_pack_method(self.custom_mode, self.weight_qspec.dtype.value)
-        res = weight_pack.pack(res, True)
+        res = weight_pack.pack(res, self._reorder)
         assert isinstance(res, torch.Tensor)
 
         if self._custom_mode == "awq":
@@ -173,11 +175,11 @@ class ExportOperator(nn.Module):
             qscheme_str_name)
         assert isinstance(res, torch.Tensor)
         bias_pack = create_pack_method(self.custom_mode, self.bias_qspec.dtype.value)
-        res = bias_pack.pack(res, True)
+        res = bias_pack.pack(res, self._reorder)
         self.bias.data = res.data
 
     def to_packed_scales(self) -> None:
-        if (not hasattr(self, "weight_scale")) or (self.weight_scales is None):
+        if (not hasattr(self, "scales")) or (self.weight_scales is None):
             return
 
         if self.custom_mode == "awq":
@@ -187,26 +189,27 @@ class ExportOperator(nn.Module):
         if hasattr(self, "weight_zero_point") and self.weight_qspec and hasattr(self.weight_qspec, "dtype"):
             weight_zero_point_pack = create_pack_method(self.custom_mode, self.weight_qspec.dtype.value)
             if self.custom_mode == "awq":
-                self.qzeros = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point, True),
+                self.qzeros = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point, self._reorder),
                                            requires_grad=False)
                 del self.weight_zero_point
             else:
-                self.weight_zero_point = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point, True),
+                self.weight_zero_point = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point,
+                                                                                  self._reorder),
                                                       requires_grad=False)
 
         if hasattr(self, "bias_zero_point") and self.bias_qspec and hasattr(self.bias_qspec, "dtype"):
             bias_zero_point_pack = create_pack_method(self.custom_mode, self.bias_qspec.dtype.value)
-            self.bias_zero_point = nn.Parameter(bias_zero_point_pack.pack(self.bias_zero_point, True),
+            self.bias_zero_point = nn.Parameter(bias_zero_point_pack.pack(self.bias_zero_point, self._reorder),
                                                 requires_grad=False)
 
         if hasattr(self, "input_zero_point") and self.input_qspec and hasattr(self.input_qspec, "dtype"):
             input_zero_point_pack = create_pack_method(self.custom_mode, self.input_qspec.dtype.value)
-            self.input_zero_point = nn.Parameter(input_zero_point_pack.pack(self.input_zero_point, True),
+            self.input_zero_point = nn.Parameter(input_zero_point_pack.pack(self.input_zero_point, self._reorder),
                                                  requires_grad=False)
 
         if hasattr(self, "output_zero_point") and self.output_qspec and hasattr(self.output_qspec, "dtype"):
             output_zero_point_pack = create_pack_method(self.custom_mode, self.output_qspec.dtype.value)
-            self.output_zero_point = nn.Parameter(output_zero_point_pack.pack(self.output_zero_point, True),
+            self.output_zero_point = nn.Parameter(output_zero_point_pack.pack(self.output_zero_point, self._reorder),
                                                   requires_grad=False)
 
 
@@ -215,7 +218,7 @@ class ExportLinear(nn.Linear, ExportOperator):
 
     """
 
-    def __init__(self, quant_linear: QuantLinear, custom_mode: Optional[str] = None) -> None:
+    def __init__(self, quant_linear: QuantLinear, reoder: bool = True, custom_mode: Optional[str] = None) -> None:
         bias = False if (quant_linear.bias is None) else True
         super(ExportLinear, self).__init__(quant_linear.in_features, quant_linear.out_features, bias)
         self.weight.data = quant_linear.weight.data
@@ -223,7 +226,7 @@ class ExportLinear(nn.Linear, ExportOperator):
         if quant_linear.bias is not None:
             self.bias.data = quant_linear.bias.data
             self.bias.requires_grad_(False)
-        self.init_quant_info(quant_linear, custom_mode)
+        self.init_quant_info(quant_linear, reoder, custom_mode)
 
 
 class ExportConv2d(nn.Conv2d, ExportOperator):
@@ -231,7 +234,7 @@ class ExportConv2d(nn.Conv2d, ExportOperator):
 
     """
 
-    def __init__(self, quant_conv2d: QuantConv2d, custom_mode: Optional[str] = None) -> None:
+    def __init__(self, quant_conv2d: QuantConv2d, reoder: bool = True, custom_mode: Optional[str] = None) -> None:
         bias = False if (quant_conv2d.bias is None) else True
         super(ExportConv2d, self).__init__(
             quant_conv2d.in_channels,
@@ -248,4 +251,4 @@ class ExportConv2d(nn.Conv2d, ExportOperator):
         if quant_conv2d.bias is not None and self.bias is not None:
             self.bias.data = quant_conv2d.bias.data
             self.bias.requires_grad_(False)
-        self.init_quant_info(quant_conv2d, custom_mode)
+        self.init_quant_info(quant_conv2d, reoder, custom_mode)

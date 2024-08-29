@@ -57,14 +57,17 @@ class Config:
     # Log level for printing on screen
     log_severity_level: Optional[int] = 1
 
+    # pack_method to be used ("reorder" or "order")
+    pack_method: str = field(default="reorder")
+
     def to_dict(self) -> Dict[str, Any]:
         config_dict: Dict[str, Any] = {
             "global_quant_config": self.global_quant_config.to_dict(),
             "exclude": self.exclude if len(self.exclude) > 0 else None,
             "algo_config": self.algo_config.to_dict() if self.algo_config is not None else None,
-            "quant_mode": self.quant_mode.name,
             "pre_quant_opt_config": None,
-            "log_severity_level": self.log_severity_level if self.log_severity_level is not None else 1
+            "quant_method": "quark",
+            "pack_method": self.pack_method
         }
 
         layer_type_quant_config_dict: Dict[str, Any] = {}
@@ -110,7 +113,6 @@ class QuantizationConfig:
             "output_tensors": self.output_tensors.to_dict() if self.output_tensors is not None else None,
             "weight": self.weight.to_dict() if self.weight is not None else None,
             "bias": self.bias.to_dict() if self.bias is not None else None,
-            "target_device": self.target_device.name if self.target_device is not None else None
         }
 
 
@@ -174,9 +176,9 @@ class QuantizationSpec:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "dtype": self.dtype.name,
-            "is_dynamic": self.is_dynamic,
+            "dynamic": self.is_dynamic,
             "qscheme": self.qscheme.name if self.qscheme is not None else None,
-            "ch_axis": self.ch_axis,
+            "axis": self.ch_axis,
             "group_size": self.group_size,
             "symmetric": self.symmetric,
             "round_method": self.round_method.name if self.round_method is not None else None,
@@ -207,8 +209,8 @@ class QuantizationSpec:
         else:
             scale_type = None
 
-        is_dynamic = config_dict["is_dynamic"] if config_dict.get("is_dynamic", None) is not None else None
-        ch_axis = config_dict["ch_axis"] if config_dict.get("ch_axis", None) is not None else None
+        is_dynamic = config_dict["dynamic"] if config_dict.get("dynamic", None) is not None else None
+        ch_axis = config_dict["axis"] if config_dict.get("axis", None) is not None else None
         group_size = config_dict["group_size"] if config_dict.get("group_size", None) is not None else None
         symmetric = config_dict["symmetric"] if config_dict.get("symmetric", None) is not None else None
         return cls(

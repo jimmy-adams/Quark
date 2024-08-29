@@ -354,6 +354,8 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config.algo_config.inside_layer_modules = algo_config_info['inside_layer_modules']
         quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
 
+    if args.pack_method is not None:
+        quant_config = replace(quant_config, pack_method=args.pack_method)
     if args.quant_algo is not None and model_type is None:
         raise ValueError(f"{args.quant_algo} is not tested for current model")
 

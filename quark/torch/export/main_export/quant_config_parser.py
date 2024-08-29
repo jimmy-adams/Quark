@@ -4,10 +4,11 @@
 #
 
 from __future__ import annotations
-from typing import Dict, Any, List, Optional
-from dataclasses import dataclass, field
+from typing import Dict, Any, List, Optional, Type
+from dataclasses import dataclass, field, replace
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType
+import torch.nn as nn
 
 
 @dataclass
@@ -34,6 +35,7 @@ class AwqConfig:
     bits: int = field(default=4)
     version: str = field(default="gemm")
     modules_to_not_convert: Optional[List[str]] = None
+    pack_method: str = field(default="reorder")
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -42,14 +44,89 @@ class AwqConfig:
             "modules_to_not_convert": self.modules_to_not_convert,
             "quant_method": self.quant_method,
             "version": self.version,
-            "zero_point": self.zero_point
+            "zero_point": self.zero_point,
+            "pack_method": self.pack_method,
         }
+
+
+def get_quant_config(
+    quant_config: Dict[Any, Any], layer_type: Type[nn.Module], layer_name: str
+) -> tuple[bool, Optional[Dict[Any, Any]], Optional[Dict[Any, Any]], Optional[Dict[Any, Any]], Optional[Dict[Any,
+                                                                                                             Any]]]:
+
+    if quant_config["quant_method"] == "fp8":
+        if quant_config["ignored_layers"] is not None and layer_name in quant_config["ignored_layers"]:
+            return False, None, None, None, None
+        else:
+            weight_dic = None
+            inp_dic = None
+            out_dic = None
+            if quant_config["kv_cache_scheme"] == "dynamic" and quant_config["activation_scheme"] == "dynamic":
+                weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+                inp_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": True}
+                out_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": True}
+
+            elif quant_config["kv_cache_scheme"] == "static" and quant_config["activation_scheme"] == "static":
+                weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+                inp_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+                out_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+
+            elif quant_config["kv_cache_scheme"] is None and quant_config["activation_scheme"] is None:
+                weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+                inp_dic = None
+                out_dic = None
+
+            return True, weight_dic, None, inp_dic, out_dic
+
+    elif quant_config["quant_method"] == "awq":
+        if quant_config["modules_to_not_convert"] is not None and layer_name in quant_config["modules_to_not_convert"]:
+            return False, None, None, None, None
+        else:
+            weight_dict: Dict[str, Any] = {}
+            weight_dict["qscheme"] = "per_group"
+            weight_dict["axis"] = 1
+            weight_dict["group_size"] = quant_config["group_size"]
+            weight_dict["round_method"] = None
+            weight_dict["scale_type"] = "float"
+
+            if quant_config["bits"] == 8:
+                if not quant_config["zero_point"]:
+                    weight_dict["dtype"] = "int8"
+                    weight_dict["symmetric"] = True
+                else:
+                    weight_dict["dtype"] = "uint8"
+                    weight_dict["symmetric"] = False
+            else:
+                if not quant_config["zero_point"]:
+                    weight_dict["dtype"] = "int4"
+                    weight_dict["symmetric"] = True
+                else:
+                    weight_dict["dtype"] = "uint4"
+                    weight_dict["symmetric"] = False
+            return True, weight_dict, None, None, None
+
+    else:
+        if "exclude" in quant_config and quant_config["exclude"] is not None:
+            if layer_name in quant_config["exclude"]:
+                return False, None, None, None, None
+
+        if "layer_quant_config" in quant_config and quant_config["layer_quant_config"] is not None:
+            if layer_name in quant_config["layer_quant_config"]:
+                tmp_config = quant_config["layer_quant_config"][layer_name]
+
+        if "layer_type_quant_config" in quant_config and quant_config['layer_type_quant_config'] is not None:
+            if layer_type.__name__ in quant_config["layer_type_quant_config"]:
+                tmp_config = quant_config["layer_type_quant_config"][layer_type.__name__]
+
+        tmp_config = quant_config["global_quant_config"]
+        return True, tmp_config["weight"], tmp_config["bias"], tmp_config["input_tensors"], tmp_config["output_tensors"]
 
 
 class QuantConfigParser:
 
-    def __init__(self, quant_config: Config) -> None:
-        self._config = quant_config
+    def __init__(self, quant_config: Config, pack_method: str) -> None:
+        self._pack_method = pack_method
+        self._config = replace(quant_config, pack_method=self._pack_method)
         self._custom_mode: Optional[str] = None
 
     @property
@@ -63,7 +140,7 @@ class QuantConfigParser:
         if self._config.layer_quant_config is not None and len(self._config.layer_quant_config) > 0:
             return self._config.to_dict()
 
-        if self._config.pre_quant_opt_config is not None:
+        if self._config.pre_quant_opt_config is not None and len(self._config.pre_quant_opt_config) > 0:
             return self._config.to_dict()
 
         if self._config.global_quant_config is None:
@@ -122,7 +199,8 @@ class QuantConfigParser:
                                      zero_point=zero_point,
                                      group_size=weight_config.group_size,
                                      bits=bits,
-                                     modules_to_not_convert=self._config.exclude).to_dict()
+                                     modules_to_not_convert=self._config.exclude,
+                                     pack_method=self._pack_method).to_dict()
                 else:
                     return self._config.to_dict()
             else:
