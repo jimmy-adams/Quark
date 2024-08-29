@@ -32,17 +32,18 @@ DEFAULT_QAT_INT4_PER_TENSOR_SPEC_TQT_INPUT = QuantizationSpec(
 seed = 11
 torch.manual_seed(seed=seed)
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+devices = [torch.device("cuda"), torch.device("cpu")]
 
 def test_tqt_FakeQuantize():
-    data = torch.randn((1, 3, 16, 16)).to(device)
-    tqt_quantizer_weight = FakeQuantize(
-        DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT)
-    tqt_quantizer_input = FakeQuantize(
-        DEFAULT_QAT_INT4_PER_TENSOR_SPEC_TQT_INPUT)
+    for device in devices:
+        data = torch.randn((1, 3, 16, 16)).to(device)
+        tqt_quantizer_weight = FakeQuantize(
+            DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT)
+        tqt_quantizer_input = FakeQuantize(
+            DEFAULT_QAT_INT4_PER_TENSOR_SPEC_TQT_INPUT)
 
-    output1 = tqt_quantizer_weight(data)
-    output2 = tqt_quantizer_weight(data)
-    loss = torch.nn.CrossEntropyLoss()(output1, output1)
-    loss.backward()
-    output3 = tqt_quantizer_input(data)
+        output1 = tqt_quantizer_weight(data)
+        output2 = tqt_quantizer_weight(data)
+        loss = torch.nn.CrossEntropyLoss()(output1, output1)
+        loss.backward()
+        output3 = tqt_quantizer_input(data)

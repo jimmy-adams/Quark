@@ -244,7 +244,12 @@ class TQTQuantize(Function):
         quant_max = domain - 1
         quant_min = -domain
         ctx.save_for_backward(inputs, scale, quant_max, quant_min, log_threshold)
-        return kernel_ext.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max, round_mode)
+        if kernel_ext is not None and inputs.device != torch.device("cpu"):
+            return kernel_ext.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max,
+                                                              round_mode)
+        else:
+            return torch.fake_quantize_per_tensor_affine(inputs, scale, zero_point, int(quant_min.item()),
+                                                         int(quant_max.item()))
 
     @staticmethod
     def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:  # type: ignore # pragma: no cover
