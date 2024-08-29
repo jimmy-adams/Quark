@@ -14,7 +14,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 from diffusers.models import attention_processor
 from quark import torch as quark_torch
-from quark.torch.utils import log
+from quark.shares.utils import log
 
 from brevitas.graph import calibrate, equalize, quantize, base, gptq
 from brevitas.utils.torch_utils import KwargsForwardHook

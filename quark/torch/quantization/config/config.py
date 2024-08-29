@@ -55,7 +55,7 @@ class Config:
     quant_mode: QuantizationMode = QuantizationMode.eager_mode
 
     # Log level for printing on screen
-    log_severity_level: Optional[int] = None
+    log_severity_level: Optional[int] = 1
 
     def to_dict(self) -> Dict[str, Any]:
         config_dict: Dict[str, Any] = {
