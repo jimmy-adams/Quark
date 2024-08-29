@@ -48,6 +48,7 @@ class QuantizationConfig:
         per_channel (bool): Flag to enable per-channel quantization. Default is False.
         reduce_range (bool): Flag to reduce quantization range. Default is False.
         optimize_model (bool): Flag to optimize the model. Default is True.
+        use_dynamic_quant (bool): Flag to use dynamic quantization. Default is False.
         use_external_data_format (bool): Flag to use external data format. Default is False.
 
         convert_fp16_to_fp32 (bool): Flag to convert FP16 to FP32. Default is False.

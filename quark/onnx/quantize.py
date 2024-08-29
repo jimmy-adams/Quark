@@ -43,7 +43,6 @@ else:
     from .quantizers.npu_transformer_quantizer import QDQNPUTransformerQuantizer
     from .quantizers.extended_quantizer import VitisExtendedQuantizer
     from .quantizers.bfp_quantizer import VitisBFPQuantizer
-import logging
 
 logger = ScreenLogger(__name__)
 
@@ -110,12 +109,6 @@ def quantize_static(
         nodes_to_exclude = []
     if extra_options is None:
         extra_options = {}
-    '''
-    if debug_mode:
-        logging.basicConfig(level=logging.DEBUG)
-    else:
-        logging.basicConfig(level=logging.INFO)
-    '''
 
     if enable_dpu:
         logger.warning(
@@ -882,12 +875,6 @@ def quantize_dynamic(
 
     if not op_types_to_quantize or len(op_types_to_quantize) == 0:
         op_types_to_quantize = list(IntegerOpsRegistry.keys())
-
-    if debug_mode:
-        logging.basicConfig(level=logging.DEBUG)
-    else:
-        logging.basicConfig(level=logging.INFO)
-    logger = logging.getLogger(__name__)
 
     print_quantize_dynamic_info(model_input, model_output, op_types_to_quantize, per_channel, reduce_range, weight_type,
                                 nodes_to_quantize, nodes_to_exclude, use_external_data_format, debug_mode,
