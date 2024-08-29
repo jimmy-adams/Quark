@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
-from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockMXObserver
+from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockMXObserver, PerBlockBFPObserver
 
 '''
 Instructions for Setting Up Quark Quantization Configuration:
@@ -154,6 +154,24 @@ A_MX_FP8_SPEC = QuantizationSpec(dtype=Dtype.mx,
                                  is_dynamic=True,
                                  round_method=RoundType.half_even)
 
+W_BFP16_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                symmetric=True,
+                                observer_cls=PerBlockBFPObserver,
+                                qscheme=QSchemeType.per_group,
+                                is_dynamic=False,
+                                ch_axis=-1,
+                                scale_type=ScaleType.float,
+                                group_size=8,
+                                round_method=RoundType.half_even)
+A_BFP16_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                symmetric=True,
+                                observer_cls=PerBlockBFPObserver,
+                                qscheme=QSchemeType.per_group,
+                                is_dynamic=True,
+                                ch_axis=-1,
+                                scale_type=ScaleType.float,
+                                group_size=8,
+                                round_method=RoundType.half_even)
 
 # Step 2: Establish `QuantizationConfig` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias.
 
@@ -203,6 +221,10 @@ W_MX_FP8_A_MX_FP8_CONFIG = QuantizationConfig(weight=W_MX_FP8_SPEC, input_tensor
 W_INT8_A_INT8_PER_TOKEN_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TOKEN_DYNAMIC_SPEC,
                                                             weight=INT8_PER_CHANNEL_SPEC)
 
+W_BFP16_CONFIG = QuantizationConfig(weight=W_BFP16_SPEC)
+W_BFP16_A_BFP16_CONFIG = QuantizationConfig(input_tensors=A_BFP16_SPEC,
+                                            weight=W_BFP16_SPEC)
+
 # Step 3: Set up the overall `Config` for the model.
 
 def get_config(args: argparse.Namespace, model_type: str) -> Config:
@@ -244,6 +266,10 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config = Config(global_quant_config=W_MX_FP8_A_MX_FP8_CONFIG)
     elif args.quant_scheme == 'w_int8_a_int8_per_token_dynamic':  # only support batch_size=1 for activation per-token
         quant_config = Config(global_quant_config=W_INT8_A_INT8_PER_TOKEN_DYNAMIC_CONFIG)
+    elif args.quant_scheme == 'w_bfp16':
+        quant_config = Config(global_quant_config=W_BFP16_CONFIG)
+    elif args.quant_scheme == 'w_bfp16_a_bfp16':
+        quant_config = Config(global_quant_config=W_BFP16_A_BFP16_CONFIG)
     else:
         quant_config = Config(global_quant_config=FLOAT16_CONFIG)
 

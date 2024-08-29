@@ -250,9 +250,10 @@ if __name__ == "__main__":
                             If None, the model will be quantized by float16",
                         default=None,
                         choices=[
-                            "w_fp8_a_fp8", "w_int4_per_channel_sym", "w_uint4_per_group_asym", "w_int4_per_group_sym",
+                             "w_fp8_a_fp8", "w_int4_per_channel_sym", "w_uint4_per_group_asym", "w_int4_per_group_sym",
                             "w_uint4_a_bfloat16_per_group_asym", "w_int8_per_tensor_sym", "w_int8_per_group_sym", "w_uint8_per_group_asym", "w_int8_a_int8_per_tensor_sym",
-                            "w_int8_a_int8_per_tensor_sym_dynamic", "w_uint8_a_uint8_per_tensor_asym", "w_fp8_a_fp8_o_fp8", "w_mx_fp8", "w_mx_fp8_a_mx_fp8", "w_int8_a_int8_per_token_dynamic", None
+                            "w_int8_a_int8_per_tensor_sym_dynamic", "w_uint8_a_uint8_per_tensor_asym", "w_fp8_a_fp8_o_fp8", "w_mx_fp8", "w_mx_fp8_a_mx_fp8", "w_int8_a_int8_per_token_dynamic",
+                            "w_bfp16", "w_bfp16_a_bfp16", None
                         ])
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
     parser.add_argument("--pre_quantization_optimization",

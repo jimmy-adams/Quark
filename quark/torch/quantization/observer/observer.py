@@ -10,10 +10,11 @@ import torch.nn as nn
 import torch
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QuantizationSpec
-from quark.torch.quantization.config.type import Dtype
+from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.nn.utils import check_min_max_valid
 from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params, t_exponent
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int  # type: ignore
 
 logger = ScreenLogger(__name__)
 
@@ -287,6 +288,56 @@ class PerBlockMXObserver(ObserverBase):
             self.zero_point = torch.zeros_like(scale)
         else:
             self.scale = t_exponent(self.amax)
+        return self.scale, self.zero_point
+
+    def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        return self.calculate_qparams()
+
+
+class PerBlockBFPObserver(ObserverBase):
+
+    def __init__(self,
+                 qspec: QuantizationSpec,
+                 device: Optional[torch.device] = None,
+                 eps: float = torch.finfo(torch.float32).eps) -> None:
+        super().__init__(qspec=qspec, device=device)
+        self.qspec = qspec
+        self.block_size = qspec.group_size
+        self.axis = qspec.ch_axis
+        self.eps = eps
+        self.is_dynamic = qspec.is_dynamic
+        self.amax = torch.tensor(0.0, dtype=torch.float)
+
+        self.register_buffer("scale", torch.tensor(0.0, dtype=torch.float, device=device))
+        self.register_buffer("zero_point", torch.tensor(0.0, dtype=torch.float, device=device))
+
+    def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        block_x = reshape_to_blocks(x_orig.detach(), self.block_size, self.axis)  # type: ignore
+        block_x = block_x.nan_to_num(nan=0.0, posinf=0.0, neginf=0.0)
+        amax, _ = torch.max(torch.abs(block_x), dim=-1)
+        if self.is_dynamic:
+            self.amax = amax
+        else:
+            self.amax = torch.max(self.amax, amax)
+        scale, zero_point = self.calculate_qparams()
+        quantized_block_x_int = fake_quantize_int(inputs=block_x,
+                                                  scale=scale,
+                                                  zero_point=zero_point,
+                                                  axis=-1,
+                                                  group_size=self.block_size,
+                                                  quant_min=-129,
+                                                  quant_max=128,
+                                                  qscheme=QSchemeType.per_group.value) / scale.unsqueeze(-1)
+        bool_mask = torch.logical_or(quantized_block_x_int >= 128, quantized_block_x_int < -128)
+        scale_adjust = torch.pow(2, torch.any(bool_mask, dim=-1).to(torch.float32))
+        self.amax *= scale_adjust
+        return x_orig
+
+    def calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - 6)
+        scale = scale.masked_fill(scale == 0.0, self.eps)
+        self.scale = scale
+        self.zero_point = torch.zeros_like(scale).to(torch.int32)
         return self.scale, self.zero_point
 
     def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
