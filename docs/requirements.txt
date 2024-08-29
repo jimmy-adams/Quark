@@ -42,7 +42,7 @@ idna==3.8
     # via requests
 imagesize==1.4.1
     # via sphinx
-importlib-metadata==6.8.0
+importlib-metadata==8.4.0
     # via sphinx
 importlib-resources==6.4.4
     # via rocm-docs-core
