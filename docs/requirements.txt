@@ -119,7 +119,7 @@ sphinx-design==0.5.0
     # via rocm-docs-core
 sphinx-external-toc==1.0.1
     # via rocm-docs-core
-sphinx-notfound-page==1.0.0
+sphinx-notfound-page==1.0.4
     # via rocm-docs-core
 sphinxcontrib-applehelp==2.0.0
     # via sphinx
