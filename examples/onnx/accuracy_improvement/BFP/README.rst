@@ -153,15 +153,40 @@ val dataset:
 
 ::
 
-   python ../utils/onnx_validate.py val_data --model-name mobilenetv2_050.lamb_in1k --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_quantized.onnx
+   python ../utils/onnx_validate_with_custom_op.py val_data --model-name mobilenetv2_050.lamb_in1k --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_quantized.onnx
+
+If want to run faster with GPU support, you can also execute the following command:
+
+::
+
+   python ../utils/onnx_validate_with_custom_op.py val_data --model-name mobilenetv2_050.lamb_in1k --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_quantized.onnx --gpu
 
 Test the accuracy of the BFP16 quantized model with ADAQUANT on ImageNet val
 dataset:
 
 ::
 
-   python ../utils/onnx_validate.py val_data --model-name mobilenetv2_050.lamb_in1k --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx
+   python ../utils/onnx_validate_with_custom_op.py val_data --model-name mobilenetv2_050.lamb_in1k --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx
 
+If want to run faster with GPU support, you can also execute the following command:
+
+::
+
+   python ../utils/onnx_validate_with_custom_op.py val_data --model-name mobilenetv2_050.lamb_in1k --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx --gpu
+
++-------+-------------------+---------------------+-------------------+
+|       | Float Model       | Quantized Model     | Quantized Model   |
+|       |                   | without ADAQUANT    | with ADAQUANT     |
++=======+===================+=====================+===================+
+| Model | 8.7 MB            | 8.4 MB              | 8.4 MB            |
+| Size  |                   |                     |                   |
++-------+-------------------+---------------------+-------------------+
+| P     | 65.424 %          | 60.838%             | 62.262 %          |
+| rec@1 |                   |                     |                   |
++-------+-------------------+---------------------+-------------------+
+| P     | 85.788 %          | 82.658%             | 83.736 %          |
+| rec@5 |                   |                     |                   |
++-------+-------------------+---------------------+-------------------+
 
 Note: Different machine models can lead to minor variations in the
 accuracy of quantized model with adaquant.
