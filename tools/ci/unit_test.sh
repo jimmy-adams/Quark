@@ -52,13 +52,13 @@ install_quark_from_current_src(){
 }
 
 unit_test(){
+    # set -e
     export HF_HOME="./"
     cd ${WKSPACE_ROOT_DIR}
     ./test/install_requirements.sh
     if [ "$COVERAGE"=="TRUE" ]; then
         cd ${WKSPACE_ROOT_DIR}/test
         echo "Running unit test with COVERAGE=$COVERAGE in multi ort envs..."
-        #COVERAGE=$COVERAGE ./test/run_all_test.sh
         conda activate quark_reg_ort17
         pytest -s --cov=../quark/ --cov-append --cov-report=html test_for_torch/
         pytest -s --cov=../quark/ --cov-append --cov-report=html test_for_onnx/
@@ -71,6 +71,7 @@ unit_test(){
         echo "Running ./test/run_all_test.sh..."
         ./test/run_all_test.sh
         run_all_test_exit_code=$?
+    # set +e
     fi
 }
 

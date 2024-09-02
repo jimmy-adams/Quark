@@ -1,0 +1,3 @@
+,image_classification,cle,adaround,adaquant,mixed_precision
+acc1,73,79.2,35.1,51.9,73.5
+acc5,91.2,96.1,59.3,73.8,92.3

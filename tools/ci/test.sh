@@ -13,6 +13,15 @@ record_env() {
     pip freeze >> ${log_dir}/quant_env.md
 }
 
+del_torch_in_requirements(){
+    search_dir="../../"
+    find "$search_dir" -type f -name "requirements.txt" | while read file; do
+        if grep -Eq '^(torch|torchvision)$' "$file"; then
+            echo "Removing lines containing only 'torch' or 'torchvision' from $file"
+            sed -i -e '/^torch$/d' -e '/^torchvision$/d' "$file"
+        fi
+    done
+}
 install_quark_from_artifactory(){
     branch_name=$1
     base_url="https://xcoartifactory/artifactory"
@@ -47,7 +56,6 @@ install_quark_from_current_src(){
         git config --global --add safe.directory $WKSPACE_ROOT_DIR
     fi
     cd $WKSPACE_ROOT_DIR
-    # NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl --python-tag py39
     NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
     pip install output_whl/*.whl
 }
@@ -80,6 +88,7 @@ verify_envs(){
     echo "BRANCH in test.sh is: $BRANCH"
     echo "TRIGGER in test.sh is: $TRIGGER"
     echo "IMAGE_DATA_DIR in test.sh is: $IMAGE_DATA_DIR"
+    echo "TEST_TARGET in test.sh is: $TEST_TARGET"
 }
 
 verify_quark(){
@@ -97,7 +106,7 @@ clear_compile_path(){
     fi
 }
 
-run_regression(){
+run_torch_regression(){
     cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling/internal_scripts/
     chmod a+x run_regression_testing_export.sh
     HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE HF_DATASETS_CACHE=$HF_DATASETS_CACHE CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR WKSPACE_ROOT_DIR=$WKSPACE_ROOT_DIR ./run_regression_testing_export.sh
@@ -106,10 +115,22 @@ run_regression(){
     IMAGE_DATA_DIR=$IMAGE_DATA_DIR WKSPACE_ROOT_DIR=$WKSPACE_ROOT_DIR ./run_regression_test.sh
 }
 
-summarize_reg_results(){
+run_onnx_regression(){
+    cd ${WKSPACE_ROOT_DIR}/examples/onnx/internal_scripts/
+    CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES IMAGE_DATA_DIR=$IMAGE_DATA_DIR WKSPACE_ROOT_DIR=$WKSPACE_ROOT_DIR ./run_all_onnx_examples_regression.sh
+}
+
+summarize_torch_results(){
     cd ${WKSPACE_ROOT_DIR}/tools/ci/
     pip install -r  requirements.txt
     python analyze_reg_result.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test llm_MI210_accs.csv vision_MI210_accs.csv
+}
+
+summarize_onnx_results(){
+    cd ${WKSPACE_ROOT_DIR}/tools/ci/
+    pip install -r requirements.txt
+    cp sphinx_reg_result/index_onnx.rst sphinx_reg_result/index.rst
+    python analyze_onnx_results.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test onnx_llm_MI210_accs.csv onnx_cnn_MI210_accs.csv
 }
 
 turn_results_to_htmls(){
@@ -119,6 +140,7 @@ turn_results_to_htmls(){
 }
 
 verify_envs
+del_torch_in_requirements
 set_conda 3.9
 if [ "${TRIGGER}" == "workflow_dispatch" ]; then
     install_quark_from_current_src
@@ -128,8 +150,14 @@ fi
 verify_quark
 clear_compile_path
 record_env ${WKSPACE_ROOT_DIR}/logs_regression_test
-run_regression
-summarize_reg_results
+if [ "${TEST_TARGET}" == "torch" ]; then
+    run_torch_regression
+    summarize_torch_results
+fi
+if [ "${TEST_TARGET}" == "onnx" ]; then
+    run_onnx_regression
+    summarize_onnx_results
+fi
 turn_results_to_htmls
 
 # docker starts with root permission
