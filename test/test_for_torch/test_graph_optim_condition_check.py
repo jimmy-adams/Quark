@@ -415,3 +415,53 @@ def test_graph_skip_fold_conv_bn_condition():
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(1, 3, 14, 14).to(device) for _ in range(3)])
     quantized_model(example_inputs[0])
     print("Finish test: test_graph_skip_fold_conv_bn_condition")
+
+
+
+# =============== Test if contain multi layers share weight, skip replace Quantmodule==
+
+class TinyShareWeightModel(nn.Module):
+    '''
+    This model is particularly designed to test graph optimization function,
+    If some layer used multi times, this mean in parsed graph model, multi layers will share weight.
+    In this case, we will skip replace QuantModule (e.g. ops.aten.conv -> QuantConv2d)
+    '''
+
+    def __init__(self):
+        super().__init__()
+        self.conv2d = nn.Conv2d(3, 32, 3, bias=True, padding=1)
+        self.relu = nn.ReLU(inplace=True)
+        self.conv2d_1 = nn.Conv2d(32, 32, 3, bias=True)
+        self.relu_1 = nn.ReLU(inplace=True)
+        self.adaptive_avg_pool2d = nn.AdaptiveAvgPool2d((1, 1))
+        self.linear = nn.Linear(32, 32)
+        self.linear_1 = nn.Linear(32, 10)
+
+    def forward(self, x):
+        x = self.conv2d(x)
+        x = self.relu(x)
+        # self.conv2d_1 will be used multi times
+        x = self.conv2d_1(x)
+        x = self.relu_1(x)
+        x = self.conv2d_1(x)
+        x = self.relu_1(x)
+
+        x = self.adaptive_avg_pool2d(x)
+        x = torch.flatten(x, 1)
+        x = self.linear(x)
+        x = self.linear(x)
+        x = self.linear_1(x)
+        return x
+
+
+def test_graph_share_weight_and_skip_replace_quant_module():
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    float_model = TinyShareWeightModel().to(device).eval()
+    example_inputs = (torch.rand(4, 3, 112, 112).to(device), )
+    # prepare the torch.fx.GraphModule
+    # float_model(example_inputs[0])
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    quantizer = ModelQuantizer(quant_config)
+    quantized_model = quantizer.quantize_model(graph_model, [torch.rand(4, 3, 112, 112).to(device) for _ in range(3)])
+    quantized_model(example_inputs[0])
+    print("Finish test: test_graph_skip_fold_conv_bn_condition")
