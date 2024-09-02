@@ -46,15 +46,15 @@ class ModelQuantizer:
 
     def set_logging_level(self) -> None:
         if self.config.log_severity_level == 0 or self.config.debug_mode:
-            logging.basicConfig(level=logging.DEBUG)
+            logging.basicConfig(level=logging.DEBUG, force=True)
         elif self.config.log_severity_level == 1:
-            logging.basicConfig(level=logging.INFO)
+            logging.basicConfig(level=logging.INFO, force=True)
         elif self.config.log_severity_level == 2:
-            logging.basicConfig(level=logging.WARNING)
+            logging.basicConfig(level=logging.WARNING, force=True)
         elif self.config.log_severity_level == 3:
-            logging.basicConfig(level=logging.ERROR)
+            logging.basicConfig(level=logging.ERROR, force=True)
         else:
-            logging.basicConfig(level=logging.CRITICAL)
+            logging.basicConfig(level=logging.CRITICAL, force=True)
 
     def quantize_model(self,
                        model_input: str,
