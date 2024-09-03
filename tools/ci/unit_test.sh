@@ -107,3 +107,4 @@ set_conda 3.9
 verify_quark
 clear_compile_path
 unit_test
+clear_wkspace
