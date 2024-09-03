@@ -210,7 +210,7 @@ class QuantizationSpec:
             scale_type = None
 
         is_dynamic = config_dict["dynamic"] if config_dict.get("dynamic", None) is not None else None
-        ch_axis = config_dict["axis"] if config_dict.get("axis", None) is not None else None
+        ch_axis = config_dict["ch_axis"] if config_dict.get("ch_axis", None) is not None else None
         group_size = config_dict["group_size"] if config_dict.get("group_size", None) is not None else None
         symmetric = config_dict["symmetric"] if config_dict.get("symmetric", None) is not None else None
         return cls(

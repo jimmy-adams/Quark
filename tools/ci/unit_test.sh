@@ -52,7 +52,8 @@ install_quark_from_current_src(){
 }
 
 unit_test(){
-    # set -e
+    set -e
+    trap clear_wkspace ERR
     export HF_HOME="./"
     cd ${WKSPACE_ROOT_DIR}
     ./test/install_requirements.sh
@@ -64,14 +65,13 @@ unit_test(){
         pytest -s --cov=../quark/ --cov-append --cov-report=html test_for_onnx/
         conda activate quark_reg_ort18
         pytest -s --cov=../quark/ --cov-append --cov-report=html test_for_onnx/
-        run_all_test_exit_code=$?
-        rm ./test/htmlcov/.gitignore
+        set +e
+        [ -f "./test/htmlcov/.gitignore" ] && rm ./test/htmlcov/.gitignore
         get_torch_and_onnx_coverage
     else
         echo "Running ./test/run_all_test.sh..."
         ./test/run_all_test.sh
-        run_all_test_exit_code=$?
-    # set +e
+        set +e
     fi
 }
 
@@ -95,16 +95,15 @@ get_torch_and_onnx_coverage(){
     fi
 }
 
+clear_wkspace(){
+    echo "docker starts with root permission, so needs to change the files' permission in workspace."
+    if [ "$(id -u)" -eq 0 ]; then
+        chmod -R 777 ${WKSPACE_ROOT_DIR}
+    fi
+}
+
 verify_envs
 set_conda 3.9
 verify_quark
 clear_compile_path
 unit_test
-
-# docker starts with root permission
-if [ "$(id -u)" -eq 0 ]; then
-    chmod -R 777 ${WKSPACE_ROOT_DIR}
-fi
-
-echo "exit unit_test.sh with the status of run_all_test.sh: $run_all_test_exit_code"
-exit $run_all_test_exit_code
