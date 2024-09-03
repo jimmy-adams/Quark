@@ -506,7 +506,8 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
 
     if len(target_tensors) == 0 and len(
             target_indices) == 0 and l2_target is None and top1_acc_target is None and num_target <= 0:
-        logger.warning("No target was specified, all modules will be mixed")
+        l2_target = 0.5
+        logger.warning("No target was specified, all modules will be mixed with l2_target as 0.5.")
 
     if (l2_target is not None) and (top1_acc_target is not None):
         raise ValueError("l2_target and top1_acc_target must one of the two!")
