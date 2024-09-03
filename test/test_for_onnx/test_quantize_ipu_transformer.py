@@ -9,7 +9,7 @@ import numpy as np
 import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.custom_config import INT8_TRANSFORMER_DEFAULT_CONFIG
+from quark.onnx.quantization.config.custom_config import INT8_TRANSFORMER_DEFAULT_CONFIG, INT8_TRANSFORMER_ACCURATE_CONFIG, INT16_TRANSFORMER_DEFAULT_CONFIG, INT16_TRANSFORMER_ACCURATE_CONFIG
 from quark.onnx.quantization.config.config import Config
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
@@ -25,9 +25,17 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.96454802, 0.63258874, 0.30295267, 0.96720039],
                            [0.29879457, 0.79916527, 0.02905061, 0.20115725]]]]).astype(np.float32)
 
-output_tensor = np.array([[
-    0.4097347, -0.09403747, 0.06716962, -0.71199805, 0.44331953, 0.14777318, 0.27539545, 0.47018737, 0.6649793, 0.03358481
-]]).astype(np.float32)
+INT8_TRANSFORMER_golden_output = np.array([[0.4097347, -0.09403747, 0.06716962, -0.71199805, 0.44331953,
+                                            0.14777318, 0.27539545, 0.47018737, 0.6649793, 0.03358481]]).astype(np.float32)
+
+INT8_TRANSFORMER_ACCURATE_golden_output = np.array([[0.36263505, -0.28204948, 0.04700825, -0.75213194, 0.57081443,
+                                                     0.08058557, 0.26861855, 0.38278145, 0.7655629, 0.17460206]]).astype(np.float32)
+
+INT16_TRANSFORMER_golden_output = np.array([[0.13535856, 0.6938596, -0.7329068, -0.8139547, 0.2314869,
+                                             0.44130704, 0.11938943, 0.8988707, -0.11625311, -0.7321228]]).astype(np.float32)
+
+INT16_TRANSFORMER_ACCURATE_golden_output = np.array([[0.13543288, 0.6938355, -0.73287404, -0.8139299, 0.23148753,
+                                                      0.4413654, 0.1193628, 0.89848727, -0.11622717, -0.7321162]]).astype(np.float32)
 
 
 class DataReader(CalibrationDataReader):
@@ -118,8 +126,8 @@ def prepare_model():
     return "vit_model.onnx", "vit_quantized.onnx"
 
 
-def prepare_config():
-    quant_config = Config(global_quant_config=INT8_TRANSFORMER_DEFAULT_CONFIG)
+def prepare_config(config):
+    quant_config = Config(global_quant_config=config)
     return quant_config
 
 
@@ -149,10 +157,10 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize_ipu_transformer():
+def tensor_quantize_ipu_transformer(config):
     input_model_path, output_model_path = prepare_model()
     data_reader = prepare_data()
-    quant_config = prepare_config()
+    quant_config = prepare_config(config)
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
@@ -161,11 +169,29 @@ def tensor_quantize_ipu_transformer():
 
 class TestTensorQuantize(unittest.TestCase):
 
-    def test_quantize(self):
-        output = tensor_quantize_ipu_transformer()
-        comp_equal = np.allclose(output, output_tensor, atol=1e-10)
+    def test_quantize_INT8_TRANSFORMER(self):
+        config = INT8_TRANSFORMER_DEFAULT_CONFIG
+        output = tensor_quantize_ipu_transformer(config)
+        comp_equal = np.allclose(output, INT8_TRANSFORMER_golden_output, atol=1e-10)
         self.assertEqual(comp_equal, True)
 
+    def test_quantize_INT8_TRANSFORMER_ACCURATE(self):
+        config = INT8_TRANSFORMER_ACCURATE_CONFIG
+        output = tensor_quantize_ipu_transformer(config)
+        comp_equal = np.allclose(output, INT8_TRANSFORMER_ACCURATE_golden_output, atol=1e-10)
+        self.assertEqual(comp_equal, True)
+
+    def test_quantize_INT16_TRANSFORMER(self):
+        config = INT16_TRANSFORMER_DEFAULT_CONFIG
+        output = tensor_quantize_ipu_transformer(config)
+        comp_equal = np.allclose(output, INT16_TRANSFORMER_golden_output, atol=1e-10)
+        self.assertEqual(comp_equal, True)
+
+    def test_quantize_INT16_TRANSFORMER_ACCURATE(self):
+        config = INT16_TRANSFORMER_ACCURATE_CONFIG
+        output = tensor_quantize_ipu_transformer(config)
+        comp_equal = np.allclose(output, INT16_TRANSFORMER_ACCURATE_golden_output, atol=1e-10)
+        self.assertEqual(comp_equal, True)
 
 if __name__ == '__main__':
     unittest.main()

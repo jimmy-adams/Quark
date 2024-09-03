@@ -10,7 +10,9 @@ import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx import get_library_path
-from quark.onnx.quantization.config.custom_config import XINT8_CONFIG, XINT8_ADAROUND_CONFIG, XINT8_ADAQUANT_CONFIG, S8S8_AAWS_CONFIG, S8S8_AAWS_ADAROUND_CONFIG, S8S8_AAWS_ADAQUANT_CONFIG, U8S8_AAWS_CONFIG, U8S8_AAWS_ADAROUND_CONFIG, U8S8_AAWS_ADAQUANT_CONFIG, S16S8_ASWS_CONFIG, U16S8_AAWS_CONFIG, U16S8_AAWS_ADAROUND_CONFIG, U16S8_AAWS_ADAQUANT_CONFIG, BF16_CONFIG, BFP16_CONFIG
+from quark.onnx.quantization.config.custom_config import XINT8_CONFIG, XINT8_ADAROUND_CONFIG, XINT8_ADAQUANT_CONFIG, S8S8_AAWS_CONFIG, S8S8_AAWS_ADAROUND_CONFIG, S8S8_AAWS_ADAQUANT_CONFIG, U8S8_AAWS_CONFIG, U8S8_AAWS_ADAROUND_CONFIG, U8S8_AAWS_ADAQUANT_CONFIG, S16S8_ASWS_CONFIG, U16S8_AAWS_CONFIG, U16S8_AAWS_ADAROUND_CONFIG, U16S8_AAWS_ADAQUANT_CONFIG, BF16_CONFIG, BFP16_CONFIG, BFP16_ADAQUANT_CONFIG, BF16_MIXED_BFP16_ADAQUANT_CONFIG, INT16_CNN_ACCURATE_CONFIG, INT16_CNN_DEFAULT_CONFIG, INT8_CNN_ACCURATE_CONFIG, INT8_CNN_DEFAULT_CONFIG, S16S8_ASWS_ADAQUANT_CONFIG, S16S8_ASWS_ADAROUND_CONFIG
+
+
 from quark.onnx.quantization.config.config import Config
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
@@ -101,6 +103,45 @@ BFP16_golden_output = np.array([[[[0.25390625, 0.16210938, 0.02612305, -0.047851
                                   [0.12304688, 0.2734375, 0.421875, 0.11425781],
                                   [0.15039062, 0.13867188, 0.23632812, 0.2890625]]]]).astype(np.float32)
 
+BFP16_ADAQUANT_golden_output = np.array([[[[0.25390625, 0.16210938, 0.02612305, -0.04785156],
+                                           [0.1484375, -0.0168457, 0.13867188, 0.0390625],
+                                           [0.12304688, 0.2734375, 0.421875, 0.11425781],
+                                           [0.15039062, 0.13867188, 0.23632812, 0.2890625]]]]).astype(np.float32)
+
+BF16_MIXED_BFP16_ADAQUANT_golden_output = np.array([[[[0.24902344, 0.15917969, 0.02087402, -0.05029297],
+                                                      [0.14453125, -0.02246094, 0.13378906, 0.03662109],
+                                                      [0.11914062, 0.265625, 0.41796875, 0.11279297],
+                                                      [0.14941406, 0.13476562, 0.23242188, 0.28320312]]]]).astype(np.float32)
+
+INT16_CNN_golden_output = np.array([[[[0.25062764, 0.16027145, 0.02336007, -0.04869968],
+                                      [0.14636442, -0.01859768, 0.13696876, 0.03838596],
+                                      [0.12159142, 0.26808494, 0.42133474, 0.11401751],
+                                      [0.14927636, 0.13684683, 0.23538658, 0.28582913]]]]).astype(np.float32)
+
+INT16_CNN_ACCURATE_golden_output = np.array([[[[0.250616, 0.1602044, 0.02335747, -0.04870082],
+                                               [0.14628169, -0.01853972, 0.13696164, 0.03838425],
+                                               [0.12158357, 0.26808032, 0.42113698, 0.11401282],
+                                               [0.14927126, 0.13684693, 0.23538132, 0.28583142]]]]).astype(np.float32)
+
+INT8_CNN_golden_output = np.array([[[[0.23952514, 0.1602976, 0.02395251, -0.04790503],
+                                     [0.14187258, -0.03685002, 0.13818759, 0.03869252],
+                                     [0.12160508, 0.26900515, 0.41272026, 0.11423507],
+                                     [0.1492426, 0.13818759, 0.23584014, 0.28558767]]]]).astype(np.float32)
+
+INT8_CNN_ACCURATE_golden_output = np.array([[[[0.24146867, 0.16036469, 0.02396254, -0.04792508],
+                                              [0.14377524, -0.03502217, 0.13824542, 0.03686544],
+                                              [0.12349924, 0.26911774, 0.41473624, 0.11428288],
+                                              [0.14930505, 0.13824542, 0.23593885, 0.2857072]]]]).astype(np.float32)
+
+S16S8_ASWS_ADAROUND_golden_output = np.array([[[[0.2507134, 0.16078457, 0.02354575, -0.04842816],
+                                                [0.14600423, -0.01780069, 0.13730308, 0.03828755],
+                                                [0.12125034, 0.26815423, 0.42113736, 0.11468272],
+                                                [0.14956436, 0.13645482, 0.23558603, 0.28625053]]]]).astype(np.float32)
+
+S16S8_ASWS_ADAQUANT_golden_output = np.array([[[[0.2507134, 0.16078457, 0.02354575, -0.04842816],
+                                                [0.14600423, -0.01780069, 0.13730308, 0.03828755],
+                                                [0.12125034, 0.26815423, 0.42113736, 0.11468272],
+                                                [0.14956436, 0.13645482, 0.23558603, 0.28625053]]]]).astype(np.float32)
 
 class DataReader(CalibrationDataReader):
 
@@ -285,6 +326,53 @@ class TestTensorQuantize(unittest.TestCase):
         comp_equal = np.allclose(output, BFP16_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
+    def test_quantize_BFP16_ADAQUANT(self):
+        config = BFP16_ADAQUANT_CONFIG
+        output = tensor_quantize(config)
+        comp_equal = np.allclose(output, BFP16_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    def test_quantize_BF16_MIXED_BFP16_ADAQUANT(self):
+        config = BF16_MIXED_BFP16_ADAQUANT_CONFIG
+        output = tensor_quantize(config)
+        comp_equal = np.allclose(output, BF16_MIXED_BFP16_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    def test_quantize_INT16_CNN(self):
+        config = INT16_CNN_DEFAULT_CONFIG
+        output = tensor_quantize(config)
+        comp_equal = np.allclose(output, INT16_CNN_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    def test_quantize_INT16_CNN_ACCURATE(self):
+        config = INT16_CNN_ACCURATE_CONFIG
+        output = tensor_quantize(config)
+        comp_equal = np.allclose(output, INT16_CNN_ACCURATE_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    def test_quantize_INT8_CNN(self):
+        config = INT8_CNN_DEFAULT_CONFIG
+        output = tensor_quantize(config)
+        comp_equal = np.allclose(output, INT8_CNN_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    def test_quantize_INT8_CNN_ACCURATE(self):
+        config = INT8_CNN_ACCURATE_CONFIG
+        output = tensor_quantize(config)
+        comp_equal = np.allclose(output, INT8_CNN_ACCURATE_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    def test_quantize_S16S8_ASWS_ADAROUND(self):
+        config = S16S8_ASWS_ADAROUND_CONFIG
+        output = tensor_quantize(config)
+        comp_equal = np.allclose(output, S16S8_ASWS_ADAROUND_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    def test_quantize_S16S8_ASWS_ADAQUANT(self):
+        config = S16S8_ASWS_ADAQUANT_CONFIG
+        output = tensor_quantize(config)
+        comp_equal = np.allclose(output, S16S8_ASWS_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
 
 if __name__ == '__main__':
     unittest.main()
