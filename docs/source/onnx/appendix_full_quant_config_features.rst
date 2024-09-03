@@ -485,6 +485,16 @@ Quantization Configuration
       default is False.
    -  **WeightsOnly**: (Boolean) If True, only quantize weights of the
       model. The default is False.
+   -  **UseGPTQ**: (Boolean) If True, GPTQ algorithm will be applied to the 
+      model. The default is False.
+   -  **GPTQ_Params**: (Dictionary) A parameter used to specify the
+      settings for GPTQ.
+      
+      -  **BlockSize**: (int) The block size in GPTQ determines 
+         how many columns of weights will be quantized for one update. The default is 128.
+      -  **GroupSize**: (int) The group size used in GPTQ. The default is -1.
+      -  **IsPertensor**: (Boolean) Determine whetehr to perform per-tensor quantization in GPTQ. The default is False.
+      -  **MSE**: (Boolean) Determine whetehr to use MSE method to do data calibration in GPTQ. The default is False.
 
 Table 7. Quantize Types can be selected for different Quantize Formats
 

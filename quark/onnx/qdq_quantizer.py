@@ -122,6 +122,12 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
         # weights-only quantization switch
         self.weights_only = False if "WeightsOnly" not in extra_options else extra_options["WeightsOnly"]
 
+        # include-gptq quantization switch
+        self.use_gptq = False if extra_options is None or "UseGPTQ" not in extra_options else extra_options["UseGPTQ"]
+        # If GPTQ is turned on, the quantizer will only quantize weights and leave the activations in floating-point for GPTQ.
+        if self.use_gptq is True:
+            self.weights_only = True
+
     def _is_tensor_quantizable(self, tensor_name: str) -> bool:
         weight = find_by_name(tensor_name, self.model.initializer())
         if weight is not None:
@@ -509,6 +515,11 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
 
         # weights-only quantization switch
         self.weights_only = False if "WeightsOnly" not in extra_options else extra_options["WeightsOnly"]
+        # include-gptq quantization switch
+        self.use_gptq = False if extra_options is None or "UseGPTQ" not in extra_options else extra_options["UseGPTQ"]
+        # If GPTQ is turned on, the quantizer will only quantize weights and leave the activations in floating-point for GPTQ.
+        if self.use_gptq is True:
+            self.weights_only = True
 
     def _get_tensor_type(self, tensor_name: str) -> Any:
         weight = find_by_name(tensor_name, self.model.initializer())

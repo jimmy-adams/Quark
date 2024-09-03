@@ -350,6 +350,7 @@ def quantize_static(
         cle_model_output = Path(cle_path.name).joinpath("cle_model.onnx").as_posix()
         onnx.save_model(model, cle_model_output, save_as_external_data=use_external_data_format)
         model_input = cle_model_output
+
     if include_sq:
         smooth_alpha = 0.5
         if "SmoothAlpha" in extra_options:
@@ -769,6 +770,17 @@ def quantize_static(
         cached_data_reader.reset_iter()
         model = fast_finetune(model_input, model_output, cached_data_reader, extra_options)
         onnx.save(model, model_output)
+
+    use_gptq = False
+    if 'UseGPTQ' in extra_options:
+        use_gptq = extra_options['UseGPTQ']
+    if use_gptq:
+        from .gptq.gptq import GptqProcessor
+        gptq_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
+        gptq_model_output = Path(gptq_path.name).joinpath("gptq_model.onnx").as_posix()
+        cached_data_reader.reset_iter()
+        gptq_processor = GptqProcessor(gptq_model_output, model_input, model_output, cached_data_reader, extra_options)
+        model = gptq_processor.apply()
 
     # This optimization should after calibration
     convert_clip_to_relu = False

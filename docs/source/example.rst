@@ -21,6 +21,7 @@ Quark for ONNX
 * `BFP Quantization <../../examples/onnx/accuracy_improvement/BFP/README.rst>`__
 * `Mixed Precision <../../examples/onnx/accuracy_improvement/mixed_precision/README.rst>`__
 * `Cross-Layer Equalization <../../examples/onnx/accuracy_improvement/cle/README.rst>`__
+* `GPTQ Quantization <../../examples/onnx/accuracy_improvement/gptq/README.rst>`__
 
 .. raw:: html
 

@@ -30,6 +30,7 @@ cp -f ../examples/onnx/accuracy_improvement/adaquant/README.rst ./_docs/quark_ex
 cp -f ../examples/onnx/accuracy_improvement/cle/README.rst ./_docs/quark_example_onnx_cle_gen.rst
 cp -f ../examples/onnx/accuracy_improvement/BFP/README.rst ./_docs/quark_example_onnx_BFP_gen.rst
 cp -f ../examples/onnx/accuracy_improvement/mixed_precision/README.rst ./_docs/quark_onnx_example_mixed_precision_gen.rst
+cp -f ../examples/onnx/accuracy_improvement/gptq/README.rst ./_docs/quark_example_onnx_gptq_gen.rst
 
 echo "[QUARK-INFO] Relocate links..."
 # Quark Overview
@@ -49,6 +50,7 @@ sed -i "s|../../examples/onnx/accuracy_improvement/adaquant/README|./quark_examp
 sed -i "s|../../examples/onnx/accuracy_improvement/BFP/README|./quark_example_onnx_BFP_gen|g" ./_docs/example.rst
 sed -i "s|../../examples/onnx/accuracy_improvement/cle/README|./quark_example_onnx_cle_gen|g" ./_docs/example.rst
 sed -i "s|../../examples/onnx/accuracy_improvement/mixed_precision/README|./quark_onnx_example_mixed_precision_gen|g" ./_docs/example.rst
+sed -i "s|../../examples/onnx/accuracy_improvement/gptq/README|./quark_example_onnx_gptq_gen|g" ./_docs/example.rst
 
 find ./_docs -type f -name "*.rst" | while IFS= read -r mdfile; do
   sed -i 's|\.rst>`__|\.html>`__|g' $mdfile
