@@ -93,13 +93,10 @@ QDQRegistry = {
     "Tanh": QDQOperatorBase,
 }
 
-if is_ort_version_below("1.17.0"):
-    from onnxruntime.quantization.operators.instnorm import QDQInstanceNormalization
-    QDQRegistry["InstanceNormalization"] = QDQInstanceNormalization
-else:
-    from onnxruntime.quantization.operators.norm import QDQNormalization
-    QDQRegistry["InstanceNormalization"] = QDQNormalization
-    QDQRegistry["LayerNormalization"] = QDQLayerNorm
+from onnxruntime.quantization.operators.norm import QDQNormalization
+
+QDQRegistry["InstanceNormalization"] = QDQNormalization
+QDQRegistry["LayerNormalization"] = QDQLayerNorm
 
 if is_ort_version_below("1.18.0"):
     from .operators.vai_ops.softmax import QDQSoftmax

@@ -20,7 +20,7 @@ from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataC
                                                 EntropyCalibrater as OrtEntropyCalibrater, PercentileCalibrater as
                                                 OrtPercentileCalibrater)
 from onnxruntime.quantization.quant_utils import QuantType
-from .quant_utils import PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, is_ort_version_below, VitisQuantType
+from .quant_utils import PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, VitisQuantType
 from typing import List, Dict, Any, Union, Optional, Sequence
 
 logger = ScreenLogger(__name__)
@@ -222,11 +222,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         make all quantization_candidates op type nodes as part of the graph output.
         :return: augmented ONNX model
         """
-        if is_ort_version_below("1.16.0"):
-            from onnxruntime.quantization.quant_utils import clone_model_with_shape_infer
-            model = clone_model_with_shape_infer(self.model)
-        else:
-            model = self.model
+        model = self.model
 
         self.tensors_to_calibrate, value_infos = self.select_tensors_to_calibrate(model)
         if self.tensors_to_calibrate is not None:
@@ -563,7 +559,7 @@ def create_calibrator_float_scale(
             percentile=percentile,
         )
 
-    elif not is_ort_version_below("1.16.0") and calibrate_method == CalibrationMethod.Distribution:
+    elif calibrate_method == CalibrationMethod.Distribution:
         # default settings for percentile algorithm
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         scenario = "same" if "scenario" not in extra_options else extra_options["scenario"]

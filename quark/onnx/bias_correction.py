@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
-from .quant_utils import is_ort_version_below, inference_sub_model_with_data, get_output_nodes_of_node, dequantize_data, quantize_data_pof2s, get_tensor_type_from_qType, PowerOfTwoMethod
+from .quant_utils import inference_sub_model_with_data, get_output_nodes_of_node, dequantize_data, quantize_data_pof2s, get_tensor_type_from_qType, PowerOfTwoMethod
 from typing import Tuple, Set, Optional, Any, Union, Dict, List
 from onnxruntime.quantization.quant_utils import QuantType
 from .quant_utils import VitisQuantType, CachedDataReader
@@ -170,113 +170,107 @@ def bias_correction(model_input: str,
                     extra_options: Dict[str, Any],
                     execution_providers: List[str] = ['CPUExecutionProvider']) -> Any:
     logger.info('Start BiasCorrection...')
-    if is_ort_version_below("1.16.0"):
-        from onnxruntime.quantization.quant_utils import load_model
-        quant_model = load_model(Path(model_output), False)
-    else:
-        from onnxruntime.quantization.quant_utils import load_model_with_shape_infer
+    from onnxruntime.quantization.quant_utils import load_model_with_shape_infer
 
-        quant_model = load_model_with_shape_infer(Path(model_output))
-        topo_model = ONNXModel(onnx.load(model_input))
-        topo_model.topological_sort()
-        model = topo_model.model
-        bias_corr = BiasCorrection(model, quant_model, use_external_data_format, execution_providers)
-        bc_path = tempfile.TemporaryDirectory(prefix="vai.bc.")
-        bias_corr.quant_augmented_model_path = Path(bc_path.name).joinpath("quant_augmented_model.onnx").as_posix()
-        quant_bc_pattern, quant_tensors_bc = bias_corr.augment_origin_quant_graph()
+    quant_model = load_model_with_shape_infer(Path(model_output))
+    topo_model = ONNXModel(onnx.load(model_input))
+    topo_model.topological_sort()
+    model = topo_model.model
+    bias_corr = BiasCorrection(model, quant_model, use_external_data_format, execution_providers)
+    bc_path = tempfile.TemporaryDirectory(prefix="vai.bc.")
+    bias_corr.quant_augmented_model_path = Path(bc_path.name).joinpath("quant_augmented_model.onnx").as_posix()
+    quant_bc_pattern, quant_tensors_bc = bias_corr.augment_origin_quant_graph()
 
-        bias_corr.execution_providers = execution_providers
-        quant_infer_session = bias_corr.create_inference_session(bias_corr.quant_augmented_model_path)
-        quant_clean_merged_dict, _ = bias_corr.collect_data(calibration_data_reader, quant_infer_session,
-                                                            quant_tensors_bc)
-        quant_output_tensor_node_map = {}
-        activation_type = get_tensor_type_from_qType(activation_type)
-        # get all output tensor name to node obj
+    bias_corr.execution_providers = execution_providers
+    quant_infer_session = bias_corr.create_inference_session(bias_corr.quant_augmented_model_path)
+    quant_clean_merged_dict, _ = bias_corr.collect_data(calibration_data_reader, quant_infer_session, quant_tensors_bc)
+    quant_output_tensor_node_map = {}
+    activation_type = get_tensor_type_from_qType(activation_type)
+    # get all output tensor name to node obj
 
-        for node in quant_model.graph.node:
-            for out in node.output:
-                quant_output_tensor_node_map[out] = node
-        # get all weight name to obj map
-        quant_initializer_name_map = {}
-        for init in quant_model.graph.initializer:
-            quant_initializer_name_map[init.name] = init
-        # get all node name to obj map
-        float_node_obj_map = {}
-        for node in model.graph.node:
-            float_node_obj_map[node.name] = node
-        linear_and_quant_node_type = ["Relu", "Clip"]
-        for bc_node_name, bc_in_out_bias_tensor in quant_bc_pattern.items():
-            if bc_node_name in float_node_obj_map:
-                bc_node_start = float_node_obj_map[bc_node_name]
-                bc_node_end = float_node_obj_map[bc_node_name]
-                node_output_nodes1 = get_output_nodes_of_node(bc_node_start, model.graph)
-                while len(node_output_nodes1) > 0:
-                    if node_output_nodes1[0].op_type in linear_and_quant_node_type:
-                        inter_node = node_output_nodes1[0]
-                        bc_node_end = inter_node
-                        node_output_nodes1 = get_output_nodes_of_node(inter_node, model.graph)
-                    else:
-                        break
-
-                quant_in_out_bias_tensor = bc_in_out_bias_tensor
-                bc_input_tensor_name = quant_in_out_bias_tensor[0]
-                bc_output_tensor_name = quant_in_out_bias_tensor[1]
-                quant_node_bias_name = quant_in_out_bias_tensor[2]
-                quant_input = quant_clean_merged_dict[bc_input_tensor_name]
-                quant_output = quant_clean_merged_dict[bc_output_tensor_name]
-                quant_in_tensor = quant_input
-                float_output, _ = inference_sub_model_with_data(model, {bc_node_name: quant_in_tensor},
-                                                                [bc_node_end.name])
-
-                quant_out_tensor = np.array(quant_output)
-                float_out_tensor = np.array(float_output)
-                if quant_out_tensor.ndim == 5:
-                    axis_reduce_4dim = (0, 1, 3, 4)
-                    float_quant_diff = np.mean((float_out_tensor - quant_out_tensor), axis=axis_reduce_4dim)
-                elif quant_out_tensor.ndim == 3:
-                    axis_reduce_2dim = (0, 1)
-                    float_quant_diff = np.mean((float_out_tensor - quant_out_tensor), axis=axis_reduce_2dim)
+    for node in quant_model.graph.node:
+        for out in node.output:
+            quant_output_tensor_node_map[out] = node
+    # get all weight name to obj map
+    quant_initializer_name_map = {}
+    for init in quant_model.graph.initializer:
+        quant_initializer_name_map[init.name] = init
+    # get all node name to obj map
+    float_node_obj_map = {}
+    for node in model.graph.node:
+        float_node_obj_map[node.name] = node
+    linear_and_quant_node_type = ["Relu", "Clip"]
+    for bc_node_name, bc_in_out_bias_tensor in quant_bc_pattern.items():
+        if bc_node_name in float_node_obj_map:
+            bc_node_start = float_node_obj_map[bc_node_name]
+            bc_node_end = float_node_obj_map[bc_node_name]
+            node_output_nodes1 = get_output_nodes_of_node(bc_node_start, model.graph)
+            while len(node_output_nodes1) > 0:
+                if node_output_nodes1[0].op_type in linear_and_quant_node_type:
+                    inter_node = node_output_nodes1[0]
+                    bc_node_end = inter_node
+                    node_output_nodes1 = get_output_nodes_of_node(inter_node, model.graph)
                 else:
-                    logger.warning("the bias correction only support ndim 2 or 4")
-                    continue
-                float_quant_diff_mean = float_quant_diff
-                if quant_node_bias_name:
-                    quant_bias_node = quant_output_tensor_node_map[quant_node_bias_name]
-                    bias_name = quant_bias_node.input[0]
-                    scale_name = quant_bias_node.input[1]
-                    zp_name = quant_bias_node.input[2]
-                    bias_init = quant_initializer_name_map[bias_name]
-                    scale_init = quant_initializer_name_map[scale_name]
-                    zp_init = quant_initializer_name_map[zp_name]
-                    bias_data = numpy_helper.to_array(bias_init)
-                    scale_data = numpy_helper.to_array(scale_init)
-                    zp_data = numpy_helper.to_array(zp_init)
-                    bias_data_float = dequantize_data(bias_data, scale_data, zp_data)
-                    max_diff = np.max(np.abs(float_quant_diff_mean))
-                    max_bias = np.max(np.abs(bias_data_float))
-                    scale = 1
-                    plus_bias = max_bias / 256
-                    if max_diff > plus_bias and max_diff > 0.1:
-                        scale = scale * plus_bias / max_diff
-                    bias_data_bc = bias_data_float + float_quant_diff_mean * scale
-                    logger.debug(f'the bias_data_float max: {np.max(np.abs(bias_data_float))}')
-                    logger.debug(f'the diff_mean max: {np.max(np.abs(float_quant_diff_mean*scale))}')
-                    quantized_data = None
-                    if calibrate_method in [PowerOfTwoMethod.NonOverflow, PowerOfTwoMethod.MinMSE]:
-                        symmetric = False if "ActivationSymmetric" not in extra_options else extra_options[
-                            "ActivationSymmetric"]
-                        _, _, zp, scale, quantized_data = quantize_data_pof2s(bias_data_bc,
-                                                                              bias_init.data_type,
-                                                                              symmetric,
-                                                                              method=calibrate_method)
-                    elif calibrate_method in [CalibrationMethod.MinMax, CalibrationMethod.Percentile]:
-                        # for cpu the bias is symmetry
-                        quantized_data = (np.asarray(bias_data_bc) / scale_data).round().astype(np.int32)
-                        quantized_data = np.asarray(quantized_data, dtype=np.int32).reshape(bias_init.dims)
-                    if quantized_data is not None:
-                        bias_bc = numpy_helper.from_array(quantized_data, bias_name)
-                    quant_model.graph.initializer.extend([bias_bc])
-                    quant_model.graph.initializer.remove(bias_init)
-        calibration_data_reader.reset_iter()
-        logger.info('BiasCorrection Done...')
-        return quant_model
+                    break
+
+            quant_in_out_bias_tensor = bc_in_out_bias_tensor
+            bc_input_tensor_name = quant_in_out_bias_tensor[0]
+            bc_output_tensor_name = quant_in_out_bias_tensor[1]
+            quant_node_bias_name = quant_in_out_bias_tensor[2]
+            quant_input = quant_clean_merged_dict[bc_input_tensor_name]
+            quant_output = quant_clean_merged_dict[bc_output_tensor_name]
+            quant_in_tensor = quant_input
+            float_output, _ = inference_sub_model_with_data(model, {bc_node_name: quant_in_tensor}, [bc_node_end.name])
+
+            quant_out_tensor = np.array(quant_output)
+            float_out_tensor = np.array(float_output)
+            if quant_out_tensor.ndim == 5:
+                axis_reduce_4dim = (0, 1, 3, 4)
+                float_quant_diff = np.mean((float_out_tensor - quant_out_tensor), axis=axis_reduce_4dim)
+            elif quant_out_tensor.ndim == 3:
+                axis_reduce_2dim = (0, 1)
+                float_quant_diff = np.mean((float_out_tensor - quant_out_tensor), axis=axis_reduce_2dim)
+            else:
+                logger.warning("the bias correction only support ndim 2 or 4")
+                continue
+            float_quant_diff_mean = float_quant_diff
+            if quant_node_bias_name:
+                quant_bias_node = quant_output_tensor_node_map[quant_node_bias_name]
+                bias_name = quant_bias_node.input[0]
+                scale_name = quant_bias_node.input[1]
+                zp_name = quant_bias_node.input[2]
+                bias_init = quant_initializer_name_map[bias_name]
+                scale_init = quant_initializer_name_map[scale_name]
+                zp_init = quant_initializer_name_map[zp_name]
+                bias_data = numpy_helper.to_array(bias_init)
+                scale_data = numpy_helper.to_array(scale_init)
+                zp_data = numpy_helper.to_array(zp_init)
+                bias_data_float = dequantize_data(bias_data, scale_data, zp_data)
+                max_diff = np.max(np.abs(float_quant_diff_mean))
+                max_bias = np.max(np.abs(bias_data_float))
+                scale = 1
+                plus_bias = max_bias / 256
+                if max_diff > plus_bias and max_diff > 0.1:
+                    scale = scale * plus_bias / max_diff
+                bias_data_bc = bias_data_float + float_quant_diff_mean * scale
+                logger.debug(f'the bias_data_float max: {np.max(np.abs(bias_data_float))}')
+                logger.debug(f'the diff_mean max: {np.max(np.abs(float_quant_diff_mean*scale))}')
+                quantized_data = None
+                if calibrate_method in [PowerOfTwoMethod.NonOverflow, PowerOfTwoMethod.MinMSE]:
+                    symmetric = False if "ActivationSymmetric" not in extra_options else extra_options[
+                        "ActivationSymmetric"]
+                    _, _, zp, scale, quantized_data = quantize_data_pof2s(bias_data_bc,
+                                                                          bias_init.data_type,
+                                                                          symmetric,
+                                                                          method=calibrate_method)
+                elif calibrate_method in [CalibrationMethod.MinMax, CalibrationMethod.Percentile]:
+                    # for cpu the bias is symmetry
+                    quantized_data = (np.asarray(bias_data_bc) / scale_data).round().astype(np.int32)
+                    quantized_data = np.asarray(quantized_data, dtype=np.int32).reshape(bias_init.dims)
+                if quantized_data is not None:
+                    bias_bc = numpy_helper.from_array(quantized_data, bias_name)
+                quant_model.graph.initializer.extend([bias_bc])
+                quant_model.graph.initializer.remove(bias_init)
+    calibration_data_reader.reset_iter()
+    logger.info('BiasCorrection Done...')
+    return quant_model

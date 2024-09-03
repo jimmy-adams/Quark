@@ -241,36 +241,18 @@ def quantize_static(
 
     logger.info("Loading model...")
     fold_batch_norm = optimize_model
-    if is_ort_version_below("1.16.0"):
-        from onnxruntime.quantization.quant_utils import load_model
+    from onnxruntime.quantization.quant_utils import load_model_with_shape_infer
+    if optimize_model and not use_external_data_format:
+        from onnxruntime.quantization.quant_utils import optimize_model as om
         try:
-            model = load_model(Path(model_input), optimize_model)
-        except Exception as e:
-            logger.error(f"Model loading failed as {e}"
-                         "Shape inference needs write access to the model input directory."
-                         "Please verify permissions of the model input directory.")
-            return
-    else:
-        from onnxruntime.quantization.quant_utils import load_model_with_shape_infer
-        if optimize_model and not use_external_data_format:
-            from onnxruntime.quantization.quant_utils import optimize_model as om
-            try:
-                quant_opt_tmp_dir = tempfile.TemporaryDirectory(prefix="vai.quant.opt.")
-                opt_model_path = Path(quant_opt_tmp_dir.name).joinpath("model.onnx").as_posix()
+            quant_opt_tmp_dir = tempfile.TemporaryDirectory(prefix="vai.quant.opt.")
+            opt_model_path = Path(quant_opt_tmp_dir.name).joinpath("model.onnx").as_posix()
 
-                om(Path(model_input), Path(opt_model_path))
-                model = load_model_with_shape_infer(Path(opt_model_path))
-            except Exception as e:
-                logger.warning(f"Failed to run quantization preprocessing with error of {e}. "
-                               "Using original model. Please check.")
-                try:
-                    model = load_model_with_shape_infer(Path(model_input))
-                except Exception as e:
-                    logger.error(f"Model loading failed as {e}"
-                                 "Shape inference needs write access to the model input directory."
-                                 "Please verify permissions of the model input directory.")
-                    return
-        else:
+            om(Path(model_input), Path(opt_model_path))
+            model = load_model_with_shape_infer(Path(opt_model_path))
+        except Exception as e:
+            logger.warning(f"Failed to run quantization preprocessing with error of {e}. "
+                           "Using original model. Please check.")
             try:
                 model = load_model_with_shape_infer(Path(model_input))
             except Exception as e:
@@ -278,6 +260,14 @@ def quantize_static(
                              "Shape inference needs write access to the model input directory."
                              "Please verify permissions of the model input directory.")
                 return
+    else:
+        try:
+            model = load_model_with_shape_infer(Path(model_input))
+        except Exception as e:
+            logger.error(f"Model loading failed as {e}"
+                         "Shape inference needs write access to the model input directory."
+                         "Please verify permissions of the model input directory.")
+            return
     if convert_nchw_to_nhwc:
         from .utils.model_utils import convert_nchw_to_nhwc as convert_func
         logger.info(f"Start converting {model_input} ncwh to nhwc model.")
@@ -435,12 +425,8 @@ def quantize_static(
                          convert_clip_to_relu=False,
                          fold_batch_norm_after_concat=fold_batch_norm)
 
-        if is_ort_version_below("1.16.0"):
-            from onnxruntime.quantization.quant_utils import save_and_reload_model
-            model = save_and_reload_model(model)
-        else:
-            from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
-            model = save_and_reload_model_with_shape_infer(model)
+        from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
+        model = save_and_reload_model_with_shape_infer(model)
 
     calib_extra_options_keys = [
         ("CalibTensorRangeSymmetric", "symmetric"),
@@ -500,9 +486,7 @@ def quantize_static(
             logger.info(
                 "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
             calibrator.collect_data(calib_dr)
-            if is_ort_version_below("1.16.0"):
-                tensors_range = calibrator.compute_range()
-            elif calibrate_method == PowerOfTwoMethod.MinMSE:
+            if calibrate_method == PowerOfTwoMethod.MinMSE:
                 tensors_range = calibrator.compute_range()
                 from onnxruntime.quantization.calibrate import TensorsData
                 tensors_range = TensorsData(CalibrationMethod.MinMax, tensors_range)
@@ -523,22 +507,15 @@ def quantize_static(
             logger.info(
                 "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
             calibrator.collect_data(calib_dr)
-            if is_ort_version_below("1.16.0"):
-                tensors_range = calibrator.compute_range()
-            else:
-                tensors_range = calibrator.compute_data()
+            tensors_range = calibrator.compute_data()
             del calibrator
     end_time = time.perf_counter()
     calib_time = end_time - start_time
     logger.info(f"Finished the calibration of {calibrate_method} which costs {calib_time:.1f}s")
     cached_data_reader.reset_iter()
 
-    if is_ort_version_below("1.16.0"):
-        from onnxruntime.quantization.quant_utils import load_model
-        model = load_model(Path(model_input), False)
-    else:
-        from onnxruntime.quantization.quant_utils import load_model_with_shape_infer
-        model = load_model_with_shape_infer(Path(model_input))
+    from onnxruntime.quantization.quant_utils import load_model_with_shape_infer
+    model = load_model_with_shape_infer(Path(model_input))
 
     from .quant_utils import remove_qdq_op_type, annotate_op_type
     if extra_options.get("RemoveQDQConvRelu", True):
@@ -805,12 +782,8 @@ def quantize_static(
             convert_clip_to_relu=convert_clip_to_relu,
             dedicate_dq_node=dedicate_dq_node,
         )
-        if is_ort_version_below("1.16.0"):
-            from onnxruntime.quantization.quant_utils import save_and_reload_model
-            model = save_and_reload_model(model)
-        else:
-            from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
-            model = save_and_reload_model_with_shape_infer(model)
+        from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
+        model = save_and_reload_model_with_shape_infer(model)
 
         onnx.save(model, model_output)
 

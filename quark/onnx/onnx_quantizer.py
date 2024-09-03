@@ -13,7 +13,7 @@ import onnx
 import onnx.numpy_helper
 from onnx import ModelProto, NodeProto
 from onnx import onnx_pb as onnx_proto
-from typing import Any, List, Dict, Optional, Tuple, Union
+from typing import Any, List, Dict, Optional, Tuple
 
 try:
     from onnx.reference.op_run import to_array_extended
@@ -37,7 +37,7 @@ from onnxruntime.quantization.registry import CreateOpQuantizer
 
 from .quant_utils import (__producer__, __version__, VitisQuantType, ONNX_WBIT_QTYPES_LIST, ONNX_FP_QTYPES_LIST,
                           get_tensor_type_from_qType, get_qmin_qmax_for_qType, compute_scale_zp, compute_scale_zp_fp,
-                          quantize_data_pof2s, check_relu_like_node, is_ort_version_below)
+                          quantize_data_pof2s, check_relu_like_node)
 
 logger = ScreenLogger(__name__)
 
@@ -154,12 +154,8 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             extra_options=None,
         )
         if not model_has_infer_metadata(model):
-            if is_ort_version_below("1.16.0"):
-                from onnxruntime.quantization.quant_utils import save_and_reload_model
-                model = save_and_reload_model(model)
-            else:
-                from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
-                model = save_and_reload_model_with_shape_infer(model)
+            from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
+            model = save_and_reload_model_with_shape_infer(model)
         self.value_infos = {vi.name: vi for vi in model.graph.value_info}
         self.value_infos.update({ot.name: ot for ot in model.graph.output})
         self.value_infos.update({it.name: it for it in model.graph.input})
@@ -258,157 +254,64 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             parameter param_name: Name of the quantization parameter.
             return: result, scale_name, zero_point_name, scale_shape, zero_point_shape.
         """
-        if is_ort_version_below("1.16.0"):
-
-            if zero_point_type in [VitisQuantType.QFloat16, VitisQuantType.QBFloat16]:
-                zero_point_values: Union[List[Any], np.ndarray[Any, Any]] = [0]
-                scale_values: Any = [1]
-            elif use_scale is None or use_zeropoint is None:
-                if self.quantization_params is None or param_name not in self.quantization_params:
-                    logger.info(f'Quantization parameters for tensor:"{param_name}" not specified')
-                    return False, "", "", "", ""
-
-                params = self.quantization_params[param_name]
-                if params is None or len(params) != 2:
-                    raise ValueError("Quantization parameters should contain zero point and scale. "
-                                     "Specified values for output {}: {}".format(param_name, params))
-
-                zero_point_values = [params[0]]
-                scale_values = [params[1]]
-            else:
-                zero_point_values = [use_zeropoint]
-                scale_value: List[float] = [use_scale]
-
-            zero_point_shape: List[Any] = []
-            zero_point_name = param_name + "_zero_point"
+        from onnxruntime.quantization.onnx_quantizer import QuantizationParams
+        if zero_point_type in [VitisQuantType.QFloat16, VitisQuantType.QBFloat16]:
+            zero_point_values = np.array([0], dtype=np.float32)
+            scale_values = np.array([1], dtype=np.float32)
+            zero_point_type = get_tensor_type_from_qType(zero_point_type)
+        elif use_scale is None or use_zeropoint is None:
             if zero_point_type is None:
                 zero_point_type = self.activation_qType
             else:
                 zero_point_type = get_tensor_type_from_qType(zero_point_type)
-            scale_shape: List[Any] = []
-            scale_name = param_name + "_scale"
+            if self.quantization_params is None or param_name not in self.quantization_params:
+                logger.info(f'Quantization parameters for tensor:"{param_name}" not specified')
+                return False, "", "", "", ""
 
-            # Add initializers
-            init_zp = onnx.helper.make_tensor(zero_point_name, zero_point_type, zero_point_shape, zero_point_values)
-            self.model.add_initializer(init_zp)
-            init_scale = onnx.helper.make_tensor(scale_name, onnx_proto.TensorProto.FLOAT, scale_shape, scale_values)
-            self.model.add_initializer(init_scale)
+            params = self.quantization_params[param_name]
+            if not isinstance(params, QuantizationParams):
+                raise TypeError(f"Unexpected type {type(params)} for {param_name!r}.")
+            if params is None or len(params) != 3:
+                raise ValueError("Quantization parameters should contain zero point, scale, quant type. "
+                                 f"Specified values for output {param_name}: {params}")
 
-            return True, scale_name, zero_point_name, scale_shape, zero_point_shape
-
-        elif is_ort_version_below("1.17.0"):
-            from onnxruntime.quantization.onnx_quantizer import QuantizationParams
-            if zero_point_type in [VitisQuantType.QFloat16, VitisQuantType.QBFloat16]:
-                zero_point_values = [0]
-                scale_values = [1]
-            elif use_scale is None or use_zeropoint is None:
-                if self.quantization_params is None or param_name not in self.quantization_params:
-                    logger.info(f'Quantization parameters for tensor:"{param_name}" not specified')
-                    return False, "", "", "", ""
-
-                params = self.quantization_params[param_name]
-                if not isinstance(params, QuantizationParams):
-                    raise TypeError(f"Unexpected type {type(params)} for {param_name!r}.")
-                if params is None or len(params) != 2:
-                    raise ValueError("Quantization parameters should contain zero point and scale. "
-                                     "Specified values for output {}: {}".format(param_name, params))
-
-                zero_point_values = [params["zero_point"]]
-                scale_values = [params["scale"]]
-            else:
-                zero_point_values = [use_zeropoint]
-                scale_values = [use_scale]
-
-            zero_point_shape = []
-            zero_point_name = param_name + "_zero_point"
-            if zero_point_type is None:
-                zero_point_type = self.activation_qType
-            else:
-                zero_point_type = get_tensor_type_from_qType(zero_point_type)
-            scale_shape = []
-            scale_name = param_name + "_scale"
-
-            # Add initializers
-            init_zp = onnx.helper.make_tensor(zero_point_name, zero_point_type, zero_point_shape, zero_point_values)
-            self.model.add_initializer(init_zp)
-            if zero_point_type in {
-                    onnx_proto.TensorProto.FLOAT8E4M3FN,
-                    onnx_proto.TensorProto.FLOAT8E4M3FNUZ,
-                    onnx_proto.TensorProto.FLOAT8E5M2,
-                    onnx_proto.TensorProto.FLOAT8E5M2FNUZ,
-            }:
-                # TODO: enable FLOAT16 support
-                scale_type = onnx_proto.TensorProto.FLOAT
-            else:
-                scale_type = onnx_proto.TensorProto.FLOAT
-            init_scale = onnx.helper.make_tensor(scale_name, scale_type, scale_shape, scale_values)
-            self.model.add_initializer(init_scale)
-
-            return True, scale_name, zero_point_name, scale_shape, zero_point_shape
-
-        elif not is_ort_version_below("1.17.0"):
-            from onnxruntime.quantization.onnx_quantizer import QuantizationParams
-            if zero_point_type in [VitisQuantType.QFloat16, VitisQuantType.QBFloat16]:
-                zero_point_values = np.array([0], dtype=np.float32)
-                scale_values = np.array([1], dtype=np.float32)
-                zero_point_type = get_tensor_type_from_qType(zero_point_type)
-            elif use_scale is None or use_zeropoint is None:
-                if zero_point_type is None:
-                    zero_point_type = self.activation_qType
-                else:
-                    zero_point_type = get_tensor_type_from_qType(zero_point_type)
-                if self.quantization_params is None or param_name not in self.quantization_params:
-                    logger.info(f'Quantization parameters for tensor:"{param_name}" not specified')
-                    return False, "", "", "", ""
-
-                params = self.quantization_params[param_name]
-                if not isinstance(params, QuantizationParams):
-                    raise TypeError(f"Unexpected type {type(params)} for {param_name!r}.")
-                if params is None or len(params) != 3:
-                    raise ValueError("Quantization parameters should contain zero point, scale, quant type. "
-                                     f"Specified values for output {param_name}: {params}")
-
-                zero_point_values = np.array([params["zero_point"]])
-                if not hasattr(params["scale"], "dtype") or params["scale"].dtype not in (np.float32, np.float16):
-                    raise ValueError(f"Unexpected type {type(params['scale'])} and param_name={param_name!r}")
-                scale_values = np.array([params["scale"]])
-                assert scale_values.dtype != np.float64
-            else:
-                if zero_point_type is None:
-                    zero_point_type = self.activation_qType
-                else:
-                    zero_point_type = get_tensor_type_from_qType(zero_point_type)
-                zero_point_values = np.array([use_zeropoint])
-                scale_values = np.array([use_scale])
-                params = self.quantization_params[param_name]
-                if "scale" in params:
-                    dtype = params["scale"].dtype
-                    scale_values = scale_values.astype(dtype)
-                assert scale_values.dtype != np.float64
-
-            zero_point_shape = []
-            zero_point_name = param_name + "_zero_point"
-            scale_shape = []
-            scale_name = param_name + "_scale"
-
-            # Add initializers
-            init_zp = onnx.helper.make_tensor(zero_point_name, zero_point_type, zero_point_shape,
-                                              zero_point_values.ravel().tolist())
-            self.model.add_initializer(init_zp)
-            if scale_values.dtype == np.float32:
-                scale_type = onnx_proto.TensorProto.FLOAT
-            elif scale_values.dtype == np.float16:
-                scale_type = onnx_proto.TensorProto.FLOAT16
-            else:
-                raise ValueError(f"Unexpected dtype={scale_values.dtype} for param_name={param_name!r}")
-            init_scale = onnx.helper.make_tensor(scale_name, scale_type, scale_shape,
-                                                 scale_values.reshape((-1, )).tolist())
-            self.model.add_initializer(init_scale)
-
-            return True, scale_name, zero_point_name, scale_shape, zero_point_shape
-
+            zero_point_values = np.array([params["zero_point"]])
+            if not hasattr(params["scale"], "dtype") or params["scale"].dtype not in (np.float32, np.float16):
+                raise ValueError(f"Unexpected type {type(params['scale'])} and param_name={param_name!r}")
+            scale_values = np.array([params["scale"]])
+            assert scale_values.dtype != np.float64
         else:
-            raise ValueError("ORT version must be between 1.15 and 1.17")
+            if zero_point_type is None:
+                zero_point_type = self.activation_qType
+            else:
+                zero_point_type = get_tensor_type_from_qType(zero_point_type)
+            zero_point_values = np.array([use_zeropoint])
+            scale_values = np.array([use_scale])
+            params = self.quantization_params[param_name]
+            if "scale" in params:
+                dtype = params["scale"].dtype
+                scale_values = scale_values.astype(dtype)
+            assert scale_values.dtype != np.float64
+
+        zero_point_shape: List[Any] = []
+        zero_point_name = param_name + "_zero_point"
+        scale_shape: List[Any] = []
+        scale_name = param_name + "_scale"
+
+        # Add initializers
+        init_zp = onnx.helper.make_tensor(zero_point_name, zero_point_type, zero_point_shape,
+                                          zero_point_values.ravel().tolist())
+        self.model.add_initializer(init_zp)
+        if scale_values.dtype == np.float32:
+            scale_type = onnx_proto.TensorProto.FLOAT
+        elif scale_values.dtype == np.float16:
+            scale_type = onnx_proto.TensorProto.FLOAT16
+        else:
+            raise ValueError(f"Unexpected dtype={scale_values.dtype} for param_name={param_name!r}")
+        init_scale = onnx.helper.make_tensor(scale_name, scale_type, scale_shape, scale_values.reshape((-1, )).tolist())
+        self.model.add_initializer(init_scale)
+
+        return True, scale_name, zero_point_name, scale_shape, zero_point_shape
 
     def find_quant_scale_zp(self, input_name: str) -> Any:
         """
@@ -978,79 +881,37 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
 
         quantization_params = {}
 
-        if is_ort_version_below("1.16.0"):
-            for tensor_name in self.tensors_range.keys():
-                rmin, rmax = self.tensors_range[tensor_name]
-                zp_type = self.activation_qType
-                if tensor_name in self.quantized_tensor_type:
-                    zp_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor_name])
-                    logger.info(
-                        f"The type of tensor {tensor_name} is {self.quantized_tensor_type[tensor_name]}: using specific tensor precision"
-                    )
+        from onnxruntime.quantization.onnx_quantizer import QuantizationParams
 
-                if zp_type in ONNX_FP_QTYPES_LIST:
-                    quantization_params[tensor_name] = compute_scale_zp_fp(rmin, rmax, zp_type,
-                                                                           self.is_activation_symmetric)
-                else:
-                    symmetric = self.is_activation_symmetric
+        for tensor_name in self.tensors_range:
+            td = self.tensors_range[tensor_name]
+            rmin, rmax = td.range_value
+            zp_type = self.activation_qType
+            if tensor_name in self.quantized_tensor_type:
+                zp_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor_name])
+                logger.info(
+                    f"The type of tensor {tensor_name} is {self.quantized_tensor_type[tensor_name]}: using specific tensor precision"
+                )
 
-                    if tensor_name in relu_like_output_tensors and (self.is_activation_symmetric
-                                                                    and self.use_unsigned_relu):
-                        symmetric = False  # Force it to be asymmetric to utilize representation range fully
-                        rmin = 0  # Reduce the tensor range to the positive half axis
+            if zp_type in ONNX_FP_QTYPES_LIST:
+                zero, scale = compute_scale_zp_fp(rmin, rmax, zp_type, self.is_activation_symmetric)
+                quantization_params[tensor_name] = QuantizationParams(zero_point=zero, scale=scale, quant_type=zp_type)
+            else:
+                symmetric = self.is_activation_symmetric
 
-                        node = self.model.output_name_to_node()[tensor_name]
-                        logger.info("Node {} output tensor {} is forced to be asymmetric.".format(
-                            node.name, tensor_name))
+                if tensor_name in relu_like_output_tensors and (self.is_activation_symmetric
+                                                                and self.use_unsigned_relu):
+                    symmetric = False  # Force it to be asymmetric to utilize representation range fully
+                    rmin = 0  # Reduce the tensor range to the positive half axis
 
-                    qmin, qmax = get_qmin_qmax_for_qType(zp_type, symmetric=symmetric)
+                    node = self.model.output_name_to_node()[tensor_name]
+                    logger.info("Node {} output tensor {} is forced to be asymmetric.".format(node.name, tensor_name))
 
-                    quantization_params[tensor_name] = compute_scale_zp(rmin, rmax, qmin, qmax, zp_type,
-                                                                        self.calibrate_method, symmetric,
-                                                                        self.use_power_of_2_scale)
-        else:
-            from onnxruntime.quantization.onnx_quantizer import QuantizationParams
+                qmin, qmax = get_qmin_qmax_for_qType(zp_type, symmetric=symmetric)
 
-            for tensor_name in self.tensors_range:
-                td = self.tensors_range[tensor_name]
-                rmin, rmax = td.range_value
-                zp_type = self.activation_qType
-                if tensor_name in self.quantized_tensor_type:
-                    zp_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor_name])
-                    logger.info(
-                        f"The type of tensor {tensor_name} is {self.quantized_tensor_type[tensor_name]}: using specific tensor precision"
-                    )
+                zero, scale = compute_scale_zp(rmin, rmax, qmin, qmax, zp_type, self.calibrate_method, symmetric,
+                                               self.use_power_of_2_scale)
 
-                if zp_type in ONNX_FP_QTYPES_LIST:
-                    zero, scale = compute_scale_zp_fp(rmin, rmax, zp_type, self.is_activation_symmetric)
-                    if is_ort_version_below("1.17.0"):
-                        quantization_params[tensor_name] = QuantizationParams(zero_point=zero, scale=scale)
-                    else:
-                        quantization_params[tensor_name] = QuantizationParams(zero_point=zero,
-                                                                              scale=scale,
-                                                                              quant_type=zp_type)
-                else:
-                    symmetric = self.is_activation_symmetric
-
-                    if tensor_name in relu_like_output_tensors and (self.is_activation_symmetric
-                                                                    and self.use_unsigned_relu):
-                        symmetric = False  # Force it to be asymmetric to utilize representation range fully
-                        rmin = 0  # Reduce the tensor range to the positive half axis
-
-                        node = self.model.output_name_to_node()[tensor_name]
-                        logger.info("Node {} output tensor {} is forced to be asymmetric.".format(
-                            node.name, tensor_name))
-
-                    qmin, qmax = get_qmin_qmax_for_qType(zp_type, symmetric=symmetric)
-
-                    zero, scale = compute_scale_zp(rmin, rmax, qmin, qmax, zp_type, self.calibrate_method, symmetric,
-                                                   self.use_power_of_2_scale)
-
-                    if is_ort_version_below("1.17.0"):
-                        quantization_params[tensor_name] = QuantizationParams(zero_point=zero, scale=scale)
-                    else:
-                        quantization_params[tensor_name] = QuantizationParams(zero_point=zero,
-                                                                              scale=scale,
-                                                                              quant_type=zp_type)
+                quantization_params[tensor_name] = QuantizationParams(zero_point=zero, scale=scale, quant_type=zp_type)
 
         return quantization_params

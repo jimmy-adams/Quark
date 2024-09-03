@@ -39,8 +39,7 @@ from onnxruntime.quantization.registry import CreateOpQuantizer
 from onnxruntime.quantization.base_quantizer import QuantizationParams
 
 from ..quant_utils import (__producer__, __version__, VitisQuantType, ONNX_FP_QTYPES_LIST, get_tensor_type_from_qType,
-                           get_qmin_qmax_for_qType, compute_scale_zp, compute_scale_zp_fp, quantize_data_pof2s,
-                           is_ort_version_below)
+                           get_qmin_qmax_for_qType, compute_scale_zp, compute_scale_zp_fp, quantize_data_pof2s)
 
 logger = ScreenLogger(__name__)
 
@@ -115,12 +114,8 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             extra_options=None,
         )
         if not model_has_infer_metadata(model):
-            if is_ort_version_below("1.16.0"):
-                from onnxruntime.quantization.quant_utils import save_and_reload_model
-                model = save_and_reload_model(model)
-            else:
-                from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
-                model = save_and_reload_model_with_shape_infer(model)
+            from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
+            model = save_and_reload_model_with_shape_infer(model)
         self.value_infos = {vi.name: vi for vi in model.graph.value_info}
         self.value_infos.update({ot.name: ot for ot in model.graph.output})
         self.value_infos.update({it.name: it for it in model.graph.input})

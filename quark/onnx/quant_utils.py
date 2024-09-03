@@ -185,15 +185,13 @@ ONNX_TYPE_TO_NP_TYPE: Dict[int, DType] = {
 
 
 def create_range_dict(dtype_ranges: Dict[str, Tuple[int, int]]) -> Any:
-    if is_ort_version_below("1.17.0"):
-        return {getattr(onnx_proto.TensorProto, dtype): range_pair for dtype, range_pair in dtype_ranges.items()}
-    else:
-        return {
-            getattr(onnx_proto.TensorProto, dtype):
-            (np.array(range_pair[0],
-                      dtype=getattr(np, dtype.lower())), np.array(range_pair[1], dtype=getattr(np, dtype.lower())))
-            for dtype, range_pair in dtype_ranges.items()
-        }
+    return {
+        getattr(onnx_proto.TensorProto, dtype):
+        (np.array(range_pair[0], dtype=getattr(np,
+                                               dtype.lower())), np.array(range_pair[1],
+                                                                         dtype=getattr(np, dtype.lower())))
+        for dtype, range_pair in dtype_ranges.items()
+    }
 
 
 dtype_ranges = {
