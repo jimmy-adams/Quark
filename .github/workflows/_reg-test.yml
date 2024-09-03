@@ -24,7 +24,7 @@ permissions:
   id-token: write
 
 jobs:
-  torch_rocm_test:
+  rocm_test:
     runs-on: [ ROCM ]
     timeout-minutes: 720  # defautl is 360
     steps:
@@ -51,7 +51,7 @@ jobs:
         -e BRANCH=${{ inputs.branch }} \
         -e TRIGGER=${{ inputs.trigger }} \
         -e IMAGE_DATA_DIR=$IMAGE_DATA_DIR \
-        -e TEST_TARGET=torch
+        -e DEVICE=gpu \
         rocm/pytorch \
         $GITHUB_WORKSPACE/tools/ci/test.sh
     - name: Check and upload testreports
@@ -74,55 +74,54 @@ jobs:
         deploy_type: testreports
         github_token: ${{ secrets.GITHUB_TOKEN }}
 
-  onnx_rocm_test:
-    runs-on: [ ROCM ]
-    timeout-minutes: 720  # defautl is 360
-    steps:
-    - uses: actions/checkout@v3
-      with:
-        ref: ${{ inputs.branch }}
-        fetch-depth: 50
-    - name: Run ROCm Regresion Test
-      env:
-        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
-        CUDA_VISIBLE_DEVICES: 0
-        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
-        IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
-      run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        -v /scratch:/scratch \
-        -v /group/amdneuralopt:/group/amdneuralopt \
-        -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
-        -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE \
-        -e HF_DATASETS_CACHE=$GITHUB_WORKSPACE \
-        -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
-        -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR \
-        -e BRANCH=${{ inputs.branch }} \
-        -e TRIGGER=${{ inputs.trigger }} \
-        -e IMAGE_DATA_DIR=$IMAGE_DATA_DIR \
-        -e TEST_TARGET=onnx
-        rocm/pytorch \
-        $GITHUB_WORKSPACE/tools/ci/test.sh
-    - name: Check and upload testreports
-      id: check_and_upload_testreports
-      uses: ./.github/actions/check_and_upload
-      with:
-        upload_path: ./tools/ci/_docs_build/html
-        artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
-    - name: Send email notification of regression result
-      uses: ./.github/actions/send_email
-      with:
-        subject: "Regression Result of Quark ${{ inputs.branch }} branch and ${{ github.job }}"
-        type: regression
-    - name: Deploy testreports
-      if: steps.check_and_upload_testreports.outputs.result_exists == 'true'
-      uses: ./.github/actions/download_and_deploy
-      with:
-        artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
-        source_branch: ${{ inputs.branch }}
-        deploy_type: testreports
-        github_token: ${{ secrets.GITHUB_TOKEN }}
+  # docker server on cpu runner has some problem
+  # cpu_test:
+  #   runs-on: [ Ubuntu20.04 ]
+  #   timeout-minutes: 720  # defautl is 360
+  #   steps:
+  #   - uses: actions/checkout@v3
+  #     with:
+  #       ref: ${{ inputs.branch }}
+  #       fetch-depth: 50
+  #   - name: Run ROCm Regresion Test
+  #     env:
+  #       HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+  #       PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
+  #       IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
+  #     run: |
+  #       docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined \
+  #       --shm-size 16G \
+  #       -v /scratch:/scratch \
+  #       -v /group/amdneuralopt:/group/amdneuralopt \
+  #       -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
+  #       -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE \
+  #       -e HF_DATASETS_CACHE=$GITHUB_WORKSPACE \
+  #       -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR \
+  #       -e BRANCH=${{ inputs.branch }} \
+  #       -e TRIGGER=${{ inputs.trigger }} \
+  #       -e IMAGE_DATA_DIR=$IMAGE_DATA_DIR \
+  #       -e DEVICE=cpu \
+  #       rocm/pytorch \
+  #       $GITHUB_WORKSPACE/tools/ci/test.sh
+  #   - name: Check and upload testreports
+  #     id: check_and_upload_testreports
+  #     uses: ./.github/actions/check_and_upload
+  #     with:
+  #       upload_path: ./tools/ci/_docs_build/html
+  #       artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
+  #   - name: Send email notification of regression result
+  #     uses: ./.github/actions/send_email
+  #     with:
+  #       subject: "Regression Result of Quark ${{ inputs.branch }} branch and ${{ github.job }}"
+  #       type: regression
+  #   - name: Deploy testreports
+  #     if: steps.check_and_upload_testreports.outputs.result_exists == 'true'
+  #     uses: ./.github/actions/download_and_deploy
+  #     with:
+  #       artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
+  #       source_branch: ${{ inputs.branch }}
+  #       deploy_type: testreports
+  #       github_token: ${{ secrets.GITHUB_TOKEN }}
 
   # cuda_test:
   #   runs-on: [ H100 ]

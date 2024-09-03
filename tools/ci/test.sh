@@ -88,7 +88,7 @@ verify_envs(){
     echo "BRANCH in test.sh is: $BRANCH"
     echo "TRIGGER in test.sh is: $TRIGGER"
     echo "IMAGE_DATA_DIR in test.sh is: $IMAGE_DATA_DIR"
-    echo "TEST_TARGET in test.sh is: $TEST_TARGET"
+    echo "DEVICE in test.sh is: $DEVICE"
 }
 
 verify_quark(){
@@ -117,20 +117,20 @@ run_torch_regression(){
 
 run_onnx_regression(){
     cd ${WKSPACE_ROOT_DIR}/examples/onnx/internal_scripts/
-    CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES IMAGE_DATA_DIR=$IMAGE_DATA_DIR WKSPACE_ROOT_DIR=$WKSPACE_ROOT_DIR ./run_all_onnx_examples_regression.sh
+    IMAGE_DATA_DIR=$IMAGE_DATA_DIR WKSPACE_ROOT_DIR=$WKSPACE_ROOT_DIR ./run_all_onnx_examples_regression.sh
 }
 
 summarize_torch_results(){
     cd ${WKSPACE_ROOT_DIR}/tools/ci/
     pip install -r  requirements.txt
-    python analyze_reg_result.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test llm_MI210_accs.csv vision_MI210_accs.csv
+    python analyze_reg_result.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test golden/llm_MI210_accs.csv golden/vision_MI210_accs.csv
 }
 
 summarize_onnx_results(){
     cd ${WKSPACE_ROOT_DIR}/tools/ci/
     pip install -r requirements.txt
     cp sphinx_reg_result/index_onnx.rst sphinx_reg_result/index.rst
-    python analyze_onnx_results.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test onnx_llm_MI210_accs.csv onnx_cnn_MI210_accs.csv
+    python analyze_onnx_results.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test golden/onnx_llm_MI210_accs.csv golden/onnx_cnn_MI210_accs.csv
 }
 
 turn_results_to_htmls(){
@@ -150,11 +150,11 @@ fi
 verify_quark
 clear_compile_path
 record_env ${WKSPACE_ROOT_DIR}/logs_regression_test
-if [ "${TEST_TARGET}" == "torch" ]; then
+if [ "${DEVICE}" == "gpu" ]; then
     run_torch_regression
     summarize_torch_results
 fi
-if [ "${TEST_TARGET}" == "onnx" ]; then
+if [ "${DEVICE}" == "cpu" ]; then
     run_onnx_regression
     summarize_onnx_results
 fi
