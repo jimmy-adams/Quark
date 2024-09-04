@@ -1,7 +1,7 @@
 Diffusion Model Quantization using Quark
 ===================================
 
-This document provides examples of FP8 weight-activation quantization and INT8 weight-only quantization using Quark, along with instructions for exporting the quantized models. The supported models include SDXL, SDXL-Turbo, SD1.5, SDXL-Controlnet and SD1.5-Controlnet. To add new diffusion models, you only need to select the appropriate diffusion pipeline as demonstrated in ``quantize_diffusers.py``.
+This document provides examples of FP8 weight-activation quantization and INT8 weight-only quantization using Quark, along with instructions for exporting the quantized models. Supported models include SDXL, SDXL-Turbo, SD1.5, SDXL-Controlnet and SD1.5-Controlnet. To incorporate additional diffusion models, simply adjust the pipeline when loading the model, as demonstrated in ``quantize_diffusers.py``.
 
 Third-party Dependencies
 ------------------------
