@@ -12,8 +12,10 @@ if [ ! -n "$IMAGE_DATA_DIR" ]; then
     Calibration_DATA_DIR="/group/ossmodelzoo/quark_onnx/imagenet/data/calib_1000"
     Validation_DATA_DIR="/group/modelzoo/test_dataset/Imagenet/val"
 else
-    Calibration_DATA_DIR="${IMAGE_DATA_DIR}/calib_1000"
-    Validation_DATA_DIR="${IMAGE_DATA_DIR}/val"
+    # Calibration_DATA_DIR="${IMAGE_DATA_DIR}/calib_1000"
+    # Validation_DATA_DIR="${IMAGE_DATA_DIR}/val"
+    Calibration_DATA_DIR="${IMAGE_DATA_DIR}/calib_200"
+    Validation_DATA_DIR="${IMAGE_DATA_DIR}/calib_1000"
 fi
 
 if [ ! -d "$log_dir" ]; then

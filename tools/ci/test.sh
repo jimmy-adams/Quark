@@ -155,6 +155,7 @@ if [ "${DEVICE}" == "gpu" ]; then
     summarize_torch_results
 fi
 if [ "${DEVICE}" == "cpu" ]; then
+    # cpu cases now run on rocm server, so use the same steps to install conda env. after changed to cpu server, needs to use different conda env.
     run_onnx_regression
     summarize_onnx_results
 fi
