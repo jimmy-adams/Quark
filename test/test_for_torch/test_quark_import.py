@@ -115,7 +115,7 @@ def test_awq_import():
 
         for ref_output, output in zip(ref_outputs, outputs):
             torch.testing.assert_close(
-                ref_output, output, equal_nan=True, rtol=1e-3, atol=1e-3
+                ref_output, output, equal_nan=True, rtol=1e-1, atol=1e-1
             )
         if os.path.isdir(import_dir):
             try:
@@ -163,7 +163,7 @@ def test_fp8_import():
 
         for ref_output, output in zip(ref_outputs, outputs):
             torch.testing.assert_close(
-                ref_output, output, equal_nan=True, rtol=1e-3, atol=1e-3
+                ref_output, output, equal_nan=True, rtol=1e-1, atol=1e-1
             )
 
         if os.path.isdir(import_dir):

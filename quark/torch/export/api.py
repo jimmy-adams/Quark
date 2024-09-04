@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Union, List, Dict, Tuple, Optional, Any
 import dataclasses
+from dataclasses import replace
 from tqdm import tqdm
 
 import torch
@@ -144,6 +145,7 @@ class ModelExporter:
         json_safetensors_dir = self.export_dir / "json_safetensors"
         json_safetensors_dir.mkdir(parents=True, exist_ok=True)
 
+        self.config.json_export_config = replace(self.config.json_export_config, pack_method=quant_config.pack_method)
         parser = QuantConfigParser(quant_config, self.config.json_export_config.pack_method)
         config_dict = parser.parse()
         if config_dict and len(config_dict) > 0:
