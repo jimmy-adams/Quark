@@ -421,7 +421,7 @@ if __name__ == "__main__":
     parser.add_argument("--n_steps", type=int, default=20, help="Number of steps for dumping input data during calibration.")
     parser.add_argument("--model_name", type=str, default="sdxl", help="Name of the model to be exported.")
     parser.add_argument("--model_id", type=str, default="stabilityai/stable-diffusion-xl-base-1.0", help="Model id from the diffusers.")
-    # only support [lllyasviel/control_v11p_sd15_canny, diffusers/controlnet-canny-sdxl-1.0, diffusers/controlnet-depth-sdxl-1.0], and model_id mush match controlnet_id if controlnet_id is set.
+    # controlnet_id: only support [lllyasviel/control_v11p_sd15_canny, diffusers/controlnet-canny-sdxl-1.0, diffusers/controlnet-depth-sdxl-1.0], and model_id mush match controlnet_id if controlnet_id is set.
     parser.add_argument("--controlnet_id", type=str, default=None, help="The controlnet from the diffusers.")
     parser.add_argument("--save_images_dir", type=str, default="test_coco2014_result", help="Dir for save images.")
     parser.add_argument("--quant_scheme",
