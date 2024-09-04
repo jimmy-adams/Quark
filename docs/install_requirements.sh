@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-pip install -r requirements.txt
+pip install -r source/sphinx/requirements.txt
 pip install sphinx==7.3.7
 pip install sphinx-autoapi==3.0.0
 echo "sphinx installed successfully."
