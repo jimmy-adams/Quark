@@ -9,6 +9,7 @@ from dataclasses import dataclass, field, replace
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 import torch.nn as nn
+import fnmatch
 
 
 @dataclass
@@ -55,60 +56,65 @@ def get_quant_config(
                                                                                                              Any]]]:
 
     if quant_config["quant_method"] == "fp8":
-        if quant_config["ignored_layers"] is not None and layer_name in quant_config["ignored_layers"]:
-            return False, None, None, None, None
-        else:
-            weight_dic = None
+        if quant_config["ignored_layers"] is not None:
+            for ignored_layer in quant_config["ignored_layers"]:
+                if fnmatch.fnmatch(layer_name, ignored_layer):
+                    return False, None, None, None, None
+
+        weight_dic = None
+        inp_dic = None
+        out_dic = None
+        if quant_config["kv_cache_scheme"] == "dynamic" and quant_config["activation_scheme"] == "dynamic":
+            weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+            inp_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": True}
+            out_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": True}
+
+        elif quant_config["kv_cache_scheme"] == "static" and quant_config["activation_scheme"] == "static":
+            weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+            inp_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+            out_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+
+        elif quant_config["kv_cache_scheme"] is None and quant_config["activation_scheme"] is None:
+            weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
             inp_dic = None
             out_dic = None
-            if quant_config["kv_cache_scheme"] == "dynamic" and quant_config["activation_scheme"] == "dynamic":
-                weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
-                inp_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": True}
-                out_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": True}
 
-            elif quant_config["kv_cache_scheme"] == "static" and quant_config["activation_scheme"] == "static":
-                weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
-                inp_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
-                out_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
-
-            elif quant_config["kv_cache_scheme"] is None and quant_config["activation_scheme"] is None:
-                weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
-                inp_dic = None
-                out_dic = None
-
-            return True, weight_dic, None, inp_dic, out_dic
+        return True, weight_dic, None, inp_dic, out_dic
 
     elif quant_config["quant_method"] == "awq":
-        if quant_config["modules_to_not_convert"] is not None and layer_name in quant_config["modules_to_not_convert"]:
-            return False, None, None, None, None
-        else:
-            weight_dict: Dict[str, Any] = {}
-            weight_dict["qscheme"] = "per_group"
-            weight_dict["axis"] = 1
-            weight_dict["group_size"] = quant_config["group_size"]
-            weight_dict["round_method"] = None
-            weight_dict["scale_type"] = "float"
+        if quant_config["modules_to_not_convert"] is not None:
+            for modules_to_not_convert in quant_config["modules_to_not_convert"]:
+                if fnmatch.fnmatch(layer_name, modules_to_not_convert):
+                    return False, None, None, None, None
 
-            if quant_config["bits"] == 8:
-                if not quant_config["zero_point"]:
-                    weight_dict["dtype"] = "int8"
-                    weight_dict["symmetric"] = True
-                else:
-                    weight_dict["dtype"] = "uint8"
-                    weight_dict["symmetric"] = False
+        weight_dict: Dict[str, Any] = {}
+        weight_dict["qscheme"] = "per_group"
+        weight_dict["axis"] = 1
+        weight_dict["group_size"] = quant_config["group_size"]
+        weight_dict["round_method"] = None
+        weight_dict["scale_type"] = "float"
+
+        if quant_config["bits"] == 8:
+            if not quant_config["zero_point"]:
+                weight_dict["dtype"] = "int8"
+                weight_dict["symmetric"] = True
             else:
-                if not quant_config["zero_point"]:
-                    weight_dict["dtype"] = "int4"
-                    weight_dict["symmetric"] = True
-                else:
-                    weight_dict["dtype"] = "uint4"
-                    weight_dict["symmetric"] = False
-            return True, weight_dict, None, None, None
+                weight_dict["dtype"] = "uint8"
+                weight_dict["symmetric"] = False
+        else:
+            if not quant_config["zero_point"]:
+                weight_dict["dtype"] = "int4"
+                weight_dict["symmetric"] = True
+            else:
+                weight_dict["dtype"] = "uint4"
+                weight_dict["symmetric"] = False
+        return True, weight_dict, None, None, None
 
     else:
         if "exclude" in quant_config and quant_config["exclude"] is not None:
-            if layer_name in quant_config["exclude"]:
-                return False, None, None, None, None
+            for exclude_layer in quant_config["exclude"]:
+                if fnmatch.fnmatch(layer_name, exclude_layer):
+                    return False, None, None, None, None
 
         if "layer_quant_config" in quant_config and quant_config["layer_quant_config"] is not None:
             if layer_name in quant_config["layer_quant_config"]:

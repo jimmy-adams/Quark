@@ -60,7 +60,7 @@ FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
 W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
                                                    weight=FP8_PER_TENSOR_SPEC)
 
-EXCLUDE_LAYERS = ["lm_head"]
+EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
 sys.path.append("..")
 default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -139,7 +139,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
 
 
 
-LAYER_QUANT_CONFIG = Config(global_quant_config=W_INT8_PER_GROUP_CONFIG, layer_quant_config={"model.model.decoder.layers[0].self_attn": W_INT4_PER_GROUP_SYM_CONFIG, "model.model.decoder.layers[2].fc1": W_INT4_PER_CHANNEL_CONFIG}, exclude=EXCLUDE_LAYERS)
+LAYER_QUANT_CONFIG = Config(global_quant_config=W_INT8_PER_GROUP_CONFIG, layer_quant_config={"model.model.decoder.layers.0.self_attn": W_INT4_PER_GROUP_SYM_CONFIG, "model.model.decoder.layers[2].fc1": W_INT4_PER_CHANNEL_CONFIG}, exclude=EXCLUDE_LAYERS)
 
 LAYER_TYPE_QUANT_CONFIG = Config(global_quant_config=W_INT8_PER_GROUP_CONFIG, layer_type_quant_config={nn.Linear: W_INT4_PER_GROUP_SYM_CONFIG}, exclude=EXCLUDE_LAYERS)
 
@@ -150,31 +150,25 @@ DEFAULT_AWQ_CONFIG.algo_config = set_config_for_awq_or_smooth(DEFAULT_AWQ_CONFIG
 DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
 
 
-@pytest.mark.parametrize("quant_config", [
-    (LAYER_QUANT_CONFIG),
-    (LAYER_TYPE_QUANT_CONFIG),
-    (DEFAULT_AWQ_CONFIG),
-    (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG),
-])
-def test_quantization_export(quant_config):
-    quantize_model(quant_config)
-    get_quant_config(quant_config.to_dict(), nn.Linear, "model.model.decoder.layers[0].self_attn")
-
-
 
 @pytest.mark.parametrize("quant_config", [
-    {"quant_method": "fp8", "kv_cache_scheme": None, "activation_scheme": None, "ignored_layers": "model.model.decoder.layers[0].self_attn", },
+    LAYER_QUANT_CONFIG.to_dict(),
+    LAYER_TYPE_QUANT_CONFIG.to_dict(),
+    DEFAULT_AWQ_CONFIG.to_dict(),
+    DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG.to_dict(),
+    {"quant_method": "fp8", "kv_cache_scheme": None, "activation_scheme": None, "ignored_layers": ["model.model.decoder.layers.0.self_attn"]},
+    {"quant_method": "fp8", "kv_cache_scheme": None, "activation_scheme": None, "ignored_layers": ["model.model.decoder.layers.0.self_attn"]},
     {"quant_method": "fp8", "kv_cache_scheme": "dynamic", "activation_scheme": "dynamic", "ignored_layers": None},
     {"quant_method": "fp8", "kv_cache_scheme": None, "activation_scheme": None, "ignored_layers": None},
 
-    {"quant_method": "awq", "group_size": 128, "modules_to_not_convert": "model.model.decoder.layers[0].self_attn"},
+    {"quant_method": "awq", "bits": 8, "zero_point": True, "group_size": 128, "modules_to_not_convert": ["model.model.decoder.layers.0.self_attn"]},
     {"quant_method": "awq", "bits": 8, "zero_point": True, "group_size": 128, "modules_to_not_convert": None},
     {"quant_method": "awq", "bits": 8, "zero_point": False, "group_size": 128, "modules_to_not_convert": None},
     {"quant_method": "awq", "bits": 4, "zero_point": True, "group_size": 128, "modules_to_not_convert": None},
     {"quant_method": "awq", "bits": 4, "zero_point": False, "group_size": 128, "modules_to_not_convert": None},
 
-    {"quant_method": "quark", "exclude": "model.model.decoder.layers[0].self_attn"},
-    {"quant_method": "quark1", "exclude": "model.model.decoder.layers[0].self_attn"},
+    {"quant_method": "quark", "exclude": EXCLUDE_LAYERS, "global_quant_config": W_INT8_PER_GROUP_CONFIG.to_dict()},
 ])
 def test_get_quant_config(quant_config):
-    get_quant_config(quant_config, nn.Linear, "model.model.decoder.layers[0].self_attn")
+    get_quant_config(quant_config, nn.Linear, "model.model.decoder.layers.0.self_attn")
+    get_quant_config(quant_config, nn.Linear, "test.gate")
