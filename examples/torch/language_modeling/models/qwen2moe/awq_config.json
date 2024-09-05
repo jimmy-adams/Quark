@@ -4,7 +4,7 @@
             "prev_op": "input_layernorm",
             "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
             "inp": "self_attn.q_proj",
-            "module2inspect": "self_attn"
+            "module2inspect": ""
         },
         {
             "prev_op": "self_attn.v_proj",

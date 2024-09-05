@@ -210,7 +210,7 @@ def main(args: argparse.Namespace) -> None:
     if not args.skip_evaluation:
         print("\n[INFO]: Evaluating ...")
         testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
-        tokenizer = AutoTokenizer.from_pretrained(args.model_dir)
+        tokenizer = AutoTokenizer.from_pretrained(args.model_dir, trust_remote_code=True,)
 
         if args.num_eval_data != -1:
             testenc = tokenizer("\n\n".join(testdata['text'][:args.num_eval_data]), return_tensors='pt')

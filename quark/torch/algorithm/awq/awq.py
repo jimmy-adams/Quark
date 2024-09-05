@@ -284,7 +284,9 @@ class AwqProcessor(BaseAlgoProcessor):
         # get output as next layer's input
 
         self.inps = self.inps + [None] * (self.args_num - len(self.inps))
-        self.inps = [*layer(*self.inps, **self.module_kwargs)]
+        output = layer(*self.inps, **self.module_kwargs)
+        self.inps = [output[0]] if isinstance(output, tuple) else [output]
+
         for h in handles:
             h.remove()
         # now solve for scaling and clipping
