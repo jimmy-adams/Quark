@@ -96,9 +96,19 @@ def prepare_calib_data(shape, calib_data_dir = 'output'):
 
 class TestTensorQuantize(unittest.TestCase):
 
-    def test_quantize_RandomDataReader(self):
+    def test_random_data_reader_with_shape(self):
         input_model_path, output_model_path = prepare_model()
         data_reader = RandomDataReader(input_model_path, (1, 3, 4, 4))
+        quant_config = prepare_config()
+        quantizer = prepare_quantizer(quant_config)
+        quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, calibration_data_reader=data_reader)
+        output = infer_quantized_model(quantized_model_path)
+        comp_equal = np.allclose(output, golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    def test_random_data_reader_no_shape(self):
+        input_model_path, output_model_path = prepare_model()
+        data_reader = RandomDataReader(input_model_path)
         quant_config = prepare_config()
         quantizer = prepare_quantizer(quant_config)
         quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, calibration_data_reader=data_reader)
