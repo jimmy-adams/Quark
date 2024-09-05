@@ -45,7 +45,9 @@ class EasyGraph():
         module_info = ''
         if 'nn_module_stack' in meta.keys():
             name_list = [name for name in meta['nn_module_stack'].keys()]
-            module_info = meta['nn_module_stack'][name_list[-1]][0].replace("L['self'].", "").replace("].", ".").replace("[", ".")
+            module_info = meta['nn_module_stack'][name_list[-1]][0].replace("L['self'].", "")
+            module_info = re.sub(r'\[(\d+)\]\.', r'.\1.', module_info)
+            module_info = re.sub(r'\[(\d+)\]', r'.\1', module_info)
         return module_info
 
     def _get_connect_info(self, gm):
