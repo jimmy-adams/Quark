@@ -17,11 +17,12 @@ from configuration_preparation import get_config
 
 def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
     print(f"Initializing tokenizer from {ckpt_path}")
+    use_fast = True if model_type == "grok" or model_type == "cohere" else False
     tokenizer = AutoTokenizer.from_pretrained(ckpt_path,
                                               model_max_length=max_seq_len,
                                               padding_side="left",
                                               trust_remote_code=True,
-                                              use_fast=False)
+                                              use_fast=use_fast)
     if model_type and model_type in ["qwen", "qwen2"]:
         # qwen2 use token id 151643 as pad and eos tokens
         tokenizer.pad_token = tokenizer.convert_ids_to_tokens(151643)
@@ -68,6 +69,9 @@ def get_model_type(model: nn.Module) -> str:
         "Phi": "phi",
         "Mistral": "mistral",
         "GPTJ": "gptj",
+        "Grok": "grok",
+        "Cohere": "cohere",
+        "dbrx": "dbrx",
     }
     for k, v in MODEL_NAME_PATTERN_MAP.items():
         if k.lower() in type(model).__name__.lower():

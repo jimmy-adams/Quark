@@ -177,7 +177,7 @@ def get_calib_dataloader_to_dict(dataset_name: str = "cnn_dailymail",
 def get_calib_dataloader(
     dataset_name: str, **kwargs: Any
 ) -> Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]], DataLoader[Dict[str, torch.Tensor]]]:
-    if dataset_name in ["pileval", "cnn_dailymail"]:
+    if dataset_name in ["pileval", "cnn_dailymail", "wikitext"]:
         return get_calib_dataloader_to_tensor(dataset_name, **kwargs)
     elif dataset_name in ["pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark"]:
         return get_calib_dataloader_to_list(dataset_name, **kwargs)

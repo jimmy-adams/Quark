@@ -71,9 +71,13 @@ def scale_ln_fcs(ln: nn.Module, fcs: List[nn.Module], scales: torch.Tensor) -> N
     if not isinstance(fcs, list):
         fcs = [fcs]
 
-    scales = scales.to(ln.weight.device)
+    if hasattr(ln, 'weight') and ln.weight is not None:
+        scales = scales.to(ln.weight.device)
+        ln.weight.div_(scales.to(ln.weight.device))
+    else:  # for grok, the scale of RMSnorm is named by "scale"
+        scales = scales.to(ln.scale.device)
+        ln.scale.div_(scales.to(ln.scale.device))
 
-    ln.weight.div_(scales.to(ln.weight.device))
     if hasattr(ln, 'bias') and ln.bias is not None:
         ln.bias.div_(scales.to(ln.bias.device))
 

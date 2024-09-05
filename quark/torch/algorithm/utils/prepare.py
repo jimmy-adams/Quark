@@ -87,32 +87,33 @@ def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module
     has_kwargs = True  # For first layer from module, input kwargs.
 
     for layer in scaling_layers:
+        if layer[
+                'inp'] in input_feat:  # for moe models that skip unselected moe layers, unselected moe layers have not "inp"
+            if "condition" in layer:
+                condition_result = eval(layer["condition"])
+                if not condition_result:
+                    continue
 
-        if "condition" in layer:
-            condition_result = eval(layer["condition"])
-            if not condition_result:
-                continue
+            linear_layers = []
+            for i in range(len(layer['layers'])):
+                linear_layers.append(get_nested_attr_from_module(module, layer['layers'][i]))
 
-        linear_layers = []
-        for i in range(len(layer['layers'])):
-            linear_layers.append(get_nested_attr_from_module(module, layer['layers'][i]))
+            layer_dict = dict(
+                prev_op=get_nested_attr_from_module(module, layer['prev_op']),
+                layers=linear_layers,
+                inp=input_feat[layer['inp']],
+            )
 
-        layer_dict = dict(
-            prev_op=get_nested_attr_from_module(module, layer['prev_op']),
-            layers=linear_layers,
-            inp=input_feat[layer['inp']],
-        )
+            if 'module2inspect' in layer and layer['module2inspect'] is not None:
+                if layer['module2inspect'] == '':
+                    layer_dict['module2inspect'] = module
+                else:
+                    layer_dict['module2inspect'] = get_nested_attr_from_module(module, layer['module2inspect'])
+            if has_kwargs:
+                layer_dict['kwargs'] = module_kwargs
+                has_kwargs = False
 
-        if 'module2inspect' in layer and layer['module2inspect'] is not None:
-            if layer['module2inspect'] == '':
-                layer_dict['module2inspect'] = module
-            else:
-                layer_dict['module2inspect'] = get_nested_attr_from_module(module, layer['module2inspect'])
-        if has_kwargs:
-            layer_dict['kwargs'] = module_kwargs
-            has_kwargs = False
-
-        layers.append(layer_dict)
+            layers.append(layer_dict)
 
     return layers
 

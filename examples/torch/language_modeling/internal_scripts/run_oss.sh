@@ -21,6 +21,10 @@ export MODEL_DIR=facebook/opt-125m
 # export MODEL_DIR=microsoft/Phi-3-mini-4k-instruct
 # export MODEL_DIR=microsoft/Phi-3-mini-128k-instruct
 # export MODEL_DIR=mistralai/Mistral-7B-v0.1
+# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/CohereForAI/c4ai-command-r-v01
+# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/CohereForAI/c4ai-command-r-plus
+# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/grok_layer_num_3
+# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/dbrx-instruct
 
 echo -n "--------------------------------------------\n"
 echo -n "Without Quantization"
