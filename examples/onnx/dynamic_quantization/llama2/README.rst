@@ -5,10 +5,10 @@
 Quark ONNX Quantization Example
 ===============================
 
-This folder contains an example of quantizing an opt-125m model using the ONNX quantizer of Quark.
+This folder contains an example of quantizing an Llama-2-7b model using the ONNX quantizer of Quark.
 The example has the following parts:
 
-- `Pip Requirements <#pip-requirements)>`__
+- `Pip Requirements <#pip-requirements>`__
 - `Prepare Model <#prepare-model>`__
 - `Quantization <#quantization>`__
 - `Evaluation <#evaluation>`__
@@ -25,24 +25,15 @@ Install the necessary python packages:
 
 Prepare model
 -------------
+Download the HF Llama-2-7b-hf checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta.
+For additional details, see the `Llama2 page on Huggingface <https://huggingface.co/docs/transformers/main/en/model_doc/llama2>`__. Upon obtaining permission, download the checkpoint to the **Llama-2-7b-hf** folder.
 
-Get opt-125m torch model:
 
-::
-
-   wget -P opt-125m https://huggingface.co/facebook/opt-125m/resolve/main/pytorch_model.bin
-   wget -P opt-125m https://huggingface.co/facebook/opt-125m/resolve/main/config.json
-   wget -P opt-125m https://huggingface.co/facebook/opt-125m/resolve/main/tokenizer_config.json
-   wget -P opt-125m https://huggingface.co/facebook/opt-125m/resolve/main/vocab.json
-   wget -P opt-125m https://huggingface.co/facebook/opt-125m/resolve/main/merges.txt
-   wget -P opt-125m https://huggingface.co/facebook/opt-125m/resolve/main/generation_config.json
-   wget -P opt-125m https://huggingface.co/facebook/opt-125m/resolve/main/special_tokens_map.json
-
-Export onnx model from opt-125m torch model:
+Export onnx model from Llama-2-7b-hf torch model:
 
 ::
 
-   mkdir models && optimum-cli export onnx --model ./opt-125m --task text-generation ./models/
+   mkdir models && optimum-cli export onnx --model ./Llama-2-7b-hf --task text-generation ./models/
 
 Quantization
 ------------
@@ -51,9 +42,10 @@ The quantizer takes the float model and produces a dynamically quantized model:
 
 ::
 
-   cp -r models dynamic_quantized_models && rm dynamic_quantized_models/model.onnx
+   cp -r models dynamic_quantized_models
+   find dynamic_quantized_models -type f -name '*onnx*' -exec rm -f {} \;
    python quantize_model.py --input_model_path models/model.onnx \
-                            --output_model_path dynamic_quantized_models/dynamic_quantized_model.onnx \
+                            --output_model_path dynamic_quantized_models/model.onnx \
                             --config UINT8_DYNAMIC_QUANT
 
 This command will generate a quantized model under the **dynamic_quantized_models** folder, using the UInt8 dynamic quantization configuration.
@@ -77,9 +69,9 @@ Test the PPL of the dynamic quantized model:
 +------------+-------------+-------------------------+
 |            | Float Model | Dynamic Quantized Model |
 +============+=============+=========================+
-| Model Size | 480 MB      | 120 MB                  |
+| Model Size | 26.0 G      | 6.4 G                   |
 +------------+-------------+-------------------------+
-| PPL        | 27.0317     | 28.6006                 |
+| PPL        | 5.6267      | 8.8859                  |
 +------------+-------------+-------------------------+
 
 .. raw:: html
