@@ -68,6 +68,16 @@ Use the remove_initializer_from_input tool to upgrade ir versions if it is below
 python -m quark.onnx.tools.remove_initializer_from_input --input [INPUT_PATH] --output [OUTPUT_PATH]
 ```
 
+## Convert a U16U8 quantized model to a U8U8 model
+
+Convert a U16U8 (activations are quantized by UINT16 and weights by UINT8) to a U8U8 model without calibration.
+
+Use the convert_u16u8_to_u8u8 tool to do the conversion:
+
+```
+python -m quark.onnx.tools.convert_u16u8_to_u8u8 --input [INPUT_PATH] --output [OUTPUT_PATH]
+```
+
 <!--
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT

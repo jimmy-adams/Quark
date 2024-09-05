@@ -80,6 +80,18 @@ and A8W8 Conv, ConvTranspose and Gemm:
 
    python -m quark.onnx.tools.print_a16w8_a8w8_nodes --input [INPUT_PATH]
 
+Convert a U16U8 quantized model to a U8U8 model
+--------------------------------------------
+
+Convert a U16U8 (activations are quantized by UINT16 and weights by UINT8)
+to a U8U8 model without calibration.
+
+Use the convert_u16u8_to_u8u8 tool to do the conversion:
+
+::
+
+   python -m quark.onnx.tools.convert_u16u8_to_u8u8 --input [INPUT_PATH] --output [OUTPUT_PATH]
+
 .. raw:: html
 
    <!--
