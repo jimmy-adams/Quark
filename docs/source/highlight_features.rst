@@ -16,6 +16,8 @@ Quark for ONNX
 
 -  `AdaRound and AdaQuant <./onnx/tutorial_adaround_adaquant.rst>`__
 -  `Mixed Precision <./onnx/tutorial_mix_precision.rst>`__
+-  `BFP16 Quantization <./onnx/tutorial_bfp16_quantization.rst>`__
+
 .. raw:: html
 
    <!-- 
