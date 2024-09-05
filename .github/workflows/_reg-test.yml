@@ -24,7 +24,7 @@ permissions:
   id-token: write
 
 jobs:
-  rocm:
+  ROCm:
     runs-on: [ ROCM ]
     timeout-minutes: 720  # defautl is 360
     steps:
@@ -32,7 +32,7 @@ jobs:
       with:
         ref: ${{ inputs.branch }}
         fetch-depth: 50
-    - name: Run ROCm Regresion Test
+    - name: Run ROCm Regression Tests
       env:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
         CUDA_VISIBLE_DEVICES: 0
@@ -75,15 +75,15 @@ jobs:
         github_token: ${{ secrets.GITHUB_TOKEN }}
 
   # docker server on cpu runner has some problem, so now use rocm server to run cpu cases
-  cpu:
+  CPU:
     runs-on: [ ROCM ]
-    timeout-minutes: 720  # defautl is 360
+    timeout-minutes: 720
     steps:
     - uses: actions/checkout@v3
       with:
         ref: ${{ inputs.branch }}
         fetch-depth: 50
-    - name: Run ROCm Regresion Test
+    - name: Run CPU Regression Tests
       env:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
