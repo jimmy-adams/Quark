@@ -10,7 +10,7 @@ if [ ! -d "$log_dir" ]; then
     mkdir -p "$log_dir"
 fi
 
-cd ../dynamic_quantization/
+cd ../dynamic_quantization/opt/
 python -m pip install -r requirements.txt
 
 if [ ! -d "opt-125m" ]; then
@@ -43,4 +43,4 @@ python onnx_validate.py \
     > ${log_dir}/dynamic_opt-125m_validate_UINT8_DYNAMIC_QUANT.log 2>&1
 
 python -m pip uninstall -yr requirements.txt
-cd ../internal_scripts/
+cd ../../internal_scripts/
