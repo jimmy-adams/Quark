@@ -490,10 +490,13 @@ Quantization Configuration
    -  **GPTQ_Params**: (Dictionary) A parameter used to specify the
       settings for GPTQ.
       
+      -  **Bits**: (int) The quantization bits used in GPTQ. The default is 8.
       -  **BlockSize**: (int) The block size in GPTQ determines 
          how many columns of weights will be quantized for one update. The default is 128.
-      -  **GroupSize**: (int) The group size used in GPTQ. The default is -1.
-      -  **IsPertensor**: (Boolean) Determine whetehr to perform per-tensor quantization in GPTQ. The default is False.
+      -  **GroupSize**: (int) The group size in GPTQ determins how many columns of weights share one set of scale and zero-point. The default is -1.
+      -  **PercDamp**: (int) Percent of the average Hessian diagonal to use for dampening. The default is 0.01.
+      -  **ActOrder**: (Boolean) Determine whetehr to re-order Hessian matrix according the values of diag. The default is False.
+      -  **PerChannel**: (Boolean) Determine whetehr perform per-channel quantization in GPTQ. The default is False.
       -  **MSE**: (Boolean) Determine whetehr to use MSE method to do data calibration in GPTQ. The default is False.
 
 Table 7. Quantize Types can be selected for different Quantize Formats

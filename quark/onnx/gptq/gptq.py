@@ -8,6 +8,7 @@ import torch
 import math
 import numpy as np
 from tqdm.auto import tqdm
+import copy
 
 import onnx
 import onnxruntime
@@ -52,14 +53,7 @@ class GPTQ():
         percdamp: float = .01,
         groupsize: int = -1,
         actorder: bool = False,
-        is_pertensor: bool = False,
     ) -> Tuple[NDArray[np.int8], NDArray[np.float64], NDArray[np.float64]]:
-
-        blocksize = self.extra_options.get('GPTQ_Params', {}).get('BlockSize', 128)
-        percdamp = self.extra_options.get('GPTQ_Params', {}).get('PercDamp', 0.01)
-        groupsize = self.extra_options.get('GPTQ_Params', {}).get('GroupSize', -1)
-        actorder = self.extra_options.get('GPTQ_Params', {}).get('ActOrder', False)
-        is_pertensor = self.extra_options.get('GPTQ_Params', {}).get('IsPertensor', False)
 
         W = self.W.astype(np.float32)
 
@@ -72,9 +66,12 @@ class GPTQ():
         H[dead, dead] = 1
         W[:, dead] = 0
 
+        if actorder:
+            perm = np.argsort(-np.diag(H))
+            W = W[:, perm]
+            H = H[:, perm][perm, :]
+
         scale_list: List[Any] = []
-        quant_weights_list = []
-        group_quant_weights_list = []
         zero_point_list = []
 
         Losses = np.zeros_like(W)
@@ -94,7 +91,7 @@ class GPTQ():
             i2 = min(i1 + blocksize, self.columns)
             count = i2 - i1
 
-            W1 = W[:, i1:i2].copy()
+            W1 = copy.deepcopy(W[:, i1:i2])
             Q1 = np.zeros_like(W1)
             Err1 = np.zeros_like(W1)
             Losses1 = np.zeros_like(W1)
@@ -107,21 +104,15 @@ class GPTQ():
                 if groupsize != -1:
                     if (i1 + i) % groupsize == 0:
                         self.find_params(W[:, (i1 + i):(i1 + i + groupsize)], weight=True)
-                        if is_pertensor:
-                            scale_array: Union[List[NDArray[Any]], NDArray[Any]] = np.full((groupsize, 1),
-                                                                                           self.scale[0][0])
-                            zero_array = np.full((groupsize, 1), self.zero[0][0])
-                            scale_list.append(scale_array)
-                            zero_point_list.append(zero_array)
+                        scale_array: Union[List[NDArray[Any]], NDArray[Any]] = np.full((groupsize, 1), self.scale[0][0])
+                        zero_array = np.full((groupsize, 1), self.zero[0][0])
+                        scale_list.append(scale_array)
+                        zero_point_list.append(zero_array)
 
                 q_int = self.quantize_int(np.expand_dims(w, axis=1), self.scale, self.zero, self.maxq).flatten()
                 q = self.quantize_real(np.expand_dims(w, axis=1), self.scale, self.zero, self.maxq).flatten()
                 num = num + 1
-                if groupsize != -1:
-                    group_quant_weights_list.append(q_int)
-                    if (num) % groupsize == 0:
-                        quant_weights_list.append(group_quant_weights_list)
-                        group_quant_weights_list = []
+
                 Q1[:, i] = q_int
                 Losses1[:, i] = (w - q)**2 / d**2
 
@@ -136,11 +127,13 @@ class GPTQ():
 
         torch.cuda.synchronize()
 
-        # TODO: support actorder in GPTQ
-        # if actorder:
-        #     Q = Q[:, invperm]
-        W = Q.reshape(self.W.shape).astype(np.int8)
-        return W, self.scale, self.zero
+        if actorder:
+            invperm = np.argsort(perm)
+            Q = Q[:, invperm]
+
+        Q = Q.reshape(self.W.shape).astype(np.int8)
+        del W
+        return Q, self.scale, self.zero
 
     def configure(
         self,
@@ -160,16 +153,11 @@ class GPTQ():
         self.norm = norm
         self.grid = grid
         self.maxshrink = maxshrink
-        # if trits:
-        #     self.maxq = np.array(-1)
 
     def find_params(self, x: NDArray[np.float32], weight: bool = False) -> None:
         self.maxq = self.maxq
         shape = x.shape
-        if self.perchannel:
-            if weight:
-                x = x
-        else:
+        if not self.perchannel:
             x = x.flatten().reshape(1, -1)
 
         tmp = np.zeros(x.shape[0], dtype=np.float16)
@@ -189,14 +177,11 @@ class GPTQ():
             self.scale = xmax
             self.zero = xmin
         else:
-            if self.perchannel:
-                self.scale = (xmax - xmin) / (self.maxq - 1).astype(np.float16)
-            else:
-                self.scale = (xmax - xmin) / (self.maxq - 1).astype(np.float16)
+            self.scale = (xmax - xmin) / (self.maxq - 1).astype(np.float16)
             if self.sym:
                 self.zero = np.full_like(self.scale, 0)
             else:
-                self.zero = np.round(0 - xmin / self.scale)
+                self.zero = np.round(-xmin / self.scale)
 
         if self.mse:
             best = np.full([x.shape[0]], float('inf'))
@@ -217,15 +202,13 @@ class GPTQ():
                     self.scale[tmp] = scale1[tmp]
                     self.zero[tmp] = zero1[tmp]
         if not self.perchannel:
-            if weight:
-                tmp = shape[0]
+            tmp = shape[0]
             self.scale = self.scale.repeat(tmp)
             self.zero = self.zero.repeat(tmp)
-        if weight:
-            shape = tuple([-1] + [1] * (len(shape) - 1))
-            self.scale = self.scale.reshape(shape)
-            self.zero = self.zero.reshape(shape)
-            return
+        shape = tuple([-1] + [1] * (len(shape) - 1))
+        self.scale = self.scale.reshape(shape)
+        self.zero = self.zero.reshape(shape)
+        return
 
     def ready(self) -> bool:
         return bool(np.all(self.scale != 0))
@@ -266,13 +249,6 @@ class GptqProcessor():
         self.onnx_model_float = OnnxModel(self.float_model)
         self.onnx_model_quant = OnnxModel(onnx.load(quantized_model_path))
 
-        self.bits = 8
-        self.damp_percent = 0.01
-        self.block_size = 128
-        self.group_size = -1
-        self.act_order = False
-        self.static_groups = False
-
         self.quant_node_list: List[NodeProto] = []
         self.ln_outputs: List[str] = []
         self.out_dict: Dict[str, TensorProto] = {}
@@ -284,6 +260,15 @@ class GptqProcessor():
         self.is_large = is_large
         self.providers = providers
         self.extra_options = extra_options
+
+        self.bits = self.extra_options.get('GPTQ_Params', {}).get('Bits', 8)
+        self.blocksize = self.extra_options.get('GPTQ_Params', {}).get('BlockSize', 128)
+        self.percdamp = self.extra_options.get('GPTQ_Params', {}).get('PercDamp', 0.01)
+        self.groupsize = self.extra_options.get('GPTQ_Params', {}).get('GroupSize', -1)
+        self.actorder = self.extra_options.get('GPTQ_Params', {}).get('ActOrder', False)
+        self.perchannel = self.extra_options.get('GPTQ_Params', {}).get('PerChannel', False)
+        self.sym = self.extra_options.get('GPTQ_Params', {}).get('WeightSymmetric', False)
+        self.mse = self.extra_options.get('GPTQ_Params', {}).get('MSE', False)
 
     def init_gptq_quant(self) -> None:
         matmul_node_list = self.onnx_model_float.get_nodes_by_op_type("MatMul")
@@ -343,16 +328,18 @@ class GptqProcessor():
             if node.op_type == 'MatMul':
                 weight_data = np.transpose(weight_data)
             gptq = GPTQ(weight_data, self.extra_options)
-            gptq.configure(bits=8, perchannel=False, sym=True, mse=False, trits=False)
+            gptq.configure(bits=8, perchannel=self.perchannel, sym=self.sym, mse=self.mse, trits=False)
             gptq.add_batch(out_dict_emd)
-            quantized_weights, scale, zero = gptq.fasterquant(is_pertensor=True)
+            quantized_weights, scale, zero = gptq.fasterquant(blocksize=self.blocksize,
+                                                              percdamp=self.percdamp,
+                                                              groupsize=self.groupsize,
+                                                              actorder=self.actorder)
             quantized_per_channel_data_list.append(quantized_weights)
             quantized_weights = np.concatenate(quantized_per_channel_data_list, axis=1)
             if node.op_type == 'MatMul':
                 quantized_weights = np.transpose(quantized_weights)
             scale = scale[0][0].astype(np.float32)
             zero = zero[0][0].astype(np.uint8)
-
             quantized_weights_init = onnx.numpy_helper.from_array(quantized_weights, weight_init.name + '_quantized')
             weight_init_quant = self.onnx_model_quant.get_initializer(node.input[1] + '_quantized')
             if weight_init_quant is not None:

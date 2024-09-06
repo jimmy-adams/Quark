@@ -126,7 +126,7 @@ def prepare_config():
         'GPTQ_Params': {
             'MSE': True,
             'GroupSize': 128,
-            'IsPertensor': True
+            'ActOrder': True
         }
     }
     quant_config = Config(global_quant_config=config_copy)
