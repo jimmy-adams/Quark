@@ -44,6 +44,7 @@ else:
     from .quantizers.npu_transformer_quantizer import QDQNPUTransformerQuantizer
     from .quantizers.extended_quantizer import VitisExtendedQuantizer
     from .quantizers.bfp_quantizer import VitisBFPQuantizer
+from .quantizers.matmul_nbits_quantizer import MatMulNBitsQuantizer
 
 logger = ScreenLogger(__name__)
 
@@ -459,60 +460,92 @@ def quantize_static(
     topo_model.topological_sort()
     model = topo_model.model
     onnx.save_model(model, model_input, save_as_external_data=use_external_data_format)
-    logger.info("Start calibration...")
-    start_time = time.perf_counter()
-    # Get calib data reader with specified data size
-    calib_data_size = extra_options.get('CalibDataSize', None)
-    if calib_data_size is not None:
-        logger.info(f'CalibDataSize is {calib_data_size}, use the {calib_data_size} data for calibration')
-        calib_data_size = int(calib_data_size)
-        calib_dr = CachedDataReader(cached_data_reader, calib_data_size, convert_nchw_to_nhwc)
-    else:
-        calib_dr = cached_data_reader
-    # Do calibration
-    if isinstance(calibrate_method, PowerOfTwoMethod):
-        with tempfile.TemporaryDirectory(prefix="vai.quant.") as quant_tmp_dir:
-            calibrator = create_calibrator_power_of_two(
-                Path(model_input),
-                op_types_to_quantize,
-                augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
-                activation_type=activation_type,
-                method=calibrate_method,
-                use_external_data_format=use_external_data_format,
-                execution_providers=execution_providers,
-                quantized_tensor_type=quantized_tensor_type,
-                extra_options=calib_extra_options,
-            )
-            logger.info(
-                "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
-            calibrator.collect_data(calib_dr)
-            if calibrate_method == PowerOfTwoMethod.MinMSE:
-                tensors_range = calibrator.compute_range()
-                from onnxruntime.quantization.calibrate import TensorsData
-                tensors_range = TensorsData(CalibrationMethod.MinMax, tensors_range)
-            else:
+
+    if extra_options.get("UseMatMulNBits", False):
+        matmul_nbits_quantize_dict = extra_options.get("MatMulNBitsParams", {})
+        assert isinstance(matmul_nbits_quantize_dict,
+                          dict), "The parameter 'MatMulNBitsParams' in extra_options must be a dict."
+        if "GroupSize" in matmul_nbits_quantize_dict:
+            matmul_nbits_group_size = matmul_nbits_quantize_dict["GroupSize"]
+        else:
+            matmul_nbits_group_size = 128
+        if "Symmetric" in matmul_nbits_quantize_dict:
+            matmul_nbits_symmetric = matmul_nbits_quantize_dict["Symmetric"]
+        else:
+            matmul_nbits_symmetric = True
+        if "Bits" in matmul_nbits_quantize_dict:
+            matmul_nbits_bits = matmul_nbits_quantize_dict["Bits"]
+        else:
+            matmul_nbits_bits = 4
+        if "AccuracyLevel" in matmul_nbits_quantize_dict:
+            matmul_nbits_accuracy_level = matmul_nbits_quantize_dict["AccuracyLevel"]
+        else:
+            matmul_nbits_accuracy_level = 0
+
+        quantizer = MatMulNBitsQuantizer(model,
+                                         matmul_nbits_group_size,
+                                         matmul_nbits_symmetric,
+                                         matmul_nbits_bits,
+                                         accuracy_level=matmul_nbits_accuracy_level,
+                                         algo_config=None)
+        quantizer.quantize_model()
+        quantizer.model.save_model_to_file(model_output, use_external_data_format)
+
+    if not extra_options.get("UseMatMulNBits", False):
+        logger.info("Start calibration...")
+        start_time = time.perf_counter()
+        # Get calib data reader with specified data size
+        calib_data_size = extra_options.get('CalibDataSize', None)
+        if calib_data_size is not None:
+            logger.info(f'CalibDataSize is {calib_data_size}, use the {calib_data_size} data for calibration')
+            calib_data_size = int(calib_data_size)
+            calib_dr = CachedDataReader(cached_data_reader, calib_data_size, convert_nchw_to_nhwc)
+        else:
+            calib_dr = cached_data_reader
+        # Do calibration
+        if isinstance(calibrate_method, PowerOfTwoMethod):
+            with tempfile.TemporaryDirectory(prefix="vai.quant.") as quant_tmp_dir:
+                calibrator = create_calibrator_power_of_two(
+                    Path(model_input),
+                    op_types_to_quantize,
+                    augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
+                    activation_type=activation_type,
+                    method=calibrate_method,
+                    use_external_data_format=use_external_data_format,
+                    execution_providers=execution_providers,
+                    quantized_tensor_type=quantized_tensor_type,
+                    extra_options=calib_extra_options,
+                )
+                logger.info(
+                    "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
+                calibrator.collect_data(calib_dr)
+                if calibrate_method == PowerOfTwoMethod.MinMSE:
+                    tensors_range = calibrator.compute_range()
+                    from onnxruntime.quantization.calibrate import TensorsData
+                    tensors_range = TensorsData(CalibrationMethod.MinMax, tensors_range)
+                else:
+                    tensors_range = calibrator.compute_data()
+                del calibrator
+        else:
+            with tempfile.TemporaryDirectory(prefix="ort.quant.") as quant_tmp_dir:
+                calibrator = create_calibrator_float_scale(
+                    Path(model_input),
+                    op_types_to_quantize,
+                    augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
+                    calibrate_method=calibrate_method,
+                    use_external_data_format=use_external_data_format,
+                    execution_providers=execution_providers,
+                    extra_options=calib_extra_options,
+                )
+                logger.info(
+                    "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
+                calibrator.collect_data(calib_dr)
                 tensors_range = calibrator.compute_data()
-            del calibrator
-    else:
-        with tempfile.TemporaryDirectory(prefix="ort.quant.") as quant_tmp_dir:
-            calibrator = create_calibrator_float_scale(
-                Path(model_input),
-                op_types_to_quantize,
-                augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
-                calibrate_method=calibrate_method,
-                use_external_data_format=use_external_data_format,
-                execution_providers=execution_providers,
-                extra_options=calib_extra_options,
-            )
-            logger.info(
-                "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
-            calibrator.collect_data(calib_dr)
-            tensors_range = calibrator.compute_data()
-            del calibrator
-    end_time = time.perf_counter()
-    calib_time = end_time - start_time
-    logger.info(f"Finished the calibration of {calibrate_method} which costs {calib_time:.1f}s")
-    cached_data_reader.reset_iter()
+                del calibrator
+        end_time = time.perf_counter()
+        calib_time = end_time - start_time
+        logger.info(f"Finished the calibration of {calibrate_method} which costs {calib_time:.1f}s")
+        cached_data_reader.reset_iter()
 
     from onnxruntime.quantization.quant_utils import load_model_with_shape_infer
     model = load_model_with_shape_infer(Path(model_input))
@@ -534,30 +567,64 @@ def quantize_static(
     if int16_scale:
         calibrate_method = Int16Method.MinMax
 
-    if calibrate_method in CalibrationMethod:
-        if quant_format is QuantFormat.QOperator:
-            quantizer = ONNXQuantizer(
-                model,
-                per_channel,
-                reduce_range,
-                mode,
-                True,  # static
-                weight_type,
-                activation_type,
-                tensors_range,
-                nodes_to_quantize,
-                nodes_to_exclude,
-                op_types_to_quantize,
-                extra_options,
-            )
-        elif quant_format is QuantFormat.QDQ:
-            if not enable_npu_transformer:
-                quantizer = VitisQDQCPUQuantizer(
+    if not extra_options.get("UseMatMulNBits", False):
+        if calibrate_method in CalibrationMethod:
+            if quant_format is QuantFormat.QOperator:
+                quantizer = ONNXQuantizer(
                     model,
                     per_channel,
                     reduce_range,
                     mode,
                     True,  # static
+                    weight_type,
+                    activation_type,
+                    tensors_range,
+                    nodes_to_quantize,
+                    nodes_to_exclude,
+                    op_types_to_quantize,
+                    extra_options,
+                )
+            elif quant_format is QuantFormat.QDQ:
+                if not enable_npu_transformer:
+                    quantizer = VitisQDQCPUQuantizer(
+                        model,
+                        per_channel,
+                        reduce_range,
+                        mode,
+                        True,  # static
+                        weight_type,
+                        activation_type,
+                        tensors_range,
+                        nodes_to_quantize,
+                        nodes_to_exclude,
+                        op_types_to_quantize,
+                        calibrate_method,
+                        quantized_tensor_type,
+                        extra_options,
+                    )
+                else:
+                    quantizer = QDQNPUTransformerQuantizer(
+                        model,
+                        per_channel,
+                        reduce_range,
+                        mode,
+                        True,  # static
+                        weight_type,
+                        activation_type,
+                        tensors_range,
+                        nodes_to_quantize,
+                        nodes_to_exclude,
+                        op_types_to_quantize,
+                        extra_options,
+                    )
+            elif quant_format is VitisQuantFormat.QDQ:
+                quantizer = VitisExtendedQuantizer(
+                    model,
+                    per_channel,
+                    reduce_range,
+                    mode,
+                    quant_format,
+                    True,
                     weight_type,
                     activation_type,
                     tensors_range,
@@ -568,80 +635,9 @@ def quantize_static(
                     quantized_tensor_type,
                     extra_options,
                 )
-            else:
-                quantizer = QDQNPUTransformerQuantizer(
-                    model,
-                    per_channel,
-                    reduce_range,
-                    mode,
-                    True,  # static
-                    weight_type,
-                    activation_type,
-                    tensors_range,
-                    nodes_to_quantize,
-                    nodes_to_exclude,
-                    op_types_to_quantize,
-                    extra_options,
-                )
-        elif quant_format is VitisQuantFormat.QDQ:
-            quantizer = VitisExtendedQuantizer(
-                model,
-                per_channel,
-                reduce_range,
-                mode,
-                quant_format,
-                True,
-                weight_type,
-                activation_type,
-                tensors_range,
-                nodes_to_quantize,
-                nodes_to_exclude,
-                op_types_to_quantize,
-                calibrate_method,
-                quantized_tensor_type,
-                extra_options,
-            )
-        # add Quantizer for BFP
-        elif quant_format is VitisQuantFormat.BFPFixNeuron:
-            quantizer = VitisBFPQuantizer(
-                model,
-                per_channel,
-                reduce_range,
-                mode,
-                True,
-                weight_type,
-                activation_type,
-                tensors_range,
-                nodes_to_quantize,
-                nodes_to_exclude,
-                op_types_to_quantize,
-                calibrate_method,
-                quantized_tensor_type,
-                extra_options,
-            )
-        else:
-            raise ValueError("No corresponding quantizer for this set of arguments.")
-    elif calibrate_method in PowerOfTwoMethod or calibrate_method in Int16Method:
-        if quant_format is QuantFormat.QOperator:
-            quantizer = VitisONNXQuantizer(
-                model,
-                per_channel,
-                reduce_range,
-                mode,
-                True,
-                weight_type,
-                activation_type,
-                tensors_range,
-                nodes_to_quantize,
-                nodes_to_exclude,
-                op_types_to_quantize,
-                calibrate_method,
-                quantized_tensor_type,
-                extra_options,
-            )
-        elif quant_format is QuantFormat.QDQ:
-            if not enable_npu_cnn:
-                quantizer = VitisQDQQuantizer(
+            # add Quantizer for BFP
+            elif quant_format is VitisQuantFormat.BFPFixNeuron:
+                quantizer = VitisBFPQuantizer(
                     model,
                     per_channel,
                     reduce_range,
@@ -658,7 +654,10 @@ def quantize_static(
                     extra_options,
                 )
             else:
-                quantizer = VitisQDQNPUCNNQuantizer(
+                raise ValueError("No corresponding quantizer for this set of arguments.")
+        elif calibrate_method in PowerOfTwoMethod or calibrate_method in Int16Method:
+            if quant_format is QuantFormat.QOperator:
+                quantizer = VitisONNXQuantizer(
                     model,
                     per_channel,
                     reduce_range,
@@ -674,46 +673,81 @@ def quantize_static(
                     quantized_tensor_type,
                     extra_options,
                 )
-        elif quant_format is VitisQuantFormat.FixNeuron or quant_format is VitisQuantFormat.QDQ:
-            quantizer = VitisExtendedQuantizer(
-                model,
-                per_channel,
-                reduce_range,
-                mode,
-                quant_format,
-                True,
-                weight_type,
-                activation_type,
-                tensors_range,
-                nodes_to_quantize,
-                nodes_to_exclude,
-                op_types_to_quantize,
-                calibrate_method,
-                quantized_tensor_type,
-                extra_options,
-            )
-        # add Quantizer for BFP
-        elif quant_format is VitisQuantFormat.BFPFixNeuron:
-            quantizer = VitisBFPQuantizer(
-                model,
-                per_channel,
-                reduce_range,
-                mode,
-                True,
-                weight_type,
-                activation_type,
-                tensors_range,
-                nodes_to_quantize,
-                nodes_to_exclude,
-                op_types_to_quantize,
-                calibrate_method,
-                quantized_tensor_type,
-                extra_options,
-            )
-        else:
-            raise ValueError("No corresponding quantizer for this set of arguments.")
-    quantizer.quantize_model()
-    quantizer.model.save_model_to_file(model_output, use_external_data_format)
+            elif quant_format is QuantFormat.QDQ:
+                if not enable_npu_cnn:
+                    quantizer = VitisQDQQuantizer(
+                        model,
+                        per_channel,
+                        reduce_range,
+                        mode,
+                        True,
+                        weight_type,
+                        activation_type,
+                        tensors_range,
+                        nodes_to_quantize,
+                        nodes_to_exclude,
+                        op_types_to_quantize,
+                        calibrate_method,
+                        quantized_tensor_type,
+                        extra_options,
+                    )
+                else:
+                    quantizer = VitisQDQNPUCNNQuantizer(
+                        model,
+                        per_channel,
+                        reduce_range,
+                        mode,
+                        True,
+                        weight_type,
+                        activation_type,
+                        tensors_range,
+                        nodes_to_quantize,
+                        nodes_to_exclude,
+                        op_types_to_quantize,
+                        calibrate_method,
+                        quantized_tensor_type,
+                        extra_options,
+                    )
+            elif quant_format is VitisQuantFormat.FixNeuron or quant_format is VitisQuantFormat.QDQ:
+                quantizer = VitisExtendedQuantizer(
+                    model,
+                    per_channel,
+                    reduce_range,
+                    mode,
+                    quant_format,
+                    True,
+                    weight_type,
+                    activation_type,
+                    tensors_range,
+                    nodes_to_quantize,
+                    nodes_to_exclude,
+                    op_types_to_quantize,
+                    calibrate_method,
+                    quantized_tensor_type,
+                    extra_options,
+                )
+            # add Quantizer for BFP
+            elif quant_format is VitisQuantFormat.BFPFixNeuron:
+                quantizer = VitisBFPQuantizer(
+                    model,
+                    per_channel,
+                    reduce_range,
+                    mode,
+                    True,
+                    weight_type,
+                    activation_type,
+                    tensors_range,
+                    nodes_to_quantize,
+                    nodes_to_exclude,
+                    op_types_to_quantize,
+                    calibrate_method,
+                    quantized_tensor_type,
+                    extra_options,
+                )
+            else:
+                raise ValueError("No corresponding quantizer for this set of arguments.")
+        quantizer.quantize_model()
+        quantizer.model.save_model_to_file(model_output, use_external_data_format)
 
     if quant_format is VitisQuantFormat.QDQ:
         # Since the ONNXRuntime 1.17.0 starts supportting 16bit quantization,

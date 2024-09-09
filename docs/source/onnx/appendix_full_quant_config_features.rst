@@ -498,6 +498,16 @@ Quantization Configuration
       -  **ActOrder**: (Boolean) Determine whetehr to re-order Hessian matrix according the values of diag. The default is False.
       -  **PerChannel**: (Boolean) Determine whetehr perform per-channel quantization in GPTQ. The default is False.
       -  **MSE**: (Boolean) Determine whetehr to use MSE method to do data calibration in GPTQ. The default is False.
+   -  **UseMatMulNBits**: (Boolean) If True, only quantize weights with nbits for MatMul of the
+      model. The default is False.
+   -  **MatMulNBitsParams**: (Dictionary) A parameter used to specify the
+      settings for MatMulNBits Quantizer.
+      
+      -  **GroupSize**: (int) The block size in MatMulNBits Quantization determines how many columns of weights share a scale. The default is 128.
+      -  **Symmetric**: (Boolean) If True, symmetrize quantization for weights. The default is True.
+      -  **Bits**: (int) The target bits to quantize. Only 4b quantization is supported for inference, additional bits support is planned.
+      -  **AccuracyLevel**: (int) The quantization level of input, can be: 0(unset), 1(fp32), 2(fp16), 3(bf16), or 4(int8). The default is 0.
+
 
 Table 7. Quantize Types can be selected for different Quantize Formats
 

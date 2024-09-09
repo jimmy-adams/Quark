@@ -277,6 +277,15 @@ INT16_TRANSFORMER_ACCURATE_CONFIG = QuantizationConfig(calibrate_method=Calibrat
                                                            'FastFinetune': DEFAULT_ADAROUND_PARAMS
                                                        })
 
+MATMUL_NBITS_CONFIG = QuantizationConfig(extra_options={
+    "UseMatMulNBits": True,
+    'MatMulNBitsParams': {
+        'GroupSize': 128,
+        'Symmetric': True,
+        'Bits': 4,
+        'AccuracyLevel': 1
+    }
+})
 DefaultConfigMapping = {
     # configs for pro
     'UINT8_DYNAMIC_QUANT': UINT8_DYNAMIC_QUANT_CONFIG,
@@ -309,6 +318,7 @@ DefaultConfigMapping = {
     'INT16_CNN_ACCURATE': INT16_CNN_ACCURATE_CONFIG,
     'INT8_TRANSFORMER_ACCURATE': INT8_TRANSFORMER_ACCURATE_CONFIG,
     'INT16_TRANSFORMER_ACCURATE': INT16_TRANSFORMER_ACCURATE_CONFIG,
+    'MATMUL_NBITS': MATMUL_NBITS_CONFIG,
 }
 
 
