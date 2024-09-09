@@ -82,3 +82,73 @@ jobs:
         fi
         $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
         $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
+
+  publish_docs:  # doc is compiled here because readthedocs.com doe not have access to source-code to use autoapi
+    runs-on: [ Ubuntu20.04 ]
+    if: startsWith(github.ref_name, 'release/')
+    steps:
+    - uses: actions/checkout@v3
+      name: Check out Quark source code
+    - uses: actions/checkout@v3
+      name: Check out github.com/amd/quark-documentation
+      with:
+        fetch-depth: 0
+        github-server-url: https://github.com/
+        repository: amd/quark-documentation
+        path: quark-documentation
+        token: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}
+    - uses: actions/setup-python@v3
+    - name: Install dependencies
+      run: |
+        pip install --upgrade pip
+        cd docs
+        ./install_requirements.sh
+        cd ..
+    - name: Build with sphinx
+      run: |
+        cd docs
+        ./build.sh
+    - name: Deploy documentation to github.com/amd/quark-documentation
+      env:
+        GITHUB_TOKEN: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}
+      run: |
+        # Test if current branch is either "main" or "release/*"
+        # if [[ ! ${{ github.ref_name }} =~ ^(main|release/.*)$ ]]; then
+        #   echo "Not in main or release/* branch. Skip deploying documentation."
+        #   exit 0
+        # fi
+
+        # Configure Github secrets
+        git config --global user.name "luow-amd"
+        git config --global user.email "luow-amd@users.noreply.github.com"
+
+        # Ensure quark-documentation has the same branch ${{ github.ref_name }} as quark and checkout to it
+        cd quark-documentation
+        if git rev-parse --verify ${{ github.ref_name }}; then
+          echo "Branch ${{ github.ref_name }} exists in quark-documentation."
+          git checkout ${{ github.ref_name }}
+          git pull --rebase
+          git submodule sync && git submodule update --init --recursive
+        else
+          echo "Branch ${{ github.ref_name }} does not exist in quark-documentation."
+          git checkout -b ${{ github.ref_name }}
+          git push origin ${{ github.ref_name }}
+        fi
+
+        # Copy documentation source-code from <quark_git_repo>/docs to <quark-documentation>/docs
+        rm -rf docs/*
+        cp -r ../docs/_docs/* docs/
+
+        # Commit and push the changes to quark-documentation, if there are any changes
+        git add docs
+        if git status --porcelain | grep -q .; then
+          echo "Need to push new documentation commit."
+          git commit -a -m "Update documentation for ${{ github.ref_name }}"
+          git push origin ${{ github.ref_name }}
+        else
+          echo "quark-documentation is already up to date. Do not need to push."
+        fi
+
+        # unset the global git config
+        git config --global --unset user.name
+        git config --global --unset user.email
