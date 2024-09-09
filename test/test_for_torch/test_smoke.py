@@ -538,7 +538,7 @@ def test_smoke_gptq_quantization():
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
-def test_smoke_ratation():
+def test_smoke_rotation():
     '''
     Test Features:
         Pre-Quant Optimization:   Rotation

@@ -467,14 +467,6 @@ class PerTensorHistogramObserver(UniformScalingObserver):
                 self.calib_hist = torch.histc(x, bins=self._num_bins, min=x_min, max=x_max)
                 self.calib_bin_edges = torch.linspace(x_min, x_max, self._num_bins + 1)
             else:
-                if x_max > self.calib_bin_edges[-1]:
-                    width = (self.calib_bin_edges[1] - self.calib_bin_edges[0]).item()
-                    self._num_bins += int(((x_max - self.calib_bin_edges[-1]) / width).ceil().item())
-                    self.calib_bin_edges = torch.arange(self.calib_bin_edges[0].item(),
-                                                        x_max + width,
-                                                        width,
-                                                        device=x.device)
-
                 if x_min < self.calib_bin_edges[0]:
                     width = (self.calib_bin_edges[1] - self.calib_bin_edges[0]).item()
                     self._num_bins += int(((self.calib_bin_edges[0] - x_min) / width).ceil().item())
@@ -482,7 +474,13 @@ class PerTensorHistogramObserver(UniformScalingObserver):
                                                         self.calib_bin_edges[-1].item(),
                                                         width,
                                                         device=x.device)
-
+                if x_max > self.calib_bin_edges[-1]:
+                    width = (self.calib_bin_edges[1] - self.calib_bin_edges[0]).item()
+                    self._num_bins += int(((x_max - self.calib_bin_edges[-1]) / width).ceil().item())
+                    self.calib_bin_edges = torch.arange(self.calib_bin_edges[0].item(),
+                                                        x_max + width,
+                                                        width,
+                                                        device=x.device)
                 assert x_max <= self.calib_bin_edges[-1]
                 assert x_min >= self.calib_bin_edges[0]
 

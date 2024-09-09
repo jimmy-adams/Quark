@@ -7,7 +7,7 @@ import pytest
 import torch
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
 from quark.torch.quantization.config.config import QuantizationSpec
-from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerTensorHistogramObserver
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerTensorHistogramObserver, PerTensorPercentileObserver
 
 
 def test_calculate_int_quant_params():
@@ -106,3 +106,19 @@ def test_PerTensorHistogramObserver():
     assert torch.equal(x_orig, x_after_observer)
     assert torch.allclose(observer.calib_bin_edges.sum(), torch.Tensor([3073.5000]), atol=1e-6)
     assert torch.allclose(observer.calib_hist.sum(), torch.Tensor([5]), atol=1e-6)
+
+def test_PerTensorPercentileObserver():
+    DEFAULT_INT8_PER_TENSOR_ASYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                                         qscheme=QSchemeType.per_tensor,
+                                                         observer_cls=PerTensorPercentileObserver,
+                                                         symmetric=False,
+                                                         scale_type=ScaleType.float,
+                                                         round_method=RoundType.half_even,
+                                                         is_dynamic=False)
+    observer = PerTensorPercentileObserver(DEFAULT_INT8_PER_TENSOR_ASYM_SPEC)
+    x_orig = torch.Tensor([-1.0, 0.0, 1.0, 2.0, 3.0])
+    x_after_observer = observer(x_orig)
+    assert torch.equal(x_orig, x_after_observer)
+    x_orig = torch.Tensor([-2.0, 0.0, 1.0, 2.0, 4.0])
+    x_after_observer = observer(x_orig)
+    assert torch.equal(x_orig, x_after_observer)
