@@ -550,6 +550,8 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                 continue
             # Quantize the input
             self.quantize_bias_static(bias_name, bias_info)
+            # TODO: Figure out why the program exits on Windows if we don't add a print statement here
+            logger.debug('Adds DQ ops (or Cast) for bias')
             init = find_by_name(bias_name, self.model.initializer())
             self.model.remove_initializer(init)
             quant_value = self.quantized_value_map[bias_name].original

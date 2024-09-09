@@ -168,6 +168,63 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
         else:
             logger.warning(f"Expected {bias_name} to be a weight")
 
+    def _quantize_bias_tensors(self) -> None:
+        """
+        Adds DQ ops (or Cast) for bias tensors that have been marked for quantization by op quantizers.
+        """
+        for bias_name, bias_info in self.bias_to_quantize.items():
+            if bias_name in self.quantized_value_map:
+                continue
+            # Quantize the input
+            self.quantize_bias_static(bias_name, bias_info)
+            # TODO: Figure out why the program exits on Windows if we don't add a print statement here
+            logger.debug('Adds DQ ops (or Cast) for bias')
+            init = find_by_name(bias_name, self.model.initializer())
+            self.model.remove_initializer(init)
+            quant_value = self.quantized_value_map[bias_name].original
+            if quant_value.node_type == "Cast":
+                # simple cast to float 16 and not DequantizeLinear
+                # cublasLtMatmul only supports (b)float16, float bias.
+                if not isinstance(init.data_type, int):
+                    raise TypeError(f"Unexpected type {type(init.data_type)} for input={bias_info.input_name!r}")
+                node_name = add_dequant_suffix(bias_name)
+                dequant_node = onnx.helper.make_node(
+                    "Cast",
+                    [quant_value.q_name],
+                    [bias_name],
+                    name=node_name,
+                    to=init.data_type,
+                )
+            elif quant_value.node_type in (None, "DequantizeLinear"):
+                if quant_value.node_qtype in {
+                        onnx.TensorProto.FLOAT16,
+                        onnx.TensorProto.BFLOAT16,
+                        onnx.TensorProto.FLOAT,
+                }:
+                    raise RuntimeError(f"Unexpected quantize type {quant_value.node_qtype} for DequantizeLinear.")
+                inputs = [quant_value.q_name, quant_value.scale_name, quant_value.zp_name]
+                node_name = add_dequant_suffix(bias_name)
+                if quant_value.axis is not None:
+                    dequant_node = onnx.helper.make_node(
+                        "DequantizeLinear",
+                        inputs,
+                        [bias_name],
+                        node_name,
+                        axis=quant_value.axis,
+                        domain=self.qdq_op_domain,
+                    )
+                else:
+                    dequant_node = onnx.helper.make_node(
+                        "DequantizeLinear",
+                        inputs,
+                        [bias_name],
+                        node_name,
+                        domain=self.qdq_op_domain,
+                    )
+            else:
+                raise RuntimeError(f"Unexpected operator type {quant_value.node_type!r}.")
+            self.model.add_node(dequant_node)
+
     def quantize_model(self) -> Any:
         annotate_tensors = get_annotate_tensors(self.model.model)
 
@@ -463,6 +520,63 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                         logger.warning(f"Bias {bias_name} has already been marked for quantization")
         else:
             logger.warning(f"Expected {bias_name} to be a weight")
+
+    def _quantize_bias_tensors(self) -> None:
+        """
+        Adds DQ ops (or Cast) for bias tensors that have been marked for quantization by op quantizers.
+        """
+        for bias_name, bias_info in self.bias_to_quantize.items():
+            if bias_name in self.quantized_value_map:
+                continue
+            # Quantize the input
+            self.quantize_bias_static(bias_name, bias_info)
+            # TODO: Figure out why the program exits on Windows if we don't add a print statement here
+            logger.debug('Adds DQ ops (or Cast) for bias')
+            init = find_by_name(bias_name, self.model.initializer())
+            self.model.remove_initializer(init)
+            quant_value = self.quantized_value_map[bias_name].original
+            if quant_value.node_type == "Cast":
+                # simple cast to float 16 and not DequantizeLinear
+                # cublasLtMatmul only supports (b)float16, float bias.
+                if not isinstance(init.data_type, int):
+                    raise TypeError(f"Unexpected type {type(init.data_type)} for input={bias_info.input_name!r}")
+                node_name = add_dequant_suffix(bias_name)
+                dequant_node = onnx.helper.make_node(
+                    "Cast",
+                    [quant_value.q_name],
+                    [bias_name],
+                    name=node_name,
+                    to=init.data_type,
+                )
+            elif quant_value.node_type in (None, "DequantizeLinear"):
+                if quant_value.node_qtype in {
+                        onnx.TensorProto.FLOAT16,
+                        onnx.TensorProto.BFLOAT16,
+                        onnx.TensorProto.FLOAT,
+                }:
+                    raise RuntimeError(f"Unexpected quantize type {quant_value.node_qtype} for DequantizeLinear.")
+                inputs = [quant_value.q_name, quant_value.scale_name, quant_value.zp_name]
+                node_name = add_dequant_suffix(bias_name)
+                if quant_value.axis is not None:
+                    dequant_node = onnx.helper.make_node(
+                        "DequantizeLinear",
+                        inputs,
+                        [bias_name],
+                        node_name,
+                        axis=quant_value.axis,
+                        domain=self.qdq_op_domain,
+                    )
+                else:
+                    dequant_node = onnx.helper.make_node(
+                        "DequantizeLinear",
+                        inputs,
+                        [bias_name],
+                        node_name,
+                        domain=self.qdq_op_domain,
+                    )
+            else:
+                raise RuntimeError(f"Unexpected operator type {quant_value.node_type!r}.")
+            self.model.add_node(dequant_node)
 
     def quantize_model(self) -> Any:
         annotate_tensors = get_annotate_tensors(self.model.model)
