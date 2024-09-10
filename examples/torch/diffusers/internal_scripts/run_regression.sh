@@ -1,0 +1,71 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+#!/bin/bash
+#set -e
+
+if [ -n "$WKSPACE_ROOT_DIR" ]; then
+    cd ${WKSPACE_ROOT_DIR}/examples/torch/diffusers
+    log_dir=${WKSPACE_ROOT_DIR}/logs_regression_test
+else
+    SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+    cd ${SCRIPT_DIR}/../
+    log_dir=${SCRIPT_DIR}/../../../../logs_regression_test
+fi
+
+if [ ! -d "$log_dir" ]; then
+    mkdir -p "$log_dir"
+else
+    echo "$log_dir dir exist."
+fi
+
+SECONDS=0
+# download and set
+pip install -q -r requirements.txt
+if [[ $? != 0 ]];then
+    echo "pip install failed"; exit 1
+fi
+
+export DIFFUSERS_ROOT=$PWD
+git clone https://github.com/mlcommons/inference.git
+cd inference
+git checkout 87ba8cb8a6a4f6525f26255fa513d902b17ab060
+cd ./text_to_image/tools/
+sh ./download-coco-2014.sh --num-workers 5
+sh ./download-coco-2014-calibration.sh -n 5
+cd ${DIFFUSERS_ROOT}
+export PYTHONPATH="${DIFFUSERS_ROOT}/inference/text_to_image/:$PYTHONPATH"
+echo "PYTHONPATH -> $PYTHONPATH"
+
+log_file=${log_dir}/diffuser_run.log
+echo "log_file -> $log_file"
+
+# calib&test
+model_id="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/stabilityai/stable-diffusion-xl-base-1.0"
+calib_image="${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/calibration/captions.tsv"
+
+# calib
+python quantize_diffusers.py \
+  --model_id ${model_id} \
+  --quant_scheme 'w_fp8_a_fp8' \
+  --calib_prompts ${calib_image} \
+  --export \
+  --saved_path ./ \
+  --calib_size 50 2>&1 |tee $log_file
+
+test_image="${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/captions/captions_source.tsv"
+
+# test length is 50, and should add headerline, so start from 52
+sed -i '52,$d' $test_image
+
+python quantize_diffusers.py \
+--model_id ${model_id} \
+--quant_scheme 'w_fp8_a_fp8' \
+--load \
+--saved_path ./ \
+--test \
+--test_prompts $test_image 2>&1 |tee -a $log_file
+
+# result data in coco_test_result.txt
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee ${log_dir}/diffuser_total_time.log
