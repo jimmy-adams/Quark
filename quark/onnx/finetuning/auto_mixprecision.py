@@ -504,11 +504,6 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
             bfp_attrs.update(extra_options["BFPAttributes"])
         return mixed_bfp(quantized_model, target_op_type, bfp_attrs)
 
-    if len(target_tensors) == 0 and len(
-            target_indices) == 0 and l2_target is None and top1_acc_target is None and num_target <= 0:
-        l2_target = 0.5
-        logger.warning("No target was specified, all modules will be mixed with l2_target as 0.5.")
-
     if (l2_target is not None) and (top1_acc_target is not None):
         raise ValueError("l2_target and top1_acc_target must one of the two!")
 
@@ -519,6 +514,11 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
     sg = Subgraph(float_model_path, quant_model_path, dr, extra_options)
     assert (len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(sg.f_weight_list) == len(
         sg.f_input_data_list) == len(sg.f_output_data_list))
+
+    if len(target_tensors) == 0 and len(
+            target_indices) == 0 and l2_target is None and top1_acc_target is None and num_target <= 0:
+        num_target = len(sg.subgraph_qmodel_list)
+        logger.warning("No target was specified, all modules will be mixed.")
 
     refer_model = ONNXModel(sg.qmodel)  # The sg.qmodel has full shape info
     quant_model = ONNXModel(quantized_model)
@@ -594,6 +594,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
     # Auto precision analysis
     module_dict = {}
     torch_training_time: float = 0
+    distance_new = 0.0
     for i, module in tqdm(enumerate(sg.subgraph_qmodel_list), total=len(sg.subgraph_qmodel_list)):
         if len(sorted_module):  # No need analysis if have sorted
             continue
