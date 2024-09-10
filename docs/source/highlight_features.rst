@@ -5,6 +5,10 @@ This page introduces some key features of Quark. Please refere to the
 `user guide <./user_guide.rst>`__ for the more details of other features
 of Quark.
 
+Quark
+-----------------
+- `Quantization with Quark <./quantization.rst>`__
+
 Quark for PyTorch
 -----------------
 
