@@ -34,10 +34,9 @@ STATIC_OPS = [
     "adaptive_avg_pool2d",
     "avg_pool2d",
     "max_pool2d",
-    "add",
-    "mul",
+    "element_arithmetic",  # elementary arithmetic: addition(+), subtraction(-), multiplication(*), division(/).
     'mean',
-    'sum',
+    'sum',  # the sum of all elements in input tensor.
     'hardtanh',
     'relu6',
 ]

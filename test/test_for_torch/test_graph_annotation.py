@@ -10,6 +10,9 @@ import quark.torch.kernel  # noqa
 import torch
 import torch.nn as nn
 from torch.fx import Node
+from torch._export import capture_pre_autograd_graph
+from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch import ModelQuantizer
 from quark.torch.quantization.graph.processor import insert_quantizer
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
@@ -19,6 +22,24 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, 
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                        qscheme=QSchemeType.per_tensor,
+                                        observer_cls=PerTensorMinMaxObserver,
+                                        symmetric=True,
+                                        scale_type=ScaleType.float,
+                                        round_method=RoundType.half_even,
+                                        is_dynamic=False)
+quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
+                                  output_tensors=INT8_PER_TENSER_SPEC,
+                                  weight=INT8_PER_TENSER_SPEC,
+                                  bias=INT8_PER_TENSER_SPEC)
+quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+
+
+
+# ------------- test model annotation------------
 
 # This is a baseline quantizer group ID of the TinyModel's graph-based model,
 # if reasonable, any modification of the processor_utils.py will not influence the result
@@ -111,19 +132,6 @@ class TinyModel(nn.Module):
 
 def test_annotation():
     from torch._export import capture_pre_autograd_graph
-    INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                            qscheme=QSchemeType.per_tensor,
-                                            observer_cls=PerTensorMinMaxObserver,
-                                            symmetric=True,
-                                            scale_type=ScaleType.float,
-                                            round_method=RoundType.half_even,
-                                            is_dynamic=False)
-    quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                      output_tensors=INT8_PER_TENSER_SPEC,
-                                      weight=INT8_PER_TENSER_SPEC,
-                                      bias=INT8_PER_TENSER_SPEC)
-    quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
-
     batch_shape = [4, 3, 56, 56]
     model = TinyModel().eval().to(device)
     example_inputs = (torch.rand(batch_shape).to(device), )
@@ -169,3 +177,58 @@ def test_annotation():
     assert replace_conv2d == 3, "replace ops.conv2d -> QuantConv2d mismatch, please check"
     graph_out = graph_model(example_inputs[0])
     assert torch.allclose(model_out, graph_out, atol=1e-5), "float model's out diffs vs graph model's out"
+    print("Finish test basic graph annotation")
+
+# ------------------------------ test annotation elementary arithmetic (+, -, *, /) --------------------
+
+class TinyMathArithmeticModel(nn.Module):
+    '''
+  This model is particually designed to test the graph annotation function,
+  each module's name is handily and particularly designed.
+  If need to change, please particular care.
+  '''
+
+    def __init__(self):
+        super().__init__()
+        self.conv2d = nn.Conv2d(3, 32, 3, bias=False)
+        self.bn = nn.BatchNorm2d(32)
+        self.adaptive_avg_pool2d = nn.AdaptiveAvgPool2d((1, 1))
+        self.linear = nn.Linear(32, 10)
+
+    def forward(self, x):
+        # quant [input, weight, bias]
+        x = self.conv2d(x)
+        x = self.bn(x)
+        # quant [x, 1.2]
+        x = x + 1.2  # add
+        # quant [x, 0.2]
+        x = x - 0.2  # sub
+        # quant [x, 1.5]
+        x = x * 1.5  # *
+        # quant [x, 1.5]
+        x = x / 1.5  # /
+        # quant [x]
+        x = self.adaptive_avg_pool2d(x)
+        x = torch.flatten(x, 1)
+        # quant [x, weight, bias]
+        x = self.linear(x)
+        # quant [x]
+        return x
+
+
+def test_annotation_element_arithmetic():
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    float_model = TinyMathArithmeticModel().to(device).eval()
+    example_inputs = (torch.ones(1, 3, 56, 56).to(device), )
+    # prepare the torch.fx.GraphModule
+    float_model(example_inputs[0])
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    quantizer = ModelQuantizer(quant_config)
+    quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+    quantized_model(example_inputs[0])
+    count_quantizer = 0
+    for module in quantized_model.modules():
+        if isinstance(module, FakeQuantize):
+            count_quantizer += 1
+    assert count_quantizer == 16, "The total quantizer in this model should be 16"
+    print("Finish test: test_annotation_element_arithmetic")

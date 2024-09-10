@@ -468,19 +468,24 @@ def _annotate_max_pool2d(
     return _annotate_single_input_single_output(module_partitions, quantization_config, filter_fn)
 
 
-@register_annotator("add")
-def _annotate_add(
+# Elementary arithmetic (+, -, *, /)
+@register_annotator("element_arithmetic")
+def _annotate_element_arithmetic(
     gm: torch.fx.GraphModule,
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
-    add_partitions = get_source_partitions(gm.graph, [operator.add, torch.add, operator.iadd], filter_fn)
-    add_partitions = list(itertools.chain(*add_partitions.values()))
+    add_op = [operator.add, torch.add, operator.iadd]
+    sub_op = [operator.sub, torch.sub, operator.isub]
+    mul_op = ["mul", "mul_", operator.mul, torch.mul, operator.imul]
+    div_op = [torch.div, operator.itruediv, operator.truediv]
+    arithmetic_partitions = get_source_partitions(gm.graph, add_op + sub_op + mul_op + div_op, filter_fn)
+    arithmetic_partitions = list(itertools.chain(*arithmetic_partitions.values()))
     annotated_partitions = []
-    for add_partition in add_partitions:
-        annotated_partitions.append(add_partition.nodes)
-        add_node = add_partition.output_nodes[0]
-        if _is_annotated([add_node]):
+    for arithmetic_partition in arithmetic_partitions:
+        annotated_partitions.append(arithmetic_partition.nodes)
+        arithmetic_node = arithmetic_partition.output_nodes[0]
+        if _is_annotated([arithmetic_node]):
             continue
 
         input_act_qspec = get_input_act_qspec(quantization_config)
@@ -488,39 +493,9 @@ def _annotate_add(
 
         input_qspec_map: Dict[Node, QuantizationSpec] = {}
 
-        input_qspec_map = add_node_input(add_node, input_qspec_map, input_act_qspec)
+        input_qspec_map = add_node_input(arithmetic_node, input_qspec_map, input_act_qspec)
 
-        add_node.meta["quantization_annotation"] = QuantizationAnnotation(
-            input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
-            output_qspec=output_act_qspec,
-            _annotated=True)
-
-    return annotated_partitions
-
-
-@register_annotator("mul")
-def _annotate_mul(
-    gm: torch.fx.GraphModule,
-    quantization_config: Optional[QuantizationConfig],
-    filter_fn: Optional[Callable[[Node], bool]] = None,
-) -> Optional[List[List[Node]]]:
-    mul_partitions = get_source_partitions(gm.graph, [operator.mul, torch.mul], filter_fn)
-    mul_partitions = list(itertools.chain(*mul_partitions.values()))
-    annotated_partitions = []
-    for mul_partition in mul_partitions:
-        annotated_partitions.append(mul_partition.nodes)
-        mul_node = mul_partition.output_nodes[0]
-        if _is_annotated([mul_node]):
-            continue
-
-        input_act_qspec = get_input_act_qspec(quantization_config)
-        output_act_qspec = get_output_act_qspec(quantization_config)
-
-        input_qspec_map: Dict[Node, QuantizationSpec] = {}
-
-        input_qspec_map = add_node_input(mul_node, input_qspec_map, input_act_qspec)
-
-        mul_node.meta["quantization_annotation"] = QuantizationAnnotation(
+        arithmetic_node.meta["quantization_annotation"] = QuantizationAnnotation(
             input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
             output_qspec=output_act_qspec,
             _annotated=True)
