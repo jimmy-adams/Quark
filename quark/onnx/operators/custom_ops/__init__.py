@@ -6,8 +6,12 @@
 import os
 import platform
 
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
+
 try:
-    from .vai_custom_op import compile_custom_op
+    from .build_vai_custom_op import compile_custom_op
 except:
     pass  # TODO: warn that the compilation failed
 
@@ -41,6 +45,7 @@ def get_library_path(device: str = "cpu") -> str:
 
     dir_path = os.path.dirname(__file__)
     lib_path = os.path.join(dir_path, lib_name)
-    assert os.path.exists(lib_path), f"Lib {lib_path} does NOT exist, may had not been compiled."
+    if not os.path.exists(lib_path):
+        logger.warning(f"Lib {lib_path} does NOT exist, may had not been compiled.")
 
     return lib_path

@@ -13,6 +13,7 @@ import platform
 from quark.shares.utils.log import ScreenLogger
 import onnxruntime as ort
 import shutil
+import logging
 from packaging import version
 
 logger = ScreenLogger(__name__)
@@ -35,6 +36,7 @@ def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cfl
         ]
         if '-DTORCH_OP' in extra_cflags:
             sources_list.append(str(path / "src/torch_op_bfp.cc"))
+        logger.info("Starting custom_op compilation")
         load(name=kernel_name,
              sources=sources_list,
              build_directory=compile_dir,
@@ -42,12 +44,12 @@ def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cfl
              extra_cflags=extra_cflags,
              extra_include_paths=[str(path / "include")],
              verbose=False)
+        logger.info("Custom_op compile success")
     except Exception as e:
-        if type(e) == ImportError:
-            logger.info("custom op lib load succuess")
-            print("custom_op lib load succuess")
+        if isinstance(e, ImportError):
+            logger.info("Custom_op compile success")
         else:
-            logger.error("custom op lib compile error\n" + str(e) + "\n\nPlease check .")
+            logger.error("Custom_op compile error:" + str(e))
     return None
 
 
@@ -70,6 +72,7 @@ def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cf
         ]
         if '-DTORCH_OP' in extra_cflags:
             sources_list.append(str(path / "src/torch_op_bfp.cc"))
+        logger.info("Starting custom_op_cuda compilation")
         load(name=kernel_name,
              sources=sources_list,
              build_directory=compile_dir,
@@ -77,18 +80,15 @@ def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cf
              extra_cflags=extra_cflags,
              extra_include_paths=[str(path / "include")],
              verbose=False)
+        logger.info("Custom_op_cuda compile success")
     except Exception as e:
-        if type(e) == ImportError:
-            logger.info("custom op lib load succuess")
-            print("custom_op cuda lib load succuess")
-        else:
-            logger.error("custom op lib compile error\n" + str(e) + "\n\nPlease check .")
+        logger.error("Custom_op_cuda compile error:" + str(e))
     return None
 
 
-def is_onnxruntime_version_greater_than(target_version: str) -> bool:
+def is_onnxruntime_version_greater_equal_than(target_version: str) -> bool:
     current_version = ort.__version__
-    return version.parse(current_version) > version.parse(target_version)
+    return version.parse(current_version) >= version.parse(target_version)
 
 
 def get_platform_lib_name(device: str = "cpu") -> str:
@@ -97,33 +97,27 @@ def get_platform_lib_name(device: str = "cpu") -> str:
 
     if device == "cuda" or device == "CUDA":
         if platform.system().lower() == 'windows':
-            lib_name = "vai_custom_op_cuda.dll"
+            lib_name = "libvai_custom_op_cuda.pyd"
         else:
             lib_name = "libvai_custom_op_cuda.so"
     elif device == "rocm" or device == "ROCM":
         if platform.system().lower() == 'windows':
-            lib_name = "vai_custom_op_rocm.dll"
+            lib_name = "libvai_custom_op_rocm.pyd"
         else:
             lib_name = "libvai_custom_op_rocm.so"
     else:
         if platform.system().lower() == 'windows':
-            lib_name = "vai_custom_op.dll"
+            lib_name = "libvai_custom_op.pyd"
         else:
             lib_name = "libvai_custom_op.so"
     return lib_name
 
 
 def compile_custom_op() -> None:
-    logger.info("custom op compilation check start.")
-    is_cuda_runtime = 1
-    if torch.version.cuda:
-        is_cuda_runtime = 1
-    else:
-        is_cuda_runtime = 0
+    logging.basicConfig(level=logging.INFO, force=True)
+    logger.info("Custom Op compilation start.")
 
-    is_python_module = True
-
-    if is_onnxruntime_version_greater_than("1.17.0"):
+    if is_onnxruntime_version_greater_equal_than("1.17.0"):
         ort_include = "/include/onnxruntime-1.17.0/onnxruntime"
     else:
         ort_include = "/include/onnxruntime-1.15.0/onnxruntime"
@@ -139,6 +133,9 @@ def compile_custom_op() -> None:
     extra_cflags.append(include_path_prefix + "/include/gsl-4.0.0")
     if platform.system().lower() == 'linux':
         extra_cflags.append("-DTORCH_OP")
+    elif platform.system().lower() == 'windows':
+        extra_cflags.append("-DTORCH_OP")
+        extra_cflags.append("-DORT_DLL_IMPORT")
 
     extra_cuda_cflags: List[str] = []
     custom_op_name = "libvai_custom_op"
@@ -146,28 +143,49 @@ def compile_custom_op() -> None:
     if not os.path.exists(compile_dir):
         os.makedirs(compile_dir)
     try:
+        # Generated two dir:build build_cuda
         platform_lib_name = get_platform_lib_name("cpu")
-        custom_op_ext = compile_vai_custom_op_cpu(custom_op_name, str(compile_dir), extra_cuda_cflags, extra_cflags)
-        shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + platform_lib_name)
-        logger.info("onnx custom_op so build directory " + compile_dir)
-        if torch.cuda.is_available():
+        abs_lib_path = compile_dir + "/" + platform_lib_name
+        if not os.path.exists(abs_lib_path):
+            custom_op_ext = compile_vai_custom_op_cpu(custom_op_name, str(compile_dir), extra_cuda_cflags, extra_cflags)
+        else:
+            logger.info("The custom_op already exists.")
+            logger.debug("Please reinstall Quark if the source code of custom_op has updated.")
+
+        if platform.system().lower() == 'windows':
+            shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + "vai_custom_op.dll")
+            shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + "vai_custom_op.pyd")
+        else:
+            shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + platform_lib_name)
+        logger.debug("Custom_op compile directory:" + compile_dir)
+        # Only on not windows and enable cuda to compile custom_op
+        if torch.cuda.is_available() and platform.system().lower() != 'windows':
             platform_lib_name = get_platform_lib_name("cuda")
             custom_op_name += "_cuda"
             compile_dir = str(path / "build_cuda")
+            capability = torch.cuda.get_device_capability(0)
+            arch_list = f"{capability[0]}.{capability[1]}"
+            os.environ['TORCH_CUDA_ARCH_LIST'] = arch_list
             if not os.path.exists(compile_dir):
                 os.makedirs(compile_dir)
-            custom_op_ext = compile_vai_custom_op_cuda(custom_op_name, str(compile_dir), extra_cuda_cflags,
-                                                       extra_cflags)
+            abs_lib_path = compile_dir + "/" + platform_lib_name
+            if not os.path.exists(abs_lib_path):
+                custom_op_ext = compile_vai_custom_op_cuda(custom_op_name, str(compile_dir), extra_cuda_cflags,
+                                                           extra_cflags)
+            else:
+                logger.info("The custom_op_cuda already exists.")
+                logger.debug("Please reinstall Quark if the source code of custom_op_cuda has updated.")
+
             shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + platform_lib_name)
-            logger.info("onnx custom_op_cuda so build directory " + compile_dir)
+            logger.debug("Custom_op_cuda compile directory:" + compile_dir)
     except Exception as e:
-        logger.warning("compiler onnx custom op failed: {e}")
+        logger.warning(f"Compile custom_op failed: {e}")
 
     end_time = time.time()
     execution_time = end_time - start_time
-    logger.info(
-        "custom op compilation is already complete. Ending the custom op kernel compilation check. Total time: {:.4f} seconds"
-        .format(execution_time))
+    logger.debug("Ending the custom_op kernel compilation. Total time: {:.4f} seconds".format(execution_time))
+    logger.info("Custom Op compilation already complete")
 
 
+# compile the custom_op
 compile_custom_op()

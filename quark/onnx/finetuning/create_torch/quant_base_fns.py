@@ -9,6 +9,7 @@ import torch
 from typing import Dict, Any, Tuple, Optional
 import torch.nn.functional as F
 from quark.onnx.operators.custom_ops import get_library_path
+import platform
 
 library_path = os.path.split(get_library_path())[0]
 if library_path not in sys.path:
@@ -18,7 +19,11 @@ try:
 except Exception:
     custom_torch_ops_cuda = None
 try:
-    import libvai_custom_op as custom_torch_ops  # type: ignore
+    if platform.system().lower() == 'windows':
+        import vai_custom_op as custom_torch_ops  # type: ignore
+    else:
+        import libvai_custom_op as custom_torch_ops  # type: ignore
+
 except Exception:
     custom_torch_ops = None
 

@@ -236,6 +236,11 @@ def train_torch_module_api(quant_module: torch.nn.Module, inp_data_quant: Union[
 
     train_params = parse_options_to_params(extra_options)
 
+    # If the user specified using GPU but no GPU is available, will downgrade to CPU
+    if not torch.cuda.is_available() and not train_params.device.startswith('cpu'):
+        logger.warning(f"The torch training will run on CPU instead of {train_params.device}")
+        train_params.device = "cpu"
+
     ModelOptimizer.run(quant_module, inp_data_quant, inp_data_float, out_data_float, train_params)
 
     if train_params.algorithm == 'adaquant' and train_params.update_bias:

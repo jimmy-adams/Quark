@@ -112,6 +112,10 @@ PYBIND11_MODULE(vai_custom_op, m) {
     m.def("bfp", &bfp, "A function that quantizes a tensor in BFP format");
     m.def("bfp_prime", &bfp_prime, "A function that quantizes a tensor in BFP format by prime method");
 }
+PYBIND11_MODULE(libvai_custom_op, m) {
+    m.def("bfp", &bfp, "A function that quantizes a tensor in BFP format");
+    m.def("bfp_prime", &bfp_prime, "A function that quantizes a tensor in BFP format by prime method");
+}
 #else
 #ifdef USE_CUDA
 PYBIND11_MODULE(libvai_custom_op_cuda, m) {
