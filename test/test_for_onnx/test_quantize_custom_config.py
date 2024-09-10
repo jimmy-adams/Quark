@@ -11,7 +11,6 @@ import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
 from onnxruntime.quantization.quant_utils import QuantFormat
 from quark.onnx import ModelQuantizer
-from quark.onnx import get_library_path
 from quark.onnx.quantization.config import (Config, get_default_config)
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
@@ -27,10 +26,15 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.96454802, 0.63258874, 0.30295267, 0.96720039],
                            [0.29879457, 0.79916527, 0.02905061, 0.20115725]]]]).astype(np.float32)
 
-QuantFormat_QOperator_golden_output = np.array([[[[0.24136764, 0.1602976, 0.02395251, -0.04790503],
-                                                  [0.14371508, -0.03500752, 0.13818759, 0.03685002],
-                                                  [0.12344757, 0.26900515, 0.41456276, 0.11423507],
-                                                  [0.1510851, 0.13818759, 0.23584014, 0.28558767]]]]).astype(np.float32)
+QuantFormat_QOperator_with_CPU_golden_output = np.array([[[[0.24136764, 0.1602976, 0.02395251, -0.04790503],
+                                                           [0.14371508, -0.03500752, 0.13818759, 0.03685002],
+                                                           [0.12344757, 0.26900515, 0.41456276, 0.11423507],
+                                                           [0.1510851, 0.13818759, 0.23584014, 0.28558767]]]]).astype(np.float32)
+
+QuantFormat_QOperator_with_NPU_golden_output = np.array([[[[0.25390625, 0.16015625, 0.0234375, -0.046875],
+                                                           [0.1484375, -0.01953125, 0.13671875, 0.0390625],
+                                                           [0.125, 0.26953125, 0.41796875, 0.11328125],
+                                                           [0.1484375, 0.13671875, 0.234375, 0.28515625]]]]).astype(np.float32)
 
 Int16Scale_golden_output = np.array([[[[0.24002075, 0.16062927, 0.02400208, -0.04800415],
                                        [0.14216614, -0.03692627, 0.1366272, 0.03692627],
@@ -105,9 +109,7 @@ def quantize_static(quantizer, input_model_path, output_model_path, data_reader)
 
 
 def infer_quantized_model(quantized_model_path):
-    sess_options = onnxruntime.SessionOptions()
-    sess_options.register_custom_ops_library(get_library_path())
-    sess = onnxruntime.InferenceSession(quantized_model_path, sess_options)
+    sess = onnxruntime.InferenceSession(quantized_model_path)
     input_name = sess.get_inputs()[0].name
     output_name = sess.get_outputs()[0].name
     input_data = input_tensor
@@ -127,13 +129,22 @@ def tensor_quantize(quant_config):
 
 class TestTensorQuantize(unittest.TestCase):
 
-    def test_quantize_QuantFormat_QOperator(self):
+    def test_quantize_QuantFormat_QOperator_with_CPU(self):
         quant_config = get_default_config("U8S8_AAWS")
         config_copy = copy.deepcopy(quant_config)
         config_copy.quant_format = QuantFormat.QOperator
         config = Config(global_quant_config=config_copy)
         output = tensor_quantize(config)
-        comp_equal = np.allclose(output, QuantFormat_QOperator_golden_output, atol=1e-10)
+        comp_equal = np.allclose(output, QuantFormat_QOperator_with_CPU_golden_output, atol=1e-10)
+        self.assertEqual(np.all(comp_equal), True)
+
+    def test_quantize_QuantFormat_QOperator_with_NPU(self):
+        quant_config = get_default_config("XINT8")
+        config_copy = copy.deepcopy(quant_config)
+        config_copy.quant_format = QuantFormat.QOperator
+        config = Config(global_quant_config=config_copy)
+        output = tensor_quantize(config)
+        comp_equal = np.allclose(output, QuantFormat_QOperator_with_NPU_golden_output, atol=1e-10)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_Int16Scale(self):
