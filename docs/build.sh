@@ -31,6 +31,7 @@ cp -f ../examples/onnx/accuracy_improvement/cle/README.rst ./_docs/quark_example
 cp -f ../examples/onnx/accuracy_improvement/BFP/README.rst ./_docs/quark_example_onnx_BFP_gen.rst
 cp -f ../examples/onnx/accuracy_improvement/mixed_precision/README.rst ./_docs/quark_onnx_example_mixed_precision_gen.rst
 cp -f ../examples/onnx/accuracy_improvement/gptq/README.rst ./_docs/quark_example_onnx_gptq_gen.rst
+cp -f ../quark/version.txt ./_docs/version.txt
 
 echo "[QUARK-INFO] Relocate links..."
 # Quark Overview
