@@ -235,9 +235,9 @@ class ModelQuantizer:
         logger.info("Model quantization has been completed.")
 
         # step5[optional]: do evaluation, turn on quantize
-        # TODO: Add fake_quant to GPTQ
         if (self.config.algo_config) and self.config.algo_config.name in ['gptq'] and hasattr(
-                self.config.algo_config, "static_groups") and self.config.algo_config.static_groups is False:
+                self.config.algo_config, "static_groups"
+        ) and self.config.algo_config.static_groups is False:  # Dynamic group in GPTQ does not support FakeQuantize and exporting, turn off the FakeQuantize
             for module in model.modules():
                 if isinstance(module, FakeQuantize):
                     module.disable_observer()
@@ -245,8 +245,12 @@ class ModelQuantizer:
         else:
             for module in model.modules():
                 if isinstance(module, FakeQuantize):
-                    module.disable_observer()
-                    module.enable_fake_quant()
+                    if module.is_dynamic:  # For dynamic quantization, observer should be enable and update qparam every time.
+                        module.enable_observer()
+                        module.enable_fake_quant()
+                    else:
+                        module.disable_observer()
+                        module.enable_fake_quant()
         return model
 
     def init_config(self) -> None:
