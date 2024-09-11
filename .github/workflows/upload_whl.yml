@@ -112,19 +112,13 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}
       run: |
-        # Test if current branch is either "main" or "release/*"
-        # if [[ ! ${{ github.ref_name }} =~ ^(main|release/.*)$ ]]; then
-        #   echo "Not in main or release/* branch. Skip deploying documentation."
-        #   exit 0
-        # fi
-
         # Configure Github secrets
         git config --global user.name "luow-amd"
         git config --global user.email "luow-amd@users.noreply.github.com"
 
         # Ensure quark-documentation has the same branch ${{ github.ref_name }} as quark and checkout to it
         cd quark-documentation
-        if git rev-parse --verify ${{ github.ref_name }}; then
+        if git branch -r | grep "origin/${{ github.ref_name }}"; then
           echo "Branch ${{ github.ref_name }} exists in quark-documentation."
           git checkout ${{ github.ref_name }}
           git pull --rebase

@@ -37,9 +37,9 @@ def search_ppl(line):
 
 def compare_single_acc(golden, current, acc_type, config, cnn_err_count, err_df, cnn_diff_count, diff_df, current_df):
     golden = decimal.Decimal(golden)
-    current = decimal.Decimal(current)
 
-    if not current.is_nan():
+    if current is not None:
+        current = decimal.Decimal(current)
         result = current - golden
         if golden == current:
             diff = "-"
@@ -57,7 +57,7 @@ def compare_single_acc(golden, current, acc_type, config, cnn_err_count, err_df,
     else:
         diff = 'ERROR'
         cnn_err_count += 1
-        compared_line = {'target': acc_type, 'config': config, 'golden': f"{golden:.3f}" , 'current': f"{current:.3f}", 'diff': 'ERROR'}
+        compared_line = {'target': acc_type, 'config': config, 'golden': f"{golden:.3f}" , 'current': "ERROR", 'diff': 'ERROR'}
         err_df.loc[len(err_df)] = compared_line
     return diff, cnn_err_count, err_df, cnn_diff_count, diff_df, current_df
 
@@ -83,7 +83,9 @@ def compare_cnn_results(log_dir, output_csv, cnn_config_list, golden_file):
             cnn_err_count += 1
             err_df.at['acc1', config] = 'ERROR'
             err_df.at['acc5', config] = 'ERROR'
-    current_df.to_csv(output_csv)
+    current_df = current_df.to_markdown(index=True)
+    with open(output_csv , 'w') as f:
+        f.write(current_df)
     print(f"Success to compare_cnn_results, result file is: {output_csv}")
     return cnn_err_count, cnn_diff_count, err_df, diff_df
 
@@ -107,7 +109,9 @@ def compare_llm_results(log_dir, output_csv, model_list, config_list, golden_fil
                 print(f"Did not found the validate log of {config}")
                 err_count += 1
                 err_df.at[model, config] = 'ERROR'
-    current_df.to_csv(output_csv)
+    current_df = current_df.to_markdown(index=True)
+    with open(output_csv , 'w') as f:
+        f.write(current_df)
     print(f"Success to compare_llm_results, result file is: {output_csv}")
     return err_count, diff_count, err_df, diff_df
 
