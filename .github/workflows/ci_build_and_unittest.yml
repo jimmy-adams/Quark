@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   build-install-test:
-    runs-on: ROCM
+    runs-on: MI210
     outputs:
       result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
       diff_result_exists: ${{ steps.check_and_upload_diff_cov.outputs.result_exists }}

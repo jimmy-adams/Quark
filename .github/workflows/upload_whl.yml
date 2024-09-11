@@ -10,7 +10,7 @@ on:
 
 jobs:
   build_and_upload:
-    runs-on: ROCM
+    runs-on: MI210
     steps:
     - uses: actions/checkout@v3
       name: Check out source code
