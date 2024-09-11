@@ -10,11 +10,6 @@
             "prev_op": "attn.v_proj",
             "layers": ["attn.out_proj"],
             "inp": "attn.out_proj"
-        },
-        {
-            "prev_op": "mlp.act",
-            "layers": ["mlp.fc_out"],
-            "inp": "mlp.fc_out"
         }
     ],
     "model_decoder_layers": "transformer.h"
