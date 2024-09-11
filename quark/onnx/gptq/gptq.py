@@ -193,8 +193,8 @@ class GPTQ():
                 zero1 = np.round(-xmin1 / scale1) if not self.sym else self.zero
                 q = self.quantize_real(x, np.expand_dims(scale1, axis=1), np.expand_dims(zero1, axis=1), self.maxq)
                 q -= x
-                np.abs(q)
-                np.power(q, self.norm)
+                q = np.abs(q)
+                q = np.power(q, self.norm)
                 err = np.sum(q, 1)
                 tmp = err < best
                 if np.any(tmp):
