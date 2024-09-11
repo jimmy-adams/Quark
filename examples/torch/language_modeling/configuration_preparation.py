@@ -373,7 +373,9 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         # AWQ is only tested with w_int4/uint4_per_group quantization in Quark
         assert args.quant_scheme in ['w_uint4_per_group_asym', "w_int4_per_group_sym", "w_int8_per_group_sym", "w_uint8_per_group_asym"]
         quant_config = replace(quant_config, algo_config=AWQConfig())
-        if "Qwen2-7B" in args.model_dir:  # QWen2 has GQA (Group Query Attention)
+        if "llama-3-8" in args.model_dir.lower():  # LLaMA-3 has GQA (Group Query Attention)
+            algo_config_file = 'models/' + model_type + '/llama3_8b_awq_config.json'
+        elif "Qwen2-7B" in args.model_dir:  # QWen2 has GQA (Group Query Attention)
             algo_config_file = 'models/' + model_type + '/qwen2_7b_awq_config.json'
         else:
             algo_config_file = 'models/' + model_type + '/awq_config.json'
