@@ -12,8 +12,7 @@ from datasets import load_dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from data_preparation import get_calib_dataloader
-from configuration_preparation import get_config
-
+from configuration_preparation import get_config, get_export_config
 
 def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
     print(f"Initializing tokenizer from {ckpt_path}")
@@ -68,10 +67,12 @@ def get_model_type(model: nn.Module) -> str:
         "Phi3": "phi3",
         "Phi": "phi",
         "Mistral": "mistral",
+        "Mixtral": "mixtral",
         "GPTJ": "gptj",
         "Grok": "grok",
         "Cohere": "cohere",
         "dbrx": "dbrx",
+        "Deepseek": "deepseek"
     }
     for k, v in MODEL_NAME_PATTERN_MAP.items():
         if k.lower() in type(model).__name__.lower():
@@ -147,70 +148,59 @@ def main(args: argparse.Namespace) -> None:
         quantizer = ModelQuantizer(quant_config)
         model = quantizer.quantize_model(model, calib_dataloader)
 
-    # 5. (Optional) Model exporting
-    if not args.skip_quantization and (args.model_export is not None or args.params_save):
+    # 5. (Optional) Model freeze
+    if not args.skip_quantization and (args.model_export is not None or args.params_save or args.torch_compile):
         # If user want to export the quantized model, please freeze the quantized model first
         model = quantizer.freeze(model)
-    # Export option 1: quark native json-safetensors format
-    if args.model_export is not None and "quark_safetensors" in args.model_export:
-        print("\n[INFO]: Exporting quark native json and safetensors...")
-        with torch.inference_mode():
-            export_path = args.output_dir
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
-            config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
-            quant_config = get_config(args, model_type)
-            exporter = ModelExporter(config=config, export_dir=export_path)
-            exporter.export_model_info(model, quant_config=quant_config)
-    # Export option 2: vllm adopted .json and .safetensors
-    if args.model_export is not None and "vllm_adopted_safetensors" in args.model_export:
-        print("\n[INFO]: Exporting vllm adopted json and safetensors...")
-        with torch.inference_mode():
-            export_path = args.output_dir
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
-            config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
-            exporter = ModelExporter(config=config, export_dir=export_path)
-            exporter.export_model_info(model, model_type=model_type, model_dtype=model_dtype, export_type="vllm-adopt")
-    # Export option 3: onnx
-    if args.model_export is not None and "onnx" in args.model_export:
-        print("\n[INFO]: Exporting onnx graph...")
-        with torch.inference_mode():
-            export_path = args.output_dir
-            batch_iter = iter(calib_dataloader)
-            input_args = next(batch_iter)
-            if args.quant_scheme in ["w_int4_per_channel_sym", "w_uint4_per_group_asym", "w_int4_per_group_sym", "w_uint4_a_bfloat16_per_group_asym"]:
-                uint4_int4_flag = True
-            else:
-                uint4_int4_flag = False
 
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
-            config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
-            exporter = ModelExporter(config=config, export_dir=export_path)
-            exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
-    # Export option 4: gguf
-    if args.model_export is not None and "gguf" in args.model_export:
-        print("\n[INFO]: Exporting gguf model...")
-        with torch.inference_mode():
-            export_path = args.output_dir
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
-            config = EMPTY_EXPORTER_CONFIG if args.no_weight_matrix_merge else DEFAULT_EXPORTER_CONFIG
-            exporter = ModelExporter(config=config, export_dir=export_path)
-            exporter.export_gguf_model(model, args.model_dir, model_type)
-    # Export option 5: torch.compile
-    if args.model_export is not None and "torch_compile" in args.model_export:
+    # 6. (Optional) Model exporting
+    if args.model_export is not None:
+        from quark.torch import ModelExporter
+        export_path = args.output_dir
+        export_config = get_export_config(args, model_type)
+        exporter = ModelExporter(config=export_config, export_dir=export_path)
+
+        # Export option 1: quark native json-safetensors format
+        if "quark_safetensors" in args.model_export:
+            print("\n[INFO]: Exporting quark native json and safetensors...")
+            with torch.inference_mode():
+                quant_config = get_config(args, model_type)
+                exporter.export_model_info(model, quant_config=quant_config)
+        # Export option 2: vllm adopted .json and .safetensors
+        if "vllm_adopted_safetensors" in args.model_export:
+            print("\n[INFO]: Exporting vllm adopted json and safetensors...")
+            with torch.inference_mode():
+                exporter.export_model_info(model, model_type=model_type, model_dtype=model_dtype, export_type="vllm-adopt")
+        # Export option 3: onnx
+        if "onnx" in args.model_export:
+            print("\n[INFO]: Exporting onnx graph...")
+            with torch.inference_mode():
+                batch_iter = iter(calib_dataloader)
+                input_args = next(batch_iter)
+                if args.quant_scheme in ["w_int4_per_channel_sym", "w_uint4_per_group_asym", "w_int4_per_group_sym", "w_uint4_a_bfloat16_per_group_asym"]:
+                    uint4_int4_flag = True
+                else:
+                    uint4_int4_flag = False
+
+                exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
+        # Export option 4: gguf
+        if "gguf" in args.model_export:
+            print("\n[INFO]: Exporting gguf model...")
+            with torch.inference_mode():
+                exporter.export_gguf_model(model, args.model_dir, model_type)
+
+    # 7. (Optional) Torch compile
+    if args.torch_compile:
         print("\n[INFO]: Calling PyTorch 2 torch.compile...")
         # Note: The model after torch.compile may not be able to export to other format
         model = torch.compile(model)
 
-    # 6. (Optional) Model Parameters Save
+    # 8. (Optional) Model Parameters Save
     if args.params_save:
         from quark.torch import save_params
         save_params(model, model_type=model_type, export_dir=args.save_dir)
 
-    # 7. (Optional) Model Evaluation
+    # 9. (Optional) Model Evaluation
     if not args.skip_evaluation:
         print("\n[INFO]: Evaluating ...")
         testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
@@ -279,7 +269,9 @@ if __name__ == "__main__":
                         help="Model export format",
                         default=None,
                         action="append",
-                        choices=[None, "torch_compile", "onnx", "vllm_adopted_safetensors", "quark_safetensors", "gguf"])
+                        choices=[None, "onnx", "vllm_adopted_safetensors", "quark_safetensors", "gguf"])
+
+    parser.add_argument("--torch_compile", help="Model torch compile", action="store_true")
 
     parser.add_argument("--safetensors_model_reload", help="Safetensors model reload", action="store_true")
     parser.add_argument("--safetensors_model_dir", help="directory of safetensors model")

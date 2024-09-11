@@ -22,6 +22,6 @@ def find_patterns_groups(patterns: Optional[List[List[str]]], layer_names: List[
                     other_key = key.replace(word0, other_word)
                     if other_key in layer_names:
                         key_list.append(other_key)
-                if key_list and len(key_list) > 1:
+                if key_list and len(key_list) > 0:
                     pattern_groups.append(key_list)
     return pattern_groups

@@ -14,8 +14,7 @@ from quark.torch.quantization.config.config import Config, QuantizationSpec, Qua
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver
 from quark.torch import ModelExporter, import_model_info
-from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG, EMPTY_EXPORTER_CONFIG
-
+from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 
 default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 model_dir = "facebook/opt-125m"
@@ -103,7 +102,10 @@ def test_awq_import():
         export_path = "./smoke_test_output"
         q_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
         ref_outputs = q_model(input_ids).to_tuple()
-        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                                   pack_method="reorder")
+        config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+        exporter = ModelExporter(config=config, export_dir=export_path)
         exporter.export_model_info(q_model, quant_config=quant_config)
 
         model = AutoModelForCausalLM.from_pretrained(model_dir)
@@ -151,7 +153,10 @@ def test_fp8_import():
         export_path = "./smoke_test_output"
         q_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
         ref_outputs = q_model(input_ids).to_tuple()
-        exporter = ModelExporter(config=EMPTY_EXPORTER_CONFIG, export_dir=export_path)
+        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                                   pack_method="reorder")
+        config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+        exporter = ModelExporter(config=config, export_dir=export_path)
         exporter.export_model_info(q_model, quant_config=quant_config)
 
         model = AutoModelForCausalLM.from_pretrained(model_dir)
@@ -179,6 +184,70 @@ def test_fp8_import():
                 pass
 
 
+def test_fp8_kv_cache_import():
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      FP8 KV_Cache_FP8
+    '''
+    FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                           qscheme=QSchemeType.per_tensor,
+                                           observer_cls=PerTensorMinMaxObserver,
+                                           is_dynamic=False)
+
+    EXCLUDE_LAYERS = ["lm_head"]
+
+    W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                                       weight=FP8_PER_TENSOR_SPEC)
+    layer_quant_config = {
+            "*v_proj":
+            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                               weight=FP8_PER_TENSOR_SPEC,
+                               output_tensors=FP8_PER_TENSOR_SPEC),
+            "*k_proj":
+            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                               weight=FP8_PER_TENSOR_SPEC,
+                               output_tensors=FP8_PER_TENSOR_SPEC),
+    }
+
+    quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
+                          layer_quant_config=layer_quant_config,
+                          exclude=EXCLUDE_LAYERS)
+
+    with torch.inference_mode():
+        export_path = "./smoke_test_output"
+        q_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
+        ref_outputs = q_model(input_ids).to_tuple()
+        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                                   kv_cache_group=["*k_proj", "*v_proj"],
+                                                   pack_method="reorder")
+        config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+        exporter = ModelExporter(config=config, export_dir=export_path)
+        exporter.export_model_info(q_model, quant_config=quant_config)
+
+        model = AutoModelForCausalLM.from_pretrained(model_dir)
+        model.eval()
+        model = model.to(default_device)
+        import_dir = "./smoke_test_output/json_safetensors"
+        reload_model = import_model_info(model, model_info_dir=import_dir)
+        outputs = reload_model(input_ids).to_tuple()
+        for ref_output, output in zip(ref_outputs, outputs):
+            torch.testing.assert_close(
+                ref_output, output, equal_nan=True, rtol=1e-0, atol=1e-0
+            )
+
+        if os.path.isdir(import_dir):
+            try:
+                os.rmdir(import_dir)
+            except OSError as e:
+                pass
+
+        if os.path.isdir(export_path):
+            try:
+                os.rmdir(export_path)
+            except OSError as e:
+                pass
+
 def test_int8_import():
     '''
     Test Features:
@@ -202,7 +271,10 @@ def test_int8_import():
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         q_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
-        exporter = ModelExporter(config=EMPTY_EXPORTER_CONFIG, export_dir=export_path)
+        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                                   pack_method="reorder")
+        config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+        exporter = ModelExporter(config=config, export_dir=export_path)
         exporter.export_model_info(q_model, quant_config=quant_config)
         ref_outputs = q_model(input_ids).to_tuple()
 

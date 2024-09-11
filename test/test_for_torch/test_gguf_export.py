@@ -222,8 +222,8 @@ def test_gguf_export():
         with torch.inference_mode():
             export_path = "./smoke_test_output"
             from quark.torch import ModelExporter
-            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
-            exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+            exporter = ModelExporter(config=ExporterConfig(json_export_config=JsonExporterConfig()), export_dir=export_path)
             for multi_gpu in [False]:
                 model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu)
                 exporter.export_gguf_model(model, tokenizer_path="facebook/opt-125m", model_type="llama")

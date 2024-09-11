@@ -469,8 +469,8 @@ def main():
         freezeded_model = quantizer.freeze(quantized_model.eval())
         if "onnx" in args.model_export:
             from quark.torch import ModelExporter
-            from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
-            config = DEFAULT_EXPORTER_CONFIG
+            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+            config = ExporterConfig(json_export_config=JsonExporterConfig())
             exporter = ModelExporter(config=config, export_dir=args.export_dir)
             example_inputs = (torch.rand(args.train_batch_size, 3, 224, 224).to(device), )
             exporter.export_onnx_model(freezeded_model, example_inputs[0])

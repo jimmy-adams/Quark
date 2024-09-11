@@ -3,15 +3,15 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 from tqdm import tqdm
 import torch
 import torch.nn as nn
-from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.export.config.config import JsonExporterConfig
-from quark.torch.export.nn.modules.export_operator import ExportLinear, ExportConv2d, ExportOperator
+from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
+from quark.torch.export.nn.modules.export_operator import ExportLinear, ExportOperator
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.export.utils import find_patterns_groups
 from quark.shares.utils.log import ScreenLogger
@@ -21,16 +21,17 @@ logger = ScreenLogger(__name__)
 
 class ModelPostProcessor:
 
-    def __init__(self, model: nn.Module, export_config: JsonExporterConfig) -> None:
+    def __init__(self, model: nn.Module, export_config: JsonExporterConfig, parser: QuantConfigParser) -> None:
         self._model = model
         self._config = export_config
+        self._parser = parser
         self._name_module_map: Dict[str, nn.Module] = {}
 
     @property
     def model(self) -> nn.Module:
         return self._model
 
-    def process(self, custom_mode: Optional[str] = None) -> nn.Module:
+    def process(self) -> nn.Module:
         logger.info("Model post process start.")
 
         logger.info("Simplifying quantized operators...")
@@ -39,17 +40,13 @@ class ModelPostProcessor:
         for name, module in tqdm(named_modules.items()):
             if isinstance(module, QuantLinear):
                 self._name_module_map[name] = module
-                export_linear = ExportLinear(module, reorder, custom_mode)
+                export_linear = ExportLinear(module, reorder, self._parser.custom_mode)
                 set_op_by_name(self._model, name, export_linear)
-            elif isinstance(module, QuantConv2d):
-                self._name_module_map[name] = module
-                export_conv2d = ExportConv2d(module, reorder, custom_mode)
-                set_op_by_name(self._model, name, export_conv2d)
 
         if self._config.weight_merge_groups and len(self._config.weight_merge_groups) > 0:
             self._virtual_merge_weight_matrix()
 
-        if self._config.kv_cache_group and len(self._config.kv_cache_group) > 1:
+        if (self._config.kv_cache_group is not None) and (len(self._config.kv_cache_group) > 0):
             self._insert_kv_scale()
 
         if self._config.weight_format == "real_quantized":
@@ -155,6 +152,9 @@ class ModelPostProcessor:
 
         output_scale_list = [module.output_scale for module in module_group]
         kv_scale = torch.stack(output_scale_list, ).max(dim=0).values
+        if self._parser.output_quant is False:
+            for module in module_group:
+                del module.output_scale
 
         parent_module_name = ".".join(module_names[0].split(".")[:-1])
         parent_module = get_op_by_name(self._model, parent_module_name)

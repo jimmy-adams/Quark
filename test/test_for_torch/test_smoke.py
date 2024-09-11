@@ -15,6 +15,7 @@ from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig, RotationConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerTensorPercentileObserver, PerTensorMSEObserver
+from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
 # Quant_Spec
 FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
@@ -151,6 +152,14 @@ DEFAULT_SMOOTH_QUANT_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GRO
 # Default GPTQ Config
 DEFAULT_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig())
 
+# Exporting Config
+MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"],
+                                                             ["*q_proj", "*k_proj", "*v_proj"]],
+                                        weight_format="real_quantized",
+                                        pack_method="reorder")
+
+DEFAULT_EXPORTER_CONFIG = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
+
 # mutil_gpu should disable lm_head replacement in opt, qwen, llama, and it is needed in algos.
 EXCLUDE_LAYERS = ["lm_head"]
 
@@ -234,8 +243,8 @@ def test_smoke_kv_cache_quant(global_config, kv_config):
     '''
     quant_config = Config(global_quant_config=global_config)
     KV_CACHE_CFG = {
-        "*.v_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
-        "*.k_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
+        "*v_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
+        "*k_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
     }
     quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG, exclude=EXCLUDE_LAYERS)
 
@@ -277,7 +286,6 @@ def test_smoke_export_quark_fp8_safetensors(global_config):
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
-        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
@@ -300,7 +308,6 @@ def test_smoke_export_quark_pergroup_safetensors():
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
-        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
@@ -323,7 +330,6 @@ def test_smoke_export_quark_pertensor_safetensors():
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
-        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
@@ -346,7 +352,6 @@ def test_smoke_export_quark_perchannel_safetensors():
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
-        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
@@ -371,15 +376,14 @@ def test_smoke_export_vllm_adopt_safetensors(global_config, kv_config):
 
     quant_config = Config(global_quant_config=global_config)
     KV_CACHE_CFG = {
-        "*.v_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
-        "*.k_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
+        "*v_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
+        "*k_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
     }
     quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         export_path = "./smoke_test_output"
         from quark.torch import ModelExporter
-        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
@@ -409,7 +413,6 @@ def test_smoke_export_onnx(global_config):
         input_args = next(batch_iter)
 
         from quark.torch import ModelExporter
-        from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
         export_path = "./smoke_test_output"
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
         # for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU

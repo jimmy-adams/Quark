@@ -10,7 +10,6 @@ import tempfile
 from pathlib import Path
 from typing import Union, List, Dict, Tuple, Optional, Any
 import dataclasses
-from dataclasses import replace
 from tqdm import tqdm
 
 import torch
@@ -76,8 +75,11 @@ class ModelExporter:
                 # default exporting:
                 export_path = "./output_dir"
                 from quark.torch import ModelExporter
-                from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
-                exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+                from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
+                NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                                           pack_method="reorder")
+                export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
+                exporter = ModelExporter(config=export_config, export_dir=export_path)
                 exporter.export_model_info(model, quant_config=quant_config)
 
             .. code-block:: python
@@ -85,8 +87,11 @@ class ModelExporter:
                 # vllm adopted exporting:
                 export_path = "./output_dir"
                 from quark.torch import ModelExporter
-                from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
-                exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+                from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
+                NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                                           pack_method="reorder")
+                export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
+                exporter = ModelExporter(config=export_config, export_dir=export_path)
                 exporter.export_model_info(model, model_type=model_type, model_dtype=model_dtype, export_type="vllm-adopt")
 
         Note:
@@ -145,14 +150,13 @@ class ModelExporter:
         json_safetensors_dir = self.export_dir / "json_safetensors"
         json_safetensors_dir.mkdir(parents=True, exist_ok=True)
 
-        self.config.json_export_config = replace(self.config.json_export_config, pack_method=quant_config.pack_method)
-        parser = QuantConfigParser(quant_config, self.config.json_export_config.pack_method)
+        parser = QuantConfigParser(quant_config, self.config.json_export_config)
         config_dict = parser.parse()
         if config_dict and len(config_dict) > 0:
             model.config.update({"quantization_config": config_dict})
 
-        processor = ModelPostProcessor(model, self.config.json_export_config)
-        model = processor.process(parser.custom_mode)
+        processor = ModelPostProcessor(model, self.config.json_export_config, parser)
+        model = processor.process()
 
         model.save_pretrained(json_safetensors_dir)
         tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path)
@@ -196,8 +200,9 @@ class ModelExporter:
             .. code-block:: python
 
                 from quark.torch import ModelExporter
-                from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
-                exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+                from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+                export_config = ExporterConfig(json_export_config=JsonExporterConfig())
+                exporter = ModelExporter(config=export_config, export_dir=export_path)
                 exporter.export_onnx_model(model, input_args)
 
         Note:
@@ -247,8 +252,9 @@ class ModelExporter:
             .. code-block:: python
 
                 from quark.torch import ModelExporter
-                from quark.torch.export.config.custom_config import DEFAULT_EXPORTER_CONFIG
-                exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+                from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+                export_config = ExporterConfig(json_export_config=JsonExporterConfig())
+                exporter = ModelExporter(config=export_config, export_dir=export_path)
                 exporter.export_gguf_model(model, tokenizer_path, model_type)
 
         Note:
@@ -307,9 +313,8 @@ def save_params(model: nn.Module,
 
     if quant_mode is QuantizationMode.eager_mode:
         params_dict: Dict[str, torch.Tensor] = {}
-        from quark.torch.export.config.custom_config import EMPTY_EXPORTER_CONFIG
-        config = EMPTY_EXPORTER_CONFIG
-        builder = NativeModelInfoBuilder(model=model, config=config.json_export_config)
+        from quark.torch.export.config.config import JsonExporterConfig
+        builder = NativeModelInfoBuilder(model=model, config=JsonExporterConfig())
         info = builder.build_model_info(params_dict)
 
         json_path = export_dir / f"{model_type}.json"
@@ -424,15 +429,14 @@ def import_model_info(model: nn.Module, model_info_dir: Union[Path, str]) -> nn.
                 import_module.input_qconfig = QuantConfig.from_dict(input_qconfig)  # type: ignore[assignment]
             if output_qconfig is not None and len(output_qconfig) > 0:
                 output_scale = safetensors_loader.get_tensor(op_name, tensor_type="output_scale")
-                if output_scale is None:
-                    logger.error(f"Quantized output scale of {op_name} does not exist")
-                import_module.output_scale = output_scale.to(device)  # type: ignore
+                if output_scale is not None:
+                    import_module.output_scale = output_scale.to(device)
 
-                output_zero_point = safetensors_loader.get_tensor(op_name, tensor_type="output_zero_point")
-                import_module.output_zero_point = output_zero_point.to(  # type: ignore[assignment]
-                    device) if output_zero_point is not None else None
+                    output_zero_point = safetensors_loader.get_tensor(op_name, tensor_type="output_zero_point")
+                    import_module.output_zero_point = output_zero_point.to(  # type: ignore[assignment]
+                        device) if output_zero_point is not None else None
 
-                import_module.output_qconfig = QuantConfig.from_dict(output_qconfig)  # type: ignore[assignment]
+                    import_module.output_qconfig = QuantConfig.from_dict(output_qconfig)  # type: ignore[assignment]
             set_op_by_name(model, op_name, import_module)
         else:
             weight_data = safetensors_loader.get_tensor(op_name, tensor_type="weight")

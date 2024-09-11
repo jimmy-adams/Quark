@@ -6,10 +6,12 @@
 import json
 import argparse
 from dataclasses import replace
+from typing import Dict
 
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockMXObserver, PerBlockBFPObserver
+from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
 '''
 Instructions for Setting Up Quark Quantization Configuration:
@@ -227,6 +229,40 @@ W_BFP16_A_BFP16_CONFIG = QuantizationConfig(input_tensors=A_BFP16_SPEC,
 
 # Step 3: Set up the overall `Config` for the model.
 
+MODEL_NAME_KV_LAYERS_MAP = {
+        "llama": ["*k_proj", "*v_proj"],
+        "opt": ["*k_proj", "*v_proj"],
+        "qwen2moe": ["*k_proj", "*v_proj"],
+        "qwen2": ["*k_proj", "*v_proj"],
+        "qwen": ["*c_attn"],
+        "chatglm": ["*query_key_value"],
+        "phi3": ["*qkv_proj"],
+        "phi": ["*k_proj", "*v_proj"],
+        "mistral": ["*k_proj", "*v_proj"],
+        "mixtral": ["*k_proj", "*v_proj"],
+        "gptj": ["*k_proj", "*v_proj"],
+        "grok": ["*k_proj", "*v_proj"],
+        "cohere": ["*k_proj", "*v_proj"],
+        "dbrx": ["*Wqkv"],
+        "deepseek": ["*k_proj", "*v_proj"]}
+
+MODEL_NAME_EXCLUDE_LAYERS_MAP = {
+        "llama": ["lm_head"],
+        "opt": ["lm_head"],
+        "qwen2moe": ["lm_head", "*.gate", "*.shared_expert_gate"],
+        "qwen2": ["lm_head"],
+        "qwen": ["lm_head"],
+        "chatglm": ["lm_head"],
+        "phi3": ["lm_head"],
+        "phi": ["lm_head"],
+        "mistral": ["lm_head"],
+        "mixtral": ["lm_head", "*.gate"],
+        "gptj": ["lm_head"],
+        "grok": ["lm_head", "*.gate"],
+        "cohere": ["lm_head"],
+        "dbrx": ["lm_head", "*router.layer"],
+        "deepseek": ["lm_head", "*.gate"]}
+
 def get_config(args: argparse.Namespace, model_type: str) -> Config:
 
     # Set up `Config` with `global_quant_config`(required).
@@ -278,21 +314,28 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         if args.kv_cache_dtype == "fp8":
             KV_CACHE_SPEC = FP8_PER_TENSOR_SPEC
 
-        KV_CACHE_CFG = {
-            "*.v_proj":
-            QuantizationConfig(input_tensors=quant_config.global_quant_config.input_tensors,
-                               weight=quant_config.global_quant_config.weight,
-                               output_tensors=KV_CACHE_SPEC),
-            "*.k_proj":
-            QuantizationConfig(input_tensors=quant_config.global_quant_config.input_tensors,
-                               weight=quant_config.global_quant_config.weight,
-                               output_tensors=KV_CACHE_SPEC),
-        }
+        if model_type not in MODEL_NAME_KV_LAYERS_MAP.keys():
+            raise ValueError(f"KV cache configuration of {model_type} could not be supported automaticly,"
+                             "please add the KV layers in MODEL_NAME_KV_LAYERS_MAP")
+
+        kv_layers_name = MODEL_NAME_KV_LAYERS_MAP[model_type]
+        KV_CACHE_CFG: Dict[str, QuantizationConfig] = {}
+        for layer_name in kv_layers_name:
+            KV_CACHE_CFG[layer_name] = QuantizationConfig(input_tensors=quant_config.global_quant_config.input_tensors,
+                                                          weight=quant_config.global_quant_config.weight,
+                                                          output_tensors=KV_CACHE_SPEC)
         quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG)
 
 
     # Set up `Config` with `exclude`
-    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate", "*router.layer"]
+    if model_type in MODEL_NAME_EXCLUDE_LAYERS_MAP:
+        EXCLUDE_LAYERS = MODEL_NAME_EXCLUDE_LAYERS_MAP[model_type]
+    else:
+        EXCLUDE_LAYERS = ["lm_head"]
+        import warnings
+        warnings.warn(f'Exclude layers configuration for {model_type} could not be supported automatically.'
+                      'Using EXCLUDE_LAYERS = ["lm_head"]. Please customize the exclude layers in MODEL_NAME_EXCLUDE_LAYERS_MAP.', UserWarning)
+
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     # Set up `Config` with `pre_quant_opt_config`
@@ -360,3 +403,29 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         raise ValueError(f"{args.quant_algo} is not tested for current model")
 
     return quant_config
+
+MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"],
+                                                             ["*q_proj", "*k_proj", "*v_proj"]],
+                                        weight_format="real_quantized",
+                                        pack_method="reorder")
+
+NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                           pack_method="reorder")
+
+def get_export_config(args: argparse.Namespace, model_type: str) -> ExporterConfig:
+    export_config = None
+    if args.no_weight_matrix_merge is False:
+        export_config = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
+    else:
+        export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
+
+    if args.kv_cache_dtype is not None:
+        if model_type not in MODEL_NAME_KV_LAYERS_MAP.keys():
+            raise ValueError(f"KV cache configuration of {model_type} could not be supported automaticly,"
+                             "please add the KV layers in MODEL_NAME_KV_LAYERS_MAP")
+        export_config.json_export_config.kv_cache_group = MODEL_NAME_KV_LAYERS_MAP[model_type]
+
+    if args.pack_method == "order":
+        export_config.json_export_config.pack_method = "order"
+
+    return export_config

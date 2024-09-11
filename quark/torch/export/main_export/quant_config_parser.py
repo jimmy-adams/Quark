@@ -8,6 +8,8 @@ from typing import Dict, Any, List, Optional, Type
 from dataclasses import dataclass, field, replace
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType
+from quark.torch.export.config.config import JsonExporterConfig
+from quark.torch.quantization.utils import deep_compare
 import torch.nn as nn
 import fnmatch
 
@@ -61,23 +63,15 @@ def get_quant_config(
                 if fnmatch.fnmatch(layer_name, ignored_layer):
                     return False, None, None, None, None
 
-        weight_dic = None
+        weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
         inp_dic = None
         out_dic = None
-        if quant_config["kv_cache_scheme"] == "dynamic" and quant_config["activation_scheme"] == "dynamic":
-            weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+        if quant_config["activation_scheme"] == "dynamic":
             inp_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": True}
             out_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": True}
-
-        elif quant_config["kv_cache_scheme"] == "static" and quant_config["activation_scheme"] == "static":
-            weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
+        elif quant_config["activation_scheme"] == "static":
             inp_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
             out_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
-
-        elif quant_config["kv_cache_scheme"] is None and quant_config["activation_scheme"] is None:
-            weight_dic = {"dtype": "fp8_e4m3", "qscheme": "per_tensor", "dynamic": False}
-            inp_dic = None
-            out_dic = None
 
         return True, weight_dic, None, inp_dic, out_dic
 
@@ -130,21 +124,67 @@ def get_quant_config(
 
 class QuantConfigParser:
 
-    def __init__(self, quant_config: Config, pack_method: str) -> None:
-        self._pack_method = pack_method
+    def __init__(self, quant_config: Config, json_config: JsonExporterConfig) -> None:
+        self._pack_method = json_config.pack_method
         self._config = replace(quant_config, pack_method=self._pack_method)
+        self._kv_cache_group = json_config.kv_cache_group
+        self._fp8_kv_cache_scheme = None
         self._custom_mode: Optional[str] = None
+        self._output_quant: bool = False
 
     @property
     def custom_mode(self) -> Optional[str]:
         return self._custom_mode
+
+    @property
+    def output_quant(self) -> bool:
+        return self._output_quant
+
+    @property
+    def kv_cache_group(self) -> Optional[List[str]]:
+        return self._kv_cache_group
+
+    def fp8_kv_cache_check(self, layer_quant_config: Dict[str, Any]) -> None:
+        if self.kv_cache_group is None or len(self.kv_cache_group) == 0:
+            self._fp8_kv_cache_scheme = None
+            return
+
+        layer_names = list(layer_quant_config.keys())
+        if set(self.kv_cache_group) != set(layer_names):
+            self._fp8_kv_cache_scheme = None
+            return
+
+        quant_configs = [layer_quant_config[name] for name in layer_names]
+        if not all(deep_compare(quant_config, quant_configs[0]) for quant_config in quant_configs):
+            self._fp8_kv_cache_scheme = None
+            return
+
+        weight_config = quant_configs[0].weight
+        if weight_config is None or weight_config.dtype != Dtype.fp8_e4m3 or weight_config.qscheme != QSchemeType.per_tensor:
+            self._fp8_kv_cache_scheme = None
+            return
+
+        input_config = quant_configs[0].input_tensors
+        if input_config is not None and (input_config.dtype != Dtype.fp8_e4m3
+                                         or input_config.qscheme != QSchemeType.per_tensor):
+            self._fp8_kv_cache_scheme = None
+            return
+
+        output_config = quant_configs[0].output_tensors
+        if output_config is None or (output_config.dtype != Dtype.fp8_e4m3
+                                     or output_config.qscheme != QSchemeType.per_tensor):
+            self._fp8_kv_cache_scheme = None
+            return
+        self._fp8_kv_cache_scheme = "dynamic" if output_config.is_dynamic is True else "static"  # type: ignore
 
     def parse(self) -> Optional[Dict[str, Any]]:
         if self._config.layer_type_quant_config is not None and len(self._config.layer_type_quant_config) > 0:
             return self._config.to_dict()
 
         if self._config.layer_quant_config is not None and len(self._config.layer_quant_config) > 0:
-            return self._config.to_dict()
+            self.fp8_kv_cache_check(self._config.layer_quant_config)
+            if self._fp8_kv_cache_scheme is None:
+                return self._config.to_dict()
 
         if self._config.pre_quant_opt_config is not None and len(self._config.pre_quant_opt_config) > 0:
             return self._config.to_dict()
@@ -156,6 +196,8 @@ class QuantConfigParser:
         bias_config = self._config.global_quant_config.bias
         input_config = self._config.global_quant_config.input_tensors
         output_config = self._config.global_quant_config.output_tensors
+        if output_config is not None:
+            self._output_quant = True
 
         if weight_config is None:
             if bias_config is None and input_config is None and output_config is None:
@@ -164,18 +206,14 @@ class QuantConfigParser:
                 return self._config.to_dict()
 
         if weight_config.dtype == Dtype.fp8_e4m3 and weight_config.qscheme == QSchemeType.per_tensor:
-            if input_config is None and output_config is None:
+            if input_config is None:
                 activation_scheme = None
-                kv_cache_scheme = None
-            elif (input_config is not None and input_config.dtype == Dtype.fp8_e4m3
-                  and input_config.qscheme == QSchemeType.per_tensor and output_config is not None
-                  and output_config.dtype == Dtype.fp8_e4m3 and output_config.qscheme == QSchemeType.per_tensor):
-                if input_config.is_dynamic is False:
-                    activation_scheme = "static"
-                    kv_cache_scheme = "static"
+            elif (input_config.dtype == Dtype.fp8_e4m3 and input_config.qscheme == QSchemeType.per_tensor):
+                if output_config is None or (output_config.dtype == Dtype.fp8_e4m3
+                                             and output_config.qscheme == QSchemeType.per_tensor):
+                    activation_scheme = "dynamic" if input_config.is_dynamic is True else "static"
                 else:
-                    activation_scheme = "dynamic"
-                    kv_cache_scheme = "dynamic"
+                    return self._config.to_dict()
             else:
                 return self._config.to_dict()
 
@@ -184,7 +222,7 @@ class QuantConfigParser:
                 ignored_layers = self._config.exclude
                 self._custom_mode = "fp8"
                 return FP8Config(activation_scheme=activation_scheme,
-                                 kv_cache_scheme=kv_cache_scheme,
+                                 kv_cache_scheme=self._fp8_kv_cache_scheme,
                                  ignored_layers=ignored_layers).to_dict()
             else:
                 return self._config.to_dict()

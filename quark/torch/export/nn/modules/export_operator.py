@@ -25,7 +25,10 @@ INT_QUANT_DTYPES = [Dtype.int2, Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8
 
 class ExportOperator(nn.Module):
 
-    def init_quant_info(self, quant_module: QuantMixin, reoder: bool = True, custom_mode: Optional[str] = None) -> None:
+    def init_quant_info(self,
+                        quant_module: QuantMixin,
+                        reorder: bool = True,
+                        custom_mode: Optional[str] = None) -> None:
         if quant_module.weight_qspec is not None and quant_module.weight_quantizer is not None and quant_module.weight_qspec.is_dynamic is False:
             if custom_mode == "awq":
                 self.scales = torch.nn.Parameter(quant_module.weight_quantizer.scale.to(torch.float),
@@ -74,7 +77,7 @@ class ExportOperator(nn.Module):
         self._output_qspec = quant_module.output_qspec
         self._weight_qspec = quant_module.weight_qspec
         self._bias_qspec = quant_module.bias_qspec
-        self._reorder = reoder
+        self._reorder = reorder
 
         # self.to_quantized_weight()
         # self.to_quantized_bias()
@@ -218,7 +221,7 @@ class ExportLinear(nn.Linear, ExportOperator):
 
     """
 
-    def __init__(self, quant_linear: QuantLinear, reoder: bool = True, custom_mode: Optional[str] = None) -> None:
+    def __init__(self, quant_linear: QuantLinear, reorder: bool = True, custom_mode: Optional[str] = None) -> None:
         bias = False if (quant_linear.bias is None) else True
         super(ExportLinear, self).__init__(quant_linear.in_features, quant_linear.out_features, bias)
         self.weight.data = quant_linear.weight.data
@@ -226,7 +229,7 @@ class ExportLinear(nn.Linear, ExportOperator):
         if quant_linear.bias is not None:
             self.bias.data = quant_linear.bias.data
             self.bias.requires_grad_(False)
-        self.init_quant_info(quant_linear, reoder, custom_mode)
+        self.init_quant_info(quant_linear, reorder, custom_mode)
 
 
 class ExportConv2d(nn.Conv2d, ExportOperator):
@@ -234,7 +237,7 @@ class ExportConv2d(nn.Conv2d, ExportOperator):
 
     """
 
-    def __init__(self, quant_conv2d: QuantConv2d, reoder: bool = True, custom_mode: Optional[str] = None) -> None:
+    def __init__(self, quant_conv2d: QuantConv2d, reorder: bool = True, custom_mode: Optional[str] = None) -> None:
         bias = False if (quant_conv2d.bias is None) else True
         super(ExportConv2d, self).__init__(
             quant_conv2d.in_channels,
@@ -251,4 +254,4 @@ class ExportConv2d(nn.Conv2d, ExportOperator):
         if quant_conv2d.bias is not None and self.bias is not None:
             self.bias.data = quant_conv2d.bias.data
             self.bias.requires_grad_(False)
-        self.init_quant_info(quant_conv2d, reoder, custom_mode)
+        self.init_quant_info(quant_conv2d, reorder, custom_mode)
