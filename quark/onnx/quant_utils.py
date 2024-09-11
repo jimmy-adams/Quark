@@ -384,6 +384,12 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
 
         self.enum_data_dicts = iter(self._data_cache)
 
+    def __len__(self) -> int:
+        """
+        Get the num of inputs
+        """
+        return len(self._data_cache)
+
     def reset_iter(self) -> None:
         """
         Recreate the iter so that it can iterate again

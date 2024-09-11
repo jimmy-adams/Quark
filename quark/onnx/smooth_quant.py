@@ -165,7 +165,6 @@ class SmoothQuant():
         return self.smoothed_model_path
 
     def get_smooth_model(self) -> onnx.ModelProto:
-        model = OnnxModel(onnx.load(self.smoothed_model_path))
         return self.onnx_model.model  # type:ignore
 
 
