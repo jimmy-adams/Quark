@@ -20,6 +20,13 @@ Summary Table
 +--------------------+
 | BFloat16           |
 +--------------------+
+| BFP16              |
++--------------------+
+
+**Note**: When installing on Windows, Visual Studio is required. The minimum version of Visual Studio is Visual Studio 2022. During the compilation process,There are two ways to use it:
+
+1. Use the Developer Command Prompt for Visual Studio, When installing Visual Studio, ensure that Developer Command Prompt for Visual Studio is installed as well. Execute programs in the CMD window of Developer Command Prompt for Visual Studio.
+2. Manually Add Paths to Environment Variables, Visual Studio's cl.exe, MSBuild.exe and link.exe will be used. Please ensure that the paths are added to the PATH environment variable. Those programs are located in the Visual Studio installation directory. In the Edit Environment Variables window, click New, then paste the path to the folder containing cl.exe, link.exe and MSBuild.exe. Click OK on all the windows to apply the changes.
 
 1. Quantizing to Other Precisions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -34,10 +41,7 @@ quantization to support UInt16, Int16, UInt32, Int32, Float16 and
 BFloat16. This customized Q/DQ was implemented by a custom operations
 library in quark.onnx using onnxruntime's custom operation C API.
 
-The custom operations library was developed based on Linux and does not
-currently support compilation on Windows. If you want to run the
-quantized model that has the custom Q/DQ on Windows, it is recommended
-to switch to WSL as a workaround.
+The custom operations library was developed based on Linux and Windows.
 
 To use this feature, the "quant_format" should be set to
 VitisQuantFormat.QDQ. You may have noticed that in both the recommended

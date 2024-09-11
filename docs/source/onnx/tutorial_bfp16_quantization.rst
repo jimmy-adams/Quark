@@ -75,8 +75,8 @@ for ONNX.
    quant_config = QuantizationConfig(
        calibrate_method=quark.onnx.CalibrationMethod.MinMax,
        quant_format=quark.onnx.VitisQuantFormat.QDQ,
-       activation_type=quark.onnx.VitisQuantType.QBFloat16,
-       weight_type=quark.onnx.VitisQuantType.QBFloat16,
+       activation_type=quark.onnx.VitisQuantType.QBFP,
+       weight_type=quark.onnx.VitisQuantType.QBFP,
    )
    config = Config(global_quant_config=quant_config)
 
@@ -98,8 +98,8 @@ Quark for ONNX. This is a simple example code.
    quant_config = QuantizationConfig(
        calibrate_method=quark.onnx.CalibrationMethod.MinMax,
        quant_format=quark.onnx.VitisQuantFormat.QDQ,
-       activation_type=quark.onnx.VitisQuantType.QBFloat16,
-       weight_type=quark.onnx.VitisQuantType.QBFloat16,
+       activation_type=quark.onnx.VitisQuantType.QBFP,
+       weight_type=quark.onnx.VitisQuantType.QBFP,
        include_fast_ft=True,
        extra_options={
            'FastFinetune': {
@@ -109,12 +109,14 @@ Quark for ONNX. This is a simple example code.
                               'NumIterations': 100,
                               'LearningRate': 0.000001,
                               'OptimAlgorithm': 'adaquant',
-                              'OptimDevice': 'cuda:0',
-                              'InferDevice': 'cuda:0',
+                              'OptimDevice': 'cpu',
+                              'InferDevice': 'cpu',
                               'EarlyStop': True,
                            }
    )
    config = Config(global_quant_config=quant_config)
+
+*Note* : You can install onnxruntime-gpu instead of onnxruntime to accelerate inference speed. The BFP QuantType only supports fast_finetune with AdaQuant, not AdaRound. Set 'InferDevice' to 'cuda:0' to use the GPU for inference. Additionally, set 'OptimDevice' to 'cuda:0' to accelerate fast_finetune training with the GPU.
 
 Examples
 --------
