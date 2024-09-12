@@ -90,12 +90,12 @@ VitisQuantType.QBFloat16.
        weight_type=quark.onnx.VitisQuantType.QFloat16,
    )
 
-1.3 Quantizing Float32 Models to BFP
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+1.3 Quantizing Float32 Models to BFP16
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The quantizer also supports quantizing float32 models to BFP data
+The quantizer also supports quantizing float32 models to BFP16 data
 formats. The block size can be modified by changing the 'block_size'
-parameter in the 'extra_options'. Currently, BFP only supports symmetric
+parameter in the 'extra_options'. Currently, BFP16 only supports symmetric
 activation. The following is the configuration for BFP16 with a block
 size of 8.
 
@@ -117,6 +117,24 @@ size of 8.
            }
        },
    )
+
+*Note* : When inference with ONNX Runtime, we need to register the custom op's so(Linux) or dll(Windows) file in the ORT session options.
+
+.. code:: python
+
+    import onnxruntime
+    from quark.onnx import get_library_path as vai_lib_path
+
+    # Also We can use the GPU configuration: 
+    # device='cuda:0'
+    # providers = ['CUDAExecutionProvider']
+
+    device = 'cpu'
+    providers = ['CPUExecutionProvider']
+
+    sess_options = onnxruntime.SessionOptions()
+    sess_options.register_custom_ops_library(vai_lib_path(device))
+    session = onnxruntime.InferenceSession(onnx_model_path, sess_options, providers=providers)
 
 1.4 Quantizing Float32 Models to Mixed Data Formats
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

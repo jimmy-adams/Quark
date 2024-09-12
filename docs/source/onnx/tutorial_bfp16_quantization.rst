@@ -69,16 +69,36 @@ for ONNX.
 
 .. code:: python
 
-   from quark.onnx import ModelQuantizer, PowerOfTwoMethod, VitisQuantType
+   from quark.onnx import ModelQuantizer, VitisQuantType, VitisQuantFormat
+   from onnxruntime.quantization.calibrate import CalibrationMethod
    from quark.onnx.quantization.config.config import Config, QuantizationConfig
 
    quant_config = QuantizationConfig(
-       calibrate_method=quark.onnx.CalibrationMethod.MinMax,
-       quant_format=quark.onnx.VitisQuantFormat.QDQ,
+       calibrate_method=CalibrationMethod.MinMax,
+       quant_format=quark.onnx.VitisQuantFormat.BFPFixNeuron,
        activation_type=quark.onnx.VitisQuantType.QBFP,
        weight_type=quark.onnx.VitisQuantType.QBFP,
    )
    config = Config(global_quant_config=quant_config)
+
+*Note* : When inference with ONNX Runtime, we need to register the custom op's so(Linux) or dll(Windows) file in the ORT session options.
+
+.. code:: python
+
+    import onnxruntime
+    from quark.onnx import get_library_path as vai_lib_path
+
+    # Also We can use the GPU configuration: 
+    # device='cuda:0'
+    # providers = ['CUDAExecutionProvider']
+
+    device = 'cpu'
+    providers = ['CPUExecutionProvider']
+
+    sess_options = onnxruntime.SessionOptions()
+    sess_options.register_custom_ops_library(vai_lib_path(device))
+    session = onnxruntime.InferenceSession(onnx_model_path, sess_options, providers=providers)
+
 
 How to further improve the accuracy of a BFP16 quantized model in Quark for ONNX?
 ---------------------------------------------------------------------------------
@@ -92,12 +112,13 @@ Quark for ONNX. This is a simple example code.
 
 .. code:: python
 
-   from quark.onnx import ModelQuantizer, PowerOfTwoMethod, VitisQuantType
+   from quark.onnx import ModelQuantizer, VitisQuantFormat, VitisQuantType
+   from onnxruntime.quantization.calibrate import CalibrationMethod
    from quark.onnx.quantization.config.config import Config, QuantizationConfig
 
    quant_config = QuantizationConfig(
-       calibrate_method=quark.onnx.CalibrationMethod.MinMax,
-       quant_format=quark.onnx.VitisQuantFormat.QDQ,
+       calibrate_method=CalibrationMethod.MinMax,
+       quant_format=quark.onnx.VitisQuantFormat.BFPFixNeuron,
        activation_type=quark.onnx.VitisQuantType.QBFP,
        weight_type=quark.onnx.VitisQuantType.QBFP,
        include_fast_ft=True,
