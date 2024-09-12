@@ -80,8 +80,12 @@ For MX quantization you need to not only set the ``dtype`` (Dtype.mx)
 but you also need to set the ``mx_element_dtype`` to determine what
 quantization is used by each tensor element.
 
-The supported element types are: - FP8 (E4M3) - FP6 (E3M2 and E2M3) -
-FP4 (E2M1) - INT8
+The supported element types are: 
+
+- FP8 (E4M3) 
+- FP6 (E3M2 and E2M3) 
+- FP4 (E2M1) 
+- INT8
 
 In terms of what element type to choose, according to `Microscaling Data
 Formats for Deep Learning <https://arxiv.org/abs/2310.10537>`__, INT8
