@@ -1,8 +1,33 @@
 Examples
 ========
 
-Quark for Pytorch
------------------
+.. contents::
+    :local:
+
+How to get the examples
+-----------------------
+
+Users can get the example code after downloading and unzipping ``quark.zip`` (referring to `Installation Guide <install.rst>`__). The example folder is in quark.zip.
+
+   Directory Structure of the ZIP File:
+
+   ::
+
+         + quark.zip
+            + quark.whl
+            + examples    # HERE IS THE EXAMPLES
+               + torch
+                  + language_modeling
+                  + diffusers
+                  + ...
+               + onnx
+                  + image_classification
+                  + language_models
+                  + ... 
+            + ...
+
+Examples of Quark for Pytorch
+-----------------------------
 
 * `Language Model Quantization & Export <../../examples/torch/language_modeling/README.rst>`__
 * `Diffusion Model Quantization & Export <../../examples/torch/diffusers/README.rst>`__
@@ -11,8 +36,8 @@ Quark for Pytorch
 * `Extension for Brevitas <../../examples/torch/extensions/brevitas/README.rst>`__
 
 
-Quark for ONNX
---------------
+Examples of Quark for ONNX
+--------------------------
    
 * `Image Classification Quantization <../../examples/onnx/image_classification/README.rst>`__
 * `Dynamic Quantization <../../examples/onnx/dynamic_quantization/opt/README.rst>`__
