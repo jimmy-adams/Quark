@@ -57,15 +57,16 @@ class ModelExporter:
                           export_type: Optional[str] = None) -> None:
         """
         This function aims to export json and safetensors files of the quantized Pytorch model.
+
         The model's network architecture or configuration is stored in the json file, and parameters including weight, bias, scale, and zero_point are stored in the safetensors file.
+
         Parameters:
             model (torch.nn.Module): The quantized model to be exported.
             model_type (str): The type of the model, e.g. gpt2, gptj, llama or gptnext.
             model_dtype (torch.dtype): The weight data type of the quantized model. Default is torch.float16.
             quant_config (Optional[Config]): Configuration object containing settings for quantization. Default is None.
-            export_type (Optional[str]): The specific format in which the JSON and safetensors files are stored. Default is None.
-                The file list of the default exporting format is the same as the original HuggingFace file list. On the basis of these files, add quantization information into them.
-                If set to 'vllm-adopt', the exported files are customized for the VLLM compiler. This option is going to be deprecated soon.
+            export_type (Optional[str]): The specific format in which the JSON and safetensors files are stored. Default is None. The file list of the default exporting format is the same as the original HuggingFace file list. On the basis of these files, add quantization information into them. If set to 'vllm-adopt', the exported files are customized for the VLLM compiler. This option is going to be deprecated soon.
+
         Returns:
             None
         **Examples**:
@@ -185,12 +186,9 @@ class ModelExporter:
             input_names (List[str]): Names to assign to the input nodes of the onnx graph, in order. Default is empty list.
             output_names (List[str]): Names to assign to the output nodes of the onnx graph, in order. Default is empty list.
             verbose (bool): Flag to control showing verbose log or no. Default is False
-            opset_version (Optional[int]): The version of the default (ai.onnx) opset to target.
-                If not set, it will be valued the latest version that is stable for the current version of PyTorch.
+            opset_version (Optional[int]): The version of the default (ai.onnx) opset to target. If not set, it will be valued the latest version that is stable for the current version of PyTorch.
             do_constant_folding (bool): Apply the constant-folding optimization. Default is False
-            operator_export_type (torch.onnx.OperatorExportTypes): Export operator type in onnx graph.
-                The choices include OperatorExportTypes.ONNX, OperatorExportTypes.ONNX_FALLTHROUGH, OperatorExportTypes.ONNX_ATEN and OperatorExportTypes.ONNX_ATEN_FALLBACK.
-                Default is OperatorExportTypes.ONNX.
+            operator_export_type (torch.onnx.OperatorExportTypes): Export operator type in onnx graph. The choices include OperatorExportTypes.ONNX, OperatorExportTypes.ONNX_FALLTHROUGH, OperatorExportTypes.ONNX_ATEN and OperatorExportTypes.ONNX_ATEN_FALLBACK. Default is OperatorExportTypes.ONNX.
             uint4_int4_flag (bool): Flag to indicate uint4/int4 quantized model or not. Default is False.
 
         Returns:
@@ -241,8 +239,7 @@ class ModelExporter:
 
         Parameters:
             model (torch.nn.Module): The quantized model to be exported.
-            tokenizer_path (Union[str, Path]): Tokenizer needs to be encoded into gguf model.
-                This argument specifies the directory path of tokenizer which contains tokenizer.json, tokenizer_config.json and/or tokenizer.model
+            tokenizer_path (Union[str, Path]): Tokenizer needs to be encoded into gguf model. This argument specifies the directory path of tokenizer which contains tokenizer.json, tokenizer_config.json and/or tokenizer.model
             model_type (str): The type of the model, e.g. gpt2, gptj, llama or gptnext.
 
         Returns:
@@ -309,7 +306,7 @@ def save_params(model: nn.Module,
                 export_dir: Union[Path, str] = tempfile.gettempdir(),
                 quant_mode: QuantizationMode = QuantizationMode.eager_mode) -> None:
     """
-    Save the network architecture or configurations and parameters of the quantized model
+    Save the network architecture or configurations and parameters of the quantized model.
     For eager mode quantization, the model's configurations are stored in json file, and parameters including weight, bias, scale, and zero_point are stored in safetensors file.
     For fx_graph mode quantization, the model's network architecture and parameters are stored in pth file.
 
@@ -336,7 +333,6 @@ def save_params(model: nn.Module,
 
             # fx_graph mode:
             from quark.torch.export.api import save_params
-            example_inputs = (next(iter(val_loader))[0].to(device), )
             save_params(model,
                         model_type=model_type,
                         args=example_inputs,
@@ -398,7 +394,7 @@ def import_model_info(model: nn.Module, model_info_dir: Union[Path, str]) -> nn.
             model = import_model_info(model, model_info_dir=safetensors_model_dir)
 
     Note:
-        This function only supports large language models(LLM) in HuggingFace, and does not support dynamic quantization for now.
+        This function only supports large language models(LLM) of HuggingFace, and does not support dynamic quantized models for now.
     """
     from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
     from quark.torch.export.config.quant_config import QuantConfig
