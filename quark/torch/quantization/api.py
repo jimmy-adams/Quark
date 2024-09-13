@@ -131,9 +131,13 @@ class ModelQuantizer:
     def _check_model_device(self, model: nn.Module) -> None:
         # using accelerate cause, device can not be cpu or disk, temporarily
         if hasattr(model, 'hf_device_map'):
-            for layer_name, layer_device in model.hf_device_map.items():
+            for _, layer_device in model.hf_device_map.items():
                 if layer_device == "cpu" or layer_device == "disk":
-                    raise RuntimeError(f"Layer '{layer_name}' is assigned to '{layer_device}', which is not supported.")
+                    raise MemoryError(
+                        f"Out of memory. The available GPU memory is insufficient to load the entire model. Portions of the model have been assigned to '{layer_device}', "
+                        "but Quark does not support loading models simultaneously across GPU, CPU and disk. Please consider freeing up resources or reducing memory usage."
+                    )
+
             self._is_accelerate = True
         else:
             self._is_accelerate = False
