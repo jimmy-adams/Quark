@@ -7,7 +7,31 @@
 #define ORT_API_MANUAL_INIT
 #include "core/session/onnxruntime_cxx_api.h"
 #undef ORT_API_MANUAL_INIT
+#ifdef USE_CUDA
+#include "cuda_runtime.h"
+#include "cuda_runtime_api.h"
+#endif
 #include "custom_op_bfp.h"
+
+Buffer::Buffer(size_t size) {
+  #ifdef USE_CUDA
+    hipMalloc(&data_, size);
+  #else
+    data_ = new char[size];
+  #endif
+}
+
+void* Buffer::get_data_ptr() {
+  return data_;
+}
+
+void Buffer::release() {
+  #ifdef USE_CUDA
+    hipFree(data_);
+  #else
+    delete[] data_;
+  #endif
+}
 
 namespace vai_q {
   extern float float2bfloat_cpu(const float x, std::string str = "false");
@@ -51,8 +75,10 @@ BFPFixNeuronKernel::BFPFixNeuronKernel(
       sub_block_shift_bits_(sub_block_shift_bits),
       convert_to_bfloat_before_bfp_(convert_to_bfloat_before_bfp),
       use_compiler_version_cpu_kernel_(use_compiler_version_cpu_kernel) {
+
   Ort::ConstKernelInfo info{k_info};
   info_copy_ = info.Copy();
+
 }
 
 Ort::Value BFPFixNeuronKernel::do_bfp(Ort::Value &input) {

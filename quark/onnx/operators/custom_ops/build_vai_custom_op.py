@@ -31,8 +31,6 @@ def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cfl
             str(path / "src/custom_op_lstm.cc"),
             str(path / "src/bfp/cpu/bfp.cc"),
             str(path / "src/bfp/cpu/bfp_kernel.cc"),
-            str(path / "src/bfp/cpu/nndct_cpu_math.cc"),
-            str(path / "src/bfp/cpu/nndct_fix_kernels_cpu.cc"),
         ]
         if '-DTORCH_OP' in extra_cflags:
             sources_list.append(str(path / "src/torch_op_bfp.cc"))
@@ -66,9 +64,6 @@ def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cf
             str(path / "src/custom_op_lstm.cc"),
             str(path / "src/bfp/cuda/bfp.cc"),
             str(path / "src/bfp/cuda/bfp_kernel.cu"),
-            str(path / "src/bfp/cuda/nndct_cu_utils.cc"),
-            str(path / "src/bfp/cuda/nndct_cuda_math.cu"),
-            str(path / "src/bfp/cuda/nndct_fix_kernels.cu"),
         ]
         if '-DTORCH_OP' in extra_cflags:
             sources_list.append(str(path / "src/torch_op_bfp.cc"))

@@ -6,35 +6,16 @@
 
 #include "core/session/onnxruntime_cxx_api.h"
 #include "core/session/onnxruntime_c_api.h"
-#ifdef USE_CUDA
-#include "cuda_runtime.h"
-#include "cuda_runtime_api.h"
-#endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 struct Buffer {
-  Buffer(size_t size) {
-  #ifdef USE_CUDA
-    cudaMalloc(&data_, size);
-  #else
-    data_ = new char[size];
-  #endif
-  }
+  Buffer(size_t size);
+  void* get_data_ptr();
+  void release();
 
-  void* get_data_ptr() {
-    return data_;
-  }
-
-  void release() {
-  #ifdef USE_CUDA
-    cudaFree(data_);
-  #else
-    delete[] data_;
-  #endif
-  }
 private:
   char* data_;
 };

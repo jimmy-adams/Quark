@@ -6,16 +6,9 @@
 #include "bfp/cuda/bfp_kernel.h"
 #include <stdio.h>
 #include <string>
-
-#ifdef __HIP_PLATFORM_AMD__
-#include <hip/hip_runtime.h>
-#include <hiprand.h>
-#include <hiprand_kernel.h>
-#else
 #include <cuda.h>
 #include <curand_kernel.h>
 #include <cuda_runtime.h>
-#endif
 
 
 
