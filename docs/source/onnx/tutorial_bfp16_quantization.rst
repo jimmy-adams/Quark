@@ -105,8 +105,7 @@ How to further improve the accuracy of a BFP16 quantized model in Quark for ONNX
 
 If you want to further improve the effectiveness of BFP16 quantization after 
 applying it, you can use fast_finetune to enhance the quantization accuracy. 
-Please refer to this
-`link <./user_guide_accuracy_improvement.rst#1.3-Quantizing Using Fast Finetune6>`__
+Please refer to this :ref:`link <quark-onnx-quantizing-using-fast-finetune>`
 for more details on how to enable BFP16 Quantization in the configuration of
 Quark for ONNX. This is a simple example code.
 
@@ -142,9 +141,8 @@ Quark for ONNX. This is a simple example code.
 Examples
 --------
 
-Here is an example of quantizing a densenet121.ra_in1k model using the BFP16
-quantization provided in Quark for ONNX in 
-examples/onnx/accuracy_improvement/BFP/README.
+An example of quantizing a densenet121.ra_in1k model using the BFP16
+quantization is :doc:`available here <example_quark_onnx_BFP>`.
 
 .. raw:: html
 

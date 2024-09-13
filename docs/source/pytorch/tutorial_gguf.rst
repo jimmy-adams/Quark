@@ -15,8 +15,8 @@ quantization algorithms integrated, such as AWQ, SmoothQaunt, GPTQ, and
 more.
 
 After quantization, Quark can export the quantized model in different
-formats. Quark has already implemented `ONNX exporting <./user_guide_exporting.rst#onnx-exporting>`__ and
-`JSON-Safetensors exporting <./user_guide_exporting.rst#json-safetensors-exporting>`__. Now
+formats. Quark has already implemented :ref:`ONNX exporting <quark-torch-onnx-exporting>` and
+:ref:`JSON-Safetensors exporting <quark-torch-json-safetensors-exporting>`. Now
 we introduce GGUF exporting in this tutorial. Thanks to this feature,
 users can obtain both high accuracy with Quark and high performance with
 GGML based frameworks like ``llama.cpp``.
@@ -139,7 +139,7 @@ quantized models. To export GGUF models, call
 
 After running the code above successfully, there will be a ``.gguf``
 file under export_path, ``./output_dir/llama.gguf`` for example. Users
-can refer to `user guide <./user_guide_exporting.rst#gguf-exporting>`__
+can refer to `user guide <quark-torch-gguf-exporting>`
 for more information.
 
 Step 3: Run with llama.cpp
@@ -279,9 +279,9 @@ command
    quantize Llama-2-7b-float.gguf Llama-2-7b-Q4_1.gguf Q4_1
 
 Next, we use quark to quantize ``Llama-2-7b`` with scheme of weight-only
-int4 asymmetric alone with AWQ and export the quantized model to GGUF
-model named ``quark_exported_model.gguf``. Please Check out readme
-examples/torch/language_modeling/README.md to get the command. Then, we
+int4 asymmetric along with AWQ and export the quantized model to GGUF
+model named ``quark_exported_model.gguf``. Please refer to
+:doc:`examples/torch/language_modeling/example_quark_torch_llm` to get the command. Then, we
 evaluate all the three models and get perplexities with the command
 below:
 

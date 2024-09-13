@@ -80,8 +80,7 @@ How to enable AdaRound / AdaQuant in Quark?
 -------------------------------------------
 
 AdaRound and AdaQuant are provided as options of optimal algorithms for
-fast finetune. Please refer to this
-`link <./user_guide_accuracy_improvement.rst#1.3-quantizing-using-fast-finetune>`__
+fast finetune. Please refer to this :ref:`link <quark-onnx-quantizing-using-fast-finetune>`
 for more details about how to set the configuration to enable AdaRound
 or AdaQuant.
 
@@ -107,9 +106,8 @@ AdaRound
 ~~~~~~~~
 
 An example of quantizing a mobilenetv2_050.lamb_in1k model using the
-AadRound in ONNX for Quark is provided
-examples/onnx/accuracy_improvement/adaround/README. The table below
-shows the accuracy improved by applying AdaRound. 
+AadRound in ONNX for Quark is :doc:`available here <example_quark_onnx_adaround>`.
+The table below shows the accuracy improved by applying AdaRound. 
 
 +-------+-------------------+---------------------+-------------------+
 |       | Float Model       | Quantized Model     | Quantized Model   |
@@ -131,9 +129,8 @@ AdaQuant
 ~~~~~~~~
 
 An example of quantizing a mobilenetv2_050.lamb_in1k model using the
-AdaQuant in ONNX for Quark is provided
-examples/onnx/accuracy_improvement/adaquant/README. The table below
-shows the accuracy improved by applying AdaQuant. 
+AdaQuant in ONNX for Quark is :doc:`available here <example_quark_onnx_adaquant>`.
+The table below shows the accuracy improved by applying AdaQuant. 
 
 +-------+-------------------+---------------------+-------------------+
 |       | Float Model       | Quantized Model     | Quantized Model   |

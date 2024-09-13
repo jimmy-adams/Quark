@@ -55,8 +55,7 @@ Benefits of Mixed Precision Quantization
 How to enable Mixed Precision in Quark for ONNX?
 ------------------------------------------------
 
-Please refer to this
-`link <./user_guide_accuracy_improvement.rst#1.2-quantizing-using-mix-precision>`__
+Please refer to this :ref:`link <quark-onnx-quantizing-using-mix-precision>`
 for more details about how to enable Mixed Precision in configuration of
 Quark for ONNX.
 
@@ -134,6 +133,5 @@ for ONNX.
 Examples
 --------
 
-Here is an example of quantizing a densenet121.ra_in1k model using the
-mixed precision provided in Quark for ONNX in
-examples/onnx/accuracy_improvement/mixed_precision/README.
+An example of quantizing a densenet121.ra_in1k model using the
+mixed precision provided in Quark for ONNX is :doc:`available here <example_quark_onnx_mixed_precision>`.

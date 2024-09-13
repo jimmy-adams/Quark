@@ -59,6 +59,8 @@ to enable CLE using quark.onnx.
    -  CLEScaleAppendBias: (Boolean) Whether the bias be included when
       calculating the scale of the weights, The default value is True.
 
+.. _quark-onnx-quantizing-using-mix-precision:
+
 1.2 Quantizing Using Mix Precision
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -150,6 +152,8 @@ to mix A16W8 and A8W8 as follows:
       the model. Input of the function is model outputs(Tensor), output
       of the function is top1 accuracy(Float). No default function; user
       needs to provide.
+
+.. _quark-onnx-quantizing-using-fast-finetune:
 
 1.3 Quantizing Using Fast Finetune
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

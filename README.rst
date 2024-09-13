@@ -60,7 +60,7 @@ Key Features
 
 For further details on the features and capabilities of Quark, please refer to the
 `📖Documentation <https://quark.docs.amd.com>`__ and
-`💡Examples <./docs/source/example.rst>`__ pages.
+`💡Examples <https://quark.docs.amd.com/latest/example.html>`__ pages.
 
 Installation
 ------------
@@ -69,7 +69,7 @@ Binaries
 ^^^^^^^^
 
 Commands to install binaries via pip wheels or zip files can be found on our
-`🛠️Installation Guide <./docs/source/install.rst>`__
+`🛠️Installation Guide <https://quark.docs.amd.com/latest/install.html>`__
 
 From Source
 ^^^^^^^^^^^
@@ -118,7 +118,7 @@ Now that you have the prerequisites installed, you can build and install Quark b
    pip install .
 
 For more information, including installation verification steps,
-please refer to the `🛠️Installation Guide <./docs/source/install.rst>`__.
+please refer to the `🛠️Installation Guide <https://quark.docs.amd.com/latest/install.html>`__.
 
 Releases and contributing
 -------------------------
@@ -152,8 +152,8 @@ Resources
 ---------
 
 - `📖Documentation <https://quark.docs.amd.com>`__: Contains **Getting Started**, **APIs**, **User Guide**, and other detailed information.
-- `💡Examples <./docs/source/example.rst>`__: Examples of Language Model and Image Classification are provided to demonstrate the usage of Quark.
-- `📄FAQ <./docs/source/faq.rst>`__: Check out our FAQ for more details.
+- `💡Examples <https://quark.docs.amd.com/latest/example.html>`__: Examples of Language Model and Image Classification are provided to demonstrate the usage of Quark.
+- `📄FAQ <https://quark.docs.amd.com/latest/faq.html>`__: Check out our FAQ for more details.
 
 License
 -------

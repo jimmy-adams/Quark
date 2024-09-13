@@ -9,6 +9,8 @@ supports saving and loading in the torch environment.
 Exporting
 ---------
 
+.. _quark-torch-onnx-exporting:
+
 Onnx Exporting
 ~~~~~~~~~~~~~~
 
@@ -44,6 +46,8 @@ Example of Onnx Exporting
    export_config = ExporterConfig(json_export_config=JsonExporterConfig())
    exporter = ModelExporter(config=export_config, export_dir=export_path)
    exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
+
+.. _quark-torch-json-safetensors-exporting:
 
 Json-Safetensors Exporting
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -111,6 +115,8 @@ Example of Json-Safetensors Importing
    from quark.torch import import_model_info
    safetensors_model_dir = "./output_dir/json-safetensors"
    model = import_model_info(model, model_info_dir=safetensors_model_dir)
+
+.. _quark-torch-gguf-exporting:
 
 GGUF Exporting
 ~~~~~~~~~~~~~~

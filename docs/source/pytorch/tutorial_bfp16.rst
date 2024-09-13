@@ -32,7 +32,7 @@ How to use BFP16 in Quark
 1. Install Quark:
 ~~~~~~~~~~~~~~~~~
 
-Follow the steps in the `installation guide <../install.rst>`__ to
+Follow the steps in the :doc:`installation guide <../install>` to
 install Quark
 
 2. Set the model:
