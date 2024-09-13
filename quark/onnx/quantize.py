@@ -150,22 +150,23 @@ def quantize_static(
 
     mode = QuantizationMode.QLinearOps
 
-    if calibration_data_reader is not None and calibration_data_path is not None:
-        logger.warning(
-            "Both calibration_data_reader and calibration_data_path are provided. Will use the calibration_data_reader for calibration."
-        )
-    elif calibration_data_reader is None and calibration_data_path is not None:
-        logger.info(f"calibration_data_reader is None, using {calibration_data_path} to do calibration.")
-        calibration_data_reader = PathDataReader(model_input, calibration_data_path)
+    if not extra_options.get("UseMatMulNBits", False):
+        if calibration_data_reader is not None and calibration_data_path is not None:
+            logger.warning(
+                "Both calibration_data_reader and calibration_data_path are provided. Will use the calibration_data_reader for calibration."
+            )
+        elif calibration_data_reader is None and calibration_data_path is not None:
+            logger.info(f"calibration_data_reader is None, using {calibration_data_path} to do calibration.")
+            calibration_data_reader = PathDataReader(model_input, calibration_data_path)
 
-    if calibration_data_reader is None:
-        logger.info("calibration_data_reader is None, using random data for calibration")
-        calibration_data_reader = RandomDataReader(
-            model_input,
-            input_shape=random_data_reader_input_shape,
-            input_data_range=None if "RandomDataReaderInputDataRange" not in extra_options else
-            extra_options["RandomDataReaderInputDataRange"])
-    check_onnx_model(model_input)
+        if calibration_data_reader is None:
+            logger.info("calibration_data_reader is None, using random data for calibration")
+            calibration_data_reader = RandomDataReader(
+                model_input,
+                input_shape=random_data_reader_input_shape,
+                input_data_range=None if "RandomDataReaderInputDataRange" not in extra_options else
+                extra_options["RandomDataReaderInputDataRange"])
+        check_onnx_model(model_input)
     if not check_ir_version(model_input):
         logger.warning(
             'The ir version of input model is below 4. It is recommended to upgrade ir version to 7 or higher.')
@@ -175,7 +176,8 @@ def quantize_static(
     if check_qdq_model(model_input):
         logger.error(
             "The input model is already a quantized model. Please make sure that input model is a float model.")
-    cached_data_reader = CachedDataReader(calibration_data_reader, None, convert_nchw_to_nhwc)
+    if not extra_options.get("UseMatMulNBits", False):
+        cached_data_reader = CachedDataReader(calibration_data_reader, None, convert_nchw_to_nhwc)
 
     is_save_hist = False
     if "SaveTensorHistFig" in extra_options and extra_options["SaveTensorHistFig"]:
@@ -192,7 +194,8 @@ def quantize_static(
                 extra_options={"symmetric": False},
             )
             save_tensor_hist_fig(hist_calibrator, cached_data_reader, extra_options)
-    cached_data_reader.reset_iter()
+    if not extra_options.get("UseMatMulNBits", False):
+        cached_data_reader.reset_iter()
 
     if input_nodes or output_nodes:
         if nodes_to_exclude:
@@ -228,7 +231,7 @@ def quantize_static(
         except Exception as e:
             logger.debug(f"Fail to remove init from input because {e}")
 
-    if extra_options.get("SimplifyModel", True):
+    if extra_options.get("SimplifyModel", True) and not extra_options.get("UseMatMulNBits", False):
         try:
             model = onnx.load(model_input)
             model_simp, check = simplify(model)
@@ -280,8 +283,9 @@ def quantize_static(
         except Exception as e:
             logger.warning(f"Failed to convert nchw to nhwc beacuse {e}, ")
 
-    run_onnx_model(model_input, cached_data_reader)
-    cached_data_reader.reset_iter()
+    if not extra_options.get("UseMatMulNBits", False):
+        run_onnx_model(model_input, cached_data_reader)
+        cached_data_reader.reset_iter()
 
     if not check_model_quantizable(model, op_types_to_quantize, nodes_to_exclude):
         onnx.save_model(model, model_output, save_as_external_data=use_external_data_format)
@@ -454,13 +458,6 @@ def quantize_static(
                             "the quant_format will use VitisQuantFormat.QDQ")
                 quant_format = VitisQuantFormat.QDQ
 
-    optimized_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
-    model_input = Path(optimized_path.name).joinpath("opt_model.onnx").as_posix()
-    topo_model = ONNXModel(model)
-    topo_model.topological_sort()
-    model = topo_model.model
-    onnx.save_model(model, model_input, save_as_external_data=use_external_data_format)
-
     if extra_options.get("UseMatMulNBits", False):
         matmul_nbits_quantize_dict = extra_options.get("MatMulNBitsParams", {})
         assert isinstance(matmul_nbits_quantize_dict,
@@ -490,6 +487,14 @@ def quantize_static(
                                          algo_config=None)
         quantizer.quantize_model()
         quantizer.model.save_model_to_file(model_output, use_external_data_format)
+
+    # TODO: Refactor logics for quantize.py in the future.
+    optimized_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
+    model_input = Path(optimized_path.name).joinpath("opt_model.onnx").as_posix()
+    topo_model = ONNXModel(model)
+    topo_model.topological_sort()
+    model = topo_model.model
+    onnx.save_model(model, model_input, save_as_external_data=use_external_data_format)
 
     if not extra_options.get("UseMatMulNBits", False):
         logger.info("Start calibration...")
@@ -547,8 +552,9 @@ def quantize_static(
         logger.info(f"Finished the calibration of {calibrate_method} which costs {calib_time:.1f}s")
         cached_data_reader.reset_iter()
 
-    from onnxruntime.quantization.quant_utils import load_model_with_shape_infer
-    model = load_model_with_shape_infer(Path(model_input))
+    if not extra_options.get("UseMatMulNBits", False):
+        from onnxruntime.quantization.quant_utils import load_model_with_shape_infer
+        model = load_model_with_shape_infer(Path(model_input))
 
     from .quant_utils import remove_qdq_op_type, annotate_op_type
     if extra_options.get("RemoveQDQConvRelu", True):
@@ -824,18 +830,19 @@ def quantize_static(
     if print_summary and fp32_nodes_dict:
         print_fp32_nodes(fp32_nodes_dict, model_output)
         print_quantized_info(model_output, debug_mode)
-        if not check_ir_version(model_input):
-            print(
-                'WARNING: The ir version of input model is below 4. It is recommended to upgrade ir version to 7 or higher.'
-            )
-        if not check_opset_version(model_input):
-            print(
-                'WARNING: The opset version of input model is below 10. It is recommended to upgrade opset version to 17 or higher.'
-            )
-        if check_qdq_model(model_input):
-            print(
-                "ERROR: The input model is already a quantized model. Please make sure that input model is a float model."
-            )
+        if not extra_options.get("UseMatMulNBits", False):
+            if not check_ir_version(model_input):
+                print(
+                    'WARNING: The ir version of input model is below 4. It is recommended to upgrade ir version to 7 or higher.'
+                )
+            if not check_opset_version(model_input):
+                print(
+                    'WARNING: The opset version of input model is below 10. It is recommended to upgrade opset version to 17 or higher.'
+                )
+            if check_qdq_model(model_input):
+                print(
+                    "ERROR: The input model is already a quantized model. Please make sure that input model is a float model."
+                )
 
 
 def quantize_dynamic(
