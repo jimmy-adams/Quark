@@ -29,7 +29,7 @@ from quark.torch.export.main_export.model_post_process import ModelPostProcessor
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.shares.utils.log import ScreenLogger
 
-__all__ = ["ModelExporter"]
+__all__ = ["ModelExporter", "save_params", "import_model_info"]
 
 logger = ScreenLogger(__name__)
 
@@ -162,6 +162,7 @@ class ModelExporter:
         tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path)
         tokenizer.save_pretrained(json_safetensors_dir)
 
+        model.config.__dict__.pop("quantization_config")
         model = processor.reset()
         logger.info("Json-safetensors quantized model exported to {} successfully.".format(json_safetensors_dir))
 
@@ -307,6 +308,41 @@ def save_params(model: nn.Module,
                 kwargs: Optional[Dict[str, Any]] = None,
                 export_dir: Union[Path, str] = tempfile.gettempdir(),
                 quant_mode: QuantizationMode = QuantizationMode.eager_mode) -> None:
+    """
+    Save the network architecture or configurations and parameters of the quantized model
+    For eager mode quantization, the model's configurations are stored in json file, and parameters including weight, bias, scale, and zero_point are stored in safetensors file.
+    For fx_graph mode quantization, the model's network architecture and parameters are stored in pth file.
+
+    Parameters:
+        model (torch.nn.Module): The quantized model to be saved.
+        model_type (str): The type of the model, e.g. gpt2, gptj, llama or gptnext.
+        args (Optional[Tuple[Any, ...]]): Example tuple inputs for this quantized model. Only available for fx_graph mode quantization. Default is None.
+        kwargs (Optional[Dict[str, Any]]): Example dict inputs for this quantized model. Only available for fx_graph mode quantization. Default is None.
+        export_dir (Union[Path, str]): The target export directory. This could be a string or a pathlib.Path(string) object.
+        quant_mode (QuantizationMode): The quantization mode. The choice includes "QuantizationMode.eager_mode" and "QuantizationMode.fx_graph_mode". Default is "QuantizationMode.eager_mode".
+
+    Returns:
+        None
+
+    **Examples**:
+
+        .. code-block:: python
+
+            # eager mode:
+            from quark.torch import save_params
+            save_params(model, model_type=model_type, export_dir="./save_dir")
+
+        .. code-block:: python
+
+            # fx_graph mode:
+            from quark.torch.export.api import save_params
+            example_inputs = (next(iter(val_loader))[0].to(device), )
+            save_params(model,
+                        model_type=model_type,
+                        args=example_inputs,
+                        export_dir="./save_dir",
+                        quant_mode=QuantizationMode.fx_graph_mode)
+    """
     logger.info("Start saving parameters of quantized model ...")
     export_dir = Path(export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
@@ -342,7 +378,28 @@ def save_params(model: nn.Module,
 
 
 def import_model_info(model: nn.Module, model_info_dir: Union[Path, str]) -> nn.Module:
+    """
+    Instantiate a quantized large language model(LLM) from quark's json-safetensors exporting files.
+    The json-safetensors files are exported using "export_model_info" API of ModelExporter class.
 
+    Parameters:
+        model (torch.nn.Module): The original HuggingFace large language model.
+        model_info_dir (Union[Path, str]): The directory in which the quantized model files are stored.
+
+    Returns:
+        nn.Module: The reloaded quantized version of the input model. In this model, the weights of the quantized operators are stored in the real_quantized format.
+
+    **Examples**:
+
+        .. code-block:: python
+
+            from quark.torch import import_model_info
+            safetensors_model_dir = "./output_dir/json-safetensors"
+            model = import_model_info(model, model_info_dir=safetensors_model_dir)
+
+    Note:
+        This function only supports large language models(LLM) in HuggingFace, and does not support dynamic quantization for now.
+    """
     from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
     from quark.torch.export.config.quant_config import QuantConfig
     from quark.torch.export.main_import.pretrained_config import PretrainedConfig
