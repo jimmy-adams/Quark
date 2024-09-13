@@ -82,7 +82,8 @@ def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cf
              verbose=False)
         logger.info("Custom_op_cuda compile success")
     except Exception as e:
-        logger.error("Custom_op_cuda compile error:" + str(e))
+        logger.warning("Custom_op_cuda compile warning:" + str(e) + ", the custom_op will run on cpu")
+        logger.warning("Please check if the CUDA environment variables are set incorrectly.")
     return None
 
 
@@ -151,6 +152,8 @@ def compile_custom_op() -> None:
         else:
             logger.info("The custom_op already exists.")
             logger.debug("Please reinstall Quark if the source code of custom_op has updated.")
+            if torch.version.hip:
+                return
 
         if platform.system().lower() == 'windows':
             shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + "vai_custom_op.dll")
