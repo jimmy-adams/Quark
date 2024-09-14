@@ -1149,11 +1149,11 @@ def optimize(model: ModelProto,
     if convert_clip_to_relu:
         optimizer.convert_clip_to_relu()
 
-    if convert_bn_to_conv:
-        optimizer.convert_bn_to_conv()
-
     if fold_batch_norm_after_concat:
         optimizer.fold_batch_norm_after_concat()
+
+    if convert_bn_to_conv:
+        optimizer.convert_bn_to_conv()
 
     # Only for quantization post-processing
     if dedicate_dq_node:
