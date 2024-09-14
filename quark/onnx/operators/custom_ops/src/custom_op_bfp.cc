@@ -15,7 +15,7 @@
 
 Buffer::Buffer(size_t size) {
   #ifdef USE_CUDA
-    hipMalloc(&data_, size);
+    cudaMalloc(&data_, size);
   #else
     data_ = new char[size];
   #endif
@@ -27,7 +27,7 @@ void* Buffer::get_data_ptr() {
 
 void Buffer::release() {
   #ifdef USE_CUDA
-    hipFree(data_);
+    cudaFree(data_);
   #else
     delete[] data_;
   #endif
