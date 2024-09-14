@@ -113,10 +113,9 @@ def compile_custom_op() -> None:
     logging.basicConfig(level=logging.INFO, force=True)
     logger.info("Custom Op compilation start.")
 
-    if is_onnxruntime_version_greater_equal_than("1.17.0"):
-        ort_include = "/include/onnxruntime-1.17.0/onnxruntime"
-    else:
-        ort_include = "/include/onnxruntime-1.15.0/onnxruntime"
+    # Adapt to higher versions of onnxruntime if needed
+    ort_include = "/include/onnxruntime-1.17.0/onnxruntime"
+
     start_time = time.time()
     extra_cflags = []
     include_path_prefix = "-I" + str(path)
