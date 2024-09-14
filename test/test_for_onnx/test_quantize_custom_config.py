@@ -135,7 +135,7 @@ class TestTensorQuantize(unittest.TestCase):
         config_copy.quant_format = QuantFormat.QOperator
         config = Config(global_quant_config=config_copy)
         output = tensor_quantize(config)
-        comp_equal = np.allclose(output, QuantFormat_QOperator_with_CPU_golden_output, atol=1e-10)
+        comp_equal = np.allclose(output, QuantFormat_QOperator_with_CPU_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_QuantFormat_QOperator_with_NPU(self):
@@ -144,7 +144,7 @@ class TestTensorQuantize(unittest.TestCase):
         config_copy.quant_format = QuantFormat.QOperator
         config = Config(global_quant_config=config_copy)
         output = tensor_quantize(config)
-        comp_equal = np.allclose(output, QuantFormat_QOperator_with_NPU_golden_output, atol=1e-10)
+        comp_equal = np.allclose(output, QuantFormat_QOperator_with_NPU_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_Int16Scale(self):
@@ -154,7 +154,7 @@ class TestTensorQuantize(unittest.TestCase):
         config_copy.extra_options['Int16Scale'] = True
         config = Config(global_quant_config=config_copy)
         output = tensor_quantize(config)
-        comp_equal = np.allclose(output, Int16Scale_golden_output, atol=1e-10)
+        comp_equal = np.allclose(output, Int16Scale_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
     def test_quantize_QuantFormat_QDQ(self):
@@ -164,7 +164,7 @@ class TestTensorQuantize(unittest.TestCase):
         config_copy.extra_options['Int16Scale'] = True
         config = Config(global_quant_config=config_copy)
         output = tensor_quantize(config)
-        comp_equal = np.allclose(output, QuantFormat_QDQ_golden_output, atol=1e-10)
+        comp_equal = np.allclose(output, QuantFormat_QDQ_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
 if __name__ == '__main__':

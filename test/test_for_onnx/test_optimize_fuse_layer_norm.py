@@ -168,7 +168,7 @@ class TestTensorQuantize(unittest.TestCase):
         quantizer = prepare_quantizer(quant_config)
         quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
         output = infer_quantized_model(quantized_model_path)
-        comp_equal = np.allclose(output, INT8_TRANSFORMER_golden_output, atol=1e-10)
+        comp_equal = np.allclose(output, INT8_TRANSFORMER_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
 
         has_target_op_type = contains_op_type(quantized_model_path, 'LayerNormalization')

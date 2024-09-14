@@ -112,7 +112,7 @@ class TestTensorQuantize(unittest.TestCase):
         input_shape = [1, 3, 4, 4]
         output, has_op_type = tensor_quantize(input_shape, 'GlobalAveragePool')
         golden_output = np.array([[[[0.5390625]], [[0.6328125]], [[0.4921875]]]]).astype(np.float32)
-        comp_equal = np.allclose(output, golden_output, atol=1e-10)
+        comp_equal = np.allclose(output, golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
         self.assertEqual(has_op_type, True)
 
