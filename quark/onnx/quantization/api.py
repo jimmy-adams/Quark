@@ -6,6 +6,7 @@
 
 import os
 import logging
+import warnings
 from quark.shares.utils.log import ScreenLogger
 
 from typing import Union, Optional
@@ -43,6 +44,10 @@ class ModelQuantizer:
         self.config = config.global_quant_config
 
         self.set_logging_level()
+
+        if self.config.ignore_warnings:
+            warnings.simplefilter("ignore", ResourceWarning)
+            warnings.simplefilter("ignore", UserWarning)
 
     def set_logging_level(self) -> None:
         if self.config.log_severity_level == 0 or self.config.debug_mode:

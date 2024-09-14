@@ -64,6 +64,7 @@ class QuantizationConfig:
 
         debug_mode (bool): Flag to enable debug mode. Default is False.
         print_summary (bool): Flag to print summary of quantization. Default is True.
+        ignore_warnings: (bool): Flag to suppress the warnings globally. Default is True.
         log_severity_level (int): 0:DEBUG, 1:INFO, 2:WARNING. 3:ERROR, 4:CRITICAL/FATAL. Default is 1.
 
         extra_options (Dict[str, Any]): Dictionary for additional options. Default is an empty dictionary.
@@ -101,6 +102,7 @@ class QuantizationConfig:
 
     debug_mode: bool = False
     print_summary: bool = True
+    ignore_warnings: bool = True
     log_severity_level: int = 1
 
     extra_options: Dict[str, Any] = field(default_factory=dict)
