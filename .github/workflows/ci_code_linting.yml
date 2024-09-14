@@ -14,10 +14,16 @@ on:
       - main
   workflow_dispatch:
 
+# needs to make sure action can clean up workspace if abort this workflow
+# concurrency:
+#   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+#   cancel-in-progress: true
+
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
   linting-with-pre-commit:
     # The type of runner that the job will run on
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
     runs-on:
       group: enterpriseRunnerGroupAllOrgs
       labels: Ubuntu-20.04
@@ -34,12 +40,6 @@ jobs:
 
     - name: Install dependencies
       run: pip install pre-commit
-
-    # - name: Setup action cache
-    #   uses: actions/cache@v3
-    #   with:
-    #     path: ~/.cache/pre-commit
-    #     key: pre-commit-3|${{ env.pythonLocation }}|${{ hashFiles('.pre-commit-config.yaml') }}
 
     - name: Pre-commit check
       run: |

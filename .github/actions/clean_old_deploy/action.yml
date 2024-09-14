@@ -27,15 +27,13 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github_token }}
       run: |
         echo "Need to check all branches, if any branch was deleted, needs to delete it in gh-pages."
-        repo_all_branches=$(git branch -r | grep 'origin/' | sed 's/ *origin\///' | paste -sd, -)
-        echo $repo_all_branches
         page_all_branches=$(find . -type d \( -name "docs" -o -name "coverage" -o -name "testreports" -o -name "diff" \) -printf '%h\n' | sort -u | xargs -I {} bash -c 'if [ ! -d "{}/_sources" ] && [[ ! "$(basename "{}")" =~ _sources$ ]] && [[ ! "$(basename "{}")" == '.' ]]; then echo "{}"; fi' | sort -u | paste -sd, -)
-        echo $page_all_branches
         if [ -n "$page_all_branches" ]; then
           IFS=',' read -r -a page_all_branches <<< "$page_all_branches"
           for branch in "${page_all_branches[@]}"; do
-            if [[ ! "$repo_all_branches" =~ "$branch" ]]; then
-              echo "$branch was deleted, now need to delete its url in gh-pages."
+            branch=$(echo "$branch" | sed 's|^\./||')
+            if [[ ! $(git branch -r | grep "origin/$branch") ]]; then
+              echo "this branch $branch has been deleted, so needs to delete its deploy in pages."
               rm -rf $branch
             fi
           done
@@ -50,6 +48,8 @@ runs:
           git pull
           git commit -a -m "Clean out-of-date Pages ${GITHUB_SHA}"
           git push origin gh-pages
+          git config --global --unset user.name
+          git config --global --unset user.email
         else
           echo "working directory is clean. Do not need to push."
         fi
@@ -99,6 +99,8 @@ runs:
           git pull
           git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
           git push origin master
+          git config --global --unset user.name
+          git config --global --unset user.email
         else
           echo "The wiki's working directory is clean. Do not need to push."
         fi

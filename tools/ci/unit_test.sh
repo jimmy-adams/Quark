@@ -31,6 +31,13 @@ verify_envs(){
     echo "COVERAGE in test.sh is: $COVERAGE"
 }
 
+verify_quark(){
+    echo "import torch;print(torch.cuda.is_available())"
+    python -c 'import torch;print(torch.cuda.is_available())'
+    echo "import quark"
+    python -c 'import quark'
+}
+
 clear_compile_path(){
     COMPILE_DIR="/scratch/.cache/torch_extensions/py39_cpu/kernel_ext"
     if [ -d "$COMPILE_DIR" ]; then
@@ -66,8 +73,8 @@ unit_test(){
         conda activate quark_reg_ort18
         pytest -s --cov=../quark/ --cov-append --cov-report=html test_for_onnx/
         set +e
-        [ -f "./test/htmlcov/.gitignore" ] && rm ./test/htmlcov/.gitignore
         get_torch_and_onnx_coverage
+        [ -f "./htmlcov/.gitignore" ] && rm ./htmlcov/.gitignore
     else
         echo "Running ./test/run_all_test.sh..."
         ./test/run_all_test.sh

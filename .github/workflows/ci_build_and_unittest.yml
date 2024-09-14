@@ -6,11 +6,25 @@ on:
       - 'feature/**'
       - 'release/**'
       - main
+    paths:
+      - 'quark/**'
+      - 'examples/**'
+      - 'setup.py'
+      - 'requirements.txt'
+      - '**.yml'
+      - 'tools/ci/**'
   pull_request:
     branches:
       - 'feature/**'
       - 'release/**'
       - main
+    paths:
+      - 'quark/**'
+      - 'examples/**'
+      - 'setup.py'
+      - 'requirements.txt'
+      - '**.yml'
+      - 'tools/ci/**'
   workflow_dispatch:
 
 permissions:
@@ -19,9 +33,15 @@ permissions:
   id-token: write
   pull-requests: write
 
+# needs to make sure action can clean up workspace if abort this workflow
+# concurrency:
+#   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+#   cancel-in-progress: true
+
 jobs:
   build-install-test:
     runs-on: MI210
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
     outputs:
       result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
       diff_result_exists: ${{ steps.check_and_upload_diff_cov.outputs.result_exists }}
@@ -135,18 +155,20 @@ jobs:
             fi
           fi
 
-  clean:
-    runs-on: [Ubuntu20.04]
-    needs:
-      - build-install-test
-      - deploy
-    if: github.event_name == 'push'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v3
-        with:
-          ref: gh-pages
-      - name: Clean out-of-date Pages and WiKi
-        uses: ./.github/actions/clean_old_deploy
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+  # will add another workflow triggered by closed pr to clean out-of-date deploys.
+  # clean:
+  #   runs-on: [Ubuntu20.04]
+  #   needs:
+  #     - build-install-test
+  #     - deploy
+  #   if: github.event_name == 'push'
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v3
+  #       with:
+  #         ref: gh-pages
+  #     - name: Clean out-of-date Pages and WiKi
+  #       uses: ./.github/actions/clean_old_deploy
+  #       with:
+  #         github_token: ${{ secrets.GITHUB_TOKEN }}
+  #         delete_branch: ${{ needs.build-install-test.outputs.branch }}

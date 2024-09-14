@@ -5,12 +5,27 @@ on:
       - 'feature/**'
       - 'release/**'
       - main
+    paths:
+      - '**.rst'
+      - 'docs/**'
+      - 'quark/**' # autoapi needs to use source code
+      - '**.yml'
   pull_request:
     branches:
       - 'feature/**'
       - 'release/**'
       - main
+    paths:
+      - '**.rst'
+      - 'docs/**'
+      - 'quark/**' # autoapi needs to use source code
+      - '**.yml'
   workflow_dispatch:
+
+# needs to make sure action can clean up workspace if abort this workflow
+# concurrency:
+#   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+#   cancel-in-progress: true
 
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
@@ -27,6 +42,7 @@ defaults:
 jobs:
   # Build job
   build:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
     runs-on: [Ubuntu20.04]
     outputs:
       result_exists: ${{ steps.check_and_upload_docs.outputs.result_exists }}
