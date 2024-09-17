@@ -88,7 +88,8 @@ class ModelQuantizer:
         if spec is None:
             return None
 
-        params: Dict[str, Any] = {'high_percentile_q': 0.99, 'bit_width': spec.bit_width}
+        # `high_percentile_q = 99.999` is Brevitas default.
+        params: Dict[str, Any] = {'high_percentile_q': 99.999, 'bit_width': spec.bit_width, "narrow_range": False}
 
         if spec.quant_type is brevitas_config.QuantType.float_quant:
             params['exponent_bit_width'] = spec.exponent_bit_width
@@ -111,9 +112,10 @@ class ModelQuantizer:
         if spec is None:
             return None
 
+        # By default, Brevitas Int8WeightPerTensorFloat (https://github.com/Xilinx/brevitas/blob/v0.10.3/src/brevitas/quant/scaled_int.py#L159) uses `narrow_range=True`, while Int8ActPerTensorFloat uses `narrow_range=False`. quark.torch does not use narrow range (as of 0.5.0).
         params = {
             'bit_width': spec.bit_width,
-            'narrow_range': False,
+            'narrow_range': True,
             'scaling_impl': brevitas.core.scaling.standalone.ParameterFromStatsFromParameterScaling
         }
 
