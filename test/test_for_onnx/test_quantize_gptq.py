@@ -46,6 +46,9 @@ class DataReader(CalibrationDataReader):
         else:
             return None
 
+    def __len__(self):
+        return len(self.data)
+
     def rewind(self):
         self.index = 0
 
@@ -123,7 +126,7 @@ def prepare_config():
     config_copy = copy.deepcopy(U8S8_AAWS_CONFIG)
     config_copy.extra_options = {
         'UseGPTQ': True,
-        'GPTQ_Params': {
+        'GPTQParams': {
             'MSE': True,
             'GroupSize': 128,
             'ActOrder': True

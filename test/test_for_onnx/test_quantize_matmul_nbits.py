@@ -29,6 +29,9 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
 output_tensor = np.array([[
     0.13596348, 0.7069947 , -0.745268  , -0.8128995 , 0.25301066, 0.43890983, 0.10404871, 0.88007313, -0.11417447, -0.7310455
 ]]).astype(np.float32)
+output_tensor_gptq = np.array([[
+    0.14073174, 0.72223854, -0.7341187, -0.8268701, 0.22473133, 0.44346523, 0.1087392, 0.8950456, -0.13907433, -0.74229425
+]]).astype(np.float32)
 
 
 class DataReader(CalibrationDataReader):
@@ -125,6 +128,17 @@ def prepare_config():
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
+def prepare_config_gptq():
+    config_copy = copy.deepcopy(MATMUL_NBITS_CONFIG)
+    config_copy.extra_options['MatMulNBitsParams']['Symmetric'] = False
+    config_copy.extra_options['MatMulNBitsParams']['Algorithm'] = "GPTQ"
+    config_copy.extra_options['GPTQParams'] = {'MSE': False,
+                                               'GroupSize': 128,
+                                               'ActOrder': True,
+                                               'PerChannel': False}
+    quant_config = Config(global_quant_config=config_copy)
+    return quant_config
+
 
 def prepare_data():
     data_reader = DataReader(input_tensor)
@@ -161,6 +175,15 @@ def tensor_quantize_matmul_4bits():
     output = infer_quantized_model(quantized_model_path)
     return output
 
+def tensor_quantize_matmul_4bits_gptq():
+    input_model_path, output_model_path = prepare_model()
+    data_reader = prepare_data()
+    quant_config = prepare_config_gptq()
+    quantizer = prepare_quantizer(quant_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
+    output = infer_quantized_model(quantized_model_path)
+    return output
+
 
 class TestTensorQuantize(unittest.TestCase):
 
@@ -168,6 +191,12 @@ class TestTensorQuantize(unittest.TestCase):
         output = tensor_quantize_matmul_4bits()
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(comp_equal, True)
+
+    def test_quantize_gptq(self):
+        output_gptq = tensor_quantize_matmul_4bits_gptq()
+        comp_equal = np.allclose(output_gptq, output_tensor_gptq, atol=1e-1)
+        self.assertEqual(comp_equal, True)
+
 
 
 if __name__ == '__main__':

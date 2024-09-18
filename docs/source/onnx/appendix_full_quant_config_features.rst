@@ -487,7 +487,7 @@ Quantization Configuration
       model. The default is False.
    -  **UseGPTQ**: (Boolean) If True, GPTQ algorithm will be applied to the 
       model. The default is False.
-   -  **GPTQ_Params**: (Dictionary) A parameter used to specify the
+   -  **GPTQParams**: (Dictionary) A parameter used to specify the
       settings for GPTQ.
       
       -  **Bits**: (int) The quantization bits used in GPTQ. The default is 8.
@@ -503,7 +503,8 @@ Quantization Configuration
    -  **MatMulNBitsParams**: (Dictionary) A parameter used to specify the
       settings for MatMulNBits Quantizer.
       
-      -  **GroupSize**: (int) The block size in MatMulNBits Quantization determines how many columns of weights share a scale. The default is 128.
+      -  **Algorithm**: (str) The algorithm in MatMulNBits Quantization determines which algorithm ("DEFAULT", "GPTQ") to be used to quantize weights. The default is "DEFAULT".
+      -  **GroupSize**: (int) The block size in MatMulNBits Quantization determines how many weights share a scale. The default is 128.
       -  **Symmetric**: (Boolean) If True, symmetrize quantization for weights. The default is True.
       -  **Bits**: (int) The target bits to quantize. Only 4b quantization is supported for inference, additional bits support is planned.
       -  **AccuracyLevel**: (int) The quantization level of input, can be: 0(unset), 1(fp32), 2(fp16), 3(bf16), or 4(int8). The default is 0.

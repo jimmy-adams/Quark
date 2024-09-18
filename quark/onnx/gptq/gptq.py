@@ -19,6 +19,10 @@ from collections import OrderedDict
 from onnx import ModelProto, NodeProto, TensorProto
 from numpy.typing import NDArray
 
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
+
 
 class GPTQ():
 
@@ -58,7 +62,7 @@ class GPTQ():
         W = self.W.astype(np.float32)
 
         if not self.ready():
-            self.find_params(W, weight=True)
+            self.find_params(W)
 
         H = self.H
         del self.H
@@ -103,7 +107,7 @@ class GPTQ():
 
                 if groupsize != -1:
                     if (i1 + i) % groupsize == 0:
-                        self.find_params(W[:, (i1 + i):(i1 + i + groupsize)], weight=True)
+                        self.find_params(W[:, (i1 + i):(i1 + i + groupsize)])
                         scale_array: Union[List[NDArray[Any]], NDArray[Any]] = np.full((groupsize, 1), self.scale[0][0])
                         zero_array = np.full((groupsize, 1), self.zero[0][0])
                         scale_list.append(scale_array)
@@ -124,8 +128,6 @@ class GPTQ():
             Losses[:, i1:i2] = Losses1 / 2
 
             W[:, i2:] -= np.matmul(Err1, Hinv[i1:i2, i2:])
-
-        torch.cuda.synchronize()
 
         if actorder:
             invperm = np.argsort(perm)
@@ -149,20 +151,20 @@ class GPTQ():
         self.maxq = np.array(2**bits - 1)
         self.perchannel = perchannel
         self.sym = sym
-        self.mse = self.extra_options.get('GPTQ_Params', {}).get('MSE', False)
+        self.mse = self.extra_options.get('GPTQParams', {}).get('MSE', False)
         self.norm = norm
         self.grid = grid
         self.maxshrink = maxshrink
 
-    def find_params(self, x: NDArray[np.float32], weight: bool = False) -> None:
+    def find_params(self, x: NDArray[np.float32]) -> None:
         self.maxq = self.maxq
         shape = x.shape
         if not self.perchannel:
             x = x.flatten().reshape(1, -1)
 
-        tmp = np.zeros(x.shape[0], dtype=np.float16)
-        xmin = np.minimum(np.min(x, axis=1), tmp).astype(np.float16)
-        xmax = np.maximum(np.max(x, axis=1), tmp).astype(np.float16)
+        tmp = np.zeros(x.shape[0], dtype=np.float32)
+        xmin = np.minimum(np.min(x, axis=1), tmp).astype(np.float32)
+        xmax = np.maximum(np.max(x, axis=1), tmp).astype(np.float32)
 
         if self.sym:
             xmax = np.maximum(np.abs(xmin), xmax)
@@ -177,7 +179,7 @@ class GPTQ():
             self.scale = xmax
             self.zero = xmin
         else:
-            self.scale = (xmax - xmin) / (self.maxq - 1).astype(np.float16)
+            self.scale = (xmax - xmin) / (self.maxq - 1).astype(np.float32)
             if self.sym:
                 self.zero = np.full_like(self.scale, 0)
             else:
@@ -239,15 +241,16 @@ class GptqProcessor():
     def __init__(
             self,
             model_path: str,
-            float_model_path: str,
-            quantized_model_path: str,
+            float_model: Union[ModelProto, str],
+            quantized_model: Union[ModelProto, str],
             dataloader: torch.utils.data.DataLoader,  # type: ignore
             extra_options: Dict[str, Any],
             is_large: bool = True,
             providers: List[str] = ["CPUExecutionProvider"]) -> None:
-        self.float_model = onnx.load(float_model_path)
+        self.float_model = onnx.load(float_model) if isinstance(float_model, str) else float_model
+        self.quantized_model = onnx.load(quantized_model) if isinstance(quantized_model, str) else quantized_model
         self.onnx_model_float = OnnxModel(self.float_model)
-        self.onnx_model_quant = OnnxModel(onnx.load(quantized_model_path))
+        self.onnx_model_quant = OnnxModel(self.quantized_model)
 
         self.quant_node_list: List[NodeProto] = []
         self.ln_outputs: List[str] = []
@@ -261,14 +264,16 @@ class GptqProcessor():
         self.providers = providers
         self.extra_options = extra_options
 
-        self.bits = self.extra_options.get('GPTQ_Params', {}).get('Bits', 8)
-        self.blocksize = self.extra_options.get('GPTQ_Params', {}).get('BlockSize', 128)
-        self.percdamp = self.extra_options.get('GPTQ_Params', {}).get('PercDamp', 0.01)
-        self.groupsize = self.extra_options.get('GPTQ_Params', {}).get('GroupSize', -1)
-        self.actorder = self.extra_options.get('GPTQ_Params', {}).get('ActOrder', False)
-        self.perchannel = self.extra_options.get('GPTQ_Params', {}).get('PerChannel', False)
-        self.sym = self.extra_options.get('GPTQ_Params', {}).get('WeightSymmetric', False)
-        self.mse = self.extra_options.get('GPTQ_Params', {}).get('MSE', False)
+        self.bits = self.extra_options.get('GPTQParams', {}).get('Bits', 8)
+        self.blocksize = self.extra_options.get('GPTQParams', {}).get('BlockSize', 128)
+        self.percdamp = self.extra_options.get('GPTQParams', {}).get('PercDamp', 0.01)
+        self.groupsize = self.extra_options.get('GPTQParams', {}).get('GroupSize', -1)
+        self.actorder = self.extra_options.get('GPTQParams', {}).get('ActOrder', False)
+        self.perchannel = self.extra_options.get('GPTQParams', {}).get('PerChannel', False)
+        self.sym = self.extra_options.get('GPTQParams', {}).get('WeightSymmetric', False)
+        self.mse = self.extra_options.get('GPTQParams', {}).get('MSE', False)
+
+        self.accuracy_level = 0
 
     def init_gptq_quant(self) -> None:
         matmul_node_list = self.onnx_model_float.get_nodes_by_op_type("MatMul")
@@ -312,7 +317,7 @@ class GptqProcessor():
 
     def get_gptq_model(self) -> ModelProto:
         model = OnnxModel(onnx.load(self.gptq_model_path))
-        return self.onnx_model_float.model  # type:ignore
+        return model  # type:ignore
 
     def apply(self) -> ModelProto:
         # pre-processing
@@ -360,6 +365,126 @@ class GptqProcessor():
 
         self.remove_extend_output_node()
         self.onnx_model_quant.save_model_to_file(self.gptq_model_path,
+                                                 use_external_data_format=self.is_large,
+                                                 all_tensors_to_one_file=True)
+
+        return self.get_gptq_model()
+
+    def prepare_matmul4bits_node(self, node: NodeProto, quantized_weights: NDArray[Any], scale: NDArray[Any],
+                                 zero: NDArray[Any]) -> Tuple[NodeProto, List[TensorProto]]:
+        bits = self.extra_options.get('MatMulNBitsParams', {}).get('Bits', 4)
+        kwargs: Dict[str, Any] = {}
+        rows, cols = quantized_weights.shape
+        kwargs["K"] = rows
+        kwargs["N"] = cols
+        kwargs["bits"] = bits
+        group_size = self.groupsize if self.groupsize != -1 else quantized_weights.shape[0]
+        kwargs["block_size"] = group_size
+        blob_size = group_size // 2
+        k_blocks = (rows + group_size - 1) // group_size
+
+        # Add paddings if needed
+        pad_len = k_blocks * group_size - quantized_weights.shape[0]
+        if pad_len > 0:
+            quantized_weights = np.pad(quantized_weights, ((0, pad_len), (0, 0)), "constant")
+
+        # prepare weight
+        quantized_weights = np.transpose(scale) * (quantized_weights - np.transpose(zero))
+        quantized_weights = np.reshape(quantized_weights.T, (-1, group_size))
+        min_q = np.min(quantized_weights, axis=1, keepdims=True)
+        max_q = np.max(quantized_weights, axis=1, keepdims=True)
+        range_q = np.maximum(np.abs(min_q), np.abs(max_q))
+        mask = range_q > 0
+        new_scale = np.ones(max_q.shape).astype(np.float32)
+
+        # prepare scale and zero
+        if self.sym:
+            new_scale[mask] = range_q / (2**(bits - 1) - 1)
+            new_zero = np.ones((quantized_weights.shape[0], 1)).astype(np.uint8)
+        else:
+            new_scale[max_q != min_q] = np.array(
+                [float(q) / (2**bits - 1) for q in (max_q - min_q)[max_q != min_q].flatten().tolist()])
+            new_zero = np.maximum(0,
+                                  np.minimum(2**bits - 1,
+                                             ((np.zeros(new_scale.shape) - min_q) / new_scale).round())).astype("uint8")
+
+        quantized_weights = np.clip(np.round(quantized_weights / new_scale) + new_zero, 0, 2**bits - 1).astype(np.uint8)
+
+        # create weight tensor
+        packed_weight = np.zeros((quantized_weights.shape[0], blob_size)).astype(np.uint8)
+        pack_weight_pair = (quantized_weights[:, ::2]) | (quantized_weights[:, 1::2] << 4)
+        packed_weight[:, :] = pack_weight_pair[:, :blob_size]
+        packed_weight = np.reshape(packed_weight, (-1, k_blocks, blob_size))
+        weight_tensor = onnx.numpy_helper.from_array(packed_weight)  # noqa: N806
+        weight_tensor.name = node.input[1] + "_Q4"
+
+        # create scale tensor
+        new_scale = np.reshape(new_scale, (-1, k_blocks))
+        scale_tensor = onnx.numpy_helper.from_array(new_scale)
+        scale_tensor.name = node.input[1] + "_scales"
+
+        # create zero tensor
+        packed_zero = np.full((new_zero.shape[0], 1), 136, dtype="uint8")
+        packed_zero[:packed_zero.shape[0] // 2, :] = (new_zero[::2, :]) | (new_zero[1::2, :] << 4)
+        zero_tensor = onnx.numpy_helper.from_array(packed_zero)
+        zero_tensor.name = node.input[1] + "_zero_points"
+
+        # create matmul4bits node
+        input_names = [node.input[0], weight_tensor.name, scale_tensor.name, zero_tensor.name]
+        new_inits = [weight_tensor, scale_tensor, zero_tensor]
+
+        matmul_q4_node = onnx.helper.make_node(
+            "MatMulNBits",
+            inputs=input_names,
+            outputs=[node.output[0]],
+            name=node.name + "_Q4" if node.name else "",
+            domain="com.microsoft",
+            **kwargs,
+        )
+
+        return matmul_q4_node, new_inits
+
+    def apply_matmul4bits(self) -> ModelProto:
+        # pre-processing
+        self.init_gptq_quant()
+        graph = self.onnx_model_float.model.graph
+        new_nodes = []
+
+        for node in graph.node:
+            if (node.op_type != 'MatMul') or (node not in self.quant_node_list):
+                new_nodes.append(node)
+                continue
+
+            out_dict_emd = self.out_dict[node.input[0]]
+            weight_init = self.onnx_model_float.get_initializer(node.input[1])
+            weight_data = onnx.numpy_helper.to_array(weight_init, self.base_dir).copy()
+            quantized_per_channel_data_list = []
+
+            # GPTQ process
+            if node.op_type == 'MatMul':
+                weight_data = np.transpose(weight_data)
+            gptq = GPTQ(weight_data, self.extra_options)
+            gptq.configure(bits=4, perchannel=self.perchannel, sym=self.sym, mse=self.mse, trits=False)
+            gptq.add_batch(out_dict_emd)
+            quantized_weights, scale, zero = gptq.fasterquant(blocksize=self.blocksize,
+                                                              percdamp=self.percdamp,
+                                                              groupsize=self.groupsize,
+                                                              actorder=self.actorder)
+            quantized_per_channel_data_list.append(quantized_weights)
+            quantized_weights = np.concatenate(quantized_per_channel_data_list, axis=1)
+            if node.op_type == 'MatMul':
+                quantized_weights = np.transpose(quantized_weights)
+            graph.initializer.remove(weight_init)
+
+            matmul_q4_node, new_inits = self.prepare_matmul4bits_node(node, quantized_weights, scale, zero)
+            graph.initializer.extend(new_inits)
+            new_nodes.append(matmul_q4_node)
+
+        graph.ClearField("node")
+        graph.node.extend(new_nodes)
+        self.remove_extend_output_node()
+
+        self.onnx_model_float.save_model_to_file(self.gptq_model_path,
                                                  use_external_data_format=self.is_large,
                                                  all_tensors_to_one_file=True)
 

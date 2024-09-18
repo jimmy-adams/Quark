@@ -14,6 +14,8 @@ from typing import Optional, Tuple, Any, Dict, List
 import numpy as np
 import numpy.typing as npt
 import onnx
+from pathlib import Path
+
 from onnx.onnx_pb import GraphProto, ModelProto, NodeProto, TensorProto
 
 from onnxruntime.capi._pybind_state import quantize_matmul_4bits
@@ -54,6 +56,26 @@ class DefaultWeightOnlyQuantConfig(WeightOnlyQuantConfig):
         self.accuracy_level = accuracy_level
 
 
+class GPTQWeightOnlyQuantConfig(WeightOnlyQuantConfig):
+
+    def __init__(
+            self,
+            calibration_data_reader: torch.utils.data.DataLoader,  # type: ignore
+            percdamp: float = 0.01,
+            block_size: int = 128,
+            actorder: bool = False,
+            mse: bool = False,
+            perchannel: bool = True):
+        super().__init__(algorithm="GPTQ")
+        self.calibration_data_reader = calibration_data_reader
+        self.percdamp = percdamp
+        self.block_size = block_size
+
+        self.actorder = actorder
+        self.mse = mse
+        self.perchannel = perchannel
+
+
 def get_onnx_initializer(name: str, graph_path: list[GraphProto]) -> Tuple[Optional[TensorProto], Any]:
     for gid in range(len(graph_path) - 1, -1, -1):
         graph = graph_path[gid]
@@ -75,7 +97,6 @@ class DefaultWeightOnlyQuantizer:
         if len(fp32weight.shape) != 2:
             raise ValueError("Current int4 block quantization only supports 2D tensors!")
         rows, cols = fp32weight.shape
-
         block_size = self.config.block_size
         blob_size = block_size // 2
         k_blocks = (rows + block_size - 1) // block_size
@@ -155,30 +176,33 @@ class DefaultWeightOnlyQuantizer:
 class MatMulNBitsQuantizer:
     """Perform 4b quantization of constant MatMul weights"""
 
-    def __init__(
-        self,
-        model: ModelProto | str,
-        block_size: int = 128,
-        is_symmetric: bool = False,
-        bits: int = 4,
-        accuracy_level: int | None = None,
-        nodes_to_exclude: Optional[List[str]] = None,
-        algo_config: Optional[WeightOnlyQuantConfig] = None,
-    ):
+    def __init__(self,
+                 model: ModelProto | str,
+                 block_size: int = 128,
+                 is_symmetric: bool = False,
+                 bits: int = 4,
+                 accuracy_level: int | None = None,
+                 nodes_to_exclude: Optional[List[str]] = None,
+                 algo_config: Optional[WeightOnlyQuantConfig] = None,
+                 extra_options: Dict[str, Any] = {}):
         if nodes_to_exclude is None:
             nodes_to_exclude = []
         self.model = ONNXModel(onnx.load(model)) if isinstance(model, str) else ONNXModel(model)
+        self.model_gptq = onnx.load(model) if isinstance(model, str) else model
         self.model_path = model if isinstance(model, str) else None
         self.block_size = block_size
         self.is_symmetric = is_symmetric
         self.accuracy_level = accuracy_level
         self.nodes_to_exclude = set(nodes_to_exclude)
-        algo_config = DefaultWeightOnlyQuantConfig(block_size=block_size,
-                                                   is_symmetric=is_symmetric,
-                                                   bits=bits,
-                                                   accuracy_level=accuracy_level)
+        if algo_config is None:
+            algo_config = DefaultWeightOnlyQuantConfig(block_size=block_size,
+                                                       is_symmetric=is_symmetric,
+                                                       bits=bits,
+                                                       accuracy_level=accuracy_level)
         self.algo_config = algo_config
-        self.node_quantizer = DefaultWeightOnlyQuantizer(self.algo_config)
+        if self.algo_config.algorithm in ["DEFAULT"]:
+            self.node_quantizer = DefaultWeightOnlyQuantizer(self.algo_config)  # type: ignore
+        self.extra_options = extra_options
 
     def _process_subgraph(self, graph_stack: list[GraphProto]) -> GraphProto:
         new_nodes = []
@@ -236,3 +260,15 @@ class MatMulNBitsQuantizer:
                 opset_import.extend([onnx.helper.make_opsetid("com.microsoft", 1)])
             self._process_subgraph(graph_stack)
             self.model.clean_initializers()
+        elif self.algo_config.algorithm in ["GPTQ"]:
+            from quark.onnx.gptq.gptq import GptqProcessor
+            import tempfile
+            gptq_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
+            gptq_model_output = Path(gptq_path.name).joinpath("gptq_model.onnx").as_posix()
+            gptq_processor = GptqProcessor(
+                gptq_model_output,
+                self.model_gptq,
+                self.model_gptq,
+                self.algo_config.calibration_data_reader,  # type: ignore[attr-defined]
+                self.extra_options)
+            self.model = gptq_processor.apply_matmul4bits()

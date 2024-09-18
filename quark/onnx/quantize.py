@@ -44,7 +44,7 @@ else:
     from .quantizers.npu_transformer_quantizer import QDQNPUTransformerQuantizer
     from .quantizers.extended_quantizer import VitisExtendedQuantizer
     from .quantizers.bfp_quantizer import VitisBFPQuantizer
-from .quantizers.matmul_nbits_quantizer import MatMulNBitsQuantizer
+from .quantizers.matmul_nbits_quantizer import MatMulNBitsQuantizer, DefaultWeightOnlyQuantConfig, GPTQWeightOnlyQuantConfig
 
 logger = ScreenLogger(__name__)
 
@@ -176,8 +176,7 @@ def quantize_static(
     if check_qdq_model(model_input):
         logger.error(
             "The input model is already a quantized model. Please make sure that input model is a float model.")
-    if not extra_options.get("UseMatMulNBits", False):
-        cached_data_reader = CachedDataReader(calibration_data_reader, None, convert_nchw_to_nhwc)
+    cached_data_reader = CachedDataReader(calibration_data_reader, None, convert_nchw_to_nhwc)
 
     is_save_hist = False
     if "SaveTensorHistFig" in extra_options and extra_options["SaveTensorHistFig"]:
@@ -479,14 +478,32 @@ def quantize_static(
         else:
             matmul_nbits_accuracy_level = 0
 
+        algo_config: Union[DefaultWeightOnlyQuantConfig, GPTQWeightOnlyQuantConfig, None] = None
+        if extra_options.get("MatMulNBitsParams", {}).get("Algorithm", "DEFAULT") == "GPTQ":
+            algo_config = GPTQWeightOnlyQuantConfig(calibration_data_reader=cached_data_reader,
+                                                    percdamp=extra_options.get('GPTQParams', {}).get('PercDamp', 0.01),
+                                                    block_size=extra_options.get('GPTQParams',
+                                                                                 {}).get('BlockSize', 128),
+                                                    actorder=extra_options.get('GPTQParams', {}).get('ActOrder', False),
+                                                    mse=extra_options.get('GPTQParams', {}).get('MSE', False),
+                                                    perchannel=extra_options.get('GPTQParams',
+                                                                                 {}).get('PerChannel', False))
+        else:
+            algo_config = DefaultWeightOnlyQuantConfig(block_size=matmul_nbits_group_size,
+                                                       is_symmetric=matmul_nbits_symmetric,
+                                                       bits=matmul_nbits_bits,
+                                                       accuracy_level=matmul_nbits_accuracy_level)
+
         quantizer = MatMulNBitsQuantizer(model,
                                          matmul_nbits_group_size,
                                          matmul_nbits_symmetric,
                                          matmul_nbits_bits,
                                          accuracy_level=matmul_nbits_accuracy_level,
-                                         algo_config=None)
+                                         algo_config=algo_config,
+                                         extra_options=extra_options)
         quantizer.quantize_model()
         quantizer.model.save_model_to_file(model_output, use_external_data_format)
+        cached_data_reader.reset_iter()
 
     # TODO: Refactor logics for quantize.py in the future.
     optimized_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
