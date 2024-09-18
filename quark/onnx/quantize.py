@@ -776,7 +776,7 @@ def quantize_static(
         onnx.save(model, model_output)
 
     if include_auto_mp:
-        from quark.onnx.finetuning.auto_mixprecision import auto_mixprecision
+        from quark.onnx.mprecision.auto_mixprecision import auto_mixprecision
         cached_data_reader.reset_iter()
         model = auto_mixprecision(model_input, model_output, cached_data_reader, activation_type, weight_type,
                                   extra_options)
