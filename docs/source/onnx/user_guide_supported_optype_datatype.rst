@@ -1,27 +1,27 @@
-Quark for ONNX - Supported DataType and OpType
-==============================================
+Quark for ONNX - Supported Data Type and Op Type
+================================================
 
-Supported Datatype
+Supported Data Type
 ------------------
 
 Summary Table
 ~~~~~~~~~~~~~
 
-+--------------------+
-| Supported Datatype |
-+====================+
-| Int8 / Uint8       |
-+--------------------+
-| Int16 / Uint16     |
-+--------------------+
-| Int32 / Uint32     |
-+--------------------+
-| Float16            |
-+--------------------+
-| BFloat16           |
-+--------------------+
-| BFP16              |
-+--------------------+
++---------------------+
+| Supported Data Type |
++=====================+
+| Int8 / Uint8        |
++---------------------+
+| Int16 / Uint16      |
++---------------------+
+| Int32 / Uint32      |
++---------------------+
+| Float16             |
++---------------------+
+| BFloat16            |
++---------------------+
+| BFP16               |
++---------------------+
 
 **Note**: When installing on Windows, Visual Studio is required. The minimum version of Visual Studio is Visual Studio 2022. During the compilation process,There are two ways to use it:
 
@@ -182,8 +182,8 @@ before quantization, reducing redundant nodes such as cast in the model.
 onnxsim to simplify the ONNX model. Please make sure that onnxsim is
 installed by using 'python -m pip install onnxsim'.
 
-Supported OpType
-----------------
+Supported Op Type
+-----------------
 
 .. _summary-table-1:
 

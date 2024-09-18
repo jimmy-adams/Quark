@@ -11,7 +11,7 @@ Tutorial: Using BFP16 (Block floating point) with Quark
 Introduction
 ------------
 
-In this tutorial, we will learn how to use BFP16 datatype with Quark.
+In this tutorial, we will learn how to use BFP16 data type with Quark.
 
 BFP is short for block floating point. A floating point number consists
 of 1 sign bit, 8 exponent bits and 23 mantissa bits. The main idea of

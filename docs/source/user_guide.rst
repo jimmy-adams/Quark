@@ -36,7 +36,7 @@ More details:
 * :doc:`Configuring Quark for ONNX <./onnx/user_guide_config_description>`
 * :doc:`Adding Calibration Datasets <./onnx/user_guide_datareader>`
 * :doc:`Feature Description <./onnx/user_guide_feature_description>`
-* :doc:`Supported Datatype and OpType <./onnx/user_guide_supported_optype_datatype>`
+* :doc:`Supported Data Type and Op Type <./onnx/user_guide_supported_optype_datatype>`
 * :doc:`Accuracy Improvement <./onnx/user_guide_accuracy_improvement>`
 * :doc:`Optional Utilities <./onnx/user_guide_optional_utilities>`
 * :doc:`Tools <./onnx/user_guide_tools>`

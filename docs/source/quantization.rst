@@ -22,7 +22,7 @@ This is quantization and if we apply this to a neural network, it means we can u
 
 However, it usually isn’t that simple.
 
-Numbers are often in decimal format which generally uses a standard known as IEEE-754 floating point and we can’t just strip a few bytes off these more complicated datatypes.
+Numbers are often in decimal format which generally uses a standard known as IEEE-754 floating point and we can’t just strip a few bytes off these more complicated data types.
 
 To illustrate this, let’s represent 1024 in 32-bit floating point:
 
@@ -35,7 +35,7 @@ In fact there are a lot of things to consider when quantizing:
 
 - It may be a **lossy** compression where we irrecoverably lose precision, perhaps 1024.23 may have to be converted to 1024.0 or 1024.5 at a lower bit width.
 - The result of arithmetic using quantized values may **overflow** and require a larger bit width to hold the value e.g. 255 can be held in 8 bits (``1111 1111``) but 255*2 = 510 requires 9 (``1 1111 1110``). 
-- There are lots of different datatypes we can quantize values to such as 16 to 4 bit integers, 16 to 4 bit floating points and even newer exotic composite types like MX.
+- There are lots of different data types we can quantize values to such as 16 to 4 bit integers, 16 to 4 bit floating points and even newer exotic composite types like MX.
 
 This is why we want to use a library like **Quark** which can handle all these details for us. **Quark** can even help restore model accuracy that may be lost after quantization through various post training quantization techniques.
 
@@ -56,9 +56,9 @@ Instead the quantization is simulated by compressing the value down and then dec
 .. figure:: ./_static/quant/fake_quantize.png
    :align: center 
 
-This means that if we want to perform inference on the quantized model in **Quark**, the operations will be performed at the higher bit width (so no hardware support for the quantized datatype will be required) but the results will be representative of the accuracy we can expect when the quantization is finalised.
+This means that if we want to perform inference on the quantized model in **Quark**, the operations will be performed at the higher bit width (so no hardware support for the quantized data type will be required) but the results will be representative of the accuracy we can expect when the quantization is finalised.
 
-When are values actually converted into their quantized datatypes?
+When are values actually converted into their quantized data types?
 ------------------------------------------------------------------
 
 In the `pytorch quantization libraries <https://docs.pytorch.wiki/en/generated/torch.quantization.convert.html>`__ we would explicitly force the quantization to be applied with a function call.
