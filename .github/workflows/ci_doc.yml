@@ -5,21 +5,16 @@ on:
       - 'feature/**'
       - 'release/**'
       - main
-    paths:
-      - '**.rst'
-      - 'docs/**'
-      - 'quark/**' # autoapi needs to use source code
-      - '**.yml'
   pull_request:
     branches:
       - 'feature/**'
       - 'release/**'
       - main
-    paths:
-      - '**.rst'
-      - 'docs/**'
-      - 'quark/**' # autoapi needs to use source code
-      - '**.yml'
+    types:  # default: opened, synchronize, reopened
+      - opened
+      - reopened
+      - ready_for_review
+      - synchronize
   workflow_dispatch:
 
 # needs to make sure action can clean up workspace if abort this workflow
@@ -48,10 +43,26 @@ jobs:
       result_exists: ${{ steps.check_and_upload_docs.outputs.result_exists }}
       branch:  ${{ steps.get_branch_name.outputs.branch }}
     steps:
-      - name: Checkout
+      - name: Check out source code
         uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+      - name: Check if needs to build
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          changed_files=$(git diff --name-only origin/${{ github.event.pull_request.base.ref }} HEAD)
+          echo $changed_files
+          if echo "$changed_files" | grep -qE '^(quark/|docs/|.*\.rst|.*\.yml)'; then
+            # if echo "$changed_files" | grep -qE '^(quark/|examples/|setup.py|requirements.txt|.*\.yml|tools/ci/)'; then
+            echo "Changes detected in specified paths, running this workflow..."
+            echo "files_changed=true" >> $GITHUB_ENV
+          else
+            echo "No changes detected in specified paths, so skipping this workflow..."
+            echo "files_changed=false" >> $GITHUB_ENV
+          fi
       - uses: actions/setup-python@v3
       - name: Install dependencies
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
         run: |
           pip install --upgrade pip
           cd docs
@@ -62,12 +73,14 @@ jobs:
         uses: actions/configure-pages@v2
 
       - name: Build with sphinx
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
         run: |
           cd docs
           ./build.sh
 
       - name: Get Branch name
         id: get_branch_name
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
         run: |
           if [[ ${{ github.event_name }} == 'push' || ${{ github.event_name }} == 'workflow_dispatch' ]]; then
             branch=${{ github.ref_name }}
@@ -79,6 +92,7 @@ jobs:
           echo "::set-output name=branch::$branch"
 
       - name: Check and upload docs
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
         id: check_and_upload_docs
         uses: ./.github/actions/check_and_upload
         with:

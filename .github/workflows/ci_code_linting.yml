@@ -12,6 +12,11 @@ on:
       - 'feature/**'
       - 'release/**'
       - main
+    types:  # default: opened, synchronize, reopened
+      - opened
+      - reopened
+      - ready_for_review
+      - synchronize
   workflow_dispatch:
 
 # needs to make sure action can clean up workspace if abort this workflow

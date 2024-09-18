@@ -6,25 +6,16 @@ on:
       - 'feature/**'
       - 'release/**'
       - main
-    paths:
-      - 'quark/**'
-      - 'examples/**'
-      - 'setup.py'
-      - 'requirements.txt'
-      - '**.yml'
-      - 'tools/ci/**'
   pull_request:
     branches:
       - 'feature/**'
       - 'release/**'
       - main
-    paths:
-      - 'quark/**'
-      - 'examples/**'
-      - 'setup.py'
-      - 'requirements.txt'
-      - '**.yml'
-      - 'tools/ci/**'
+    types:  # default: opened, synchronize, reopened
+      - opened
+      - reopened
+      - ready_for_review
+      - synchronize
   workflow_dispatch:
 
 permissions:
@@ -47,17 +38,30 @@ jobs:
       diff_result_exists: ${{ steps.check_and_upload_diff_cov.outputs.result_exists }}
       branch: ${{ steps.get_branch_name.outputs.branch }}
     steps:
-    - uses: actions/checkout@v3
-      name: Check out source code
+    - name: Check out source code
+      uses: actions/checkout@v3
       with:
         fetch-depth: 0
-
-    - name: Run unit test
+    - name: Check if needs to run unit test
+      if: ${{ github.event_name == 'pull_request' }}
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
+        changed_files=$(git diff --name-only origin/${{ github.event.pull_request.base.ref }} HEAD)
+        echo $changed_files
+        if echo "$changed_files" | grep -qE '^(quark/|test/|setup.py|requirements\.txt$|.*\.yml|tools/ci/)'; then
+          echo "Changes detected in specified paths, running this workflow..."
+          echo "files_changed=true" >> $GITHUB_ENV
+        else
+          echo "No changes detected in specified paths, so skipping this workflow..."
+          echo "files_changed=false" >> $GITHUB_ENV
+        fi
+    - name: Run unit test
+      if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
+      run: |
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
     - name: Get Branch name
       id: get_branch_name
+      if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
       run: |
         if [ ${{ github.event_name }} == 'push' ]; then
           branch=${{ github.ref_name }}
@@ -79,7 +83,7 @@ jobs:
     - uses: actions/setup-python@v3
 
     - name: (Pull Request) Diff cov
-      if: ${{ github.event_name == 'pull_request' }}
+      if: ${{ github.event_name == 'pull_request' && env.files_changed == 'true' }}
       run: |
         ./test/install_requirements.sh
         pip install coverage diff-cover
@@ -90,7 +94,7 @@ jobs:
         fi
 
     - name: (Pull Request) Check and upload diff coverage result
-      if: ${{ github.event_name == 'pull_request' }}
+      if: ${{ github.event_name == 'pull_request' && env.files_changed == 'true' }}
       id: check_and_upload_diff_cov
       uses: ./.github/actions/check_and_upload
       with:
