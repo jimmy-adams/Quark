@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.abspath('_ext'))
 sys.path.insert(0, os.path.abspath('docs'))
 
 def get_version_from_file():
-    with open('../../quark/version.txt', 'r') as f:
+    with open('version.txt', 'r') as f:
         return f.read().strip()
 # -- Project information -----------------------------------------------------
 
@@ -50,6 +50,7 @@ html_last_updated_fmt = datetime.now().strftime('%b %d, %Y')
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
 extensions = [
+    'myst_parser',
     'sphinx.ext.graphviz',
     'breathe',
     'sphinx.ext.autodoc',
@@ -59,23 +60,25 @@ extensions = [
     'sphinx.ext.coverage',
     'sphinx.ext.mathjax',
     'sphinx.ext.ifconfig',
-    # 'sphinx.ext.viewcode',
+    'sphinx.ext.viewcode',
     'sphinx.ext.githubpages',
-    "notfound.extension",
+    'notfound.extension',
 	#'recommonmark',
 	#'sphinx_markdown_tables',
 	#'edit_on_github',
     # Auto-generate section labels.
     #'sphinx.ext.autosectionlabel',	
-	#'rst2pdf.pdfbuilder',
-    "autoapi.extension"
+	#'rst2pdf.pdfbuilder'
 ]
 
-autoapi_dirs = ['../../quark']
-autoapi_keep_files = True
-autoapi_add_toctree_entry = False
-autoapi_options = ["members", "show-module-summary"]
-autoapi_ignore = []
+if "READTHEDOCS" not in os.environ:
+    # Read the Docs is based on github.com/amd/quark-documentation which does not contain source-code
+    extensions.append('autoapi.extension')
+    autoapi_dirs = ['../../quark']
+    autoapi_keep_files = True
+    autoapi_add_toctree_entry = False
+    autoapi_options = ["members", "show-module-summary"]
+    autoapi_ignore = []
 
 graphviz_output_format = 'svg'
 
@@ -159,9 +162,15 @@ highlight_language = 'none'
 # The theme to use for HTML and HTML Help pages.  See the documentation for
 # a list of builtin themes.
 #
-##html_theme = 'karma_sphinx_theme'
-# html_theme = 'rocm_docs_theme'
-html_theme = 'sphinx_book_theme'
+# html_theme = 'sphinx_book_theme'
+html_theme = 'rocm_docs_theme'
+
+# For 'rocm_docs_theme' them
+html_context = {}
+html_context["projects"] = {"quark": "https://quark.docs.amd.com"}
+if "READTHEDOCS" in os.environ:
+    html_context["READTHEDOCS"] = True
+
 ##html_theme_path = ["./_themes"]
 
 
@@ -170,9 +179,13 @@ html_theme = 'sphinx_book_theme'
 # documentation.
 #
 ##html_logo = '_static/xilinx-header-logo.svg'
+external_projects_current_project = "quark"
 html_theme_options = {
-    "link_main_doc": False,
-    "flavor": "local"
+    # "flavor": "rocm-docs-home",
+    "flavor": "local",
+    "repository_url": "https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark",
+    "repository_provider": "github",
+    "link_main_doc": False
 }
 
 # Add any paths that contain custom static files (such as style sheets) here,
@@ -300,5 +313,4 @@ if "READTHEDOCS" in os.environ:
 #            'auto_toc_tree_section': 'Contents',
 #            }, True)
 #    app.add_transform(AutoStructify)
-
 

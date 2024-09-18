@@ -26,8 +26,5 @@ find ../examples/onnx -type f -name "*.rst" | while IFS= read -r mdfile; do
 done
 
 echo "[QUARK-INFO] Build documents..."
-sphinx-build -M html ./_docs/ ../_docs_build/
-
-echo "[QUARK-INFO] Move config.py..."
-rm -f ./_docs/conf.py
-mv ./_docs/conf_for_github.py ./_docs/conf.py
+# Using LC_ALL=C to avoid https://stackoverflow.com/questions/14547631/python-locale-error-unsupported-locale-setting
+LC_ALL=C sphinx-build -M html ./_docs/ ../_docs_build/
