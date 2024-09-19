@@ -277,7 +277,7 @@ if __name__ == "__main__":
     parser.add_argument("--safetensors_model_dir", help="directory of safetensors model")
 
     parser.add_argument("--params_save", help="Model parameters save", action='store_true')
-    parser.add_argument("--save_dir", default="directory to save model parameters")
+    parser.add_argument("--save_dir", help="Directory to save model parameters as safetensors or pth, in the case when --params_save is used.", default="model_params")
 
     parser.add_argument("--params_load", help="Model parameters load", action="store_true")
     parser.add_argument("--json_path", help="Specify the path of saved json file")
