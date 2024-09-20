@@ -252,7 +252,7 @@ class AdaroundConstants:
 
 
 class AdaroundQuantizer(Quantizer):
-    """ Adaround Quantizer has a alpha paramter for optimizing weight rounding """
+    """ AdaRound Quantizer has a alpha paramter for optimizing weight rounding """
 
     def __init__(self,
                  scale: torch.Tensor,

@@ -35,9 +35,9 @@ class TrainLoss:
     @classmethod
     def calc_round_loss(cls, alpha: torch.Tensor, params: TrainParameters, cur_iter: int) -> Any:
         """
-        Calculate Rounding Loss (This is for Adaround optimization to learn weight rounding)
+        Calculate Rounding Loss (This is for AdaRound optimization to learn weight rounding)
         :param alpha: Parameter 'alpha' to be optimized
-        :param params: Optimization parameters for Adaround
+        :param params: Optimization parameters for AdaRound
         :param cur_iter: Current iteration
         :return: Rounding loss
         """

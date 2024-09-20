@@ -89,8 +89,8 @@ Quantization Configuration
    example, random_data_reader_input_shape=[[1, 1, 224, 224], [1, 2,
    224, 224]] for 2 inputs. Moreover, it is possible to use dict {name :
    shape} to specify a certain input, for example,
-   random_data_reader_input_shape={“image” : [1, 3, 224, 224]} for the
-   input named “image”. The default value is an empty list ([]).
+   random_data_reader_input_shape={"image" : [1, 3, 224, 224]} for the
+   input named "image". The default value is an empty list ([]).
 -  **per_channel**: (Boolean) Determines whether weights should be
    quantized per channel. The default value is False. For DPU/NPU
    devices, this must be set to False as they currently do not support
@@ -170,7 +170,7 @@ Quantization Configuration
 -  **include_sq**: (Boolean) This parameter is a flag that determines
    whether to optimize the models using SmoothQuant; it can improve the
    accuracy of some models. The default is False.
--  **include_auto_mp**: (Boolean) If Ture, the auto mixed precision will be turned on. 
+-  **include_auto_mp**: (Boolean) If True, the auto mixed precision will be turned on. 
    The default is False.
 -  **specific_tensor_precision**: (Boolean) This parameter is a flag
    that determines whether to use tensor-level mixed precision, this is
@@ -329,18 +329,18 @@ Quantization Configuration
       nodes when NPULimitationCheck is True. The default is True.
    -  **AdjustShiftWrite**: (Boolean) If True, adjust the shift write of
       nodes when NPULimitationCheck is True. The default is True.
-   -  **AdjustHardSigmoid**: (Boolean) If True, adjust the pos of hard
+   -  **AdjustHardSigmoid**: (Boolean) If True, adjust the position of hard
       sigmoid nodes when NPULimitationCheck is True. The default is
       True.
    -  **AdjustShiftSwish**: (Boolean) If True, adjust the shift swish
       when NPULimitationCheck is True. The default is True.
-   -  **AlignConcat**: (Boolean) If True, adjust the quantization pos of
+   -  **AlignConcat**: (Boolean) If True, adjust the quantization position of
       concat when NPULimitationCheck is True. The default is True.
-   -  **AlignPool**: (Boolean) If True, adjust the quantization pos of
+   -  **AlignPool**: (Boolean) If True, adjust the quantization position of
       pooling when NPULimitationCheck is True. The default is True.
-   -  **AlignPad**: (Boolean) If True, adjust the quantization pos of
+   -  **AlignPad**: (Boolean) If True, adjust the quantization position of
       pad when NPULimitationCheck is True. The default is True.
-   -  **AlignSlice**: (Boolean) If True, adjust the quantization pos of
+   -  **AlignSlice**: (Boolean) If True, adjust the quantization position of
       slice when NPULimitationCheck is True. The default is True.
    -  **ReplaceClip6Relu**: (Boolean) If True, Replace Clip(0,6) with
       Relu in the model. The default is False.
@@ -357,15 +357,15 @@ Quantization Configuration
    -  **FastFinetune**: (Dictionary) A parameter used to specify the
       settings for fast finetune.
       
-      -  **OptimAlgorithm**: (String) The specified algorithm for fast finetune. Optional values are “adaround” and “adaquant”. The
-         “adaround” adjusts the weights rounding function, which is
-         relatively stable and might converge faster. The “adaquant” trains
+      -  **OptimAlgorithm**: (String) The specified algorithm for fast finetune. Optional values are "adaround" and "adaquant". The
+         "adaround" adjusts the weights rounding function, which is
+         relatively stable and might converge faster. The "adaquant" trains
          the weight (and bias optional) directly, so might have a greater
          improvement if the parameters, especially the learning rate and
-         batch size, are optimal. The default value is “adaround”.
+         batch size, are optimal. The default value is "adaround".
       -  **OptimDevice**: (String) The compute device for fast finetune.
-         Optional values are “cpu”, “hip:0” and “cuda:0”. The default value
-         is “cpu”.
+         Optional values are "cpu", "hip:0" and "cuda:0". The default value
+         is "cpu".
       -  **FixedSeed**: (Int) Seed for random data generator, that makes
          the fast finetuned results could be reproduced.
       -  **DataSize**: (Int) Specifies the size of the data used for
@@ -449,7 +449,7 @@ Quantization Configuration
    -  **AutoMixprecision**: (Dictionary) A parameter used to specify the
       settings for auto mixed precision.
 
-      -  **DataSize**: (Int) Specifies the size of the data used for mix-precision. The entire datareader will be used by default.
+      -  **DataSize**: (Int) Specifies the size of the data used for mix-precision. The entire data reader will be used by default.
       -  **TargetOpType**: (Set) The user defined op type set for mix-precision. The default value is ('Conv', 'ConvTranspose', 'Gemm').
       -  **TargetQuantType**: (QuantType) Activation data type to be mixed in the model if 'ActTargetQuantType' is not given. Error will be raised if TargetQuantType is not specified.
       -  **ActTargetQuantType**: (QuantType) Activation data type to be mixed in the model. 
@@ -467,7 +467,7 @@ Quantization Configuration
       -  **Top1AccTarget**: (Float) The Top1 accuracy loss will be no larger than the Top1AccTarget. 
          If Top1AccTarget is not specified, the model will be quantized to the target quant type.
       -  **EvaluateFunction**: (Function) The function to measure top1 accuracy loss. Input of the function is model output(numpy tensor), 
-         output of the function is top1 accuracy(between 0~1). If EvaluateFunction is not specfied while Top1AccTarget is given, error will be raised. 
+         output of the function is top1 accuracy(between 0~1). If EvaluateFunction is not specified while Top1AccTarget is given, error will be raised. 
       -  **NumTarget**: (Int) Specified the number of nodes for mix-precision to minimize the loss. The default value of NumTarget is 0.
       -  **TargetTensors**: (List) Specified the names of nodes to mix into the target quant type. It's a experimental option and will be deprecated in the future. The default value is [].
       -  **TargetIndices**: (List) Specified the indices (based on sensitivity analysis results) of the nodes to mix into the target quant type. The default value is [].
@@ -493,11 +493,11 @@ Quantization Configuration
       -  **Bits**: (int) The quantization bits used in GPTQ. The default is 8.
       -  **BlockSize**: (int) The block size in GPTQ determines 
          how many columns of weights will be quantized for one update. The default is 128.
-      -  **GroupSize**: (int) The group size in GPTQ determins how many columns of weights share one set of scale and zero-point. The default is -1.
+      -  **GroupSize**: (int) The group size in GPTQ determines how many columns of weights share one set of scale and zero-point. The default is -1.
       -  **PercDamp**: (int) Percent of the average Hessian diagonal to use for dampening. The default is 0.01.
-      -  **ActOrder**: (Boolean) Determine whetehr to re-order Hessian matrix according the values of diag. The default is False.
-      -  **PerChannel**: (Boolean) Determine whetehr perform per-channel quantization in GPTQ. The default is False.
-      -  **MSE**: (Boolean) Determine whetehr to use MSE method to do data calibration in GPTQ. The default is False.
+      -  **ActOrder**: (Boolean) Determine whether to re-order Hessian matrix according the values of diag. The default is False.
+      -  **PerChannel**: (Boolean) Determine whether perform per-channel quantization in GPTQ. The default is False.
+      -  **MSE**: (Boolean) Determine whether to use MSE method to do data calibration in GPTQ. The default is False.
    -  **UseMatMulNBits**: (Boolean) If True, only quantize weights with nbits for MatMul of the
       model. The default is False.
    -  **MatMulNBitsParams**: (Dictionary) A parameter used to specify the

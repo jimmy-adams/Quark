@@ -35,6 +35,40 @@ defaults:
     shell: bash
 
 jobs:
+  lint-md:
+    name: "Markdown"
+    runs-on: Ubuntu
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      - name: Fetch config
+        shell: sh
+        run: |
+          test -f .markdownlint.yaml && echo "Using local config file" || curl --silent --show-error --fail --location https://raw.github.com/ROCm/rocm-docs-core/develop/.markdownlint.yaml -O
+      - name: Use markdownlint-cli2
+        uses: actions-ext/DavidAnson-markdownlint-cli2-action@v10.0.1
+        with:
+          globs: "**/*.md"
+
+  spelling:
+    name: "Spelling"
+    runs-on: Ubuntu
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      - name: Fetch config
+        if: ${{ ! contains( github.repository, 'rocm-docs-core') }}
+        shell: sh
+        run: |
+          # TODO: Deploy *public* .spellcheck.yaml and .wordlist.txt at quark.docs.amd.com or anyehrere else?
+          curl --silent --show-error --fail --location https://raw.github.com/ROCm/rocm-docs-core/develop/.spellcheck.yaml -O
+          curl --silent --show-error --fail --location https://raw.github.com/ROCm/rocm-docs-core/develop/.wordlist.txt >> .wordlist.txt
+      - name: Run spellcheck
+        uses: actions-ext/rojopolis-spellcheck-github-actions@0.30.0
+      - name: On fail
+        if: failure()
+        run: |
+          echo "Please check for spelling mistakes or add them to '.wordlist.txt' in the root of this project."
   # Build job
   build:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && github.event.pull_request.draft == false }}

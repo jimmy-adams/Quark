@@ -72,7 +72,7 @@ Place the calibration data files in a directory as follows:
 
 For Multi-Input Models:
 +++++++++++++++++++++++
-Organize the calibration data in subdirectories named after the input models:
+Organize the calibration data in sub-directories named after the input models:
 
 .. code-block:: plaintext
 

@@ -20,8 +20,8 @@ step will be provided on other chapter of the User Guide.
    output_model_path = "/path/to/output/model"
 
    # 2. Set Calibration Dataset
-   # `dr` (Data Reader) is an instance of CalibrationDataReader. When dr is None, the quantizer will use random data for calibration. Please refer to user guide for how to set up the CalibrationDataReader.  
-   dr = None
+   # `data_reader` (Data Reader) is an instance of CalibrationDataReader. When data_reader is None, the quantizer will use random data for calibration. Please refer to user guide for how to set up the CalibrationDataReader.  
+   data_reader = None
 
    # 3. Set quantization configuration
    quant_config = get_default_config("U8S8_AAWS")
@@ -29,7 +29,7 @@ step will be provided on other chapter of the User Guide.
    quantizer = ModelQuantizer(config)
 
    # 5. Quantize the ONNX model
-   quantizer.quantize_model(input_model_path, output_model_path, dr)
+   quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
 .. raw:: html
 

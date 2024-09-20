@@ -141,7 +141,7 @@ Quark for ONNX. This is a simple example code.
 Examples
 --------
 
-An example of quantizing a densenet121.ra_in1k model using the BFP16
+An example of quantizing a `densenet121.ra_in1k` model using the BFP16
 quantization is :doc:`available here <example_quark_onnx_BFP>`.
 
 .. raw:: html

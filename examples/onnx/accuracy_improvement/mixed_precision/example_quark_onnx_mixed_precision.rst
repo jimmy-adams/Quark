@@ -5,7 +5,7 @@
 Quark ONNX Quantization Example
 ===============================
 
-This folder contains an example of quantizing a densenet121.ra_in1k
+This folder contains an example of quantizing a `densenet121.ra_in1k`
 model using the ONNX quantizer of Quark. The example has the following
 parts:
 
@@ -30,7 +30,7 @@ Install the necessary python packages:
 Prepare model
 -------------
 
-Export onnx model from densenet121.ra_in1k torch model:
+Export onnx model from `densenet121.ra_in1k` torch model:
 
 ::
 
@@ -39,7 +39,7 @@ Export onnx model from densenet121.ra_in1k torch model:
 Prepare data
 ------------
 
-ILSVRC 2012, commonly known as ‘ImageNet’. This dataset provides access
+ILSVRC 2012, commonly known as 'ImageNet'. This dataset provides access
 to ImageNet (ILSVRC) 2012 which is the most commonly used subset of
 ImageNet. This dataset spans 1000 object classes and contains 50,000
 validation images.

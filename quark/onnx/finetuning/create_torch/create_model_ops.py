@@ -101,7 +101,7 @@ def convert_conv(node: onnx.NodeProto, layer_params: List[Any],
        This function supports onnx's Conv and ConvTranspose from 1 to 11.
         :param node : ONNX node.
         :param layer_params : Layer weight and bias parameters.
-        :param layer_qinfos : Layer quantization informations.
+        :param layer_qinfos : Layer quantization information.
         :return: Converted conv layer, perhaps it has a pad layer.
     """
 
@@ -201,7 +201,7 @@ def convert_gemm(node: onnx.NodeProto, layer_params: List[Any], layer_qinfos: Li
        This function supports onnx's Instance Norm from 6.
         :param node : ONNX node.
         :param layer_params : Layer weight and bias parameters.
-        :param layer_qinfos : Layer quantization informations.
+        :param layer_qinfos : Layer quantization information.
         :return: Converted Gemm layer.
     """
 
@@ -268,7 +268,7 @@ def convert_norm(node: onnx.NodeProto, layer_params: List[Any],
        This function supports onnx's Instance Norm from 6.
         :param node : ONNX node.
         :param layer_params : Layer weight and bias parameters.
-        :param layer_qinfos : Layer quantization informations.
+        :param layer_qinfos : Layer quantization information.
         :return: Converted norm (Instance Norm) layer.
     """
 

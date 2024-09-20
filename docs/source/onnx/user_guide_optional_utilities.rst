@@ -158,7 +158,7 @@ onnxruntime inference session before evaluation. For example:
 
    so = ort.SessionOptions()
    so.register_custom_ops_library(quark.onnx.get_library_path())
-   sess = ort.InferenceSession(quantized_model, so)
+   session = ort.InferenceSession(quantized_model, so)
 
 4. Dumping the Simulation Results
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

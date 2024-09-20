@@ -7,10 +7,10 @@
     Install PyTorch for the compute platform(CUDA, ROCM, CPU...). Version of torch >= 2.2.0.
     Install ONNX of version >= 1.12.0, ONNX Runtime of version ~= 1.17.0, onnxruntime-extensions of version >= 0.4.2
 
-2. Install quark whl package in current path by
+2. Install quark wheel package in current path by
 
-    ```
-    pip install [quark whl package].whl
+    ```bash
+    pip install [quark wheel package].whl
     ```
 
 3. (Optional) Verify the installation by running `python -c "import quark"`. If it does not report error, the installation is done.
@@ -36,4 +36,5 @@ For more information about Quark, please refers to the HTML documentation at `do
 For more examples of Quark, please refer to ``examples`` folder.
 
 ## License
+
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT

@@ -11,7 +11,7 @@ Since the quark.onnx tool only supports float32 models quantization currently, c
 
 Use the convert_fp16_to_fp32 tool to convert a float16 model to a float32 model:
 
-```
+```bash
 python -m pip install onnxsim
 python -m quark.onnx.tools.convert_fp16_to_fp32 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_32_ONNX_MODEL_PATH
 ```
@@ -24,7 +24,7 @@ Given that some models are designed with an input shape of NCHW instead of NHWC,
 
 Use the convert_nchw_to_nhwc tool to convert a NCHW model to a NHWC model:
 
-```
+```bash
 python -m quark.onnx.tools.convert_nchw_to_nhwc --input $NCHW_ONNX_MODEL_PATH --output $NHWC_ONNX_MODEL_PATH
 ```
 
@@ -34,7 +34,7 @@ Given some ONNX models without input for quantization, use random input for the 
 
 Use the random_quantize tool to quantize a onnx model:
 
-```
+```bash
 python -m quark.onnx.tools.random_quantize --input_model $FLOAT_ONNX_MODEL_PATH --quant_model $QUANTIZED_ONNX_MODEL_PATH
 ```
 
@@ -44,7 +44,7 @@ Given that some models are quantized by A8W8 NPU, it's convenient and efficient 
 
 Use the convert_a8w8_npu_to_a8w8_cpu tool to convert a A8W8 NPU model to a A8W8 CPU model:
 
-```
+```bash
 python -m quark.onnx.tools.convert_a8w8_npu_to_a8w8_cpu --input [INPUT_PATH] --output [OUTPUT_PATH]
 ```
 
@@ -54,8 +54,7 @@ Given that some models are mixed precision such as A18W8 and A8W8 mixed.
 
 Use the print_a16w8_a8w8_nodes tool to print names and quantity of A16W8 and A8W8 Conv, ConvTranspose and Gemm:
 
-```
-python -m quark.onnx.tools.print_a16w8_a8w8_nodes --input [INPUT_PATH]
+```bashpython -m quark.onnx.tools.print_a16w8_a8w8_nodes --input [INPUT_PATH]
 ```
 
 ## Remove initializers from input and upgrade ir versions if it is below 4
@@ -64,7 +63,7 @@ Models with ir_version below 4 requires to include initilizer in graph input tha
 
 Use the remove_initializer_from_input tool to upgrade ir versions if it is below 4 and remove initializers from input.
 
-```
+```bash
 python -m quark.onnx.tools.remove_initializer_from_input --input [INPUT_PATH] --output [OUTPUT_PATH]
 ```
 
@@ -74,7 +73,7 @@ Convert a U16U8 (activations are quantized by UINT16 and weights by UINT8) to a 
 
 Use the convert_u16u8_to_u8u8 tool to do the conversion:
 
-```
+```bash
 python -m quark.onnx.tools.convert_u16u8_to_u8u8 --input [INPUT_PATH] --output [OUTPUT_PATH]
 ```
 

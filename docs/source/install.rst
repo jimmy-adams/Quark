@@ -20,7 +20,7 @@ Installation
 Install from ZIP
 ~~~~~~~~~~~~~~~~
 
-**Step 1**: Download and unzip 📥quark.zip and there is a whl package in it. Or you can download whl package 📥quark.whl directly.
+**Step 1**: Download and unzip 📥quark.zip and there is a wheel package in it. Or you can download wheel package 📥quark.whl directly.
 
    `📥quark.zip release_version (recommend) <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.5.0+fae64a406.zip>`__
 
@@ -38,13 +38,13 @@ Install from ZIP
          + docs        # Off-line documentation of Quark.
          + README.md
 
-   We strongly recommend users download the zip file as it includes examples compatible with the whl package version.
+   We strongly recommend users download the zip file as it includes examples compatible with the wheel package version.
 
-**Step 2**: Install quark whl package by
+**Step 2**: Install quark wheel package by
 
    ::
 
-      pip install [quark whl package].whl
+      pip install [quark wheel package].whl
 
 Install from source code (internal only)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

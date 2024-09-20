@@ -417,7 +417,7 @@ def fake_quantize_mx6_mx9(input_tensor: torch.Tensor,
                           round_mode: int = 0,
                           quant_bit: int = 5,
                           **kwargs: Any) -> torch.Tensor:
-    """Fake Quantization Function for Shared Microexponents with Multi-Level Scaling (MX6, MX9)
+    """Fake Quantization Function for Shared Micro exponents with Multi-Level Scaling (MX6, MX9)
 
     Args:
         input_tensor (torch.Tensor): Input tensor.

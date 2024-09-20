@@ -163,7 +163,7 @@ Example of Saving in Eager Mode
    from quark.torch import save_params
    save_params(model, model_type=model_type, export_dir="./save_dir")
 
-Example of Saving in Fx-graph Mode
+Example of Saving in FX-graph Mode
 **********************************
 
 .. code:: python
@@ -193,7 +193,7 @@ Example of Loading in Eager Mode
    from quark.torch import load_params
    model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)
 
-Example of Loading in Fx-graph Mode
+Example of Loading in FX-graph Mode
 ***********************************
 
 .. code:: python

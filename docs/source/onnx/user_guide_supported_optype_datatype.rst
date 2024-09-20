@@ -73,7 +73,7 @@ VitisQuantType.QInt32/VitisQuantType.QUInt32.
 1.2 Quantizing Float32 Models to Float16 or BFloat16
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Besides interger data formats, the quantizer also supports quantizing
+Besides integer data formats, the quantizer also supports quantizing
 float32 models to float16 or bfloat16 data formats, just set the
 "activation_type" and "weight_type" to VitisQuantType.QFloat16 or
 VitisQuantType.QBFloat16.

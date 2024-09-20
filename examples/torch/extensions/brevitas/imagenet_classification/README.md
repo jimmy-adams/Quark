@@ -15,6 +15,7 @@ This example applies PTQ quantization on torchvision ViT B32 model, and exports 
 ```bash
 python main_quark.py --calibration-dir CALIBRATION_DIR --validation-dir VALIDATION_DIR --gpu 0 --export-onnx-qcdq --model-name vit_b_32
 ```
+
 <!--
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT

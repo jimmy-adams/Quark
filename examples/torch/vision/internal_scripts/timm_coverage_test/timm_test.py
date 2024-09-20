@@ -79,7 +79,7 @@ def main():
             quantized_model = None
             logger.exception(f"Quark model {str(model_name)} quant error: {str(e)}")
     else:
-        logger.info("FP32 model {} diff with  Fx.Graph, so skip quantization.".format(model_name))
+        logger.info("FP32 model {} diff with  fx.graph, so skip quantization.".format(model_name))
 
 
 

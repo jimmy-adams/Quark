@@ -21,7 +21,7 @@ The ``Config`` should be like:
    from quark.onnx.quantization.config.config import Config, get_default_config
    config = Config(global_quant_config=...)
 
-We defined some default global configrations, including
+We defined some default global configurations, including
 ``XINT8`` and ``U8S8_AAWS``, which can be
 used like this:
 
@@ -39,13 +39,13 @@ Quark for ONNX provides user with the default configurations to quickly start mo
 -  ``INT8_TRANSFORMER_DEFAULT``: Perform 8-bits, optimized for transformer quantization.
 -  ``INT16_TRANSFORMER_DEFAULT``: Perform 16-bits, optimized for transformer quantization.
 -  ``INT8_CNN_ACCURATE``: Perform 8-bits, optimized for CNN quantization. 
-   Some adavnced algorithms are applied to achieve higher accuracy, but will consume more time and memory space. 
+   Some advanced algorithms are applied to achieve higher accuracy, but will consume more time and memory space. 
 -  ``INT16_CNN_ACCURATE``: Perform 16-bits, optimized for CNN quantization. 
-   Some adavnced algorithms are applied to achieve higher accuracy, but will consume more time and memory space. 
+   Some advanced algorithms are applied to achieve higher accuracy, but will consume more time and memory space. 
 -  ``INT8_TRANSFORMER_ACCURATE``: Perform 8-bits, optimized for transformer quantization. 
-   Some adavnced algorithms are applied to achieve higher accuracy, but will consume more time and memory space. 
+   Some advanced algorithms are applied to achieve higher accuracy, but will consume more time and memory space. 
 -  ``INT16_TRANSFORMER_ACCURATE``: Perform 16-bits, optimized for transformer quantization. 
-   Some adavnced algorithms are applied to achieve higher accuracy, but will consume more time and memory space. 
+   Some advanced algorithms are applied to achieve higher accuracy, but will consume more time and memory space. 
 
 Quark for ONNX also provide more advanced default configurations to help users to quantize models with more options.
 
@@ -55,56 +55,56 @@ Quark for ONNX also provide more advanced default configurations to help users t
    quantization.
 -  ``XINT8_ADAROUND``: Perform uint8 activation, int8
    weight, optimized for NPU quantization. The adaround fast finetune
-   will be applied to perserve quantized accuracy.
+   will be applied to preserve quantized accuracy.
 -  ``XINT8_ADAQUANT``: Perform uint8 activation, int8
    weight, optimized for NPU quantization. The adaquant fast finetune
-   will be applied to perserve quantized accuracy.
+   will be applied to preserve quantized accuracy.
 -  ``S8S8_AAWS``: Perform int8 asymmetric activation,
    int8 symmetric weight quantization.
 -  ``S8S8_AAWS_ADAROUND``: Perform int8 asymmetric
    activation, int8 symmetric weight quantization. The adaround fast
-   finetune will be applied to perserve quantized accuracy.
+   finetune will be applied to preserve quantized accuracy.
 -  ``S8S8_AAWS_ADAQUANT``: Perform int8 asymmetric
    activation, int8 symmetric weight quantization. The adaquant fast
-   finetune will be applied to perserve quantized accuracy.
+   finetune will be applied to preserve quantized accuracy.
 -  ``U8S8_AAWS``: Perform uint8 asymmetric activation,
    int8 symmetric weight quantization.
 -  ``U8S8_AAWS_ADAROUND``:
    Perform uint8 asymmetric activation, int8 symmetric weight
-   quantization. The adaround fast finetune will be applied to perserve
+   quantization. The adaround fast finetune will be applied to preserve
    quantized accuracy.
 -  ``U8S8_AAWS_ADAQUANT``:
    Perform uint8 asymmetric activation, int8 symmetric weight
-   quantization. The adaquant fast finetune will be applied to perserve
+   quantization. The adaquant fast finetune will be applied to preserve
    quantized accuracy.
 -  ``S16S8_ASWS``:
    Perform int16 symmetric activation, int8 symmetric weight
    quantization.
 -  ``S16S8_ASWS_ADAROUND``:
    Perform int16 symmetric activation, int8 symmetric weight
-   quantization. The adaround fast finetune will be applied to perserve
+   quantization. The adaround fast finetune will be applied to preserve
    quantized accuracy.
 -  ``S16S8_ASWS_ADAQUANT``:
    Perform int16 symmetric activation, int8 symmetric weight
-   quantization. The adaquant fast finetune will be applied to perserve
+   quantization. The adaquant fast finetune will be applied to preserve
    quantized accuracy.
 -  ``U16S8_AAWS``:
    Perform uint16 asymmetric activation, int8 symmetric weight
    quantization.
 -  ``U16S8_AAWS_ADAROUND``:
    Perform uint16 asymmetric activation, int8 symmetric weight
-   quantization. The adaround fast finetune will be applied to perserve
+   quantization. The adaround fast finetune will be applied to preserve
    quantized accuracy.
 -  ``U16S8_AAWS_ADAQUANT``:
    Perform uint16 asymmetric activation, int8 symmetric weight
-   quantization. The adaquant fast finetune will be applied to perserve
+   quantization. The adaquant fast finetune will be applied to preserve
    quantized accuracy.
 -  ``BF16``:
    Perform bfloat16 activation, bfloat16 weight quantization.
 -  ``BFP16``:
    Perform BFP16 activation, BFP16 weight quantization.
 -  ``S16S16_MIXED_S8S8``:
-   Perform int16 activation, int16 weight mix-percision quantization.
+   Perform int16 activation, int16 weight mix-precision quantization.
 
 Customized Configurations
 ~~~~~~~~~~~~~~~~~~~~~~~~~

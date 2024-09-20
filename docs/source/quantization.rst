@@ -20,11 +20,11 @@ We can see over 2 bytes of memory (bits 31 to 11) are being used to store zeros,
 
 This is quantization and if we apply this to a neural network, it means we can use smaller models, running on cheaper hardware at potentially faster speeds than their original full sized versions!
 
-However, it usually isn’t that simple.
+However, it usually isn't that simple.
 
-Numbers are often in decimal format which generally uses a standard known as IEEE-754 floating point and we can’t just strip a few bytes off these more complicated data types.
+Numbers are often in decimal format which generally uses a standard known as IEEE-754 floating point and we can't just strip a few bytes off these more complicated data types.
 
-To illustrate this, let’s represent 1024 in 32-bit floating point:
+To illustrate this, let's represent 1024 in 32-bit floating point:
 
 .. figure:: ./_static/quant/floating_point.png
    :align: center 
@@ -42,9 +42,9 @@ This is why we want to use a library like **Quark** which can handle all these d
 Fake Quantization
 -----------------
 
-In order to make it easier to manipulate the quantized model and allow support for data types that may not have hardware level support, **Quark** uses a technique known as *simulated quantization* or as it’s more popularly, and confusingly, known, *fake quantization*.
+In order to make it easier to manipulate the quantized model and allow support for data types that may not have hardware level support, **Quark** uses a technique known as *simulated quantization* or as it's more popularly, and confusingly, known, *fake quantization*.
 
-So when we perform quantization in **Quark**, the values aren’t actually being directly quantized, they are being **fake quantized**.
+So when we perform quantization in **Quark**, the values aren't actually being directly quantized, they are being **fake quantized**.
 
 What does this mean?
 ~~~~~~~~~~~~~~~~~~~~

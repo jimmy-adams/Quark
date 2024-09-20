@@ -20,7 +20,7 @@ mantissa of each number shifting right accordingly.
 
 This
 `paper <https://proceedings.neurips.cc/paper/2020/file/747e32ab0fea7fbd2ad9ec03daa3f840-Paper.pdf>`__
-introduces the attemp to apply BFP to deep neural networks(DNNs). The
+introduces the attempt to apply BFP to deep neural networks(DNNs). The
 specific BFP16 is widely used across AI industry. The definition of
 BFP16 in quark is a block consisting of 8 numbers, the shared exponent
 consisting of 8 bits and the rest of each number consisting of 1 sign

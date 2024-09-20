@@ -403,7 +403,7 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                                        extra_options["AddQDQPairToWeight"])
 
         # The default behavior is that multiple nodes can share a QDQ pair as their inputs.
-        # In TRT, QDQ pair can’t be shared between nodes, so it will create dedicated QDQ pairs for each node.
+        # In TRT, QDQ pair can't be shared between nodes, so it will create dedicated QDQ pairs for each node.
         self.dedicated_qdq_pair = (False if extra_options is None or "DedicatedQDQPair" not in extra_options else
                                    extra_options["DedicatedQDQPair"])
         self.tensor_to_its_receiving_nodes: Dict[str, Any] = {}

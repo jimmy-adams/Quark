@@ -11,7 +11,7 @@
 
 :::{note}
 The preceding license applies to the [Quark repository](https://github.com/amd/quark-documentation), which
-primarily contains documentation. 
+primarily contains documentation.
 :::
 
 ```{note}

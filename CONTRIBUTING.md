@@ -121,7 +121,7 @@ git fetch upstream
 git pull --rebase upstream main
 ```
 
-#### Push your changes
+### Push your changes
 
 This is the last step before you can create a Pull Request.
 
@@ -142,11 +142,13 @@ clicking on *Create Pull Request*.
 
 Example: *\[feat\]\[export\]: Support internal format for quantized model*
 
-**CI Checks:**
+#### CI Checks
 
-Each Pull Request triggers several CI checks, including code builds, unit test runs, code linting, document generation, etc.
-Some checks are **optional**, while others are **required**. If any *required* CI check fails, the merge will be
-blocked until you fix the issues.
+Each Pull Request triggers several CI checks, including code builds, unit test,
+code linting, Markdown linting, spelling, document generation, etc.
+
+Some checks are **optional**, while others are **required**.
+If any *required* CI check fails, the merge will be blocked until you fix the issues.
 
 Each check generate:
 
@@ -155,6 +157,8 @@ Each check generate:
 * Document preview (a URL is posted as a comment in the PR)
 
 For more information about CI, please refer to [CI Workflow](#ci-workflow)
+
+##### Debugging CI warnings and errors
 
 The PR can raise warnings and/errors that must be addressed. Below is a summary of the main ones:
 
@@ -176,6 +180,52 @@ It shows the coverage rate of your new code by unit test cases in `./test/*`.
 
 If the diff coverage rate is lower than **95%**, the CI check will fail and you will need to add unit test cases to
 increase coverage again.
+
+**Markdown linting:**
+
+Automatic [Markdown](https://wikipedia.org/wiki/Markdown) and [CommonMark](https://commonmark.org/) linting are
+performed for each PR. When an issue is found in any Markdown files,
+the check will fail until you fix the issue.
+
+The current linter used for Markdown is `markdownlint`, which uses the
+[following rules](https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md).
+
+`markdownlint` can also be installed and run locally using the
+[markdownlint extension](https://marketplace.visualstudio.com/items?itemName=DavidAnson.vscode-markdownlint) on
+[Visual Studio Code](https://code.visualstudio.com/Download).
+
+For more information, please refer to [markdownlint](https://github.com/DavidAnson/markdownlint),
+[markdownlint-cli2](<https://github.com/DavidAnson/markdownlint-cli2>) and
+[markdownlint-cli2-action](https://github.com/DavidAnson/markdownlint-cli2-action>).
+
+**Spelling:**
+
+Code and documentation spelling is performed for eah PR. When a spelling or
+unknown word/acronym is detected, the CI check will fail.
+
+***Spelling errors***
+View the “Details” for a spell check and fix the misspelled words.
+
+***New words or Acronyms***
+Spell check may flag errors if it does not recognize a word.
+The reason could be that the word is not familiar to the dictionary used or an unfamiliar acronym.
+
+To get spell check to recognize this word, add it to the `.wordlist.txt` file, located at the root of the project.
+
+***Special keywords***
+If the word is not meant to be a dictionary word (see the Keyword examples below),
+but is still valid technical terminology, wrap the word with the backtick (`) key.
+
+***Keyword examples***
+
+* File or folder names
+* Commands or arguments
+* Code blocks
+* Names of executables or binaries
+
+The spellcheck configuration is maintained at `.spellcheck.yaml`.
+For more information, please refer to [PySpelling](https://facelessuser.github.io/pyspelling/>)
+and [spellcheck-github-actions](https://github.com/rojopolis/spellcheck-github-actions>).
 
 **Code Merging:**
 

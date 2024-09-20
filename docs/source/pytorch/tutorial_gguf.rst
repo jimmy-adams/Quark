@@ -306,7 +306,7 @@ The results are shown in table 2:
 
    <div style="text-align: center;">Table 2. Experiment results</div>
 
-**Note**: There might be discrepency between the perplexity obtained
+**Note**: There might be discrepancy between the perplexity obtained
 from GGUF model and that from Quark evaluation. There are two main
 reasons:
 

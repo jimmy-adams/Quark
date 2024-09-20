@@ -43,7 +43,7 @@ Export onnx model from mobilenetv2_050.lamb_in1k torch model:
 Prepare data
 ------------
 
-ILSVRC 2012, commonly known as ‘ImageNet’. This dataset provides access
+ILSVRC 2012, commonly known as 'ImageNet'. This dataset provides access
 to ImageNet (ILSVRC) 2012 which is the most commonly used subset of
 ImageNet. This dataset spans 1000 object classes and contains 50,000
 validation images.

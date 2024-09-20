@@ -143,12 +143,12 @@ to mix A16W8 and A8W8 as follows:
    -  WeightTargetQuantType: (Class) The quant type corresponding to
       weight in mixed precision has lower or equal precision. No default
       value; user needs to specify.
-   -  OutputIndex: (Integer) The index of output to caculate loss
-      betweenf float model and quantized model. The default value is 0.
+   -  OutputIndex: (Integer) The index of output to calculate loss
+      between float model and quantized model. The default value is 0.
    -  Top1AccTarget: (Float) Top1 accuracy loss that user could accept
       between float model and quantized model. No default value; user
       needs to specify.
-   -  EvaluateFunction: (Function) The function to caculate accuracy for
+   -  EvaluateFunction: (Function) The function to calculate accuracy for
       the model. Input of the function is model outputs(Tensor), output
       of the function is top1 accuracy(Float). No default function; user
       needs to provide.
@@ -229,7 +229,7 @@ package.
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 SmoothQuant(SQ) is another technique used to improve PTQ accuracy. It
-smoothes the outliers of the activation so that it loses as little
+smooths the outliers of the activation so that it loses as little
 precision as possible during quantization. Experiments show that using
 SQ technique can improve the PTQ accuracy of some models, especially for
 models with a large number of outliers in the activation. Here is an
