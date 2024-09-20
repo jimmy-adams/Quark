@@ -43,10 +43,10 @@ jobs:
         echo $updated
         echo "::set-output name=IS_UPDATED::${updated}"
 
-    - name: Set up Python
+    - name: Set python
       uses: actions/setup-python@v4
       with:
-        python-version: '3.9'
+        python-version: '>=3.9'
 
     - name: Install dependencies
       run: |
@@ -97,7 +97,10 @@ jobs:
         repository: amd/quark-documentation
         path: quark-documentation
         token: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}
-    - uses: actions/setup-python@v3
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '>=3.9'
     - name: Install dependencies
       run: |
         pip install --upgrade pip
