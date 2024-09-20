@@ -6,7 +6,7 @@
 # Update source/sphinx/requirements.txt from source/sphinx/requirements.in
 pip install pip-tools
 rm -f source/sphinx/requirements.txt
-pip-compile source/sphinx/requirements.in
+LC_ALL=C pip-compile source/sphinx/requirements.in
 
 # Install updated requirements.txt
 pip install -r source/sphinx/requirements.txt

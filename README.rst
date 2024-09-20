@@ -59,8 +59,9 @@ Key Features
    - **Automatic Mixed Precision:**  Achieve an optimal balance between accuracy and performance through automatic mixed precision.
 
 For further details on the features and capabilities of Quark, please refer to the
-`📖Documentation <https://quark.docs.amd.com>`__ and
-`💡Examples <https://quark.docs.amd.com/latest/example.html>`__ pages.
+`📖Documentation <https://quark.docs.amd.com>`__,
+`💡Pytorch examples <https://quark.docs.amd.com/latest/pytorch/pytorch_example.html>`__ and
+`💡ONNX examples <https://quark.docs.amd.com/latest/onnx/onnx_example.html>`__ pages.
 
 Installation
 ------------

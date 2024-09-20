@@ -39,6 +39,7 @@ Run Diffusion Model Without Quantization
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 -  Run SDXL:
+
 --------------------------------------
 
 .. code::
@@ -46,6 +47,7 @@ Run Diffusion Model Without Quantization
    python quantize_diffusers.py --model_id stabilityai/stable-diffusion-xl-base-1.0 --float
 
 -  Run SD1.5 Controlnet:
+
 --------------------------------------
 
 .. code::
@@ -57,6 +59,7 @@ Calibration and Export SafeTensor
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 -  Run Calibration and Export:
+
 --------------------------------------
 
 .. code::
@@ -67,6 +70,7 @@ Load SafeTensor and Test
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 -  Load and Test:
+
 --------------------------------------
 
 .. code::
@@ -74,9 +78,10 @@ Load SafeTensor and Test
    python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'}  --test_prompts {your test dataset file path} --load --saved_path {the path for your quantized model} --test --test_size {number of test prompts, default 5000}
 
 Load SafeTensor and Run with a prompt
-~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 -  Load and Run:
+
 --------------------------------------
 
 .. code::
@@ -84,7 +89,7 @@ Load SafeTensor and Run with a prompt
    python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'} --load --saved_path {the path for your quantized model} --prompt "A city at night with people walking around."
 
 Benchmark
---------------
+---------
 
 **MI210** GPU, diffusers==0.21.2
 

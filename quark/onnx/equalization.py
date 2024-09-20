@@ -194,9 +194,10 @@ class CLE_PAIR_TYPE(Enum):
 
 
 class Equalization(Optimize):
-    """
-    A class for layers equalization
+    """A class for layers equalization
+
     Args:
+
         model (onnx.ModelProto): The ONNX model to be optimized.
         op_types_to_quantize (list): A list of operation types to be quantized.
         nodes_to_quantize (list): A list of node names to be quantized.
