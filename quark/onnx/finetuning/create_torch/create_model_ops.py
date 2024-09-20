@@ -99,10 +99,11 @@ def convert_conv(node: onnx.NodeProto, layer_params: List[Any],
                  layer_qinfos: List[Any]) -> Tuple[QuantizeWrapper, Union[QuantizeWrapper, None]]:
     """Use to convert Conv ONNX node to Torch module (or called layer).
        This function supports onnx's Conv and ConvTranspose from 1 to 11.
-        :param node : ONNX node.
-        :param layer_params : Layer weight and bias parameters.
-        :param layer_qinfos : Layer quantization information.
-        :return: Converted conv layer, perhaps it has a pad layer.
+
+    :param node : ONNX node.
+    :param layer_params : Layer weight and bias parameters.
+    :param layer_qinfos : Layer quantization information.
+    :return: Converted conv layer, perhaps it has a pad layer.
     """
 
     def _extract_attributes(node: onnx.NodeProto) -> Dict[str, Any]:
@@ -199,10 +200,11 @@ def convert_conv(node: onnx.NodeProto, layer_params: List[Any],
 def convert_gemm(node: onnx.NodeProto, layer_params: List[Any], layer_qinfos: List[Any]) -> Tuple[QGemm, None]:
     """Use to convert Gemm ONNX node to Torch module.
        This function supports onnx's Instance Norm from 6.
-        :param node : ONNX node.
-        :param layer_params : Layer weight and bias parameters.
-        :param layer_qinfos : Layer quantization information.
-        :return: Converted Gemm layer.
+
+    :param node : ONNX node.
+    :param layer_params : Layer weight and bias parameters.
+    :param layer_qinfos : Layer quantization information.
+    :return: Converted Gemm layer.
     """
 
     def _extract_attributes(node: onnx.NodeProto) -> Dict[str, Any]:
@@ -266,10 +268,11 @@ def convert_norm(node: onnx.NodeProto, layer_params: List[Any],
                  layer_qinfos: List[Any]) -> Tuple[QInstanceNorm2d, None]:
     """Use to convert norm (Instance Norm) ONNX node to Torch module.
        This function supports onnx's Instance Norm from 6.
-        :param node : ONNX node.
-        :param layer_params : Layer weight and bias parameters.
-        :param layer_qinfos : Layer quantization information.
-        :return: Converted norm (Instance Norm) layer.
+
+    :param node : ONNX node.
+    :param layer_params : Layer weight and bias parameters.
+    :param layer_qinfos : Layer quantization information.
+    :return: Converted norm (Instance Norm) layer.
     """
 
     def _extract_attributes(node: onnx.NodeProto) -> Dict[str, Any]:
@@ -336,8 +339,9 @@ class Clip(nn.Module):
 
 def convert_act(node: onnx.NodeProto) -> Union[nn.Module, None]:
     """Use to convert Activation ONNX node to Torch module (or called layer).
-        :param node : ONNX node.
-        :return: Converted act layer.
+
+    :param node : ONNX node.
+    :return: Converted act layer.
     """
 
     def _extract_attributes(node: onnx.NodeProto) -> Dict[str, Any]:

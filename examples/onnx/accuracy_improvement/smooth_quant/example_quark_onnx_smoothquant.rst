@@ -48,7 +48,7 @@ Export onnx model from opt-125m torch model:
    mkdir models && optimum-cli export onnx --model ./opt-125m --task text-generation ./models/
 
 Quantization without Smooth Quant
-------------------------
+---------------------------------
 
 The quantizer takes the float model and produce a quantized model without Smooth Quant.
 
@@ -62,7 +62,7 @@ The quantizer takes the float model and produce a quantized model without Smooth
 This command will generate a quantized model under the **quantized_models** folder, which was quantized by Int8 configuration for transformer-based models.
 
 Quantization with Smooth Quant
----------------------
+------------------------------
 
 The quantizer takes the float model and produce a quantized model with Smooth Quant.
 

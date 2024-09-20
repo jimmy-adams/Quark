@@ -33,6 +33,7 @@ class OpTypePattern(object):
             OpTypePattern('Conv2D', {}, []),
             OpTypePattern('Conv2D', {}, [])
         ])
+
     """
 
     def __init__(self,
