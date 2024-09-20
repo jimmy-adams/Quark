@@ -94,7 +94,10 @@ jobs:
             echo "No changes detected in specified paths, so skipping this workflow..."
             echo "files_changed=false" >> $GITHUB_ENV
           fi
-      - uses: actions/setup-python@v3
+      - name: Set python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '>=3.9'
       - name: Install dependencies
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
         run: |

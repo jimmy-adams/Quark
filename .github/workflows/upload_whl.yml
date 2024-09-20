@@ -12,8 +12,8 @@ jobs:
   build_and_upload:
     runs-on: MI210
     steps:
-    - uses: actions/checkout@v3
-      name: Check out source code
+    - name: Check out source code
+      uses: actions/checkout@v3
       with:
         fetch-depth: 50
 
@@ -87,10 +87,10 @@ jobs:
     runs-on: [ Ubuntu20.04 ]
     if: startsWith(github.ref_name, 'release/')
     steps:
-    - uses: actions/checkout@v3
-      name: Check out Quark source code
-    - uses: actions/checkout@v3
-      name: Check out github.com/amd/quark-documentation
+    - name: Check out Quark source code
+      uses: actions/checkout@v3
+    - name: Check out github.com/amd/quark-documentation
+      uses: actions/checkout@v3
       with:
         fetch-depth: 0
         github-server-url: https://github.com/

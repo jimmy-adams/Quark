@@ -42,48 +42,114 @@ jobs:
       uses: actions/checkout@v3
       with:
         fetch-depth: 0
-    - name: Check if needs to run unit test
-      if: ${{ github.event_name == 'pull_request' }}
+    - name: Check out .coverage files
+      uses: actions/checkout@v3
+      with:
+        ref: gh-pages
+        path: gh-pages_branch
+    - name: Check if needs to run quark/torch or quark/onnx unit test
+      if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
       run: |
-        changed_files=$(git diff --name-only origin/${{ github.event.pull_request.base.ref }} HEAD)
-        echo $changed_files
-        if echo "$changed_files" | grep -qE '^(quark/|test/|setup.py|requirements\.txt$|.*\.yml|tools/ci/)'; then
-          echo "Changes detected in specified paths, running this workflow..."
-          echo "files_changed=true" >> $GITHUB_ENV
-        else
-          echo "No changes detected in specified paths, so skipping this workflow..."
-          echo "files_changed=false" >> $GITHUB_ENV
+        if [ ${{ github.event_name  }} == 'pull_request' ]; then
+          changed_files=$(git diff --name-only origin/${{ github.event.pull_request.base.ref }} HEAD)
+        elif  [ ${{ github.event_name  }} == 'push' ]; then
+          changed_files=$(git diff --name-only HEAD^ HEAD)
         fi
-    - name: Run unit test
-      if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
-      run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch $GITHUB_WORKSPACE/tools/ci/unit_test.sh
+        echo $changed_files
+        if echo "$changed_files" | grep -qE '^(quark/|test/|setup\.py$|requirements\.txt$|.*\.yml|tools/ci/)'; then
+          echo "Changes detected in specified paths, running this workflow..."
+          if echo "$changed_files" | grep -vE '^(quark/onnx|test/test_for_onnx)'| grep -q .; then
+            if echo "$changed_files" | grep -vE '^(quark/torch|test/test_for_torch)'| grep -q .; then
+              echo "Changed files are in quark/ or test/ or setup.py or requirements.txt or .*.yml or tools/ci/, so running full unit tests"
+              echo "files_changed=all" >> $GITHUB_ENV
+            else
+              echo "All changed files are in quark/torch or test/test_for_torch, running quark/torch unit tests"
+              echo "files_changed=torch" >> $GITHUB_ENV
+            fi
+          else
+            echo "All changed files are in quark/onnx or test/test_for_onnx, so running quark/onnx unit tests"
+            echo "files_changed=onnx" >> $GITHUB_ENV
+          fi
+        else
+          echo "No changed files in quark/ or test/ or setup.py or requirements.txt or .*.yml or tools/ci/, so skip unit tests"
+        fi
 
     - name: Get Branch name
       id: get_branch_name
-      if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
+      if: ${{ github.event_name == 'workflow_dispatch' || env.files_changed != 'false' }}
       run: |
-        if [ ${{ github.event_name }} == 'push' ]; then
-          branch=${{ github.ref_name }}
-        fi
         if [ ${{ github.event_name  }} == 'pull_request' ]; then
           branch=${{ github.head_ref }}
+          echo "test_target=${{ env.files_changed }}" >> $GITHUB_ENV
+        elif [ ${{ github.event_name  }} == 'push' ]; then
+          branch=${{ github.ref_name }}
+          echo "test_target=${{ env.files_changed }}" >> $GITHUB_ENV
+        else
+          branch=${{ github.ref_name }}
+          echo "test_target=all" >> $GITHUB_ENV
         fi
         echo $branch
         echo "::set-output name=branch::$branch"
 
+    - name: Run unit tests
+      if: ${{ github.event_name == 'workflow_dispatch' || env.files_changed != 'false' }}
+      run: |
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE -e TEST_TARGET=${{ env.test_target }} -e BRANCH=${{ steps.get_branch_name.outputs.branch }} rocm/pytorch $GITHUB_WORKSPACE/tools/ci/unit_test.sh
+
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+
+    - name: Combine Coverage rate
+      if: ${{ github.event_name == 'workflow_dispatch' || env.files_changed != 'false' }}
+      run: |
+        cd $GITHUB_WORKSPACE/test
+        pip install coverage
+        # get '.coverage_onnx' or '.coverage_torch' file from gh-pages branch, then combine coverage
+        target_subdir=$([ "${{ steps.get_branch_name.outputs.branch }}" == "main" ] && echo "coverage" || echo "${{ steps.get_branch_name.outputs.branch }}/coverage")
+        if [[ "${{ env.test_target }}" == "torch" ]]; then
+            [ -f "$GITHUB_WORKSPACE/gh-pages_branch/${target_subdir}/.coverage_onnx" ] && cp $GITHUB_WORKSPACE/gh-pages_branch/${target_subdir}/.coverage_onnx ./
+        elif [[ "${{ env.test_target }}" == "onnx" ]]; then
+            [ -f "$GITHUB_WORKSPACE/gh-pages_branch/${target_subdir}/.coverage_torch" ] && cp $GITHUB_WORKSPACE/gh-pages_branch/${target_subdir}/.coverage_torch ./
+        fi
+        if [[ -f .coverage_torch && -f .coverage_onnx ]]; then
+            echo "start to combine coverage report with .coverage_torch and .coverage_onnx"
+            coverage combine --keep .coverage_torch .coverage_onnx
+        else
+            echo "do not have .coverage_torch or .coverage_onnx, trying to generate .coverage with all the current .coverage files"
+            coverage combine --keep .coverage*
+        fi
+        coverage html -d htmlcov
+        # update .coverage_torch and .coverage_onnx to gh-pages for next use
+        cp .coverage_* ./htmlcov/
+        [ -f "./htmlcov/.gitignore" ] && rm ./htmlcov/.gitignore
+        # caculate coverage rate of quark/torch and quark/onnx
+        coverage html --include="../quark/torch/*" -d coverage_torch
+        coverage html --include="../quark/onnx/*" -d coverage_onnx
+        if [[ -f htmlcov/index.html && -f htmlcov/class_index.html && -f htmlcov/function_index.html && -f coverage_torch/index.html && -f coverage_onnx/index.html ]]; then
+            coverage_torch=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_torch/index.html)
+            coverage_onnx=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_onnx/index.html)
+            sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/index.html
+            sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">$coverage_torch</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">$coverage_onnx</span>\n</h2>" htmlcov/index.html
+            sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/class_index.html
+            sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">$coverage_torch</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">$coverage_onnx</span>\n</h2>" htmlcov/class_index.html
+            sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/function_index.html
+            sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">$coverage_torch</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">$coverage_onnx</span>\n</h2>" htmlcov/function_index.html
+        else
+            echo "coverage results(five html files) do not exist."
+        fi
+
     - name: (Push) Check and upload coverage result
-      if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+      if: ${{ github.event_name == 'push' && env.files_changed != 'false' || github.event_name == 'workflow_dispatch' }}
       id: check_and_upload_cov
       uses: ./.github/actions/check_and_upload
       with:
         upload_path: ./test/htmlcov
         artifact_name: ${{ github.run_id }}_ci_cov_result
 
-    - uses: actions/setup-python@v3
-
     - name: (Pull Request) Diff cov
-      if: ${{ github.event_name == 'pull_request' && env.files_changed == 'true' }}
+      if: ${{ github.event_name == 'pull_request' && env.files_changed != 'false' }}
       run: |
         ./test/install_requirements.sh
         pip install coverage diff-cover
@@ -94,7 +160,7 @@ jobs:
         fi
 
     - name: (Pull Request) Check and upload diff coverage result
-      if: ${{ github.event_name == 'pull_request' && env.files_changed == 'true' }}
+      if: ${{ github.event_name == 'pull_request' && env.files_changed != 'false' }}
       id: check_and_upload_diff_cov
       uses: ./.github/actions/check_and_upload
       with:
@@ -158,21 +224,3 @@ jobs:
               fi
             fi
           fi
-
-  # will add another workflow triggered by closed pr to clean out-of-date deploys.
-  # clean:
-  #   runs-on: [Ubuntu20.04]
-  #   needs:
-  #     - build-install-test
-  #     - deploy
-  #   if: github.event_name == 'push'
-  #   steps:
-  #     - name: Checkout
-  #       uses: actions/checkout@v3
-  #       with:
-  #         ref: gh-pages
-  #     - name: Clean out-of-date Pages and WiKi
-  #       uses: ./.github/actions/clean_old_deploy
-  #       with:
-  #         github_token: ${{ secrets.GITHUB_TOKEN }}
-  #         delete_branch: ${{ needs.build-install-test.outputs.branch }}

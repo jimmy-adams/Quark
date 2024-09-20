@@ -28,7 +28,8 @@ jobs:
     runs-on: [ MI210 ]
     timeout-minutes: 720  # defautl is 360
     steps:
-    - uses: actions/checkout@v3
+    - name: Checkout quark
+      uses: actions/checkout@v3
       with:
         ref: ${{ inputs.branch }}
         fetch-depth: 50
@@ -79,7 +80,8 @@ jobs:
     runs-on: [ MI210 ]
     timeout-minutes: 720
     steps:
-    - uses: actions/checkout@v3
+    - name: Checkout quark
+      uses: actions/checkout@v3
       with:
         ref: ${{ inputs.branch }}
         fetch-depth: 50
