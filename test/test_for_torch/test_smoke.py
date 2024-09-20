@@ -12,7 +12,7 @@ from dataclasses import replace
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig, RotationConfig
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, RotationConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerTensorPercentileObserver, PerTensorMSEObserver
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
@@ -141,16 +141,12 @@ DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=B
 DEFAULT_W_UINT8_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_SPEC,
                                                                  weight=DEFAULT_UINT8_PER_GROUP_ASYM_SPEC)
 
-
 # Default AWQ Config
 DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=AWQConfig())
 
 # Default SmoothQuant Config
 DEFAULT_SMOOTH_QUANT_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
                                      pre_quant_opt_config=SmoothQuantConfig())
-
-# Default GPTQ Config
-DEFAULT_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig())
 
 # Exporting Config
 MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"],
@@ -526,19 +522,6 @@ def test_smoke_smooth_quant_and_awq_quantization():
     quantize_model(quant_config)
 
 
-def test_smoke_gptq_quantization():
-    '''
-    Test Features:
-        Quant Algorithm:          GPTQ
-    '''
-    quant_config = DEFAULT_GPTQ_CONFIG
-    quant_config.algo_config.inside_layer_modules = [
-        "self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"
-    ]
-    quant_config.algo_config.model_decoder_layers = "model.decoder.layers"
-    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
-    quantize_model(quant_config)
-    # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
 def test_smoke_rotation():

@@ -20,12 +20,11 @@ if TYPE_CHECKING:
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_quant_linears, move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, init_device_map
-from quark.torch.quantization.utils import get_num_bits
 from tqdm import tqdm
 
-from .quantizer import Quantizer
-
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.quantization.config.type import QSchemeType
+from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
 
 logger = ScreenLogger(__name__)
 
@@ -52,9 +51,29 @@ class GPTQ:
         self.columns = W.shape[1]
         self.H: Optional[torch.Tensor] = torch.zeros((self.columns, self.columns), device=self.dev)
         self.nsamples = 0
-        self.quantizer = Quantizer()
         self.inp1: Optional[torch.Tensor] = None
         self.out1: Optional[torch.Tensor] = None
+        self.original_qspec = self.layer._weight_quantizer.observer.qspec
+        kwargs: Any = {}
+        from quark.torch.quantization.config.config import QuantizationSpec
+        from quark.torch.quantization.tensor_quantize import FakeQuantize
+        # for per group minmaxobserver: group_size > 1 and group_size == -1
+        if self.original_qspec.qscheme == QSchemeType.per_group:
+            self.adjusted_qspec = QuantizationSpec(
+                dtype=self.original_qspec.dtype,
+                qscheme=QSchemeType.per_channel,
+                observer_cls=PerChannelMinMaxObserver,
+                symmetric=self.original_qspec.symmetric,
+                scale_type=self.original_qspec.scale_type,
+                round_method=self.original_qspec.round_method,  # useless for perchannel
+                ch_axis=0,
+                is_dynamic=self.original_qspec.is_dynamic,
+                mx_element_dtype=self.original_qspec.mx_element_dtype)
+            self.quantizer = FakeQuantize(self.adjusted_qspec, **kwargs).to(
+                self.layer._weight_quantizer.fake_quant_enabled.device)  # need copy
+        # pertensor & perchannel
+        else:
+            self.quantizer = layer._weight_quantizer
 
     def add_batch(self, inp: torch.Tensor, out: torch.Tensor) -> None:
         assert self.H is not None
@@ -89,7 +108,7 @@ class GPTQ:
                     percdamp: float = .01,
                     group_size: int = -1,
                     actorder: bool = False,
-                    static_groups: bool = False) -> Tuple[torch.Tensor, ...]:
+                    static_groups: bool = False) -> torch.Tensor:
         assert self.H is not None
         W = self.layer.weight.data.clone()
         if isinstance(self.layer, nn.Conv2d):
@@ -99,9 +118,6 @@ class GPTQ:
         W = W.float()
 
         tick = time.time()
-
-        if not self.quantizer.ready():
-            self.quantizer.find_params(W, weight=True)
 
         H = self.H
         del self.H
@@ -113,16 +129,31 @@ class GPTQ:
         scale = []
         zero = []
         now_idx = 1
+        # for per group > 1
+        if group_size is not None and group_size > 0:
+            # only pergroup group_size > 0 need static_group
+            # if not static, we will create quantizer for pergroup (groupsize > 0) in the following codes.
+            if static_groups:
+                import copy
+                groups = []
+                for i in range(0, self.columns, group_size):
+                    quantizer = copy.deepcopy(self.quantizer)
+                    quantizer.disable_fake_quant()
+                    quantizer.enable_observer()
+                    quantizer(W[:, i:(i + group_size)])
+                    quantizer.disable_observer()
+                    quantizer.enable_fake_quant()
+                    scale.append(quantizer.scale)
+                    zero.append(quantizer.zero_point)
+                    groups.append(quantizer)
 
-        if static_groups:
-            import copy
-            groups = []
-            for i in range(0, self.columns, group_size):
-                quantizer = copy.deepcopy(self.quantizer)
-                quantizer.find_params(W[:, i:(i + group_size)], weight=True)
-                scale.append(quantizer.scale)
-                zero.append(quantizer.zero)
-                groups.append(quantizer)
+        # for per tensor, per channel(perchannel & pergroupsize=-1)
+        else:
+            self.quantizer.disable_fake_quant()
+            self.quantizer.enable_observer()
+            self.quantizer(W)
+            self.quantizer.disable_observer()
+            self.quantizer.enable_fake_quant()
 
         if actorder:
             perm = torch.argsort(torch.diag(H), descending=True)
@@ -155,22 +186,32 @@ class GPTQ:
                 w = W1[:, i]
                 d = Hinv1[i, i]
 
-                if group_size > 0:
+                # only for per group > 0
+                if group_size is not None and group_size > 0:
                     if not static_groups:
-                        if (i1 + i) % group_size == 0:
-                            self.quantizer.find_params(W[:, (i1 + i):(i1 + i + group_size)], weight=True)
-
+                        if (i1 + i) % group_size == 0:  # Changes when it is an integer multiple of group_size.
+                            # clear min, max
+                            self.quantizer.observer.reset_min_max_vals()
+                            self.quantizer.disable_fake_quant()
+                            self.quantizer.enable_observer()
+                            self.quantizer(W[:, (i1 + i):(i1 + i + group_size)])
+                            self.quantizer.disable_observer()
+                            self.quantizer.enable_fake_quant()
                         if ((i1 + i) // group_size) - now_idx == -1:
                             scale.append(self.quantizer.scale)
-                            zero.append(self.quantizer.zero)
+                            zero.append(self.quantizer.zero_point)
                             now_idx += 1
                     else:
                         idx = i1 + i
                         if actorder:
                             idx = cast(int, perm[idx])
                         self.quantizer = groups[idx // group_size]
-
-                q = self.quantizer.quantize(w.unsqueeze(1)).flatten()
+                    # pergroup_size > 0
+                    q = self.quantizer(w.unsqueeze(1))
+                else:
+                    # pertensor, perchannel, pergroupsize == -1
+                    q = self.quantizer(w.unsqueeze(1))
+                q = q.squeeze(dim=1)
                 Q1[:, i] = q
 
                 Losses1[:, i] = (w - q)**2 / d**2
@@ -190,11 +231,11 @@ class GPTQ:
         logger.info(f'duration: {(time.time() - tick)}')
         logger.info(f'avg loss: {torch.sum(Losses).item() / self.nsamples}')
 
-        group_size = group_size if group_size != -1 else self.columns
+        group_size_for_order = group_size if group_size is not None and group_size > 0 else self.columns
         if static_groups and actorder:
-            g_idx = [perm[i] // group_size for i in range(self.columns)]
+            g_idx = [perm[i] // group_size_for_order for i in range(self.columns)]
         else:
-            g_idx = [i // group_size for i in range(self.columns)]
+            g_idx = [i // group_size_for_order for i in range(self.columns)]
         g_idx = torch.tensor(g_idx, dtype=torch.int32, device=Q.device)
         if actorder:
             Q = Q[:, invperm]
@@ -203,13 +244,16 @@ class GPTQ:
         if isinstance(self.layer, transformers.Conv1D):
             Q = Q.t()
         self.layer.weight.data = Q.reshape(self.layer.weight.shape).type_as(self.layer.weight.data)
-
-        if scale == []:
-            scale.append(self.quantizer.scale)
-            zero.append(self.quantizer.zero)
-        scale = torch.cat(scale, dim=1)
-        zero = torch.cat(zero, dim=1)
-        return scale, zero, g_idx
+        # scale and zero of perchannel, pertensor have been added to buffer
+        # but per_group (any groupsize) need be added
+        if group_size is not None:
+            if group_size > 0:  # if not static, scale and zero_point need to be reordered when using quantization
+                self.layer._weight_quantizer.scale = torch.cat([s.view(-1, 1) for s in scale], dim=1)
+                self.layer._weight_quantizer.zero_point = torch.cat([z.view(-1, 1) for z in zero], dim=1)
+            else:  # when group size == -1, static_group does not work
+                self.layer._weight_quantizer.scale = self.quantizer.scale
+                self.layer._weight_quantizer.zero_point = self.quantizer.zero_point
+        return g_idx
 
     def free(self) -> None:
         if os.environ.get("DEBUG"):
@@ -275,13 +319,6 @@ class GptqProcessor(BaseAlgoProcessor):
                 gptq = {}
                 for name in subset:
                     gptq[name] = GPTQ(subset[name])
-                    bit_width = cast(int, get_num_bits(subset[name]._weight_quantizer.dtype))
-                    gptq[name].quantizer.configure(
-                        bit_width,
-                        perchannel=True,
-                        sym=subset[name]._weight_quantizer.symmetric,
-                        mse=False,
-                    )
 
                 def add_batch(name: str) -> Callable[[torch.nn.Module, Tuple[torch.Tensor, ...], torch.Tensor], None]:
 
@@ -311,13 +348,10 @@ class GptqProcessor(BaseAlgoProcessor):
 
                 for name in subset:
                     logger.info(f'Quantizing {name} in layer {i + 1}/{len(self.modules)}...')
-                    scale, zero_point, g_idx = gptq[name].fasterquant(
-                        percdamp=self.damp_percent,
-                        group_size=subset[name]._weight_quantizer.group_size,
-                        actorder=self.act_order,
-                        static_groups=self.static_groups)
-                    subset[name]._weight_quantizer.scale = scale
-                    subset[name]._weight_quantizer.zero_point = zero_point
+                    g_idx = gptq[name].fasterquant(percdamp=self.damp_percent,
+                                                   group_size=subset[name]._weight_quantizer.group_size,
+                                                   actorder=self.act_order,
+                                                   static_groups=self.static_groups)
 
                     gptq[name].free()
 
