@@ -75,8 +75,8 @@ runs:
         git add --all
         if git status --porcelain | grep -q .;then
           echo "Need to push new commit."
-          git config --global user.name "yuzho"
-          git config --global user.email "yuzho@users.noreply.github.com"
+          git config user.name "yuzho"
+          git config user.email "yuzho@users.noreply.github.com"
           git fetch origin
           git merge -X ours origin/${{ inputs.page_branch }}
           git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
@@ -127,8 +127,8 @@ runs:
         git add --all
         if git status --porcelain | grep -q .; then
           echo "Need to push new commit of wiki."
-          git config --global user.name "yuzho"
-          git config --global user.email "yuzho@users.noreply.github.com"
+          git config user.name "yuzho"
+          git config user.email "yuzho@users.noreply.github.com"
           git pull
           git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
           git push origin master

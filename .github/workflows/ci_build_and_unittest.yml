@@ -58,8 +58,8 @@ jobs:
         echo $changed_files
         if echo "$changed_files" | grep -qE '^(quark/|test/|setup\.py$|requirements\.txt$|.*\.yml|tools/ci/)'; then
           echo "Changes detected in specified paths, running this workflow..."
-          if echo "$changed_files" | grep -vE '^(quark/onnx|test/test_for_onnx)'| grep -q .; then
-            if echo "$changed_files" | grep -vE '^(quark/torch|test/test_for_torch)'| grep -q .; then
+          if echo "$changed_files" | grep -vE '^(quark/onnx|test/test_for_onnx)' | grep -qE '^(quark/|test/|setup\.py$|requirements\.txt$|.*\.yml|tools/ci/)'; then
+            if echo "$changed_files" | grep -vE '^(quark/torch|test/test_for_torch)' | grep -qE '^(quark/|test/|setup\.py$|requirements\.txt$|.*\.yml|tools/ci/)'; then
               echo "Changed files are in quark/ or test/ or setup.py or requirements.txt or .*.yml or tools/ci/, so running full unit tests"
               echo "files_changed=all" >> $GITHUB_ENV
             else
@@ -72,6 +72,7 @@ jobs:
           fi
         else
           echo "No changed files in quark/ or test/ or setup.py or requirements.txt or .*.yml or tools/ci/, so skip unit tests"
+          echo "files_changed=false" >> $GITHUB_ENV
         fi
 
     - name: Get Branch name

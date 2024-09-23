@@ -47,6 +47,7 @@ jobs:
       uses: actions/setup-python@v4
       with:
         python-version: '>=3.9'
+        check-latest: true
 
     - name: Install dependencies
       run: |
@@ -66,8 +67,10 @@ jobs:
         fi
 
     - name: unit test
+      # each push on release branch will trigger unit tests, so skip the unit tests here.
+      if: ${{ github.ref_name }} != release/*
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE rocm/pytorch-nightly $GITHUB_WORKSPACE/tools/ci/unit_test.sh
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE -e TEST_TARGET=all rocm/pytorch $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
     - name: Publish whl
       if: ( github.ref_name == 'main' && steps.check_is_updated.outputs.IS_UPDATED != '' ) || startsWith(github.ref_name, 'release/')
@@ -101,6 +104,7 @@ jobs:
       uses: actions/setup-python@v4
       with:
         python-version: '>=3.9'
+        check-latest: true
     - name: Install dependencies
       run: |
         pip install --upgrade pip
@@ -116,8 +120,8 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}
       run: |
         # Configure Github secrets
-        git config --global user.name "luow-amd"
-        git config --global user.email "luow-amd@users.noreply.github.com"
+        git config user.name "luow-amd"
+        git config user.email "luow-amd@users.noreply.github.com"
 
         # Ensure quark-documentation has the same branch ${{ github.ref_name }} as quark and checkout to it
         cd quark-documentation
@@ -147,5 +151,5 @@ jobs:
         fi
 
         # unset the global git config
-        git config --global --unset user.name
-        git config --global --unset user.email
+        git config --unset user.name
+        git config --unset user.email
