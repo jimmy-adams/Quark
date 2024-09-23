@@ -11,18 +11,18 @@ import random
 import argparse
 import fnmatch
 import numpy as np
+import smoothquant
+from utils import CustomPercentileObserver
 from PIL import Image
 from dataclasses import replace
 from torch.utils.data import Dataset
 from diffusers import DiffusionPipeline, \
-                      StableDiffusionPipeline, \
-                      StableDiffusionXLPipeline, \
                       ControlNetModel, \
                       StableDiffusionControlNetPipeline, \
                       StableDiffusionXLControlNetPipeline, \
                       AutoencoderKL
 from diffusers.utils import load_image
-from diffusers import EulerDiscreteScheduler, UniPCMultistepScheduler
+from diffusers import UniPCMultistepScheduler
 from diffusers.models.lora import LoRACompatibleConv, LoRACompatibleLinear
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
@@ -31,28 +31,10 @@ from quark.torch.quantization.config.config import Config, QuantizationSpec, Qua
 from quark.torch import load_params
 import cv2
 
-EXCLUDE_LAYERS = ["*time_embedding*", "*time_emb_proj*", "*conv_in*", "*conv_out*", "*conv_shortcut*", "*add_embedding*", "*to_out.0*", "*proj_out*", "*proj_in*"]
+EXCLUDE_LAYERS = ["*time_embedding*", "*time_emb_proj*", "*conv_in*", "*conv_out*", "*conv_shortcut*", "*add_embedding*"]
 
 latents_path = "inference/text_to_image/tools/latents.pt"
 latents = torch.load(latents_path).to(torch.float16)
-
-# quant config
-FP8_WEIGHT_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                               qscheme=QSchemeType.per_channel,
-                                               observer_cls=PerChannelMinMaxObserver,
-                                               ch_axis=0,
-                                               is_dynamic=False)
-FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                       qscheme=QSchemeType.per_tensor,
-                                       observer_cls=PerTensorMinMaxObserver,
-                                       is_dynamic=False)
-INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                        qscheme=QSchemeType.per_tensor,
-                                        observer_cls=PerTensorMinMaxObserver,
-                                        symmetric=True,
-                                        scale_type=ScaleType.float,
-                                        round_method=RoundType.half_even,
-                                        is_dynamic=False)
 
 def lora_forward(self, x, scale=None):
     return self._torch_forward(x)
@@ -264,10 +246,15 @@ def setup_seed():
     random.seed(seed)
     torch.backends.cudnn.deterministic = True
 
+@torch.no_grad()
 def quant_module(pipe, module_name, quant_config):
     dataloader = DumpDatasetFrom(module_name)
     model = WrappingModelForExtendInterface(pipe.__dict__[module_name])
     replace_lora_layers(model)
+    if g_args.apply_smoothquant:
+        cache_act_scales = None
+        cache_act_scales = smoothquant.calibrate_smoothquant(model, dataloader)
+        smoothquant.apply_smoothquant(model, cache_act_scales, EXCLUDE_LAYERS, g_args.alpha)
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model, dataloader)
@@ -294,6 +281,7 @@ def get_depth_map(image):
     image = Image.fromarray((image * 255.0).clip(0, 255).astype(np.uint8))
     return image
 
+@torch.no_grad()
 def test_coco2014_dataset(pipe):
     if not os.path.exists(g_args.save_images_dir):
         os.makedirs(g_args.save_images_dir)
@@ -345,7 +333,7 @@ def evaluating_coco_result():
     statistics_path = "./inference/text_to_image/tools/val2014.npz"
     fid = compute_fid(image_numpy, statistics_path, torch.device('cpu'))
     print("fid:", fid)
-    with open("coco_test_result.txt", "w") as f:
+    with open(g_args.save_images_dir + "/coco_test_result.txt", "w") as f:
         f.write(str({"clip_score": clip_score, "fid": fid}))
 
 def get_image_by_prompt(prompt, pipe):
@@ -414,6 +402,8 @@ if __name__ == "__main__":
     parser.add_argument("--export", action="store_true", help="Export the quantized model after quantization.")
     parser.add_argument("--saved_path", default="./", type=str, help="Folder path to store quantized models.")
     parser.add_argument("--test", action="store_true", help="Run coco2014 test dataset.")
+    parser.add_argument("--apply_smoothquant", action="store_true", help="do smoothquant for linear like")
+    parser.add_argument("--alpha", type=float, default=0.9, help="parameters of smoothquant,the value is between 0 and 1.")
     parser.add_argument("--prompt", type=str, default="", help="a prompt string to gennerate a image")
     parser.add_argument("--using_cache_input_data", action="store_true", help="Use the previous cached dump input data.")
     parser.add_argument("--calib_prompts", type=str, default="", help="The file path of prompts for calibration.")
@@ -430,7 +420,7 @@ if __name__ == "__main__":
                             users can customize the quantization configuration according to their own needs. \
                             If None, the model will be quantized by float16.",
                         default=None,
-                        choices=["w_fp8_a_fp8", "w_int8_per_tensor_sym", None]
+                        choices=["w_fp8_a_fp8", "w_int8_per_tensor_sym", "w_int8_a_int8", None]
                         )
     parser.add_argument("--calib_size", type=int, default=500, help="Number of steps for dumping input data during calibration.")
     parser.add_argument("--test_size", type=int, default=5000, help="Number of steps for dumping input data during calibration.")
@@ -438,6 +428,8 @@ if __name__ == "__main__":
                         help="The image of constraint to guide the diffusion process in controlnet.")
     parser.add_argument("--controlnet_conditioning_scale", type=float, default=0.5, help="The outputs of the ControlNet are multiplied by the scale  \
                         before they are added to the residual in the original unet. Recommend 0.5 for good generalization.")
+
+    parser.add_argument("--print_debug_info", action="store_true", help="print some debug information.")
     g_args = parser.parse_args()
 
     setup_seed()
@@ -491,31 +483,14 @@ if __name__ == "__main__":
             raise ValueError(f"Controlnet {g_args.controlnet_id} is not supported. Only support diffusers/controlnet-canny-sdxl-1.0 and diffusers/controlnet-depth-sdxl-1.0")
     # stable diffusion
     else:
-        if 'stabilityai/stable-diffusion-xl-base-1.0' in g_args.model_id:
-            scheduler = EulerDiscreteScheduler.from_pretrained(
-                g_args.model_id, subfolder="scheduler"
-            )
-            pipe = StableDiffusionXLPipeline.from_pretrained(
-                g_args.model_id,
-                scheduler=scheduler,
-                safety_checker=None,
-                add_watermarker=False,
-                variant="fp16" ,
-                torch_dtype=torch.float16,
-            )
-        elif 'runwayml/stable-diffusion-v1-5' in g_args.model_id:
-            pipe = StableDiffusionPipeline.from_pretrained(
-                g_args.model_id,
-                torch_dtype=torch.float16,
-                safety_checker=None,
-            )
-        else:
-            pipe = DiffusionPipeline.from_pretrained(
-                g_args.model_id,
-                torch_dtype=torch.float16,
-                variant="fp16" ,
-                use_safetensors=True,
-            )
+
+        pipe = DiffusionPipeline.from_pretrained(
+            g_args.model_id,
+            torch_dtype=torch.float16,
+            variant="fp16" ,
+            use_safetensors=True,
+        )
+
     pipe.to(device)
     if g_args.float:
         prompt = "A cute cat run in city."
@@ -535,19 +510,35 @@ if __name__ == "__main__":
             prompts_for_calib = prompts_for_calib[:g_args.calib_size]
             dump_input_data(module_name, pipe, prompts_for_calib)
 
+        layer_type_quant_config = {}
         if g_args.quant_scheme == 'w_fp8_a_fp8':
+            FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False)
             config = QuantizationConfig(weight=FP8_PER_TENSOR_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
         elif g_args.quant_scheme == 'w_int8_per_tensor_sym':
+            INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, symmetric=True, scale_type=ScaleType.float, round_method=RoundType.half_even, is_dynamic=False)
             config = QuantizationConfig(weight=INT8_PER_TENSER_SPEC)
+        elif g_args.quant_scheme == 'w_int8_a_int8':
+            CONV_WEIGHT_SPEC = QuantizationSpec(dtype=Dtype.int8, qscheme=QSchemeType.per_channel, observer_cls=PerChannelMinMaxObserver, symmetric=True, scale_type=ScaleType.float, round_method=RoundType.half_even, ch_axis=0, is_dynamic=False)
+            CONV_INPUT_SPEC = QuantizationSpec(dtype=Dtype.int8, qscheme=QSchemeType.per_tensor, observer_cls=CustomPercentileObserver, symmetric=True, scale_type=ScaleType.float, round_method=RoundType.half_even, is_dynamic=False)
+            ConvConfig = QuantizationConfig(weight=CONV_WEIGHT_SPEC, input_tensors=CONV_INPUT_SPEC)
+            LINEAR_WEIGHT_SPEC = QuantizationSpec(dtype=Dtype.int8, qscheme=QSchemeType.per_channel, observer_cls=PerChannelMinMaxObserver, symmetric=True, scale_type=ScaleType.float, round_method=RoundType.half_even, ch_axis=0, is_dynamic=False)
+            LINEAR_INPUT_SPEC = QuantizationSpec(dtype=Dtype.int8, qscheme=QSchemeType.per_tensor, observer_cls=CustomPercentileObserver, symmetric=True, scale_type=ScaleType.float, round_method=RoundType.half_even, is_dynamic=False)
+            config = QuantizationConfig(weight=LINEAR_WEIGHT_SPEC, input_tensors=LINEAR_INPUT_SPEC)
+            layer_type_quant_config = {torch.nn.Conv2d: ConvConfig}
         else:
             config = None
-        quant_config = Config(global_quant_config=config)
+        quant_config = Config(global_quant_config=config, layer_type_quant_config=layer_type_quant_config)
 
         quant_module(
             pipe,
             module_name,
             quant_config
         )
+
+        if g_args.print_debug_info:
+            model_name = g_args.model_id.replace("/", "_")
+            with open(f"{model_name}.txt", "w") as f:
+                f.write(str(pipe.__dict__[module_name]))
 
         if g_args.export:
             dataloader = DumpDatasetFrom(module_name)
