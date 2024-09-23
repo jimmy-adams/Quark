@@ -132,12 +132,12 @@ class TinyModel(nn.Module):
 
 def test_annotation():
     from torch._export import capture_pre_autograd_graph
+    from quark.torch.quantization.graph.processor import processor
     batch_shape = [4, 3, 56, 56]
     model = TinyModel().eval().to(device)
     example_inputs = (torch.rand(batch_shape).to(device), )
     # [[x.name, x.meta.get("nn_module_stack", None)] for x in graph_model.graph.nodes]
     graph_model = capture_pre_autograd_graph(model, example_inputs)
-    from quark.torch.quantization.graph.processor import processor
     # graph_model = processor._quant_optimize(graph_model)
     processor.replace_conv2dbn_quantizedconv_module(graph_model)
     processor.replace_linear_qtlinear(graph_model)

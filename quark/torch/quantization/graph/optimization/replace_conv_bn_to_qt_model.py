@@ -6,6 +6,7 @@ import torch
 from torch.fx import GraphModule, Node
 # from torch.nn.utils.fusion import fuse_conv_bn_weights
 from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm2d_node
+from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN
 from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr, is_all_nodes_save_parameters
 from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
@@ -100,10 +101,10 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         bn_run_v = get_param_and_del_attr(m, bn_rv_node)
         assert isinstance(bn_w, torch.nn.Parameter)
         assert isinstance(bn_b, torch.nn.Parameter)
-
-        bn_training = bn_node.args[5]  # not used
-        bn_momentum = bn_node.args[6]
-        bn_eps = bn_node.args[7]
+        # Different ops.aten operations for BN have different function arguments.
+        bn_momentum = bn_node.args[5] if bn_node.target in BATCHNORM_OPS_WO_TRAIN else bn_node.args[6]
+        bn_eps = bn_node.args[6] if bn_node.target in BATCHNORM_OPS_WO_TRAIN else bn_node.args[7]
+        # bn_training = bn_node.args[5]  # not used
 
         conv_module = QuantizedConvBatchNorm2d(
             conv_in_channels,
@@ -127,7 +128,8 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         conv_module.bn.running_var = bn_run_v
         conv_module.bn.num_batches_tracked = torch.tensor(0,
                                                           device=device) if conv_weight is not None else torch.tensor(0)
-        conv_module.bn.eps = bn_node.args[7]
+        conv_module.bn.momentum = bn_momentum
+        conv_module.bn.eps = bn_eps
 
         input_activation_node = conv_node.args[0]
         convbn_name = conv_node.name + replace_ops_module_name_suffix[type(conv_module)]

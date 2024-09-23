@@ -22,12 +22,37 @@ CONV3D_OPS = [ops.aten.conv3d.default]
 # the possible dropout ops that parse from nn.Dropout()
 DROPOUT_OPS = [ops.aten.dropout.default, ops.aten.dropout_.default, ops.aten.native_dropout.default]
 # return type -> (Tensor, Tensor)
-
+'''
 # the possible batchnorm ops that parse from nn.BatchNorm2d()
-BATCHNORM_OPS = [
-    ops.aten.batch_norm.default, ops.aten.cudnn_batch_norm.default, ops.aten.native_batch_norm.default,
-    ops.aten._native_batch_norm_legit.default, ops.aten.miopen_batch_norm.default
+# NOTE: from PyTorch official doc, the bn operation will be unified in the future and will not have so many version
+# /pytorch/pytorch/blob/main/aten/src/ATen/native/native_functions.yaml
+'''
+# NOTE: args with: input, weight, bias, running_mean, running_var, training, momentum, eps, ...
+BATCHNORM_OPS_W_TRAIN = [
+    ops.aten.batch_norm.default,
+    ops.aten.cudnn_batch_norm.default,
+    ops.aten.native_batch_norm.default,
+    ops.aten._native_batch_norm_legit.default,
+    ops.aten.miopen_batch_norm.default,
 ]
+# NOTE: args with: input, weight, bias, running_mean, running_var, momentum, eps, ...
+# without training
+BATCHNORM_OPS_WO_TRAIN = [ops.aten._native_batch_norm_legit_no_training.default]
+BATCHNORM_OPS = BATCHNORM_OPS_W_TRAIN + BATCHNORM_OPS_WO_TRAIN
+'''
+batch_norm:
+    (input, weight, bias, running_mean, running_var, training, momentum, eps, cudnn_enabled) -> Tensor
+cudnn_batch_norm:
+    (input, weight, bias, running_mean, running_var, training, momentum, epsilon) -> (Tensor, Tensor, Tensor, Tensor)
+native_batch_norm:
+    (input, weight, bias, running_mean, running_var, training, momentum, eps) -> (Tensor, Tensor, Tensor)
+_native_batch_norm_legit:
+    (input, weight, bias, running_mean, running_var, training, momentum, eps) -> (Tensor, Tensor, Tensor)
+miopen_batch_norm
+    (input, weight, bias, running_mean, running_var, training, momentum, epsilon) -> (Tensor, Tensor, Tensor)
+_native_batch_norm_legit_no_training
+    (input, weight, bias, running_mean, running_var, momentum, eps) -> (Tensor, Tensor, Tensor)
+'''
 
 
 def is_linear_node(node: torch.fx.Node) -> bool:
