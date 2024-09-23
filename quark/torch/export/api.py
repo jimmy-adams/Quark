@@ -125,10 +125,7 @@ class ModelExporter:
         converter = LLMInfoConverter(info, params_dict, config=self.config.json_export_config)
         info = converter.convert()
 
-        vllm_adopt_dir = self.export_dir / "vllm_adopted"
-        vllm_adopt_dir.mkdir(parents=True, exist_ok=True)
-
-        json_path = vllm_adopt_dir / f"{model_type}.json"
+        json_path = self.export_dir / f"{model_type}.json"
         with open(json_path, "w") as f:
             json.dump(info, f, indent=4)
 
@@ -140,16 +137,13 @@ class ModelExporter:
             else:
                 data_ptr_list.append(str(value.data_ptr()))
 
-        params_path = vllm_adopt_dir / f"{model_type}.safetensors"
+        params_path = self.export_dir / f"{model_type}.safetensors"
         save_file(params_dict, params_path)
 
-        logger.info("VLLM adopted quantized model exported to {} successfully.".format(self.export_dir))
+        logger.info("VLLM adopted quantized model exported to {} and {} successfully.".format(json_path, params_path))
 
     def _export_quark_model_info(self, model: nn.Module, quant_config: Config) -> None:
         logger.info("Start exporting json-safetensors quantized model ...")
-
-        json_safetensors_dir = self.export_dir / "json_safetensors"
-        json_safetensors_dir.mkdir(parents=True, exist_ok=True)
 
         parser = QuantConfigParser(quant_config, self.config.json_export_config)
         config_dict = parser.parse()
@@ -159,13 +153,13 @@ class ModelExporter:
         processor = ModelPostProcessor(model, self.config.json_export_config, parser)
         model = processor.process()
 
-        model.save_pretrained(json_safetensors_dir)
+        model.save_pretrained(self.export_dir)
         tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path)
-        tokenizer.save_pretrained(json_safetensors_dir)
+        tokenizer.save_pretrained(self.export_dir)
 
         model.config.__dict__.pop("quantization_config")
         model = processor.reset()
-        logger.info("Json-safetensors quantized model exported to {} successfully.".format(json_safetensors_dir))
+        logger.info("Json-safetensors quantized model exported to {} successfully.".format(self.export_dir))
 
     def export_onnx_model(self,
                           model: nn.Module,
@@ -211,14 +205,11 @@ class ModelExporter:
         from quark.torch.export.onnx import convert_model_to_uint4_int4
         logger.info("Start exporting quantized onnx model ...")
 
-        onnx_dir = self.export_dir / "onnx"
-        onnx_dir.mkdir(parents=True, exist_ok=True)
-
         for module in model.modules():
             if isinstance(module, FakeQuantize):
                 module.disable_observer()
                 module.enable_fake_quant()
-        onnx_path = str(onnx_dir / "quark_model.onnx")
+        onnx_path = str(self.export_dir / "quark_model.onnx")
         torch.onnx.export(model.eval(),
                           input_args,
                           onnx_path,
@@ -262,14 +253,19 @@ class ModelExporter:
 
         logger.info("Start exporting gguf quantized model ...")
 
-        gguf_dir = self.export_dir / "gguf"
-        save_params(model, model_type, export_dir=gguf_dir)
+        save_params(model, model_type, export_dir=self.export_dir)
 
-        json_path = gguf_dir / f"{model_type}.json"
-        params_path = gguf_dir / f"{model_type}.safetensors"
-        gguf_path = gguf_dir / f"{model_type}.gguf"
+        json_path = self.export_dir / f"{model_type}.json"
+        params_path = self.export_dir / f"{model_type}.safetensors"
+        gguf_path = self.export_dir / f"{model_type}.gguf"
         from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf
         convert_exported_model_to_gguf(model_type, json_path, params_path, tokenizer_path, gguf_path)
+
+        if json_path.exists():
+            json_path.unlink()
+        if params_path.exists():
+            params_path.unlink()
+
         logger.info("GGUF quantized model exported to {} successfully.".format(gguf_path))
 
     def export_model_info_from_gguf(self, model: nn.Module, gguf_path: str, model_type: str) -> None:

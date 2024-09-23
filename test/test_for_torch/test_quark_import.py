@@ -111,7 +111,7 @@ def test_awq_import():
         model = AutoModelForCausalLM.from_pretrained(model_dir)
         model.eval()
         model = model.to(default_device)
-        import_dir = "./smoke_test_output/json_safetensors"
+        import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
         outputs = reload_model(input_ids).to_tuple()
 
@@ -162,7 +162,7 @@ def test_fp8_import():
         model = AutoModelForCausalLM.from_pretrained(model_dir)
         model.eval()
         model = model.to(default_device)
-        import_dir = "./smoke_test_output/json_safetensors"
+        import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
         outputs = reload_model(input_ids).to_tuple()
 
@@ -228,7 +228,7 @@ def test_fp8_kv_cache_import():
         model = AutoModelForCausalLM.from_pretrained(model_dir)
         model.eval()
         model = model.to(default_device)
-        import_dir = "./smoke_test_output/json_safetensors"
+        import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
         outputs = reload_model(input_ids).to_tuple()
         for ref_output, output in zip(ref_outputs, outputs):
@@ -282,7 +282,7 @@ def test_int8_import():
         model.eval()
         model = model.to(default_device)
 
-        import_dir = "./smoke_test_output/json_safetensors"
+        import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
         outputs = reload_model(input_ids).to_tuple()
 

@@ -65,7 +65,6 @@ class Config:
             "global_quant_config": self.global_quant_config.to_dict(),
             "exclude": self.exclude if len(self.exclude) > 0 else None,
             "algo_config": self.algo_config.to_dict() if self.algo_config is not None else None,
-            "pre_quant_opt_config": None,
             "quant_method": "quark",
             "pack_method": self.pack_method
         }
@@ -268,15 +267,6 @@ class SmoothQuantConfig(PreQuantOptConfig):
     model_decoder_layers: Optional[str] = None
     processor: type[SmoothQuantProcessor] = SmoothQuantProcessor
 
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "name": self.name,
-            "alpha": self.alpha,
-            "scale_clamp_min": self.scale_clamp_min,
-            "scaling_layers": self.scaling_layers if self.scaling_layers is not None else None,
-            "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None
-        }
-
 
 @dataclass
 class RotationConfig(PreQuantOptConfig):
@@ -291,9 +281,6 @@ class RotationConfig(PreQuantOptConfig):
     random: bool = False
     processor: type[RotationProcessor] = RotationProcessor
     pre_quant_config_info: Dict[str, str] = field(default_factory=dict)
-
-    def to_dict(self) -> Dict[str, Any]:
-        return {"name": self.name, "random": self.random, "pre_quant_config_info": self.pre_quant_config_info}
 
 
 @dataclass

@@ -186,8 +186,8 @@ class QuantConfigParser:
             if self._fp8_kv_cache_scheme is None:
                 return self._config.to_dict()
 
-        if self._config.pre_quant_opt_config is not None and len(self._config.pre_quant_opt_config) > 0:
-            return self._config.to_dict()
+        # if self._config.pre_quant_opt_config is not None and len(self._config.pre_quant_opt_config) > 0:
+        #     return self._config.to_dict()
 
         if self._config.global_quant_config is None:
             return None
