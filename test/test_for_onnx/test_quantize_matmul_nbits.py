@@ -175,6 +175,14 @@ def tensor_quantize_matmul_4bits():
     output = infer_quantized_model(quantized_model_path)
     return output
 
+def tensor_quantize_matmul_4bits_none_calibration_data_reader():
+    input_model_path, output_model_path = prepare_model()
+    quant_config = prepare_config()
+    quantizer = prepare_quantizer(quant_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, None)
+    output = infer_quantized_model(quantized_model_path)
+    return output
+
 def tensor_quantize_matmul_4bits_gptq():
     input_model_path, output_model_path = prepare_model()
     data_reader = prepare_data()
@@ -189,6 +197,11 @@ class TestTensorQuantize(unittest.TestCase):
 
     def test_quantize(self):
         output = tensor_quantize_matmul_4bits()
+        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
+        self.assertEqual(comp_equal, True)
+
+    def test_quantize_none_calibration_data_reader(self):
+        output = tensor_quantize_matmul_4bits_none_calibration_data_reader()
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(comp_equal, True)
 

@@ -159,14 +159,16 @@ def quantize_static(
             logger.info(f"calibration_data_reader is None, using {calibration_data_path} to do calibration.")
             calibration_data_reader = PathDataReader(model_input, calibration_data_path)
 
-        if calibration_data_reader is None:
-            logger.info("calibration_data_reader is None, using random data for calibration")
-            calibration_data_reader = RandomDataReader(
-                model_input,
-                input_shape=random_data_reader_input_shape,
-                input_data_range=None if "RandomDataReaderInputDataRange" not in extra_options else
-                extra_options["RandomDataReaderInputDataRange"])
         check_onnx_model(model_input)
+
+    if calibration_data_reader is None:
+        logger.info("calibration_data_reader is None, using random data for calibration")
+        calibration_data_reader = RandomDataReader(
+            model_input,
+            input_shape=random_data_reader_input_shape,
+            input_data_range=None if "RandomDataReaderInputDataRange" not in extra_options else
+            extra_options["RandomDataReaderInputDataRange"])
+
     if not check_ir_version(model_input):
         logger.warning(
             'The ir version of input model is below 4. It is recommended to upgrade ir version to 7 or higher.')
