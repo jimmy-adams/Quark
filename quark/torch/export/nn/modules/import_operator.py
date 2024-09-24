@@ -143,6 +143,14 @@ class ImportLinear(nn.Linear, ImportOperator):
     def forward(self, input: torch.Tensor) -> torch.Tensor:
         return ImportOperator.forward(self, input)
 
+    # In the original __init__ function of torch.nn.Linear,
+    # the reset_parameters function is called, which takes up a lot of time.
+    # This is the reason why inplace ops replacement is slow.
+    # Therefore, overload this function in this class to skip the parameter
+    # allocation operation, reducing the time of inplace ops replacement.
+    def reset_parameters(self) -> None:
+        pass
+
     def func_method(self, input: torch.Tensor) -> torch.Tensor:
         return torch.nn.functional.linear(input, self.weight, self.bias)
 

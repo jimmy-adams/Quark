@@ -43,6 +43,14 @@ class _QuantizedConvNd(nn.modules.conv._ConvNd, QuantMixin):
             quant_config.bias = None
         self.init_quantizer(quant_config, device, reload=reload)
 
+    # In the original __init__ function of torch.nn._ConvNd,
+    # the reset_parameters function is called, which takes up a lot of time.
+    # This is the reason why inplace ops replacement is slow.
+    # Therefore, overload this function in this class to skip the parameter
+    # allocation operation, reducing the time of inplace ops replacement.
+    def reset_parameters(self) -> None:
+        pass
+
 
 class _QuantizedConv(_QuantizedConvNd):
 
