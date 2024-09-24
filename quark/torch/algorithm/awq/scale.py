@@ -11,13 +11,9 @@ import torch.nn as nn
 from typing import Tuple, List, Optional, Dict, cast
 from quark.torch.algorithm.awq.modules.act import ScaledActivation
 from quark.torch.algorithm.utils.module import get_op_by_name, set_op_by_name
-from transformers.models.bloom.modeling_bloom import BloomGelu
-from transformers.models.llama.modeling_llama import LlamaRMSNorm
-from transformers.models.cohere.modeling_cohere import CohereLayerNorm
-from transformers.activations import NewGELUActivation, PytorchGELUTanh, GELUActivation
 
-allowed_norms = [nn.LayerNorm, LlamaRMSNorm, CohereLayerNorm]
-allowed_act_fns = [nn.GELU, BloomGelu, NewGELUActivation, PytorchGELUTanh, GELUActivation]
+allowed_norms = ("RMSNorm", "CohereLayerNorm")
+allowed_act_fns = ("BloomGelu", "NewGELUActivation", "PytorchGELUTanh", "GELUActivation")
 
 
 @torch.no_grad()
@@ -47,12 +43,14 @@ def apply_scale(module: nn.Module,
             assert len(layers) == 1
             scale_fc_fc(prev_op, layers[0], scales, num_attention_heads, num_key_value_heads)
 
-        elif any(isinstance(prev_op, t) for t in allowed_norms) or 'rmsnorm' in str(prev_op.__class__).lower():
+        elif isinstance(prev_op, nn.LayerNorm) or any(t.lower() in str(prev_op.__class__).lower()
+                                                      for t in allowed_norms):
             scale_ln_fcs(prev_op, layers, scales)
 
-        elif any(isinstance(prev_op, t) for t in allowed_act_fns):
+        elif isinstance(prev_op, nn.GELU) or any(t.lower() in str(prev_op.__class__).lower() for t in allowed_act_fns):
             new_module = ScaledActivation(prev_op, scales)
             set_op_by_name(module, prev_op_name, new_module)
+            assert len(layers) == 1
             scale_gelu_fc(prev_op, layers[0], scales)
 
         else:
@@ -133,7 +131,7 @@ def scale_fc_fc(fc1: nn.Module,
 
 @torch.no_grad()
 def scale_gelu_fc(gelu: nn.Module, fc: nn.Module, scales: torch.Tensor) -> None:
-    assert any(isinstance(gelu, t) for t in allowed_act_fns)
+    assert (isinstance(gelu, nn.GELU) or any(t.lower() in str(gelu.__class__).lower() for t in allowed_act_fns))
     assert isinstance(fc, nn.Linear)
 
     fc.weight.mul_(scales.view(1, -1).to(fc.weight.device))
