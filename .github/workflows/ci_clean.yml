@@ -29,7 +29,7 @@ jobs:
         branch=${{ github.event.pull_request.head.ref }}
         if [[ ! $(git branch -r | grep "origin/${branch}") ]]; then
           echo "this branch $branch has been deleted, so needs to delete its deploy in gh-pages."
-          if find "$branch" -maxdepth 1 -type d ! -name "docs" ! -name "coverage" ! -name "testreports" ! -name "diff_cov" ! -name "." | grep -q .; then
+          if find "$branch" -mindepth 1 -maxdepth 1 -type d ! -name "docs" ! -name "coverage" ! -name "testreports" ! -name "diff_cov" ! -name "." | grep -q .; then
             echo "the path $branch may have deploy of other branch"
           else
             rm -rf $branch
@@ -40,13 +40,13 @@ jobs:
         git add --all
         if git status --porcelain | grep -q .; then
           echo "Need to push new commit."
-          git config --global user.name "yuzho"
-          git config --global user.email "yuzho@users.noreply.github.com"
+          git config --local user.name "yuzho"
+          git config --local user.email "yuzho@users.noreply.github.com"
           git pull
           git commit -a -m "Clean out-of-date Pages ${GITHUB_SHA}"
           git push origin gh-pages
-          git config --global --unset user.name
-          git config --global --unset user.email
+          git config --local --unset user.name
+          git config --local --unset user.email
         else
           echo "working directory is clean. Do not need to push."
         fi

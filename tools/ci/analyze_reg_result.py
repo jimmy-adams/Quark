@@ -336,7 +336,7 @@ def search_onnx_state(line):
     return False
 
 def search_vsafetensors_state(line):
-    match = re.search(r"VLLM adopted quantized model exported to [^ ]+ successfully.", line)
+    match = re.search(r"VLLM adopted quantized model exported to [^ ]+ and [^ ]+ successfully.", line)
     if match:
         return True
     return False

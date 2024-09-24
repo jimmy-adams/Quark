@@ -35,8 +35,8 @@ jobs:
         echo $whlname
         commit_of_whl=$(echo "$whlname" | grep -o -P '\+([a-f0-9]+)' | grep -o -P '[a-f0-9]+')
         echo $commit_of_whl
-        if ! git config --global --get-all safe.directory | grep -q "^$GITHUB_WORKSPACE$"; then
-          git config --global --add safe.directory $GITHUB_WORKSPACE
+        if ! git config --local --get-all safe.directory | grep -q "^$GITHUB_WORKSPACE$"; then
+          git config --local --add safe.directory $GITHUB_WORKSPACE
         fi
         git rev-parse HEAD
         updated=$(git diff --name-only $commit_of_whl HEAD)
@@ -120,8 +120,8 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}
       run: |
         # Configure Github secrets
-        git config user.name "luow-amd"
-        git config user.email "luow-amd@users.noreply.github.com"
+        git config --local user.name "luow-amd"
+        git config --local user.email "luow-amd@users.noreply.github.com"
 
         # Ensure quark-documentation has the same branch ${{ github.ref_name }} as quark and checkout to it
         cd quark-documentation
@@ -150,6 +150,6 @@ jobs:
           echo "quark-documentation is already up to date. Do not need to push."
         fi
 
-        # unset the global git config
-        git config --unset user.name
-        git config --unset user.email
+        # unset the git config
+        git config --local --unset user.name
+        git config --local --unset user.email
