@@ -14,6 +14,13 @@ else
     log_dir=${SCRIPT_DIR}/../../../../logs_regression_test
 fi
 
+#verify cuda and quark
+python -c 'import torch;print(torch.cuda.is_available())'
+python -c 'import quark'
+echo "HUGGINGFACE_HUB_CACHE in $0 is: $HUGGINGFACE_HUB_CACHE"
+echo "HF_DATASETS_CACHE in $0 is: $HF_DATASETS_CACHE"
+echo "CUDA_VISIBLE_DEVICES in $0 is: $CUDA_VISIBLE_DEVICES"
+
 if [ ! -d "$log_dir" ]; then
     mkdir -p "$log_dir"
 else
@@ -42,7 +49,7 @@ log_file=${log_dir}/diffuser_run.log
 echo "log_file -> $log_file"
 
 # calib&test
-model_id="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/stabilityai/stable-diffusion-xl-base-1.0"
+model_id="stabilityai/stable-diffusion-xl-base-1.0"
 calib_image="${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/calibration/captions.tsv"
 
 # calib

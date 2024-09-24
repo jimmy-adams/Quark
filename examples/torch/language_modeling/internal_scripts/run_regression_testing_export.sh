@@ -26,7 +26,7 @@ else
     declare -A MODEL_DATAPATH=(
     ['Facebook_Opt_125m']="facebook/opt-125m" \
     ['Qwen_Qwen1.5-0.5B']="Qwen/Qwen1.5-0.5B" \
-    ['Meta_Llama_2_7b']="${PRETRAINED_MODEL_DIR}meta-llama/Llama-2-7b" \
+    ['Meta_Llama_2_7b']="${PRETRAINED_MODEL_DIR}meta-llama/Llama-2-7b-hf" \
     ['Meta_Llama_3_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3-8B"
     )
 fi

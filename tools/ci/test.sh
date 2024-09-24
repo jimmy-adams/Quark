@@ -113,6 +113,9 @@ run_torch_regression(){
     cd ${WKSPACE_ROOT_DIR}/examples/torch/vision/internal_scripts/
     chmod a+x run_regression_test.sh
     IMAGE_DATA_DIR=$IMAGE_DATA_DIR WKSPACE_ROOT_DIR=$WKSPACE_ROOT_DIR ./run_regression_test.sh
+    cd ${WKSPACE_ROOT_DIR}/examples/torch/diffusers/
+    chmod a+x internal_scripts/run_regression.sh
+    HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE HF_DATASETS_CACHE=$HF_DATASETS_CACHE CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES WKSPACE_ROOT_DIR=$WKSPACE_ROOT_DIR internal_scripts/run_regression.sh
 }
 
 run_onnx_regression(){
@@ -123,7 +126,7 @@ run_onnx_regression(){
 summarize_torch_results(){
     cd ${WKSPACE_ROOT_DIR}/tools/ci/
     pip install -r  requirements.txt
-    python analyze_reg_result.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test golden/llm_MI210_accs.csv golden/vision_MI210_accs.csv
+    python analyze_reg_result.py ${WKSPACE_ROOT_DIR}/logs_regression_test ${WKSPACE_ROOT_DIR}/logs_regression_test golden/llm_MI210_accs.csv golden/vision_MI210_accs.csv golden/diffusers_MI210.csv
 }
 
 summarize_onnx_results(){

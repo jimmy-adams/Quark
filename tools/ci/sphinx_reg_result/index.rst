@@ -35,7 +35,13 @@ Result Details:
    vision_compared_acc.md
    :literal:
 
-# 4. Regression environment:
+# 4. torch/diffusers Quant results:
+
+.. include::
+   diffusers_compared_acc.md
+   :literal:
+
+# 5. Regression environment:
 
 .. include::
    quant_env.md

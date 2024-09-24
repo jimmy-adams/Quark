@@ -168,6 +168,68 @@ def compare_vision_accs(model_list, quant_config_list, golden_file, curr_file, l
 
     return error_count, err_overview_df, acc_diff_count, acc_diff_df
 
+def extract_from_diffusers_log(log_file):
+    clip_score_pattern = r"clip_score:\s*([\d.]+)"
+    fid_pattern = r"fid:\s*([\d.]+)"
+
+    with open(log_file, 'r') as file:
+        log_content = file.read()
+
+    clip_score = re.search(clip_score_pattern, log_content)
+    fid = re.search(fid_pattern, log_content)
+
+    if clip_score and fid:
+        return float(clip_score.group(1)), float(fid.group(1))
+    else:
+        return None, None
+
+def get_diffusers_compare_values(golden_data, curr_data):
+    if golden_data is None or curr_data is None:
+        result = None
+    diff_ratio = abs(curr_data - golden_data) / golden_data
+    if diff_ratio <= 0.01:
+        result = "-"
+    else:
+        result = f"golden {golden_data} current {curr_data} -> {diff_ratio:.4f}"
+    return result
+
+def compare_diffusers_accs(diffusers_golden_file, log_dir, diffusers_compared_acc):
+    golden_file = pathlib.Path(diffusers_golden_file)
+    curr_file = pathlib.Path(f'{log_dir}/diffuser_run.log')
+
+    df_gold = pd.read_csv(golden_file, index_col=False)
+    # conv log to csv
+    curr_clip_score, curr_fid = extract_from_diffusers_log(curr_file)
+    cols = ['datatype', 'golden', 'current', 'diff']
+    result_df = pd.DataFrame(columns=cols)
+    err_overview_df = pd.DataFrame(columns=cols)
+    acc_diff_df = pd.DataFrame(columns=cols)
+
+    error_count = 0
+    acc_diff_count = 0
+    for i in ['clip_score', 'fid']:
+        golden_data = df_gold.at[0, i]
+        if i == 'clip_score':
+            curr_data = curr_clip_score
+        if i == 'fid':
+            curr_data = curr_fid
+        compared_result = get_diffusers_compare_values(golden_data, curr_data)
+        compared_line = {'datatype': i, 'golden': golden_data, 'current': curr_data, 'diff': compared_result}
+        result_df.loc[len(result_df)] = compared_line
+        if 'golden' in compared_result:
+            acc_diff_count += 1
+            acc_diff_df.loc[len(acc_diff_df)] = compared_line
+        if compared_result is None:
+            error_count += 1
+            err_overview_df.loc[len(err_overview_df)] = compared_line
+
+    md_ctx = result_df.to_markdown(index=False)
+    print(f"Success to compare_accs, compared acc file is: {diffusers_compared_acc}")
+    with open(diffusers_compared_acc , 'w') as f:
+        f.write(md_ctx)
+
+    return error_count, err_overview_df, acc_diff_count, acc_diff_df
+
 def search_ppl(line):
     match = re.search(r"Perplexity: (\d+\.\d+)", line)
     if match:
@@ -394,24 +456,25 @@ def get_export_state_from_log(log_dir, output):
     print(f"Success to get_export_state_from_log, export state file is: {output}")
     return onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, err_overview_df
 
-def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, overview_csv):
+def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, diffusers_err_count, diffusers_err_overview_df, diffusers_diff_count, diffusers_diff_df, overview_csv):
     quant_total_case = len(model_list) * len(quant_config_list)
     onnx_total_case = len(export_onnx_list)
     vsafetensors_case = len(export_vsafetensors_list)
     qsafetensors_case = len(export_qsafetensors_list)
     gguf_case = len(export_gguf_list)
     vision_case = len(vison_model_list) * len(vison_quant_type_list)
+    diffusers_case = 2
     case_num_data = {
-        'Example Path': ['torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/vision'],
-        'Case Type': ['LLM Quant', 'Export ONNX', 'Export VLLM Safetensors', 'Export Quark Safetensors', 'Export GGUF', 'PTQ&QAT'],
-        'Total Case': [quant_total_case, onnx_total_case, vsafetensors_case, qsafetensors_case, gguf_case, vision_case],
-        'Passed Case': [quant_total_case - quant_err_count, onnx_total_case - onnx_err_count, vsafetensors_case - vsafetensors_err_count, qsafetensors_case - q_safetensors_err_count, gguf_case - gguf_err_count, vision_case - vision_err_count],
-        'Failed Case': [quant_err_count, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, vision_err_count]
+        'Example Path': ['torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/vision', 'torch/diffusers'],
+        'Case Type': ['LLM Quant', 'Export ONNX', 'Export VLLM Safetensors', 'Export Quark Safetensors', 'Export GGUF', 'PTQ&QAT', 'clip_score&fid'],
+        'Total Case': [quant_total_case, onnx_total_case, vsafetensors_case, qsafetensors_case, gguf_case, vision_case, diffusers_case],
+        'Passed Case': [quant_total_case - quant_err_count, onnx_total_case - onnx_err_count, vsafetensors_case - vsafetensors_err_count, qsafetensors_case - q_safetensors_err_count, gguf_case - gguf_err_count, vision_case - vision_err_count, diffusers_case - diffusers_err_count],
+        'Failed Case': [quant_err_count, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, vision_err_count, diffusers_err_count]
     }
     case_num_df = pd.DataFrame(case_num_data)
     markdown_str = ''
     markdown_str += case_num_df.to_markdown(index=False) + '\n\n'
-    if quant_err_count != 0 or onnx_err_count != 0 or vsafetensors_err_count != 0 or q_safetensors_err_count != 0 or gguf_err_count != 0 or vision_err_count != 0:
+    if quant_err_count != 0 or onnx_err_count != 0 or vsafetensors_err_count != 0 or q_safetensors_err_count != 0 or gguf_err_count != 0 or vision_err_count != 0 or diffusers_err_count != 0:
         markdown_str += "The failed cases are:\n"
         if quant_err_count != 0:
             markdown_str += quant_err_overview_df.to_markdown(index=False) + '\n'
@@ -419,12 +482,17 @@ def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx
             markdown_str += export_err_overview_df.to_markdown(index=False) + '\n'
         if vision_err_count != 0:
             markdown_str += vision_err_overview_df.to_markdown(index=False) + '\n'
+        if diffusers_err_count != 0:
+            markdown_str += diffusers_err_overview_df.to_markdown(index=False) + '\n'
     if quant_diff_count != 0 or vision_diff_count != 0:
         markdown_str += "These quant cases have different ppl compared with golden:\n"
         if quant_diff_count != 0:
             markdown_str += quant_diff_df.to_markdown(index=False) + '\n'
         if vision_diff_count != 0:
             markdown_str += vision_diff_df.to_markdown(index=False) + '\n'
+    if diffusers_diff_count != 0:
+        markdown_str += "These diffusers cases have different value compared with golden:\n"
+        markdown_str += diffusers_diff_df.to_markdown(index=False) + '\n'
     with open(overview_csv, 'w', encoding='utf-8') as file:
         file.write(markdown_str)
     print(f"Success to get_overview_result, overview result file is: {overview_csv}")
@@ -435,15 +503,19 @@ if __name__ == '__main__':
     parser.add_argument("output_dir", help="Path to store statistical results files.")
     parser.add_argument("llm_golden_file", help="Golden data file in CSV format.")
     parser.add_argument("vision_golden_file", help="Golden data file in CSV format.")
+    parser.add_argument("diffusers_golden_file", help="Golden data file in CSV format.")
     args = parser.parse_args()
     log_dir = args.log_dir
     current_acc_csv = os.path.join(args.output_dir, "llm_acc.md")
     llm_golden_file = args.llm_golden_file
     vision_golden_file = args.vision_golden_file
+    diffusers_golden_file = args.diffusers_golden_file
     compared_acc_result = os.path.join(args.output_dir, "llm_compared_acc.md")
     export_state_csv = os.path.join(args.output_dir, "llm_export_result.md")
     vision_acc_csv = os.path.join(args.output_dir, "vision_acc.md")
     vision_compared_acc = os.path.join(args.output_dir, "vision_compared_acc.md")
+    diffusers_acc_csv = os.path.join(args.output_dir, "diffusers_acc.md")
+    diffusers_compared_acc = os.path.join(args.output_dir, "diffusers_compared_acc.md")
     overview_csv = os.path.join(args.output_dir, "overview.md")
     # analyze torch/llm result
     get_accs_from_log(log_dir, current_acc_csv, llm_model_list)
@@ -452,5 +524,6 @@ if __name__ == '__main__':
     # analyze torch/vision result
     get_vision_result(vison_model_list, vison_quant_type_list, log_dir, vision_acc_csv)
     vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df = compare_vision_accs(vison_model_list, vison_quant_type_list, vision_golden_file, vision_acc_csv, log_dir, vision_compared_acc)
+    diffusers_err_count, diffusers_err_overview_df, diffusers_diff_count, diffusers_diff_df = compare_diffusers_accs(diffusers_golden_file, log_dir, diffusers_compared_acc)
     # overview
-    get_overview_result(llm_model_list, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, overview_csv)
+    get_overview_result(llm_model_list, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, diffusers_err_count, diffusers_err_overview_df, diffusers_diff_count, diffusers_diff_df, overview_csv)
