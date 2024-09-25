@@ -1,8 +1,8 @@
 datasets
 huggingface-hub~=0.24.5
 numpy
-onnx
-onnxruntime>=1.17.0,<1.19.0
+onnx>=1.16.0
+onnxruntime>=1.17.0,<1.20.0
 onnxruntime_extensions
 optimum~=1.21.3
 protobuf

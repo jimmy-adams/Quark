@@ -5,7 +5,7 @@
 1. Prerequisites
     Python 3.9+ is required.
     Install PyTorch for the compute platform(CUDA, ROCM, CPU...). Version of torch >= 2.2.0.
-    Install ONNX of version >= 1.12.0, ONNX Runtime of version ~= 1.17.0, onnxruntime-extensions of version >= 0.4.2
+    Install ONNX of version >= 1.16.0, ONNX Runtime of version ~= 1.17.0, onnxruntime-extensions of version >= 0.4.2
 
 2. Install quark wheel package in current path by
 

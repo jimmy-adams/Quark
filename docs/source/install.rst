@@ -6,7 +6,8 @@ Prerequisites
 
 1. Python 3.9+ is required.
 2. Install `PyTorch <https://pytorch.org/>`__ for the compute platform(CUDA, ROCM, CPU…). Version of torch >= 2.2.0.
-3. Install `ONNX <https://onnx.ai/>`__ of version >= 1.12.0, `ONNX Runtime <https://onnxruntime.ai/>`__ of version >= 1.17.0, <1.19.0,
+3. Install `ONNX <https://onnx.ai/>`__ of version >= 1.16.0, `ONNX Runtime <https://onnxruntime.ai/>`__ of version >= 1.17.0, <1.20.0
+.0,
    `onnxruntime-extensions <https://onnxruntime.ai/docs/extensions/>`__ of version >= 0.4.2
 
 **Note**: When installing on Windows, Visual Studio is required. The minimum version of Visual Studio is Visual Studio 2022. During the compilation process,There are two ways to use it:
