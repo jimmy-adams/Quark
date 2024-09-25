@@ -154,7 +154,10 @@ class ModelExporter:
         model = processor.process()
 
         model.save_pretrained(self.export_dir)
-        tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path)
+
+        # Set trust_remote_code to "True" when ChatGLM. More tests are needed to decide whether other models should also be set to True.
+        trust_remote_code = True if "chatglm" in model.__class__.__name__.lower() else False
+        tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=trust_remote_code)
         tokenizer.save_pretrained(self.export_dir)
 
         model.config.__dict__.pop("quantization_config")
