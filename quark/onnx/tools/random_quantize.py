@@ -63,7 +63,10 @@ def onnx_random_quantize() -> None:
                     calibration_data_reader,
                     calibrate_method=PowerOfTwoMethod.NonOverflow,
                     enable_dpu=True,
-                    extra_options={'ActivationSymmetric': True})
+                    extra_options={
+                        'ActivationSymmetric': True,
+                        "UseRandomData": True
+                    })
 
     logger.info(f'Calibrated and quantized model saved at: {model_output}')
 

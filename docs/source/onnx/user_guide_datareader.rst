@@ -4,7 +4,7 @@ Quark for ONNX - Adding Calibration Datasets
 Class DataReader to Quark quantizer
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Quark for ONNX utilizes [ONNXRuntime Quantization Dataloader] for
+Quark for ONNX utilizes `ONNX Runtime's CalibrationDataReader <https://github.com/microsoft/onnxruntime/blob/v1.19.2/onnxruntime/python/tools/quantization/calibrate.py#L142>`__ for
 normalization during quantization calibration. The code below is an
 example showing how to define the class of calibration data loader.
 

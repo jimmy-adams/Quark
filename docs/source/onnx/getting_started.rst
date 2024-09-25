@@ -19,8 +19,8 @@ The following example is using the Resnet50 model from the `ONNX Model Zoo <http
    input_model_path = "./models/resnet50-v-1-7.onnx"
    output_model_path = "./models/quantized/resnet50-17_quark.onnx"
 
-   # 2. Set Calibration Dataset
-   # `data_reader` (Data Reader) is an instance of CalibrationDataReader. When data_reader is None, the quantizer will use random data for calibration. Please refer to user guide for how to set up the CalibrationDataReader.  
+   # 2. Set Calibration Dataset for static quantization
+   # Instance of CalibrationDataReader. When the data reader is None, the quantizer may use random data for calibration by setting `quant_config.extra_options['UseRandomData'] = True`, but this is not recommended.
    data_reader = None
 
    # 3. Set quantization configuration
@@ -29,6 +29,8 @@ The following example is using the Resnet50 model from the `ONNX Model Zoo <http
 
    # 5. Quantize the ONNX model
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
+
+To define a calibration dataset for static quantization, one can refer to :doc:`this documentation <./user_guide_datareader>`.
 
 .. raw:: html
 

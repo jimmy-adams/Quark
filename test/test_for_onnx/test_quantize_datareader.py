@@ -138,5 +138,30 @@ class TestTensorQuantize(unittest.TestCase):
         self.assertEqual(np.all(comp_equal), True)
         shutil.rmtree(calib_data_dir)
 
+    def test_data_reader_none(self):
+        input_model_path, output_model_path = prepare_model()
+        quant_config = prepare_config()
+        quantizer = prepare_quantizer(quant_config)
+
+        # Default: raise error on static quantization when a calibration reader is not provided
+        with self.assertRaises(Exception) as context:
+            quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, calibration_data_reader=None)
+
+        self.assertIn("calibration data reader is required for static quantization", str(context.exception))
+
+        # Enable random data reader.
+        input_model_path, output_model_path = prepare_model()
+        quant_config = prepare_config()
+        quant_config.global_quant_config.extra_options["UseRandomData"] = True
+
+        quantizer = prepare_quantizer(quant_config)
+
+        quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, calibration_data_reader=None)
+
+        output = infer_quantized_model(quantized_model_path)
+        comp_equal = np.allclose(output, golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+
 if __name__ == '__main__':
     unittest.main()

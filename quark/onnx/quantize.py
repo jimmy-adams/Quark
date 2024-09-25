@@ -162,12 +162,16 @@ def quantize_static(
         check_onnx_model(model_input)
 
     if calibration_data_reader is None:
-        logger.info("calibration_data_reader is None, using random data for calibration")
-        calibration_data_reader = RandomDataReader(
-            model_input,
-            input_shape=random_data_reader_input_shape,
-            input_data_range=None if "RandomDataReaderInputDataRange" not in extra_options else
-            extra_options["RandomDataReaderInputDataRange"])
+        if not extra_options.get("UseRandomData", False):
+            raise ValueError(
+                'A calibration data reader is required for static quantization, but none was provided. Please provide a calibration data reader, or alternatively enable random data generation for calibration by setting `config.global_quant_config.extra_options["UseRandomData"]` to `True`.'
+            )
+        else:
+            calibration_data_reader = RandomDataReader(
+                model_input,
+                input_shape=random_data_reader_input_shape,
+                input_data_range=None if "RandomDataReaderInputDataRange" not in extra_options else
+                extra_options["RandomDataReaderInputDataRange"])
 
     if not check_ir_version(model_input):
         logger.warning(

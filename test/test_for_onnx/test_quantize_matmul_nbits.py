@@ -177,7 +177,10 @@ def tensor_quantize_matmul_4bits():
 
 def tensor_quantize_matmul_4bits_none_calibration_data_reader():
     input_model_path, output_model_path = prepare_model()
+
     quant_config = prepare_config()
+    quant_config.global_quant_config.extra_options["UseRandomData"] = True
+
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, None)
     output = infer_quantized_model(quantized_model_path)
