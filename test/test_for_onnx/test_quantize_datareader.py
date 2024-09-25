@@ -14,7 +14,6 @@ from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
 
-np.random.seed(12345)
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
                            [0.49631707, 0.35442799, 0.51719146, 0.52100111],
@@ -27,6 +26,20 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.16660495, 0.46426165, 0.31348552, 0.143383],
                            [0.96454802, 0.63258874, 0.30295267, 0.96720039],
                            [0.29879457, 0.79916527, 0.02905061, 0.20115725]]]]).astype(np.float32)
+
+calib_data = np.array([[[[0.9296161, 0.31637555, 0.18391882, 0.20456028],
+                         [0.567725, 0.5955447, 0.9645145, 0.6531771],
+                         [0.7489066, 0.6535699, 0.7477148, 0.96130675],
+                         [0.0083883, 0.10644437, 0.2987037, 0.6564112]],
+                        [[0.80981255, 0.87217593, 0.9646476, 0.7236853],
+                         [0.6424753, 0.7174536, 0.467599, 0.32558468],
+                         [0.4396446, 0.72968906, 0.99401456, 0.6768737],
+                         [0.7908225, 0.17091426, 0.02684928, 0.8003702]],
+                        [[0.9037225, 0.02467621, 0.49174732, 0.5262552],
+                         [0.596366, 0.05195754, 0.8950895, 0.7282662],
+                         [0.81835, 0.50022274, 0.8101894, 0.09596852],
+                         [0.21895005, 0.25871906, 0.46810576, 0.4593732]]]]).astype(np.float32)
+
 
 golden_output = np.array([[[[-0.52279645, -0.39127532, -0.3189387, -0.25646618],
                             [-0.04274436, -0.28934646, -0.26633024, -0.09535281],
@@ -85,14 +98,11 @@ def infer_quantized_model(quantized_model_path):
     print(f'Model output: {output}')
     return output
 
-def prepare_calib_data(shape, calib_data_dir = 'output'):
-    data = np.random.rand(*shape).astype(np.float32)
-
+def prepare_calib_data(calib_data_dir = 'output'):
     if not os.path.exists(calib_data_dir):
         os.makedirs(calib_data_dir)
-
     file_path = os.path.join(calib_data_dir, 'data.npy')
-    np.save(file_path, data)
+    np.save(file_path, calib_data)
 
 class TestTensorQuantize(unittest.TestCase):
 
@@ -118,7 +128,7 @@ class TestTensorQuantize(unittest.TestCase):
 
     def test_quantize_CalibrationDataPath(self):
         calib_data_dir = 'calib_data'
-        prepare_calib_data((1, 3, 4, 4), calib_data_dir)
+        prepare_calib_data(calib_data_dir)
         input_model_path, output_model_path = prepare_model()
         quant_config = prepare_config()
         quantizer = prepare_quantizer(quant_config)
