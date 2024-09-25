@@ -5,12 +5,9 @@ This page introduces some key features of Quark. Please refer to the
 `user guide <./user_guide.html>`__ for the more details of other features
 of Quark.
 
-
-Quark for ONNX
---------------
-
 -  :doc:`Bridge from Quark to llama.cpp <tutorial_gguf>`
 -  :doc:`Using MX (Microscaling) with Quark <tutorial_mx>`
+-  :doc:`Two level quantization formats (MX4, MX6, MX9: shared MicroeXponents) <mx_shared_microexponents>`
 
 .. raw:: html
 

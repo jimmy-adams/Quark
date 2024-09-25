@@ -51,6 +51,7 @@ BFPAttributes
 BFPFixNeuron
 BiasCorrection
 BiasTargetQuantType
+bitwidth
 Blankevoort
 BlockSize
 bool
@@ -110,6 +111,7 @@ DedicatedQDQPair
 deepseek
 densenet
 dequant
+dequantization
 dequantize
 DeQuantize
 DequantizeLinear
@@ -202,6 +204,7 @@ MatMulConstBOnly
 MatMulNBits
 MatMulNBitsParams
 maxpool
+MicroeXponents
 Microscaling
 mininum
 MinMax
@@ -229,6 +232,7 @@ nbits
 nchw
 NCHW
 nhwc
+nd
 nn
 NoInputQDQShared
 NonOverflow
@@ -347,7 +351,11 @@ SPDX
 SplitLargeKernelPool
 stateful
 str
+subblock
+subblocks
 subgraph
+subscale
+subscales
 sym
 SYM
 symmetrize
@@ -358,6 +366,7 @@ TargetQuantType
 TargetTensors
 tensor's
 tisQuantType
+TODO
 toolkits
 TQT
 typedef
