@@ -94,5 +94,32 @@ def test_net():
         logger.exception("Checking Logger Exception: " + str(e))
     print('Successfully checked Logger Exception.')
 
+    # check debug
+    quantizer.config.log_severity_level = 0
+    quantizer.set_logging_level()
+    logger.debug("Successfully checked Log Debug.")
+
+    # checkwarning
+    quantizer.config.log_severity_level = 2
+    quantizer.set_logging_level()
+    logger.warning("Successfully checked Log Warning.")
+
+    # check error
+    quantizer.config.log_severity_level = 3
+    quantizer.set_logging_level()
+    try:
+        logger.error("Checking Log Error.")
+    except SystemExit:
+        print('Successfully checked Logger Error.')
+
+    # check critical
+    quantizer.config.log_severity_level = 4
+    quantizer.set_logging_level()
+    try:
+        logger.critical("Checking Log Critical.")
+    except SystemExit:
+        print('Successfully checked Logger Critical.')
+
+
 if __name__ == "__main__":
     test_net()

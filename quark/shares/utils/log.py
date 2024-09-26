@@ -5,7 +5,7 @@
 
 import logging
 import os
-from typing import Any, Set
+from typing import Any, Set, List
 from logging import LogRecord
 
 
@@ -67,16 +67,25 @@ class DuplicateFilter(logging.Filter):
 
 
 class ScreenLogger:
+    _shared_level = logging.INFO
 
-    def __init__(self, name: str):
+    @classmethod
+    def set_shared_level(cls, level: int) -> None:
+        cls._shared_level = level
+        for instance in cls._instances:
+            instance.logger.setLevel(level)
+
+    _instances: List[Any] = []  # type List[ScreenLogger]: recored all ScreenLogger instances
+
+    def __init__(self, name: str) -> None:
         self.logger = logging.getLogger(f'{name}_screen')
-
         console_handler = logging.StreamHandler()
         self.logger.propagate = False
         console_formatter = CustomFormatter()
         console_handler.setFormatter(console_formatter)
-
         self.logger.addHandler(console_handler)
+        self.logger.setLevel(self._shared_level)
+        self._instances.append(self)
 
     def info(self, msg: str, *args: Any, **kwargs: Any) -> None:
         allow_duplicate = True
