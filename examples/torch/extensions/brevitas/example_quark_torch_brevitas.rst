@@ -20,8 +20,8 @@ Extension Feature Design
 The Quark extension feature is designed to facilitate integration
 without code leakage into the Quark core. This is achieved by exposing a
 well-defined interface that external libraries can implement. The main
-components of this interface include the :class:``QuantizationConfig``
-and :class:``ModelQuantizer`` classes.
+components of this interface include the ``QuantizationConfig``
+and ``ModelQuantizer`` classes.
 
 QuantizationConfig
 ~~~~~~~~~~~~~~~~~~
