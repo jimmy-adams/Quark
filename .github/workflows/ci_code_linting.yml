@@ -42,6 +42,7 @@ jobs:
       uses: actions/setup-python@v4
       with:
         python-version: '3.9'
+        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
 
     - name: Install dependencies
       run: pip install pre-commit

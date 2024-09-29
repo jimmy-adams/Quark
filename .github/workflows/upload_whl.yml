@@ -48,6 +48,7 @@ jobs:
       with:
         python-version: '>=3.9'
         check-latest: true
+        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
 
     - name: Install dependencies
       run: |
@@ -105,6 +106,7 @@ jobs:
       with:
         python-version: '>=3.9'
         check-latest: true
+        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
     - name: Install dependencies
       run: |
         pip install --upgrade pip

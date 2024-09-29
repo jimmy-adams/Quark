@@ -99,6 +99,7 @@ jobs:
         with:
           python-version: '>=3.9'
           check-latest: true
+          token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
       - name: Install dependencies
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
         run: |
