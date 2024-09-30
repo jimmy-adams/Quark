@@ -37,7 +37,60 @@ In fact there are a lot of things to consider when quantizing:
 - The result of arithmetic using quantized values may **overflow** and require a larger bit width to hold the value e.g. 255 can be held in 8 bits (``1111 1111``) but 255*2 = 510 requires 9 (``1 1111 1110``). 
 - There are lots of different data types we can quantize values to such as 16 to 4 bit integers, 16 to 4 bit floating points and even newer exotic composite types like MX.
 
-This is why we want to use a library like **Quark** which can handle all these details for us. **Quark** can even help restore model accuracy that may be lost after quantization through various post training quantization techniques.
+This is why we want to use a library like **Quark** which can handle all these details for us.
+
+Model Quantization
+------------------
+
+In case of deep learning models, quantization is the process of converting the weights and activations of the model from floating point to a lower bit width float or integer representation.
+This can significantly reduce the memory footprint and computational requirements of the model, making it more efficient to run on hardware that supports these lower bit width data types.
+While it impacts the model accuracy, achieving a balance between accuracy and performance is the key to successful quantization.
+
+Model quantization techniques can be broadly classified into two categories:
+
+- Quantization-aware training (QAT): Integrates quantization into the training process to minimize the accuracy loss due to quantization.
+- Post-training quantization (PTQ): This method quantizes the model after training, without retraining the model.
+
+PTQ is a popular method for quantizing pre-trained models as it does not require retraining the model and can be applied to any pre-trained model. However, it may result in a loss of model accuracy due to the quantization process. 
+**Quark** helps restore model accuracy that may be lost after quantization through various post training quantization techniques.
+
+The quantization representation of the model can be broadly classified into two categories:
+
+- Quantization to low bit float precision i.e. conversion from float32 to float16/bfloat16/float8.
+- Quantization to integer precision i.e. conversion from float32/float16 to int8/int4.
+
+When converting to low bit float precision the data is still stored in similar floating point format but with a lower bit width. This can be useful when the hardware supports these lower bit width floating point data types.
+
+When converting to integer precision, the data is mapped into integers data range. This can be useful when the hardware supports integer data types and can perform operations on them more efficiently than floating point data types.
+
+Integer Quantization
+~~~~~~~~~~~~~~~~~~~~
+
+The process of mapping real numbers to integers requires you to computer quantization parameters that are defined as scale and offset. These can be represented through the following equations:
+
+Quantization:
+
+   ::
+
+      q = round(r/s + z)
+
+Dequantization:
+
+   ::
+
+      r = (q - z) * s
+
+where 'q' is the quantized value, 'r' is the real value, 's' is the scale and 'z' is the offset. 
+
+These quantization parameters are computed by observing the real values of the tensor and finding the minimum and maximum values of the tensor. The scale and offset are then computed based on these minimum and maximum values.
+
+**Quark** provides different algorithms that allow you tune these quantization parameters to achieve the desired accuracy trade-offs.
+
+Based on the values of these quantization parameters, the quantization can be classified as Symmetric quantization where z = 0 or asymmetric quantization where z != 0.
+
+Moreover, the quantization can be classified as per-tensor/per-channel/per-group depending on how the quantization parameters (scale and offset) are calculated for the elements of the tensor.
+
+**Quark** supports different quantization schemes across different frameworks. For more details refer to Quark PyTorch/ONNX user guide.
 
 Fake Quantization
 -----------------
