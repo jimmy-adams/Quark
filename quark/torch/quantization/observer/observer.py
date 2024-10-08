@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.nn.utils import check_min_max_valid
 from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params, t_exponent
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int  # type: ignore
 
 logger = ScreenLogger(__name__)
@@ -198,6 +198,7 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         return self._forward(x_orig)
 
+    @log_errors
     def _forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         x_orig_device = x_orig.device
         if x_orig.numel() == 0:
@@ -625,8 +626,8 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
             elif self.dtype in [Dtype.fp8_e4m3, Dtype.fp8_e5m2]:
                 quant_centers = self.scaling_fp8(centers, amax)
             else:
-                logger.error(f"Invalid dtype {self.dtype}. dtype must be a positive integer, fp8_e4m3 or fp8_e5m2."
-                             )  # pragma: no cover
+                raise ValueError(f"Invalid dtype {self.dtype}. dtype must be a positive integer, fp8_e4m3 or fp8_e5m2."
+                                 )  # pragma: no cover
 
             mse = ((quant_centers - centers)**2 * counts).mean()
 
@@ -648,6 +649,7 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
                                                   self.quant_max)
         return X
 
+    @log_errors
     def scaling_fp8(self, X: torch.Tensor, amax: torch.Tensor) -> torch.Tensor:
         min_norm, max_norm = calculate_qmin_qmax(self.dtype)
         X_orig_dtype = X.dtype
@@ -659,6 +661,7 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
         elif self.dtype == Dtype.fp8_e5m2:
             fp8_dtype = torch.float8_e5m2
         else:
-            logger.error(f"Invalid dtype {self.dtype}. Supported fp8 formats: fp8_e4m3, fp8_e5m2.")  # pragma: no cover
+            raise ValueError(
+                f"Invalid dtype {self.dtype}. Supported fp8 formats: fp8_e4m3, fp8_e5m2.")  # pragma: no cover
         X = X.to(fp8_dtype).to(X_orig_dtype) * scale
         return X

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 import numpy as np
 import onnx
 import onnxruntime
@@ -63,6 +63,7 @@ def inference_model(onnx_model: Union[onnx.ModelProto, str],
     return results
 
 
+@log_errors
 def average_L2(float_results: List[List[np.ndarray[Any, Any]]], quant_results: List[List[np.ndarray[Any, Any]]]) -> Any:
     """
     Calculate the average L2 distance between the float model and the quantized model.
@@ -72,12 +73,12 @@ def average_L2(float_results: List[List[np.ndarray[Any, Any]]], quant_results: L
     """
     data_num = len(float_results)
     if data_num <= 0 or len(quant_results) != data_num:
-        logger.error("The number of results for calculating L2 does not match.")
+        raise ValueError("The number of results for calculating L2 does not match.")
         return None
 
     out_num = len(float_results[0])
     if out_num <= 0 or len(quant_results[0]) != out_num:
-        logger.error("The number of outputs for calculating L2 does not match.")
+        raise ValueError("The number of outputs for calculating L2 does not match.")
         return None
 
     l2_distances = []

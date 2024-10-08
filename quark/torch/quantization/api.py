@@ -22,7 +22,7 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.tensor_quantize import FakeQuantize, FreezedFakeQuantize
 from quark.torch.quantization.utils import deep_compare
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo
 import logging
 
@@ -357,6 +357,7 @@ def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any],
     return quant_module
 
 
+@log_errors
 def load_params(model: Optional[nn.Module] = None,
                 json_path: str = "",
                 safetensors_path: str = "",
@@ -415,7 +416,7 @@ def load_params(model: Optional[nn.Module] = None,
                 float_model_config = dict(model.config.items())
 
             if not deep_compare(model_config, float_model_config):
-                logger.error("Exported model and float model are not the same model!")
+                raise RuntimeError("Exported model and float model are not the same model!")
         # assert ((json.dumps(model_config) == json.dumps(float_model_config)),
         #         "Exported model and float model are not the same model!")
 

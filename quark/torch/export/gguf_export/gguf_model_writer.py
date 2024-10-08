@@ -18,7 +18,7 @@ from typing import Any, Callable, ContextManager, Iterator, Sequence, TypeVar, c
 
 import torch
 from .tensor_convert import convert_to_gguf
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -222,11 +222,11 @@ class ModelWriter(ABC):
         return func
 
     @classmethod
+    @log_errors
     def from_model_architecture(cls: type[ModelWriter], arch: str) -> type[ModelWriter]:
         try:
             return cls._model_classes[arch]
         except KeyError as e:
-            logger.exception(str(e))
             raise NotImplementedError(f'Architecture {arch!r} not supported!')
 
     # used for GPT-2 BPE and WordPiece vocabs

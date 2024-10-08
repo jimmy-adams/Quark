@@ -13,7 +13,7 @@ from .extensions import kernel_ext
 from torch.library import Library, impl, impl_abstract
 from quark.torch.quantization.config.type import QSchemeType, Dtype
 from quark.torch.quantization.utils import get_dtype_params, reshape_to_blocks, t_exponent
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -122,6 +122,7 @@ quant_scope_lib.define(
 )
 
 
+@log_errors
 @impl(quant_scope_lib, "fake_quantize", "CompositeExplicitAutograd")
 def fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
                   group_size: int, quant_min: float, quant_max: float, round_mode: int, qscheme: str,
@@ -141,7 +142,7 @@ def fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, z
     }
 
     if quant_dtype not in fake_quantizers:
-        logger.error(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
 
     return fake_quantizers[quant_dtype](
         inputs,
@@ -185,7 +186,7 @@ def fake_quantize_int(inputs: torch.Tensor,
         return fake_quantize_int_per_group_affine(inputs, scale, zero_point, axis, group_size, quant_min, quant_max,
                                                   round_mode)
     else:
-        logger.error(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
 def fake_quantize_fp8_e4m3(inputs: torch.Tensor,
@@ -199,7 +200,7 @@ def fake_quantize_fp8_e4m3(inputs: torch.Tensor,
     elif qscheme == QSchemeType.per_channel.value:
         return fake_quantize_fp8_e4m3_per_channel_with_scale(inputs, scale, axis)
     else:
-        logger.error(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
 def fake_quantize_fp8_e5m2(inputs: torch.Tensor,
@@ -213,7 +214,7 @@ def fake_quantize_fp8_e5m2(inputs: torch.Tensor,
     elif qscheme == QSchemeType.per_channel.value:
         return fake_quantize_fp8_e5m2_per_channel_with_scale(inputs, scale, axis)
     else:
-        logger.error(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
 def fake_quantize_with_dtype_convert(inputs: torch.Tensor,
@@ -403,7 +404,7 @@ def fake_quantize_mx(input_tensor: torch.Tensor,
                                                                      round_mode)
         output_tensor *= scale
     else:
-        logger.error(f"unsupported element dtype : {element_dtype}")  # pragma: no cover
+        raise ValueError(f"unsupported element dtype : {element_dtype}")  # pragma: no cover
 
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     output_tensor = output_tensor[:, :shape_list[-1]].reshape(shape_list).to(input_dtype)
@@ -474,6 +475,7 @@ quant_scope_lib.define(
 )
 
 
+@log_errors
 @impl(quant_scope_lib, "real_quantize", "CompositeExplicitAutograd")
 def real_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
                   group_size: int, quant_min: float, quant_max: float, round_mode: int, qscheme: str) -> torch.Tensor:
@@ -489,7 +491,7 @@ def real_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, z
     }
 
     if quant_dtype not in real_quantizers:
-        logger.error(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
 
     return real_quantizers[quant_dtype](inputs,
                                         scale=scale,
@@ -524,7 +526,7 @@ def real_quantize_int(inputs: torch.Tensor,
         return real_quantize_int_per_group_affine(inputs, scale, zero_point, axis, group_size, quant_min, quant_max,
                                                   round_mode)
     else:
-        logger.error(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
 def real_quantize_fp8_e4m3(inputs: torch.Tensor,
@@ -538,7 +540,7 @@ def real_quantize_fp8_e4m3(inputs: torch.Tensor,
     elif qscheme == QSchemeType.per_channel.value:
         return real_quantize_fp8_e4m3_per_channel_with_scale(inputs, scale, axis)
     else:
-        logger.error(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
 def real_quantize_fp8_e5m2(inputs: torch.Tensor,
@@ -552,7 +554,7 @@ def real_quantize_fp8_e5m2(inputs: torch.Tensor,
     elif qscheme == QSchemeType.per_channel.value:
         return real_quantize_fp8_e5m2_per_channel_with_scale(inputs, scale, axis)
     else:
-        logger.error(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
 def real_quantize_with_dtype_convert(inputs: torch.Tensor,
@@ -704,7 +706,7 @@ def dequantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero
     }
 
     if quant_dtype not in dequantizers:
-        logger.error(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
 
     return dequantizers[quant_dtype](inputs,
                                      scale=scale,
@@ -730,7 +732,7 @@ def dequantize_int(inputs: torch.Tensor,
     elif qscheme == QSchemeType.per_group.value:
         return dequantize_int_per_group_affine(inputs, scale, zero_point, axis, group_size)
     else:
-        logger.error(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
 def dequantize_fp8(inputs: torch.Tensor,
@@ -744,7 +746,7 @@ def dequantize_fp8(inputs: torch.Tensor,
     elif qscheme == QSchemeType.per_channel.value:
         return dequantize_fp8_per_channel_with_scale(inputs, scale, axis)
     else:
-        logger.error(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
 def dequantize_with_dtype_convert(inputs: torch.Tensor,

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import itertools
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 import tempfile
 import platform
 from enum import Enum
@@ -251,6 +251,7 @@ def _check_type(*args: Any, zero_point_index: int = -1) -> Any:
     return tuple(new_args) if len(new_args) > 1 else new_args[0]
 
 
+@log_errors
 def get_tensor_type_from_qType(quant_type: Union[QuantType, VitisQuantType]) -> int:
     if quant_type == QuantType.QUInt8:
         return TensorProto.UINT8
@@ -271,6 +272,7 @@ def get_tensor_type_from_qType(quant_type: Union[QuantType, VitisQuantType]) -> 
     raise ValueError(f"Unexpected value qtype={quant_type!r}.")
 
 
+@log_errors
 def get_qmin_qmax_for_qType(qType: int, reduce_range: bool = False, symmetric: bool = False) -> Any:
     """
     Return qmin and qmax, the minimum and maximum value representable by the given qType
@@ -342,6 +344,7 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
     A CalibrationDataReader cached input data from the user provided data reader.
     """
 
+    @log_errors
     def __init__(self, dr: CalibrationDataReader, data_size: Optional[int] = None, convert_nchw_to_nhwc: bool = False):
         """
         :param dr : Original calibration data reader
@@ -378,7 +381,7 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
             self._data_cache.append(inputs)
 
         if len(self._data_cache) == 0:
-            logger.error("No data in the input calibration data reader")
+            raise ValueError("No data in the input calibration data reader")
         else:
             logger.info("Obtained calibration data with {} iters".format(len(self._data_cache)))
 
@@ -553,6 +556,7 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
 
         return input_type
 
+    @log_errors
     def get_next(self) -> Optional[Dict[str, np.ndarray[Any, Any]]]:
         """
         Get next feed data
@@ -587,7 +591,7 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
                             else:
                                 input_data = np.random.random(input_shape).astype(input_type)
                 else:
-                    logger.error("Unsupported input name {} shape {} type {} ".format(
+                    raise ValueError("Unsupported input name {} shape {} type {} ".format(
                         input_node.name, input_node.shape, input_node.type))
                 enum_data[input_name] = input_data
                 logger.info("Random input name {} shape {} type {} ".format(input_name, input_shape, input_type))
@@ -713,6 +717,7 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
 
         return input_type
 
+    @log_errors
     def load_npy_data(self, data_path: str, file_names: List[str],
                       input_shape: Union[List[int], Tuple[int, ...]]) -> Dict[str, np.ndarray[Any, Any]]:
         data_dict: Dict[str, np.ndarray[Any, Any]] = {}
@@ -766,6 +771,7 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
             else:
                 raise FileNotFoundError("Not found data in {}".format(data_path))
 
+    @log_errors
     def get_next(self) -> Optional[Dict[str, np.ndarray[Any, Any]]]:
         """
         Get next feed data
@@ -854,6 +860,7 @@ def get_datatype_shape(tensor: TensorProto) -> Tuple[str, List[Any]]:
     return (data_type, shape)
 
 
+@log_errors
 def dump_model(model: Union[str, onnx.ModelProto],
                dump_data_reader: Optional[object] = None,
                random_data_reader_input_shape: List[int] = [],
@@ -873,7 +880,7 @@ def dump_model(model: Union[str, onnx.ModelProto],
         model_path = model
         model = onnx.load(model)
     else:
-        logger.error("The model requires a string of the model path")
+        raise ValueError("The model requires a string of the model path")
 
     if not os.path.exists(output_dir):
         os.makedirs(output_dir)
@@ -887,7 +894,7 @@ def dump_model(model: Union[str, onnx.ModelProto],
             has_fixneuron = True
     if not has_fixneuron:
         if not dump_float:
-            logger.error(
+            raise ValueError(
                 "No FixNeuron node detected in the model, the results of the quantized tensor values will not be saved. "
                 "Please use the parameter quant_format=VitisQuantFormat.FixNeuron to quantize the float model.")
             return
@@ -918,8 +925,8 @@ def dump_model(model: Union[str, onnx.ModelProto],
     if isinstance(dump_data_reader, CalibrationDataReader):
         input = dump_data_reader.get_next()
         if not input:
-            logger.error("dump_data_reader returned None, "
-                         "please confirm if the dump_data_reader is correct")
+            raise ValueError("dump_data_reader returned None, "
+                             "please confirm if the dump_data_reader is correct")
         else:
             logger.info("Dumping activations and weights...")
             results_outputs = sess.run(None, input)
@@ -936,8 +943,8 @@ def dump_model(model: Union[str, onnx.ModelProto],
                     np.savetxt(filename + "_float.txt", res, fmt="%s", delimiter=",")
             os.remove(tmp_dump_model)
     else:
-        logger.error("dump_data_reader is used for the dumping process. "
-                     "It should be an instance of CalibrationDataReader.")
+        raise ValueError("dump_data_reader is used for the dumping process. "
+                         "It should be an instance of CalibrationDataReader.")
 
 
 def is_approximately_equal(a: float, b: float, epsilon: float = 1e-6) -> bool:
@@ -1236,6 +1243,7 @@ def pos2scale(pos: int) -> float:
     return float(np.power(2.0, -pos))
 
 
+@log_errors
 def compute_scale_zp(rmin: np.ndarray[Any, Any],
                      rmax: np.ndarray[Any, Any],
                      qmin: np.ndarray[Any, Any],
@@ -1289,7 +1297,7 @@ def compute_scale_zp(rmin: np.ndarray[Any, Any],
     dq = np.array(qmax, dtype=np.float64) - np.array(qmin, dtype=np.float64)
     scale = np.array(dr / dq)
     if np.isnan(scale):
-        logger.error("NaN detected, please check the correctness of the model")
+        raise ValueError("NaN detected, please check the correctness of the model")
     assert scale >= 0, "scale isse"
     if scale < np.finfo(rmax.dtype).tiny:
         scale = np.array(1.0, dtype=rmax.dtype)
@@ -1334,6 +1342,7 @@ def compute_scale_zp(rmin: np.ndarray[Any, Any],
         return [zero_point, scale]
 
 
+@log_errors
 def compute_scale_zp_fp(rmin: np.ndarray[Any, Any],
                         rmax: np.ndarray[Any, Any],
                         element_type: int,
@@ -1625,6 +1634,7 @@ def get_matmul_nodes_without_weights(model_path: str) -> List[str]:
     return matmul_without_weights_nodes_name
 
 
+@log_errors
 def run_onnx_model(model_path: str, data_reader: Any) -> None:
     """
     Check if the input ONNX can run successfully
@@ -1645,6 +1655,7 @@ def run_onnx_model(model_path: str, data_reader: Any) -> None:
         )
 
 
+@log_errors
 def check_onnx_model(model_path: str) -> None:
     """
     Check if the input ONNX can create InferenceSession successfully
@@ -1718,6 +1729,7 @@ def get_model_weight_name_dict(model: ModelProto) -> Dict[str, TensorProto]:
     return model_weight_name_dict
 
 
+@log_errors
 def get_model_node_output_node_name_dict(model: ModelProto) -> Dict[str, str]:
     model_node_output_node_name_dict: Dict[str, str] = {}
     # handle all node
@@ -1727,7 +1739,8 @@ def get_model_node_output_node_name_dict(model: ModelProto) -> Dict[str, str]:
             if not model_node_output_node_name_dict.get(out):
                 model_node_output_node_name_dict[out] = node.output[0]
             else:
-                logger.error(f"the node output var name:{node.output} is exist in model_node_output_node_name_dict.")
+                raise ValueError(
+                    f"the node output var name:{node.output} is exist in model_node_output_node_name_dict.")
     return model_node_output_node_name_dict
 
 
@@ -1751,11 +1764,12 @@ def get_node_input_node_name(node: NodeProto, model_output_name_dict: Dict[str, 
     return node_input_node_name, node_weights_bias_node_name
 
 
+@log_errors
 def get_node_from_node_name(name: str, model_output_node_dict: Dict[str, NodeProto]) -> Any:
     if model_output_node_dict.get(name):
         return model_output_node_dict[name]
     else:
-        logger.error(f"cann't get node:{name} from name.")
+        raise ValueError(f"cann't get node:{name} from name.")
 
 
 def get_weight_from_weight_name(name: str, model_weight_node_dict: Dict[str, TensorProto]) -> Any:

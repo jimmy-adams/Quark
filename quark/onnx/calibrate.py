@@ -9,7 +9,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 from tqdm import tqdm
 
 import numpy as np
@@ -339,6 +339,7 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
         else:
             raise ValueError("Only 'MinMSE' method are supported")
 
+    @log_errors
     def compute_minmse_range(self) -> Dict[Any, Any]:
         thresholds_dict = {}
         if self.minmse_mode == "MostCommon" and self.symmetric:
@@ -370,9 +371,9 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
                         f"CalibTensorRangeSymmetric: {self.symmetric}, Percentile: {self.percentile}")
             for _, data_arr in (self.name_to_arr.items()):
                 if not self.check_uniform_length(data_arr):
-                    logger.error("The batch size cannot be evenly divided by all data, "
-                                 f"Under {self.method} settings, it must be divisible by the total number of data. "
-                                 "Please check the batch size configuration.")
+                    raise ValueError("The batch size cannot be evenly divided by all data, "
+                                     f"Under {self.method} settings, it must be divisible by the total number of data. "
+                                     "Please check the batch size configuration.")
                     break
                 else:
                     break
@@ -407,9 +408,9 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
             logger.info("Use all calibration data to calculate min mse")
             for _, data_arr in (self.name_to_arr.items()):
                 if not self.check_uniform_length(data_arr):
-                    logger.error("The batch size cannot be evenly divided by all data,"
-                                 f"under {self.method} settings, it must be divisible by the total number of data."
-                                 "Please check the batch size configuration.")
+                    raise ValueError("The batch size cannot be evenly divided by all data,"
+                                     f"under {self.method} settings, it must be divisible by the total number of data."
+                                     "Please check the batch size configuration.")
                     break
                 else:
                     break
@@ -494,6 +495,7 @@ def create_calibrator_power_of_two(
         return calibrator
 
 
+@log_errors
 def create_calibrator_float_scale(
         model: Path,
         op_types_to_calibrate: Union[List[str], None],

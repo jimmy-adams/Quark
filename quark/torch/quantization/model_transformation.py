@@ -11,7 +11,7 @@ from quark.torch.quantization.config.config import Config, QuantizationConfig
 from quark.torch.quantization.utils import set_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
-from quark.shares.utils.log import DebugLogger, ScreenLogger
+from quark.shares.utils.log import DebugLogger, ScreenLogger, log_errors
 
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
@@ -63,6 +63,7 @@ def setup_config_per_layer(config: Config, named_modules: Dict[str, nn.Module],
                 module_configs[name] = config.global_quant_config
 
 
+@log_errors
 def in_place_replace_layer(model: nn.Module, config: Config, named_modules: Dict[str, nn.Module],
                            module_configs: Dict[str, QuantizationConfig]) -> None:
     # Inplace replace
@@ -74,5 +75,4 @@ def in_place_replace_layer(model: nn.Module, config: Config, named_modules: Dict
                 set_op_by_name(model, name, quant_module)
                 in_place_replace_ops.debug(name)
             else:
-                logger.error(str(quant_module_class) + " not have function from_float!")
-                exit()
+                raise ValueError(f"The class {str(quant_module_class)} does not have a method `from_float`.")

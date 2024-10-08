@@ -7,7 +7,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 import tempfile
 from pathlib import Path
 from typing import Union, Optional, List, Dict, Any, Tuple
@@ -49,6 +49,7 @@ from .quantizers.matmul_nbits_quantizer import MatMulNBitsQuantizer, DefaultWeig
 logger = ScreenLogger(__name__)
 
 
+@log_errors
 def check_static_quant_arguments(quant_format: VitisQuantFormat, activation_type: Union[QuantType, VitisQuantType],
                                  weight_type: Union[QuantType, VitisQuantType]) -> None:
 
@@ -58,6 +59,7 @@ def check_static_quant_arguments(quant_format: VitisQuantFormat, activation_type
         raise ValueError("Only VitisQuantFormat.QDQ supports wide bits quantization types.")
 
 
+@log_errors
 def check_fast_fintune_arguments(extra_options: Dict[str, Any], activation_type: Union[QuantType, VitisQuantType],
                                  weight_type: Union[QuantType, VitisQuantType]) -> None:
 
@@ -70,6 +72,7 @@ def check_fast_fintune_arguments(extra_options: Dict[str, Any], activation_type:
     extra_options["AddQDQPairToWeight"] = False
 
 
+@log_errors
 def quantize_static(
     model_input: str,
     model_output: str,
@@ -180,7 +183,7 @@ def quantize_static(
         logger.warning(
             'The opset version of input model is below 10. It is recommended to upgrade opset version to 17 or higher.')
     if check_qdq_model(model_input):
-        logger.error(
+        raise RuntimeError(
             "The input model is already a quantized model. Please make sure that input model is a float model.")
     cached_data_reader = CachedDataReader(calibration_data_reader, None, convert_nchw_to_nhwc)
 
@@ -265,17 +268,17 @@ def quantize_static(
             try:
                 model = load_model_with_shape_infer(Path(model_input))
             except Exception as e:
-                logger.error(f"Model loading failed as {e}"
-                             "Shape inference needs write access to the model input directory."
-                             "Please verify permissions of the model input directory.")
+                raise RuntimeError(f"Model loading failed as {e}"
+                                   "Shape inference needs write access to the model input directory."
+                                   "Please verify permissions of the model input directory.")
                 return
     else:
         try:
             model = load_model_with_shape_infer(Path(model_input))
         except Exception as e:
-            logger.error(f"Model loading failed as {e}"
-                         "Shape inference needs write access to the model input directory."
-                         "Please verify permissions of the model input directory.")
+            raise RuntimeError(f"Model loading failed as {e}"
+                               "Shape inference needs write access to the model input directory."
+                               "Please verify permissions of the model input directory.")
             return
     if convert_nchw_to_nhwc:
         from .utils.model_utils import convert_nchw_to_nhwc as convert_func
@@ -372,9 +375,8 @@ def quantize_static(
         int16_scale = extra_options["Int16Scale"]
     if int16_scale:
         if enable_npu_cnn:
-            logger.error("Int16Scale is an experimental feature"
-                         "and cannot be used simultaneously with enable_npu_cnn")
-            return
+            raise ValueError("Int16Scale is an experimental feature"
+                             "and cannot be used simultaneously with enable_npu_cnn")
 
     add_or_update_opset_import(model, ms_domain, 1)
     if quant_format == VitisQuantFormat.QDQ:

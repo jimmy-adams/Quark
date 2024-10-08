@@ -5,8 +5,12 @@
 
 import logging
 import os
-from typing import Any, Set, List
+from typing import Any, Set, TypeVar, Callable, cast, List
 from logging import LogRecord
+
+from functools import wraps
+
+_C = TypeVar("_C", bound=Callable[..., Any])  # pragma: no cover
 
 
 class DebugLogger:
@@ -115,9 +119,7 @@ class ScreenLogger:
             kwargs.pop('error_code')
         if error_code is not None:
             msg = f"[Error Code: {error_code}] {msg}"
-
         self.logger.error(msg, extra={'allow_duplicate': allow_duplicate}, *args, **kwargs)
-        exit(1)
 
     def debug(self, msg: str, *args: Any, **kwargs: Any) -> None:
         self.logger.debug(msg, *args, **kwargs)
@@ -127,4 +129,20 @@ class ScreenLogger:
 
     def critical(self, msg: str, *args: Any, **kwargs: Any) -> None:
         self.logger.critical(msg, *args, **kwargs)
-        exit(1)
+
+
+logger = ScreenLogger(__name__)
+
+
+def log_errors(func: _C) -> _C:  # pragma: no cover
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):  # type: ignore
+        try:
+            return func(*args, **kwargs)
+        except Exception as e:
+            logger.error(f"{str(e)}")
+            raise
+
+    # Just to please mypy: https://mypy.readthedocs.io/en/stable/generics.html#declaring-decorators.
+    return cast(_C, wrapper)

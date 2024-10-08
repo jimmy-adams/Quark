@@ -16,7 +16,7 @@ from .quant_gemm_ops import (QGemm)
 from .quant_norm_ops import QInstanceNorm2d
 from typing import Any, Tuple, Dict, List, Union, Optional
 from numpy.typing import NDArray
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -405,6 +405,7 @@ def convert_output_nodes_to_module(onnx_parser: ONNXModelParser, node: onnx.Node
     return None
 
 
+@log_errors
 def convert_ops_to_modules(
     onnx_model: onnx.ModelProto
 ) -> Tuple[Optional[nn.Module], Optional[nn.Module], Optional[nn.Module], Optional[QuantizationModule]]:
@@ -467,8 +468,7 @@ def convert_ops_to_modules(
 
         return module, module_pad, module_act, convert_output_nodes_to_module(onnx_parser, act_node)
 
-    logger.error("Not found any compute operations in the onnx model")
-    return None, None, None, None
+    raise RuntimeError("Not found any compute operations in the onnx model")
 
 
 def set_modules_original_weight(module: nn.Module, weight: NDArray[Any]) -> None:

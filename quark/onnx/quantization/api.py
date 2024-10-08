@@ -7,7 +7,7 @@
 import os
 import logging
 import warnings
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 from typing import Union, Optional
 
@@ -61,6 +61,7 @@ class ModelQuantizer:
         else:
             ScreenLogger.set_shared_level(logging.CRITICAL)
 
+    @log_errors
     def quantize_model(self,
                        model_input: str,
                        model_output: str,
@@ -81,11 +82,9 @@ class ModelQuantizer:
             ValueError: If the input model path is invalid or the file does not exist.
         """
         if model_input is None or not isinstance(model_input, str):
-            logger.error(f"Invalid path {model_input} of the input model.")
-            return None
+            raise ValueError(f"Invalid path {model_input} of the input model.")
         elif not os.path.exists(model_input):
-            logger.error(f"Input model file {model_input} does not exist.")
-            return None
+            raise FileNotFoundError(f"Input model file {model_input} does not exist.")
 
         if not self.config.use_dynamic_quant:
             quantize_static(model_input=model_input,

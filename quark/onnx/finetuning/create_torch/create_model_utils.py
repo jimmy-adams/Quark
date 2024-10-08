@@ -12,7 +12,7 @@ from onnx.onnx_ml_pb2 import AttributeProto, TensorProto, NodeProto
 
 import torch
 
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -129,11 +129,12 @@ class ONNXModelParser(object):
 
         return self.name_to_init[node.input[index]]
 
+    @log_errors
     def _find_node_input_qdq(self, node: NodeProto,
                              index: int) -> Tuple[Union[NodeProto, None], Union[NodeProto, None]]:
         """ Find node's input qdq nodes, dq always exits but q may be folded """
         if index < 0 or index >= len(node.input):
-            logger.error(f"index {index} exceeded the number of inputs for {node.name}")
+            raise ValueError(f"index {index} exceeded the number of inputs for {node.name}")
             return None, None
 
         tensor_name = node.input[index]
@@ -156,10 +157,11 @@ class ONNXModelParser(object):
 
         return dq_candidate, q_candidate
 
+    @log_errors
     def _find_node_input_fn(self, node: NodeProto, index: int) -> Union[NodeProto, None]:
         """ Find node's input fixneuron"""
         if index < 0 or index >= len(node.input):
-            logger.error(f"index {index} exceeded the number of inputs for {node.name}")
+            raise ValueError(f"index {index} exceeded the number of inputs for {node.name}")
             return None
 
         tensor_name = node.input[index]
@@ -174,6 +176,7 @@ class ONNXModelParser(object):
 
         return fn_candidate
 
+    @log_errors
     def _parse_qdq_quant_info(
         self, dq: Union[NodeProto, None], q: Union[NodeProto, None]
     ) -> Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], None]:
@@ -196,8 +199,8 @@ class ONNXModelParser(object):
         zero_point = zero_point.copy()  # Make it writable to avoid the warning
 
         if zero_point_init.data_type not in self.dtype_to_qrange:
-            logger.error(f"unsupport this qdq that has data type {zero_point_init.data_type}")
-            return None
+            raise ValueError(f"unsupport this qdq that has data type {zero_point_init.data_type}")
+
         # The torch.from_numpy does not support uint16 and uint32,
         # therefore unified it as int64
         zero_point = zero_point.astype(np.int64)
@@ -250,12 +253,12 @@ class ONNXModelParser(object):
 
         return qinfos
 
+    @log_errors
     def _find_node_output_qdq(self, node: NodeProto,
                               index: int) -> Tuple[Union[NodeProto, None], Union[NodeProto, None]]:
         """ Find node's output qdq nodes, dq and q may not have either """
         if index < 0 or index >= len(node.output):
-            logger.error(f"index {index} exceeded the number of outputs for {node.name}")
-            return None, None
+            raise ValueError(f"index {index} exceeded the number of outputs for {node.name}")
 
         tensor_name = node.output[index]
         if tensor_name not in self.in_name_to_nodes:
@@ -267,8 +270,7 @@ class ONNXModelParser(object):
             logger.debug(f"output {tensor_name} of {node.name} was not quantized")
             return None, None
         elif q_candidate.output[0] not in self.in_name_to_nodes:
-            logger.error(f"output {tensor_name} of {node.name} has an isolate Q")
-            return q_candidate, None
+            raise ValueError(f"output {tensor_name} of {node.name} has an isolate Q")
 
         dq_candidate = self.in_name_to_nodes[q_candidate.output[0]][0]
         if dq_candidate.op_type not in DequantizeLinearOps:
@@ -280,8 +282,7 @@ class ONNXModelParser(object):
     def _find_node_output_fn(self, node: NodeProto, index: int) -> Union[NodeProto, None]:
         """ Find node's output fixneuron """
         if index < 0 or index >= len(node.output):
-            logger.error(f"index {index} exceeded the number of outputs for {node.name}")
-            return None
+            raise ValueError(f"index {index} exceeded the number of outputs for {node.name}")
 
         tensor_name = node.output[index]
         if tensor_name not in self.in_name_to_nodes:

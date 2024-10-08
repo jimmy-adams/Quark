@@ -8,7 +8,7 @@
 # license information.
 # --------------------------------------------------------------------------
 import copy
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 from typing import List, Any, Dict, Optional
 
 import onnx
@@ -45,6 +45,7 @@ logger = ScreenLogger(__name__)
 
 class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
 
+    @log_errors
     def __init__(
         self,
         model: ModelProto,
@@ -85,23 +86,23 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
         self.tensors_to_quantize = {}
 
         if per_channel:
-            logger.error(
+            raise ValueError(
                 "Only per-tensor quantization is supported when enable_dpu=True, `per_channel` must be set to False.")
 
         if reduce_range:
-            logger.error("reduce_range is not supported when enable_dpu=True, `reduce_range` must be set to False.")
+            raise ValueError("reduce_range is not supported when enable_dpu=True, `reduce_range` must be set to False.")
 
         if weight_qType != QuantType.QInt8:
-            logger.error("Only QuantType.QInt8 weight_type is supported when enable_dpu=True.")
+            raise ValueError("Only QuantType.QInt8 weight_type is supported when enable_dpu=True.")
 
         # If using nable_dpu, QDQ should always set WeightSymmetric as True.
         if "WeightSymmetric" in self.extra_options and not self.extra_options["WeightSymmetric"]:
-            logger.error("When enable_dpu=True, WeightSymmetric must be set to true.")
+            raise ValueError("When enable_dpu=True, WeightSymmetric must be set to true.")
         self.is_weight_symmetric = True
 
         # If using enable_dpu, QDQ should always always set ActivationSymmetric as True.
         if "ActivationSymmetric" in self.extra_options and not self.extra_options["ActivationSymmetric"]:
-            logger.error("When enable_dpu=True, ActivationSymmetric must be set to true.")
+            raise ValueError("When enable_dpu=True, ActivationSymmetric must be set to true.")
         self.is_activation_symmetric = True
 
     def quantize_model(self) -> Any:

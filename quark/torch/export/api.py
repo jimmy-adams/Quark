@@ -27,7 +27,7 @@ from quark.torch.export.json_export.utils.utils import split_model_info
 from quark.torch.export.json_export.converter.llm_info_converter import LLMInfoConverter
 from quark.torch.export.main_export.model_post_process import ModelPostProcessor
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 __all__ = ["ModelExporter", "save_params", "import_model_info"]
 
@@ -372,6 +372,7 @@ def save_params(model: nn.Module,
     logger.info("Parameters of quantized model saved to {} successfully.".format(export_dir))
 
 
+@log_errors
 def import_model_info(model: nn.Module, model_info_dir: Union[Path, str]) -> nn.Module:
     """
     Instantiate a quantized large language model(LLM) from quark's json-safetensors exporting files.
@@ -411,7 +412,7 @@ def import_model_info(model: nn.Module, model_info_dir: Union[Path, str]) -> nn.
         return model
 
     safetensors_loader = SafetensorsLoader(pretrained_dir=model_info_dir,
-                                           quant_method=model_config.quant_method)  # type: ignore
+                                           quant_method=model_config.quant_method)  # type: ignore[arg-type]
 
     logger.info("Start converting quantized ops")
     for op_name in tqdm(safetensors_loader.ops_name):
@@ -430,13 +431,13 @@ def import_model_info(model: nn.Module, model_info_dir: Union[Path, str]) -> nn.
             if weight_qconfig is not None and len(weight_qconfig) > 0:
                 qweight = safetensors_loader.get_tensor(op_name, tensor_type="qweight")
                 if qweight is None:
-                    logger.error(f"Quantized weight of {op_name} does not exist")
-                import_module.weight.data = qweight.to(device)  # type: ignore
+                    raise ValueError(f"Quantized weight of {op_name} does not exist")
+                import_module.weight.data = qweight.to(device)
 
                 weight_scale = safetensors_loader.get_tensor(op_name, tensor_type="weight_scale")
                 if weight_scale is None:
-                    logger.error(f"Quantized weight scale of {op_name} does not exist")
-                import_module.weight_scale = weight_scale.to(device)  # type: ignore
+                    raise ValueError(f"Quantized weight scale of {op_name} does not exist")
+                import_module.weight_scale = weight_scale.to(device)
 
                 weight_zero_point = safetensors_loader.get_tensor(op_name, tensor_type="weight_zero_point")
                 import_module.weight_zero_point = weight_zero_point.to(  # type: ignore[assignment]
@@ -445,19 +446,19 @@ def import_model_info(model: nn.Module, model_info_dir: Union[Path, str]) -> nn.
                 import_module.weight_qconfig = QuantConfig.from_dict(weight_qconfig)  # type: ignore[assignment]
             else:
                 weight_data = safetensors_loader.get_tensor(op_name, tensor_type="weight")
-                import_module.weight.data = weight_data.to(device)  # type: ignore
+                import_module.weight.data = weight_data.to(device)  # type: ignore[union-attr]
 
             if bias_qconfig is not None and len(bias_qconfig) > 0 and hasattr(float_module,
                                                                               "bias") and float_module.bias is not None:
                 bias_data = safetensors_loader.get_tensor(op_name, tensor_type="bias")
                 if bias_data is None:
-                    logger.error(f"Quantized bias of {op_name} does not exist")
-                import_module.bias.data = bias_data.to(device)  # type: ignore
+                    raise ValueError(f"Quantized bias of {op_name} does not exist")
+                import_module.bias.data = bias_data.to(device)
 
                 bias_scale = safetensors_loader.get_tensor(op_name, tensor_type="bias_scale")
                 if bias_scale is None:
-                    logger.error(f"Quantized bias scale of {op_name} does not exist")
-                import_module.bias_scale = bias_scale.to(device)  # type: ignore
+                    raise ValueError(f"Quantized bias scale of {op_name} does not exist")
+                import_module.bias_scale = bias_scale.to(device)
 
                 bias_zero_point = safetensors_loader.get_tensor(op_name, tensor_type="bias_zero_point")
                 import_module.bias_zero_point = bias_zero_point.to(
@@ -466,13 +467,13 @@ def import_model_info(model: nn.Module, model_info_dir: Union[Path, str]) -> nn.
                 import_module.bias_qconfig = QuantConfig.from_dict(bias_qconfig)  # type: ignore[assignment]
             elif hasattr(float_module, "bias") and float_module.bias is not None:
                 bias_data = safetensors_loader.get_tensor(op_name, tensor_type="bias")
-                import_module.bias.data = bias_data.to(device)  # type: ignore
+                import_module.bias.data = bias_data.to(device)  # type: ignore[union-attr]
 
             if input_qconfig is not None and len(input_qconfig) > 0:
                 input_scale = safetensors_loader.get_tensor(op_name, tensor_type="input_scale")
                 if input_scale is None:
-                    logger.error(f"Quantized input scale of {op_name} does not exist")
-                import_module.input_scale = input_scale.to(device)  # type: ignore
+                    raise ValueError(f"Quantized input scale of {op_name} does not exist")
+                import_module.input_scale = input_scale.to(device)
 
                 input_zero_point = safetensors_loader.get_tensor(op_name, tensor_type="input_zero_point")
                 import_module.input_zero_point = input_zero_point.to(

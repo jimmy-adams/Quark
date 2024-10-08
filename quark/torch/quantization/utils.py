@@ -8,7 +8,7 @@ import gc
 import torch
 import torch.nn as nn
 from quark.torch.quantization.config.type import Dtype
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -179,6 +179,7 @@ def reshape_to_blocks(x: torch.Tensor, block_size: int, axis: int) -> torch.Tens
     return x.reshape(x.size(0), x.size(1) // block_size, block_size)
 
 
+@log_errors
 def exponent_frexp_no_exception(t: torch.Tensor) -> torch.Tensor:
     with torch.no_grad():
         t_dtype = t.dtype
@@ -195,7 +196,7 @@ def exponent_frexp_no_exception(t: torch.Tensor) -> torch.Tensor:
             int_tensor = t.view(torch.int16)
             t_exp = ((int_tensor >> 10) & 0x1F) - 15
         else:
-            logger.error(f"Unsupported data type: {t_dtype}")  # pragma: no cover
+            raise ValueError(f"Unsupported data type: {t_dtype}")  # pragma: no cover
 
         return t_exp
 

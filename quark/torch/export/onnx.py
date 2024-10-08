@@ -11,7 +11,8 @@ logger = ScreenLogger(__name__)
 try:
     import onnx
 except ModuleNotFoundError as e:
-    logger.exception("Please install onnx package if exporting onnx graph.\n" + str(e))
+    logger.error(str(e))
+    raise ModuleNotFoundError("Please install onnx package if exporting onnx graph. " + str(e)) from e
 
 
 def convert_model_to_uint4_int4(onnx_graph: str) -> None:

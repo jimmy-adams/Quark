@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 import numpy as np
 import onnx
 import time
@@ -33,6 +33,7 @@ ONNX_INT_TYPE_RANGE = {
 }
 
 
+@log_errors
 def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, activation_type: Any, weight_type: Any,
                       extra_options: Any) -> Any:
     """ Automatic apply low precision quantization on Q/DQ."""
@@ -327,6 +328,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
 
                 break
 
+    @log_errors
     def _handling_target_qdqs(quant_model: Any, refer_model: Any, node_struct: Any, act_quant_type: Any,
                               weight_quant_type: Any, bias_quant_type: Any, process_type: Any) -> None:
 
@@ -349,7 +351,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
             elif (qdq_num == 4):
                 __replace(quant_model, refer_model, dq, q, quant_type)
             else:
-                logger.error("Unexpected QDQ numbers in insert process")
+                raise ValueError("Unexpected QDQ numbers in insert process")
 
         def __delete(quant_model: Any, refer_model: Any, dq: Any, q: Any, quant_type: Any, is_output: Any) -> None:
             tensor_name = q.input[0] if is_output else dq.output[0]
@@ -360,7 +362,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
             elif (qdq_num == 2):
                 __restore(quant_model, refer_model, dq, q, quant_type)
             else:
-                logger.error("Unexpected QDQ numbers in delete process")
+                raise ValueError("Unexpected QDQ numbers in delete process")
 
         if len(node_struct['input_qdqs']):
             dq, q = node_struct['input_qdqs'][0]  # Just analyze input tensor's qdq
@@ -374,7 +376,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
                 elif process_type == "delete":
                     __delete(quant_model, refer_model, dq, q, act_quant_type, False)
                 else:
-                    logger.error("Unsupported process for auto mixprecision")
+                    raise ValueError("Unsupported process for auto mixprecision")
 
             if len(node_struct['input_qdqs']) >= 2:
                 dq, q = node_struct['input_qdqs'][1]
@@ -388,7 +390,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
                     elif process_type == "delete":
                         __delete(quant_model, refer_model, dq, q, weight_quant_type, False)
                     else:
-                        logger.error("Unsupported process for auto mixprecision")
+                        raise ValueError("Unsupported process for auto mixprecision")
 
             if len(node_struct['input_qdqs']) >= 3:
                 dq, q = node_struct['input_qdqs'][2]
@@ -402,7 +404,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
                     elif process_type == "delete":
                         __delete(quant_model, refer_model, dq, q, bias_quant_type, False)
                     else:
-                        logger.error("Unsupported process for auto mixprecision")
+                        raise ValueError("Unsupported process for auto mixprecision")
 
         # Need to update bias scale to meet bias_scale=input_scale*weight_scale
         if len(node_struct['input_qdqs']) == 3:
@@ -429,7 +431,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
                 elif process_type == "delete":
                     __delete(quant_model, refer_model, dq, q, quant_type, True)
                 else:
-                    logger.error("Unsupported process for auto mixprecision")
+                    raise ValueError("Unsupported process for auto mixprecision")
 
     # Get the configurations of AutoMixprecision
     data_size = extra_options.get('AutoMixprecision', {}).get('DataSize', None)

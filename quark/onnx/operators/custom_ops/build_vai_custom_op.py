@@ -10,7 +10,7 @@ from torch.utils.cpp_extension import load
 import os
 import time
 import platform
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 import onnxruntime as ort
 import shutil
 import logging
@@ -20,6 +20,7 @@ logger = ScreenLogger(__name__)
 path = Path(__file__).parent
 
 
+@log_errors
 def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str],
                               extra_cflags: List[str]) -> Any:
     try:
@@ -47,7 +48,7 @@ def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cfl
         if isinstance(e, ImportError):
             logger.info("Custom_op compile success")
         else:
-            logger.error("Custom_op compile error:" + str(e))
+            raise RuntimeError("Custom_op compile error:" + str(e))
     return None
 
 

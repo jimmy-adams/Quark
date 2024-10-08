@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 import numpy as np
 import onnx
 import copy
@@ -228,6 +228,7 @@ class Equalization(Optimize):
                 break
         return conv_support
 
+    @log_errors
     def get_head_tail_conv(self, pattern: Tuple[Any, ...]) -> Tuple[Optional[Any], Optional[Any]]:
         if pattern[0] == CLE_PAIR_TYPE.CONVCONV:
             head_conv = pattern[1]
@@ -242,9 +243,7 @@ class Equalization(Optimize):
             head_conv = pattern[1]
             tail_conv = pattern[5]
         else:
-            head_conv = None
-            tail_conv = None
-            logger.error(f"This type {pattern[0]} CLE_Transforms is not supported")
+            raise ValueError(f"This type {pattern[0]} CLE_Transforms is not supported")
         return head_conv, tail_conv
 
     def process_cle_transforms(self,

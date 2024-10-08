@@ -7,7 +7,7 @@ from typing import Union, Optional, Dict, List, Any
 import json
 from pathlib import Path
 import torch
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -39,6 +39,7 @@ QUARK_TENSORS_MAP = {
 
 class SafetensorsLoader:
 
+    @log_errors
     def __init__(self, pretrained_dir: Union[str, Path], quant_method: str) -> None:
         safetensors_dir = Path(pretrained_dir)
         safetensors_path = safetensors_dir / SAFE_WEIGHTS_NAME
@@ -66,7 +67,7 @@ class SafetensorsLoader:
                 ops_names = ['.'.join(name.split('.')[:-1]) for name in tensor_names]
                 self._ops_names = list(set(ops_names))
         else:
-            logger.error("Safetensors file does not exist")
+            raise FileNotFoundError("Safetensors file does not exist")
 
     @staticmethod
     def load_state_dict(checkpoint_file: str) -> Dict[str, Any]:

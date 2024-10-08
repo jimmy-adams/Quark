@@ -52,7 +52,7 @@ def compile_kernel(kernel_name: str, compile_dir: Optional[str], extra_cuda_cfla
                         extra_include_paths=[str(path / "csrc")],
                         verbose=verbose_flag)
         except Exception as e:
-            logger.exception("C++ kernel compile error\n" + str(e))
+            logger.exception("C++ kernel compile error\n" + str(e))  # TODO: actually raise here?
     return None
 
 

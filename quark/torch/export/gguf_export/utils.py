@@ -15,8 +15,8 @@ import torch
 try:
     import gguf  # type: ignore
 except ImportError as e:
-    logger.exception(str(e))
-    raise ImportError("please install gguf==0.6.0")
+    logger.error(f"{e}")
+    raise ImportError(f"Please install gguf==0.6.0. {str(e)}")
 
 ADDED_TOKENS_FILE = 'added_tokens.json'
 FAST_TOKENIZER_FILE = 'tokenizer.json'
@@ -67,7 +67,8 @@ class BpeVocab(Vocab):
                 with open(base_path / ADDED_TOKENS_FILE, encoding="utf-8") as f:
                     added_tokens = json.load(f)
             except FileNotFoundError as e:
-                logger.exception(str(e))
+                logger.exception(str(
+                    e))  # TODO: refactor. logger.exception should not be called without actually raising an exception.
                 pass
         else:
             # "fast" tokenizer

@@ -18,7 +18,7 @@ from .create_torch.create_model import TorchModel
 from .train_torch.train_model import ModelOptimizer
 from .train_torch.train_model_param import TrainParameters
 
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -129,6 +129,7 @@ class CachedDataset(Dataset):  # type: ignore
     Cache data from calibration data reader of onnxruntime-based quantizer.
     """
 
+    @log_errors
     def __init__(self, data_reader: CalibrationDataReader) -> None:
         """
         Cache data from calibration data reader, will have the same batch size.
@@ -151,7 +152,7 @@ class CachedDataset(Dataset):  # type: ignore
         self._num_batches: int = len(self._data_cache)
 
         if self._num_batches == 0:
-            logger.error("No data in the input data reader")
+            raise ValueError("No data in the input data reader (self._num_batches=0). Please check the CachedDataset.")
         else:
             logger.info("Cached {} batches data from data reader".format(self._num_batches))
 

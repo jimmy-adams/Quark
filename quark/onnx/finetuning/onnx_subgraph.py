@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 import copy
 import numpy as np
 import onnx
@@ -446,6 +446,7 @@ class Subgraph(object):
 
         return concat_dict, n - 1
 
+    @log_errors
     def extract_submodel_weight(
             self) -> Tuple[list[np.ndarray[Any, Any]], list[Any], list[Union[np.ndarray[Any, Any], None]], list[Any]]:
         f_weight = []
@@ -467,7 +468,7 @@ class Subgraph(object):
                             is_weight_init = True
                             break
                     if not is_weight_init:
-                        logger.error("The weight of conv is not an initializer.")
+                        raise ValueError("The weight of conv is not an initializer.")
                     is_bias_init = False
                     if self.quantize_bias and len(node.input) == 3:
                         for init in model.graph.initializer:
@@ -477,7 +478,7 @@ class Subgraph(object):
                                 is_bias_init = True
                                 break
                         if not is_bias_init:
-                            logger.error("The bias of conv is not an initializer.")
+                            raise ValueError("The bias of conv is not an initializer.")
                     else:
                         f_bias.append(None)
         for _, name in enumerate(self.subgraph_qmodel):
@@ -495,7 +496,7 @@ class Subgraph(object):
                             is_weight_init = True
                             break
                     if not is_weight_init:
-                        logger.error("The weight of conv is not an initializer.")
+                        raise ValueError("The weight of conv is not an initializer.")
                     if self.quantize_bias and len(node.input) == 3:
                         is_bias_init = False
                         for init in model.graph.initializer:
@@ -505,7 +506,7 @@ class Subgraph(object):
                                 is_bias_init = True
                                 break
                         if not is_bias_init:
-                            logger.error("The bias of conv is not an initializer.")
+                            raise ValueError("The bias of conv is not an initializer.")
                     else:
                         q_bias_name.append(None)
         return f_weight, q_weight_name, f_bias, q_bias_name

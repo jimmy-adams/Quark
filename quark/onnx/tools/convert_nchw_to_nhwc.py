@@ -33,7 +33,7 @@ if __name__ == '__main__':
     try:
         ort_session = onnxruntime.InferenceSession(args.input, providers=['CPUExecutionProvider'])
     except Exception as e:
-        logger.error(f"Invalid input model got, please check the input model. Error: \n{e}")
+        raise RuntimeError(f"Invalid input model got, please check the input model. ONNX Runtime error: \n{e}")
     input_model = onnx.load(args.input)
     output_model = convert_nchw_to_nhwc(input_model)
     onnx.save_model(output_model, args.output)

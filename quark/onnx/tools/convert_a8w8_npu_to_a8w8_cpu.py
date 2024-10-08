@@ -95,8 +95,7 @@ if __name__ == '__main__':
     try:
         ort_session = onnxruntime.InferenceSession(args.input, providers=['CPUExecutionProvider'])
     except Exception as e:
-
-        logger.error(f"Invalid input model got, please check the input model. Error: \n{e}")
+        raise RuntimeError(f"Invalid input model got, please check the input model. ONNX Runtime Error: \n{e}")
     input_model = onnx.load(args.input)
     output_model = convert_a8w8_npu_to_a8w8_cpu(input_model)
     onnx.save(output_model, args.output)

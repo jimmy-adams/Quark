@@ -14,7 +14,7 @@ from .train_model_param import TrainParameters
 from quark.onnx.finetuning.create_torch.quant_base_fns import BFPQuantizer
 from quark.onnx.finetuning.create_torch.quant_base_ops import AdaroundQuantizer
 
-from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -36,6 +36,7 @@ class ModelOptimizer:
         return quant_module.forward(inp_data)
 
     @classmethod
+    @log_errors
     def _optimize_kernel(self, quant_module: torch.nn.Module, all_inp_data_quant: torch.Tensor,
                          all_inp_data_float: torch.Tensor, all_out_data_float: torch.Tensor,
                          params: TrainParameters) -> Any:
@@ -64,8 +65,7 @@ class ModelOptimizer:
 
             optimizer = torch.optim.Adam(optimize_vars, lr=params.lr)  # type: ignore
         else:
-            logger.error("Unsupported algorithm {}".format(params.algorithm))
-            raise NotImplementedError("Optimization algorithm not implemented.")
+            raise NotImplementedError("Unsupported algorithm {}".format(params.algorithm))
 
         # Optimize the parameters
         mean_loss = 0.0
