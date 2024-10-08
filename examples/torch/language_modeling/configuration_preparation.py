@@ -175,6 +175,23 @@ A_BFP16_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                 group_size=8,
                                 round_method=RoundType.half_even)
 
+W_MX6_SPEC = QuantizationSpec(
+    dtype=Dtype.mx6,
+    observer_cls=PerBlockMXObserver,
+    qscheme=QSchemeType.per_group,
+    ch_axis=-1,
+    group_size=32,
+    is_dynamic=False,
+    round_method=RoundType.half_even)
+A_MX6_SPEC = QuantizationSpec(
+    dtype=Dtype.mx6,
+    observer_cls=PerBlockMXObserver,
+    qscheme=QSchemeType.per_group,
+    ch_axis=-1,
+    group_size=32,
+    is_dynamic=True,
+    round_method=RoundType.half_even)
+
 # Step 2: Establish `QuantizationConfig` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias.
 
 # Float16 config
@@ -226,6 +243,10 @@ W_INT8_A_INT8_PER_TOKEN_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_P
 W_BFP16_CONFIG = QuantizationConfig(weight=W_BFP16_SPEC)
 W_BFP16_A_BFP16_CONFIG = QuantizationConfig(input_tensors=A_BFP16_SPEC,
                                             weight=W_BFP16_SPEC)
+
+W_MX6_CONFIG = QuantizationConfig(weight=W_MX6_SPEC)
+W_MX6_A_MX6_CONFIG = QuantizationConfig(input_tensors=A_MX6_SPEC,
+                                        weight=W_MX6_SPEC)
 
 # Step 3: Set up the overall `Config` for the model.
 
@@ -306,6 +327,10 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config = Config(global_quant_config=W_BFP16_CONFIG)
     elif args.quant_scheme == 'w_bfp16_a_bfp16':
         quant_config = Config(global_quant_config=W_BFP16_A_BFP16_CONFIG)
+    elif args.quant_scheme == 'w_mx6':
+        quant_config = Config(global_quant_config=W_MX6_CONFIG)
+    elif args.quant_scheme == 'w_mx6_a_mx6':
+        quant_config = Config(global_quant_config=W_MX6_A_MX6_CONFIG)
     else:
         quant_config = Config(global_quant_config=FLOAT16_CONFIG)
 

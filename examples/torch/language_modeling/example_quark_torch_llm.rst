@@ -190,6 +190,28 @@ The command above is weight-only quantization. If users want activations to be q
                              --num_calib_data 16
 
 
+**Recipe 8: MX6 Quantization**
+
+Quark now supports the datatype MX6. Use the following command to quantize model to datatype MX6:
+
+::
+
+   python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+                             --output_dir output_dir \
+                             --quant_scheme w_mx6 \
+                             --num_calib_data 16
+
+The command above is weight-only quantization. If users want activations to be quantized as well, use the command below:
+
+::
+
+   python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+                             --output_dir output_dir \
+                             --quant_scheme w_mx6_a_mx6 \
+                             --num_calib_data 16
+
+**Note:** Exporting quantized mx6 model is not supported yet.
+
 Tutorial: Running a Model Not on the Supported List
 ---------------------------------------------------
 
