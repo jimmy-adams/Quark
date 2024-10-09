@@ -27,7 +27,7 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes, print_fp32_nodes,
                           check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
                           skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version, check_opset_version,
-                          check_qdq_model, print_quantized_info)
+                          check_qdq_model, print_quantized_info, check_extra_quant_op_types)
 
 from .registry import QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry
 from .bias_correction import bias_correction
@@ -83,6 +83,7 @@ def quantize_static(
     input_nodes: Optional[List[str]] = [],
     output_nodes: Optional[List[str]] = [],
     op_types_to_quantize: Optional[List[str]] = [],
+    extra_op_types_to_quantize: List[str] = [],
     random_data_reader_input_shape: Optional[Union[List[int], Tuple[int], List[List[int]], Dict[str, List[int]],
                                                    List[Any]]] = [],
     per_channel: bool = False,
@@ -121,11 +122,12 @@ def quantize_static(
         enable_npu_cnn = enable_dpu
 
     print_quantize_info(model_input, model_output, calibration_data_reader, calibration_data_path, quant_format,
-                        input_nodes, output_nodes, op_types_to_quantize, random_data_reader_input_shape, per_channel,
-                        reduce_range, activation_type, weight_type, nodes_to_quantize, nodes_to_exclude, optimize_model,
-                        use_external_data_format, calibrate_method, execution_providers, enable_npu_cnn,
-                        enable_npu_transformer, specific_tensor_precision, debug_mode, convert_fp16_to_fp32,
-                        convert_nchw_to_nhwc, include_cle, include_sq, include_fast_ft, extra_options)
+                        input_nodes, output_nodes, op_types_to_quantize, extra_op_types_to_quantize,
+                        random_data_reader_input_shape, per_channel, reduce_range, activation_type, weight_type,
+                        nodes_to_quantize, nodes_to_exclude, optimize_model, use_external_data_format, calibrate_method,
+                        execution_providers, enable_npu_cnn, enable_npu_transformer, specific_tensor_precision,
+                        debug_mode, convert_fp16_to_fp32, convert_nchw_to_nhwc, include_cle, include_sq,
+                        include_fast_ft, extra_options)
     if print_summary:
         fp32_nodes_dict = fp32_nodes(model_input)
 
@@ -224,6 +226,11 @@ def quantize_static(
                 dpu_ops = list(NPUCnnRegistry.keys())
                 qdq_ops = list(set(dpu_ops + qdq_ops))
             op_types_to_quantize = list(set(q_linear_ops + qdq_ops))
+
+    check_extra_quant_op_types(model_input, extra_op_types_to_quantize)
+
+    op_types_to_quantize += extra_op_types_to_quantize
+    op_types_to_quantize = list(set(op_types_to_quantize))
 
     remove_input_init = True
     if "RemoveInputInit" in extra_options:

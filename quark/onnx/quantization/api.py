@@ -99,6 +99,7 @@ class ModelQuantizer:
                             output_nodes=self.config.output_nodes,
                             op_types_to_quantize=self.config.op_types_to_quantize,
                             nodes_to_quantize=self.config.nodes_to_quantize,
+                            extra_op_types_to_quantize=self.config.extra_op_types_to_quantize,
                             nodes_to_exclude=self.config.nodes_to_exclude,
                             specific_tensor_precision=self.config.specific_tensor_precision,
                             execution_providers=self.config.execution_providers,

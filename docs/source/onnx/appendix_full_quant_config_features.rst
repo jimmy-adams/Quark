@@ -13,6 +13,7 @@ Quantization Configuration
        input_nodes=[],
        output_nodes=[],
        op_types_to_quantize=[],
+       extra_op_types_to_quantize=[],
        random_data_reader_input_shape=[],
        per_channel=False,
        reduce_range=False,
@@ -76,6 +77,12 @@ Quantization Configuration
    only operators of the given types will be quantized (e.g., ['Conv']
    to only quantize Convolutional layers). By default, all supported
    operators will be quantized.
+*  **extra_op_types_to_quantize**: (List of Strings or None) If specified,
+   the given operator types will be included as additional targets for
+   quantization, expanding the set of operators to be quantized without
+   replacing the existing configuration (e.g., ['Gemm'] to include Gemm
+   layers in addition to the currently specified types). By default, no
+   extra operator types will be added for quantization.
 *  **random_data_reader_input_shape**: (List or Tuple of Int) If dynamic
    axes of inputs require specific value, users should provide its
    shapes when using internal random data reader (That is, set

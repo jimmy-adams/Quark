@@ -1892,10 +1892,9 @@ def check_relu_like_node(model: ModelProto, node: NodeProto) -> bool:
 
 def print_quantize_info(model_input: str, model_output: str, calibration_data_reader: str,
                         calibration_data_path: Union[str, None], quant_format: Union[Any, VitisQuantFormat],
-                        input_nodes: Union[List[str],
-                                           None], output_nodes: Union[List[str],
-                                                                      None], op_types_to_quantize: Union[List[str],
-                                                                                                         None],
+                        input_nodes: Union[List[str], None], output_nodes: Union[List[str], None],
+                        op_types_to_quantize: Union[List[str], None], extra_op_types_to_quantize: Union[List[str],
+                                                                                                        None],
                         random_data_reader_input_shape: Union[List[int], Tuple[int], List[List[int]], Dict[str,
                                                                                                            List[int]],
                                                               List[Any], None], per_channel: bool, reduce_range: bool,
@@ -1963,6 +1962,7 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
         print("{:>50}".format("input_nodes ---"), input_nodes)
         print("{:>50}".format("output_nodes ---"), output_nodes)
         print("{:>50}".format("op_types_to_quantize ---"), op_types_to_quantize)
+        print("{:>50}".format("extra_op_types_to_quantize ---"), extra_op_types_to_quantize)
         print("{:>50}".format("random_data_reader_input_shape ---"), random_data_reader_input_shape)
         print("{:>50}".format("per_channel ---"), per_channel)
         print("{:>50}".format("reduce_range ---"), reduce_range)
@@ -2532,6 +2532,15 @@ def check_qdq_model(model_path: str) -> bool:
     qdq_ops = {'QuantizeLinear', 'DequantizeLinear', 'VitisQuantizeLinear', 'VitisDequantizeLinear', 'BFPFixNeuron'}
     is_qdq_model = any(op in qdq_ops for op in nodes)
     return is_qdq_model
+
+
+def check_extra_quant_op_types(model_path: str, extra_op_types_to_quantize: list[str]) -> None:
+    model = onnx.load(model_path)
+    model_op_types = {node.op_type for node in model.graph.node}
+    absent_op_types = [op_type for op_type in extra_op_types_to_quantize if op_type not in model_op_types]
+
+    if absent_op_types:
+        logger.warning(f"The model does not contain the following op types: {', '.join(absent_op_types)}")
 
 
 def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:

@@ -18,6 +18,7 @@ from onnxruntime.quantization.operators.gemm import QDQGemm, QLinearGemm
 from onnxruntime.quantization.operators.lstm import LSTMQuant
 from onnxruntime.quantization.operators.matmul import MatMulInteger, QDQMatMul, QLinearMatMul
 from onnxruntime.quantization.operators.maxpool import QDQMaxPool, QMaxPool
+from onnxruntime.quantization.operators.norm import QDQNormalization
 from onnxruntime.quantization.operators.pad import QPad
 from onnxruntime.quantization.operators.pooling import QLinearPool
 from onnxruntime.quantization.operators.qdq_base_operator import QDQOperatorBase
@@ -92,8 +93,6 @@ QDQRegistry = {
     "Where": QDQWhere,
     "Tanh": QDQOperatorBase,
 }
-
-from onnxruntime.quantization.operators.norm import QDQNormalization
 
 QDQRegistry["InstanceNormalization"] = QDQNormalization
 QDQRegistry["LayerNormalization"] = QDQLayerNorm
