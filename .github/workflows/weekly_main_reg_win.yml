@@ -187,5 +187,5 @@ jobs:
           artifact_name: windows_reports
           source_branch: main
           deploy_type: testreports
-          platform: windows_cpu_amd
+          testinfo: weekly_torch_linux_cpu_amd
           github_token: ${{ secrets.GITHUB_TOKEN }}

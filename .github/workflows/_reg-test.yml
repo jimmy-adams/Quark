@@ -74,6 +74,7 @@ jobs:
         source_branch: ${{ inputs.branch }}
         deploy_type: testreports
         github_token: ${{ secrets.GITHUB_TOKEN }}
+        testinfo: nightly_torch_linux_gpu_amd
 
   # docker server on cpu runner has some problem, so now use rocm server to run cpu cases
   CPU:
@@ -124,6 +125,7 @@ jobs:
         source_branch: ${{ inputs.branch }}
         deploy_type: testreports
         github_token: ${{ secrets.GITHUB_TOKEN }}
+        testinfo: nightly_onnx_linux_cpu_amd
 
   # cuda:
   #   runs-on: [ H100 ]

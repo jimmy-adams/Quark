@@ -19,16 +19,14 @@ inputs:
   github_token:
     description: github token, used when push to page_branch
     required: true
-  platform:
+  testinfo:
     description: needed when deploy_type is testreports. it will be recorded in testrecord file.
     required: false
-    default: linux_gpu_amd
+    default: nightly_torch_linux_gpu_amd
 
 
 runs:
   using: composite
-  # env:
-  #   SHELLOPTS: igncr
   steps:
     - name: Checkout
       uses: actions/checkout@v3
@@ -50,8 +48,17 @@ runs:
         else
           target_subdir="${{ inputs.source_branch }}/${{ inputs.deploy_type }}"
         fi
+        if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
+          target_subdir="${target_subdir}/${{ inputs.testinfo }}"
+        fi
         echo $target_subdir
         echo "::set-output name=target_subdir::$target_subdir"
+    - name: Set python
+      if: ${{ inputs.deploy_type == 'testreports' }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: '>=3.9'
+        check-latest: true
     - name: Update gh-pages and Record commit id of testreports
       shell: bash
       env:
@@ -70,7 +77,9 @@ runs:
             touch testreports_history.md
           fi
           current_time=$(date "+%Y%m%d")
-          echo -e "$current_time, ${{ inputs.source_branch }}, ${{ inputs.platform }}, ${GITHUB_SHA} \n" >> testreports_history.md
+          echo -e "$current_time, ${{ inputs.source_branch }}, ${{ inputs.testinfo }}, ${GITHUB_SHA} \n" >> testreports_history.md
+          pip install pandas
+          python update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }}
         fi
         git add --all
         if git status --porcelain | grep -q .;then
@@ -88,7 +97,7 @@ runs:
         fi
 
     - name: Checkout Wiki repository
-      if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      if: github.event_name != 'pull_request'
       uses: actions/checkout@v3
       with:
         repository: ${{ github.repository }}.wiki
@@ -96,7 +105,7 @@ runs:
 
     - name: Update Wiki Home.md
       shell: bash
-      if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      if: github.event_name != 'pull_request'
       env:
         SHELLOPTS: igncr
         GITHUB_TOKEN: ${{ inputs.github_token }}
