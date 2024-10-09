@@ -17,7 +17,32 @@ import logging
 from packaging import version
 
 logger = ScreenLogger(__name__)
+
 path = Path(__file__).parent
+folder_name = "lib"
+file_name = "libvai_custom_op"
+
+
+def remove_compile_files(dir_path: str) -> None:
+    if not os.path.exists(dir_path):
+        return
+    for root, dirs, files in os.walk(dir_path):
+        for file in files:
+            try:
+                os.remove(os.path.join(root, file))
+            except OSError as e:
+                logger.info(f"removing file: {e}")
+
+
+def is_library_file(file_path: str) -> bool:
+    if not os.path.exists(file_path):
+        return False
+
+    # Here determine whether it's a library file,
+    # simply by looking at its size
+    base_size = 1024
+    file_size = os.path.getsize(file_path)
+    return file_size > base_size
 
 
 @log_errors
@@ -110,16 +135,32 @@ def get_platform_lib_name(device: str = "cpu") -> str:
     return lib_name
 
 
+def get_library_path(device: str = "cpu") -> str:
+    dir_path = os.path.dirname(__file__)
+    lib_path = os.path.join(dir_path, folder_name)  # A folder to store the library
+
+    lib_name = get_platform_lib_name(device)
+    if lib_name.endswith(".pyd"):
+        lib_name = lib_name.replace(".pyd", ".dll")  # The format on Windows should be DLL
+        if lib_name.startswith("lib"):
+            lib_name = lib_name.lstrip("lib")  # Remove the prefix for the DLL
+
+    abs_lib_path = os.path.join(lib_path, lib_name)
+    if not os.path.exists(abs_lib_path):
+        logger.warning(f"Lib {abs_lib_path} does NOT exist, may had not been compiled.")
+
+    return abs_lib_path
+
+
 def compile_custom_op() -> None:
+    start_time = time.time()
+
     logging.basicConfig(level=logging.INFO, force=True)
     logger.info("Custom Op compilation start.")
 
-    # Adapt to higher versions of onnxruntime if needed
-    ort_include = "/include/onnxruntime-1.17.0/onnxruntime"
-
-    start_time = time.time()
     extra_cflags = []
     include_path_prefix = "-I" + str(path)
+    ort_include = "/include/onnxruntime-1.17.0/onnxruntime"
     extra_cflags.append(include_path_prefix + "/include")
     extra_cflags.append(include_path_prefix + "/src/in/cpu")
     extra_cflags.append(include_path_prefix + "/src/qdq/cpu")
@@ -134,55 +175,65 @@ def compile_custom_op() -> None:
         extra_cflags.append("-DORT_DLL_IMPORT")
 
     extra_cuda_cflags: List[str] = []
-    custom_op_name = "libvai_custom_op"
-    compile_dir = str(path / "build")
-    if not os.path.exists(compile_dir):
-        os.makedirs(compile_dir)
+
     try:
-        # Generated two dir:build build_cuda
-        platform_lib_name = get_platform_lib_name("cpu")
-        abs_lib_path = compile_dir + "/" + platform_lib_name
-        if not os.path.exists(abs_lib_path):
-            custom_op_ext = compile_vai_custom_op_cpu(custom_op_name, str(compile_dir), extra_cuda_cflags, extra_cflags)
+        abs_lib_path = get_library_path("cpu")
+        if not is_library_file(abs_lib_path):
+            compile_cpu_dir = os.path.join(str(path), "build_cpu")
+
+            # Create the build directory
+            if not os.path.exists(compile_cpu_dir):
+                os.makedirs(compile_cpu_dir)
+
+            # Compile the library
+            compile_vai_custom_op_cpu(file_name, str(compile_cpu_dir), extra_cuda_cflags, extra_cflags)
+
+            # Copy to the target folder
+            platform_lib_name = get_platform_lib_name("cpu")
+            shutil.copyfile(os.path.join(compile_cpu_dir, platform_lib_name), abs_lib_path)
+            # Copy a pyd file for importing by Python
+            if platform.system().lower() == 'windows':
+                shutil.copyfile(abs_lib_path, abs_lib_path.replace(".dll", ".pyd"))
+
+            remove_compile_files(compile_cpu_dir)
         else:
             logger.info("The custom_op already exists.")
             logger.debug("Please reinstall Quark if the source code of custom_op has updated.")
-            if torch.version.hip:
-                return
 
-        if platform.system().lower() == 'windows':
-            shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + "vai_custom_op.dll")
-            shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + "vai_custom_op.pyd")
-        else:
-            shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + platform_lib_name)
-        logger.debug("Custom_op compile directory:" + compile_dir)
         # Only on not windows and enable cuda to compile custom_op
         if torch.cuda.is_available() and platform.system().lower() != 'windows':
-            platform_lib_name = get_platform_lib_name("cuda")
-            custom_op_name += "_cuda"
-            compile_dir = str(path / "build_cuda")
             capability = torch.cuda.get_device_capability(0)
             arch_list = f"{capability[0]}.{capability[1]}"
             os.environ['TORCH_CUDA_ARCH_LIST'] = arch_list
-            if not os.path.exists(compile_dir):
-                os.makedirs(compile_dir)
-            abs_lib_path = compile_dir + "/" + platform_lib_name
-            if not os.path.exists(abs_lib_path):
-                custom_op_ext = compile_vai_custom_op_cuda(custom_op_name, str(compile_dir), extra_cuda_cflags,
-                                                           extra_cflags)
+
+            abs_lib_path = get_library_path("cuda")
+            if not is_library_file(abs_lib_path):
+                compile_gpu_dir = os.path.join(str(path), "build_gpu")
+
+                # Create the build directory
+                if not os.path.exists(compile_gpu_dir):
+                    os.makedirs(compile_gpu_dir)
+
+                # Compile the library
+                compile_vai_custom_op_cuda(file_name + "_cuda", str(compile_gpu_dir), extra_cuda_cflags, extra_cflags)
+
+                # Copy to the target folder
+                platform_lib_name = get_platform_lib_name("cuda")
+                shutil.copyfile(os.path.join(compile_gpu_dir, platform_lib_name), abs_lib_path)
+
+                remove_compile_files(compile_gpu_dir)
             else:
                 logger.info("The custom_op_cuda already exists.")
                 logger.debug("Please reinstall Quark if the source code of custom_op_cuda has updated.")
 
-            shutil.copyfile(compile_dir + "/" + platform_lib_name, str(path) + "/" + platform_lib_name)
-            logger.debug("Custom_op_cuda compile directory:" + compile_dir)
     except Exception as e:
         logger.warning(f"Compile custom_op failed: {e}")
+
+    logger.info("Custom Op compilation already complete.")
 
     end_time = time.time()
     execution_time = end_time - start_time
     logger.debug("Ending the custom_op kernel compilation. Total time: {:.4f} seconds".format(execution_time))
-    logger.info("Custom Op compilation already complete")
 
 
 # compile the custom_op
