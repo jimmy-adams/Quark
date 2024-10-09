@@ -124,7 +124,6 @@ refer to :doc:`Full List of Quantization Config Features <./appendix_full_quant_
        input_nodes=[],
        output_nodes=[],
        op_types_to_quantize=[],
-       random_data_reader_input_shape=[],
        per_channel=False,
        reduce_range=False,
        activation_type=quark.onnx.QuantType.QInt8,

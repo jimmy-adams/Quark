@@ -415,8 +415,8 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
 
     def __init__(self,
                  model_path: str,
-                 input_shape: Union[List[int], Tuple[int], List[List[int]], Dict[str, List[int]], List[Any], Any] = [],
-                 input_data_range: Optional[str] = None):
+                 input_shape: Dict[str, List[int]] = {},
+                 input_data_range: Optional[Dict[str, List[int]]] = None):
         """
         :param model_path : Full path of the input model.
         :param input_shape: If dynamic axes of inputs require specific value, users should provide its shapes.
@@ -433,7 +433,7 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
         """
         self._model_path = model_path
         self._input_shape = input_shape
-        self._input_data_range = input_data_range
+        self._input_data_range: Optional[Dict[str, List[int]]] = input_data_range
 
         self.enum_data_dicts: Optional[Iterator[Dict[str, np.ndarray[Any, Any]]]] = None
         self.batch_size = 1
@@ -466,11 +466,12 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
         if isinstance(self._input_shape, dict):
             if input_name in self._input_shape.keys():
                 return _deal_shape_value(self._input_shape[input_name])
-        elif all(isinstance(n, (list, tuple)) for n in self._input_shape):
-            if input_index < len(self._input_shape):
-                return _deal_shape_value(self._input_shape[input_index])
+            elif self._input_shape != {}:
+                raise ValueError(
+                    f"Input name \"{input_name}\" is not found in RandomDataReaderInputShape. Please check whether the parameter config.global_quant_config.extra_options[\"RandomDataReaderInputShape\"] is correct."
+                )
         else:
-            return _deal_shape_value(self._input_shape)
+            raise TypeError("The RandomDataReaderInputShape must be a Dict[str, List[int]] type!")
 
         return []
 
@@ -583,13 +584,19 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
                         if self._input_data_range is None:
                             input_data = np.random.random(input_shape).astype(input_type)
                         else:
-                            # TODO : adaptive to more data type
+                            if input_name not in self._input_data_range.keys():
+                                raise ValueError(
+                                    f"Input name \"{input_name}\" is not found in RandomDataReaderInputDataRange. Please check whether the parameter config.global_quant_config.extra_options[\"RandomDataReaderInputDataRange\"] is correct."
+                                )
+                            range_pair: List[int] = self._input_data_range[input_name]  # Upper bound will be reached.
+                            low: int = range_pair[0]
+                            high: int = range_pair[1]
                             if 'uint' in input_node.type:
-                                input_data = np.random.randint(-128, high=128, size=input_shape).astype(input_type)
+                                input_data = np.random.randint(low, high=high + 1, size=input_shape).astype(input_type)
                             elif 'int' in input_node.type:
-                                input_data = np.random.randint(0, high=256, size=input_shape).astype(input_type)
+                                input_data = np.random.randint(low, high=high + 1, size=input_shape).astype(input_type)
                             else:
-                                input_data = np.random.random(input_shape).astype(input_type)
+                                input_data = np.random.uniform(low, high=high, size=input_shape).astype(input_type)
                 else:
                     raise ValueError("Unsupported input name {} shape {} type {} ".format(
                         input_node.name, input_node.shape, input_node.type))
@@ -863,7 +870,7 @@ def get_datatype_shape(tensor: TensorProto) -> Tuple[str, List[Any]]:
 @log_errors
 def dump_model(model: Union[str, onnx.ModelProto],
                dump_data_reader: Optional[object] = None,
-               random_data_reader_input_shape: List[int] = [],
+               random_data_reader_input_shape: Dict[str, List[int]] = {},
                dump_float: bool = False,
                output_dir: str = './dump_results') -> None:
     """
@@ -1895,16 +1902,14 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
                         input_nodes: Union[List[str], None], output_nodes: Union[List[str], None],
                         op_types_to_quantize: Union[List[str], None], extra_op_types_to_quantize: Union[List[str],
                                                                                                         None],
-                        random_data_reader_input_shape: Union[List[int], Tuple[int], List[List[int]], Dict[str,
-                                                                                                           List[int]],
-                                                              List[Any], None], per_channel: bool, reduce_range: bool,
-                        activation_type: Union[Any, VitisQuantType], weight_type: Union[Any, VitisQuantType],
-                        nodes_to_quantize: List[str], nodes_to_exclude: List[str], optimize_model: bool,
-                        use_external_data_format: bool, calibrate_method: Union[Any, PowerOfTwoMethod, Int16Method],
-                        execution_providers: Union[List[str], None], enable_npu_cnn: bool, enable_npu_transformer: bool,
-                        specific_tensor_precision: bool, debug_mode: bool, convert_fp16_to_fp32: bool,
-                        convert_nchw_to_nhwc: bool, include_cle: bool, include_sq: bool, include_fast_ft: bool,
-                        extra_options: Dict[str, Any]) -> None:
+                        per_channel: bool, reduce_range: bool, activation_type: Union[Any, VitisQuantType],
+                        weight_type: Union[Any, VitisQuantType], nodes_to_quantize: List[str],
+                        nodes_to_exclude: List[str], optimize_model: bool, use_external_data_format: bool,
+                        calibrate_method: Union[Any, PowerOfTwoMethod,
+                                                Int16Method], execution_providers: Union[List[str], None],
+                        enable_npu_cnn: bool, enable_npu_transformer: bool, specific_tensor_precision: bool,
+                        debug_mode: bool, convert_fp16_to_fp32: bool, convert_nchw_to_nhwc: bool, include_cle: bool,
+                        include_sq: bool, include_fast_ft: bool, extra_options: Dict[str, Any]) -> None:
     """
     print os_cpu, time, tool_version, quantized_configuration information.
     """
@@ -1963,7 +1968,6 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
         print("{:>50}".format("output_nodes ---"), output_nodes)
         print("{:>50}".format("op_types_to_quantize ---"), op_types_to_quantize)
         print("{:>50}".format("extra_op_types_to_quantize ---"), extra_op_types_to_quantize)
-        print("{:>50}".format("random_data_reader_input_shape ---"), random_data_reader_input_shape)
         print("{:>50}".format("per_channel ---"), per_channel)
         print("{:>50}".format("reduce_range ---"), reduce_range)
         print("{:>50}".format("activation_type ---"), activation_type)

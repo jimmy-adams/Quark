@@ -180,7 +180,7 @@ def load_data_by_input_name(data_path: str, input_shape: List[int], model_path: 
 
 class HistDataReader(RandomDataReader):
 
-    def __init__(self, model_path: str, data_path: str, input_shape: List[int]):
+    def __init__(self, model_path: str, data_path: str, input_shape: Dict[str, List[int]] = {}):
         """
         :param model_path : Full path of the input model.
         :param data_path  : Full path of the input data.
@@ -363,7 +363,7 @@ def get_tensor_hist() -> None:
     abs_path = check_and_create_path(args.output_path)
 
     # generate the default DataReader
-    dr = HistDataReader(args.input_model, args.data_path, [])
+    dr = HistDataReader(args.input_model, args.data_path, {})
 
     save_tensor_hist_figure(args.input_model, dr, abs_path)
 

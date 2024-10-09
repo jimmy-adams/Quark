@@ -108,7 +108,7 @@ class TestTensorQuantize(unittest.TestCase):
 
     def test_random_data_reader_with_shape(self):
         input_model_path, output_model_path = prepare_model()
-        data_reader = RandomDataReader(input_model_path, (1, 3, 4, 4))
+        data_reader = RandomDataReader(input_model_path, {'input': [1, 3, 4, 4]})
         quant_config = prepare_config()
         quantizer = prepare_quantizer(quant_config)
         quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, calibration_data_reader=data_reader)

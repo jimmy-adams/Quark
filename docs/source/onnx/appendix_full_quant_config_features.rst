@@ -14,7 +14,6 @@ Quantization Configuration
        output_nodes=[],
        op_types_to_quantize=[],
        extra_op_types_to_quantize=[],
-       random_data_reader_input_shape=[],
        per_channel=False,
        reduce_range=False,
        activation_type=quark.onnx.QuantType.QInt8,
@@ -83,21 +82,6 @@ Quantization Configuration
    replacing the existing configuration (e.g., ['Gemm'] to include Gemm
    layers in addition to the currently specified types). By default, no
    extra operator types will be added for quantization.
-*  **random_data_reader_input_shape**: (List or Tuple of Int) If dynamic
-   axes of inputs require specific value, users should provide its
-   shapes when using internal random data reader (That is, set
-   calibration_data_reader to None). The basic format of shape for
-   single input is list (Int) or tuple (Int) and all dimensions should
-   have concrete values (batch dimensions can be set to 1). For example,
-   random_data_reader_input_shape=[1, 3, 224, 224] or
-   random_data_reader_input_shape=(1, 3, 224, 224) for single input. If
-   the model has multiple inputs, it can be fed in list (shape) format,
-   where the list order is the same as the onnxruntime got inputs. For
-   example, random_data_reader_input_shape=[[1, 1, 224, 224], [1, 2,
-   224, 224]] for 2 inputs. Moreover, it is possible to use dict {name :
-   shape} to specify a certain input, for example,
-   random_data_reader_input_shape={"image" : [1, 3, 224, 224]} for the
-   input named "image". The default value is an empty list ([]).
 -  **per_channel**: (Boolean) Determines whether weights should be
    quantized per channel. The default value is False. For DPU/NPU
    devices, this must be set to False as they currently do not support
@@ -262,6 +246,12 @@ Quantization Configuration
    -  **Percentile**: (Float) If the calibration method is set to
       'quark.onnx.CalibrationMethod.Percentile,' then this parameter can
       be set to the percentage for percentile. The default is 99.999.
+   -  **UseRandomData**: (Boolean) Required to be true when the 
+      RandomDataReader is needed. The default value is false.
+   -  **RandomDataReaderInputShape**: (Dict) It is required to use 
+      dict {name : shape} to specify a certain input. For example,
+      RandomDataReaderInputShape={"image" : [1, 3, 224, 224]} for the
+      input named "image". The default value is an empty dict {}.
    -  **RandomDataReaderInputDataRange**: (Dict or None) Specifies the
       data range for each inputs if used random data reader
       (calibration_data_reader is None). Currently, if set to None then

@@ -317,7 +317,9 @@ Qwen
 QWen
 ra
 randint
+RandomDataReader
 RandomDataReaderInputDataRange
+RandomDataReaderInputShape
 REALQ
 ReduceMean
 Relu
@@ -377,6 +379,7 @@ unquantized
 UpdateBias
 UseGPTQ
 UseMatMulNBits
+UseRandomData
 UseQDQVitisCustomOps
 UseUnsignedReLU
 vai

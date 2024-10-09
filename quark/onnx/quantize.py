@@ -10,7 +10,7 @@
 from quark.shares.utils.log import ScreenLogger, log_errors
 import tempfile
 from pathlib import Path
-from typing import Union, Optional, List, Dict, Any, Tuple
+from typing import Union, Optional, List, Dict, Any
 
 import time
 import onnx
@@ -84,8 +84,6 @@ def quantize_static(
     output_nodes: Optional[List[str]] = [],
     op_types_to_quantize: Optional[List[str]] = [],
     extra_op_types_to_quantize: List[str] = [],
-    random_data_reader_input_shape: Optional[Union[List[int], Tuple[int], List[List[int]], Dict[str, List[int]],
-                                                   List[Any]]] = [],
     per_channel: bool = False,
     reduce_range: bool = False,
     activation_type: QuantType = QuantType.QInt8,
@@ -122,12 +120,11 @@ def quantize_static(
         enable_npu_cnn = enable_dpu
 
     print_quantize_info(model_input, model_output, calibration_data_reader, calibration_data_path, quant_format,
-                        input_nodes, output_nodes, op_types_to_quantize, extra_op_types_to_quantize,
-                        random_data_reader_input_shape, per_channel, reduce_range, activation_type, weight_type,
-                        nodes_to_quantize, nodes_to_exclude, optimize_model, use_external_data_format, calibrate_method,
-                        execution_providers, enable_npu_cnn, enable_npu_transformer, specific_tensor_precision,
-                        debug_mode, convert_fp16_to_fp32, convert_nchw_to_nhwc, include_cle, include_sq,
-                        include_fast_ft, extra_options)
+                        input_nodes, output_nodes, op_types_to_quantize, extra_op_types_to_quantize, per_channel,
+                        reduce_range, activation_type, weight_type, nodes_to_quantize, nodes_to_exclude, optimize_model,
+                        use_external_data_format, calibrate_method, execution_providers, enable_npu_cnn,
+                        enable_npu_transformer, specific_tensor_precision, debug_mode, convert_fp16_to_fp32,
+                        convert_nchw_to_nhwc, include_cle, include_sq, include_fast_ft, extra_options)
     if print_summary:
         fp32_nodes_dict = fp32_nodes(model_input)
 
@@ -172,11 +169,10 @@ def quantize_static(
                 'A calibration data reader is required for static quantization, but none was provided. Please provide a calibration data reader, or alternatively enable random data generation for calibration by setting `config.global_quant_config.extra_options["UseRandomData"]` to `True`.'
             )
         else:
-            calibration_data_reader = RandomDataReader(
-                model_input,
-                input_shape=random_data_reader_input_shape,
-                input_data_range=None if "RandomDataReaderInputDataRange" not in extra_options else
-                extra_options["RandomDataReaderInputDataRange"])
+            calibration_data_reader = RandomDataReader(model_input,
+                                                       input_shape=extra_options.get("RandomDataReaderInputShape", {}),
+                                                       input_data_range=extra_options.get(
+                                                           "RandomDataReaderInputDataRange", None))
 
     if not check_ir_version(model_input):
         logger.warning(
