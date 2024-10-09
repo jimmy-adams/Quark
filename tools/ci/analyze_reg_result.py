@@ -5,6 +5,7 @@
 
 import argparse
 import decimal
+import json
 import os
 import re
 import pandas as pd
@@ -179,44 +180,53 @@ def extract_from_diffusers_log(log_file):
     fid = re.search(fid_pattern, log_content)
 
     if clip_score and fid:
-        return float(clip_score.group(1)), float(fid.group(1))
+        return round(float(clip_score.group(1)), 4), round(float(fid.group(1)), 4)
     else:
         return None, None
 
-def get_diffusers_compare_values(golden_data, curr_data):
-    if golden_data is None or curr_data is None:
+def get_diffusers_compare_values(golden_clip_score, golden_fid, curr_clip_score, curr_fid):
+    result = ''
+    if golden_clip_score is None or golden_fid is None or curr_clip_score is None or curr_fid is None:
         result = None
-    diff_ratio = abs(curr_data - golden_data) / golden_data
-    if diff_ratio <= 0.01:
-        result = "-"
+
+    diff_ratio = (curr_fid - golden_fid) / golden_fid
+    if diff_ratio >= -0.01 and diff_ratio <= 0.01:
+        result += "- "
     else:
-        result = f"golden {golden_data} current {curr_data} -> {diff_ratio:.4f}"
+        result += f"fid {diff_ratio:.4f} "
+
+    diff_ratio = (curr_clip_score - golden_clip_score) / golden_clip_score
+    if diff_ratio >= -0.01 and diff_ratio <= 0.01:
+        result += "-"
+    else:
+        result += f"clip_score {diff_ratio:.4f}"
+
     return result
 
 def compare_diffusers_accs(diffusers_golden_file, log_dir, diffusers_compared_acc):
+    models_configs = ["sd_v1.0#w_fp8_a_fp8", "sd_v1.0#w_int8_a_int8"]
     golden_file = pathlib.Path(diffusers_golden_file)
-    curr_file = pathlib.Path(f'{log_dir}/diffuser_run.log')
+    df_gold = pd.read_csv(golden_file, index_col=0)
 
-    df_gold = pd.read_csv(golden_file, index_col=False)
     # conv log to csv
-    curr_clip_score, curr_fid = extract_from_diffusers_log(curr_file)
-    cols = ['datatype', 'golden', 'current', 'diff']
+    cols = ['model', 'config', 'golden', 'current', 'diff']
+
     result_df = pd.DataFrame(columns=cols)
     err_overview_df = pd.DataFrame(columns=cols)
     acc_diff_df = pd.DataFrame(columns=cols)
 
     error_count = 0
     acc_diff_count = 0
-    for i in ['clip_score', 'fid']:
-        golden_data = df_gold.at[0, i]
-        if i == 'clip_score':
-            curr_data = curr_clip_score
-        if i == 'fid':
-            curr_data = curr_fid
-        compared_result = get_diffusers_compare_values(golden_data, curr_data)
-        compared_line = {'datatype': i, 'golden': golden_data, 'current': curr_data, 'diff': compared_result}
+    for mc in models_configs:
+        curr_file = pathlib.Path(f'{log_dir}/diffuser_{mc}.log')
+        curr_clip_score, curr_fid = extract_from_diffusers_log(curr_file)
+        model, config = mc.split('#')
+        df_gold[config] = df_gold[config].apply(json.loads)
+        golden_clip_score, golden_fid = df_gold[config][model]
+        compared_result = get_diffusers_compare_values(golden_clip_score, golden_fid, curr_clip_score, curr_fid)
+        compared_line = {'model': model, 'config': config, 'golden': [golden_clip_score, golden_fid], 'current': [curr_clip_score, curr_fid], 'diff': compared_result}
         result_df.loc[len(result_df)] = compared_line
-        if 'golden' in compared_result:
+        if 'fid' in compared_result or 'clip_score' in compared_result:
             acc_diff_count += 1
             acc_diff_df.loc[len(acc_diff_df)] = compared_line
         if compared_result is None:
@@ -463,7 +473,7 @@ def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx
     qsafetensors_case = len(export_qsafetensors_list)
     gguf_case = len(export_gguf_list)
     vision_case = len(vison_model_list) * len(vison_quant_type_list)
-    diffusers_case = 2
+    diffusers_case = 1
     case_num_data = {
         'Example Path': ['torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/vision', 'torch/diffusers'],
         'Case Type': ['LLM Quant', 'Export ONNX', 'Export VLLM Safetensors', 'Export Quark Safetensors', 'Export GGUF', 'PTQ&QAT', 'clip_score&fid'],

@@ -45,34 +45,58 @@ cd ${DIFFUSERS_ROOT}
 export PYTHONPATH="${DIFFUSERS_ROOT}/inference/text_to_image/:$PYTHONPATH"
 echo "PYTHONPATH -> $PYTHONPATH"
 
-log_file=${log_dir}/diffuser_run.log
-echo "log_file -> $log_file"
-
 # calib&test
 model_id="stabilityai/stable-diffusion-xl-base-1.0"
 calib_image="${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/calibration/captions.tsv"
+test_image="${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/captions/captions_source.tsv"
+# test length is 50, and should add headerline, so start from 52
+sed -i '52,$d' $test_image
 
+# sd1.0 w_fp8_a_fp8 start
+config="w_fp8_a_fp8"
+log_file=${log_dir}/diffuser_sd_v1.0#${config}.log
+echo "log_file -> $log_file"
 # calib
 python quantize_diffusers.py \
   --model_id ${model_id} \
-  --quant_scheme 'w_fp8_a_fp8' \
+  --quant_scheme ${config} \
   --calib_prompts ${calib_image} \
   --export \
   --saved_path ./ \
   --calib_size 50 2>&1 |tee $log_file
-
-test_image="${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/captions/captions_source.tsv"
-
-# test length is 50, and should add headerline, so start from 52
-sed -i '52,$d' $test_image
-
+# test
 python quantize_diffusers.py \
---model_id ${model_id} \
---quant_scheme 'w_fp8_a_fp8' \
---load \
---saved_path ./ \
---test \
---test_prompts $test_image 2>&1 |tee -a $log_file
+  --model_id ${model_id} \
+  --quant_scheme ${config} \
+  --load \
+  --saved_path ./ \
+  --test \
+  --test_prompts $test_image 2>&1 |tee -a $log_file
+# sd1.0 w_fp8_a_fp8 end
+
+# sd1.0 w_int8_a_int8 start
+config="w_int8_a_int8"
+log_file=${log_dir}/diffuser_sd_v1.0#${config}.log
+echo "log_file -> $log_file"
+# calib
+python quantize_diffusers.py \
+  --model_id ${model_id} \
+  --quant_scheme ${config} \
+  --apply_smoothquant \
+  --calib_prompts ${calib_image} \
+  --export \
+  --saved_path ./ \
+  --calib_size 50 2>&1 |tee $log_file
+# test
+python quantize_diffusers.py \
+  --model_id ${model_id} \
+  --quant_scheme ${config} \
+  --apply_smoothquant \
+  --load \
+  --saved_path ./ \
+  --test \
+  --test_prompts $test_image 2>&1 |tee -a $log_file
+# sd1.0 w_int8_a_int8 end
 
 # result data in coco_test_result.txt
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee ${log_dir}/diffuser_total_time.log
