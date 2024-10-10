@@ -33,7 +33,7 @@ Quark for ONNX provides the key features as below:
 | Pre-Quant          | SmoothQuant (Single_GPU/CPU) / CLE / Bias       |
 | Optimization       | Correction                                      |
 +--------------------+-------------------------------------------------+
-| Quant Algorithm    | AdaQuant / AdaRound / GPTQ                            |
+| Quant Algorithm    | AdaQuant / AdaRound / GPTQ                      |
 +--------------------+-------------------------------------------------+
 | Operating Systems  | Linux(ROCm/CUDA) / Windows(CPU)                 |
 +--------------------+-------------------------------------------------+
