@@ -57,8 +57,7 @@ runs:
       if: ${{ inputs.deploy_type == 'testreports' }}
       uses: actions/setup-python@v4
       with:
-        python-version: '>=3.9'
-        check-latest: true
+        python-version: '3.9'
     - name: Update gh-pages and Record commit id of testreports
       shell: bash
       env:
@@ -78,8 +77,10 @@ runs:
           fi
           current_time=$(date "+%Y%m%d")
           echo -e "$current_time, ${{ inputs.source_branch }}, ${{ inputs.testinfo }}, ${GITHUB_SHA} \n" >> testreports_history.md
-          pip install pandas
-          python update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }}
+          pip install pandas tabulate
+          python update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }} --repo ${{ github.repository }}
+          index_path=$(dirname "${{ steps.get_subdir.outputs.target_subdir }}")
+          cp update_report_table.html ${index_path}/index.html
         fi
         git add --all
         if git status --porcelain | grep -q .;then
@@ -114,14 +115,17 @@ runs:
         page_base_url="https://pages.gitenterprise.xilinx.com/${{ github.repository }}"
         if [ "${{ inputs.deploy_type }}" == "docs" ]; then
           wiki_line_starts="- [Docs]"
+          page_url="${page_base_url}/${{ steps.get_subdir.outputs.target_subdir }}"
         fi
         if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
           wiki_line_starts="- [Test Reports]"
+          index_path=$(dirname "${{ steps.get_subdir.outputs.target_subdir }}")
+          page_url="${page_base_url}/${index_path}"
         fi
         if [ "${{ inputs.deploy_type }}" == "coverage" ]; then
           wiki_line_starts="- [Coverage]"
+          page_url="${page_base_url}/${{ steps.get_subdir.outputs.target_subdir }}"
         fi
-        page_url="${page_base_url}/${{ steps.get_subdir.outputs.target_subdir }}"
         echo $page_url
         wiki_line="${wiki_line_starts}(${page_url})"
         echo $wiki_line
