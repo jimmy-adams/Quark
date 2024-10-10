@@ -10,13 +10,13 @@ from typing import Dict
 from quark.torch.quantization.config.config import Config, QuantizationConfig
 from quark.torch.quantization.utils import set_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.shares.utils.log import DebugLogger, ScreenLogger, log_errors
 
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
-LAYER_TO_QUANT_LAYER_MAP = {nn.Conv2d: QuantConv2d, nn.Linear: QuantLinear}
+LAYER_TO_QUANT_LAYER_MAP = {nn.Conv2d: QuantConv2d, nn.Linear: QuantLinear, nn.ConvTranspose2d: QuantConvTranspose2d}
 
 
 def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
