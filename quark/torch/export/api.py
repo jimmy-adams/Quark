@@ -54,7 +54,8 @@ class ModelExporter:
                           model_type: str = "",
                           model_dtype: torch.dtype = torch.float16,
                           quant_config: Optional[Config] = None,
-                          export_type: Optional[str] = None) -> None:
+                          export_type: Optional[str] = None,
+                          tokenizer: AutoTokenizer = None) -> None:
         """
         This function aims to export json and safetensors files of the quantized Pytorch model.
 
@@ -106,7 +107,7 @@ class ModelExporter:
         else:
             if quant_config is None:
                 raise ValueError("quant_config should not be None when exporting default format files")
-            self._export_quark_model_info(model, quant_config)
+            self._export_quark_model_info(model, quant_config, tokenizer=tokenizer)
 
     def _export_vllm_adopt_info(self,
                                 model: nn.Module,
@@ -142,7 +143,7 @@ class ModelExporter:
 
         logger.info("VLLM adopted quantized model exported to {} and {} successfully.".format(json_path, params_path))
 
-    def _export_quark_model_info(self, model: nn.Module, quant_config: Config) -> None:
+    def _export_quark_model_info(self, model: nn.Module, quant_config: Config, tokenizer: AutoTokenizer = None) -> None:
         logger.info("Start exporting json-safetensors quantized model ...")
 
         parser = QuantConfigParser(quant_config, self.config.json_export_config)
@@ -155,10 +156,17 @@ class ModelExporter:
 
         model.save_pretrained(self.export_dir)
 
-        # Set trust_remote_code to "True" when ChatGLM. More tests are needed to decide whether other models should also be set to True.
-        trust_remote_code = True if "chatglm" in model.__class__.__name__.lower() else False
-        tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=trust_remote_code)
-        tokenizer.save_pretrained(self.export_dir)
+        if tokenizer is None and getattr(model.config, "_name_or_path", None):
+            try:
+                tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=True)
+            except Exception as e:
+                logger.warning(f"An error occurred when loading tokenizer: {e}")
+        if tokenizer is not None:
+            tokenizer.save_pretrained(self.export_dir)
+        else:
+            logger.warning(
+                "Tokenizer is None when exporting Quark model information, so there will not be a tokenizer file in the export directory."
+            )
 
         model.config.__dict__.pop("quantization_config")
         model = processor.reset()

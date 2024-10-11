@@ -78,7 +78,7 @@ class ModelPostProcessor:
             self._merge_scaling_factor(module_merge_group)
 
     def _merge_scaling_factor(self, module_group: List[nn.Module]) -> None:
-        weight_quant_or_not = all(module.weight_qspec is not None for module in module_group)
+        weight_quant_or_not = all(getattr(module, "weight_qspec", None) is not None for module in module_group)
         if not weight_quant_or_not:
             return
         static_quant_or_not = all(module.weight_qspec.is_dynamic is False for module in module_group)
@@ -101,7 +101,7 @@ class ModelPostProcessor:
         for module in module_group:
             module.weight_scales = group_weight_scale.cpu().clone()
 
-        output_quant_or_not = all(module.output_qspec is not None for module in module_group)
+        output_quant_or_not = all(getattr(module, "output_qspec", None) is not None for module in module_group)
         if not output_quant_or_not:
             return
         static_quant_or_not = all(module.output_qspec.is_dynamic is False for module in module_group)
@@ -134,7 +134,7 @@ class ModelPostProcessor:
             self._build_kv_scale(kv_group, kv_modules)
 
     def _build_kv_scale(self, module_names: List[str], module_group: List[nn.Module]) -> None:
-        output_quant_or_not = all(module.output_qspec is not None for module in module_group)
+        output_quant_or_not = all(getattr(module, "output_qspec", None) is not None for module in module_group)
         if not output_quant_or_not:
             return
         static_quant_or_not = all(module.output_qspec.is_dynamic is False for module in module_group)

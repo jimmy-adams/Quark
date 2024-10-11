@@ -50,6 +50,10 @@ def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", mul
     else:
         raise ValueError(f"{data_type} not support for current model")
     model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation="eager")
+
+    # For certain models, the attribute model.config._name_or_path is an empty string; enforce the setting here.
+    model.config._name_or_path = ckpt_path
+
     model.eval()
     model_dtype = next(model.parameters()).dtype
 
@@ -165,7 +169,7 @@ def main(args: argparse.Namespace) -> None:
             print("\n[INFO]: Exporting quark native json and safetensors...")
             with torch.inference_mode():
                 quant_config = get_config(args, model_type)
-                exporter.export_model_info(model, quant_config=quant_config)
+                exporter.export_model_info(model, quant_config=quant_config, tokenizer=tokenizer)
         # Export option 2: vllm adopted .json and .safetensors
         if "vllm_adopted_safetensors" in args.model_export:
             print("\n[INFO]: Exporting vllm adopted json and safetensors...")
