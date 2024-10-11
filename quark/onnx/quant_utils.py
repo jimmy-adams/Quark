@@ -327,7 +327,7 @@ def quantize_nparray(qType: Any,
                 [helper.make_tensor_value_info("Y", qType, None)],
             ))
         ref = ReferenceEvaluator(onnx_model)
-        return ref.run(None, {"X": arr_fp32})[0]
+        return ref.run(None, {"X": arr_fp32})[0]  # type: ignore
     else:
         dtype = ONNX_TYPE_TO_NP_TYPE[qType]
         (qmin, qmax) = get_qmin_qmax_for_qType(qType, reduce_range=False, symmetric=True)
@@ -2663,12 +2663,10 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
                         act_dq_data_type = 1
                         weights_dq_data_type = 0
                         bias_dq_data_type = 0
-                        if len(node.input) >= 2:
+                        if len(node.input) >= 2 and node.op_type in op_type_with_weights_bias:
                             weights_dq_data_type = 1
-                        if len(node.input) >= 3:
+                        if len(node.input) >= 3 and node.op_type in op_type_with_weights_bias:
                             bias_dq_data_type = 1
-                        nodes_quantized_info_list.append(
-                            [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
         from rich.console import Console
         from rich.table import Table
 
