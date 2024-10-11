@@ -5,12 +5,99 @@
 
 import torch
 import torch.nn as nn
-from transformers import AutoModelForCausalLM
+from tqdm import tqdm
+from transformers import AutoModelForCausalLM, AutoTokenizer
 from typing import Dict, Any
 import datetime
 import math
 
 
+@torch.no_grad()
+def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
+    # Set sequence length as 2048 for wikitext dataset evaluation
+    seqlen_for_eval = 2048
+    testenc = testenc.input_ids
+    nsamples = testenc.numel() // seqlen_for_eval
+
+    testenc = testenc.to(dev)
+    nlls = []
+    for i in tqdm(range(nsamples)):
+        batch = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)].to(dev)
+        lm_logits = model(batch)['logits']
+        shift_logits = lm_logits[:, :-1, :].contiguous()
+        shift_labels = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)][:, 1:]
+        loss_fct = torch.nn.CrossEntropyLoss()
+        loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
+        neg_log_likelihood = loss.float() * seqlen_for_eval
+        nlls.append(neg_log_likelihood)
+    ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen_for_eval))
+    print("\nPerplexity: {}".format(ppl.item()))
+
+
+@torch.no_grad()
+def task_eval(model, tokenizer, batch_size, max_batch_size, tasks, num_fewshot, apply_chat_template):
+    import lm_eval
+    from lm_eval.models.huggingface import HFLM
+    from lm_eval.tasks import TaskManager
+    from lm_eval import utils
+    from lm_eval.utils import make_table
+    import os
+
+
+    task_manager = TaskManager("INFO", include_path=None)
+    if tasks == "list":
+        print(task_manager.list_all_tasks())
+        sys.exit()
+    elif tasks == "list_groups":
+        print(task_manager.list_all_tasks(list_subtasks=False, list_tags=False))
+        sys.exit()
+    elif tasks == "list_tags":
+        print(task_manager.list_all_tasks(list_groups=False, list_subtasks=False))
+        sys.exit()
+    elif tasks == "list_subtasks":
+        print(task_manager.list_all_tasks(list_groups=False, list_tags=False))
+        sys.exit()
+    else:
+        if os.path.isdir(tasks):
+            import glob
+
+            task_names = []
+            yaml_path = os.path.join(tasks, "*.yaml")
+            for yaml_file in glob.glob(yaml_path):
+                config = utils.load_yaml_config(yaml_file)
+                task_names.append(config)
+        else:
+            task_list = tasks.split(",")
+            task_names = task_manager.match_tasks(task_list)
+            for task in [task for task in task_list if task not in task_names]:
+                if os.path.isfile(task):
+                    config = utils.load_yaml_config(task)
+                    task_names.append(config)
+            task_missing = [
+                task for task in task_list if task not in task_names and "*" not in task
+            ]  # we don't want errors if a wildcard ("*") task name was used
+
+            if task_missing:
+                missing = ", ".join(task_missing)
+                eval_logger = utils.eval_logger
+                eval_logger.error(
+                    f"Tasks were not found: {missing}\n"
+                    f"{utils.SPACING}Try `lm-eval --tasks list` for list of available tasks",
+                )
+                raise ValueError(
+                    f"Tasks not found: {missing}. Try `lm-eval --tasks {{list_groups,list_subtasks,list_tags,list}}` to list out all available names for task groupings; only (sub)tasks; tags; or all of the above, or pass '--verbosity DEBUG' to troubleshoot task registration issues."
+                )
+    print(f"Selected Tasks: {task_names}")
+
+    hflm = HFLM(pretrained=model, tokenizer=tokenizer, batch_size=batch_size)
+    results = lm_eval.simple_evaluate(hflm, tasks=task_names, batch_size=batch_size, num_fewshot=num_fewshot, apply_chat_template=apply_chat_template)
+    if "groups" in results:
+        print(make_table(results, "groups"))
+    else:
+        print(make_table(results))
+
+
+# ppl_for_kv_cache
 def update_model_kwargs_for_generation(
     outputs,
     model_kwargs: Dict[str, Any],

@@ -6,11 +6,9 @@
 import torch
 import torch.nn as nn
 import argparse
-from tqdm import tqdm
 from typing import Optional, Tuple
 from datasets import load_dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer
-
 from data_preparation import get_calib_dataloader
 from configuration_preparation import get_config, get_export_config
 
@@ -86,28 +84,6 @@ def get_model_type(model: nn.Module) -> str:
     print("        However, this does not mean that Quark definitively does not support this model.")
     print("        If you choose to run this model, please add the model information to the `get_model_type` function in quantize_quark.py.")
     exit(2)
-
-
-@torch.no_grad()
-def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
-    # Set sequence length as 2048 for wikitext dataset evaluation
-    seqlen_for_eval = 2048
-    testenc = testenc.input_ids
-    nsamples = testenc.numel() // seqlen_for_eval
-
-    testenc = testenc.to(dev)
-    nlls = []
-    for i in tqdm(range(nsamples)):
-        batch = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)].to(dev)
-        lm_logits = model(batch)['logits']
-        shift_logits = lm_logits[:, :-1, :].contiguous()
-        shift_labels = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)][:, 1:]
-        loss_fct = torch.nn.CrossEntropyLoss()
-        loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
-        neg_log_likelihood = loss.float() * seqlen_for_eval
-        nlls.append(neg_log_likelihood)
-    ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen_for_eval))
-    print("\nPerplexity: {}".format(ppl.item()))
 
 
 def main(args: argparse.Namespace) -> None:
@@ -215,13 +191,22 @@ def main(args: argparse.Namespace) -> None:
         else:
             testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
 
-        if (args.use_ppl_eval_for_kv_cache):
-            from ppl_compute_for_kv_cache import ppl_eval_for_kv_cache
+        # eval ppl
+        if args.use_ppl_eval_for_kv_cache:
+            from evaluation import ppl_eval_for_kv_cache
             ppl_eval_for_kv_cache(model, testenc, args.ppl_eval_for_kv_cache_context_size,
                                   args.ppl_eval_for_kv_cache_sample_size, args.ppl_eval_for_kv_cache_patch_size,
                                   main_device)
         else:
+            from evaluation import ppl_eval
             ppl_eval(model, testenc, main_device)
+
+        # eval tasks
+        if args.tasks is not None:
+            from evaluation import task_eval
+            import os
+            os.environ["TOKENIZERS_PARALLELISM"] = "false"
+            task_eval(model, tokenizer, args.eval_batch_size, args.max_eval_batch_size, args.tasks, args.num_fewshot, args.apply_chat_template)  # batch_size: N|auto|auto:1
 
 
 if __name__ == "__main__":
@@ -232,7 +217,7 @@ if __name__ == "__main__":
     parser.add_argument("--dataset",
                         help="Dataset for calibration",
                         default="pileval",
-                        choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark"])
+                        choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark", "HuggingFaceH4/ultrachat_200k"])
     parser.add_argument("--device", help="Device for running the quantizer", default="cuda", choices=["cuda", "cpu"])
     parser.add_argument("--multi_gpu", action='store_true')
     parser.add_argument("--data_type", help="Datatype of the model", default="auto", choices=["auto", "float16", "bfloat16", "float32"])
@@ -241,11 +226,27 @@ if __name__ == "__main__":
     parser.add_argument("--skip_evaluation", action='store_true')
 
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
+    parser.add_argument("--eval_batch_size",
+                        type=str,
+                        default=8,
+                        metavar="auto|auto:N|N",
+                        help="Batch size for evaluation. Acceptable values are 'auto', 'auto:N' or N, where N is an integer. Default 1.")
+    parser.add_argument("--max_eval_batch_size",
+                        type=int,
+                        default=None,
+                        metavar="N",
+                        help="Maximal batch size to try with --batch_size auto.")
     parser.add_argument("--num_calib_data", help="Number of samples for calibration.", type=int, default=512)
     parser.add_argument("--num_eval_data", help="Number of samples for evaluation. The default value is -1, which means the entire dataset is used for evaluation.", type=int, default=-1)
+    parser.add_argument("--num_fewshot", type=int, default=None, metavar="N", help="Number of examples in few-shot context")
     parser.add_argument("--output_dir", default="exported_model")
     parser.add_argument("--no_weight_matrix_merge", help="Whether to merge weight matrix when dump llm-specific quantized model", action='store_true')
-
+    parser.add_argument("--tasks",
+                        default=None,
+                        type=str,
+                        metavar="task1,task2",
+                        help="Comma-separated list of task names or task groupings to evaluate on.")
+    parser.add_argument("--apply_chat_template", action="store_true", help="Providing `--apply_chat_template` without an argument will apply the default chat template to the prompt.")
     parser.add_argument("--quant_scheme",
                         help="Supported quant_scheme in the script. \
                             If there is no suitable quantization strategy among the options, \
@@ -288,7 +289,7 @@ if __name__ == "__main__":
     parser.add_argument("--safetensors_path", help="Specify the path of saved safetensors file")
 
     parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
-    parser.add_argument("--use_ppl_eval_for_kv_cache", action='store_true')
+    parser.add_argument("--use_ppl_eval_for_kv_cache", action="store_true")
     parser.add_argument("--ppl_eval_for_kv_cache_context_size",
                         type=int,
                         help="Context size used in PPL evaluation for KV cache.",

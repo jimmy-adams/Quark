@@ -173,6 +173,40 @@ def get_calib_dataloader_to_dict(dataset_name: str = "cnn_dailymail",
 
     return calib_dataloader
 
+def get_ultrachat(dataset_name: str = "HuggingFaceH4/ultrachat_200k",
+                  tokenizer: AutoTokenizer = None,
+                  batch_size: int = 1,
+                  num_calib_data: int = 512,
+                  seqlen: int = 512,
+                  device: Optional[str] = None) -> DataLoader[List[Dict[str, torch.Tensor]]]:
+    MAX_SEQUENCE_LENGTH = seqlen
+
+    ds = load_dataset(dataset_name, split="train_sft")
+    ds = ds.shuffle(seed=42).select(range(num_calib_data))
+
+    def preprocess(example):
+        return {"text": tokenizer.apply_chat_template(example["messages"], tokenize=False,)}
+
+    ds = ds.map(preprocess)
+
+    def tokenize(sample):
+        return tokenizer(sample["text"],
+                         padding=False,
+                         max_length=MAX_SEQUENCE_LENGTH,
+                         truncation=True,
+                         add_special_tokens=False,)
+
+    ds = ds.map(tokenize, remove_columns=ds.column_names)
+
+    traindataset = []
+    for i in range(len(ds['input_ids'])):
+        inp = torch.tensor([ds['input_ids'][i]], device=device)
+        attention_mask = torch.tensor([ds['attention_mask'][i]], device=device)
+        traindataset.append({'input_ids': inp, 'attention_mask': attention_mask})
+
+    calib_dataloader: DataLoader[List[Dict[str, torch.Tensor]]] = DataLoader(traindataset, batch_size=None,
+                                                                             shuffle=False)  # type: ignore
+    return calib_dataloader
 
 def get_calib_dataloader(
     dataset_name: str, **kwargs: Any
@@ -181,5 +215,7 @@ def get_calib_dataloader(
         return get_calib_dataloader_to_tensor(dataset_name, **kwargs)
     elif dataset_name in ["pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark"]:
         return get_calib_dataloader_to_list(dataset_name, **kwargs)
+    elif "ultrachat" in dataset_name:
+        return get_ultrachat(dataset_name, **kwargs)
     else:
         raise NotImplementedError
