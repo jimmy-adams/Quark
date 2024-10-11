@@ -144,3 +144,10 @@ test/smoke_test_output/
 # document generation
 _docs_build
 /docs/_docs
+
+# Build files
+*_hip.cc
+*_hip.h
+*_hip.cuh
+*_hip.cpp
+*.hip
