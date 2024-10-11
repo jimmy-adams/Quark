@@ -18,7 +18,7 @@
 #
 
 import torch.nn as nn
-from typing import Iterable, Optional, Union
+from typing import Iterable, List
 import torch
 
 from quark.torch.algorithm.rotation.hadamard import random_hadamard_matrix, get_hadamard_matrices
@@ -42,22 +42,21 @@ class RMSNorm(nn.Module):
         return self.weight * hidden_states.to(input_dtype)
 
 
-def rotate_in_channels(weight: nn.Parameter, /, *, rotation: torch.Tensor) -> None:
+def rotate_in_channels(module: nn.Module, rotation: torch.Tensor) -> None:
     """Rotate the input channels of a weight matrix."""
+    weight = module.weight
     dtype = weight.dtype
     weight.data = torch.matmul(weight.data.to(dtype=torch.float64), rotation.to(weight.device)).to(dtype=dtype)
 
 
-def rotate_out_channels(weight: nn.Parameter,
-                        /,
-                        *,
-                        rotation: torch.Tensor,
-                        bias: Optional[nn.Parameter] = None) -> None:
+def rotate_out_channels(module: nn.Module, rotation: torch.Tensor) -> None:
     """Rotate the output channels of a weight matrix."""
-    dtype = weight.dtype
-    weight.data = torch.matmul(rotation.T.to(weight.device), weight.data.to(dtype=torch.float64)).to(dtype=dtype)
-    if bias is not None:
-        bias.data = torch.matmul(rotation.T.to(weight.device), bias.data.to(dtype=torch.float64)).to(dtype=dtype)
+    dtype = module.weight.dtype
+    module.weight.data = torch.matmul(rotation.T.to(module.weight.device),
+                                      module.weight.data.to(dtype=torch.float64)).to(dtype=dtype)
+    if module.bias is not None:
+        module.bias.data = torch.matmul(rotation.T.to(module.bias.device),
+                                        module.bias.data.to(dtype=torch.float64)).to(dtype=dtype)
 
 
 def get_rotation_matrix(num_channels: int, random: bool = True) -> torch.Tensor:
@@ -77,22 +76,20 @@ def get_rotation_matrix(num_channels: int, random: bool = True) -> torch.Tensor:
 
 
 def transform_norm_and_linear(
-    parent: nn.Module,
-    norm_name: str,
+    prev_modules: Iterable[nn.Module],
+    norm_module: nn.Module,
     next_modules: Iterable[nn.Module],
-    prev_modules: Optional[Iterable[nn.Module]] = None,
-    prev_out_channels_dims: Union[int, Iterable[int]] = 0,
+    prev_out_channels_dims: List[int],
 ) -> None:
-    norm = getattr(parent, norm_name)
-    next_modules_linear = [mod for mod in next_modules if isinstance(mod, nn.Linear)]
-    transform_rms_norm_and_linear(norm, next_modules_linear)
-    if isinstance(norm, nn.LayerNorm):
+    transform_rms_norm_and_linear(norm_module, next_modules)
+    if isinstance(norm_module, nn.LayerNorm):
         assert prev_modules is not None
         prev_modules_linear = [mod for mod in prev_modules if isinstance(mod, nn.Linear)]
-        transform_layer_norm_to_rms_norm(parent, norm_name, prev_modules_linear, prev_out_channels_dims)
+        transform_layer_norm_to_rms_norm(norm_module, prev_modules_linear, prev_out_channels_dims)
 
 
-def transform_rms_norm_and_linear(norm: nn.LayerNorm, next_modules: Iterable[nn.Linear]) -> None:
+def transform_rms_norm_and_linear(norm: nn.Module, next_modules: Iterable[nn.Module]) -> None:
+    next_modules_linear = [mod for mod in next_modules if isinstance(mod, nn.Linear)]
     ln_w = norm.weight.data.to(dtype=torch.float64)
     norm.weight.data = torch.ones_like(norm.weight.data)
     if hasattr(norm, "bias") and norm.bias is not None:
@@ -100,7 +97,7 @@ def transform_rms_norm_and_linear(norm: nn.LayerNorm, next_modules: Iterable[nn.
         norm.bias = None  # type: ignore
     else:
         ln_b = None
-    for linear in next_modules:
+    for linear in next_modules_linear:
         dtype = linear.weight.dtype
         fc_w = linear.weight.data.to(dtype=torch.float64)
         linear.weight.data = (fc_w * ln_w).to(dtype=dtype)
@@ -111,12 +108,10 @@ def transform_rms_norm_and_linear(norm: nn.LayerNorm, next_modules: Iterable[nn.
 
 
 def transform_layer_norm_to_rms_norm(
-    parent: nn.Module,
-    norm_name: str,
+    norm: nn.Module,
     prev_modules: Iterable[nn.Linear],
-    prev_out_channels_dims: Union[int, Iterable[int]] = 0,
+    prev_out_channels_dims: List[int],
 ) -> None:
-    norm = getattr(parent, norm_name)
     assert isinstance(norm, nn.LayerNorm)
     assert len(norm.normalized_shape) == 1, f"LayerNorm's #dims must be 1, got {len(norm.normalized_shape)}"
     assert norm.bias is None, "LayerNorm's bias must be None"
@@ -141,4 +136,3 @@ def transform_layer_norm_to_rms_norm(
     # region replace LayerNorm with RMSNorm
     rms = RMSNorm(hidden_size=norm.normalized_shape[0], eps=norm.eps)
     rms.weight.data = norm.weight.data
-    setattr(parent, norm_name, rms)
