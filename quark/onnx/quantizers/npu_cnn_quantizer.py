@@ -199,6 +199,10 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
             logger.warning("Expected {} to be a weight".format(bias_name))
 
     def _quantize_refine(self) -> None:
+        max_loop_num = 5
+        if "MaxLoopNum" in self.extra_options:
+            max_loop_num = self.extra_options["MaxLoopNum"]
+
         adjust_shift_cut = True
         if "AdjustShiftCut" in self.extra_options:
             adjust_shift_cut = self.extra_options["AdjustShiftCut"]
@@ -232,6 +236,7 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
 
         self.model = adjust_quantize_info(
             self.model,
+            max_loop_num=max_loop_num,
             adjust_shift_cut=adjust_shift_cut,
             adjust_shift_bias=adjust_shift_bias,
             adjust_shift_read=adjust_shift_read,

@@ -1056,6 +1056,10 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
             logger.warning("Expected {} to be a weight".format(bias_name))
 
     def _quantize_refine(self) -> None:
+        max_loop_num = 5
+        if "MaxLoopNum" in self.extra_options:
+            max_loop_num = self.extra_options["MaxLoopNum"]
+
         adjust_shift_cut = True
         if "AdjustShiftCut" in self.extra_options:
             adjust_shift_cut = self.extra_options["AdjustShiftCut"]
@@ -1089,6 +1093,7 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
 
         self.model = adjust_quantize_info(
             self.model,
+            max_loop_num=max_loop_num,
             adjust_shift_cut=adjust_shift_cut,
             adjust_shift_bias=adjust_shift_bias,
             adjust_shift_read=adjust_shift_read,
@@ -1280,7 +1285,8 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         if "SimulateDPU" not in self.extra_options or self.extra_options["SimulateDPU"] is True:
             self._simulate_transforms()
 
-        self._quantize_refine()
+        if "NPULimitationCheck" not in self.extra_options or self.extra_options["NPULimitationCheck"] is True:
+            self._quantize_refine()
 
         self.model.clean_initializers()
 
@@ -1726,6 +1732,10 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                             i.float_data[0] = new_scale
 
     def _quantize_refine(self) -> None:
+        max_loop_num = 5
+        if "MaxLoopNum" in self.extra_options:
+            max_loop_num = self.extra_options["MaxLoopNum"]
+
         align_concat = False
         if "AlignConcat" in self.extra_options:
             align_concat = self.extra_options["AlignConcat"]
@@ -1747,6 +1757,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
 
         self.model = align_quantize_info(
             self.model,
+            max_loop_num=max_loop_num,
             align_concat=align_concat,
             align_pool=align_pool,
             align_pad=align_pad,

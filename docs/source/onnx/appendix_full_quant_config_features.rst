@@ -315,9 +315,12 @@ Quantization Configuration
    -  **ConvertSoftmaxToDPUVersion**: (Boolean) If True, the Softmax
       operation will be converted to DPU version when SimulateDPU is
       True. The default is False.
-   -  **NPULimitationCheck**: (Boolean) If True, the quantization scale
+   -  **NPULimitationCheck**: (Boolean) If True, the quantization position
       will be adjust due to the limitation of DPU/NPU. The default is
       True.
+   -  **MaxLoopNum**: (Int) The quantizer adjusts or aligns the quantization
+      position through loops, this option is used to set the maximum number of loops.
+      The default value is 5.
    -  **AdjustShiftCut**: (Boolean) If True, adjust the shift cut of
       nodes when NPULimitationCheck is True. The default is True.
    -  **AdjustShiftBias**: (Boolean) If True, adjust the shift bias of
@@ -332,13 +335,21 @@ Quantization Configuration
    -  **AdjustShiftSwish**: (Boolean) If True, adjust the shift swish
       when NPULimitationCheck is True. The default is True.
    -  **AlignConcat**: (Boolean) If True, adjust the quantization position of
-      concat when NPULimitationCheck is True. The default is True.
+      concat when NPULimitationCheck is True. The default is True,
+      when the power-of-two scale is used, otherwise it's False.
    -  **AlignPool**: (Boolean) If True, adjust the quantization position of
-      pooling when NPULimitationCheck is True. The default is True.
+      pooling when NPULimitationCheck is True. The default is True,
+      when the power-of-two scale is used, otherwise it's False.
    -  **AlignPad**: (Boolean) If True, adjust the quantization position of
-      pad when NPULimitationCheck is True. The default is True.
+      pad when NPULimitationCheck is True. The default is True,
+      when the power-of-two scale is used, otherwise it's False.
    -  **AlignSlice**: (Boolean) If True, adjust the quantization position of
-      slice when NPULimitationCheck is True. The default is True.
+      slice when NPULimitationCheck is True. The default is True,
+      when the power-of-two scale is used, otherwise it's False.
+   -  **AlignTranspose**: (Boolean) If True, adjust the quantization position of
+      transpose when NPULimitationCheck is True. The default is False.
+   -  **AlignReshape**: (Boolean) If True, adjust the quantization position of
+      reshape when NPULimitationCheck is True. The default is False.
    -  **ReplaceClip6Relu**: (Boolean) If True, Replace Clip(0,6) with
       Relu in the model. The default is False.
    -  **CLESteps**: (Int) Specifies the steps for CrossLayerEqualization

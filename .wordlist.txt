@@ -23,7 +23,9 @@ ai
 AlignConcat
 AlignPad
 AlignPool
+AlignReshape
 AlignSlice
+AlignTranspose
 APL
 APL's
 args
@@ -204,6 +206,7 @@ MatMulConstBOnly
 MatMulNBits
 MatMulNBitsParams
 maxpool
+MaxLoopNum
 MicroeXponents
 Microscaling
 mininum

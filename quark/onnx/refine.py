@@ -677,6 +677,7 @@ class QuantPosManager(object):
 
 
 def adjust_quantize_info(model: ModelProto,
+                         max_loop_num: int = 5,
                          adjust_shift_cut: bool = True,
                          adjust_shift_bias: bool = True,
                          adjust_shift_read: bool = True,
@@ -691,10 +692,9 @@ def adjust_quantize_info(model: ModelProto,
 
     manager = QuantPosManager(model)
 
-    max_adjust_loop_count = 5
-    while manager.has_change and (manager.adjust_loop_count < max_adjust_loop_count):
+    while manager.has_change and (manager.adjust_loop_count < max_loop_num):
         manager.adjust_loop_count += 1
-        if manager.adjust_loop_count == max_adjust_loop_count:
+        if manager.adjust_loop_count == max_loop_num:
             logger.warning('The number of adjustments has reached the limit. '
                            'Please check the model')
         manager.has_change = False
@@ -730,6 +730,7 @@ def adjust_quantize_info(model: ModelProto,
 
         if adjust_shift_swish:
             manager.adjust_shift_swish()
+
     return manager.model
 
 
@@ -850,8 +851,8 @@ class QuantInfoManager(object):
         self.copy_output_qinfo_to_inputs(["Concat"])
 
     def align_pool(self) -> None:
-        """Align concat input and output quant info."""
-        self.copy_output_qinfo_to_inputs(["MaxPool", "AveragePool", "GlobalAveragePool"])
+        """Align pool input and output quant info."""
+        self.copy_input_qinfo_to_outputs(["MaxPool", "AveragePool", "GlobalAveragePool"])
 
     def align_pad(self) -> None:
         """Align pad input and output quant info."""
@@ -869,11 +870,12 @@ class QuantInfoManager(object):
 
     def align_reshape(self) -> None:
         """Align reshape input and output quant info."""
-        self.copy_output_qinfo_to_inputs(["Transpose"])
+        self.copy_output_qinfo_to_inputs(["Reshape"])
 
 
 def align_quantize_info(
     model: ModelProto,
+    max_loop_num: int = 5,
     align_concat: bool = True,
     align_pool: bool = True,
     align_pad: bool = True,
@@ -887,10 +889,9 @@ def align_quantize_info(
 
     manager = QuantInfoManager(model)
 
-    max_adjust_loop_count = 5
-    while manager.has_change and (manager.adjust_loop_count < max_adjust_loop_count):
+    while manager.has_change and (manager.adjust_loop_count < max_loop_num):
         manager.adjust_loop_count += 1
-        if manager.adjust_loop_count == max_adjust_loop_count:
+        if manager.adjust_loop_count == max_loop_num:
             logger.warning('The number of adjustments has reached the limit. '
                            'Please check the model')
         manager.has_change = False
