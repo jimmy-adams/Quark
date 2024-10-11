@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <vector>
 #include <cmath>
-
+#include <cstdint>
 
 namespace vai_q {
 
