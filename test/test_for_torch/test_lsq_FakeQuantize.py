@@ -7,6 +7,8 @@ from quark.torch.quantization.tensor_quantize import FakeQuantize
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
+import pytest
+from quark.shares.utils.testing_utils import require_torch_gpu, torch_device
 
 DEFAULT_QAT_INT8_PER_CHANNEL_SPEC_LSQ_WEIGHT = QuantizationSpec(
     dtype=Dtype.int8,
@@ -29,14 +31,14 @@ DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_INPUT = QuantizationSpec(
 seed = 11
 torch.manual_seed(seed=seed)
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
+@require_torch_gpu
+@pytest.mark.gpu_test
 def test_lsq_FakeQuantize():
-    data = torch.randn((1, 3, 16, 16)).to(device)
+    data = torch.randn((1, 3, 16, 16)).to(torch_device)
     lsq_quantizer_weight = FakeQuantize(
-        DEFAULT_QAT_INT8_PER_CHANNEL_SPEC_LSQ_WEIGHT, device=device)
+        DEFAULT_QAT_INT8_PER_CHANNEL_SPEC_LSQ_WEIGHT, device=torch_device)
     lsq_quantizer_input = FakeQuantize(
-        DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_INPUT, device=device)
+        DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_INPUT, device=torch_device)
 
     output1 = lsq_quantizer_weight(data)
     output2 = lsq_quantizer_weight(data)

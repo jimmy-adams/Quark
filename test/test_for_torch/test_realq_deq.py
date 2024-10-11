@@ -9,6 +9,7 @@ from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QS
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
 import quark.torch.kernel
+from quark.shares.utils.testing_utils import torch_device
 
 input_tensor = torch.tensor([[0.6191, 0.7309, 0.3578, 0.8316, 0.5851, 0.2182, 0.9903, 0.2811, 0.0726, 0.3206],
                              [0.7251, 0.3405, 0.0916, 0.1509, 0.7608, 0.1274, 0.8781, 0.1523, 0.4676, 0.9383],
@@ -42,7 +43,8 @@ def process_int_per_tensor_qdq(quantization_spec, device, scale, zero_point):
     assert torch.equal(deq_res, golden_tensor)
 
 
-def test_int_per_tensor_quantize_cpu():
+@pytest.mark.gpu_test
+def test_int_per_tensor_quantize():
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                         qscheme=QSchemeType.per_tensor,
                                                         observer_cls=PerTensorMinMaxObserver,
@@ -52,22 +54,7 @@ def test_int_per_tensor_quantize_cpu():
                                                         is_dynamic=False)
     scale = torch.tensor([13.3567])
     zero_point = torch.tensor([2])
-    process_int_per_tensor_qdq(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch.device("cpu"), scale, zero_point)
-
-
-def test_int_per_tensor_quantize_cuda():
-    if torch.cuda.is_available():
-        DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                                            qscheme=QSchemeType.per_tensor,
-                                                            observer_cls=PerTensorMinMaxObserver,
-                                                            symmetric=False,
-                                                            scale_type=ScaleType.float,
-                                                            round_method=RoundType.half_even,
-                                                            is_dynamic=False)
-        scale = torch.tensor([13.3567])
-        zero_point = torch.tensor([2])
-        process_int_per_tensor_qdq(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch.device("cuda"), scale, zero_point)
-
+    process_int_per_tensor_qdq(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch_device, scale, zero_point)
 
 def process_int_per_channel_qdq(quantization_spec, device, scale, zero_point):
 
@@ -90,7 +77,8 @@ def process_int_per_channel_qdq(quantization_spec, device, scale, zero_point):
     assert torch.equal(deq_res, golden_tensor)
 
 
-def test_int_per_channel_quantize_cpu():
+@pytest.mark.gpu_test
+def test_int_per_channel_quantize():
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                         qscheme=QSchemeType.per_channel,
                                                         observer_cls=PerChannelMinMaxObserver,
@@ -101,22 +89,7 @@ def test_int_per_channel_quantize_cpu():
                                                         is_dynamic=False)
     scale = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
     zero_point = torch.tensor([2, 3, 2, 1, 4, 1, 0, 2, 6, 1])
-    process_int_per_channel_qdq(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch.device("cpu"), scale, zero_point)
-
-
-def test_int_per_channel_quantize_cuda():
-    if torch.cuda.is_available():
-        DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                                            qscheme=QSchemeType.per_channel,
-                                                            observer_cls=PerChannelMinMaxObserver,
-                                                            symmetric=False,
-                                                            scale_type=ScaleType.float,
-                                                            round_method=RoundType.half_even,
-                                                            ch_axis=1,
-                                                            is_dynamic=False)
-        scale = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
-        zero_point = torch.tensor([2, 3, 2, 1, 4, 1, 0, 2, 6, 1])
-        process_int_per_channel_qdq(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch.device("cuda"), scale, zero_point)
+    process_int_per_channel_qdq(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch_device, scale, zero_point)
 
 
 def process_int_per_group_qdq(quantization_spec, device, scale, zero_point):
@@ -141,8 +114,8 @@ def process_int_per_group_qdq(quantization_spec, device, scale, zero_point):
     golden_tensor = golden_tensor.reshape(deq_res.shape)
     assert torch.equal(deq_res, golden_tensor)
 
-
-def test_int_per_group_quantize_cpu():
+@pytest.mark.gpu_test
+def test_int_per_group_quantize():
     DEFAULT_INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                                        qscheme=QSchemeType.per_group,
                                                        observer_cls=PerGroupMinMaxObserver,
@@ -158,26 +131,7 @@ def test_int_per_group_quantize_cpu():
     zero_point = torch.tensor(
         [[-7, -8], [-8, -2], [-8, -8], [-8, -6], [-2, -8], [-8, -3], [-4, -8], [-8, -8], [-4, -8], [-8, -8]],
         dtype=torch.int32)
-    process_int_per_group_qdq(DEFAULT_INT8_PER_GROUP_SYM_SPEC, torch.device("cpu"), scale, zero_point)
-
-
-def test_int_per_group_quantize_cuda():
-    if torch.cuda.is_available():
-        DEFAULT_INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
-                                                           qscheme=QSchemeType.per_group,
-                                                           observer_cls=PerGroupMinMaxObserver,
-                                                           symmetric=False,
-                                                           scale_type=ScaleType.float,
-                                                           round_method=RoundType.half_even,
-                                                           ch_axis=1,
-                                                           is_dynamic=False,
-                                                           group_size=5)
-        scale = torch.tensor([[0.0033, 0.0038], [0.0039, 0.0039], [0.0018, 0.0035], [0.0033, 0.0039], [0.0036, 0.0028],
-                              [0.0035, 0.0033], [0.0039, 0.0031], [0.0034, 0.0038], [0.0037, 0.0035], [0.0037, 0.0032]])
-        zero_point = torch.tensor(
-            [[-7, -8], [-8, -2], [-8, -8], [-8, -6], [-2, -8], [-8, -3], [-4, -8], [-8, -8], [-4, -8], [-8, -8]],
-            dtype=torch.int32)
-        process_int_per_group_qdq(DEFAULT_INT8_PER_GROUP_SYM_SPEC, torch.device("cuda"), scale, zero_point)
+    process_int_per_group_qdq(DEFAULT_INT8_PER_GROUP_SYM_SPEC, torch_device, scale, zero_point)
 
 
 def process_fp8_per_tensor_qdq(quantization_spec, device, scale, max_norm):
@@ -205,7 +159,8 @@ def process_fp8_per_tensor_qdq(quantization_spec, device, scale, max_norm):
     (Dtype.fp8_e4m3, 448),
     (Dtype.fp8_e5m2, 57344),
 ])
-def test_fp8_per_tensor_quantize_cpu(dtype, max_norm):
+@pytest.mark.gpu_test
+def test_fp8_per_tensor_quantize(dtype, max_norm):
     DEFAULT_FP8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=dtype,
                                                        qscheme=QSchemeType.per_tensor,
                                                        observer_cls=PerTensorMinMaxObserver,
@@ -214,24 +169,7 @@ def test_fp8_per_tensor_quantize_cpu(dtype, max_norm):
                                                        round_method=RoundType.half_even,
                                                        is_dynamic=False)
     scale = torch.tensor([13.3567])
-    process_fp8_per_tensor_qdq(DEFAULT_FP8_PER_TENSOR_SYM_SPEC, torch.device("cpu"), scale, max_norm)
-
-
-@pytest.mark.parametrize("dtype,max_norm", [
-    (Dtype.fp8_e4m3, 448),
-    (Dtype.fp8_e5m2, 57344),
-])
-def test_fp8_per_tensor_quantize_cuda(dtype, max_norm):
-    if torch.cuda.is_available():
-        DEFAULT_FP8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=dtype,
-                                                           qscheme=QSchemeType.per_tensor,
-                                                           observer_cls=PerTensorMinMaxObserver,
-                                                           symmetric=True,
-                                                           scale_type=ScaleType.float,
-                                                           round_method=RoundType.half_even,
-                                                           is_dynamic=False)
-        scale = torch.tensor([13.3567])
-        process_fp8_per_tensor_qdq(DEFAULT_FP8_PER_TENSOR_SYM_SPEC, torch.device("cuda"), scale, max_norm)
+    process_fp8_per_tensor_qdq(DEFAULT_FP8_PER_TENSOR_SYM_SPEC, torch_device, scale, max_norm)
 
 
 def process_fp8_per_channel_qdq(quantization_spec, device, scale, max_norm):
@@ -254,11 +192,12 @@ def process_fp8_per_channel_qdq(quantization_spec, device, scale, max_norm):
     assert torch.equal(deq_res, quark_tensor)
 
 
+@pytest.mark.gpu_test
 @pytest.mark.parametrize("dtype,max_norm", [
     (Dtype.fp8_e4m3, 448),
     (Dtype.fp8_e5m2, 57344),
 ])
-def test_fp8_per_channel_quantize_cpu(dtype, max_norm):
+def test_fp8_per_channel_quantize(dtype, max_norm):
     DEFAULT_FP8_PER_CHANNEL_SYM_SPEC = QuantizationSpec(dtype=dtype,
                                                         qscheme=QSchemeType.per_channel,
                                                         observer_cls=PerChannelMinMaxObserver,
@@ -268,22 +207,4 @@ def test_fp8_per_channel_quantize_cpu(dtype, max_norm):
                                                         ch_axis=1,
                                                         is_dynamic=False)
     scale = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
-    process_fp8_per_channel_qdq(DEFAULT_FP8_PER_CHANNEL_SYM_SPEC, torch.device("cuda"), scale, max_norm)
-
-
-@pytest.mark.parametrize("dtype,max_norm", [
-    (Dtype.fp8_e4m3, 448),
-    (Dtype.fp8_e5m2, 57344),
-])
-def test_fp8_per_channel_quantize_cuda(dtype, max_norm):
-    if torch.cuda.is_available():
-        DEFAULT_FP8_PER_CHANNEL_SYM_SPEC = QuantizationSpec(dtype=dtype,
-                                                            qscheme=QSchemeType.per_channel,
-                                                            observer_cls=PerChannelMinMaxObserver,
-                                                            symmetric=True,
-                                                            scale_type=ScaleType.float,
-                                                            round_method=RoundType.half_even,
-                                                            ch_axis=1,
-                                                            is_dynamic=False)
-        scale = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
-        process_fp8_per_channel_qdq(DEFAULT_FP8_PER_CHANNEL_SYM_SPEC, torch.device("cuda"), scale, max_norm)
+    process_fp8_per_channel_qdq(DEFAULT_FP8_PER_CHANNEL_SYM_SPEC, torch_device, scale, max_norm)

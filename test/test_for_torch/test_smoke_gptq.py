@@ -13,7 +13,7 @@ from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver, PerGroupMinMaxObserver
-
+from quark.shares.utils.testing_utils import torch_device
 
 INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                          observer_cls=PerChannelMinMaxObserver,
@@ -65,9 +65,8 @@ DEFAULT_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFI
 EXCLUDE_LAYERS = ["lm_head"]
 
 sys.path.append("..")
-default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-def get_dataloader(model_name="facebook/opt-125m", device=default_device):
+def get_dataloader(model_name: str, device: torch.device):
     text = "Hello, how are you?"
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     tokenized_outputs = tokenizer(text, return_tensors="pt")
@@ -85,7 +84,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     else:
         model = AutoModelForCausalLM.from_pretrained(model_name)
         model.eval()
-        model = model.to(default_device)
+        model = model.to(torch_device)
     # Get dataloader, if multi_gpu, give the first layer's device
     calib_dataloader = get_dataloader(model_name, model.device)
 

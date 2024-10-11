@@ -14,6 +14,8 @@ from torch.utils.data import Dataset, DataLoader
 from quark.torch.algorithm.awq.scale import scale_fc_fc
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig
 from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.testing_utils import torch_device
+
 logger = ScreenLogger(__name__)
 
 INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
@@ -36,7 +38,6 @@ FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_S
 hidden_size = 32
 num_attention_heads = 16
 num_key_value_heads = 4
-device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
 
 class SimpleLM(nn.Module):
     def __init__(self):
@@ -45,7 +46,7 @@ class SimpleLM(nn.Module):
         self.num_key_value_groups = num_attention_heads // num_key_value_heads
         self.v_proj = nn.Linear(hidden_size, num_key_value_heads * self.head_dim, bias=False)
         self.o_proj = nn.Linear(hidden_size, hidden_size, bias=False)
-        self.device = device
+        self.device = torch_device
 
     def repeat_kv(self, hidden_states: torch.Tensor, n_rep: int) -> torch.Tensor:
         batch, num_key_value_heads, slen, head_dim = hidden_states.shape
@@ -81,12 +82,12 @@ def test_gqa_smoothquant():
             return input_tensor
 
     # dataset
-    input_tensor = torch.randn(1, 4, hidden_size, device=device)
+    input_tensor = torch.randn(1, 4, hidden_size, device=torch_device)
     dataset = MyDataset()
     dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
 
     # model
-    model = SimpleLM().to(device)
+    model = SimpleLM().to(torch_device)
     model.num_key_value_groups = num_attention_heads // num_key_value_heads
     output_original = model(input_tensor)
 
@@ -98,7 +99,7 @@ def test_gqa_smoothquant():
     quant_config.algo_config.alpha = 0.85
 
     # smoothing
-    scale = torch.rand(hidden_size, device=device) + 1.0
+    scale = torch.rand(hidden_size, device=torch_device) + 1.0
     scale_fc_fc(model.v_proj, model.o_proj, scale, num_attention_heads, num_key_value_heads)
     output_smooth = model(input_tensor)
 
@@ -119,12 +120,12 @@ def test_gqa_awq():
             return input_tensor
 
     # dataset
-    input_tensor = torch.randn(1, 4, hidden_size, device=device)
+    input_tensor = torch.randn(1, 4, hidden_size, device=torch_device)
     dataset = MyDataset()
     dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
 
     # model
-    model = SimpleLM().to(device)
+    model = SimpleLM().to(torch_device)
     model.num_key_value_groups = num_attention_heads // num_key_value_heads
     output_original = model(input_tensor)
 
@@ -136,7 +137,7 @@ def test_gqa_awq():
     quant_config.algo_config.alpha = 0.85
 
     # smoothing
-    scale = torch.rand(hidden_size, device=device) + 1.0
+    scale = torch.rand(hidden_size, device=torch_device) + 1.0
     scale_fc_fc(model.v_proj, model.o_proj, scale, num_attention_heads, num_key_value_heads)
     output_smooth = model(input_tensor)
 

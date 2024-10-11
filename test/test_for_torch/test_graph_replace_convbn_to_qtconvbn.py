@@ -16,10 +16,7 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, 
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 import quark.torch.kernel  # noqa
 from torch._export import capture_pre_autograd_graph
-
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-
+from quark.shares.utils.testing_utils import torch_device
 
 def conv3x3(in_planes, out_planes, stride=1, groups=1, dilation=1):
     """3x3 convolution with padding"""
@@ -243,13 +240,12 @@ def _resnet(arch, block, layers, pretrained):
 def resnet18(pretrained):
     return _resnet('resnet18', BasicBlock, [2, 2, 2, 2], pretrained)
 
-
 def test_replace_convbn_to_qt_convnb():
     from quark.torch.quantization.graph.optimization.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
     from quark.torch.quantization.graph.optimization.replace_linear_to_qtlinear import replace_linear_qtlinear
     from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
     from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-    model = resnet18(pretrained=None).to(device).eval()
+    model = resnet18(pretrained=None).to(torch_device).eval()
 
     count_conv2d, count_bn2d, count_linear = 0, 0, 0
     for module in model.modules():
@@ -261,7 +257,7 @@ def test_replace_convbn_to_qt_convnb():
             count_linear += 1
 
     batch_shape = [4, 3, 112, 112]
-    example_inputs = (torch.ones(batch_shape).to(device), )
+    example_inputs = (torch.ones(batch_shape).to(torch_device), )
     graph_model = capture_pre_autograd_graph(model, example_inputs)
     replace_conv2dbn_quantizedconv_module(graph_model)
     replace_linear_qtlinear(graph_model)
@@ -281,8 +277,8 @@ def test_replace_convbn_to_qt_convnb():
 
 def test_quant_res18_and_export():
     # prepard float model and graph model
-    model = resnet18(pretrained=None).to(device).eval()
-    example_inputs = (torch.rand(16, 3, 224, 224).to(device), )
+    model = resnet18(pretrained=None).to(torch_device).eval()
+    example_inputs = (torch.rand(16, 3, 224, 224).to(torch_device), )
     graph_model = capture_pre_autograd_graph(model, example_inputs)
     # init config
     INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
@@ -320,7 +316,7 @@ def test_quant_res18_and_export():
     try:
         config = ExporterConfig(json_export_config=JsonExporterConfig())
         exporter = ModelExporter(config=config, export_dir="./")
-        example_inputs = (torch.rand(15, 3, 224, 224).to(device), )
+        example_inputs = (torch.rand(15, 3, 224, 224).to(torch_device), )
         exporter.export_onnx_model(freezeded_model, example_inputs[0])
     except Exception:
         print("Graph model  onnx export faild")

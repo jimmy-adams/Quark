@@ -16,6 +16,7 @@ from quark.torch.quantization.config.config import Config, QuantizationSpec, Qua
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerTensorPercentileObserver, PerTensorMSEObserver
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
+from quark.shares.utils.testing_utils import torch_device
 
 # Quant_Spec
 FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
@@ -160,10 +161,9 @@ DEFAULT_EXPORTER_CONFIG = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, 
 EXCLUDE_LAYERS = ["lm_head"]
 
 sys.path.append("..")
-default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-def get_dataloader(model_name="facebook/opt-125m", device=default_device):
+def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     text = "Hello, how are you?"
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     tokenized_outputs = tokenizer(text, return_tensors="pt")
@@ -185,7 +185,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     else:
         model = AutoModelForCausalLM.from_pretrained(model_name)
         model.eval()
-        model = model.to(default_device)
+        model = model.to(torch_device)
     # Get dataloader, if multi_gpu, give the first layer's device
     calib_dataloader = get_dataloader(model_name, model.device)
 
@@ -445,7 +445,7 @@ def test_smoke_eager_save_load():
             from quark.torch import load_params
             model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
             model.eval()
-            model = model.to(default_device)
+            model = model.to(torch_device)
             json_path = export_path + "/opt.json"
             safetensors_path = export_path + "/opt.safetensors"
             loaded_model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)

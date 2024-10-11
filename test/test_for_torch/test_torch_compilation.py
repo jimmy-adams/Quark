@@ -2,8 +2,6 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-
-import os
 import pytest
 import torch
 import torch.nn as nn
@@ -13,7 +11,7 @@ from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QS
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
 from quark.torch.quantization.observer.observer import (PerTensorMinMaxObserver, PerChannelMinMaxObserver,
                                                         PerGroupMinMaxObserver, PerBlockMXObserver)
-
+from quark.shares.utils.testing_utils import torch_device
 
 class SimpleModel(nn.Module):
 
@@ -31,8 +29,6 @@ class SimpleModel(nn.Module):
 
 
 def quantize_and_compile_model(device, QUANT_SPEC):
-    if device == torch.device("cpu"):
-        os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
     model = SimpleModel().to(device)
     input_data = torch.randn(100, 10).to(device)
     calib_dataloader = DataLoader(input_data, batch_size=10, shuffle=True)
@@ -75,6 +71,7 @@ def quantize_and_compile_model(device, QUANT_SPEC):
     assert torch.equal(output1, output2)
 
 
+@pytest.mark.gpu_test
 def test_int_per_tensor_for_torch_compile():
     QUANT_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                   qscheme=QSchemeType.per_tensor,
@@ -83,10 +80,10 @@ def test_int_per_tensor_for_torch_compile():
                                   scale_type=ScaleType.float,
                                   round_method=RoundType.half_even,
                                   is_dynamic=False)
-    quantize_and_compile_model(torch.device("cpu"), QUANT_SPEC)
-    quantize_and_compile_model(torch.device("cuda"), QUANT_SPEC)
+    quantize_and_compile_model(torch_device, QUANT_SPEC)
 
 
+@pytest.mark.gpu_test
 def test_int_per_channel_for_torch_compile():
     QUANT_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                   qscheme=QSchemeType.per_channel,
@@ -96,10 +93,10 @@ def test_int_per_channel_for_torch_compile():
                                   ch_axis=1,
                                   round_method=RoundType.half_even,
                                   is_dynamic=False)
-    quantize_and_compile_model(torch.device("cpu"), QUANT_SPEC)
-    quantize_and_compile_model(torch.device("cuda"), QUANT_SPEC)
+    quantize_and_compile_model(torch_device, QUANT_SPEC)
 
 
+@pytest.mark.gpu_test
 def test_int_per_group_for_torch_compile():
     QUANT_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                   qscheme=QSchemeType.per_group,
@@ -110,10 +107,10 @@ def test_int_per_group_for_torch_compile():
                                   group_size=2,
                                   round_method=RoundType.half_even,
                                   is_dynamic=False)
-    quantize_and_compile_model(torch.device("cpu"), QUANT_SPEC)
-    quantize_and_compile_model(torch.device("cuda"), QUANT_SPEC)
+    quantize_and_compile_model(torch_device, QUANT_SPEC)
 
 
+@pytest.mark.gpu_test
 @pytest.mark.parametrize("dtype", [
     (Dtype.fp8_e4m3),
     (Dtype.fp8_e5m2),
@@ -126,10 +123,10 @@ def test_fp8_per_tensor_for_torch_compile(dtype):
                                   scale_type=ScaleType.float,
                                   round_method=RoundType.half_even,
                                   is_dynamic=False)
-    quantize_and_compile_model(torch.device("cpu"), QUANT_SPEC)
-    quantize_and_compile_model(torch.device("cuda"), QUANT_SPEC)
+    quantize_and_compile_model(torch_device, QUANT_SPEC)
 
 
+@pytest.mark.gpu_test
 @pytest.mark.parametrize("dtype,element_dtype", [
     (Dtype.mx6, None),
     (Dtype.mx9, None),
@@ -149,5 +146,4 @@ def test_mx_for_torch_compile(dtype, element_dtype):
                                   group_size=16,
                                   round_method=RoundType.half_even,
                                   is_dynamic=False)
-    quantize_and_compile_model(torch.device("cpu"), QUANT_SPEC)
-    quantize_and_compile_model(torch.device("cuda"), QUANT_SPEC)
+    quantize_and_compile_model(torch_device, QUANT_SPEC)

@@ -8,7 +8,7 @@ import os
 from quark.torch.export.gguf_export.tensor_convert import convert_to_gguf, convert_from_gguf
 from gguf import GGMLQuantizationType
 import pytest
-import typing
+from quark.shares.utils.testing_utils import torch_device
 
 # flake8: noqa: C901
 def generate_test_data():
@@ -159,8 +159,7 @@ def test_convert_from_gguf():
             inpt=result[:, :-1], gguf_type=GGMLQuantizationType.Q4_1)
 
 
-default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-def get_dataloader(model_name="facebook/opt-125m", device=default_device):
+def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     from torch.utils.data import DataLoader
     from transformers import AutoTokenizer
     text = "Hello, how are you?"
@@ -185,7 +184,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     else:
         model = AutoModelForCausalLM.from_pretrained(model_name)
         model.eval()
-        model = model.to(default_device)
+        model = model.to(torch_device)
     # Get dataloader, if multi_gpu, give the first layer's device
     calib_dataloader = get_dataloader(model_name, model.device)
 

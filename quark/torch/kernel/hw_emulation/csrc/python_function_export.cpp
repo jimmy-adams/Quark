@@ -9,6 +9,10 @@
 
 #ifdef USE_CUDA
 torch::Tensor fake_quantize_per_tensor_affine(const torch::Tensor& input, const torch::Tensor& scale, const torch::Tensor& zero_point, int64_t quant_min, int64_t quant_max, int64_t round_mode);
+#elif ! defined(USE_CUDA)
+torch::Tensor fake_quantize_per_tensor_affine(const torch::Tensor& input, const torch::Tensor& scale, const torch::Tensor& zero_point, int64_t quant_min, int64_t quant_max, int64_t round_mode) {
+  throw std::runtime_error("fake_quantize_per_tensor_affine is not implemented on non CUDA-devices");
+}
 #endif
 
 torch::Tensor fake_quantize_to_low_precision_fp(
@@ -24,7 +28,6 @@ std::vector<at::Tensor> tqt_backward(
     at::Tensor& quant_min, at::Tensor& logt, at::Tensor& grad_output);
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
-#ifdef USE_CUDA
   m.def("fake_quantize_per_tensor_affine", &fake_quantize_per_tensor_affine, "fake_quantize_per_tensor_affine function",
         py::arg("inputs"),
         py::arg("scale"),
@@ -33,7 +36,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         py::arg("quant_max"),
         py::arg("round_mode")
   );
-#endif
   m.def("fake_quantize_to_low_precision_fp", &fake_quantize_to_low_precision_fp, "fake_quantize_to_low_precision_fp",
         py::arg("input"),
         py::arg("ebits"),

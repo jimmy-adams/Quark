@@ -20,9 +20,7 @@ from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
-
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
+from quark.shares.utils.testing_utils import torch_device
 
 INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         qscheme=QSchemeType.per_tensor,
@@ -129,13 +127,12 @@ class TinyModel(nn.Module):
         x = self.linear(x)  # annoate -> convlike
         return x
 
-
 def test_annotation():
     from torch._export import capture_pre_autograd_graph
     from quark.torch.quantization.graph.processor import processor
     batch_shape = [4, 3, 56, 56]
-    model = TinyModel().eval().to(device)
-    example_inputs = (torch.rand(batch_shape).to(device), )
+    model = TinyModel().eval().to(torch_device)
+    example_inputs = (torch.rand(batch_shape).to(torch_device), )
     # [[x.name, x.meta.get("nn_module_stack", None)] for x in graph_model.graph.nodes]
     graph_model = capture_pre_autograd_graph(model, example_inputs)
     # graph_model = processor._quant_optimize(graph_model)
@@ -217,9 +214,8 @@ class TinyMathArithmeticModel(nn.Module):
 
 
 def test_annotation_element_arithmetic():
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    float_model = TinyMathArithmeticModel().to(device).eval()
-    example_inputs = (torch.ones(1, 3, 56, 56).to(device), )
+    float_model = TinyMathArithmeticModel().to(torch_device).eval()
+    example_inputs = (torch.ones(1, 3, 56, 56).to(torch_device), )
     # prepare the torch.fx.GraphModule
     float_model(example_inputs[0])
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)

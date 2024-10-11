@@ -70,7 +70,12 @@ unit_test(){
     if [ "$COVERAGE" == "TRUE" ]; then
         echo "Running unit test with COVERAGE=$COVERAGE in multi ort envs..."
         if [[ "$TEST_TARGET" == "torch" || "$TEST_TARGET" == "all" ]]; then
-            pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_torch/
+            CUDA_VISIBLE_DEVICES="" pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_torch/
+
+            # Make sure the CI actually runs tests on GPU.
+            python -c "import torch; assert torch.cuda.is_available();"
+            pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_torch/ -m "gpu_test"
+
             mv .coverage .coverage_torch
         fi
         if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then

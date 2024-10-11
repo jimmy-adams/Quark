@@ -17,6 +17,9 @@ from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, 
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_quant_config
 from quark.torch import ModelExporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
+from quark.shares.utils.testing_utils import torch_device
+
+
 INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                            observer_cls=PerGroupMinMaxObserver,
                                            symmetric=True,
@@ -62,7 +65,6 @@ W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_
 
 EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
 sys.path.append("..")
-default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 def set_config_for_awq_or_smooth(algo_config):
     algo_config.scaling_layers = [{
@@ -98,7 +100,7 @@ def set_config_for_awq_or_smooth(algo_config):
     algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
     return algo_config
 
-def get_dataloader(model_name="facebook/opt-125m", device=default_device):
+def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     text = "Hello, how are you?"
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     tokenized_outputs = tokenizer(text, return_tensors="pt")
@@ -118,7 +120,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     else:
         model = AutoModelForCausalLM.from_pretrained(model_name)
         model.eval()
-        model = model.to(default_device)
+        model = model.to(torch_device)
     # Get dataloader, if multi_gpu, give the first layer's device
     calib_dataloader = get_dataloader(model_name, model.device)
     quant_model = quantizer.quantize_model(model, calib_dataloader)
@@ -252,7 +254,7 @@ def test_fp8_kv_cache_check():
 def test_tokenizer_empty():
     model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
     model.eval()
-    model = model.to(default_device)
+    model = model.to(torch_device)
     model.config._name_or_path = "kmp213@12mkla"
 
     MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"],

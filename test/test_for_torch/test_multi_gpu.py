@@ -2,15 +2,16 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-
-import torch
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
+import pytest
 
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
+
+from quark.shares.utils.testing_utils import require_torch_gpu, torch_device
 
 DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                                      observer_cls=PerGroupMinMaxObserver,
@@ -27,10 +28,7 @@ DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_G
 
 DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=AWQConfig())
 
-default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-
-def get_dataloader(model_name="facebook/opt-125m", device=default_device):
+def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     text = "Hello, how are you?"
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     tokenized_outputs = tokenizer(text, return_tensors="pt")
@@ -38,6 +36,8 @@ def get_dataloader(model_name="facebook/opt-125m", device=default_device):
     return calib_dataloader
 
 
+@require_torch_gpu
+@pytest.mark.gpu_test
 def test_smoke_multi_gpu_load_to_cpu_or_disk():
     model_kwargs = {"torch_dtype": "auto", "max_memory": {0: "0.1GB", "cpu": "100GB"}}
     quantizer = ModelQuantizer(DEFAULT_AWQ_CONFIG)

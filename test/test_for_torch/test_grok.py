@@ -7,11 +7,9 @@ import torch
 import torch.nn as nn
 from quark.torch.algorithm.awq.scale import scale_ln_fcs
 from quark.torch.algorithm.utils.prepare import get_layers_for_scaling
+from quark.shares.utils.testing_utils import torch_device
 
 def test_grok():
-    # test for coverage
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-
     class RMSNorm(nn.Module):
         def __init__(
             self,
@@ -21,15 +19,15 @@ def test_grok():
         ) -> None:
             super().__init__()
             self.variance_epsilon = eps
-            self.w = nn.Linear(in_features=512, out_features=512).to(device=device)
+            self.w = nn.Linear(in_features=512, out_features=512).to(device=torch_device)
             if create_scale:
                 self.scale = nn.Parameter(torch.ones(hidden_size))
             else:
                 self.scale = 1.0
 
-    fake_layer = RMSNorm(hidden_size=512).to(device=device)
-    linear_layer = nn.Linear(in_features=512, out_features=512).to(device=device)
-    scale_ln_fcs(ln=fake_layer, fcs=[linear_layer], scales=torch.tensor(1.0).to(device=device))
+    fake_layer = RMSNorm(hidden_size=512).to(device=torch_device)
+    linear_layer = nn.Linear(in_features=512, out_features=512).to(device=torch_device)
+    scale_ln_fcs(ln=fake_layer, fcs=[linear_layer], scales=torch.tensor(1.0).to(device=torch_device))
 
     scaling_layers = [
         {
@@ -47,7 +45,7 @@ def test_grok():
             "module2inspect": "",
         }]
 
-    get_layers_for_scaling(fake_layer, input_feat={"w": torch.tensor(1.0).to(device=device)}, module_kwargs=None, scaling_layers=scaling_layers)
+    get_layers_for_scaling(fake_layer, input_feat={"w": torch.tensor(1.0).to(device=torch_device)}, module_kwargs=None, scaling_layers=scaling_layers)
 
 if __name__ == "__main__":
     test_grok()

@@ -16,12 +16,13 @@ from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, P
 from quark.torch import ModelExporter, import_model_info
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 
-default_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+from quark.shares.utils.testing_utils import torch_device
+
 model_dir = "facebook/opt-125m"
 torch.manual_seed(42)
-input_ids = torch.randint(0, 1024, (1, 10)).to(default_device)
+input_ids = torch.randint(0, 1024, (1, 10)).to(torch_device)
 
-def get_dataloader(model_name="facebook/opt-125m", device=default_device):
+def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     text = "Hello, how are you?"
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     tokenized_outputs = tokenizer(text, return_tensors="pt")
@@ -41,7 +42,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     else:
         model = AutoModelForCausalLM.from_pretrained(model_name)
         model.eval()
-        model = model.to(default_device)
+        model = model.to(torch_device)
     # Get dataloader, if multi_gpu, give the first layer's device
     calib_dataloader = get_dataloader(model_name, model.device)
 
@@ -110,7 +111,7 @@ def test_awq_import():
 
         model = AutoModelForCausalLM.from_pretrained(model_dir)
         model.eval()
-        model = model.to(default_device)
+        model = model.to(torch_device)
         import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
         outputs = reload_model(input_ids).to_tuple()
@@ -161,7 +162,7 @@ def test_fp8_import():
 
         model = AutoModelForCausalLM.from_pretrained(model_dir)
         model.eval()
-        model = model.to(default_device)
+        model = model.to(torch_device)
         import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
         outputs = reload_model(input_ids).to_tuple()
@@ -227,7 +228,7 @@ def test_fp8_kv_cache_import():
 
         model = AutoModelForCausalLM.from_pretrained(model_dir)
         model.eval()
-        model = model.to(default_device)
+        model = model.to(torch_device)
         import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
         outputs = reload_model(input_ids).to_tuple()
@@ -280,7 +281,7 @@ def test_int8_import():
 
         model = AutoModelForCausalLM.from_pretrained(model_dir)
         model.eval()
-        model = model.to(default_device)
+        model = model.to(torch_device)
 
         import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)

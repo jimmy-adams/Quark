@@ -16,7 +16,7 @@ from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConvTranspose2d
 from quark.torch import ModelQuantizer
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+from quark.shares.utils.testing_utils import torch_device
 
 INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         qscheme=QSchemeType.per_tensor,
@@ -37,10 +37,10 @@ def test_QuantizedConvBatchNorm2d():
     }
     empty_config = QuantizationConfig()
     for conv, (bn, input_size, q_conv) in conv_map.items():
-        input = torch.randn(input_size).to(device)
-        float_conv = conv(in_channels=3, out_channels=16, kernel_size=3, stride=1, bias=False).to(device)
-        float_bn = bn(16).to(device)
-        quantized_conv = q_conv.from_float(float_conv, float_bn, empty_config).to(device)
+        input = torch.randn(input_size).to(torch_device)
+        float_conv = conv(in_channels=3, out_channels=16, kernel_size=3, stride=1, bias=False).to(torch_device)
+        float_bn = bn(16).to(torch_device)
+        quantized_conv = q_conv.from_float(float_conv, float_bn, empty_config).to(torch_device)
         float_out = float_bn(float_conv(input))
         quantized_out = quantized_conv(input)
         assert torch.allclose(float_out.mean(), quantized_out.mean()), "{} vs {} diffs in mean".format(
@@ -59,9 +59,9 @@ def test_QuantizedConvBatchNorm2d():
                                             is_dynamic=False)
     quant_config = QuantizationConfig(weight=INT8_PER_TENSER_SPEC, bias=INT8_PER_TENSER_SPEC)
     for conv, (bn, input_size, q_conv) in conv_map.items():
-        input = torch.randn(input_size).to(device)
-        float_conv = conv(in_channels=3, out_channels=16, kernel_size=3, stride=1, bias=True).to(device)
-        float_bn = bn(16).to(device)
+        input = torch.randn(input_size).to(torch_device)
+        float_conv = conv(in_channels=3, out_channels=16, kernel_size=3, stride=1, bias=True).to(torch_device)
+        float_bn = bn(16).to(torch_device)
         quantized_conv = q_conv.from_float(float_conv, float_bn, quant_config)
         quantized_out = quantized_conv(input)
 
@@ -71,14 +71,14 @@ def test_QuantizedConvBatchNorm2d():
 
 def test_transpose_conv():
     transposeconv = torch.nn.ConvTranspose2d(in_channels=3, out_channels=64, kernel_size=3, stride=1,
-                                             padding=1).to(device)
+                                             padding=1).to(torch_device)
     quant_config = QuantizationConfig()
     quant_transpose_conv = QuantConvTranspose2d.from_float(transposeconv, quant_config, True, transposeconv.weight,
                                                            transposeconv.bias)
 
-    dummy_input = torch.randn(1, 3, 112, 112).to(device)
-    output_1 = transposeconv(dummy_input).to(device)
-    output_2 = quant_transpose_conv(dummy_input).to(device)
+    dummy_input = torch.randn(1, 3, 112, 112).to(torch_device)
+    output_1 = transposeconv(dummy_input).to(torch_device)
+    output_2 = quant_transpose_conv(dummy_input).to(torch_device)
     assert torch.allclose(output_1, output_2, atol=1e-5), "ConvTranspose2d diff with QuantConvTranspose2d"
     print("Finish Test: {} equal to {}".format(torch.nn.ConvTranspose2d.__name__, QuantConvTranspose2d.__name__))
 
@@ -115,8 +115,8 @@ def test_transpose_model_quant():
     quant_config = QuantizationConfig(input_tensors=None, output_tensors=None, weight=None, bias=None)
     quant_conf = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.eager_mode)
     batch_shape = [4, 3, 56, 56]
-    model = SimpleCNNWithTransposeConv().eval().to(device)
-    example_inputs = torch.rand(batch_shape).to(device)
+    model = SimpleCNNWithTransposeConv().eval().to(torch_device)
+    example_inputs = torch.rand(batch_shape).to(torch_device)
 
     quantizer = ModelQuantizer(quant_conf)
     quantized_model = quantizer.quantize_model(model, [example_inputs for _ in range(2)])
