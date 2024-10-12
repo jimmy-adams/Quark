@@ -48,6 +48,13 @@ class AwqProcessor(BaseAlgoProcessor):
         # self.fake_quantize = self.init_fake_quantize()
 
     def apply(self) -> None:
+        # prevent OOM.
+        # The forward of awq requires extra memory, and the simultaneous input of n batches, as opposed to batch by batch,
+        # allows for multiple speedups at the expense of device transfer time (which is small enough compared to batch by batch),
+        # as well as better OOM prevention.
+        for i in range(len(self.modules)):
+            self.modules[i] = self.modules[i].to("cpu")
+        clear_memory()
         for i in tqdm(range(len(self.modules)), desc="AWQ"):
             # Move module and inputs to correct device
             common_device = next(self.modules[i].parameters()).device
@@ -81,6 +88,8 @@ class AwqProcessor(BaseAlgoProcessor):
 
             # [STEP 4]: Quantize weights
             self._apply_quant(named_linears)
+            self.modules[i] = self.modules[i].to('cpu')
+            clear_memory()
 
     @torch.no_grad()
     def _search_best_scale(self,
