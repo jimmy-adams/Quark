@@ -20,6 +20,7 @@ More details:
 * :doc:`Supported Data type and Op Type <user_guide_supported_optype_datatype>`
 * :doc:`Accuracy Improvement <user_guide_accuracy_improvement>`
 * :doc:`Optional Utilities <user_guide_optional_utilities>`
+* :doc:`GPU Usage Guide <gpu_usage_guide>`
 * :doc:`Tools <user_guide_tools>`
 
 .. raw:: html

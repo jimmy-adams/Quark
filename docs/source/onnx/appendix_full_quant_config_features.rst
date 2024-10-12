@@ -371,9 +371,12 @@ Quantization Configuration
          the weight (and bias optional) directly, so might have a greater
          improvement if the parameters, especially the learning rate and
          batch size, are optimal. The default value is "adaround".
-      -  **OptimDevice**: (String) The compute device for fast finetune.
-         Optional values are "cpu", "hip:0" and "cuda:0". The default value
-         is "cpu".
+      -  **OptimDevice**: (String) Specifies the compute device used for
+         PyTorch model training during fast finetuning. Optional values
+         are "cpu", and "cuda:0". The default value is "cpu".
+      -  **InferDevice**: (String) Specifies the compute device used for
+         ONNX model inference during fast finetuning. Optional values are
+         "cpu" and "cuda:0". The default value is "cpu".
       -  **FixedSeed**: (Int) Seed for random data generator, that makes
          the fast finetuned results could be reproduced.
       -  **DataSize**: (Int) Specifies the size of the data used for

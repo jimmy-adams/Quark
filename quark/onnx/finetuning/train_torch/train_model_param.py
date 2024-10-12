@@ -54,7 +54,7 @@ class TrainParameters:
         :param batch_size: Batch size.
         :param initial_lr: Optimizer's initial learning rate.
         :param optim_algo: The algorithm used by the optimizer, now supported "adaround" and "adaquant".
-        :param optim_device: Device the optimizer running on, 'cpu', 'cuda' or 'cuda:{id}', 'hip' or 'hip:{id}'.
+        :param optim_device: Device the optimizer running on, 'cpu', 'cuda' or 'cuda:{id}'.
 
         :param lr_adjust: Layers have large error need large lr, if greater than a threshold then apply a new lr.
         :param selective_update: If the metric of a layer has decreased after optimization, do not update weight and bias.
