@@ -288,7 +288,7 @@ class GptqProcessor(BaseAlgoProcessor):
         modules = get_model_layers(self.model, self.model_decoder_layers)
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs, args_num = cache_model_inps(self.model, modules, self.data_loader)
+        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs
 
@@ -340,8 +340,8 @@ class GptqProcessor(BaseAlgoProcessor):
                             additional_layer_inputs[k] = move_to_device(v, cur_layer_device)
                         else:
                             additional_layer_inputs[k] = v
-
-                    additional_layer_inputs['past_key_value'] = None
+                    if "past_key_value" in additional_layer_inputs:
+                        additional_layer_inputs['past_key_value'] = None
                     layer(layer_input, **additional_layer_inputs)
                 for h in handles:
                     h.remove()
@@ -362,7 +362,8 @@ class GptqProcessor(BaseAlgoProcessor):
                         additional_layer_inputs[k] = move_to_device(v, cur_layer_device)
                     else:
                         additional_layer_inputs[k] = v
-                additional_layer_inputs['past_key_value'] = None
+                if "past_key_value" in additional_layer_inputs:
+                    additional_layer_inputs['past_key_value'] = None
                 layer_output = cast(
                     torch.Tensor,
                     move_to_device(

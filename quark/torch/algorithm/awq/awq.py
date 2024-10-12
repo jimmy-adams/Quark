@@ -21,6 +21,7 @@ import functools
 from collections import defaultdict
 from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_model_layers, init_device_map
 from quark.torch.algorithm.processor import BaseAlgoProcessor
+import inspect
 
 __all__ = ["AwqProcessor"]
 
@@ -36,7 +37,7 @@ class AwqProcessor(BaseAlgoProcessor):
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
         self.scaling_layers = quant_algo_config.scaling_layers
         self.device_map = init_device_map(self.model)
-        self.modules, self.module_kwargs, self.inps, self.args_num = self.init_quant()
+        self.modules, self.module_kwargs, self.inps = self.init_quant()
         if hasattr(quant_algo_config, "num_attention_heads"):
             self.num_attention_heads = quant_algo_config.num_attention_heads
         else:
@@ -130,7 +131,12 @@ class AwqProcessor(BaseAlgoProcessor):
 
         # [STEP 3]: Compute output of module
         with torch.no_grad():
-            fp16_output = module2inspect(inp, **kwargs)
+            forward_params = inspect.signature(module2inspect.forward).parameters
+            filtered_kwargs = {
+                k: v
+                for k, v in kwargs.items() if k in forward_params
+            }  # the parameters of module2inspect may or may not be the same as the decoder, so need it
+            fp16_output = module2inspect(inp, **filtered_kwargs)
             if isinstance(fp16_output, tuple):
                 fp16_output = fp16_output[0]
 
@@ -172,8 +178,11 @@ class AwqProcessor(BaseAlgoProcessor):
                 fc.weight.data = self.pseudo_quantize_tensor(fc.weight.data, fc) / scales_view
 
             # W * X
-
-            int_w_output = module2inspect(x, **kwargs)
+            forward_params = inspect.signature(
+                module2inspect.forward
+            ).parameters  # the parameters of module2inspect may or may not be the same as the decoder, so need it
+            filtered_kwargs = {k: v for k, v in kwargs.items() if k in forward_params}
+            int_w_output = module2inspect(x, **filtered_kwargs)
             if isinstance(int_w_output, tuple):
                 int_w_output = int_w_output[0]
 
@@ -292,8 +301,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 inp = inp.to(next(layer.parameters()).device)
         # get output as next layer's input
 
-        self.inps = self.inps + [None] * (self.args_num - len(self.inps))
-        output = layer(*self.inps, **self.module_kwargs)
+        output = layer(self.inps[0], **self.module_kwargs)
         self.inps = [output[0]] if isinstance(output, tuple) else [output]
 
         for h in handles:
@@ -339,7 +347,7 @@ class AwqProcessor(BaseAlgoProcessor):
             linear_layer.weight.data = w_q
         return cast(torch.Tensor, w_q)
 
-    def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[Any], int]:
+    def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[Any]]:
         modules = get_model_layers(self.model, self.model_decoder_layers)
         batch_inps = []
         for sample in self.data_loader:
@@ -360,9 +368,9 @@ class AwqProcessor(BaseAlgoProcessor):
                 batched_samples[k] = v
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs, args_num = cache_model_inps(self.model, modules, [batched_samples])
+        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, [batched_samples])
         self.model.config.use_cache = forward_pass_use_cache
-        return modules, layer_kwargs, inputs, args_num
+        return modules, layer_kwargs, inputs
 
     def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:
         for name, linear_layer in named_linears.items():

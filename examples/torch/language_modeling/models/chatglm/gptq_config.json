@@ -1,6 +1,6 @@
 {
     "inside_layer_modules": [
-        "attn.c_attn", "mlp.w2", "mlp.w1", "mlp.c_proj"
+        "self_attention.query_key_value", "self_attention.dense", "mlp.dense_h_to_4h", "mlp.dense_4h_to_h"
     ],
-    "model_decoder_layers": "transformer.h"
+    "model_decoder_layers": "transformer.encoder.layers"
 }
