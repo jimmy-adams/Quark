@@ -5,6 +5,7 @@ set_conda(){
     export HOME=/scratch
     conda create -y -n quark_reg_ort17 python=${python_version}
     conda create -y -n quark_reg_ort18 python=${python_version}
+    conda create -y -n quark_reg_ort19 python=${python_version}
     conda init
     source ~/.bashrc
     conda activate quark_reg_ort17
@@ -13,6 +14,9 @@ set_conda(){
     conda activate quark_reg_ort18
     install_requirements
     pip install onnxruntime==1.18.0
+    conda activate quark_reg_ort19
+    install_requirements
+    pip install onnxruntime==1.19.0
 }
 
 install_requirements(){
@@ -82,6 +86,8 @@ unit_test(){
             pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_onnx/
             conda activate quark_reg_ort18
             pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_onnx/
+            conda activate quark_reg_ort19
+            pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_onnx/
             mv .coverage .coverage_onnx
         fi
             set +e
@@ -92,6 +98,8 @@ unit_test(){
         elif [[ "$TEST_TARGET" == "onnx" ]]; then
             pytest -s test_for_onnx/
             conda activate quark_reg_ort18
+            pytest -s test_for_onnx/
+            conda activate quark_reg_ort19
             pytest -s test_for_onnx/
         elif [[ "$TEST_TARGET" == "all" ]]; then
             pytest -s
