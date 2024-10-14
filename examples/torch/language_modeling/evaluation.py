@@ -14,6 +14,7 @@ import math
 
 @torch.no_grad()
 def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
+    model.eval()
     # Set sequence length as 2048 for wikitext dataset evaluation
     seqlen_for_eval = 2048
     testenc = testenc.input_ids
@@ -32,7 +33,7 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
         nlls.append(neg_log_likelihood)
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen_for_eval))
     print("\nPerplexity: {}".format(ppl.item()))
-
+    return ppl
 
 @torch.no_grad()
 def task_eval(model, tokenizer, batch_size, max_batch_size, tasks, num_fewshot, apply_chat_template):

@@ -94,6 +94,7 @@ def get_calib_dataloader_to_tensor(dataset_name: str = "cnn_dailymail",
                                    batch_size: int = 1,
                                    num_calib_data: int = 512,
                                    seqlen: int = 512,
+                                   shuffle: bool = False,
                                    device: Optional[str] = None) -> DataLoader[torch.Tensor]:
     if dataset_name == "pileval":
         dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation")
@@ -112,7 +113,7 @@ def get_calib_dataloader_to_tensor(dataset_name: str = "cnn_dailymail",
         batch_encoded = batch_encoded.to(device)
     batch_encoded = batch_encoded["input_ids"]
 
-    calib_dataloader = DataLoader(batch_encoded, batch_size=batch_size, shuffle=False)
+    calib_dataloader = DataLoader(batch_encoded, batch_size=batch_size, shuffle=shuffle)
 
     return calib_dataloader
 

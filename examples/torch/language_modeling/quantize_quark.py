@@ -47,7 +47,10 @@ def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", mul
         model_dtype = data_type
     else:
         raise ValueError(f"{data_type} not support for current model")
-    model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation="eager")
+    try:
+        model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation="eager")
+    except Exception as e:
+        model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True)
 
     # For certain models, the attribute model.config._name_or_path is an empty string; enforce the setting here.
     model.config._name_or_path = ckpt_path
@@ -127,6 +130,15 @@ def main(args: argparse.Namespace) -> None:
         from quark.torch import ModelQuantizer
         quantizer = ModelQuantizer(quant_config)
         model = quantizer.quantize_model(model, calib_dataloader)
+
+    if args.finetune:
+        from train import simple_finetune_quantized_model
+        assert args.data_type == "bfloat16"
+        assert args.quant_scheme in ["w_uint4_per_group_asym", "w_int4_per_group_sym"]
+        use_cache = model.config.use_cache
+        model.config.use_cache = False
+        simple_finetune_quantized_model(args, model, tokenizer, args.finetune_path)
+        model.config.use_cache = use_cache
 
     # 5. (Optional) Model freeze
     if not args.skip_quantization and (args.model_export is not None or args.params_save or args.torch_compile):
@@ -259,6 +271,9 @@ if __name__ == "__main__":
                             "w_int8_a_int8_per_tensor_sym_dynamic", "w_uint8_a_uint8_per_tensor_asym", "w_fp8_a_fp8_o_fp8", "w_mx_fp8", "w_mx_fp8_a_mx_fp8", "w_int8_a_int8_per_token_dynamic",
                             "w_bfp16", "w_bfp16_a_bfp16", "w_mx6", "w_mx6_a_mx6", None
                         ])
+    parser.add_argument("--finetune", help="simple finetune quantized model for limited quant_scheme w_xxx_per_group_xxx", action='store_true')
+    parser.add_argument("--finetune_path", help="save path to store the finetuned model", default="./finetuned_model.pth", type=str)
+    parser.add_argument("--finetune_epoch", default=5, type=int)
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
     parser.add_argument("--pre_quantization_optimization",
                         help="Pre Quantization Optimization.",
