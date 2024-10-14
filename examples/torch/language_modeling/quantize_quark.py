@@ -283,7 +283,7 @@ if __name__ == "__main__":
     parser.add_argument("--quant_algo",
                         help="Quantization Algorithms.",
                         default=None,
-                        choices=["awq", "gptq", None])
+                        choices=["awq", "gptq", "autosmoothquant", None])
 
     parser.add_argument("--model_export",
                         help="Model export format",

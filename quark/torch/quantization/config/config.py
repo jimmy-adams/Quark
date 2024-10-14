@@ -14,6 +14,7 @@ from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.gptq.gptq import GptqProcessor
+from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 
 
 @dataclass(eq=True)
@@ -281,6 +282,36 @@ class RotationConfig(PreQuantOptConfig):
     random: bool = False
     processor: type[RotationProcessor] = RotationProcessor
     pre_quant_config_info: Dict[str, str] = field(default_factory=dict)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"name": self.name, "random": self.random, "pre_quant_config_info": self.pre_quant_config_info}
+
+
+@dataclass
+class AutoSmoothQuantConfig(AlgoConfig):
+    # Change base class of SmoothQuantConfig to PreQuantOptConfig
+    """
+    A data class that defines the specifications for Smooth Quantization.
+
+    :param str name: The name of the configuration, typically used to identify different quantization settings. Default is "smoothquant".
+    :param bool auto_alpha: Whether to automatically search for hyperparameters alpha. Default is False.
+    :param float scale_clamp_min: The minimum scaling factor to be used during quantization, preventing the scale from becoming too small. Default is 1e-3.
+    :param Optional[List[Dict[str, str]]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
+    :param Optional[List[str]] embedding_layers: A list of embedding layer names that require special quantization handling to maintain their performance and accuracy. Default is None.
+    :param Optional[str] model_decoder_layers: Specifies any particular decoder layers in the model that might have unique quantization requirements. Default is None.
+    :param type[SmoothQuantProcessor] processor: The processor object that applies the algorithm.
+    """
+    name: str = "autosmoothquant"
+    processor: type[AutoSmoothQuantProcessor] = AutoSmoothQuantProcessor
+    scaling_layers: Optional[List[Dict[str, str]]] = None
+    model_decoder_layers: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "name": self.name,
+            "scaling_layers": self.scaling_layers if self.scaling_layers is not None else None,
+            "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None
+        }
 
 
 @dataclass

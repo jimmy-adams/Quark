@@ -12,7 +12,7 @@ from dataclasses import replace
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, RotationConfig
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, RotationConfig, AutoSmoothQuantConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerTensorPercentileObserver, PerTensorMSEObserver
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
@@ -148,6 +148,10 @@ DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG
 # Default SmoothQuant Config
 DEFAULT_SMOOTH_QUANT_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
                                      pre_quant_opt_config=SmoothQuantConfig())
+
+# Default AutoSmoothQuant Config
+DEFAULT_AutoSmoothQuant_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
+                                        algo_config=AutoSmoothQuantConfig())
 
 # Exporting Config
 MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"],
@@ -507,6 +511,18 @@ def test_smoke_awq_quantization():
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
+def test_smoke_autosmoothquant_quantization():
+    '''
+    Test Features:
+        Quant Algorithm:          AWQ
+    '''
+    quant_config = DEFAULT_AutoSmoothQuant_CONFIG
+    quant_config.algo_config = set_config_for_awq_or_smooth(quant_config.algo_config)
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config)
+    # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
+
+
 def test_smoke_smooth_quant_and_awq_quantization():
     '''
     Test Features:
@@ -522,16 +538,303 @@ def test_smoke_smooth_quant_and_awq_quantization():
     quantize_model(quant_config)
 
 
-
-
 def test_smoke_rotation():
     '''
     Test Features:
         Pre-Quant Optimization:   Rotation
     '''
     rotation_config = RotationConfig(
-        pre_quant_config_info={"scaling_layers": [{"prev_modules": ["model.embed_tokens"], "norm_module": "model.layers.0.input_layernorm", "next_modules": ["model.layers.0.self_attn.q_proj", "model.layers.0.self_attn.k_proj", "model.layers.0.self_attn.v_proj"]}, {"prev_modules": ["model.layers.0.self_attn.o_proj"], "norm_module": "model.layers.0.post_attention_layernorm", "next_modules": ["model.layers.0.mlp.up_proj", "model.layers.0.mlp.gate_proj"]}, {"prev_modules": ["model.layers.0.mlp.down_proj"], "norm_module": "model.layers.1.input_layernorm", "next_modules": ["model.layers.1.self_attn.q_proj", "model.layers.1.self_attn.k_proj", "model.layers.1.self_attn.v_proj"]}, {"prev_modules": ["model.layers.1.self_attn.o_proj"], "norm_module": "model.layers.1.post_attention_layernorm", "next_modules": ["model.layers.1.mlp.up_proj", "model.layers.1.mlp.gate_proj"]}, {"prev_modules": ["model.layers.1.mlp.down_proj"], "norm_module": "model.layers.2.input_layernorm", "next_modules": ["model.layers.2.self_attn.q_proj", "model.layers.2.self_attn.k_proj", "model.layers.2.self_attn.v_proj"]}, {"prev_modules": ["model.layers.2.self_attn.o_proj"], "norm_module": "model.layers.2.post_attention_layernorm", "next_modules": ["model.layers.2.mlp.up_proj", "model.layers.2.mlp.gate_proj"]}, {"prev_modules": ["model.layers.2.mlp.down_proj"], "norm_module": "model.layers.3.input_layernorm", "next_modules": ["model.layers.3.self_attn.q_proj", "model.layers.3.self_attn.k_proj", "model.layers.3.self_attn.v_proj"]}, {"prev_modules": ["model.layers.3.self_attn.o_proj"], "norm_module": "model.layers.3.post_attention_layernorm", "next_modules": ["model.layers.3.mlp.up_proj", "model.layers.3.mlp.gate_proj"]}, {"prev_modules": ["model.layers.3.mlp.down_proj"], "norm_module": "model.layers.4.input_layernorm", "next_modules": ["model.layers.4.self_attn.q_proj", "model.layers.4.self_attn.k_proj", "model.layers.4.self_attn.v_proj"]}, {"prev_modules": ["model.layers.4.self_attn.o_proj"], "norm_module": "model.layers.4.post_attention_layernorm", "next_modules": ["model.layers.4.mlp.up_proj", "model.layers.4.mlp.gate_proj"]}, {"prev_modules": ["model.layers.4.mlp.down_proj"], "norm_module": "model.layers.5.input_layernorm", "next_modules": ["model.layers.5.self_attn.q_proj", "model.layers.5.self_attn.k_proj", "model.layers.5.self_attn.v_proj"]}, {"prev_modules": ["model.layers.5.self_attn.o_proj"], "norm_module": "model.layers.5.post_attention_layernorm", "next_modules": ["model.layers.5.mlp.up_proj", "model.layers.5.mlp.gate_proj"]}, {"prev_modules": ["model.layers.5.mlp.down_proj"], "norm_module": "model.layers.6.input_layernorm", "next_modules": ["model.layers.6.self_attn.q_proj", "model.layers.6.self_attn.k_proj", "model.layers.6.self_attn.v_proj"]}, {"prev_modules": ["model.layers.6.self_attn.o_proj"], "norm_module": "model.layers.6.post_attention_layernorm", "next_modules": ["model.layers.6.mlp.up_proj", "model.layers.6.mlp.gate_proj"]}, {"prev_modules": ["model.layers.6.mlp.down_proj"], "norm_module": "model.layers.7.input_layernorm", "next_modules": ["model.layers.7.self_attn.q_proj", "model.layers.7.self_attn.k_proj", "model.layers.7.self_attn.v_proj"]}, {"prev_modules": ["model.layers.7.self_attn.o_proj"], "norm_module": "model.layers.7.post_attention_layernorm", "next_modules": ["model.layers.7.mlp.up_proj", "model.layers.7.mlp.gate_proj"]}, {"prev_modules": ["model.layers.7.mlp.down_proj"], "norm_module": "model.layers.8.input_layernorm", "next_modules": ["model.layers.8.self_attn.q_proj", "model.layers.8.self_attn.k_proj", "model.layers.8.self_attn.v_proj"]}, {"prev_modules": ["model.layers.8.self_attn.o_proj"], "norm_module": "model.layers.8.post_attention_layernorm", "next_modules": ["model.layers.8.mlp.up_proj", "model.layers.8.mlp.gate_proj"]}, {"prev_modules": ["model.layers.8.mlp.down_proj"], "norm_module": "model.layers.9.input_layernorm", "next_modules": ["model.layers.9.self_attn.q_proj", "model.layers.9.self_attn.k_proj", "model.layers.9.self_attn.v_proj"]}, {"prev_modules": ["model.layers.9.self_attn.o_proj"], "norm_module": "model.layers.9.post_attention_layernorm", "next_modules": ["model.layers.9.mlp.up_proj", "model.layers.9.mlp.gate_proj"]}, {"prev_modules": ["model.layers.9.mlp.down_proj"], "norm_module": "model.layers.10.input_layernorm", "next_modules": ["model.layers.10.self_attn.q_proj", "model.layers.10.self_attn.k_proj", "model.layers.10.self_attn.v_proj"]}, {"prev_modules": ["model.layers.10.self_attn.o_proj"], "norm_module": "model.layers.10.post_attention_layernorm", "next_modules": ["model.layers.10.mlp.up_proj", "model.layers.10.mlp.gate_proj"]}, {"prev_modules": ["model.layers.10.mlp.down_proj"], "norm_module": "model.layers.11.input_layernorm", "next_modules": ["model.layers.11.self_attn.q_proj", "model.layers.11.self_attn.k_proj", "model.layers.11.self_attn.v_proj"]}, {"prev_modules": ["model.layers.11.self_attn.o_proj"], "norm_module": "model.layers.11.post_attention_layernorm", "next_modules": ["model.layers.11.mlp.up_proj", "model.layers.11.mlp.gate_proj"]}, {"prev_modules": ["model.layers.11.mlp.down_proj"], "norm_module": "model.layers.12.input_layernorm", "next_modules": ["model.layers.12.self_attn.q_proj", "model.layers.12.self_attn.k_proj", "model.layers.12.self_attn.v_proj"]}, {"prev_modules": ["model.layers.12.self_attn.o_proj"], "norm_module": "model.layers.12.post_attention_layernorm", "next_modules": ["model.layers.12.mlp.up_proj", "model.layers.12.mlp.gate_proj"]}, {"prev_modules": ["model.layers.12.mlp.down_proj"], "norm_module": "model.layers.13.input_layernorm", "next_modules": ["model.layers.13.self_attn.q_proj", "model.layers.13.self_attn.k_proj", "model.layers.13.self_attn.v_proj"]}, {"prev_modules": ["model.layers.13.self_attn.o_proj"], "norm_module": "model.layers.13.post_attention_layernorm", "next_modules": ["model.layers.13.mlp.up_proj", "model.layers.13.mlp.gate_proj"]}, {"prev_modules": ["model.layers.13.mlp.down_proj"], "norm_module": "model.layers.14.input_layernorm", "next_modules": ["model.layers.14.self_attn.q_proj", "model.layers.14.self_attn.k_proj", "model.layers.14.self_attn.v_proj"]}, {"prev_modules": ["model.layers.14.self_attn.o_proj"], "norm_module": "model.layers.14.post_attention_layernorm", "next_modules": ["model.layers.14.mlp.up_proj", "model.layers.14.mlp.gate_proj"]}, {"prev_modules": ["model.layers.14.mlp.down_proj"], "norm_module": "model.layers.15.input_layernorm", "next_modules": ["model.layers.15.self_attn.q_proj", "model.layers.15.self_attn.k_proj", "model.layers.15.self_attn.v_proj"]}, {"prev_modules": ["model.layers.15.self_attn.o_proj"], "norm_module": "model.layers.15.post_attention_layernorm", "next_modules": ["model.layers.15.mlp.up_proj", "model.layers.15.mlp.gate_proj"]}, {"prev_modules": ["model.layers.15.mlp.down_proj"], "norm_module": "model.layers.16.input_layernorm", "next_modules": ["model.layers.16.self_attn.q_proj", "model.layers.16.self_attn.k_proj", "model.layers.16.self_attn.v_proj"]}, {"prev_modules": ["model.layers.16.self_attn.o_proj"], "norm_module": "model.layers.16.post_attention_layernorm", "next_modules": ["model.layers.16.mlp.up_proj", "model.layers.16.mlp.gate_proj"]}, {"prev_modules": ["model.layers.16.mlp.down_proj"], "norm_module": "model.layers.17.input_layernorm", "next_modules": ["model.layers.17.self_attn.q_proj", "model.layers.17.self_attn.k_proj", "model.layers.17.self_attn.v_proj"]}, {"prev_modules": ["model.layers.17.self_attn.o_proj"], "norm_module": "model.layers.17.post_attention_layernorm", "next_modules": ["model.layers.17.mlp.up_proj", "model.layers.17.mlp.gate_proj"]}, {"prev_modules": ["model.layers.17.mlp.down_proj"], "norm_module": "model.layers.18.input_layernorm", "next_modules": ["model.layers.18.self_attn.q_proj", "model.layers.18.self_attn.k_proj", "model.layers.18.self_attn.v_proj"]}, {"prev_modules": ["model.layers.18.self_attn.o_proj"], "norm_module": "model.layers.18.post_attention_layernorm", "next_modules": ["model.layers.18.mlp.up_proj", "model.layers.18.mlp.gate_proj"]}, {"prev_modules": ["model.layers.18.mlp.down_proj"], "norm_module": "model.layers.19.input_layernorm", "next_modules": ["model.layers.19.self_attn.q_proj", "model.layers.19.self_attn.k_proj", "model.layers.19.self_attn.v_proj"]}, {"prev_modules": ["model.layers.19.self_attn.o_proj"], "norm_module": "model.layers.19.post_attention_layernorm", "next_modules": ["model.layers.19.mlp.up_proj", "model.layers.19.mlp.gate_proj"]}, {"prev_modules": ["model.layers.19.mlp.down_proj"], "norm_module": "model.layers.20.input_layernorm", "next_modules": ["model.layers.20.self_attn.q_proj", "model.layers.20.self_attn.k_proj", "model.layers.20.self_attn.v_proj"]}, {"prev_modules": ["model.layers.20.self_attn.o_proj"], "norm_module": "model.layers.20.post_attention_layernorm", "next_modules": ["model.layers.20.mlp.up_proj", "model.layers.20.mlp.gate_proj"]}, {"prev_modules": ["model.layers.20.mlp.down_proj"], "norm_module": "model.layers.21.input_layernorm", "next_modules": ["model.layers.21.self_attn.q_proj", "model.layers.21.self_attn.k_proj", "model.layers.21.self_attn.v_proj"]}, {"prev_modules": ["model.layers.21.self_attn.o_proj"], "norm_module": "model.layers.21.post_attention_layernorm", "next_modules": ["model.layers.21.mlp.up_proj", "model.layers.21.mlp.gate_proj"]}, {"prev_modules": ["model.layers.21.mlp.down_proj"], "norm_module": "model.layers.22.input_layernorm", "next_modules": ["model.layers.22.self_attn.q_proj", "model.layers.22.self_attn.k_proj", "model.layers.22.self_attn.v_proj"]}, {"prev_modules": ["model.layers.22.self_attn.o_proj"], "norm_module": "model.layers.22.post_attention_layernorm", "next_modules": ["model.layers.22.mlp.up_proj", "model.layers.22.mlp.gate_proj"]}, {"prev_modules": ["model.layers.22.mlp.down_proj"], "norm_module": "model.layers.23.input_layernorm", "next_modules": ["model.layers.23.self_attn.q_proj", "model.layers.23.self_attn.k_proj", "model.layers.23.self_attn.v_proj"]}, {"prev_modules": ["model.layers.23.mlp.down_proj"], "norm_module": "model.norm", "next_modules": ["lm_head"]}]}
-        )
+        pre_quant_config_info={
+            "scaling_layers": [{
+                "prev_modules": ["model.embed_tokens"],
+                "norm_module":
+                "model.layers.0.input_layernorm",
+                "next_modules": [
+                    "model.layers.0.self_attn.q_proj", "model.layers.0.self_attn.k_proj",
+                    "model.layers.0.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.0.self_attn.o_proj"],
+                "norm_module": "model.layers.0.post_attention_layernorm",
+                "next_modules": ["model.layers.0.mlp.up_proj", "model.layers.0.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.0.mlp.down_proj"],
+                "norm_module":
+                "model.layers.1.input_layernorm",
+                "next_modules": [
+                    "model.layers.1.self_attn.q_proj", "model.layers.1.self_attn.k_proj",
+                    "model.layers.1.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.1.self_attn.o_proj"],
+                "norm_module": "model.layers.1.post_attention_layernorm",
+                "next_modules": ["model.layers.1.mlp.up_proj", "model.layers.1.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.1.mlp.down_proj"],
+                "norm_module":
+                "model.layers.2.input_layernorm",
+                "next_modules": [
+                    "model.layers.2.self_attn.q_proj", "model.layers.2.self_attn.k_proj",
+                    "model.layers.2.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.2.self_attn.o_proj"],
+                "norm_module": "model.layers.2.post_attention_layernorm",
+                "next_modules": ["model.layers.2.mlp.up_proj", "model.layers.2.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.2.mlp.down_proj"],
+                "norm_module":
+                "model.layers.3.input_layernorm",
+                "next_modules": [
+                    "model.layers.3.self_attn.q_proj", "model.layers.3.self_attn.k_proj",
+                    "model.layers.3.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.3.self_attn.o_proj"],
+                "norm_module": "model.layers.3.post_attention_layernorm",
+                "next_modules": ["model.layers.3.mlp.up_proj", "model.layers.3.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.3.mlp.down_proj"],
+                "norm_module":
+                "model.layers.4.input_layernorm",
+                "next_modules": [
+                    "model.layers.4.self_attn.q_proj", "model.layers.4.self_attn.k_proj",
+                    "model.layers.4.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.4.self_attn.o_proj"],
+                "norm_module": "model.layers.4.post_attention_layernorm",
+                "next_modules": ["model.layers.4.mlp.up_proj", "model.layers.4.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.4.mlp.down_proj"],
+                "norm_module":
+                "model.layers.5.input_layernorm",
+                "next_modules": [
+                    "model.layers.5.self_attn.q_proj", "model.layers.5.self_attn.k_proj",
+                    "model.layers.5.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.5.self_attn.o_proj"],
+                "norm_module": "model.layers.5.post_attention_layernorm",
+                "next_modules": ["model.layers.5.mlp.up_proj", "model.layers.5.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.5.mlp.down_proj"],
+                "norm_module":
+                "model.layers.6.input_layernorm",
+                "next_modules": [
+                    "model.layers.6.self_attn.q_proj", "model.layers.6.self_attn.k_proj",
+                    "model.layers.6.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.6.self_attn.o_proj"],
+                "norm_module": "model.layers.6.post_attention_layernorm",
+                "next_modules": ["model.layers.6.mlp.up_proj", "model.layers.6.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.6.mlp.down_proj"],
+                "norm_module":
+                "model.layers.7.input_layernorm",
+                "next_modules": [
+                    "model.layers.7.self_attn.q_proj", "model.layers.7.self_attn.k_proj",
+                    "model.layers.7.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.7.self_attn.o_proj"],
+                "norm_module": "model.layers.7.post_attention_layernorm",
+                "next_modules": ["model.layers.7.mlp.up_proj", "model.layers.7.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.7.mlp.down_proj"],
+                "norm_module":
+                "model.layers.8.input_layernorm",
+                "next_modules": [
+                    "model.layers.8.self_attn.q_proj", "model.layers.8.self_attn.k_proj",
+                    "model.layers.8.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.8.self_attn.o_proj"],
+                "norm_module": "model.layers.8.post_attention_layernorm",
+                "next_modules": ["model.layers.8.mlp.up_proj", "model.layers.8.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.8.mlp.down_proj"],
+                "norm_module":
+                "model.layers.9.input_layernorm",
+                "next_modules": [
+                    "model.layers.9.self_attn.q_proj", "model.layers.9.self_attn.k_proj",
+                    "model.layers.9.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.9.self_attn.o_proj"],
+                "norm_module": "model.layers.9.post_attention_layernorm",
+                "next_modules": ["model.layers.9.mlp.up_proj", "model.layers.9.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.9.mlp.down_proj"],
+                "norm_module":
+                "model.layers.10.input_layernorm",
+                "next_modules": [
+                    "model.layers.10.self_attn.q_proj", "model.layers.10.self_attn.k_proj",
+                    "model.layers.10.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.10.self_attn.o_proj"],
+                "norm_module": "model.layers.10.post_attention_layernorm",
+                "next_modules": ["model.layers.10.mlp.up_proj", "model.layers.10.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.10.mlp.down_proj"],
+                "norm_module":
+                "model.layers.11.input_layernorm",
+                "next_modules": [
+                    "model.layers.11.self_attn.q_proj", "model.layers.11.self_attn.k_proj",
+                    "model.layers.11.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.11.self_attn.o_proj"],
+                "norm_module": "model.layers.11.post_attention_layernorm",
+                "next_modules": ["model.layers.11.mlp.up_proj", "model.layers.11.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.11.mlp.down_proj"],
+                "norm_module":
+                "model.layers.12.input_layernorm",
+                "next_modules": [
+                    "model.layers.12.self_attn.q_proj", "model.layers.12.self_attn.k_proj",
+                    "model.layers.12.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.12.self_attn.o_proj"],
+                "norm_module": "model.layers.12.post_attention_layernorm",
+                "next_modules": ["model.layers.12.mlp.up_proj", "model.layers.12.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.12.mlp.down_proj"],
+                "norm_module":
+                "model.layers.13.input_layernorm",
+                "next_modules": [
+                    "model.layers.13.self_attn.q_proj", "model.layers.13.self_attn.k_proj",
+                    "model.layers.13.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.13.self_attn.o_proj"],
+                "norm_module": "model.layers.13.post_attention_layernorm",
+                "next_modules": ["model.layers.13.mlp.up_proj", "model.layers.13.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.13.mlp.down_proj"],
+                "norm_module":
+                "model.layers.14.input_layernorm",
+                "next_modules": [
+                    "model.layers.14.self_attn.q_proj", "model.layers.14.self_attn.k_proj",
+                    "model.layers.14.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.14.self_attn.o_proj"],
+                "norm_module": "model.layers.14.post_attention_layernorm",
+                "next_modules": ["model.layers.14.mlp.up_proj", "model.layers.14.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.14.mlp.down_proj"],
+                "norm_module":
+                "model.layers.15.input_layernorm",
+                "next_modules": [
+                    "model.layers.15.self_attn.q_proj", "model.layers.15.self_attn.k_proj",
+                    "model.layers.15.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.15.self_attn.o_proj"],
+                "norm_module": "model.layers.15.post_attention_layernorm",
+                "next_modules": ["model.layers.15.mlp.up_proj", "model.layers.15.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.15.mlp.down_proj"],
+                "norm_module":
+                "model.layers.16.input_layernorm",
+                "next_modules": [
+                    "model.layers.16.self_attn.q_proj", "model.layers.16.self_attn.k_proj",
+                    "model.layers.16.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.16.self_attn.o_proj"],
+                "norm_module": "model.layers.16.post_attention_layernorm",
+                "next_modules": ["model.layers.16.mlp.up_proj", "model.layers.16.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.16.mlp.down_proj"],
+                "norm_module":
+                "model.layers.17.input_layernorm",
+                "next_modules": [
+                    "model.layers.17.self_attn.q_proj", "model.layers.17.self_attn.k_proj",
+                    "model.layers.17.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.17.self_attn.o_proj"],
+                "norm_module": "model.layers.17.post_attention_layernorm",
+                "next_modules": ["model.layers.17.mlp.up_proj", "model.layers.17.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.17.mlp.down_proj"],
+                "norm_module":
+                "model.layers.18.input_layernorm",
+                "next_modules": [
+                    "model.layers.18.self_attn.q_proj", "model.layers.18.self_attn.k_proj",
+                    "model.layers.18.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.18.self_attn.o_proj"],
+                "norm_module": "model.layers.18.post_attention_layernorm",
+                "next_modules": ["model.layers.18.mlp.up_proj", "model.layers.18.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.18.mlp.down_proj"],
+                "norm_module":
+                "model.layers.19.input_layernorm",
+                "next_modules": [
+                    "model.layers.19.self_attn.q_proj", "model.layers.19.self_attn.k_proj",
+                    "model.layers.19.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.19.self_attn.o_proj"],
+                "norm_module": "model.layers.19.post_attention_layernorm",
+                "next_modules": ["model.layers.19.mlp.up_proj", "model.layers.19.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.19.mlp.down_proj"],
+                "norm_module":
+                "model.layers.20.input_layernorm",
+                "next_modules": [
+                    "model.layers.20.self_attn.q_proj", "model.layers.20.self_attn.k_proj",
+                    "model.layers.20.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.20.self_attn.o_proj"],
+                "norm_module": "model.layers.20.post_attention_layernorm",
+                "next_modules": ["model.layers.20.mlp.up_proj", "model.layers.20.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.20.mlp.down_proj"],
+                "norm_module":
+                "model.layers.21.input_layernorm",
+                "next_modules": [
+                    "model.layers.21.self_attn.q_proj", "model.layers.21.self_attn.k_proj",
+                    "model.layers.21.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.21.self_attn.o_proj"],
+                "norm_module": "model.layers.21.post_attention_layernorm",
+                "next_modules": ["model.layers.21.mlp.up_proj", "model.layers.21.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.21.mlp.down_proj"],
+                "norm_module":
+                "model.layers.22.input_layernorm",
+                "next_modules": [
+                    "model.layers.22.self_attn.q_proj", "model.layers.22.self_attn.k_proj",
+                    "model.layers.22.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.22.self_attn.o_proj"],
+                "norm_module": "model.layers.22.post_attention_layernorm",
+                "next_modules": ["model.layers.22.mlp.up_proj", "model.layers.22.mlp.gate_proj"]
+            }, {
+                "prev_modules": ["model.layers.22.mlp.down_proj"],
+                "norm_module":
+                "model.layers.23.input_layernorm",
+                "next_modules": [
+                    "model.layers.23.self_attn.q_proj", "model.layers.23.self_attn.k_proj",
+                    "model.layers.23.self_attn.v_proj"
+                ]
+            }, {
+                "prev_modules": ["model.layers.23.mlp.down_proj"],
+                "norm_module": "model.norm",
+                "next_modules": ["lm_head"]
+            }]
+        })
     quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
                           pre_quant_opt_config=rotation_config,
                           exclude=EXCLUDE_LAYERS)

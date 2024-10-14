@@ -8,11 +8,10 @@ import argparse
 from dataclasses import replace
 from typing import Dict
 
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, GPTQConfig
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, AutoSmoothQuantConfig, SmoothQuantConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockMXObserver, PerBlockBFPObserver
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
-
 '''
 Instructions for Setting Up Quark Quantization Configuration:
 Step 1: Configure `QuantizationSpec` for torch.Tensors. Specify attributes such as dtype, observer_cls, etc.
@@ -26,7 +25,6 @@ Step 3: Set up the overall `Config` for the model. This includes:
         - algo_config
         - quant_mode
 '''
-
 
 # Step 1: Configure `QuantizationSpec` for torch.Tensors. Specify attributes such as dtype, observer_cls, etc.
 
@@ -100,7 +98,6 @@ UINT8_PER_TENSER_ASPEC = QuantizationSpec(dtype=Dtype.uint8,
                                           scale_type=ScaleType.float,
                                           round_method=RoundType.half_even,
                                           is_dynamic=False)
-
 
 INT8_PER_TOKEN_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                observer_cls=PerChannelMinMaxObserver,
@@ -198,8 +195,7 @@ A_MX6_SPEC = QuantizationSpec(
 FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)
 
 # Fp8(e4m3) config
-W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                                                   weight=FP8_PER_TENSOR_SPEC)
+W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
 
 W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
                                                         weight=FP8_PER_TENSOR_SPEC,
@@ -210,8 +206,7 @@ W_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSER_SPEC)
 
 W_INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT8_PER_TENSER_SPEC)
 
-W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                                     weight=INT8_PER_TENSER_SPEC)
+W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC, weight=INT8_PER_TENSER_SPEC)
 
 W_UINT8_A_UINT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=UINT8_PER_TENSER_ASPEC,
                                                        weight=UINT8_PER_TENSER_ASPEC)
@@ -221,14 +216,17 @@ W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_
 
 # Int per Channel Config
 W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
+W_INT8_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT8_PER_CHANNEL_SPEC)
+
+W_INT8_PER_CHANNEL_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
+                                                                 weight=INT8_PER_CHANNEL_SPEC)
 
 # Int per Group Config
 W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
 
 W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
 
-W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_SPEC,
-                                                         weight=UINT4_PER_GROUP_ASYM_SPEC)
+W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=BFLOAT16_SPEC, weight=UINT4_PER_GROUP_ASYM_SPEC)
 
 W_INT8_PER_GROUP_CONFIG = QuantizationConfig(weight=INT8_PER_GROUP_SYM_SPEC)
 
@@ -241,8 +239,7 @@ W_INT8_A_INT8_PER_TOKEN_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_P
                                                             weight=INT8_PER_CHANNEL_SPEC)
 
 W_BFP16_CONFIG = QuantizationConfig(weight=W_BFP16_SPEC)
-W_BFP16_A_BFP16_CONFIG = QuantizationConfig(input_tensors=A_BFP16_SPEC,
-                                            weight=W_BFP16_SPEC)
+W_BFP16_A_BFP16_CONFIG = QuantizationConfig(input_tensors=A_BFP16_SPEC, weight=W_BFP16_SPEC)
 
 W_MX6_CONFIG = QuantizationConfig(weight=W_MX6_SPEC)
 W_MX6_A_MX6_CONFIG = QuantizationConfig(input_tensors=A_MX6_SPEC,
@@ -251,21 +248,22 @@ W_MX6_A_MX6_CONFIG = QuantizationConfig(input_tensors=A_MX6_SPEC,
 # Step 3: Set up the overall `Config` for the model.
 
 MODEL_NAME_KV_LAYERS_MAP = {
-        "llama": ["*k_proj", "*v_proj"],
-        "opt": ["*k_proj", "*v_proj"],
-        "qwen2moe": ["*k_proj", "*v_proj"],
-        "qwen2": ["*k_proj", "*v_proj"],
-        "qwen": ["*c_attn"],
-        "chatglm": ["*query_key_value"],
-        "phi3": ["*qkv_proj"],
-        "phi": ["*k_proj", "*v_proj"],
-        "mistral": ["*k_proj", "*v_proj"],
-        "mixtral": ["*k_proj", "*v_proj"],
-        "gptj": ["*k_proj", "*v_proj"],
-        "grok": ["*k_proj", "*v_proj"],
-        "cohere": ["*k_proj", "*v_proj"],
-        "dbrx": ["*Wqkv"],
-        "deepseek": ["*k_proj", "*v_proj"]}
+    "llama": ["*k_proj", "*v_proj"],
+    "opt": ["*k_proj", "*v_proj"],
+    "qwen2moe": ["*k_proj", "*v_proj"],
+    "qwen2": ["*k_proj", "*v_proj"],
+    "qwen": ["*c_attn"],
+    "chatglm": ["*query_key_value"],
+    "phi3": ["*qkv_proj"],
+    "phi": ["*k_proj", "*v_proj"],
+    "mistral": ["*k_proj", "*v_proj"],
+    "mixtral": ["*k_proj", "*v_proj"],
+    "gptj": ["*k_proj", "*v_proj"],
+    "grok": ["*k_proj", "*v_proj"],
+    "cohere": ["*k_proj", "*v_proj"],
+    "dbrx": ["*Wqkv"],
+    "deepseek": ["*k_proj", "*v_proj"]
+}
 
 MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "llama": ["lm_head"],
@@ -298,19 +296,24 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config = Config(global_quant_config=W_INT4_PER_CHANNEL_CONFIG, )
     elif args.quant_scheme == 'w_int4_per_group_sym':
         quant_config = Config(global_quant_config=W_INT4_PER_GROUP_SYM_CONFIG, )
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
+        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight,
+                                                          group_size=args.group_size)
     elif args.quant_scheme == 'w_uint4_per_group_asym':
         quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
+        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight,
+                                                          group_size=args.group_size)
     elif args.quant_scheme == 'w_uint4_a_bfloat16_per_group_asym':
         quant_config = Config(global_quant_config=W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG)
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
+        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight,
+                                                          group_size=args.group_size)
     elif args.quant_scheme == 'w_int8_per_tensor_sym':
         quant_config = Config(global_quant_config=W_INT8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int8_per_group_sym':
         quant_config = Config(global_quant_config=W_INT8_PER_GROUP_CONFIG)
     elif args.quant_scheme == 'w_uint8_per_group_asym':
         quant_config = Config(global_quant_config=W_UINT8_PER_GROUP_CONFIG)
+    elif args.quant_scheme == 'w_int8_per_channel_a_int8_per_tensor_sym':
+        quant_config = Config(global_quant_config=W_INT8_PER_CHANNEL_A_INT8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int8_a_int8_per_tensor_sym':
         quant_config = Config(global_quant_config=W_INT8_A_INT8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_uint8_a_uint8_per_tensor_asym':
@@ -351,7 +354,6 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
                                                           output_tensors=KV_CACHE_SPEC)
         quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG)
 
-
     # Set up `Config` with `exclude`
     if "c4ai-command-r-08-2024" in args.model_dir.lower():  # no quantization for particular layer
         MODEL_NAME_EXCLUDE_LAYERS_MAP["cohere"].append("*2.down_proj")
@@ -361,8 +363,10 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     else:
         EXCLUDE_LAYERS = ["lm_head"]
         import warnings
-        warnings.warn(f'Exclude layers configuration for {model_type} could not be supported automatically.'
-                      'Using EXCLUDE_LAYERS = ["lm_head"]. Please customize the exclude layers in MODEL_NAME_EXCLUDE_LAYERS_MAP.', UserWarning)
+        warnings.warn(
+            f'Exclude layers configuration for {model_type} could not be supported automatically.'
+            'Using EXCLUDE_LAYERS = ["lm_head"]. Please customize the exclude layers in MODEL_NAME_EXCLUDE_LAYERS_MAP.',
+            UserWarning)
 
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
@@ -391,13 +395,43 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         pre_quant_optimization.model_decoder_layers = pre_quant_config_info['model_decoder_layers']
         # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
         # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
-        pre_quant_optimization.num_attention_heads = pre_quant_config_info.get('num_attention_heads', -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
-        pre_quant_optimization.num_key_value_heads = pre_quant_config_info.get('num_key_value_heads', -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
+        pre_quant_optimization.num_attention_heads = pre_quant_config_info.get(
+            'num_attention_heads',
+            -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
+        pre_quant_optimization.num_key_value_heads = pre_quant_config_info.get(
+            'num_key_value_heads',
+            -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
         pre_quant_optimization.alpha = pre_quant_config_info.get('alpha', 1.0)  # set smooth alpha: default value 1.0
         quant_config.pre_quant_opt_config.append(pre_quant_optimization)
-
     # Set up `Config` with `algo_config`
+    if args.quant_algo == 'autosmoothquant':
+        quant_config = replace(quant_config, algo_config=AutoSmoothQuantConfig())
+        if "llama-3-8" in args.model_dir.lower():  # LLaMA-3 has GQA (Group Query Attention)
+            algo_config_file = 'models/' + model_type + '/llama3_8b_awq_config.json'
+        elif "Qwen2-7B" in args.model_dir:  # QWen2 has GQA (Group Query Attention)
+            algo_config_file = 'models/' + model_type + '/qwen2_7b_awq_config.json'
+        else:
+            algo_config_file = 'models/' + model_type + '/awq_config.json'
+        with open(algo_config_file, 'r') as file:
+            algo_config_info = json.load(file)
+        assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'scaling_layers')
+        quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
+        quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+        # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
+        # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
+        # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
+        # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
+        quant_config.algo_config.num_attention_heads = algo_config_info.get(
+            'num_attention_heads',
+            -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
+        quant_config.algo_config.num_key_value_heads = algo_config_info.get(
+            'num_key_value_heads',
+            -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
     if args.quant_algo == 'awq':
+        # AWQ is only tested with w_int4/uint4_per_group quantization in Quark
+        assert args.quant_scheme in [
+            'w_uint4_per_group_asym', "w_int4_per_group_sym", "w_int8_per_group_sym", "w_uint8_per_group_asym"
+        ]
         quant_config = replace(quant_config, algo_config=AWQConfig())
         if "llama-3-8" in args.model_dir.lower():  # LLaMA-3 has GQA (Group Query Attention)
             algo_config_file = 'models/' + model_type + '/llama3_8b_awq_config.json'
@@ -412,8 +446,12 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
         # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
         # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
-        quant_config.algo_config.num_attention_heads = algo_config_info.get('num_attention_heads', -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
-        quant_config.algo_config.num_key_value_heads = algo_config_info.get('num_key_value_heads', -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
+        quant_config.algo_config.num_attention_heads = algo_config_info.get(
+            'num_attention_heads',
+            -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
+        quant_config.algo_config.num_key_value_heads = algo_config_info.get(
+            'num_key_value_heads',
+            -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
     elif args.quant_algo == 'gptq':
         # GPTQ is only tested with uint4_per_group quantization in Quark
         assert args.quant_scheme in ['w_uint4_per_group_asym']
@@ -432,20 +470,22 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
 
     return quant_config
 
+
 MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"],
                                                              ["*q_proj", "*k_proj", "*v_proj"]],
                                         weight_format="real_quantized",
                                         pack_method="reorder")
 
-NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
-                                           pack_method="reorder")
+NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", pack_method="reorder")
+
 
 def get_export_config(args: argparse.Namespace, model_type: str) -> ExporterConfig:
     export_config = None
     if args.no_weight_matrix_merge is False:
         export_config = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
     else:
-        export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
+        export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG,
+                                       onnx_export_config=OnnxExporterConfig())
 
     if args.kv_cache_dtype is not None:
         if model_type not in MODEL_NAME_KV_LAYERS_MAP.keys():
