@@ -11,6 +11,7 @@ from quark.torch.quantization.config.config import QuantizationConfig, Config
 from quark.torch.quantization.graph.optimization.replace_linear_to_qtlinear import replace_linear_qtlinear
 from quark.torch.quantization.graph.optimization.replace_conv2d_to_qtconv2d import replace_conv2d_qtconv2d
 from quark.torch.quantization.graph.optimization.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
+from quark.torch.quantization.graph.optimization.replace_convtranspose2d_to_qtconvtranspose2d import replace_convtranspose2d_qtconvtranspose2d
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor_utils import _convert_scalars_to_attrs
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR
@@ -26,10 +27,10 @@ in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
 STATIC_OPS = [
-    "quantized_convbn2d_act",  # include [QuantizedConvBatchNorm2d, QuantConv2d]
+    "quantized_convbn_act",  # include [QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d]
     "convlike_act",
     "add_act",
-    'quantized_convbn2d_conv2d_linear',  # include [QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d]
+    'quantized_convbn_wo_act',  # include [QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d]
     "convlike",
     "adaptive_avg_pool2d",
     "avg_pool2d",
@@ -106,6 +107,8 @@ def _quant_optimize(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     replace_linear_qtlinear(model)
     # 3: [ops.aten.conv2d] -> QuantConv2d
     replace_conv2d_qtconv2d(model)
+    # 4: [ops.aten.conv_transpose2d] -> QuantConvTranspose2d
+    replace_convtranspose2d_qtconvtranspose2d(model)
     return model
 
 

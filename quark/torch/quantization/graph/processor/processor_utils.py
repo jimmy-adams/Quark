@@ -18,7 +18,7 @@ from quark.torch.quantization.graph.torch_utils import is_conv_like_node, is_cal
 from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -263,24 +263,26 @@ register_annotator
 '''
 
 
-@register_annotator("quantized_convbn2d_act")
+@register_annotator("quantized_convbn_act")
 def _annotate_quantized_convbn_2d_act(
     gm: torch.fx.GraphModule,
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
+    # annotate the conv(2d,3d, linear, transpose) -> activation
     annotated_partitions = []
+    quant_conv_module = (QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d)
     for n in gm.graph.nodes:
         if not (_is_act_node(n) or _is_hardtanh_node(n)):
             continue
         act_node = n
-        maybe_quant_convbn_node = n.args[0]
-        if not isinstance(maybe_quant_convbn_node, Node):
+        maybe_quant_conv_node = n.args[0]
+        if not isinstance(maybe_quant_conv_node, Node):
             continue
-        if not is_call_module_node(maybe_quant_convbn_node) or not isinstance(
-                getattr(gm, maybe_quant_convbn_node.target), (QuantizedConvBatchNorm2d, QuantConv2d)):
+        if not is_call_module_node(maybe_quant_conv_node) or not isinstance(getattr(gm, maybe_quant_conv_node.target),
+                                                                            quant_conv_module):
             continue
-        quant_convbn_node = maybe_quant_convbn_node
+        quant_convbn_node = maybe_quant_conv_node
         input_qspec_map: Dict[Node, Optional[QuantizationSpec]] = {}
         input_act = quant_convbn_node.args[0]
         assert isinstance(input_act, Node)
@@ -305,18 +307,19 @@ def _annotate_quantized_convbn_2d_act(
     return annotated_partitions
 
 
-@register_annotator("quantized_convbn2d_conv2d_linear")
+@register_annotator("quantized_convbn_wo_act")
 def _annotate_quantized_convbn_2d(
     gm: torch.fx.GraphModule,
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
+    # annotate the conv(2d,3d, linear, transpose) without activateion
     annotated_partitions = []
+    conv_nn_module = (QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d)
     for n in gm.graph.nodes:
         if not isinstance(n, Node):
             continue
-        if not is_call_module_node(n) or not isinstance(getattr(gm, n.target),
-                                                        (QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d)):
+        if not is_call_module_node(n) or not isinstance(getattr(gm, n.target), conv_nn_module):
             continue
         quant_convbn_node = n
         partition = [quant_convbn_node]

@@ -19,6 +19,7 @@ LINEAR_OPS = [ops.aten.linear.default]
 CONV1D_OPS = [ops.aten.conv1d.default]
 CONV2D_OPS = [ops.aten.conv2d.default]
 CONV3D_OPS = [ops.aten.conv3d.default]
+CONVTRANSPOSE2D_OPS = [ops.aten.conv_transpose2d.input]
 # the possible dropout ops that parse from nn.Dropout()
 DROPOUT_OPS = [ops.aten.dropout.default, ops.aten.dropout_.default, ops.aten.native_dropout.default]
 # return type -> (Tensor, Tensor)
@@ -86,6 +87,13 @@ def is_conv3d_node(n: torch.fx.Node) -> bool:
     Return whether the node refers to an aten conv3d op.
     """
     return n.op == "call_function" and n.target in CONV3D_OPS
+
+
+def is_convtranspose2d_node(n: torch.fx.Node) -> bool:
+    """
+    Return whether the node refers to an aten conv_transpose2d op.
+    """
+    return n.op == "call_function" and n.target in CONVTRANSPOSE2D_OPS
 
 
 def is_batchnorm2d_node(n: torch.fx.Node) -> bool:

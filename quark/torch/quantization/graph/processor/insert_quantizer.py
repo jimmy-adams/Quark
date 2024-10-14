@@ -10,11 +10,15 @@ from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from torch.ao.quantization.pt2e.prepare import _get_edge_or_node_to_qspec, _get_edge_or_node_to_group_id
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
+
+# conv like opeartion, with two parameters: weight & bias
+# NOTE: QuantizedConvBatchNorm2d has more parameters
+QUANT_CONV_MODULE = (QuantLinear, QuantConv2d, QuantConvTranspose2d, QuantizedConvBatchNorm2d)
 
 
 def _create_fq_from_qspec(quantization_spec: Optional[QuantizationSpec]) -> FakeQuantize:
@@ -42,43 +46,33 @@ def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
     for node in model.graph.nodes:
         if node.op != "call_module":
             continue
-        if not isinstance(getattr(model, node.name), (QuantLinear, QuantConv2d)):
+        if not isinstance(getattr(model, node.name), QUANT_CONV_MODULE):
             continue
         quantized_mod = getattr(model, node.name)
 
-        assert node.meta["weight_quantizer_quant_config"] is not None
-        assert node.meta["bias_quantizer_quant_config"] is not None
-        weight_qt_cfg = node.meta["weight_quantizer_quant_config"]
-        quantized_mod._weight_quantizer = _create_fq_from_qspec(weight_qt_cfg).to(model_device)
+        # insert quantizer for WEIGHT
+        if node.meta["weight_quantizer_quant_config"] is None:
+            logger.warning("None: {}'s ({}) weight is not quantized".format(node.name,
+                                                                            quantized_mod.__class__.__name__))
+        else:
+            quantized_mod._weight_quantizer = _create_fq_from_qspec(
+                node.meta["weight_quantizer_quant_config"]).to(model_device)
 
-        bias_qt_cfg = node.meta["bias_quantizer_quant_config"]
-        if quantized_mod.bias is not None:
-            quantized_mod._bias_quantizer = _create_fq_from_qspec(bias_qt_cfg).to(model_device)
-    return
-
-
-def _insert_quantizedConvBatchNorm2d(model: GraphModule) -> None:
-    model_device = [module for module in model.parameters()][0].device
-    for node in model.graph.nodes:
-        if node.op != "call_module":
-            continue
-        if not isinstance(getattr(model, node.name), QuantizedConvBatchNorm2d):
-            continue
-        convbn_2d = getattr(model, node.name)
-
-        assert node.meta["weight_quantizer_quant_config"] is not None
-        assert node.meta["bias_quantizer_quant_config"] is not None
-        weight_qt_cfg = node.meta["weight_quantizer_quant_config"]
-        convbn_2d._weight_quantizer = _create_fq_from_qspec(weight_qt_cfg).to(model_device)
-
-        bias_qt_cfg = node.meta["bias_quantizer_quant_config"]
-        if convbn_2d.bn.track_running_stats is True or convbn_2d.bias is not None:
-            convbn_2d._bias_quantizer = _create_fq_from_qspec(bias_qt_cfg).to(model_device)
+        # insert quantizer for BIAS
+        if quantized_mod.bias is not None or (isinstance(quantized_mod, QuantizedConvBatchNorm2d)
+                                              and quantized_mod.bn.track_running_stats is True):
+            if node.meta["bias_quantizer_quant_config"] is None:
+                logger.warning("None: {}'s ({}) bias is not quantized".format(node.name,
+                                                                              quantized_mod.__class__.__name__))
+            else:
+                quantized_mod._bias_quantizer = _create_fq_from_qspec(
+                    node.meta["bias_quantizer_quant_config"]).to(model_device)
+        else:  # if has no bias
+            logger.warning("None: {}'s ({}) has no bias".format(node.name, quantized_mod.__class__.__name__))
     return
 
 
 def _instance_fkq_in_module(model: GraphModule) -> None:
-    _insert_quantizedConvBatchNorm2d(model)
     _insert_quantizer_for_quantized_module(model)
     return
 

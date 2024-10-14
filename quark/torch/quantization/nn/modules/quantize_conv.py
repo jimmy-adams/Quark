@@ -151,7 +151,7 @@ class _QuantizedConvTransposeNd(_QuantizedConvNd, nn.modules.conv._ConvTranspose
         super().__init__(in_channels, out_channels, kernel_size, stride, padding, dilation, transposed, output_padding,
                          groups, bias, padding_mode, quant_config, reload, device)
         self.dim = dim  # 1->1d, 2-> 2d, 3->3d
-        self._transpose_fn = [F.conv_transpose1d, F.conv_transpose2d, F.conv_transpose3d][dim - 1]
+        self._conv_transpose_fn = [F.conv_transpose1d, F.conv_transpose2d, F.conv_transpose3d][dim - 1]
 
     def forward(self, input: Tensor, output_size: Optional[List[int]] = None) -> Tensor:
         if self.padding_mode != 'zeros':
@@ -170,8 +170,8 @@ class _QuantizedConvTransposeNd(_QuantizedConvNd, nn.modules.conv._ConvTranspose
             self.kernel_size,  # type: ignore[arg-type]
             num_spatial_dims,
             self.dilation)  # type: ignore[arg-type]
-        output = self._transpose_fn(quant_input, quant_weight, quant_bias, self.stride, self.padding, output_padding,
-                                    self.groups, self.dilation)
+        output = self._conv_transpose_fn(quant_input, quant_weight, quant_bias, self.stride, self.padding,
+                                         output_padding, self.groups, self.dilation)
         quant_output: torch.Tensor = self.get_quant_output(output)
         return quant_output
 
@@ -183,8 +183,6 @@ class _QuantizedConvTransposeNd(_QuantizedConvNd, nn.modules.conv._ConvTranspose
                    weight_tensor: Optional[torch.Tensor] = None,
                    bias_tensor: Optional[torch.Tensor] = None) -> nn.Module:
 
-        # dim = len(float_module.weight.shape) - 2
-        # assert
         quant_conv = cls(float_module.in_channels,
                          float_module.out_channels,
                          float_module.kernel_size,
