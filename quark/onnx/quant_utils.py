@@ -327,7 +327,7 @@ def quantize_nparray(qType: Any,
                 [helper.make_tensor_value_info("Y", qType, None)],
             ))
         ref = ReferenceEvaluator(onnx_model)
-        return ref.run(None, {"X": arr_fp32})[0]  # type: ignore
+        return ref.run(None, {"X": arr_fp32})[0]
     else:
         dtype = ONNX_TYPE_TO_NP_TYPE[qType]
         (qmin, qmax) = get_qmin_qmax_for_qType(qType, reduce_range=False, symmetric=True)

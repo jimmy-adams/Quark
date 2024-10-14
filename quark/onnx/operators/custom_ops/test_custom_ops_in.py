@@ -86,7 +86,7 @@ if __name__ == "__main__":
                 [helper.make_tensor_value_info("Y", qType, None)],
             ))
         ref = ReferenceEvaluator(onnx_model)
-        return ref.run(None, {"X": arr.astype(np.float32)})[0]  # type: ignore
+        return ref.run(None, {"X": arr.astype(np.float32)})[0]
 
     if data_type == TensorProto.FLOAT:
         # x = np.ones(data_shape).astype(np.float32)
