@@ -10,6 +10,9 @@ Welcome to Quark's documentation!
 of deep learning models. Supporting both PyTorch and ONNX models, Quark empowers developers to optimize their models for
 deployment on a wide range of hardware backends, achieving significant performance gains without compromising accuracy.
 
+.. figure:: _static/quark_stack.png
+   :align: center
+   :alt: Quark Stack
 
 Quark for PyTorch: Flexible and Efficient Quantization for PyTorch Models
 -------------------------------------------------------------------------
