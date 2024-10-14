@@ -1,5 +1,7 @@
-# Code adapted from https://github.com/IST-DASLab/sparsegpt/blob/master/datautils.py
-
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
 import numpy as np
 import random
 import torch

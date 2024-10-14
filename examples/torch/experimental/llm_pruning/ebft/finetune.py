@@ -1,3 +1,7 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
 from transformers.utils import logging
 from torch.optim import AdamW
 from transformers.optimization import get_linear_schedule_with_warmup
