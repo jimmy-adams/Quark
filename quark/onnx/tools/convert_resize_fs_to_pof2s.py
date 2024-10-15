@@ -24,7 +24,7 @@ def scale2pos(scale: float) -> int:
     :return: the fixed-point position
     """
     scale = min(max(scale, float(2**-127)), float(2**127))
-    return int(np.rint(-np.log2(scale)))
+    return int(np.floor(-np.log2(scale)))
 
 
 def pos2scale(pos: int) -> float:
@@ -43,8 +43,8 @@ def fs_to_pof2s(node: NodeProto, initializer_map: dict[str, TensorProto]) -> Non
     scale_init = initializer_map[scale_name]
     zero_init = initializer_map[zero_point_name]
 
-    scale_np = onnx.numpy_helper.to_array(scale_init)
-    zero_point_np = onnx.numpy_helper.to_array(zero_init)
+    scale_np = onnx.numpy_helper.to_array(scale_init).astype(float)
+    zero_point_np = onnx.numpy_helper.to_array(zero_init).astype(float)
 
     f_min = (-128 - zero_point_np) * scale_np
     f_max = (127 - zero_point_np) * scale_np
