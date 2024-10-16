@@ -437,6 +437,8 @@ Quantization Configuration
    -  **RemoveQDQConvPRelu**: (Boolean) If True, the QDQ between
       Conv/Add/Gemm and PRelu will be removed for DPU. The default is
       True.
+   -  **RemoveQDQMulAdd**: (Boolean) If True, the QDQ between
+      Mul and Add will be removed for NPU. The default is False.
    -  **RemoveQDQInstanceNorm**: (Boolean) If True, the QDQ between
       InstanceNorm and Relu/LeakyRelu/PRelu will be removed for DPU. The
       default is False.

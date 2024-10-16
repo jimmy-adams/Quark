@@ -331,6 +331,7 @@ RemoveQDQConvLeakyRelu
 RemoveQDQConvPRelu
 RemoveQDQConvRelu
 RemoveQDQInstanceNorm
+RemoveQDQMulAdd
 ReplaceClip
 resnet
 ResNet

@@ -794,6 +794,11 @@ def quantize_static(
             else:
                 raise ValueError("No corresponding quantizer for this set of arguments.")
         quantizer.quantize_model()
+
+        if extra_options.get('RemoveQDQMulAdd', False):
+            from .tools.remove_qdq_mul_add import remove_qdq_mul_add
+            remove_qdq_mul_add(quantizer.model.model)
+
         quantizer.model.save_model_to_file(model_output, use_external_data_format)
 
     if quant_format is VitisQuantFormat.QDQ:
