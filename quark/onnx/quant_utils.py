@@ -2750,3 +2750,14 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
 
     except Exception as e:
         pass
+
+
+def get_eltwise_op(model_path: str) -> List[str]:
+    eltwise_op_types = ["Mul", "Add", "Sub", "Div", "Min", "Max"]
+    model = onnx.load(model_path)
+    eltwise_tensors = []
+    for node in model.graph.node:
+        if node.op_type in eltwise_op_types:
+            for inp in node.input:
+                eltwise_tensors.append(inp)
+    return eltwise_tensors

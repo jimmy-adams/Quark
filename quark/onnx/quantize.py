@@ -27,7 +27,7 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes, print_fp32_nodes,
                           check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
                           skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version, check_opset_version,
-                          check_qdq_model, print_quantized_info, check_extra_quant_op_types)
+                          check_qdq_model, print_quantized_info, check_extra_quant_op_types, get_eltwise_op)
 
 from .registry import QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry
 from .bias_correction import bias_correction
@@ -467,6 +467,19 @@ def quantize_static(
                 logger.info("In the specific_tensor_precision mode, "
                             "the quant_format will use VitisQuantFormat.QDQ")
                 quant_format = VitisQuantFormat.QDQ
+
+    if extra_options.get("AlignEltwiseQuantType"):
+        if enable_npu_cnn is False and enable_npu_transformer is False and enable_dpu is False and quant_format == VitisQuantFormat.QDQ:
+            eltwise_tensors = get_eltwise_op(model_input)
+            for tensor_name in eltwise_tensors:
+                quantized_tensor_type[tensor_name] = activation_type
+            logger.info(
+                "The parameter AlignEltwiseQuantType takes effect, the weights of nodes will be quantized with the activation quant type if the operation type is in [Mul, Div, Add, Sub, Min, Max]."
+            )
+        else:
+            logger.warning(
+                "The parameter AlignEltwiseQuantType only takes effect when quant_format is VitisQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False and enable_dpu is False"
+            )
 
     if extra_options.get("UseMatMulNBits", False):
         matmul_nbits_quantize_dict = extra_options.get("MatMulNBitsParams", {})

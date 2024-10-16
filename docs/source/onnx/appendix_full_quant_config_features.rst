@@ -496,6 +496,7 @@ Quantization Configuration
       default is False.
    -  **WeightsOnly**: (Boolean) If True, only quantize weights of the
       model. The default is False.
+   -  **AlignEltwiseQuantType**: (Boolean) If True, quantize weights of the node with the activation quant type if node type in [Mul, Add, Sub, Div, Min, Max] when quant_format is VitisQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False. The default is False.
    -  **UseGPTQ**: (Boolean) If True, GPTQ algorithm will be applied to the 
       model. The default is False.
    -  **GPTQParams**: (Dictionary) A parameter used to specify the
