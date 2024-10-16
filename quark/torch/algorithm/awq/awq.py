@@ -159,7 +159,8 @@ class AwqProcessor(BaseAlgoProcessor):
         best_scales = None
         best_error = float('inf')
 
-        org_sd = {k: v.cpu() for k, v in module2inspect.state_dict().items()}
+        # The `.clone()` is necessary to bypass this bug: https://github.com/pytorch/pytorch/issues/137710
+        original_state = {k: v.cpu().clone() for k, v in module2inspect.state_dict().items()}
 
         device = x.device
         x_max = x_max.view(-1).to(device)
@@ -194,7 +195,7 @@ class AwqProcessor(BaseAlgoProcessor):
                 best_error = loss
                 best_ratio = ratio
                 best_scales = scales.clone()
-            module2inspect.load_state_dict(org_sd)
+            module2inspect.load_state_dict(original_state)
 
         if best_ratio == -1.0:
             raise Exception
