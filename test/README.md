@@ -1,0 +1,20 @@
+## Contributing to Quark tests
+
+### Avoid hard-coding PyTorch devices
+
+Instead, we should make use of the `torch_device` variable (https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/40bafbfd6edbd8752c252e63edab9bfab24a9e5d/quark/shares/utils/testing_utils.py#L16). This one is by default initialized to "cpu" device, and in case a GPU is available, is set to "cuda" device. This is useful as tests as this one can be run independently of the device, and may support other devices in the future as well.
+
+Tests that use `torch_device` but can only be run on GPU can be skipped on CPU with the `@require_torch_gpu` decorator ([example](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/c19002898492825f24ae7d56ad6cc8320b0c7b97/test/test_for_torch/test_lsq_FakeQuantize.py#L34)).
+
+### Do not leave artifacts behind
+
+For tests that require to serialize on disk some data, please use `tempfile.TemporaryFile()` or `tempfile.TemporaryDirectory()` to avoid having leftover files after running the tests locally or in the hosted CI.
+
+Example:
+
+```python
+import tempfile
+
+with tempfile.TemporaryDirectory() as tmpdir:
+    my_function_that_serializes_data(output_dir=tmpdir)
+```
