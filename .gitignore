@@ -151,3 +151,4 @@ _docs_build
 *_hip.cuh
 *_hip.cpp
 *.hip
+*.so
