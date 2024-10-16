@@ -12,9 +12,9 @@ import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType
+from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.observer.observer import PerBlockMXObserver
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
+from quark.torch.quantization import Config, QuantizationConfig, MXSpec, MX6Spec, MX9Spec
 
 from quark.torch.quantization.utils import reshape_to_blocks, get_dtype_params
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx
@@ -65,73 +65,65 @@ def create_quantize_run_simple_network(config: Config):
 
 
 valid_configs = [
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp8_e4m3, 4, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp8_e4m3, 4, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp8_e4m3, 32, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp8_e4m3, 32, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp8_e5m2, 4, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp8_e5m2, 4, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp8_e5m2, 32, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp8_e5m2, 32, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp6_e2m3, 4, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp6_e2m3, 4, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp6_e2m3, 32, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp6_e2m3, 32, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp6_e3m2, 4, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp6_e3m2, 4, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp6_e3m2, 32, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp6_e3m2, 32, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp4, 4, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp4, 4, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp4, 32, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.fp4, 32, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.int8, 4, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.int8, 4, False),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.int8, 32, True),
-    (Dtype.mx, False, PerBlockMXObserver, QSchemeType.per_group, Dtype.int8, 32, False),
-    (Dtype.mx6, False, PerBlockMXObserver, QSchemeType.per_group, None, 16, True),
-    (Dtype.mx6, False, PerBlockMXObserver, QSchemeType.per_group, None, 16, False),
-    (Dtype.mx9, False, PerBlockMXObserver, QSchemeType.per_group, None, 16, True),
-    (Dtype.mx9, False, PerBlockMXObserver, QSchemeType.per_group, None, 16, False),
+    ("mx", False, "fp8_e4m3", 4, True),
+    ("mx", False, "fp8_e4m3", 4, False),
+    ("mx", False, "fp8_e4m3", 32, True),
+    ("mx", False, "fp8_e4m3", 32, False),
+    ("mx", False, "fp8_e5m2", 4, True),
+    ("mx", False, "fp8_e5m2", 4, False),
+    ("mx", False, "fp8_e5m2", 32, True),
+    ("mx", False, "fp8_e5m2", 32, False),
+    ("mx", False, "fp6_e2m3", 4, True),
+    ("mx", False, "fp6_e2m3", 4, False),
+    ("mx", False, "fp6_e2m3", 32, True),
+    ("mx", False, "fp6_e2m3", 32, False),
+    ("mx", False, "fp6_e3m2", 4, True),
+    ("mx", False, "fp6_e3m2", 4, False),
+    ("mx", False, "fp6_e3m2", 32, True),
+    ("mx", False, "fp6_e3m2", 32, False),
+    ("mx", False, "fp4", 4, True),
+    ("mx", False, "fp4", 4, False),
+    ("mx", False, "fp4", 32, True),
+    ("mx", False, "fp4", 32, False),
+    ("mx", False, "int8", 4, True),
+    ("mx", False, "int8", 4, False),
+    ("mx", False, "int8", 32, True),
+    ("mx", False, "int8", 32, False),
+    ("mx6", False, None, 16, True),
+    ("mx6", False, None, 16, False),
+    ("mx9", False, None, 16, True),
+    ("mx9", False, None, 16, False),
 ]
 
 
-@pytest.mark.parametrize("dtype, is_dynamic, observer_cls, qscheme, mx_element_dtype, group_size, weight_only",
+@pytest.mark.parametrize("dtype, is_dynamic, mx_element_dtype, group_size, weight_only",
                          valid_configs)
-def test_mx_valid_config_verification(dtype, is_dynamic, observer_cls, qscheme, mx_element_dtype, group_size,
+def test_mx_valid_config_verification(dtype, is_dynamic, mx_element_dtype, group_size,
                                       weight_only):
-    partial_spec = partial(QuantizationSpec,
-                           dtype=dtype,
-                           is_dynamic=is_dynamic,
-                           observer_cls=observer_cls,
-                           qscheme=qscheme,
-                           mx_element_dtype=mx_element_dtype,
-                           group_size=group_size,
-                           round_method=RoundType.half_even)
-    if weight_only:
-        linear_config = QuantizationConfig(weight=partial_spec(ch_axis=-1))
-        conv_config = QuantizationConfig(weight=partial_spec(ch_axis=1))
+    if dtype == "mx":
+        partial_spec = partial(MXSpec,
+                               mx_element_dtype=mx_element_dtype,
+                               block_size=group_size,
+                               is_dynamic=is_dynamic)
+    elif dtype == "mx6":
+        partial_spec = partial(MX6Spec, block_size=group_size, is_dynamic=is_dynamic)
     else:
-        linear_config = QuantizationConfig(input_tensors=partial_spec(ch_axis=-1), weight=partial_spec(ch_axis=-1))
-        conv_config = QuantizationConfig(input_tensors=partial_spec(ch_axis=1), weight=partial_spec(ch_axis=1))
+        partial_spec = partial(MX9Spec, block_size=group_size, is_dynamic=is_dynamic)
+
+    if weight_only:
+        linear_config = QuantizationConfig(weight=partial_spec(ch_axis=-1).to_quantization_spec())
+        conv_config = QuantizationConfig(weight=partial_spec(ch_axis=1).to_quantization_spec())
+    else:
+        linear_config = QuantizationConfig(input_tensors=partial_spec(ch_axis=-1).to_quantization_spec(),
+                                           weight=partial_spec(ch_axis=-1).to_quantization_spec())
+        conv_config = QuantizationConfig(input_tensors=partial_spec(ch_axis=1).to_quantization_spec(),
+                                         weight=partial_spec(ch_axis=1).to_quantization_spec())
     config = Config(global_quant_config=QuantizationConfig(),
                     layer_type_quant_config={
                         nn.Linear: linear_config,
                         nn.Conv2d: conv_config
                     })
     create_quantize_run_simple_network(config)
-
-
-invalid_spec_args = [(Dtype.int8, 1, 32, Dtype.fp8_e4m3), (Dtype.mx, None, 32, Dtype.fp8_e4m3),
-                     (Dtype.mx, 1, None, Dtype.fp8_e4m3), (Dtype.mx, 1, 32, None), (Dtype.mx6, 1, None, None),
-                     (Dtype.mx9, 1, None, None)]
-
-
-@pytest.mark.parametrize("dtype, ch_axis, group_size, mx_element_dtype", invalid_spec_args)
-def test_per_block_observer_invalid_arguments(dtype, ch_axis, group_size, mx_element_dtype):
-    spec = QuantizationSpec(dtype=dtype, ch_axis=ch_axis, group_size=group_size, mx_element_dtype=mx_element_dtype)
-    with pytest.raises(Exception):
-        PerBlockMXObserver(qspec=spec)
 
 
 reshape_args = [
@@ -245,9 +237,9 @@ def create_4d_tensor_with_interesting_pattern():
 
 
 def test_per_block_simple_scale():
-    element_dtype = Dtype.fp8_e4m3
+    element_dtype = "fp8_e4m3"
 
-    spec = QuantizationSpec(dtype=Dtype.mx, ch_axis=1, group_size=32, mx_element_dtype=element_dtype)
+    spec = MXSpec(mx_element_dtype=element_dtype, ch_axis=1).to_quantization_spec()
     observer = PerBlockMXObserver(qspec=spec)
 
     a = torch.zeros(10, 10)
@@ -280,8 +272,8 @@ def test_per_block_scale_tiled():
     #    [ -5, -4, -3, -2, -1, 0, 1, 2, 3, 4],
     #    [ 5, 4, 3, 2, 1, 0 , -1, -2, -3, -4]
     # ]
-    element_dtype = Dtype.fp8_e4m3
-    spec = QuantizationSpec(dtype=Dtype.mx, ch_axis=1, group_size=5, mx_element_dtype=element_dtype)
+    element_dtype = "fp8_e4m3"
+    spec = MXSpec(mx_element_dtype=element_dtype, ch_axis=1, block_size=5).to_quantization_spec()
     observer = PerBlockMXObserver(qspec=spec)
     observer(a)
 
@@ -293,14 +285,14 @@ def test_per_block_scale_tiled():
     assert scale[1, 1, 0] == math.pow(2.0, math.floor(math.log2(4)) - emax)
 
 
-per_block_to_quantize_mx = [(Dtype.int8, 1, 8), (Dtype.fp8_e4m3, 1, 8), (Dtype.fp8_e5m2, 1, 8), (Dtype.fp6_e3m2, 1, 8),
-                            (Dtype.fp6_e2m3, 1, 8), (Dtype.fp4, 1, 8)]
+per_block_to_quantize_mx = [("int8", 1, 8), ("fp8_e4m3", 1, 8), ("fp8_e5m2", 1, 8), ("fp6_e3m2", 1, 8),
+                            ("fp6_e2m3", 1, 8), ("fp4", 1, 8)]
 
 
 @pytest.mark.parametrize("element_dtype, axis, block_size", per_block_to_quantize_mx)
 def test_per_block_to_fake_quantize_mx(element_dtype, axis, block_size):
     x_orig = create_4d_tensor_with_interesting_pattern()
-    spec = QuantizationSpec(dtype=Dtype.mx, ch_axis=axis, group_size=block_size, mx_element_dtype=element_dtype)
+    spec = MXSpec(mx_element_dtype=element_dtype, ch_axis=axis, block_size=block_size).to_quantization_spec()
     observer = PerBlockMXObserver(qspec=spec)
     observer(x_orig)
     scale, _ = observer.calculate_qparams()
@@ -308,43 +300,40 @@ def test_per_block_to_fake_quantize_mx(element_dtype, axis, block_size):
 
 
 @pytest.mark.parametrize("torch_dtype,qdtype,axis,block_size,expected_output", [
-    (torch.float32, Dtype.mx6, -1, 16,
+    (torch.float32, "mx6", -1, 16,
      torch.tensor([[[[10., 20., 32., 40.], [20., 40., 64., 80.], [32., 60., 88., 120.]],
                     [[112., 120., 128., 144.], [128., 144., 160., 176.], [128., 160., 192., 224.]]]])),
-    (torch.float32, Dtype.mx9, -1, 16,
+    (torch.float32, "mx9", -1, 16,
      torch.tensor([[[[10., 20., 30., 40.], [20., 40., 60., 80.], [30., 60., 90., 120.]],
                     [[110., 120., 130., 140.], [120., 140., 160., 180.], [130., 160., 190., 220.]]]])),
-    (torch.float16, Dtype.mx6, -1, 16,
+    (torch.float16, "mx6", -1, 16,
      torch.tensor([[[[10., 20., 32., 40.], [20., 40., 64., 80.], [32., 60., 88., 120.]],
                     [[112., 120., 128., 144.], [128., 144., 160., 176.], [128., 160., 192., 224.]]]],
                   dtype=torch.float16)),
-    (torch.float16, Dtype.mx9, -1, 16,
+    (torch.float16, "mx9", -1, 16,
      torch.tensor([[[[10., 20., 30., 40.], [20., 40., 60., 80.], [30., 60., 90., 120.]],
                     [[110., 120., 130., 140.], [120., 140., 160., 180.], [130., 160., 190., 220.]]]],
                   dtype=torch.float16)),
-    (torch.bfloat16, Dtype.mx6, -1, 16,
+    (torch.bfloat16, "mx6", -1, 16,
      torch.tensor([[[[10., 20., 32., 40.], [20., 40., 64., 80.], [32., 60., 88., 120.]],
                     [[112., 120., 128., 144.], [128., 144., 160., 176.], [128., 160., 192., 224.]]]],
                   dtype=torch.bfloat16)),
-    (torch.bfloat16, Dtype.mx9, -1, 16,
+    (torch.bfloat16, "mx9", -1, 16,
      torch.tensor([[[[10., 20., 30., 40.], [20., 40., 60., 80.], [30., 60., 90., 120.]],
                     [[110., 120., 130., 140.], [120., 140., 160., 180.], [130., 160., 190., 220.]]]],
                   dtype=torch.bfloat16)),
 ])
 def test_per_block_to_fake_quantize_mx6_mx9(torch_dtype, qdtype, axis, block_size, expected_output):
     x_orig = create_4d_tensor_with_interesting_pattern().to(torch_dtype)
-    spec = QuantizationSpec(dtype=qdtype,
-                            ch_axis=axis,
-                            observer_cls=PerBlockMXObserver,
-                            is_dynamic=True,
-                            qscheme=QSchemeType.per_group,
-                            group_size=block_size,
-                            round_method=RoundType.half_even)
+    if qdtype == "mx6":
+        spec = MX6Spec(ch_axis=axis, block_size=block_size, is_dynamic=True).to_quantization_spec()
+    else:
+        spec = MX9Spec(ch_axis=axis, block_size=block_size, is_dynamic=True).to_quantization_spec()
 
     observer = PerBlockMXObserver(qspec=spec)
     observer(x_orig)
     scale, zero_point = observer.calculate_qparams()
-    output_tensor = torch.ops.quark.fake_quantize(qdtype.value, x_orig, scale, zero_point, axis, block_size, 0.0, 0.0,
+    output_tensor = torch.ops.quark.fake_quantize(qdtype, x_orig, scale, zero_point, axis, block_size, 0.0, 0.0,
                                                   0, spec.qscheme.value, "")
     assert torch.all(torch.isclose(output_tensor, expected_output))
 
@@ -516,7 +505,7 @@ def load_test_case_result():
     }
     return result
 
-quark_mx_dtype_lst = [Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp6_e3m2, Dtype.fp6_e2m3, Dtype.fp4, Dtype.int8]
+quark_mx_dtype_lst = ["fp8_e4m3", "fp8_e5m2", "fp6_e3m2", "fp6_e2m3", "fp4", "int8"]
 
 @pytest.mark.parametrize("quark_mx_dtype", quark_mx_dtype_lst)
 def test_fake_quantize_mx(quark_mx_dtype):
@@ -576,3 +565,7 @@ def test_compare_quark_ao_mx_repo(elem_dtype):
     max_diff_MX = torch.max(abs(quark_output_tensor - MX_result))
     assert max_diff_ao == 0, f"The {elem_dtype} quantization result of quark and torchao is different"
     assert max_diff_MX == 0, f"The {elem_dtype} quantization result of quark and MX is different"
+
+
+if __name__ == "__main__":
+    test_per_block_simple_scale()

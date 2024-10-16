@@ -6,15 +6,59 @@
 from __future__ import annotations
 import torch.nn as nn
 from dataclasses import dataclass, field
-from typing import Union, Optional, Dict, List, Type, TYPE_CHECKING, Any
-if TYPE_CHECKING:
-    from quark.torch.quantization.observer.observer import ObserverBase
-from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth
+
+from quark.torch.quantization.config.type import TQTThresholdInitMeth
+from typing import Union, Optional, Dict, List, Type, Any
+from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXObserver, PlaceholderObserver, \
+    PerTensorMinMaxObserver, PerTensorHistogramObserver, PerTensorMSEObserver, PerTensorPercentileObserver, \
+    PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver
+from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType
+from quark.torch.quantization.config.type import QuantizationMode
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.gptq.gptq import GptqProcessor
 from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
+from abc import ABC, abstractmethod
+
+PER_TENSOR_OBSERVER_METHOD_MAP = {
+    "min_max": PerTensorMinMaxObserver,
+    "histogram": PerTensorHistogramObserver,
+    "MSE": PerTensorMSEObserver,
+    "percentile": PerTensorPercentileObserver
+}
+
+SCALE_TYPE_MAP = {"float": ScaleType.float, "power_of_2": ScaleType.pof2}
+
+ROUND_METHOD_MAP = {"round": RoundType.round, "floor": RoundType.floor, "half_even": RoundType.half_even}
+
+
+def get_per_tensor_observer(observer_method: Optional[str] = None) -> Optional[Type[ObserverBase]]:
+    if observer_method:
+        assert observer_method in PER_TENSOR_OBSERVER_METHOD_MAP, \
+            f"Invalid observer method. Valid observer methods are {list(PER_TENSOR_OBSERVER_METHOD_MAP.keys())}"
+        observer_cls = PER_TENSOR_OBSERVER_METHOD_MAP[observer_method]
+    else:
+        observer_cls = None
+    return observer_cls
+
+
+def get_scale_type(scale_type: Optional[str] = None) -> Optional[ScaleType]:
+    if scale_type:
+        assert scale_type in SCALE_TYPE_MAP, f"Invalid scale type. Valid scale types are {list(SCALE_TYPE_MAP.keys())}"
+        ret = SCALE_TYPE_MAP[scale_type]
+    else:
+        ret = None
+    return ret
+
+
+def get_round_method(round_method: Optional[str] = None) -> Optional[RoundType]:
+    if round_method:
+        assert round_method in ROUND_METHOD_MAP, f"Invalid round method. Valid round methods are {list(ROUND_METHOD_MAP.keys())}"
+        ret = ROUND_METHOD_MAP[round_method]
+    else:
+        ret = None
+    return ret
 
 
 @dataclass(eq=True)
@@ -114,6 +158,442 @@ class QuantizationConfig:
             "weight": self.weight.to_dict() if self.weight is not None else None,
             "bias": self.bias.to_dict() if self.bias is not None else None,
         }
+
+
+class DataTypeSpec(ABC):
+
+    @abstractmethod
+    def to_quantization_spec(self) -> QuantizationSpec:
+        pass
+
+
+@dataclass
+class Uint4PerTensorSpec(DataTypeSpec):
+    observer_method: Optional[str] = None
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.uint4,
+                                observer_cls=get_per_tensor_observer(self.observer_method),
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_tensor,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class Uint4PerChannelSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.uint4,
+                                observer_cls=PerChannelMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_channel,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class Uint4PerGroupSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.uint4,
+                                observer_cls=PerGroupMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size)
+
+
+@dataclass
+class Int4PerTensorSpec(DataTypeSpec):
+    observer_method: Optional[str] = None
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.int4,
+                                observer_cls=get_per_tensor_observer(self.observer_method),
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_tensor,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class Int4PerChannelSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.int4,
+                                observer_cls=PerChannelMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_channel,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class Int4PerGroupSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.int4,
+                                observer_cls=PerGroupMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size)
+
+
+@dataclass
+class Uint8PerTensorSpec(DataTypeSpec):
+    observer_method: Optional[str] = None
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.uint8,
+                                observer_cls=get_per_tensor_observer(self.observer_method),
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_tensor,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class Uint8PerChannelSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.uint8,
+                                observer_cls=PerChannelMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_channel,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class Uint8PerGroupSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.uint8,
+                                observer_cls=PerGroupMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size)
+
+
+@dataclass
+class Int8PerTensorSpec(DataTypeSpec):
+    observer_method: Optional[str] = None
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.int8,
+                                observer_cls=get_per_tensor_observer(self.observer_method),
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_tensor,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class Int8PerChannelSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.int8,
+                                observer_cls=PerChannelMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_channel,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class Int8PerGroupSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.int8,
+                                observer_cls=PerGroupMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size)
+
+
+@dataclass
+class FP8E4M3PerTensorSpec(DataTypeSpec):
+    observer_method: Optional[str] = None
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                observer_cls=get_per_tensor_observer(self.observer_method),
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_tensor,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class FP8E4M3PerChannelSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                observer_cls=PerChannelMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_channel,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class FP8E4M3PerGroupSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                observer_cls=PerGroupMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size)
+
+
+@dataclass
+class FP8E5M2PerTensorSpec(DataTypeSpec):
+    observer_method: Optional[str] = None
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.fp8_e5m2,
+                                observer_cls=get_per_tensor_observer(self.observer_method),
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_tensor,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class FP8E5M2PerChannelSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.fp8_e5m2,
+                                observer_cls=PerChannelMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_channel,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+class FP8E5M2PerGroupSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.fp8_e5m2,
+                                observer_cls=PerGroupMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size)
+
+
+@dataclass(eq=True)
+class Float16Spec(DataTypeSpec):
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
+
+
+@dataclass(eq=True)
+class Bfloat16Spec(DataTypeSpec):
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=PlaceholderObserver)
+
+
+@dataclass(eq=True)
+class MXSpec(DataTypeSpec):
+    mx_element_dtype: str = "fp8_e4m3"
+    ch_axis: int = -1
+    block_size: int = 32
+    is_dynamic: bool = True
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.mx,
+                                observer_cls=PerBlockMXObserver,
+                                qscheme=QSchemeType.per_group,
+                                mx_element_dtype=Dtype.from_str(self.mx_element_dtype),
+                                ch_axis=self.ch_axis,
+                                group_size=self.block_size,
+                                is_dynamic=self.is_dynamic,
+                                round_method=RoundType.half_even)
+
+
+@dataclass(eq=True)
+class MX6Spec(DataTypeSpec):
+    ch_axis: int = -1
+    block_size: int = 32
+    is_dynamic: bool = True
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.mx6,
+                                observer_cls=PerBlockMXObserver,
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                group_size=self.block_size,
+                                is_dynamic=self.is_dynamic,
+                                round_method=RoundType.half_even)
+
+
+@dataclass(eq=True)
+class MX9Spec(DataTypeSpec):
+    ch_axis: int = -1
+    block_size: int = 32
+    is_dynamic: bool = True
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.mx9,
+                                observer_cls=PerBlockMXObserver,
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                group_size=self.block_size,
+                                is_dynamic=self.is_dynamic,
+                                round_method=RoundType.half_even)
+
+
+@dataclass
+class BFP16Spec(DataTypeSpec):
+    is_dynamic: bool = True
+    ch_axis: int = -1
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.int8,
+                                symmetric=True,
+                                observer_cls=PerBlockBFPObserver,
+                                qscheme=QSchemeType.per_group,
+                                is_dynamic=self.is_dynamic,
+                                ch_axis=self.ch_axis,
+                                scale_type=ScaleType.float,
+                                group_size=8,
+                                round_method=RoundType.half_even)
 
 
 @dataclass(eq=True, frozen=True)

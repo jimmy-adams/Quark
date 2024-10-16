@@ -12,89 +12,65 @@ from dataclasses import replace
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig, RotationConfig, AutoSmoothQuantConfig
-from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
-from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerTensorPercentileObserver, PerTensorMSEObserver
+from quark.torch.quantization import Config, QuantizationConfig, AWQConfig, SmoothQuantConfig, RotationConfig, \
+    Float16Spec, Bfloat16Spec, FP8E4M3PerTensorSpec, FP8E5M2PerTensorSpec, Int4PerTensorSpec, Int4PerChannelSpec, Int4PerGroupSpec, \
+    Uint4PerGroupSpec, Uint8PerGroupSpec, Int8PerTensorSpec, AutoSmoothQuantConfig
+from quark.torch.quantization.observer.observer import PerTensorPercentileObserver, PerTensorMSEObserver
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.testing_utils import torch_device
 
 # Quant_Spec
-FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
+FLOAT16_SPEC = Float16Spec().to_quantization_spec()
 
-BFLOAT16_SPEC = QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=PlaceholderObserver)
+BFLOAT16_SPEC = Bfloat16Spec().to_quantization_spec()
 
-FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                       qscheme=QSchemeType.per_tensor,
-                                       observer_cls=PerTensorMinMaxObserver,
-                                       is_dynamic=False)
+FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
 
-FP8_E5M2_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e5m2,
-                                            qscheme=QSchemeType.per_tensor,
-                                            observer_cls=PerTensorMinMaxObserver,
-                                            is_dynamic=False)
+FP8_E5M2_PER_TENSOR_SPEC = FP8E5M2PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
 
-INT4_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int4,
-                                        qscheme=QSchemeType.per_tensor,
-                                        observer_cls=PerTensorMinMaxObserver,
-                                        symmetric=True,
-                                        scale_type=ScaleType.float,
-                                        round_method=RoundType.half_even,
-                                        is_dynamic=False)
+INT4_PER_TENSER_SPEC = Int4PerTensorSpec(observer_method="min_max",
+                                         symmetric=True, scale_type="float",
+                                         round_method="half_even",
+                                         is_dynamic=False).to_quantization_spec()
 
-INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
-                                         observer_cls=PerChannelMinMaxObserver,
-                                         symmetric=True,
-                                         scale_type=ScaleType.float,
-                                         round_method=RoundType.half_even,
-                                         qscheme=QSchemeType.per_channel,
-                                         ch_axis=0,
-                                         is_dynamic=False)
+INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(symmetric=True,
+                                           scale_type="float",
+                                           round_method="half_even",
+                                           ch_axis=0,
+                                           is_dynamic=False).to_quantization_spec()
 
-INT4_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
-                                           observer_cls=PerGroupMinMaxObserver,
-                                           symmetric=True,
-                                           scale_type=ScaleType.float,
-                                           round_method=RoundType.half_even,
-                                           qscheme=QSchemeType.per_group,
+INT4_PER_GROUP_SYM_SPEC = Int4PerGroupSpec(symmetric=True,
+                                           scale_type="float",
+                                           round_method="half_even",
                                            ch_axis=1,
                                            is_dynamic=False,
-                                           group_size=128)
+                                           group_size=128).to_quantization_spec()
 
-DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
-                                                     observer_cls=PerGroupMinMaxObserver,
-                                                     symmetric=False,
-                                                     scale_type=ScaleType.float,
-                                                     round_method=RoundType.half_even,
-                                                     qscheme=QSchemeType.per_group,
-                                                     ch_axis=1,
-                                                     is_dynamic=False,
-                                                     group_size=128)
+DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(symmetric=False,
+                                                      scale_type="float",
+                                                      round_method="half_even",
+                                                      ch_axis=1,
+                                                      is_dynamic=False,
+                                                      group_size=128).to_quantization_spec()
 
-DEFAULT_UINT8_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint8,
-                                                     observer_cls=PerGroupMinMaxObserver,
-                                                     symmetric=False,
-                                                     scale_type=ScaleType.float,
-                                                     round_method=RoundType.half_even,
-                                                     qscheme=QSchemeType.per_group,
-                                                     ch_axis=1,
-                                                     is_dynamic=False,
-                                                     group_size=128)
+DEFAULT_UINT8_PER_GROUP_ASYM_SPEC = Uint8PerGroupSpec(symmetric=False,
+                                                      scale_type="float",
+                                                      round_method="half_even",
+                                                      ch_axis=1,
+                                                      is_dynamic=False,
+                                                      group_size=128).to_quantization_spec()
 
-INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                        qscheme=QSchemeType.per_tensor,
-                                        observer_cls=PerTensorMinMaxObserver,
-                                        symmetric=True,
-                                        scale_type=ScaleType.float,
-                                        round_method=RoundType.half_even,
-                                        is_dynamic=False)
+INT8_PER_TENSER_SPEC = Int8PerTensorSpec(observer_method="min_max",
+                                         symmetric=True,
+                                         scale_type="float",
+                                         round_method="half_even",
+                                         is_dynamic=False).to_quantization_spec()
 
-INT8_PER_TENSER_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                                qscheme=QSchemeType.per_tensor,
-                                                observer_cls=PerTensorMinMaxObserver,
-                                                symmetric=True,
-                                                scale_type=ScaleType.float,
-                                                round_method=RoundType.half_even,
-                                                is_dynamic=True)
+INT8_PER_TENSER_DYNAMIC_SPEC = Int8PerTensorSpec(observer_method="min_max",
+                                                 symmetric=True,
+                                                 scale_type="float",
+                                                 round_method="half_even",
+                                                 is_dynamic=True).to_quantization_spec()
 
 # Float16 config
 DEFAULT_FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)

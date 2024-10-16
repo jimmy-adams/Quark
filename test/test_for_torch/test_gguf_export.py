@@ -203,18 +203,14 @@ def test_gguf_export():
     '''
 
     from unittest.mock import patch
-    from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
-    from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
-    from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
-    UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
-                                                 observer_cls=PerGroupMinMaxObserver,
-                                                 symmetric=False,
-                                                 scale_type=ScaleType.float,
-                                                 round_method=RoundType.half_even,
-                                                 qscheme=QSchemeType.per_group,
-                                                 ch_axis=1,
-                                                 is_dynamic=False,
-                                                 group_size=32)
+    from quark.torch.quantization import Config, QuantizationConfig, Uint4PerGroupSpec
+
+    UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(symmetric=False,
+                                                  scale_type="float",
+                                                  round_method="half_even",
+                                                  ch_axis=1,
+                                                  is_dynamic=False,
+                                                  group_size=32).to_quantization_spec()
     W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
     quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
     with patch('quark.torch.export.gguf_export.api.convert_exported_model_to_gguf'):
