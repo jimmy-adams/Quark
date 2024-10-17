@@ -307,6 +307,8 @@ QuantizationConfig
 QuantizationMode
 QuantizationSpec
 QuantizeBias
+QuantizeFP
+QuantizeFP16
 QuantizeLinear
 quantizer
 Quantizers
@@ -382,6 +384,8 @@ UINT
 AlignEltwiseQuantType
 unquantized
 UpdateBias
+UseFP
+UseFP32Scale
 UseGPTQ
 UseMatMulNBits
 UseRandomData

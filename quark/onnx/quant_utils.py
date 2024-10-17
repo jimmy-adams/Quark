@@ -375,13 +375,18 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
     """
 
     @log_errors
-    def __init__(self, dr: CalibrationDataReader, data_size: Optional[int] = None, convert_nchw_to_nhwc: bool = False):
+    def __init__(self,
+                 dr: CalibrationDataReader,
+                 data_size: Optional[int] = None,
+                 convert_nchw_to_nhwc: bool = False,
+                 quantize_fp16: bool = False):
         """
         :param dr : Original calibration data reader
         """
         self.data_size = data_size
         self.convert_nchw_to_nhwc = convert_nchw_to_nhwc
         self._data_cache = []
+        self.quantize_fp16 = quantize_fp16
         n = 1
         while True:
             inputs = dr.get_next()
@@ -390,6 +395,14 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
             elif self.data_size is not None and n > self.data_size:
                 break
             n = n + 1
+            if self.quantize_fp16:
+                new_inputs = {}
+                for input_name, input_array in inputs.items():
+                    if input_array.dtype == np.float32:
+                        new_inputs[input_name] = input_array.astype(np.float16)
+                    else:
+                        new_inputs[input_name] = input_array
+                inputs = new_inputs
             if self.convert_nchw_to_nhwc:
                 for input_name, input_array in inputs.items():
                     shape_tuple = input_array.shape
@@ -2786,6 +2799,107 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
 
     except Exception as e:
         pass
+
+
+def get_shape_from_tensor(tensor: onnx.TensorProto) -> List[int]:
+    shape = [dim.dim_value if dim.dim_value > 0 else 1 for dim in tensor.type.tensor_type.shape.dim]
+    return shape
+
+
+def convert_fp16_scale_to_fp32(model_output: str, use_external_data_format: bool) -> None:
+    model = onnx.load(model_output)
+
+    for tensor in model.graph.initializer:
+        if tensor.data_type == onnx.TensorProto.FLOAT16:
+            logger.info(f"Converting initializer {tensor.name} from FP16 to FP32.")
+
+            float16_data = onnx.numpy_helper.to_array(tensor)
+            float32_data = float16_data.astype(np.float32)
+
+            new_tensor = onnx.numpy_helper.from_array(float32_data, tensor.name)
+
+            model.graph.initializer.remove(tensor)
+            model.graph.initializer.append(new_tensor)
+
+    for node in model.graph.node:
+        for i, input_name in enumerate(node.input):
+            for tensor in model.graph.initializer:
+                if tensor.name == input_name and tensor.data_type == onnx.TensorProto.FLOAT16:
+                    logger.info(f"Converting input {tensor.name} of node {node.name} from FP16 to FP32.")
+
+                    float16_data = onnx.numpy_helper.to_array(tensor)
+                    float32_data = float16_data.astype(np.float32)
+
+                    new_tensor = onnx.numpy_helper.from_array(float32_data, tensor.name)
+
+                    model.graph.initializer.remove(tensor)
+                    model.graph.initializer.append(new_tensor)
+
+        for i, output_name in enumerate(node.output):
+            output_type = None
+            for output in model.graph.value_info:
+                if output.name == output_name and output.type.tensor_type.elem_type == onnx.TensorProto.FLOAT16:
+                    logger.info(f"Converting output {output.name} of node {node.name} from FP16 to FP32.")
+
+                    output.type.tensor_type.elem_type = onnx.TensorProto.FLOAT
+
+        for attr in node.attribute:
+            if attr.name == 'to' and attr.i == TensorProto.FLOAT16:
+                attr.i = TensorProto.FLOAT
+                logger.info(f"Converting attributes of node {node.name} from FP16 to FP32.")
+
+            if attr.name == 'value' and attr.t.data_type == TensorProto.FLOAT16:
+                old_data = attr.t.raw_data
+                new_data = onnx.numpy_helper.to_array(attr.t).astype('float32')
+                attr.t.data_type = TensorProto.FLOAT
+                attr.t.raw_data = new_data.tobytes()
+                logger.info(f"Converting attributes of node {node.name} from FP16 to FP32.")
+
+    new_nodes = []
+    input_to_node_map: Dict[str, List[NodeProto]] = {}
+    for node in model.graph.node:
+        for input_ in node.input:
+            if input_ not in input_to_node_map:
+                input_to_node_map[input_] = []
+            input_to_node_map[input_].append(node)
+    output_to_node_map: Dict[str, List[NodeProto]] = {}
+    for node in model.graph.node:
+        for output_ in node.output:
+            if output_ not in output_to_node_map:
+                output_to_node_map[output_] = []
+            output_to_node_map[output_].append(node)
+
+    for input_tensor in model.graph.input:
+        if input_tensor.type.tensor_type.elem_type == onnx.TensorProto.FLOAT16:
+            cast_node_name = f"{input_tensor.name}_Cast"
+            cast_node = onnx.helper.make_node('Cast',
+                                              inputs=[input_tensor.name],
+                                              outputs=[cast_node_name],
+                                              to=onnx.TensorProto.FLOAT)
+            new_nodes.append(cast_node)
+
+            shape = get_shape_from_tensor(input_tensor)
+            new_input = onnx.helper.make_tensor_value_info(cast_node_name, onnx.TensorProto.FLOAT, shape)
+            for after_input_node in input_to_node_map[input_tensor.name]:
+                after_input_node.input[0] = cast_node_name
+
+    for output_tensor in model.graph.output:
+        if output_tensor.type.tensor_type.elem_type == onnx.TensorProto.FLOAT16:
+            cast_node_name = f"{output_tensor.name}_Cast"
+            cast_node = onnx.helper.make_node('Cast',
+                                              inputs=[cast_node_name],
+                                              outputs=[output_tensor.name],
+                                              to=onnx.TensorProto.FLOAT16)
+            new_nodes.append(cast_node)
+
+            shape = get_shape_from_tensor(output_tensor)
+            new_output = onnx.helper.make_tensor_value_info(cast_node_name, onnx.TensorProto.FLOAT16, shape)
+            for before_output_node in output_to_node_map[output_tensor.name]:
+                before_output_node.output[0] = cast_node_name
+
+    model.graph.node.extend(new_nodes)
+
+    onnx.save_model(model, model_output, save_as_external_data=use_external_data_format)
 
 
 def get_eltwise_op(model_path: str) -> List[str]:

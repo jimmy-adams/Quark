@@ -18,6 +18,19 @@ python -m quark.onnx.tools.convert_fp16_to_fp32 --input $FLOAT_16_ONNX_MODEL_PAT
 
 **Note**: When using convert_fp16_to_fp32 in quark.onnx, it requires onnxsim to simplify the ONNX model. Please make sure that onnxsim is installed by using 'python -m pip install onnxsim'.
 
+## Convert a float32 model to a float16 model
+
+Since the quark.onnx tool supports both float32 and float16 models quantization currently, converting a model from float32 to float16 is required when quantizing a float32 model.
+
+Use the convert_fp32_to_fp16 tool to convert a float32 model to a float16 model:
+
+```bash
+python -m pip install onnxsim
+python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_16_ONNX_MODEL_PATH
+```
+
+**Note**: When using convert_fp32_to_fp16 in quark.onnx, it requires onnxsim to simplify the ONNX model. Please make sure that onnxsim is installed by using 'python -m pip install onnxsim'.
+
 ## Convert a NCHW input model to a NHWC model
 
 Given that some models are designed with an input shape of NCHW instead of NHWC, it's recommended to convert an NCHW input model to NHWC before quantizing a float32 model.
@@ -54,7 +67,8 @@ Given that some models are mixed precision such as A18W8 and A8W8 mixed.
 
 Use the print_a16w8_a8w8_nodes tool to print names and quantity of A16W8 and A8W8 Conv, ConvTranspose and Gemm:
 
-```bashpython -m quark.onnx.tools.print_a16w8_a8w8_nodes --input [INPUT_PATH]
+```bash
+python -m quark.onnx.tools.print_a16w8_a8w8_nodes --input [INPUT_PATH]
 ```
 
 ## Remove initializers from input and upgrade ir versions if it is below 4

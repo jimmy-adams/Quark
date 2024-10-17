@@ -27,7 +27,8 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes, print_fp32_nodes,
                           check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
                           skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version, check_opset_version,
-                          check_qdq_model, print_quantized_info, check_extra_quant_op_types, get_eltwise_op)
+                          check_qdq_model, print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32,
+                          get_eltwise_op)
 
 from .registry import QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry
 from .bias_correction import bias_correction
@@ -167,6 +168,20 @@ def quantize_static(
 
     mode = QuantizationMode.QLinearOps
 
+    quantize_fp16 = extra_options.get("QuantizeFP16", False)
+    use_fp32_scale = extra_options.get("UseFP32Scale", quantize_fp16)
+    if quantize_fp16:
+        optimize_model = False
+        if is_ort_version_below("1.18.0"):
+            logger.warning(
+                "The parameter QuantizeFP16 only takes effect in onnxruntime 1.18 and above. It will output a model same as the input model if onnxruntime version is 1.17 or lower."
+            )
+        logger.info(
+            "The parameter optimize_model is set to False automatically when the parameter QuantizeFP16 is set to True."
+        )
+    if not quantize_fp16 and use_fp32_scale:
+        logger.warning("The parameter UseFP32Scale could be True only if the parameter QuantizeFP16 is True.")
+
     if not extra_options.get("UseMatMulNBits", False):
         if calibration_data_reader is not None and calibration_data_path is not None:
             logger.warning(
@@ -190,15 +205,14 @@ def quantize_static(
                                                            "RandomDataReaderInputDataRange", None))
 
     if not check_ir_version(model_input):
-        logger.warning(
-            'The ir version of input model is below 4. It is recommended to upgrade ir version to 7 or higher.')
+        ('The ir version of input model is below 4. It is recommended to upgrade ir version to 7 or higher.')
     if not check_opset_version(model_input):
         logger.warning(
             'The opset version of input model is below 10. It is recommended to upgrade opset version to 17 or higher.')
     if check_qdq_model(model_input):
         raise RuntimeError(
             "The input model is already a quantized model. Please make sure that input model is a float model.")
-    cached_data_reader = CachedDataReader(calibration_data_reader, None, convert_nchw_to_nhwc)
+    cached_data_reader = CachedDataReader(calibration_data_reader, None, convert_nchw_to_nhwc, quantize_fp16)
 
     is_save_hist = False
     if "SaveTensorHistFig" in extra_options and extra_options["SaveTensorHistFig"]:
@@ -560,7 +574,7 @@ def quantize_static(
         if calib_data_size is not None:
             logger.info(f'CalibDataSize is {calib_data_size}, use the {calib_data_size} data for calibration')
             calib_data_size = int(calib_data_size)
-            calib_dr = CachedDataReader(cached_data_reader, calib_data_size, convert_nchw_to_nhwc)
+            calib_dr = CachedDataReader(cached_data_reader, calib_data_size, convert_nchw_to_nhwc, quantize_fp16)
         else:
             calib_dr = cached_data_reader
         # Do calibration
@@ -815,6 +829,9 @@ def quantize_static(
             remove_qdq_mul_add(quantizer.model.model)
 
         quantizer.model.save_model_to_file(model_output, use_external_data_format)
+
+    if quantize_fp16 and use_fp32_scale:
+        convert_fp16_scale_to_fp32(model_output, use_external_data_format)
 
     if quant_format is VitisQuantFormat.QDQ:
         # Since the ONNXRuntime 1.17.0 starts supportting 16bit quantization,

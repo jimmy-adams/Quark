@@ -35,16 +35,26 @@ Export onnx model from Llama-2-7b-hf torch model:
 
    mkdir models && optimum-cli export onnx --model ./Llama-2-7b-hf --task text-generation-with-past ./models/
 
-Quantization
-------------
-
-The quantizer takes the float model and produces a matmul_4bits quantized model:
+Convert the float model to float16 due to reduce memory overhead:
 
 ::
 
-   cp -r models matmul_4bits_quantized_models
-   find matmul_4bits_quantized_models -type f -name '*onnx*' -exec rm -f {} \;
-   python quantize_model.py --input_model_path models/model.onnx \
+   mkdir fp16_models
+   cp -r models/*.json fp16_models
+   cp models/tokenizer.model fp16_models
+   python -m quark.onnx.tools.convert_fp32_to_fp16 --input models/model.onnx --output fp16_models/model.onnx --disable_shape_infer --save_as_external_data --all_tensors_to_one_file
+
+Quantization
+------------
+
+The quantizer takes the float16 model and produces a matmul_4bits quantized model:
+
+::
+
+   mkdir matmul_4bits_quantized_models
+   cp -r fp16_models/*.json matmul_4bits_quantized_models
+   cp fp16_models/tokenizer.model matmul_4bits_quantized_models
+   python quantize_model.py --input_model_path fp16_models/model.onnx \
                             --output_model_path matmul_4bits_quantized_models/model.onnx \
                             --config MATMUL_NBITS
 
@@ -69,9 +79,9 @@ Test the PPL of the matmul 4bits quantized model:
 +------------+-------------+------------------------------+
 |            | Float Model | MatMul 4bits Quantized Model |
 +============+=============+==============================+
-| Model Size | 26.0 G      | 3.8 G                        |
+| Model Size | 26.0 G      | 3.5 G                        |
 +------------+-------------+------------------------------+
-| PPL        | 5.6267      | 5.9229                       |
+| PPL        | 5.6267      | 5.9228                       |
 +------------+-------------+------------------------------+
 
 .. raw:: html

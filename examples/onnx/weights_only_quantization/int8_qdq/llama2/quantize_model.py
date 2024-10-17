@@ -19,7 +19,14 @@ def main(args: argparse.Namespace) -> None:
     quant_config = get_default_config(args.config)
     config_copy = copy.deepcopy(quant_config)
     config_copy.use_external_data_format = True
-    config_copy.extra_options['MatMulNBitsParams']['AccuracyLevel'] = 0
+    config_copy.op_types_to_quantize = ["MatMul"]
+    config_copy.extra_options['WeightsOnly'] = True
+    config_copy.extra_options['SimplifyModel'] = True
+    config_copy.extra_options['QuantizeFP16'] = True
+    config_copy.extra_options['UseFP32Scale'] = True
+    config_copy.extra_options['UseRandomData'] = True
+    config_copy.extra_options['RandomDataReaderInputDataRange'] = {'input_ids': [1, 32000], 'position_ids': [1, 768], 'attention_mask': [1, 1]}
+    config_copy.extra_options['RandomDataReaderInputShape'] = {'input_ids': [1, 768], 'position_ids': [1, 768], 'attention_mask': [1, 768]}
     config = Config(global_quant_config=config_copy)
     print(f"The configuration for quantization is {config}")
 
@@ -38,7 +45,7 @@ if __name__ == "__main__":
                         type=str,
                         default='',
                         required=False)
-    parser.add_argument("--config", help="The configuration for quantization", type=str, default="MATMUL_NBITS")
+    parser.add_argument("--config", help="The configuration for quantization", type=str, default="INT8_TRANSFORMER_DEFAULT")
 
     args = parser.parse_args()
 
