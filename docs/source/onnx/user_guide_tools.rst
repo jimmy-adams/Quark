@@ -74,7 +74,8 @@ Print names and quantity of A16W8 and A8W8 Conv for mix-precision models
 Given that some models are mixed precision such as A18W8 and A8W8 mixed.
 
 Use the print_a16w8_a8w8_nodes tool to print names and quantity of A16W8
-and A8W8 Conv, ConvTranspose and Gemm:
+and A8W8 Conv, ConvTranspose, Gemm and MatMul. The MatMul node must have
+one and only one set of weights.
 
 ::
 

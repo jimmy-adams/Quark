@@ -410,8 +410,9 @@ Quantization Configuration
          learning rate. For example, setting as (1.0, 0.2) means using a
          new learning rate 0.2 for the layer whose MSE is bigger than 1.0.
       -  **TargetOpType**: (List) The target operation types to finetune.
-         The default value is [Conv, ConvTranspose, Gemm,
-         InstanceNormalization].
+         The default value is [Conv, ConvTranspose, Gemm, MatMul,
+         InstanceNormalization]. The MatMul node must have one and only one
+         set of weights. 
       -  **SelectiveUpdate**: (Bool) If the end-to-end accuracy does not
          improve after finetuned a certain layer, discard the optimized
          weight (and bias) of the layer. The default value is False.
@@ -465,7 +466,7 @@ Quantization Configuration
       settings for auto mixed precision.
 
       -  **DataSize**: (Int) Specifies the size of the data used for mix-precision. The entire data reader will be used by default.
-      -  **TargetOpType**: (Set) The user defined op type set for mix-precision. The default value is ('Conv', 'ConvTranspose', 'Gemm').
+      -  **TargetOpType**: (Set) The user defined op type set for mix-precision. The default value is ('Conv', 'ConvTranspose', 'Gemm', 'MatMul').
       -  **TargetQuantType**: (QuantType) Activation data type to be mixed in the model if 'ActTargetQuantType' is not given. Error will be raised if TargetQuantType is not specified.
       -  **ActTargetQuantType**: (QuantType) Activation data type to be mixed in the model. 
          If both ActTargetQuantType and WeightTargetQuantType are not specified, the ActTargetQuantType will be same as TargetQuantType.

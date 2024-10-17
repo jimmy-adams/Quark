@@ -44,6 +44,17 @@ XINT8_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
                                   enable_npu_cnn=True,
                                   extra_options={'ActivationSymmetric': True})
 
+XINT8_WEIGHTSONLY_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
+                                                       activation_type=QuantType.QUInt8,
+                                                       weight_type=QuantType.QInt8,
+                                                       enable_npu_cnn=True,
+                                                       include_fast_ft=True,
+                                                       extra_options={
+                                                           'ActivationSymmetric': True,
+                                                           'WeightsOnly': True,
+                                                           'FastFinetune': DEFAULT_ADAROUND_PARAMS
+                                                       })
+
 XINT8_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
                                            activation_type=QuantType.QUInt8,
                                            weight_type=QuantType.QInt8,

@@ -13,6 +13,7 @@ from .create_model_utils import (ComputeOperations, NormalizationOperations, Act
 from .quant_base_ops import (QuantizationModule, QuantizeWrapper)
 from .quant_conv_ops import (QConv1d, QConv2d, QConv3d, QConvTranspose1d, QConvTranspose2d, QConvTranspose3d)
 from .quant_gemm_ops import (QGemm)
+from .quant_matmul_ops import (QMatMul)
 from .quant_norm_ops import QInstanceNorm2d
 from typing import Any, Tuple, Dict, List, Union, Optional
 from numpy.typing import NDArray
@@ -195,6 +196,49 @@ def convert_conv(node: onnx.NodeProto, layer_params: List[Any],
     load_weight_and_bias(layer, weight, bias)
 
     return layer, pad_layer
+
+
+def convert_matmul(node: onnx.NodeProto, layer_params: List[Any], layer_qinfos: List[Any]) -> Tuple[QMatMul, None]:
+    """Use to convert MatMul ONNX node to Torch module.
+       This function supports onnx's Matmul from 6.
+        :param node : ONNX node.
+        :param layer_params : Layer weight parameters.
+        :param layer_qinfos : Layer quantization informations.
+        :return: Converted MatMul layer.
+    """
+
+    def _extract_attributes(node: onnx.NodeProto) -> Dict[str, Any]:
+        kwargs: Dict[str, Any] = {}
+        return kwargs
+
+    kwargs = _extract_attributes(node)
+
+    layer: Union[QMatMul, type[QMatMul]] = QMatMul
+
+    weight, bias = extract_weight_and_bias(layer_params)
+
+    # The arguments for torch.nn.Linear
+    kwargs["in_features"] = weight.shape[1]
+    kwargs["out_features"] = weight.shape[0] if bias is None else bias.shape[0]
+
+    # Initialize layer and load weights
+    layer = layer(**kwargs)
+
+    # Create layer's quantizer
+    input_quant_info = layer_qinfos[0]
+    if input_quant_info is not None:
+        layer.create_input_quantizer(input_quant_info)
+
+    weight_quant_info = layer_qinfos[1]
+    if weight_quant_info is not None:
+        layer.create_weight_quantizer(weight_quant_info)
+        assert (layer.weight_quantizer is not None), "Layer Weight Quantizer is None"
+        if layer.weight_quantizer.q_folded:  # Restore weight
+            weight = layer.weight_quantizer.dequantize(torch.tensor(weight)).numpy()
+    bias = None
+    load_weight_and_bias(layer, weight, bias)
+
+    return layer, None
 
 
 def convert_gemm(node: onnx.NodeProto, layer_params: List[Any], layer_qinfos: List[Any]) -> Tuple[QGemm, None]:
@@ -426,6 +470,8 @@ def convert_ops_to_modules(
             module, module_pad = convert_norm(node, params, qinfos)
         elif node.op_type == "Gemm":
             module, module_pad = convert_gemm(node, params, qinfos)
+        elif node.op_type == "MatMul":
+            module, module_pad = convert_matmul(node, params, qinfos)
         else:
             module, module_pad = convert_conv(node, params, qinfos)
 

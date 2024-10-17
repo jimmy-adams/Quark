@@ -16,7 +16,7 @@ from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
-ComputeOperations = ('Conv', 'ConvTranspose', 'Gemm')
+ComputeOperations = ('Conv', 'ConvTranspose', 'Gemm', 'MatMul')
 NormalizationOperations = ("InstanceNormalization", "VitisInstanceNormalization")
 ActivationMapping = {
     'Relu': torch.nn.ReLU(inplace=True),

@@ -18,7 +18,7 @@ from numpy.typing import NDArray
 
 logger = ScreenLogger(__name__)
 
-TARGET_OPS = ['Conv', 'ConvTranspose', 'InstanceNormalization', 'VitisInstanceNormalization', 'Gemm']
+TARGET_OPS = ['Conv', 'ConvTranspose', 'InstanceNormalization', 'VitisInstanceNormalization', 'Gemm', 'MatMul']
 Q = ["QuantizeLinear", "VitisQuantizeLinear"]
 DQ = ["DequantizeLinear", "VitisDequantizeLinear"]
 BFPFN = ["BFPFixNeuron"]
@@ -133,6 +133,22 @@ class Subgraph(object):
             tensor_to_consumer[init.name] = init
         return tensor_to_consumer
 
+    def check_node_with_weights_num(self, node: NodeProto, weights_check: int) -> bool:
+        weight_count = 0
+        for input_name in node.input:
+            input_node = None
+            for n in self.qmodel.graph.node:
+                if input_name in n.output:
+                    input_node = n
+                    break
+
+            if input_node and input_node.op_type == "DequantizeLinear":
+                if any(init.name == input_node.input[0] for init in self.qmodel.graph.initializer):
+                    weight_count += 1
+                    if weight_count > weights_check:
+                        return False
+        return weight_count == weights_check
+
     def find_start(self, node: NodeProto) -> Any:
         try:
             inp_0 = node.input[0]
@@ -156,6 +172,13 @@ class Subgraph(object):
                 # ensure weight of conv is initializer
                 if isinstance(w_inp_0_node, TensorProto):
                     return inp_0_node.input[0]
+            # support QDQ weights-only
+            elif inp_0_node.op_type not in DQ and inp_1_node.op_type in DQ:
+                w_node = inp_1_node
+                w_inp_0 = w_node.input[0]
+                w_inp_0_node = self.q_tensor_to_producer[w_inp_0]
+                if isinstance(w_inp_0_node, TensorProto):
+                    return inp_0_node.output[0]
 
             return []
         except Exception as e:
@@ -217,6 +240,8 @@ class Subgraph(object):
 
         for node in self.qmodel.graph.node:
             if node.op_type in self.target_ops:
+                if node.op_type == "MatMul" and not self.check_node_with_weights_num(node, 1):
+                    continue
                 start_tensor = self.find_start(node)
                 end_tensor, is_act = self.find_end(node)
                 if len(start_tensor) > 0 and len(end_tensor) > 0:
