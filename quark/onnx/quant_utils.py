@@ -32,6 +32,20 @@ from quark.version import __version__ as versions
 from quark.version import git_version as commitid
 
 try:
+    from onnx.reference.custom_element_types import float8e4m3fn
+except ImportError:
+    float8e4m3fn = None  # type: ignore
+
+# INT4 np.dtypes added in ONNX 1.16. These map to np.int8/np.uint8 because numpy
+# does not support sub-byte types.
+try:
+    from onnx.reference.custom_element_types import int4, uint4
+    from onnx.reference import custom_element_types
+except ImportError:
+    int4 = None  # type: ignore
+    uint4 = None  # type: ignore
+
+try:
     # The custom op library may not have been compiled
     from quark.onnx.operators.custom_ops import _COP_DOMAIN
     from quark.onnx.operators.custom_ops import get_library_path as vai_library_path
@@ -118,11 +132,13 @@ class PowerOfTwoMethod(Enum):
 class VitisQuantType(Enum):
     QInt16 = 3
     QUInt16 = 4
-    QInt32 = 5
-    QUInt32 = 6
-    QFloat16 = 7
-    QBFloat16 = 8
-    QBFP = 9
+    QInt4 = 5
+    QUInt4 = 6
+    QInt32 = 7
+    QUInt32 = 8
+    QFloat16 = 9
+    QBFloat16 = 10
+    QBFP = 11
 
     def __str__(self) -> str:
         return self.name
@@ -169,8 +185,8 @@ class VitisQuantFormat(Enum):
 
 
 DType = Union[np.dtype[np.int8], np.dtype[np.uint8], np.dtype[np.int16], np.dtype[np.uint16], np.dtype[np.int32],
-              np.dtype[np.uint32], np.dtype[np.float16]]
-ONNX_TYPE_TO_NP_TYPE: Dict[int, DType] = {
+              np.dtype[np.uint32], np.dtype[np.float16], None, Any]
+ONNX_TYPE_TO_NP_TYPE: Dict[int, Optional[DType]] = {
     onnx_proto.TensorProto.INT8: np.dtype("int8"),
     onnx_proto.TensorProto.UINT8: np.dtype("uint8"),
     onnx_proto.TensorProto.INT16: np.dtype("int16"),
@@ -181,17 +197,26 @@ ONNX_TYPE_TO_NP_TYPE: Dict[int, DType] = {
     # This is mismatched conversion,
     # numpy does not support yet
     onnx_proto.TensorProto.BFLOAT16: np.dtype("float16"),
+    onnx_proto.TensorProto.FLOAT8E4M3FN: float8e4m3fn,  # type ignore
+    onnx_proto.TensorProto.INT4: int4,  # type ignore
+    onnx_proto.TensorProto.UINT4: uint4,  # type ignore
 }
 
 
 def create_range_dict(dtype_ranges: Dict[str, Tuple[int, int]]) -> Any:
-    return {
-        getattr(onnx_proto.TensorProto, dtype):
-        (np.array(range_pair[0], dtype=getattr(np,
-                                               dtype.lower())), np.array(range_pair[1],
-                                                                         dtype=getattr(np, dtype.lower())))
-        for dtype, range_pair in dtype_ranges.items()
-    }
+
+    result = {}
+    for dtype, range_pair in dtype_ranges.items():
+        tensor_proto_dtype = getattr(onnx_proto.TensorProto, dtype)
+
+        if dtype.lower() not in ['int4', 'uint4']:
+            np_dtype = getattr(np, dtype.lower())
+        else:
+            np_dtype = getattr(custom_element_types, dtype.lower())
+
+        array_pair = (np.array(range_pair[0], dtype=np_dtype), np.array(range_pair[1], dtype=np_dtype))
+        result[tensor_proto_dtype] = array_pair
+    return result
 
 
 dtype_ranges = {
@@ -199,6 +224,8 @@ dtype_ranges = {
     "INT8": (-128, 127),
     "UINT16": (0, 65535),
     "INT16": (-32768, 32767),
+    "UINT4": (0, 15),
+    "INT4": (-8, 7),
     "UINT32": (0, 2**32 - 1),
     "INT32": (-2**31, 2**31 - 1),
 }
@@ -214,6 +241,8 @@ reduced_ranges = {
     "INT8": (-64, 64),
     "UINT16": (0, 32767),
     "INT16": (-16384, 16384),
+    "UINT4": (0, 7),
+    "INT4": (-4, 3),
     "UINT32": (0, 2**31 - 1),
     "INT32": (-2**30, 2**30),
 }
@@ -292,7 +321,8 @@ def get_qmin_qmax_for_qType(qType: int, reduce_range: bool = False, symmetric: b
         qrange = ONNX_INT_TYPE_RANGE.get(qType)
 
     if not qrange:
-        raise ValueError(f"Unexpected data type {qType} requested. Only INT8, UINT8, INT16, and UINT16 are supported.")
+        raise ValueError(
+            f"Unexpected data type {qType} requested. Only INT4, UINT4, INT8, UINT8, INT16, and UINT16 are supported.")
 
     return qrange
 
@@ -315,7 +345,7 @@ def quantize_nparray(qType: Any,
                      high: Optional[float] = None) -> Any:
     assert (
         qType in ONNX_TYPE_TO_NP_TYPE
-    ), f"Unexpected data type {qType} requested. Only INT8, UINT8, INT16, UINT16, FLOAT16, and BFLOAT16 are supported."
+    ), f"Unexpected data type {qType} requested. Only INT4, UINT4, INT8, UINT8, INT16, UINT16, FLOAT16, and BFLOAT16 are supported."
 
     if qType in ONNX_FP_QTYPES_LIST:
         arr_fp32 = arr.astype(np.float32) / scale + zero_point
@@ -1149,9 +1179,8 @@ def customqdq_to_contribqdq(model_path: str, use_external_data_format: bool) -> 
         COP_DEQUANT_OP_NAME: DEQUANT_OP_NAME,
     }
     OpDomain = ms_domain
-    OpQuantType = (onnx.TensorProto.INT8, onnx.TensorProto.UINT8, onnx.TensorProto.INT16, onnx.TensorProto.UINT16,
-                   onnx.TensorProto.INT32)
-
+    OpQuantType = (onnx.TensorProto.INT4, onnx.TensorProto.UINT4, onnx.TensorProto.INT8, onnx.TensorProto.UINT8,
+                   onnx.TensorProto.INT16, onnx.TensorProto.UINT16, onnx.TensorProto.INT32)
     model = onnx.load(model_path)
     onnx_model = ONNXModel(model)
 
@@ -2558,14 +2587,21 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
             5: 'INT16',
             6: 'INT32',
             7: 'INT64',
+            8: 'STR',
+            9: 'BOOL',
             10: 'FLOAT16',
             11: 'DOUBLE',
             12: 'UINT32',
             13: 'UINT64',
             16: 'BFLOAT16',
-            17: 'UINT4',
-            18: 'UINT8',
-            19: 'BFP'
+            17: 'FP8E4M3',
+            18: 'FP8E4M3UZ',
+            19: 'FP8E5M2',
+            20: 'FP8E5M2UZ',
+            21: 'UINT4',
+            22: 'INT4',
+            23: 'FP4E2M1',
+            40: 'BFP'
         }
         qdq_ops = {'QuantizeLinear', 'DequantizeLinear', 'VitisQuantizeLinear', 'VitisDequantizeLinear', 'BFPFixNeuron'}
 
@@ -2627,11 +2663,11 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
                     weights_dq_data_type = 0
                     bias_dq_data_type = 0
                     if act_dq_node is not None and act_dq_node.op_type == "BFPFixNeuron":
-                        act_dq_data_type = 19
+                        act_dq_data_type = 40
                     if weights_dq_node is not None and weights_dq_node.op_type == "BFPFixNeuron":
-                        weights_dq_data_type = 19
+                        weights_dq_data_type = 40
                     if bias_dq_node is not None and bias_dq_node.op_type == "BFPFixNeuron":
-                        bias_dq_data_type = 19
+                        bias_dq_data_type = 40
                     nodes_quantized_info_list.append(
                         [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
                 if node.input[0] in tensor_to_node_dict and tensor_to_node_dict[

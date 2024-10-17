@@ -2,7 +2,7 @@ Quark for ONNX - Supported Data Type and Op Type
 ================================================
 
 Supported Data Type
-------------------
+-------------------
 
 Summary Table
 ~~~~~~~~~~~~~
@@ -10,6 +10,8 @@ Summary Table
 +---------------------+
 | Supported Data Type |
 +=====================+
+| Int4 / Uint4        |
++---------------------+
 | Int8 / Uint8        |
 +---------------------+
 | Int16 / Uint16      |
@@ -48,6 +50,8 @@ VitisQuantFormat.QDQ. You may have noticed that in both the recommended
 NPU_CNN and NPU_Transformer configurations, the "quant_format" is set to
 QuantFormat.QDQ. NPU targets that support acceleration for models
 quantized to INT8/UINT8, do not support other precisions.
+
+**Note**: When the Quant_Type is Int4/UInt4, the onnxruntime version must be 1.19.0 or higher. Only the onnxruntime native "CalibrationMethod" is supported (MinMax, Percentile), and the quant_format is required to be QuantFormat.  
 
 1.1 Quantizing Float32 Models to Int16 or Int32
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

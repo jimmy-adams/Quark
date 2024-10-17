@@ -531,7 +531,8 @@ Table 7. Quantize Types can be selected for different Quantize Formats
 +=======================+=======================+=======================+
 | QuantFormat.QDQ       | QuantType.QUInt8      | Implemented by native |
 |                       | QuantType.QInt8       | QuantizeLi            |
-|                       |                       | near/DequantizeLinear |
+|                       | QuantType.QUInt4      | near/DequantizeLinear |
+|                       | QuantType.QInt4       |                       |
 +-----------------------+-----------------------+-----------------------+
 | quark.onnx            | QuantType.QUInt8      | Implemented by        |
 | .VitisQuantFormat.QDQ | QuantType.QInt8       | customized            |
@@ -549,10 +550,12 @@ Table 7. Quantize Types can be selected for different Quantize Formats
 |                       | isQuantType.QBFloat16 |                       |
 +-----------------------+-----------------------+-----------------------+
 
-**Note** : For pure UInt8 or Int8 quantization, we recommend that users
+**Note**: For pure [UInt4, Int4, UInt8, Int8] quantization, we recommend that users
 set quant_format to QuantFormat.QDQ as it uses native
-QuantizeLinear/DequantizeLinear operations which may have better
+QuantizeLinear/DequantizeLinear operations which may have offer better
 compatibility and performance.
+
+   Additionally, for UINT4 and INT4 quantization types, ONNX Runtime version 1.19.0 or later is required. Users must ensure that the ``calibration_method`` is a native ORT quantization method (MinMax, Percentile, etc.).
 
 .. raw:: html
 

@@ -51,12 +51,22 @@ logger = ScreenLogger(__name__)
 
 @log_errors
 def check_static_quant_arguments(quant_format: VitisQuantFormat, activation_type: Union[QuantType, VitisQuantType],
-                                 weight_type: Union[QuantType, VitisQuantType]) -> None:
+                                 weight_type: Union[QuantType, VitisQuantType],
+                                 calibrate_method: Union[CalibrationMethod, PowerOfTwoMethod, Int16Method]) -> None:
 
-    qwb_types = [VitisQuantType.QInt32, VitisQuantType.QUInt32, VitisQuantType.QFloat16, VitisQuantType.QBFloat16]
-
-    if (activation_type in qwb_types or weight_type in qwb_types) and quant_format != VitisQuantFormat.QDQ:
+    vitis_qwb_types = [VitisQuantType.QInt32, VitisQuantType.QUInt32, VitisQuantType.QFloat16, VitisQuantType.QBFloat16]
+    ort_int4_types = []
+    if not is_ort_version_below("1.19.0"):
+        ort_int4_types = [QuantType.QInt4, QuantType.QUInt4]
+    if (activation_type in vitis_qwb_types or weight_type in vitis_qwb_types) and quant_format != VitisQuantFormat.QDQ:
         raise ValueError("Only VitisQuantFormat.QDQ supports wide bits quantization types.")
+
+    elif (activation_type in ort_int4_types
+          or weight_type in ort_int4_types) and (not isinstance(calibrate_method, CalibrationMethod)
+                                                 or not isinstance(quant_format, QuantFormat)):
+        raise ValueError(
+            "Only MinMax, Percentile Method and QuantFormat supports int4/uint4 quantization types or onnxruntime version below 1.19.0"
+        )
 
 
 @log_errors
@@ -66,6 +76,11 @@ def check_fast_fintune_arguments(extra_options: Dict[str, Any], activation_type:
     fp_types = [VitisQuantType.QFloat16, VitisQuantType.QBFloat16]
     if activation_type in fp_types or weight_type in fp_types:
         raise ValueError("Fast finetune does not support float16 or bfloat16.")
+    else:
+        if not is_ort_version_below("1.19.0"):
+            int_types = [QuantType.QInt4, QuantType.QUInt4]
+            if activation_type in int_types or weight_type in int_types:
+                raise ValueError("Fast finetune does not support int4 or uint4.")
 
     if "AddQDQPairToWeight" in extra_options and extra_options["AddQDQPairToWeight"]:
         logger.warning("Fast finetune requires folding QuantizeLinear for weights.")
@@ -607,7 +622,7 @@ def quantize_static(
     if extra_options.get("RemoveQDQInstanceNorm", False):
         annotate_op_type.append("InstanceNormalization")
 
-    check_static_quant_arguments(quant_format, activation_type, weight_type)
+    check_static_quant_arguments(quant_format, activation_type, weight_type, calibrate_method)
     if include_fast_ft and include_auto_mp is False:
         check_fast_fintune_arguments(extra_options, activation_type, weight_type)
 
