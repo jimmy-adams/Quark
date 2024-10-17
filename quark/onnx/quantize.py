@@ -876,6 +876,7 @@ def quantize_static(
         cached_data_reader.reset_iter()
         gptq_processor = GptqProcessor(gptq_model_output, model_input, model_output, cached_data_reader, extra_options)
         model = gptq_processor.apply()
+        onnx.save(model, model_output)
 
     # This optimization should after calibration
     convert_clip_to_relu = False

@@ -133,9 +133,9 @@ def prepare_config_gptq():
     config_copy.extra_options['MatMulNBitsParams']['Symmetric'] = False
     config_copy.extra_options['MatMulNBitsParams']['Algorithm'] = "GPTQ"
     config_copy.extra_options['GPTQParams'] = {'MSE': False,
-                                               'GroupSize': 128,
+                                               'GroupSize': 32,
                                                'ActOrder': True,
-                                               'PerChannel': False}
+                                               'PerChannel': True}
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 

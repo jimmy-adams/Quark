@@ -55,8 +55,17 @@ def main(args: argparse.Namespace) -> None:
     # Get quantization configuration
     quant_config = get_default_config(args.config)
     config_copy = copy.deepcopy(quant_config)
-    config_copy.extra_options['UseGPTQ'] = args.use_gptq
 
+    if args.config == "INT8_TRANSFORMER_DEFAULT":
+        config_copy.extra_options['UseGPTQ'] = args.use_gptq
+    elif args.config == "MATMUL_NBITS":
+        config_copy.extra_options['MatMulNBitsParams']['AccuracyLevel'] = 0
+        config_copy.extra_options['MatMulNBitsParams']['Algorithm'] = "GPTQ"
+
+    config_copy.extra_options['GPTQParams'] = {'MSE': False,
+                                               'GroupSize': 128,
+                                               'ActOrder': False,
+                                               'PerChannel': True}
     config = Config(global_quant_config=config_copy)
     print(f"The configuration for quantization is {config}")
 

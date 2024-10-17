@@ -64,7 +64,7 @@ This command will generate a quantized model under the **quantized_models** fold
 Quantization with GPTQ
 ----------------------
 
-The quantizer takes the float model and produce a quantized model with GPTQ.
+The quantizer takes the float model and produce a quantized model with QDQ GPTQ (8-bits).
 
 ::
 
@@ -74,7 +74,20 @@ The quantizer takes the float model and produce a quantized model with GPTQ.
                             --config INT8_TRANSFORMER_DEFAULT \
                             --use_gptq
 
-This command will generate a quantized model under the **gptq_quantized_models** folder, which was quantized by Int8 configuration for transformer-based models with GPTQ Quant.
+This command will generate a quantized model under the **gptq_quantized_models** folder, which was quantized by Int8 configuration for transformer-based models with 8-bits GPTQ Quant.
+
+
+The quantizer takes the float model and produce a quantized model with MatMulNBits GPTQ (4-bits).
+
+::
+
+   cp -r models gptq_quantized_models && rm gptq_quantized_models/model.onnx
+   python quantize_model.py --input_model_path models/model.onnx \
+                            --output_model_path gptq_quantized_models/gptq_quantized_model.onnx \
+                            --config MATMUL_NBITS
+
+This command will generate a quantized model under the **gptq_quantized_models** folder, which was quantized by MATMUL_NBITS configuration for transformer-based models with 4-bits GPTQ Quant.
+
 
 Evaluation
 ----------
@@ -97,15 +110,15 @@ Test the PPL of the quantized model with GPTQ:
 
    python onnx_validate.py --model_name_or_path gptq_quantized_models/ --per_gpu_eval_batch_size 1 --block_size 2048 --onnx_model gptq_quantized_models/ --do_onnx_eval --no_cuda
 
-+-------+--------------------+---------------------+------------------+
-|       | Float Model        | Quantized Model     | Quantized Model  |
-|       |                    | without GPTQ        | with GPTQ        |
-+=======+====================+=====================+==================+
-| Model | 480 MB             | 384 MB              | 385 MB           |
-| Size  |                    |                     |                  |
-+-------+--------------------+---------------------+------------------+
-| PPL   | 27.0317            | 28.6846             | 27.7980          |
-+-------+--------------------+---------------------+------------------+
++-------+--------------------+-----------------------+--------------------+-----------------------------+
+|       | Float Model        | Quantized Model       | Quantized Model    | Quantized Model with        |
+|       |                    | without GPTQ (8-bits) | with GPTQ (8-bits) | MatMulNBits GPTQ (4-bits)   |
++=======+====================+=======================+====================+=============================+
+| Model | 480 MB             | 384 MB                | 384 MB             | 406 MB                      |
+| Size  |                    |                       |                    |                             |
++-------+--------------------+-----------------------+--------------------+-----------------------------+
+| PPL   | 27.0317            | 28.6846               | 27.5734            | 30.3604                     |
++-------+--------------------+-----------------------+--------------------+-----------------------------+
 
 .. raw:: html
 
