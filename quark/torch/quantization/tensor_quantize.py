@@ -87,8 +87,8 @@ class FakeQuantizeBase(ABC, nn.Module):
         if new_value is not None:
             if buffer.shape != new_value.shape:
                 buffer.resize_(new_value.shape)
-            buffer.copy_(new_value)
             buffer = buffer.to(new_value.dtype)
+            buffer.copy_(new_value)
 
         buffer = buffer.to(input_tensor_device)
         setattr(self, buffer_name, buffer)
