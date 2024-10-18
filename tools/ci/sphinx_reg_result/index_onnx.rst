@@ -4,10 +4,11 @@
    contain the root `toctree` directive.
 
 Welcome to Quark's regression result display page!
-=================================
+==================================================
+
 **Quark Regression** includes quantization tests of 4models and 11 quant configs, which is
 in `examples/torch/language_modeling/internal_scripts/run_regression_testing_export.sh`.
-Regression history results are in https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/commits/gh-pages (internal only).
+Regression history results are in https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/commits/gh-pages.
 
 Result Overview:
 

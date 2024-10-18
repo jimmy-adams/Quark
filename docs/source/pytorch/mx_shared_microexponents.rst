@@ -80,7 +80,8 @@ The intuition behind this quantization scheme is that while we allow ourselves t
 How are these two-level scales obtained?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Several strategies can be chosen, as long as they respect the constraints put on the scales and subscales. `In Quark <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/v0.5/quark/torch/kernel/hw_emulation/hw_emulation_interface.py#L413>`__, the scales and subscales are computed as follow (taking MX9 as example):
+Several strategies can be chosen, as long as they respect the constraints put on the scales and sub-scales. 
+In Quark, this can be found at `quark/torch/kernel/hw_emulation/hw_emulation_interface.py`, the scales and sub-scales are computed as follow (taking MX9 as example):
 
 1. From the original float32, bfloat16 or float16 :math:`W` matrix, retrieve the maximum power of two exponent of each block of size :math:`k_1 = 16`, denoted :math:`e_{b,max}`. This can be retrieved from the exponent bits from the floating point representation :math:`(-1)^s2^e \times 1.m`.
 2. For each subblock of :math:`k_2 = 2` values within the block, find out whether both floating points values have an exponent strictly smaller than :math:`e_{b,max}`.

@@ -1,13 +1,6 @@
 Frequently Asked Questions (FAQ)
 ================================
 
-How to give feedback
---------------------
-
-If AMD internal users need to report an issue or make a request, they should file a JIRA ticket under the project named "quark" in the
-`internal JIRA
-system <https://jira.xilinx.com/secure/CreateIssue!default.jspa>`__.
-
 Quark for Pytorch
 -----------------
 

@@ -19,13 +19,11 @@ Installation
 Install from ZIP
 ~~~~~~~~~~~~~~~~
 
-**Step 1**: Download and unzip 📥quark.zip and there is a wheel package in it. Or you can download wheel package 📥quark.whl directly.
+**Step 1**: Download and unzip 📥*quark-\*.zip* which has a wheel package in it. You can download wheel package 📥*quark-\*.whl* directly.
 
    `📥quark.zip release_version (recommend) <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.5.1+88e60b456.zip>`__
 
    `📥quark.whl release_version <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.5.1+88e60b456-py3-none-any.whl>`__
-
-   `📥quark.zip nightly_version (internal only) <https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/>`__
 
    Directory Structure of zip file:
 
@@ -44,31 +42,6 @@ Install from ZIP
    ::
 
       pip install [quark wheel package].whl
-
-Install from source code (internal only)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Quark is an internal project and the source code is hosted on Xilinx Github Enterprise.
-To install Quark from source, follow the steps below:
-
-1. Download and open repository:
-
-   .. code:: bash
-
-      git clone https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark.git
-      cd Quark
-
-2. Install other dependencies:
-
-   .. code:: bash
-
-      pip install -r requirements.txt
-
-3. Install the main component:
-
-   .. code:: bash
-
-      pip install -e .
 
 Installation Verification
 -------------------------

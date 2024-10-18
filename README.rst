@@ -64,11 +64,59 @@ For further details on the features and capabilities of Quark, please refer to t
 Installation
 ------------
 
-Binaries
-^^^^^^^^
+Public Releases from zip or wheel
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Commands to install binaries via pip wheels or zip files can be found on our
+Instructions to install Quark from publicly available Python wheels or zip files can be found on our
 `🛠️Installation Guide <https://quark.docs.amd.com/latest/install.html>`__
+
+Nightly builds from zip or wheel
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**Step 1**: Download and unzip 📥*quark-\*.zip* which has a wheel package in it. You can download wheel package 📥*quark-\*.whl* directly.
+
+   `Artifactory repository <https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/>`__
+
+   Directory Structure of zip file:
+
+   ::
+
+      + quark-<VERSION>.dev<YYYYMMDD>+<GIT_COMMIT>.zip
+         + quark-<VERSION>.dev<YYYYMMDD>+<GIT_COMMIT>-py3-none-any.whl
+         + examples    # Examples code of Quark
+         + docs        # Off-line documentation of Quark.
+         + README.md
+
+   We strongly recommend users download the zip file as it includes examples compatible with the wheel package version.
+
+**Step 2**: Install quark wheel package by
+
+   ::
+
+      pip install [quark-* wheel package].whl
+
+Installation Verification
+-------------------------
+
+1. (Optional) Verify the installation by running
+   ``python -c "import quark"``. If it does not report error, the installation is done.
+
+2. (Optional) Compile the ``fast quantization kernels``.
+   When using Quark's quantization APIs for the first time, it will compile the ``fast quantization kernels`` using your installed Torch and CUDA if available.
+   This process may take a few minutes but subsequent quantization calls will be much faster.
+   To invoke this compilation now and check if it is successful, run the following command:
+
+   .. code:: bash
+
+      python -c "import quark.torch.kernel"
+
+3. (Optional) Compile the ``custom operators library``.
+   When using Quark-ONNX's custom operators for the first time, it will compile the ``custom operators library`` using your local environment.
+   To invoke this compilation now and check if it is successful, run the following command:
+
+   .. code:: bash
+
+      python -c "import quark.onnx.operators.custom_ops"
 
 From Source
 ^^^^^^^^^^^
@@ -123,7 +171,7 @@ Releases and contributing
 -------------------------
 
 Quark is in very active development with several releases a year.
-Please let us know if you encounter a bug by `filing an issue (internal only) <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues>`__.
+Please let us know if you encounter a bug by `filing an issue <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues>`__.
 
 Any contribution is much appreciated, and the following are some recommendations:
 
@@ -131,20 +179,29 @@ Any contribution is much appreciated, and the following are some recommendations
 * If you plan to contribute new features, or extensions to the core, please open an issue and discuss the feature with us first.
 
 To learn more about making a contribution to Quark,
-please see our `Contributing (internal only) <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/CONTRIBUTING.md>`__ page.
-For more information about Quark releases, see `Releases (internal only) <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/releases>`__ page.
+please see our `Contributing <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/CONTRIBUTING.md>`__ page.
+For more information about Quark releases, see `Releases <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/releases>`__ page.
 
 Communication
 -------------
 
 * GitHub Issues: Bug reports, feature requests, install issues, RFCs, and any feedback, etc.
 
+* Program Managers, Marketing and internal customers can use our private (internal-only Jira) system to report issues or make requests.
+
+    * Access: If AMD internal users cannot access the `internal JIRA
+system <https://jira.xilinx.com/secure/CreateIssue!default.jspa>`__, they should first request access permissions following the instructions provided in
+`How to Request Access to JIRA <https://confluence.amd.com/pages/viewpage.action?spaceKey=WTS&title=How+to+Request+Access+to+JIRA>`_.
+
+    * Reporting: Once access is granted, users should file a JIRA ticket under the project named "quark" in the `internal JIRA
+system <https://jira.xilinx.com/secure/CreateIssue!default.jspa>`__. to report an issue or make a request.
+
 The Team
 --------
 
 Quark is an AMD project led by `Spandan Tiwari <spandan.tiwari@amd.com>`__ and is maintained by several skillful
 engineers and researchers contributing to it.
-Refer to `CODEOWNERS (internal only) <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/CODEOWNERS>`__ to identify
+Refer to `CODEOWNERS <https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/CODEOWNERS>`__ to identify
 the team members responsible for each part of the project.
 
 Resources

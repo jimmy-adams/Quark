@@ -4,7 +4,7 @@ Welcome to the Quark project! We're excited to have you on board and look forwar
 This document is designed to give you a clear understanding of the project's development process and how you can
 contribute effectively.
 
-## Developing Quark (internal only)
+## Developing Quark
 
 Although Quark is not available publicly, you can still contribute to Quark as Team Member who can work directly
 on the repo or as an external contributor through a Github fork.
@@ -52,7 +52,7 @@ We highly recommend installing an [Anaconda](https://docs.anaconda.com/anaconda/
 pip install -r requirements.txt
 ```
 
-Please refer to our [Installation Guide (internal only)](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs/install.html)
+Please refer to our [Installation Guide](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs/install.html)
 for more information.
 
 **Create your own branch and build Quark:**
@@ -360,7 +360,7 @@ pip install [quark_whl_package].whl
 
 ## WiKi
 
-The Quark [Wiki page (internal only)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki) provides extra information,
+The Quark [Wiki page](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki) provides extra information,
 including the official documentation page, code coverage reports and regression test report.
 
 **Documentation:**
@@ -377,12 +377,12 @@ for a specific code file, you can click on that file, and the uncovered sections
 The regression test report of Quark includes an overview, detailed information and the regression environment
 with all log files.
 
-For more information, please refer to [wiki (internal only)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki)
+For more information, please refer to [wiki](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki)
 
 ## Issues
 
 If you find a bug in the code/documentation, would like to request a new feature or any other inquiry,
-please [open an issue (internal only)](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues/new/choose).
+please [open an issue](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues/new/choose).
 The more information you provide, the faster we can resolve the issue.
 
 ## License
