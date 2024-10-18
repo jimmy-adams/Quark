@@ -78,6 +78,9 @@ export_gguf_list = [
 vison_model_list = ["resnet18", "mobilenetv2"]
 vison_quant_type_list = ["ptq", "qat"]
 
+# diffusers models configs
+diffusers_models_configs = ["sd_v1.0#w_fp8_a_fp8", "sd_v1.0#w_int8_a_int8"]
+
 def search_vision_top1(text):
     acc = None
     match = re.search(r'\bAcc@1 (\d+\.\d+)', text)
@@ -188,23 +191,22 @@ def get_diffusers_compare_values(golden_clip_score, golden_fid, curr_clip_score,
     result = ''
     if golden_clip_score is None or golden_fid is None or curr_clip_score is None or curr_fid is None:
         result = None
-
-    diff_ratio = (curr_fid - golden_fid) / golden_fid
-    if diff_ratio >= -0.01 and diff_ratio <= 0.01:
-        result += "- "
     else:
-        result += f"fid {diff_ratio:.4f} "
+        diff_fid_ratio = (curr_fid - golden_fid) / golden_fid
+        if diff_fid_ratio >= -0.01 and diff_fid_ratio <= 0.01:
+            result += "- "
+        else:
+            result += f"fid {diff_ratio:.4f} "
 
-    diff_ratio = (curr_clip_score - golden_clip_score) / golden_clip_score
-    if diff_ratio >= -0.01 and diff_ratio <= 0.01:
-        result += "-"
-    else:
-        result += f"clip_score {diff_ratio:.4f}"
+        diff_cs_ratio = (curr_clip_score - golden_clip_score) / golden_clip_score
+        if diff_cs_ratio >= -0.01 and diff_cs_ratio <= 0.01:
+            result += "-"
+        else:
+            result += f"clip_score {diff_ratio:.4f}"
 
     return result
 
 def compare_diffusers_accs(diffusers_golden_file, log_dir, diffusers_compared_acc):
-    models_configs = ["sd_v1.0#w_fp8_a_fp8", "sd_v1.0#w_int8_a_int8"]
     golden_file = pathlib.Path(diffusers_golden_file)
     df_gold = pd.read_csv(golden_file, index_col=0)
 
@@ -217,8 +219,8 @@ def compare_diffusers_accs(diffusers_golden_file, log_dir, diffusers_compared_ac
 
     error_count = 0
     acc_diff_count = 0
-    for mc in models_configs:
-        curr_file = pathlib.Path(f'{log_dir}/diffuser_{mc}.log')
+    for mc in diffusers_models_configs:
+        curr_file = pathlib.Path(f'{log_dir}/diffusers_{mc}.log')
         curr_clip_score, curr_fid = extract_from_diffusers_log(curr_file)
         model, config = mc.split('#')
         df_gold[config] = df_gold[config].apply(json.loads)
@@ -226,12 +228,13 @@ def compare_diffusers_accs(diffusers_golden_file, log_dir, diffusers_compared_ac
         compared_result = get_diffusers_compare_values(golden_clip_score, golden_fid, curr_clip_score, curr_fid)
         compared_line = {'model': model, 'config': config, 'golden': [golden_clip_score, golden_fid], 'current': [curr_clip_score, curr_fid], 'diff': compared_result}
         result_df.loc[len(result_df)] = compared_line
-        if 'fid' in compared_result or 'clip_score' in compared_result:
-            acc_diff_count += 1
-            acc_diff_df.loc[len(acc_diff_df)] = compared_line
         if compared_result is None:
             error_count += 1
             err_overview_df.loc[len(err_overview_df)] = compared_line
+        else:
+            if 'fid' in compared_result or 'clip_score' in compared_result:
+                acc_diff_count += 1
+                acc_diff_df.loc[len(acc_diff_df)] = compared_line
 
     md_ctx = result_df.to_markdown(index=False)
     print(f"Success to compare_accs, compared acc file is: {diffusers_compared_acc}")
@@ -473,7 +476,7 @@ def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx
     qsafetensors_case = len(export_qsafetensors_list)
     gguf_case = len(export_gguf_list)
     vision_case = len(vison_model_list) * len(vison_quant_type_list)
-    diffusers_case = 1
+    diffusers_case = len(diffusers_models_configs)
     case_num_data = {
         'Example Path': ['torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/vision', 'torch/diffusers'],
         'Case Type': ['LLM Quant', 'Export ONNX', 'Export VLLM Safetensors', 'Export Quark Safetensors', 'Export GGUF', 'PTQ&QAT', 'clip_score&fid'],

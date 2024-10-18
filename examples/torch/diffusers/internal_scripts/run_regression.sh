@@ -49,12 +49,10 @@ echo "PYTHONPATH -> $PYTHONPATH"
 model_id="stabilityai/stable-diffusion-xl-base-1.0"
 calib_image="${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/calibration/captions.tsv"
 test_image="${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/captions/captions_source.tsv"
-# test length is 50, and should add headerline, so start from 52
-sed -i '52,$d' $test_image
 
 # sd1.0 w_fp8_a_fp8 start
 config="w_fp8_a_fp8"
-log_file=${log_dir}/diffuser_sd_v1.0#${config}.log
+log_file=${log_dir}/diffusers_sd_v1.0#${config}.log
 echo "log_file -> $log_file"
 # calib
 python quantize_diffusers.py \
@@ -71,12 +69,13 @@ python quantize_diffusers.py \
   --load \
   --saved_path ./ \
   --test \
+  --test_size 50 \
   --test_prompts $test_image 2>&1 |tee -a $log_file
 # sd1.0 w_fp8_a_fp8 end
 
 # sd1.0 w_int8_a_int8 start
 config="w_int8_a_int8"
-log_file=${log_dir}/diffuser_sd_v1.0#${config}.log
+log_file=${log_dir}/diffusers_sd_v1.0#${config}.log
 echo "log_file -> $log_file"
 # calib
 python quantize_diffusers.py \
@@ -95,8 +94,9 @@ python quantize_diffusers.py \
   --load \
   --saved_path ./ \
   --test \
+  --test_size 50 \
   --test_prompts $test_image 2>&1 |tee -a $log_file
 # sd1.0 w_int8_a_int8 end
 
 # result data in coco_test_result.txt
-date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee ${log_dir}/diffuser_total_time.log
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee ${log_dir}/diffusers_total_time.log
