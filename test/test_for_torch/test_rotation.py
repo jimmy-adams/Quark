@@ -1,3 +1,8 @@
+#
+# Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
 import torch
 import torch.nn as nn
 from quark.torch.algorithm.rotation.rotation_utils import rotate_out_channels
