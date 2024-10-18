@@ -15,11 +15,11 @@ wkspace_root_dir = os.environ.get('WKSPACE_ROOT_DIR')
 pretrained_model_dir = os.environ.get('PRETRAINED_MODEL_DIR')
 script_dir = os.path.dirname(os.path.abspath(__file__))
 if wkspace_root_dir:
-    os.chdir(os.path.join(wkspace_root_dir, 'examples', 'torch', 'language_modeling'))
+    os.chdir(os.path.join(wkspace_root_dir, 'examples', 'torch', 'language_modeling', 'llm_ptq'))
     log_dir = os.path.join(wkspace_root_dir, 'logs_regression_test')
 else:
     os.chdir(os.path.join(script_dir, '../'))
-    log_dir = os.path.join(script_dir, '..', '..', '..', '..', 'logs_regression_test')
+    log_dir = os.path.join(script_dir, '..', '..', '..', '..', '..', 'logs_regression_test')
 if pretrained_model_dir:
     model_datapath = {
         'Facebook_Opt_125m': os.path.join(pretrained_model_dir, 'facebook/opt-125m'),

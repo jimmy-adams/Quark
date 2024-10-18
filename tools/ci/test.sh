@@ -107,7 +107,7 @@ clear_compile_path(){
 }
 
 run_torch_regression(){
-    cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling/internal_scripts/
+    cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq/internal_scripts/
     chmod a+x run_regression_testing_export.sh
     HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE HF_DATASETS_CACHE=$HF_DATASETS_CACHE CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR WKSPACE_ROOT_DIR=$WKSPACE_ROOT_DIR ./run_regression_testing_export.sh
     cd ${WKSPACE_ROOT_DIR}/examples/torch/vision/internal_scripts/

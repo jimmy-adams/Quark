@@ -17,13 +17,13 @@ Result Overview:
 
 Result Details:
 
-# 1. torch/language_modeling Quant results:
+# 1. torch/language_modeling/llm_ptq Quant results:
 
 .. include::
    llm_compared_acc.md
    :literal:
 
-# 2. torch/language_modeling Export results:
+# 2. torch/language_modeling/llm_ptq Export results:
 
 .. include::
    llm_export_result.md

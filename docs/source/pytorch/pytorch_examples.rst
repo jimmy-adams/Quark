@@ -16,6 +16,7 @@ The example folder is in quark.zip.
             + examples    # HERE IS THE EXAMPLES
                + torch
                   + language_modeling
+                     + llm_ptq
                   + diffusers
                   + ...
                + onnx
@@ -27,7 +28,7 @@ The example folder is in quark.zip.
 Examples of Quark for Pytorch
 -----------------------------
 
-* :doc:`Language Model Quantization & Export <example_quark_torch_llm>`
+* :doc:`Language Model Post Training Quantization(PTQ) & Export <example_quark_torch_llm_ptq>`
 * :doc:`Diffusion Model Quantization & Export <example_quark_torch_diffusers>`
 * :doc:`Vision Model Quantization using Quark FX Graph Mode <example_quark_torch_vision>`
 * :doc:`Extension for Pytorch-light (AMD internal project) <example_quark_torch_pytorch_light>`

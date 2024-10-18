@@ -3,90 +3,16 @@
 # SPDX-License-Identifier: MIT
 #
 
+import sys
+import os
 import torch
-import torch.nn as nn
 import argparse
-from typing import Optional, Tuple
-from datasets import load_dataset
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from data_preparation import get_calib_dataloader
+
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from llm_utils.data_preparation import get_calib_dataloader
+from llm_eval.evaluation import eval_model
+from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer
 from configuration_preparation import get_config, get_export_config
-
-def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
-    print(f"Initializing tokenizer from {ckpt_path}")
-    use_fast = True if model_type == "grok" or model_type == "cohere" else False
-    tokenizer = AutoTokenizer.from_pretrained(ckpt_path,
-                                              model_max_length=max_seq_len,
-                                              padding_side="left",
-                                              trust_remote_code=True,
-                                              use_fast=use_fast)
-    if model_type and model_type in ["qwen", "qwen2"]:
-        # qwen2 use token id 151643 as pad and eos tokens
-        tokenizer.pad_token = tokenizer.convert_ids_to_tokens(151643)
-        tokenizer.eos_token = tokenizer.convert_ids_to_tokens(151643)
-
-    if tokenizer.pad_token != "<unk>":
-        tokenizer.pad_token = tokenizer.eos_token
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token
-    assert tokenizer.pad_token is not None, f"Pad token for {model_type} cannot be set!"
-
-    return tokenizer
-
-
-def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", multi_gpu: bool = False) -> Tuple[nn.Module, torch.dtype]:
-    if multi_gpu:
-        device = 'auto'
-    if data_type == 'float16':
-        model_dtype = torch.float16
-    elif data_type == 'bfloat16':
-        model_dtype = torch.bfloat16
-    elif data_type == 'float32':
-        model_dtype = torch.float32
-    elif data_type == 'auto':
-        model_dtype = data_type
-    else:
-        raise ValueError(f"{data_type} not support for current model")
-    try:
-        model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation="eager")
-    except Exception as e:
-        model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True)
-
-    # For certain models, the attribute model.config._name_or_path is an empty string; enforce the setting here.
-    model.config._name_or_path = ckpt_path
-
-    model.eval()
-    model_dtype = next(model.parameters()).dtype
-
-    return model, model_dtype
-
-
-def get_model_type(model: nn.Module) -> str:
-    MODEL_NAME_PATTERN_MAP = {
-        "Llama": "llama",
-        "OPT": "opt",
-        "Qwen2Moe": "qwen2moe",
-        "QWen2": "qwen2",
-        "QWen": "qwen",
-        "ChatGLM": "chatglm",
-        "Phi3": "phi3",
-        "Phi": "phi",
-        "Mistral": "mistral",
-        "Mixtral": "mixtral",
-        "GPTJ": "gptj",
-        "Grok": "grok",
-        "Cohere": "cohere",
-        "dbrx": "dbrx",
-        "Deepseek": "deepseek"
-    }
-    for k, v in MODEL_NAME_PATTERN_MAP.items():
-        if k.lower() in type(model).__name__.lower():
-            return v
-    print("\n[INFO]: This model has not been tested with the example provided!")
-    print("        There may be risks associated with model loading, algorithm configuration, and exporting.")
-    print("        However, this does not mean that Quark definitively does not support this model.")
-    print("        If you choose to run this model, please add the model information to the `get_model_type` function in quantize_quark.py.")
-    exit(2)
 
 
 def main(args: argparse.Namespace) -> None:
@@ -132,7 +58,7 @@ def main(args: argparse.Namespace) -> None:
         model = quantizer.quantize_model(model, calib_dataloader)
 
     if args.finetune:
-        from train import simple_finetune_quantized_model
+        from llm_qat.train import simple_finetune_quantized_model
         assert args.data_type == "bfloat16"
         assert args.quant_scheme in ["w_uint4_per_group_asym", "w_int4_per_group_sym"]
         use_cache = model.config.use_cache
@@ -195,30 +121,7 @@ def main(args: argparse.Namespace) -> None:
     # 9. (Optional) Model Evaluation
     if not args.skip_evaluation:
         print("\n[INFO]: Evaluating ...")
-        testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
-        tokenizer = AutoTokenizer.from_pretrained(args.model_dir, trust_remote_code=True,)
-
-        if args.num_eval_data != -1:
-            testenc = tokenizer("\n\n".join(testdata['text'][:args.num_eval_data]), return_tensors='pt')
-        else:
-            testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
-
-        # eval ppl
-        if args.use_ppl_eval_for_kv_cache:
-            from evaluation import ppl_eval_for_kv_cache
-            ppl_eval_for_kv_cache(model, testenc, args.ppl_eval_for_kv_cache_context_size,
-                                  args.ppl_eval_for_kv_cache_sample_size, args.ppl_eval_for_kv_cache_patch_size,
-                                  main_device)
-        else:
-            from evaluation import ppl_eval
-            ppl_eval(model, testenc, main_device)
-
-        # eval tasks
-        if args.tasks is not None:
-            from evaluation import task_eval
-            import os
-            os.environ["TOKENIZERS_PARALLELISM"] = "false"
-            task_eval(model, tokenizer, args.eval_batch_size, args.max_eval_batch_size, args.tasks, args.num_fewshot, args.apply_chat_template)  # batch_size: N|auto|auto:1
+        eval_model(args, model, main_device)
 
 
 if __name__ == "__main__":

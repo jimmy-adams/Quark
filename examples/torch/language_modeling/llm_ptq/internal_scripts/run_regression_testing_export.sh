@@ -6,12 +6,12 @@
 # set -e
 
 if [ -n "$WKSPACE_ROOT_DIR" ]; then
-    cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling
+    cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq
     log_dir=${WKSPACE_ROOT_DIR}/logs_regression_test
 else
     SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
     cd ${SCRIPT_DIR}/../
-    log_dir=${SCRIPT_DIR}/../../../../logs_regression_test
+    log_dir=${SCRIPT_DIR}/../../../../../logs_regression_test
 fi
 
 if [ -n "$PRETRAINED_MODEL_DIR" ]; then

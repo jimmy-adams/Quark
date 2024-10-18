@@ -10,6 +10,32 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from typing import Dict, Any
 import datetime
 import math
+import argparse
+from datasets import load_dataset
+
+
+def eval_model(args: argparse.Namespace, model: nn.Module, main_device):
+    testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
+    tokenizer = AutoTokenizer.from_pretrained(args.model_dir, trust_remote_code=True,)
+
+    if args.num_eval_data != -1:
+        testenc = tokenizer("\n\n".join(testdata['text'][:args.num_eval_data]), return_tensors='pt')
+    else:
+        testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
+
+    # eval ppl
+    if args.use_ppl_eval_for_kv_cache:
+        ppl_eval_for_kv_cache(model, testenc, args.ppl_eval_for_kv_cache_context_size,
+                              args.ppl_eval_for_kv_cache_sample_size, args.ppl_eval_for_kv_cache_patch_size,
+                              main_device)
+    else:
+        ppl_eval(model, testenc, main_device)
+
+    # eval tasks
+    if args.tasks is not None:
+        import os
+        os.environ["TOKENIZERS_PARALLELISM"] = "false"
+        task_eval(model, tokenizer, args.eval_batch_size, args.max_eval_batch_size, args.tasks, args.num_fewshot, args.apply_chat_template)  # batch_size: N|auto|auto:1
 
 
 @torch.no_grad()

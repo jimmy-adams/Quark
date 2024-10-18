@@ -6,10 +6,11 @@
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
-
 from datasets import load_dataset
-
 from tqdm import tqdm
+import sys
+import os
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 class CustomDataset(TensorDataset):
     def __init__(self, tensors):
@@ -36,7 +37,7 @@ def _get_loader(tokenizer, seqlen=128, batch_size=32, shuffle=True):
 
 
 def simple_finetune_quantized_model(args, model, tokenizer, save_path):
-    from evaluation import ppl_eval
+    from llm_eval.evaluation import ppl_eval
     main_device = next(model.parameters()).device
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
     testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')

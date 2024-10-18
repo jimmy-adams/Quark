@@ -38,7 +38,7 @@ if [ ! -d "$log_dir" ]; then
     mkdir -p "$log_dir"
 fi
 
-cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling
+cd ${WKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq
 for item in "${MODEL_DIRS[@]}"
 do
     MODEL_DIR=$(get_model_dir "$item")

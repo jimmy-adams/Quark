@@ -3,10 +3,15 @@
 # SPDX-License-Identifier: MIT
 #
 
+import sys
+import os
 import json
 import argparse
 from dataclasses import replace
 from typing import Dict
+
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP
 
 from quark.torch.quantization import Config, QuantizationConfig, AWQConfig, AutoSmoothQuantConfig, SmoothQuantConfig, GPTQConfig, FP8E4M3PerTensorSpec, \
     Int4PerTensorSpec, Int4PerChannelSpec, Int8PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int8PerTensorSpec, \
@@ -181,41 +186,6 @@ W_MX6_A_MX6_CONFIG = QuantizationConfig(input_tensors=A_MX6_SPEC,
                                         weight=W_MX6_SPEC)
 
 # Step 3: Set up the overall `Config` for the model.
-
-MODEL_NAME_KV_LAYERS_MAP = {
-    "llama": ["*k_proj", "*v_proj"],
-    "opt": ["*k_proj", "*v_proj"],
-    "qwen2moe": ["*k_proj", "*v_proj"],
-    "qwen2": ["*k_proj", "*v_proj"],
-    "qwen": ["*c_attn"],
-    "chatglm": ["*query_key_value"],
-    "phi3": ["*qkv_proj"],
-    "phi": ["*k_proj", "*v_proj"],
-    "mistral": ["*k_proj", "*v_proj"],
-    "mixtral": ["*k_proj", "*v_proj"],
-    "gptj": ["*k_proj", "*v_proj"],
-    "grok": ["*k_proj", "*v_proj"],
-    "cohere": ["*k_proj", "*v_proj"],
-    "dbrx": ["*Wqkv"],
-    "deepseek": ["*k_proj", "*v_proj"]
-}
-
-MODEL_NAME_EXCLUDE_LAYERS_MAP = {
-        "llama": ["lm_head"],
-        "opt": ["lm_head"],
-        "qwen2moe": ["lm_head", "*.gate", "*.shared_expert_gate"],
-        "qwen2": ["lm_head"],
-        "qwen": ["lm_head"],
-        "chatglm": ["transformer.output_layer"],
-        "phi3": ["lm_head"],
-        "phi": ["lm_head"],
-        "mistral": ["lm_head"],
-        "mixtral": ["lm_head", "*.gate"],
-        "gptj": ["lm_head"],
-        "grok": ["lm_head", "*.gate"],
-        "cohere": ["lm_head"],
-        "dbrx": ["lm_head", "*router.layer"],
-        "deepseek": ["lm_head", "*.gate"]}
 
 def get_config(args: argparse.Namespace, model_type: str) -> Config:
 

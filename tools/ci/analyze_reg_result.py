@@ -478,7 +478,7 @@ def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx
     vision_case = len(vison_model_list) * len(vison_quant_type_list)
     diffusers_case = len(diffusers_models_configs)
     case_num_data = {
-        'Example Path': ['torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/language_modeling', 'torch/vision', 'torch/diffusers'],
+        'Example Path': ['torch/language_modeling/llm_ptq', 'torch/language_modeling/llm_ptq', 'torch/language_modeling/llm_ptq', 'torch/language_modeling/llm_ptq', 'torch/language_modeling/llm_ptq', 'torch/vision', 'torch/diffusers'],
         'Case Type': ['LLM Quant', 'Export ONNX', 'Export VLLM Safetensors', 'Export Quark Safetensors', 'Export GGUF', 'PTQ&QAT', 'clip_score&fid'],
         'Total Case': [quant_total_case, onnx_total_case, vsafetensors_case, qsafetensors_case, gguf_case, vision_case, diffusers_case],
         'Passed Case': [quant_total_case - quant_err_count, onnx_total_case - onnx_err_count, vsafetensors_case - vsafetensors_err_count, qsafetensors_case - q_safetensors_err_count, gguf_case - gguf_err_count, vision_case - vision_err_count, diffusers_case - diffusers_err_count],
