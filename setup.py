@@ -100,7 +100,8 @@ if __name__ == '__main__':
     setup(name=package_name,
           version=get_version(is_nightly),
           description="The deep learning model compression toolkit.",
-          author="AMD Compression Team",
+          author="Advanced Micro Devices, Inc.",
+          author_email='help@amd.com',
           license="MIT",
           packages=find_packages(include=['quark', 'quark.*']), # Only include folder 'quark'
           include_package_data=True,
