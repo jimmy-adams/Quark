@@ -155,7 +155,7 @@ def main(args: argparse.Namespace) -> None:
         # Export option 1: quark native json-safetensors format
         if "quark_safetensors" in args.model_export:
             print("\n[INFO]: Exporting quark native json and safetensors...")
-            with torch.inference_mode():
+            with torch.no_grad():
                 quant_config = get_config(args, model_type)
                 exporter.export_model_info(model, quant_config=quant_config, tokenizer=tokenizer)
         # Export option 2: vllm adopted .json and .safetensors
