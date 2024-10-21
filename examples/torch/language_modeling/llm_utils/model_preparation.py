@@ -104,6 +104,17 @@ def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", mul
     # For certain models, the attribute model.config._name_or_path is an empty string; enforce the setting here.
     model.config._name_or_path = ckpt_path
 
+    from transformers.models.dbrx.modeling_dbrx import DbrxForCausalLM, DbrxExperts
+    from module_replacement.dbrx_expert import DbrxExperts_
+    from quark.torch.quantization.utils import set_op_by_name
+
+    if isinstance(model, DbrxForCausalLM):
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, DbrxExperts):
+                new_experts = DbrxExperts_.from_float(module)
+                set_op_by_name(model, name, new_experts)
+                print(f"module {name} has been replaced")
+
     model.eval()
     model_dtype = next(model.parameters()).dtype
 

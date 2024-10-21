@@ -59,10 +59,19 @@ class ModelPostProcessor:
                     module.to_packed_scales()
                     module.to_packed_zero_point()
 
+        named_modules = dict(self._model.named_modules(remove_duplicate=False))
+        has_dbrx_experts = any(module.__class__.__name__ == "DbrxExperts_" for module in named_modules.values())
+        if has_dbrx_experts:
+            self._merge_params_for_DbrxExperts()
+
         logger.info("Model post process end")
         return self._model
 
     def reset(self) -> nn.Module:
+        if hasattr(self, "name_dbrxexperts_map"):
+            for name, module in self.name_dbrxexperts_map.items():
+                set_op_by_name(self._model, name, module)
+
         logger.info("Resetting model to frozen model...")
         for name, module in self._name_module_map.items():
             set_op_by_name(self._model, name, module)
@@ -159,3 +168,71 @@ class ModelPostProcessor:
         parent_module_name = ".".join(module_names[0].split(".")[:-1])
         parent_module = get_op_by_name(self._model, parent_module_name)
         parent_module.kv_scale = torch.nn.Parameter(kv_scale, requires_grad=False)
+
+    def _merge_params_for_DbrxExperts(self) -> None:
+        named_modules = dict(self._model.named_modules(remove_duplicate=False))
+        self.name_dbrxexperts_map: Dict[str, nn.Module] = {}
+        for name, module in tqdm(named_modules.items()):
+            if module.__class__.__name__ == "DbrxExperts_":
+                export_experts = torch.nn.Module()
+                export_experts.mlp = torch.nn.Module()
+
+                w1_weight_tensors = [expert.w1.weight for expert in module.mlp]
+                w1_weight_concat = torch.cat(w1_weight_tensors)
+                export_experts.mlp.w1_weight = torch.nn.Parameter(w1_weight_concat, requires_grad=False)
+
+                if hasattr(module.mlp[0].w1, "weight_scale"):
+                    w1_weight_scale_tensors = [expert.w1.weight_scale for expert in module.mlp]
+                    w1_weight_scale_concat = torch.stack(w1_weight_scale_tensors)
+                    export_experts.mlp.w1_weight_scale = torch.nn.Parameter(w1_weight_scale_concat, requires_grad=False)
+
+                if hasattr(module.mlp[0].w1, "input_scale"):
+                    w1_input_scale_tensors = [expert.w1.input_scale for expert in module.mlp]
+                    w1_input_scale_concat = torch.stack(w1_input_scale_tensors)
+                    export_experts.mlp.w1_input_scale = torch.nn.Parameter(w1_input_scale_concat, requires_grad=False)
+
+                if hasattr(module.mlp[0].w1, "output_scale"):
+                    w1_output_scale_tensors = [expert.w1.output_scale for expert in module.mlp]
+                    w1_output_scale_concat = torch.stack(w1_output_scale_tensors)
+                    export_experts.mlp.w1_output_scale = torch.nn.Parameter(w1_output_scale_concat, requires_grad=False)
+
+                v1_weight_tensors = [expert.v1.weight for expert in module.mlp]
+                v1_weight_concat = torch.cat(v1_weight_tensors)
+                export_experts.mlp.v1_weight = torch.nn.Parameter(v1_weight_concat, requires_grad=False)
+
+                if hasattr(module.mlp[0].v1, "weight_scale"):
+                    v1_weight_scale_tensors = [expert.v1.weight_scale for expert in module.mlp]
+                    v1_weight_scale_concat = torch.stack(v1_weight_scale_tensors)
+                    export_experts.mlp.v1_weight_scale = torch.nn.Parameter(v1_weight_scale_concat, requires_grad=False)
+
+                if hasattr(module.mlp[0].v1, "input_scale"):
+                    v1_input_scale_tensors = [expert.v1.input_scale for expert in module.mlp]
+                    v1_input_scale_concat = torch.stack(v1_input_scale_tensors)
+                    export_experts.mlp.v1_input_scale = torch.nn.Parameter(v1_input_scale_concat, requires_grad=False)
+
+                if hasattr(module.mlp[0].v1, "output_scale"):
+                    v1_output_scale_tensors = [expert.v1.output_scale for expert in module.mlp]
+                    v1_output_scale_concat = torch.stack(v1_output_scale_tensors)
+                    export_experts.mlp.v1_output_scale = torch.nn.Parameter(v1_output_scale_concat, requires_grad=False)
+
+                # transpose w2.weight back when exporting dbrx model
+                w2_weight_tensors = [expert.w2.weight.t() for expert in module.mlp]
+                w2_weight_concat = torch.cat(w2_weight_tensors)
+                export_experts.mlp.w2_weight = torch.nn.Parameter(w2_weight_concat, requires_grad=False)
+
+                if hasattr(module.mlp[0].w2, "weight_scale"):
+                    w2_weight_scale_tensors = [expert.w2.weight_scale for expert in module.mlp]
+                    w2_weight_scale_concat = torch.stack(w2_weight_scale_tensors)
+                    export_experts.mlp.w2_weight_scale = torch.nn.Parameter(w2_weight_scale_concat, requires_grad=False)
+
+                if hasattr(module.mlp[0].w2, "input_scale"):
+                    w2_input_scale_tensors = [expert.w2.input_scale for expert in module.mlp]
+                    w2_input_scale_concat = torch.stack(w2_input_scale_tensors)
+                    export_experts.mlp.w2_input_scale = torch.nn.Parameter(w2_input_scale_concat, requires_grad=False)
+
+                if hasattr(module.mlp[0].w2, "output_scale"):
+                    w2_output_scale_tensors = [expert.w2.output_scale for expert in module.mlp]
+                    w2_output_scale_concat = torch.stack(w2_output_scale_tensors)
+                    export_experts.mlp.w2_output_scale = torch.nn.Parameter(w2_output_scale_concat, requires_grad=False)
+                set_op_by_name(self._model, name, export_experts)
+                self.name_dbrxexperts_map[name] = module
