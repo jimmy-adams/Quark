@@ -16,6 +16,7 @@ import onnx.numpy_helper
 from onnx import TensorProto, ModelProto
 from onnx import onnx_pb as onnx_proto
 from onnxruntime.quantization.onnx_model import ONNXModel
+from onnxruntime.quantization.qdq_quantizer import QDQBiasQuantInfo
 from onnxruntime.quantization.quant_utils import (
     QuantType,
     QuantizationMode,
@@ -104,6 +105,8 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
         if "ActivationSymmetric" in self.extra_options and not self.extra_options["ActivationSymmetric"]:
             raise ValueError("When enable_dpu=True, ActivationSymmetric must be set to true.")
         self.is_activation_symmetric = True
+        self.int32_bias = False if extra_options is None or "Int32Bias" not in extra_options else extra_options[
+            "Int32Bias"]
 
     def quantize_model(self) -> Any:
         annotate_tensors = get_annotate_tensors(self.model.model)
@@ -120,8 +123,9 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
                         self.tensor_to_its_receiving_nodes[tensor_name].append(node)
 
         self._quantize_normal_tensors()
-
         self._quantize_sharing_param_tensors()
+        if self.quantize_bias and self.int32_bias and not self.weights_only:
+            self._quantize_bias_tensors()
         self.remove_nodes()
         dq_nodes_to_remove, q_nodes_to_remove, input_node_mapping = get_qdq_to_remove(
             self.model.model, annotate_tensors)
@@ -193,8 +197,13 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
         weight = find_by_name(bias_name, self.model.initializer())
         if weight is not None:
             if weight.data_type in (onnx_proto.TensorProto.FLOAT, onnx_proto.TensorProto.FLOAT16):
-                # Use int8 quantization for bias as well as weights.
-                self.quantize_weight_tensor(bias_name)
+                if self.quantize_bias:
+                    if bias_name not in self.bias_to_quantize:
+                        if self.int32_bias:
+                            self.bias_to_quantize[bias_name] = QDQBiasQuantInfo(node_name, input_name, weight_name,
+                                                                                beta)
+                        else:
+                            self.quantize_weight_tensor(bias_name)
         else:
             logger.warning("Expected {} to be a weight".format(bias_name))
 

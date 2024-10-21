@@ -31,14 +31,21 @@ class QuantPosManager(object):
     def get_scale(self, node: NodeProto) -> Any:
         for i in self.model.model.graph.initializer:
             if i.name == node.input[1]:
-                return i.float_data[0]
+                if i.float_data:
+                    return i.float_data[0]
+                elif i.raw_data:
+                    return np.frombuffer(i.raw_data, dtype=np.float32).tolist()[0]
         raise ValueError("DequantizeLinear and QuantizeLinear do not have scale.")
 
     def set_scale(self, node: NodeProto, new_scale: float) -> None:
         for i in self.model.model.graph.initializer:
             if i.name == node.input[1]:
-                if i.float_data[0] != new_scale:
-                    i.float_data[0] = new_scale
+                if i.float_data:
+                    if i.float_data[0] != new_scale:
+                        i.float_data[0] = new_scale
+                elif i.raw_data:
+                    if np.frombuffer(i.raw_data, dtype=np.float32).tolist()[0] != new_scale:
+                        np.frombuffer(i.raw_data, dtype=np.float32).tolist()[0] = new_scale
 
     def get_pos(self, node: NodeProto) -> Any:
         if node.op_type in refine_pos_op_type:
