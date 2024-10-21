@@ -172,7 +172,12 @@ if __name__ == "__main__":
                             "w_fp8_a_fp8", "w_int4_per_channel_sym", "w_uint4_per_group_asym", "w_int4_per_group_sym",
                             "w_uint4_a_bfloat16_per_group_asym", "w_int8_per_tensor_sym", "w_int8_per_group_sym", "w_uint8_per_group_asym", "w_int8_a_int8_per_tensor_sym",
                             "w_int8_a_int8_per_tensor_sym_dynamic", "w_uint8_a_uint8_per_tensor_asym", "w_fp8_a_fp8_o_fp8", "w_mx_fp8", "w_mx_fp8_a_mx_fp8", "w_int8_a_int8_per_token_dynamic",
-                            "w_bfp16", "w_bfp16_a_bfp16", "w_mx6", "w_mx6_a_mx6", None
+                            "w_bfp16", "w_bfp16_a_bfp16", "w_mx6", "w_mx6_a_mx6",
+                            'w_fp8_per_channel_sym', 'w_int4_per_channel_asym', 'w_int4_per_group_asym', 'w_uint4_per_group_sym', 'w_uint4_per_channel_sym',
+                            'w_uint4_per_channel_asym', 'w_int8_per_tensor_percentile', 'w_int8_per_tensor_mse', 'w_uint8_per_tensor_percentile', 'w_uint8_per_tensor_mse',
+                            "w_mx_fp4_per_group_sym", "w_mx_fp6_e3m2_per_group_sym", "w_mx_fp6_e2m3_per_group_sym", "w_mx_int8_per_group_sym",
+                            "w_uint4_per_channel_a_int8_per_tensor", "w_uint4_per_group_a_int8_per_tensor", "w_bfp16_per_group_sym",
+                            None
                         ])
     parser.add_argument("--finetune", help="simple finetune quantized model for limited quant_scheme w_xxx_per_group_xxx", action='store_true')
     parser.add_argument("--finetune_path", help="save path to store the finetuned model", default="./finetuned_model.pth", type=str)

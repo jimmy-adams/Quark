@@ -19,7 +19,10 @@ if [ -n "$PRETRAINED_MODEL_DIR" ]; then
     ['Facebook_Opt_125m']="${PRETRAINED_MODEL_DIR}facebook/opt-125m" \
     ['Qwen_Qwen1.5-0.5B']="${PRETRAINED_MODEL_DIR}Qwen/Qwen1.5-0.5B" \
     ['Meta_Llama_2_7b']="${PRETRAINED_MODEL_DIR}meta-llama/Llama-2-7b" \
-    ['Meta_Llama_3_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3-8B"
+    ['Meta_Llama_3_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3-8B" \
+    ['chatglm3-6b']="${PRETRAINED_MODEL_DIR}THUDM/chatglm3-6b" \
+    ['Meta_Llama_3.1_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3.1-8B" \
+    ['grok']="${PRETRAINED_MODEL_DIR}grok_layer_num_1"
     )
 else
     PRETRAINED_MODEL_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
@@ -27,7 +30,10 @@ else
     ['Facebook_Opt_125m']="facebook/opt-125m" \
     ['Qwen_Qwen1.5-0.5B']="Qwen/Qwen1.5-0.5B" \
     ['Meta_Llama_2_7b']="${PRETRAINED_MODEL_DIR}meta-llama/Llama-2-7b-hf" \
-    ['Meta_Llama_3_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3-8B"
+    ['Meta_Llama_3_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3-8B" \
+    ['chatglm3-6b']="${PRETRAINED_MODEL_DIR}THUDM/chatglm3-6b" \
+    ['Meta_Llama_3.1_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3.1-8B" \
+    ['grok']="${PRETRAINED_MODEL_DIR}grok_layer_num_1"
     )
 fi
 
@@ -134,4 +140,159 @@ do
         # if [[ -d ./output_dir ]];then rm -r ./output_dir ;fi
     done
 done
+
+
+NEW_OPT_CFGS=(
+"w_bfp16_per_group_sym"
+"w_fp8_per_channel_sym"
+"w_int4_per_channel_asym"
+"w_int4_per_group_asym"
+"w_int8_per_tensor_mse"
+"w_int8_per_tensor_percentile"
+"w_mx_fp4_per_group_sym"
+"w_mx_fp6_e2m3_per_group_sym"
+"w_mx_fp6_e3m2_per_group_sym"
+"w_mx_int8_per_group_sym"
+"w_uint4_per_channel_asym"
+"w_uint4_per_channel_sym"
+"w_uint4_per_group_sym"
+"w_uint8_per_tensor_mse"
+"w_uint8_per_tensor_percentile"
+"w_uint4_per_channel_a_int8_per_tensor_with_AWQ"
+"w_uint4_per_channel_asym_with_AWQ"
+"w_uint4_per_channel_asym_with_GPTQ"
+"w_uint4_per_group_a_int8_per_tensor_with_AWQ"
+)
+
+# export
+NEW_OPT_EX=(
+"w_fp8_per_channel_sym"
+"w_int4_per_channel_asym"
+"w_int4_per_group_asym"
+"w_int8_per_tensor_mse"
+"w_int8_per_tensor_percentile"
+"w_uint4_per_channel_asym"
+"w_uint4_per_channel_sym"
+"w_uint4_per_group_sym"
+"w_uint8_per_tensor_mse"
+"w_uint8_per_tensor_percentile"
+)
+
+
+# fb opt 125m
+model_name='Facebook_Opt_125m'
+for cfg in ${NEW_OPT_CFGS[@]};do
+    OPT_EX=''
+    MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
+    for item in "${NEW_OPT_EX[@]}"; do
+      if [[ "$cfg" == "$item" ]]; then
+        OPT_EX="--model_export onnx --model_export quark_safetensors"
+        break
+      fi
+    done
+
+    if [[ $cfg == "w_bfp16_per_group_sym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_bfp16_per_group_sym --num_calib_data 128"
+    elif [[ $cfg == "w_fp8_per_channel_sym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_per_channel_sym --num_calib_data 128"
+    elif [[ $cfg == "w_int4_per_channel_asym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_channel_asym --num_calib_data 128"
+    elif [[ $cfg == "w_int4_per_channel_sym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_channel_sym --num_calib_data 128"
+    elif [[ $cfg == "w_int4_per_group_asym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_group_asym --num_calib_data 128"
+    elif [[ $cfg == "w_int4_per_group_sym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_group_sym --num_calib_data 128"
+    elif [[ $cfg == "w_int8_per_tensor_mse" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_per_tensor_mse --num_calib_data 128"
+    elif [[ $cfg == "w_int8_per_tensor_percentile" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_per_tensor_percentile --num_calib_data 128"
+    elif [[ $cfg == "w_mx_fp4_per_group_sym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_mx_fp4_per_group_sym --num_calib_data 128"
+    elif [[ $cfg == "w_mx_fp6_e2m3_per_group_sym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_mx_fp6_e2m3_per_group_sym --num_calib_data 128"
+    elif [[ $cfg == "w_mx_fp6_e3m2_per_group_sym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_mx_fp6_e3m2_per_group_sym --num_calib_data 128"
+    elif [[ $cfg == "w_mx_int8_per_group_sym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_mx_int8_per_group_sym --num_calib_data 128"
+    elif [[ $cfg == "w_uint4_per_channel_asym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_channel_asym --num_calib_data 128"
+    elif [[ $cfg == "w_uint4_per_channel_sym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_channel_sym --num_calib_data 128"
+    elif [[ $cfg == "w_uint4_per_group_sym" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_sym --num_calib_data 128"
+    elif [[ $cfg == "w_uint8_per_tensor_mse" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint8_per_tensor_mse --num_calib_data 128"
+    elif [[ $cfg == "w_uint8_per_tensor_percentile" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint8_per_tensor_percentile --num_calib_data 128"
+    elif [[ $cfg == "w_uint4_per_channel_a_int8_per_tensor_with_AWQ" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_channel_a_int8_per_tensor --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+    elif [[ $cfg == "w_uint4_per_channel_asym_with_AWQ" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+    elif [[ $cfg == "w_uint4_per_channel_asym_with_GPTQ" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
+    elif [[ $cfg == "w_uint4_per_group_a_int8_per_tensor_with_AWQ" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_a_int8_per_tensor --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+    fi
+
+    SECONDS=0
+    log_file="${log_dir}/${model_name}_${cfg}.log"
+    cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX} >> ${log_file} 2>&1"
+    echo ${cmd} |tee ${log_file}
+    eval ${cmd}
+    date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+    TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+done
+
+
+model_name='chatglm3-6b'
+MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
+
+SECONDS=0
+log_file=${log_dir}/${model_name}_w_uint4_per_group_asym_with_AWQ.log
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 >> ${log_file} 2>&1"
+echo ${cmd} |tee ${log_file}
+eval ${cmd}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+SECONDS=0
+log_file=${log_dir}/${model_name}_w_uint4_per_channel_asym_with_AWQ.log
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size -1 >> ${log_file} 2>&1"
+echo ${cmd} |tee ${log_file}
+eval ${cmd}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+
+model_name='grok'
+MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
+
+SECONDS=0
+log_file=${log_dir}/${model_name}_w_uint4_per_group_asym_with_AWQ.log
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 >> ${log_file} 2>&1"
+echo ${cmd} |tee ${log_file}
+eval ${cmd}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+SECONDS=0
+log_file=${log_dir}/${model_name}_w_uint4_per_channel_asym_with_AWQ.log
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size -1 >> ${log_file} 2>&1"
+echo ${cmd} |tee ${log_file}
+eval ${cmd}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+model_name='Meta_Llama_3.1_8B'
+MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
+
+SECONDS=0
+log_file=${log_dir}/${model_name}_rotation.log
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --pre_quantization_optimization rotation --seq_len 512 >> ${log_file} 2>&1"
+echo ${cmd} |tee ${log_file}
+eval ${cmd}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
 echo "${TOTAL_TIME}" |tee -a ${log_dir}/llm_total_time.log

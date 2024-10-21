@@ -13,7 +13,7 @@ import pathlib
 from pathlib import Path
 
 # The cases of torch/language_modeling:
-llm_model_list = ["Facebook_Opt_125m", "Qwen_Qwen1.5-0.5B", "Meta_Llama_2_7b", "Meta_Llama_3_8B"]
+llm_model_list = ["Facebook_Opt_125m", "Qwen_Qwen1.5-0.5B", "Meta_Llama_2_7b", "Meta_Llama_3_8B", 'chatglm3-6b', 'Meta_Llama_3.1_8B', 'grok']
 
 quant_config_list = [
     'Without_Quantization',
@@ -26,7 +26,28 @@ quant_config_list = [
     'W_FP8_A_FP8_KV_Cache_FP8',
     'W_UInt4_Per_Group_Asym_with_SmoothQuant',
     'W_UInt4_Per_Group_Asym_with_GPTQ',
-    'W_UInt4_Per_Group_Asym_with_AWQ'
+    'W_UInt4_Per_Group_Asym_with_AWQ',
+    'rotation',
+    'w_mx_fp6_e2m3_per_group_sym',
+    'w_uint8_per_tensor_mse',
+    'w_uint4_per_channel_asym',
+    'w_uint4_per_group_sym',
+    'w_int8_per_tensor_percentile',
+    'w_int8_per_tensor_mse',
+    'w_mx_fp4_per_group_sym',
+    'w_int4_per_channel_asym',
+    'w_bfp16_per_group_sym',
+    'w_uint8_per_tensor_percentile',
+    'w_uint4_per_channel_sym',
+    'w_mx_fp6_e3m2_per_group_sym',
+    'w_mx_int8_per_group_sym',
+    'w_fp8_per_channel_sym',
+    'w_int4_per_group_asym',
+    'w_uint4_per_channel_asym_with_AWQ',
+    'w_uint4_per_channel_a_int8_per_tensor_with_AWQ',
+    'w_uint4_per_channel_asym_with_GPTQ',
+    'w_uint4_per_group_a_int8_per_tensor_with_AWQ',
+    'w_uint4_per_group_asym_with_AWQ'
 ]
 
 export_onnx_list = [
@@ -37,7 +58,17 @@ export_onnx_list = [
     ('Facebook_Opt_125m', 'W_FP8_A_FP8_O_FP8'),
     ('Facebook_Opt_125m', 'W_FP8_A_FP8_KV_Cache_FP8'),
     ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_SmoothQuant'),
-    ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_AWQ')
+    ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_AWQ'),
+    ('Facebook_Opt_125m', 'w_fp8_per_channel_sym'),
+    ('Facebook_Opt_125m', 'w_int4_per_channel_asym'),
+    ('Facebook_Opt_125m', 'w_int4_per_group_asym'),
+    ('Facebook_Opt_125m', 'w_int8_per_tensor_mse'),
+    ('Facebook_Opt_125m', 'w_int8_per_tensor_percentile'),
+    ('Facebook_Opt_125m', 'w_uint4_per_channel_asym'),
+    ('Facebook_Opt_125m', 'w_uint4_per_channel_sym'),
+    ('Facebook_Opt_125m', 'w_uint4_per_group_sym'),
+    ('Facebook_Opt_125m', 'w_uint8_per_tensor_mse'),
+    ('Facebook_Opt_125m', 'w_uint8_per_tensor_percentile')
 ]
 
 export_vsafetensors_list = [
@@ -67,7 +98,17 @@ export_qsafetensors_list = [
     ('Meta_Llama_2_7b', 'W_Int8_A_Int8_Per_Tensor_Sym'),
     ('Meta_Llama_2_7b', 'W_FP8_A_FP8_O_FP8'),
     ('Meta_Llama_2_7b', 'W_FP8_A_FP8_KV_Cache_FP8'),
-    ('Meta_Llama_2_7b', 'W_UInt4_Per_Group_Asym_with_AWQ')
+    ('Meta_Llama_2_7b', 'W_UInt4_Per_Group_Asym_with_AWQ'),
+    ('Facebook_Opt_125m', 'w_fp8_per_channel_sym'),
+    ('Facebook_Opt_125m', 'w_int4_per_channel_asym'),
+    ('Facebook_Opt_125m', 'w_int4_per_group_asym'),
+    ('Facebook_Opt_125m', 'w_int8_per_tensor_mse'),
+    ('Facebook_Opt_125m', 'w_int8_per_tensor_percentile'),
+    ('Facebook_Opt_125m', 'w_uint4_per_channel_asym'),
+    ('Facebook_Opt_125m', 'w_uint4_per_channel_sym'),
+    ('Facebook_Opt_125m', 'w_uint4_per_group_sym'),
+    ('Facebook_Opt_125m', 'w_uint8_per_tensor_mse'),
+    ('Facebook_Opt_125m', 'w_uint8_per_tensor_percentile')
 ]
 
 export_gguf_list = [
@@ -105,6 +146,8 @@ def get_vision_result(model_list, config_list, log_dir, output_csv):
                 qat_results = sorted(ptq_results[1:])
                 if qat_results:
                     QAT_result = search_vision_top1(qat_results[-1])
+        else:
+            print(f"vision run log {log_file} not found")
         df.at[model_name, 'ptq'] = PTQ_result
         df.at[model_name, 'qat'] = QAT_result
     df.to_csv(output_csv)
@@ -221,7 +264,11 @@ def compare_diffusers_accs(diffusers_golden_file, log_dir, diffusers_compared_ac
     acc_diff_count = 0
     for mc in diffusers_models_configs:
         curr_file = pathlib.Path(f'{log_dir}/diffusers_{mc}.log')
-        curr_clip_score, curr_fid = extract_from_diffusers_log(curr_file)
+        if os.path.exists(curr_file):
+            curr_clip_score, curr_fid = extract_from_diffusers_log(curr_file)
+        else:
+            print(f"diffusers run log {curr_file} not found")
+            curr_clip_score, curr_fid = None, None
         model, config = mc.split('#')
         df_gold[config] = df_gold[config].apply(json.loads)
         golden_clip_score, golden_fid = df_gold[config][model]
@@ -249,7 +296,7 @@ def search_ppl(line):
         return float(match.group(1))
     return None
 
-def get_accs_from_log(log_dir, output_csv, model_list):
+def get_accs_from_log(log_dir, output_csv, model_list, quant_config_list):
     df = pd.DataFrame(index=model_list, columns=quant_config_list)
     for md in model_list:
         for fmt in quant_config_list:
@@ -260,8 +307,6 @@ def get_accs_from_log(log_dir, output_csv, model_list):
                 number = search_ppl(ctx)
                 if number is not None:
                     df.at[md, fmt] = f"{number:.6f}"
-            else:
-                print(f"Not found {tgt}")
     df.to_csv(output_csv)
     print(f"Success to get_acc_from_log, result file is: {output_csv}")
 
@@ -272,17 +317,14 @@ def search_cost_time(line):
     return None
 
 def compare_single_acc(num_a, num_b):
-    # ppl higher is better
-    # num_b means newer, num_a means baseline.
-
-    num_a = decimal.Decimal(num_a)
-    num_b = decimal.Decimal(num_b)
-
+    # num_a means baseline, num_b means newer, num_a means baseline.
     th_inc = decimal.Decimal('0.00001')
     th_dec = decimal.Decimal('-0.00001')
 
     # precision keep 6
-    if not num_b.is_nan():
+    if not pd.isna(num_b):
+        num_a = decimal.Decimal(num_a)
+        num_b = decimal.Decimal(num_b)
         # decimal.getcontext().prec = 6
         result = (num_b - num_a) / num_a
 
@@ -298,7 +340,7 @@ def compare_single_acc(num_a, num_b):
         msg = 'ERROR'
     return msg
 
-def compare_llm_accs(model_list, golden_file, curr_file, log_dir, output):
+def compare_llm_accs(model_list, quant_config_list, golden_file, curr_file, log_dir, output):
     golden_file = pathlib.Path(golden_file)
     curr_file = pathlib.Path(curr_file)
 
@@ -315,26 +357,27 @@ def compare_llm_accs(model_list, golden_file, curr_file, log_dir, output):
     acc_diff_count = 0
     for model in model_list:
         for fmt in quant_config_list:
-            tgt = pathlib.Path(f"{log_dir}/{model}_{fmt}.log")
-            if tgt.is_file():
-                with open(tgt) as f:
-                    ctx = f.read()
-                date_str = search_cost_time(ctx)
-            else:
-                print(f"Not found {tgt}")
-                continue
-
             golden_data = df_gold.at[model, fmt]
-            curr_data = df_curr.at[model, fmt]
-            compared_result = compare_single_acc(golden_data, curr_data)
-            compared_line = {'model': model, 'config': fmt, 'golden': golden_data, 'current': curr_data, 'diff': compared_result, 'duration': date_str}
-            result_df.loc[len(result_df)] = compared_line
-            if compared_result == 'ERROR':
-                error_count += 1
-                err_overview_df.loc[len(err_overview_df)] = compared_line
-            elif compared_result != "-":
-                acc_diff_count += 1
-                acc_diff_df.loc[len(acc_diff_df)] = compared_line
+            # for not exist model config value check
+            if not pd.isna(golden_data):
+                tgt = pathlib.Path(f"{log_dir}/{model}_{fmt}.log")
+                if tgt.is_file():
+                    with open(tgt) as f:
+                        ctx = f.read()
+                    date_str = search_cost_time(ctx)
+                    curr_data = df_curr.at[model, fmt]
+                else:
+                    print(f"The target file {tgt} for perplexity information was not found")
+                    curr_data = pd.NA
+                compared_result = compare_single_acc(golden_data, curr_data)
+                compared_line = {'model': model, 'config': fmt, 'golden': golden_data, 'current': curr_data, 'diff': compared_result, 'duration': date_str}
+                result_df.loc[len(result_df)] = compared_line
+                if compared_result == 'ERROR':
+                    error_count += 1
+                    err_overview_df.loc[len(err_overview_df)] = compared_line
+                elif compared_result != "-":
+                    acc_diff_count += 1
+                    acc_diff_df.loc[len(acc_diff_df)] = compared_line
     md_ctx = result_df.to_markdown(index=False)
     print(f"Success to compare_accs, compared acc file is: {output}")
     # print(md_ctx)
@@ -398,7 +441,7 @@ def get_export_state_from_log(log_dir, output):
                 onnx_err_count += 1
                 err_overview_df.loc[len(err_overview_df)] = result
         else:
-            print(f"file not found {tgt}")
+            print(f"export onnx info file not found {tgt}")
             result.update({'model': md, 'config': cfg, 'export onnx': False})
             result_df.loc[len(result_df)] = result
             onnx_err_count += 1
@@ -418,7 +461,7 @@ def get_export_state_from_log(log_dir, output):
                 vsafetensors_err_count += 1
                 err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export vllmsafetensors')
         else:
-            print(f"file not found {tgt}")
+            print(f"export vsafetensors info file not found {tgt}")
             vsafetensors_err_count += 1
             safetensors_state = False
             result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export vllmsafetensors')
@@ -438,7 +481,7 @@ def get_export_state_from_log(log_dir, output):
                 q_safetensors_err_count += 1
                 err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export quarksafetensors')
         else:
-            print(f"file not found {tgt}")
+            print(f"export quarksafetensors info file not found {tgt}")
             q_safetensors_err_count += 1
             safetensors_state = False
             result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export quarksafetensors')
@@ -458,7 +501,7 @@ def get_export_state_from_log(log_dir, output):
                 gguf_err_count += 1
                 err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, gguf_state, 'export gguf')
         else:
-            print(f"file not found {tgt}")
+            print(f"export gguf info file not found {tgt}")
             gguf_err_count += 1
             gguf_state = False
             result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, gguf_state, 'export gguf')
@@ -469,8 +512,14 @@ def get_export_state_from_log(log_dir, output):
     print(f"Success to get_export_state_from_log, export state file is: {output}")
     return onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, err_overview_df
 
+def count_non_nan_values(csv_file):
+    # for rls count exclude nox exist combine.
+    df = pd.read_csv(csv_file, index_col=0)
+    non_nan_count = df.count().sum()
+    return non_nan_count
+
 def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, diffusers_err_count, diffusers_err_overview_df, diffusers_diff_count, diffusers_diff_df, overview_csv):
-    quant_total_case = len(model_list) * len(quant_config_list)
+    quant_total_case = count_non_nan_values(args.llm_golden_file)
     onnx_total_case = len(export_onnx_list)
     vsafetensors_case = len(export_vsafetensors_list)
     qsafetensors_case = len(export_qsafetensors_list)
@@ -531,8 +580,8 @@ if __name__ == '__main__':
     diffusers_compared_acc = os.path.join(args.output_dir, "diffusers_compared_acc.md")
     overview_csv = os.path.join(args.output_dir, "overview.md")
     # analyze torch/llm result
-    get_accs_from_log(log_dir, current_acc_csv, llm_model_list)
-    quant_err_count, quant_err_overview_df, quant_diff_count, quant_diff_df = compare_llm_accs(llm_model_list, llm_golden_file, current_acc_csv, log_dir, compared_acc_result)
+    get_accs_from_log(log_dir, current_acc_csv, llm_model_list, quant_config_list)
+    quant_err_count, quant_err_overview_df, quant_diff_count, quant_diff_df = compare_llm_accs(llm_model_list, quant_config_list, llm_golden_file, current_acc_csv, log_dir, compared_acc_result)
     onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df = get_export_state_from_log(log_dir, export_state_csv)
     # analyze torch/vision result
     get_vision_result(vison_model_list, vison_quant_type_list, log_dir, vision_acc_csv)
