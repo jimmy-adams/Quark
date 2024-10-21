@@ -34,7 +34,7 @@ Install the necessary python packages:
 Prepare model
 -------------
 
-Export onnx model from mobilenetv2_050.lamb_in1k torch model:
+Export onnx model from mobilenetv2_050.lamb_in1k torch model. The corresponding model link is https://huggingface.co/timm/mobilenetv2_050.lamb_in1k:
 
 ::
 

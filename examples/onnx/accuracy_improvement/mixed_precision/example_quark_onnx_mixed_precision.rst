@@ -30,7 +30,7 @@ Install the necessary python packages:
 Prepare model
 -------------
 
-Export onnx model from `densenet121.ra_in1k` torch model:
+Export onnx model from `densenet121.ra_in1k` torch model. The corresponding model link is https://huggingface.co/timm/densenet121.ra_in1k:
 
 ::
 

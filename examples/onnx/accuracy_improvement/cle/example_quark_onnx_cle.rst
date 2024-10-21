@@ -27,7 +27,7 @@ Install the necessary python packages:
 Prepare model
 -------------
 
-Export onnx model from resnet152 torch model:
+Export onnx model from resnet152 torch model. The corresponding model link is https://huggingface.co/timm/resnet152.a1h_in1k.:
 
 ::
 
