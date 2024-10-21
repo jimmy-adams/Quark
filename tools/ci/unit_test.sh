@@ -4,19 +4,23 @@ set_conda(){
     python_version=$1
     export HOME=/scratch
     conda create -y -n quark_reg_ort17 python=${python_version}
-    conda create -y -n quark_reg_ort18 python=${python_version}
-    conda create -y -n quark_reg_ort19 python=${python_version}
+    if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
+        conda create -y -n quark_reg_ort18 python=${python_version}
+        conda create -y -n quark_reg_ort19 python=${python_version}
+    fi
     conda init
     source ~/.bashrc
     conda activate quark_reg_ort17
     install_requirements
     pip install onnxruntime==1.17.0
-    conda activate quark_reg_ort18
-    install_requirements
-    pip install onnxruntime==1.18.0
-    conda activate quark_reg_ort19
-    install_requirements
-    pip install onnxruntime==1.19.0
+    if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
+        conda activate quark_reg_ort18
+        install_requirements
+        pip install onnxruntime==1.18.0
+        conda activate quark_reg_ort19
+        install_requirements
+        pip install onnxruntime==1.19.0
+    fi
 }
 
 install_requirements(){
@@ -73,21 +77,29 @@ unit_test(){
     ./install_requirements.sh
     if [ "$COVERAGE" == "TRUE" ]; then
         echo "Running unit test with COVERAGE=$COVERAGE in multi ort envs..."
+        # get the target folder to caculate coverage
+        if [[ "$TEST_TARGET" == "torch" ]]; then
+            target_folder="../quark/torch"
+        elif [[ "$TEST_TARGET" == "onnx" ]]; then
+            target_folder="../quark/onnx"
+        else
+            target_folder="../quark/"
+        fi
         if [[ "$TEST_TARGET" == "torch" || "$TEST_TARGET" == "all" ]]; then
-            CUDA_VISIBLE_DEVICES="" pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_torch/
+            CUDA_VISIBLE_DEVICES="" pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_torch/
 
             # Make sure the CI actually runs tests on GPU.
             python -c "import torch; assert torch.cuda.is_available();"
-            pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_torch/ -m "gpu_test"
+            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_torch/ -m "gpu_test"
 
             mv .coverage .coverage_torch
         fi
         if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
-            pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_onnx/
+            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_onnx/
             conda activate quark_reg_ort18
-            pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_onnx/
+            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_onnx/
             conda activate quark_reg_ort19
-            pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_onnx/
+            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_onnx/
             mv .coverage .coverage_onnx
         fi
             set +e
