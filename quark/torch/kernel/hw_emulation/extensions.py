@@ -44,6 +44,7 @@ def compile_kernel(kernel_name: str, compile_dir: Optional[str], extra_cuda_cfla
                 extra_cuda_cflags.append("-DUSE_CUDA")
 
             logger.info("C++ kernel build directory " + compile_dir)
+            logger.info("C++ kernel loading. First-time compilation may take a few minutes...")
             return load(name=kernel_name,
                         sources=sources,
                         build_directory=compile_dir,
