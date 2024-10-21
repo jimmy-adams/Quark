@@ -453,8 +453,10 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                                                      VitisQuantType.QInt32, VitisQuantType.QFloat16,
                                                      VitisQuantType.QBFloat16) if "WeightSymmetric"
                                     not in self.extra_options else self.extra_options["WeightSymmetric"])
-        self.is_activation_symmetric = (False if "ActivationSymmetric" not in self.extra_options else
-                                        self.extra_options["ActivationSymmetric"])
+        self.is_activation_symmetric = (activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16,
+                                                             VitisQuantType.QBFP,
+                                                             VitisQuantType.QMX) if "ActivationSymmetric"
+                                        not in self.extra_options else self.extra_options["ActivationSymmetric"])
 
     def _is_tensor_quantizable(self, tensor_name: str) -> bool:
         """

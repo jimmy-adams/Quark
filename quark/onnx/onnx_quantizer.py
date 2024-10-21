@@ -188,8 +188,10 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                                                      VitisQuantType.QFloat16,
                                                      VitisQuantType.QBFloat16) if "WeightSymmetric"
                                     not in self.extra_options else self.extra_options["WeightSymmetric"])
-        self.is_activation_symmetric = (False if "ActivationSymmetric" not in self.extra_options else
-                                        self.extra_options["ActivationSymmetric"])
+        self.is_activation_symmetric = (activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16,
+                                                             VitisQuantType.QBFP,
+                                                             VitisQuantType.QMX) if "ActivationSymmetric"
+                                        not in self.extra_options else self.extra_options["ActivationSymmetric"])
 
         self.use_unsigned_relu = (False if "UseUnsignedReLU" not in self.extra_options else
                                   self.extra_options["UseUnsignedReLU"])
