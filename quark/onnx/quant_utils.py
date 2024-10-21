@@ -65,6 +65,7 @@ COP_QUANT_OP_NAME = "VitisQuantizeLinear"
 COP_DEQUANT_OP_NAME = "VitisDequantizeLinear"
 FIX_OP_NAME = "FixNeuron"
 BFPFIX_OP_NAME = "BFPFixNeuron"
+MXFIX_OP_NAME = "MXFixNeuron"
 CUSTOM_VAI_DOMAIN = "com.vai.quantize"
 
 QUANT_OP_TYPES = [QUANT_OP_NAME, COP_QUANT_OP_NAME]
@@ -81,9 +82,15 @@ BFPFIX_OP_DEFAULT_ATTRS = {
     'bit_width': 16,
     'block_size': 8,
     'rounding_mode': 0,
-    'sub_block_size': 0,
-    'sub_block_shift_bits': 0,
+    'sub_block_size': 2,
+    'sub_block_shift_bits': 1,
     'convert_to_bfloat_before_bfp': 0,
+}
+MXFIX_OP_DEFAULT_ATTRS = {
+    'element_dtype': "int8",
+    'axis': 1,
+    'block_size': 8,
+    'rounding_mode': 0,
 }
 
 
@@ -139,6 +146,7 @@ class VitisQuantType(Enum):
     QFloat16 = 9
     QBFloat16 = 10
     QBFP = 11
+    QMX = 12
 
     def __str__(self) -> str:
         return self.name
@@ -170,8 +178,8 @@ class VitisQuantType(Enum):
 class VitisQuantFormat(Enum):
     QDQ = 2
     FixNeuron = 3
-    # add BFP
     BFPFixNeuron = 4
+    MXFixNeuron = 5
 
     def __str__(self) -> str:
         return self.name
@@ -2377,7 +2385,7 @@ def infer_custom_op_shape(model: onnx.ModelProto) -> onnx.ModelProto:
                     shape_list = imap[input_name].dims
                     output_tensor = onnx.helper.make_tensor_value_info(output_name, onnx.TensorProto.FLOAT, shape_list)
                     model.graph.value_info.extend([output_tensor])
-            elif node.op_type == BFPFIX_OP_NAME:
+            elif node.op_type in [FIX_OP_NAME, BFPFIX_OP_NAME, MXFIX_OP_NAME]:
                 input_name = node.input[0]
                 output_name = node.output[0]
                 if input_name in vimap and output_name not in vimap:

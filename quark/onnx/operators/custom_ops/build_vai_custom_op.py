@@ -54,9 +54,12 @@ def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cfl
             str(path / "src/custom_op_qdq.cc"),
             str(path / "src/custom_op_in.cc"),
             str(path / "src/custom_op_bfp.cc"),
+            str(path / "src/custom_op_mx.cc"),
             str(path / "src/custom_op_lstm.cc"),
             str(path / "src/bfp/cpu/bfp.cc"),
             str(path / "src/bfp/cpu/bfp_kernel.cc"),
+            str(path / "src/mx/cpu/mx.cc"),
+            str(path / "src/mx/cpu/mx_kernel.cc"),
         ]
         if '-DTORCH_OP' in extra_cflags:
             sources_list.append(str(path / "src/torch_op_bfp.cc"))
@@ -87,9 +90,12 @@ def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cf
             str(path / "src/custom_op_qdq.cc"),
             str(path / "src/custom_op_in.cc"),
             str(path / "src/custom_op_bfp.cc"),
+            str(path / "src/custom_op_mx.cc"),
             str(path / "src/custom_op_lstm.cc"),
             str(path / "src/bfp/cuda/bfp.cc"),
             str(path / "src/bfp/cuda/bfp_kernel.cu"),
+            str(path / "src/mx/cuda/mx.cc"),
+            str(path / "src/mx/cuda/mx_kernel.cu"),
         ]
         if '-DTORCH_OP' in extra_cflags:
             sources_list.append(str(path / "src/torch_op_bfp.cc"))
@@ -161,13 +167,16 @@ def compile_custom_op() -> None:
     extra_cflags = []
     include_path_prefix = "-I" + str(path)
     ort_include = "/include/onnxruntime-1.17.0/onnxruntime"
+    shared_include = "/../../../torch/kernel/hw_emulation/csrc/"
     extra_cflags.append(include_path_prefix + "/include")
+    extra_cflags.append(include_path_prefix + "/src")
     extra_cflags.append(include_path_prefix + "/src/in/cpu")
     extra_cflags.append(include_path_prefix + "/src/qdq/cpu")
     extra_cflags.append(include_path_prefix + "/src/lstm/cpu")
     extra_cflags.append(include_path_prefix + ort_include)
     extra_cflags.append(include_path_prefix + ort_include + "/core/session")
     extra_cflags.append(include_path_prefix + "/include/gsl-4.0.0")
+    extra_cflags.append(include_path_prefix + shared_include)
     if platform.system().lower() == 'linux':
         extra_cflags.append("-DTORCH_OP")
     elif platform.system().lower() == 'windows':
@@ -175,6 +184,7 @@ def compile_custom_op() -> None:
         extra_cflags.append("-DORT_DLL_IMPORT")
 
     extra_cuda_cflags: List[str] = []
+    extra_cuda_cflags.append(include_path_prefix + shared_include)
 
     try:
         abs_lib_path = get_library_path("cpu")

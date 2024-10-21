@@ -8,11 +8,26 @@
 #ifndef _INCLUDE_CUDA_BFP_KERNEL_H_
 #define _INCLUDE_CUDA_BFP_KERNEL_H_
 
+#include <stdint.h>
+
 enum rounding_mode_enum {
   STD_ROUND = 0, // round half away from zero
   DPU_ROUND = 1, // round half upward
   PY3_ROUND = 2  // round half to even
 };
+
+#ifdef __CUDACC__
+extern "C" {
+// TODO: set --relocatable-device-code=true for NVCC
+__device__ uint32_t GetExponent(float v);
+
+__device__ uint32_t GetMaxExponent(const float* input, int n);
+
+__device__ float dpu_round(float x);
+
+__device__ float py3_round(float x);
+}
+#endif
 
 void LaunchBFPCUDAKernel(const float* input,
                            float* output,

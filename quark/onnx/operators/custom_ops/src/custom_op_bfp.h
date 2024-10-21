@@ -69,8 +69,8 @@ struct BFPFixNeuronKernel {
 
   std::string bfp_method_ = "to_bfp";
   int64_t axis_ = 1;
-  int64_t bit_width_ = 15;
-  int64_t block_size_ = 16;
+  int64_t bit_width_ = 16;
+  int64_t block_size_ = 8;
   int64_t rounding_mode_ = 0;
   int64_t sub_block_size_ = 2;
   int64_t sub_block_shift_bits_ = 1;
@@ -111,7 +111,7 @@ struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron, BFPFixNeuronKernel> {
     status = api.KernelInfoGetAttribute_int64(info, "sub_block_size", &sub_block_size);
     if (status != nullptr) sub_block_size = 2;
     status = api.KernelInfoGetAttribute_int64(info, "sub_block_shift_bits", &sub_block_shift_bits);
-    if (status != nullptr) sub_block_shift_bits = 2;
+    if (status != nullptr) sub_block_shift_bits = 1;
     status = api.KernelInfoGetAttribute_int64(info, "convert_to_bfloat_before_bfp", &convert_to_bfloat_before_bfp);
     if (status != nullptr) convert_to_bfloat_before_bfp = 0;
     status = api.KernelInfoGetAttribute_int64(info, "use_compiler_version_cpu_kernel", &use_compiler_version_cpu_kernel);

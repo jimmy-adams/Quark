@@ -8,6 +8,7 @@ of Quark.
 -  :doc:`AdaRound and AdaQuant <tutorial_adaround_adaquant>`
 -  :doc:`Mixed Precision <tutorial_mix_precision>`
 -  :doc:`BFP16 Quantization <tutorial_bfp16_quantization>`
+-  :doc:`MX Quantization <tutorial_mx_quantization>`
 
 .. raw:: html
 

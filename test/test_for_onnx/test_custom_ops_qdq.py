@@ -13,59 +13,6 @@ import numpy as np
 from quark.onnx.operators.custom_ops import get_library_path
 
 
-def test_custom_op(data_type: TensorProto.DataType, scale: Any, zero_point: Any, quant_type: Any) -> None:
-    '''
-    y_scale_initializer = onnx.numpy_helper.from_array(scale, name="y_scale")
-    y_zp_initializer = onnx.numpy_helper.from_array(zero_point,
-                                                    name="y_zero_point")
-    x_scale_initializer = onnx.numpy_helper.from_array(scale, name="x_scale")
-    x_zp_initializer = onnx.numpy_helper.from_array(zero_point,
-                                                    name="x_zero_point")
-    initializers = [
-        y_scale_initializer, y_zp_initializer, x_scale_initializer,
-        x_zp_initializer
-    ]
-    '''
-
-    # quantize params as constant
-    quantize_param_nodes = [
-        helper.make_node("Constant", [], ["y_scale"],
-                         value=onnx.helper.make_tensor("y_scale", data_type, scale.shape, scale)),
-        helper.make_node("Constant", [], ["y_zero_point"],
-                         value=onnx.helper.make_tensor("y_zero_point", quant_type, zero_point.shape, zero_point)),
-        helper.make_node("Constant", [], ["x_scale"],
-                         value=onnx.helper.make_tensor("x_scale", data_type, scale.shape, scale)),
-        helper.make_node("Constant", [], ["x_zero_point"],
-                         value=onnx.helper.make_tensor("zero_point", quant_type, zero_point.shape, zero_point))
-    ]
-
-    graph_def = helper.make_graph(
-        nodes=[
-            helper.make_node(
-                "VitisQuantizeLinear",
-                ["x", "y_scale", "y_zero_point"],
-                ["q_out"],
-                domain="com.vai.quantize",
-            ),
-            helper.make_node(
-                "VitisDequantizeLinear",
-                ["q_out", "x_scale", "x_zero_point"],
-                ["y"],
-                domain="com.vai.quantize",
-            )
-        ] + quantize_param_nodes,
-        name="test-qdq",
-        inputs=[helper.make_tensor_value_info("x", data_type, shape=None)],
-        outputs=[helper.make_tensor_value_info("y", data_type, shape=None)],
-        # initializer=initializers
-    )
-
-    produce_opset_version = 11  # you could set any opset here
-    opset_imports = [onnx.helper.make_operatorsetid("", produce_opset_version)]
-    model_def = helper.make_model(graph_def, producer_name="quark.onnx", ir_version=8, opset_imports=opset_imports)
-    onnx.save(model_def, "test.onnx")
-
-
 def run(inputs: Any) -> Any:
     # Load library and create session
     so = onnxruntime.SessionOptions()
@@ -119,6 +66,58 @@ if __name__ == "__main__":
     #     ref = ReferenceEvaluator(onnx_model)
     #     return ref.run(None, {"X": arr.astype(np.float32)})[0]
 
+    def _create_model(data_type: TensorProto.DataType, scale: Any, zero_point: Any, quant_type: Any) -> None:
+        '''
+        y_scale_initializer = onnx.numpy_helper.from_array(scale, name="y_scale")
+        y_zp_initializer = onnx.numpy_helper.from_array(zero_point,
+                                                        name="y_zero_point")
+        x_scale_initializer = onnx.numpy_helper.from_array(scale, name="x_scale")
+        x_zp_initializer = onnx.numpy_helper.from_array(zero_point,
+                                                        name="x_zero_point")
+        initializers = [
+            y_scale_initializer, y_zp_initializer, x_scale_initializer,
+            x_zp_initializer
+        ]
+        '''
+
+        # quantize params as constant
+        quantize_param_nodes = [
+            helper.make_node("Constant", [], ["y_scale"],
+                             value=onnx.helper.make_tensor("y_scale", data_type, scale.shape, scale)),
+            helper.make_node("Constant", [], ["y_zero_point"],
+                             value=onnx.helper.make_tensor("y_zero_point", quant_type, zero_point.shape, zero_point)),
+            helper.make_node("Constant", [], ["x_scale"],
+                             value=onnx.helper.make_tensor("x_scale", data_type, scale.shape, scale)),
+            helper.make_node("Constant", [], ["x_zero_point"],
+                             value=onnx.helper.make_tensor("zero_point", quant_type, zero_point.shape, zero_point))
+        ]
+
+        graph_def = helper.make_graph(
+            nodes=[
+                helper.make_node(
+                    "VitisQuantizeLinear",
+                    ["x", "y_scale", "y_zero_point"],
+                    ["q_out"],
+                    domain="com.vai.quantize",
+                ),
+                helper.make_node(
+                    "VitisDequantizeLinear",
+                    ["q_out", "x_scale", "x_zero_point"],
+                    ["y"],
+                    domain="com.vai.quantize",
+                )
+            ] + quantize_param_nodes,
+            name="test-qdq",
+            inputs=[helper.make_tensor_value_info("x", data_type, shape=None)],
+            outputs=[helper.make_tensor_value_info("y", data_type, shape=None)],
+            # initializer=initializers
+        )
+
+        produce_opset_version = 11  # you could set any opset here
+        opset_imports = [onnx.helper.make_operatorsetid("", produce_opset_version)]
+        model_def = helper.make_model(graph_def, producer_name="quark.onnx", ir_version=8, opset_imports=opset_imports)
+        onnx.save(model_def, "test.onnx")
+
     quant_type = TensorProto.BFLOAT16
     if quant_type == TensorProto.UINT8:
         zero_point = np.random.random(quant_shape).astype(np.uint8)
@@ -141,7 +140,7 @@ if __name__ == "__main__":
     else:
         raise ValueError("quant type {} is not supported yet.".format(quant_type))
 
-    test_custom_op(data_type, scale, zero_point, quant_type)
+    _create_model(data_type, scale, zero_point, quant_type)
 
     y = run({"x": x})
     print("x : {} \nscale : {} \nzero_point : {} \ny : {}".format(x, scale, zero_point, y))

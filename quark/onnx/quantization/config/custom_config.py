@@ -170,12 +170,29 @@ BF16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                  activation_type=VitisQuantType.QBFloat16,
                                  weight_type=VitisQuantType.QBFloat16)
 
-BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax, quant_format=VitisQuantFormat.BFPFixNeuron)
+BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                  quant_format=VitisQuantFormat.BFPFixNeuron,
+                                  extra_options={
+                                      'BFPAttributes': {
+                                          'bfp_method': "to_bfp",
+                                          'axis': 1,
+                                          'bit_width': 16,
+                                          'block_size': 8,
+                                          'rounding_mode': 0,
+                                      }
+                                  })
 
 BFP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                            quant_format=VitisQuantFormat.BFPFixNeuron,
                                            include_fast_ft=True,
                                            extra_options={
+                                               'BFPAttributes': {
+                                                   'bfp_method': "to_bfp",
+                                                   'axis': 1,
+                                                   'bit_width': 16,
+                                                   'block_size': 8,
+                                                   'rounding_mode': 0,
+                                               },
                                                'FastFinetune': {
                                                    'DataSize': 100,
                                                    'FixedSeed': 1705472343,
@@ -188,6 +205,17 @@ BFP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Mi
                                                    'EarlyStop': True,
                                                }
                                            })
+
+MXINT8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                   quant_format=VitisQuantFormat.MXFixNeuron,
+                                   extra_options={
+                                       'MXAttributes': {
+                                           'element_dtype': 'MXINT8',
+                                           'axis': 1,
+                                           'block_size': 8,
+                                           'rounding_mode': 0,
+                                       },
+                                   })
 
 S16S16_MIXED_S8S8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
                                               quant_format=VitisQuantFormat.QDQ,
@@ -318,6 +346,7 @@ DefaultConfigMapping = {
     'BF16': BF16_CONFIG,
     'BFP16': BFP16_CONFIG,
     'BFP16_ADAQUANT': BFP16_ADAQUANT_CONFIG,
+    'MXINT8': MXINT8_CONFIG,
     'S16S16_MIXED_S8S8': S16S16_MIXED_S8S8_CONFIG,
     'BF16_MIXED_BFP16_ADAQUANT': BF16_MIXED_BFP16_ADAQUANT_CONFIG,
     # configs for amateur

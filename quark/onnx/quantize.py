@@ -413,7 +413,7 @@ def quantize_static(
     add_or_update_opset_import(model, ms_domain, 1)
     if quant_format == VitisQuantFormat.QDQ:
         add_or_update_opset_import(model, VAI_DOMAIN, 1)
-    if quant_format in [VitisQuantFormat.QDQ, VitisQuantFormat.BFPFixNeuron]:
+    if quant_format in [VitisQuantFormat.QDQ, VitisQuantFormat.BFPFixNeuron, VitisQuantFormat.MXFixNeuron]:
         add_or_update_opset_import(model, COP_DOMAIN, 1)
 
     fuse_instance_norm = False
@@ -644,7 +644,26 @@ def quantize_static(
         calibrate_method = Int16Method.MinMax
 
     if not extra_options.get("UseMatMulNBits", False):
-        if calibrate_method in CalibrationMethod:
+        # BFP and MX quantization don't need calibration, so they are not sensitive to calibration method
+        if quant_format in [VitisQuantFormat.BFPFixNeuron, VitisQuantFormat.MXFixNeuron]:
+            quantizer = VitisBFPQuantizer(
+                model,
+                per_channel,
+                reduce_range,
+                mode,
+                quant_format,
+                True,
+                weight_type,
+                activation_type,
+                tensors_range,
+                nodes_to_quantize,
+                nodes_to_exclude,
+                op_types_to_quantize,
+                calibrate_method,
+                quantized_tensor_type,
+                extra_options,
+            )
+        elif calibrate_method in CalibrationMethod:
             if quant_format is QuantFormat.QOperator:
                 quantizer = ONNXQuantizer(
                     model,
@@ -700,24 +719,6 @@ def quantize_static(
                     reduce_range,
                     mode,
                     quant_format,
-                    True,
-                    weight_type,
-                    activation_type,
-                    tensors_range,
-                    nodes_to_quantize,
-                    nodes_to_exclude,
-                    op_types_to_quantize,
-                    calibrate_method,
-                    quantized_tensor_type,
-                    extra_options,
-                )
-            # add Quantizer for BFP
-            elif quant_format is VitisQuantFormat.BFPFixNeuron:
-                quantizer = VitisBFPQuantizer(
-                    model,
-                    per_channel,
-                    reduce_range,
-                    mode,
                     True,
                     weight_type,
                     activation_type,
@@ -791,24 +792,6 @@ def quantize_static(
                     reduce_range,
                     mode,
                     quant_format,
-                    True,
-                    weight_type,
-                    activation_type,
-                    tensors_range,
-                    nodes_to_quantize,
-                    nodes_to_exclude,
-                    op_types_to_quantize,
-                    calibrate_method,
-                    quantized_tensor_type,
-                    extra_options,
-                )
-            # add Quantizer for BFP
-            elif quant_format is VitisQuantFormat.BFPFixNeuron:
-                quantizer = VitisBFPQuantizer(
-                    model,
-                    per_channel,
-                    reduce_range,
-                    mode,
                     True,
                     weight_type,
                     activation_type,

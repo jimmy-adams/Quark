@@ -17,6 +17,7 @@
 #include "custom_op_in.h"
 #include "custom_op_lstm.h"
 #include "custom_op_bfp.h"
+#include "custom_op_mx.h"
 
 #define ORT_TRY try
 #define ORT_CATCH(x) catch (x)
@@ -246,6 +247,7 @@ OrtStatus* ORT_API_CALL RegisterCustomOps(OrtSessionOptions* options, const OrtA
   static const CustomInstanceNormalization c_CustomIN;
   static const CustomLSTM c_CustomLSTM;
   static const BFPFixNeuron c_BFPFixNeuron;
+  static const MXFixNeuron c_MXFixNeuron;
 
   OrtStatus* result = nullptr;
 
@@ -256,6 +258,7 @@ OrtStatus* ORT_API_CALL RegisterCustomOps(OrtSessionOptions* options, const OrtA
     domain.Add(&c_CustomIN);
     domain.Add(&c_CustomLSTM);
     domain.Add(&c_BFPFixNeuron);
+    domain.Add(&c_MXFixNeuron);
 
     Ort::UnownedSessionOptions session_options(options);
     session_options.Add(domain);

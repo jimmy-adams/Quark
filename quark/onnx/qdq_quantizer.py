@@ -40,9 +40,10 @@ from .quant_utils import (
     __version__,
     VitisQuantType,
     FIX_OP_NAME,
-    # add BFP
     BFPFIX_OP_NAME,
     BFPFIX_OP_DEFAULT_ATTRS,
+    MXFIX_OP_NAME,
+    MXFIX_OP_DEFAULT_ATTRS,
     VAI_DOMAIN,
     COP_DOMAIN,
     COP_QUANT_OP_NAME,
@@ -1816,6 +1817,7 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
         per_channel (bool): Whether to perform per-channel quantization.
         reduce_range (bool): Whether to reduce the quantization range.
         mode (QuantizationMode.QLinearOps): The quantization mode to be used.
+        quant_format (Any): The format for quantization.
         static (bool): Whether to use static quantization.
         weight_qType (Any): The quantization type for weights.
         activation_qType (Any): The quantization type for activations.
@@ -1833,7 +1835,9 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
     Attributes:
         int32_bias (bool): Whether to quantize bias as int32.
         is_activation_symmetric (bool): Whether to use symmetric quantization for activations.
-        bfp_attrs (Dict[str, Any]): Attributes for BFP quantization.
+        quant_format (Any): The format for quantization.
+        fn_type: (string): The op type of the fix neuron.
+        fn_attrs (Dict[str, Any]): Attributes for BFP/MX fix neuron.
     """
 
     def __init__(self,
@@ -1841,6 +1845,7 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
                  per_channel: bool,
                  reduce_range: bool,
                  mode: QuantizationMode.QLinearOps,
+                 quant_format: Any,
                  static: bool,
                  weight_qType: Any,
                  activation_qType: Any,
@@ -1870,57 +1875,73 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
             quantized_tensor_type (Dict[Any, Any], optional): Dictionary specifying quantized tensor types.
             extra_options (Optional[Dict[str, Any]], optional): Additional options for quantization.
         """
-        super().__init__(model, per_channel, reduce_range, mode, static, weight_qType, activation_qType, tensors_range,
-                         nodes_to_quantize, nodes_to_exclude, op_types_to_quantize, calibrate_method,
+        # For the self-defined quantization type, no need to pass the type to super class
+        super().__init__(model, per_channel, reduce_range, mode, static, QuantType.QInt8, QuantType.QInt8,
+                         tensors_range, nodes_to_quantize, nodes_to_exclude, op_types_to_quantize, calibrate_method,
                          quantized_tensor_type, extra_options)
 
         self.int32_bias = False
         if extra_options is not None and "Int32Bias" in extra_options and extra_options["Int32Bias"]:
             self.int32_bias = extra_options["Int32Bias"]
-            logger.warning("Will not quantize Bias since do not support Int32Bias in BFP mode")
+            logger.warning("Will not quantize Bias since do not support Int32Bias in BFP/MX mode")
 
         self.is_activation_symmetric = True
         if self.extra_options is not None and "ActivationSymmetric" in self.extra_options and not self.extra_options[
                 "ActivationSymmetric"]:
             self.is_activation_symmetric = self.extra_options["ActivationSymmetric"]
-            logger.warning("Setting ActivationSymmetric to False has no effect on BFP mode")
+            logger.warning("Setting ActivationSymmetric to False has no effect on BFP/MX mode")
 
-        self.bfp_attrs = copy.deepcopy(BFPFIX_OP_DEFAULT_ATTRS)
-        # To compatible with older version settings
-        if extra_options is not None and 'bfp_method' in extra_options:
-            self.bfp_attrs['bfp_method'] = extra_options['bfp_method']
-        if extra_options is not None and 'bit_width' in extra_options:
-            self.bfp_attrs['bit_width'] = extra_options['bit_width']
-        if extra_options is not None and 'block_size' in extra_options:
-            self.bfp_attrs['block_size'] = extra_options['block_size']
-        if extra_options is not None and 'sub_block_shift_bits' in extra_options:
-            self.bfp_attrs['sub_block_shift_bits'] = extra_options['sub_block_shift_bits']
-        # Get attributes for BFPFixNeuron
-        if extra_options is not None and "BFPAttributes" in extra_options:
-            self.bfp_attrs.update(extra_options["BFPAttributes"])
+        self.quant_format = quant_format
+        assert self.quant_format in [VitisQuantFormat.BFPFixNeuron, VitisQuantFormat.MXFixNeuron]
 
-    def _create_fn_nodes(self, q_input: Any, dq_output: Any, dequant_node_name: str, axis: Any = None) -> None:
+        self.fn_name = ""
+        self.fn_attrs = {}
+        if self.quant_format == VitisQuantFormat.BFPFixNeuron:
+            self.fn_name = BFPFIX_OP_NAME
+            self.fn_attrs = copy.deepcopy(BFPFIX_OP_DEFAULT_ATTRS)
+            # Get attributes for BFPFixNeuron
+            if extra_options is not None and "BFPAttributes" in extra_options:
+                self.fn_attrs.update(extra_options["BFPAttributes"])
+        else:
+            self.fn_name = MXFIX_OP_NAME
+            self.fn_attrs = copy.deepcopy(MXFIX_OP_DEFAULT_ATTRS)
+            # Get attributes for MXFixNeuron
+            if extra_options is not None and "MXAttributes" in extra_options:
+                self.fn_attrs.update(extra_options["MXAttributes"])
+
+    def _create_fn_nodes(self,
+                         q_input: Any,
+                         dq_output: Any,
+                         dequant_node_name: str,
+                         axis: Any = None,
+                         convert_to: Any = None) -> None:
         """
         create fix_neuron node
         """
-        bfp_neuron_node = onnx.helper.make_node(
-            BFPFIX_OP_NAME,
+        fix_neuron_node = onnx.helper.make_node(
+            self.fn_name,
             [q_input],
             [dq_output],
             dequant_node_name,
-            axis=axis,
-            domain="com.vai.quantize",
+            domain=COP_DOMAIN,
         )
 
-        for k, v in self.bfp_attrs.items():
-            bfp_neuron_node.attribute.append(onnx.helper.make_attribute(k, v))
-        self.model.add_nodes([bfp_neuron_node])
+        for k, v in self.fn_attrs.items():
+            if k == "axis" and axis is not None:
+                v = axis
+            elif k == "convert_to_bfloat_before_bfp" and convert_to is not None:
+                v = convert_to
+            fix_neuron_node.attribute.append(onnx.helper.make_attribute(k, v))
 
-    def _add_fn_pair_for_weight(self, weight_proto: TensorProto, axis: Any = None) -> None:
+        self.model.add_nodes([fix_neuron_node])
+
+    def _add_fn_pair_for_weight(self, weight_proto: TensorProto) -> None:
         weight_name = weight_proto.name
         quantized_weight_name = weight_name + TENSOR_NAME_QUANT_SUFFIX
         self.model.replace_input_of_all_nodes(weight_name, quantized_weight_name)
-        self._create_fn_nodes(weight_name, quantized_weight_name, add_dequant_suffix(weight_name), axis)
+        axis = 0 if len(weight_proto.dims) == 1 else None  # For scalar, the axis should be 0
+        convert_to = 0  # Initializer is a constant, no conversion required
+        self._create_fn_nodes(weight_name, quantized_weight_name, add_dequant_suffix(weight_name), axis, convert_to)
 
     def _add_fn_pair_for_activation(self, tensor_name: str) -> None:
         q_input = tensor_name
@@ -1944,7 +1965,7 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
                 # Quantize the input
                 initializer = find_by_name(tensor_name, self.model.initializer())
                 if initializer:
-                    self._add_fn_pair_for_weight(initializer, tensor_info.axis)
+                    self._add_fn_pair_for_weight(initializer)
                 else:
                     self._add_fn_pair_for_activation(tensor_name)
 

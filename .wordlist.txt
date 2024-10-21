@@ -207,6 +207,8 @@ MatMulNBits
 MatMulNBitsParams
 maxpool
 MaxLoopNum
+MXAttributes
+MXFixNeuron
 MicroeXponents
 Microscaling
 mininum
@@ -230,6 +232,7 @@ Mul
 mx
 MX
 MXFP
+MXINT
 Nagel
 nbits
 nchw

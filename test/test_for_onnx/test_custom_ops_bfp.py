@@ -17,14 +17,16 @@ def test_custom_op() -> None:
                          bit_width=13,
                          block_size=16,
                          rounding_mode=0,
-                         bfp_method="to_bfp_prime_shared")
+                         bfp_method="to_bfp_prime")
     ],
                                   name="test-model",
                                   inputs=[helper.make_tensor_value_info("input", TensorProto.FLOAT, shape=None)],
                                   outputs=[helper.make_tensor_value_info("out", TensorProto.FLOAT, shape=None)])
-    model_def = helper.make_model(graph_def,
-                                  producer_name="onnx-example",
-                                  opset_imports=[helper.make_operatorsetid('', 19)])
+    model_def = helper.make_model(
+        graph_def,
+        producer_name="onnx-example",
+        ir_version=9,  # Specify the IR version here
+        opset_imports=[helper.make_operatorsetid('', 19)])
     onnx.save(model_def, "test.onnx")
 
 

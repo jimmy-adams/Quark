@@ -5,14 +5,24 @@
 
 #pragma once
 
-#ifndef _INCLUDE_CPU_BFP_H_
-#define _INCLUDE_CPU_BFP_H_
+#ifndef _INCLUDE_CPU_BFP_KERNEL_H_
+#define _INCLUDE_CPU_BFP_KERNEL_H_
+
+#include <stdint.h>
 
 enum rounding_mode_enum {
   STD_ROUND = 0, // round half away from zero
   DPU_ROUND = 1, // round half upward
   PY3_ROUND = 2  // round half to even
 };
+
+uint32_t GetExponentCPU(float v);
+
+uint32_t GetMaxExponentCPU(const float* input, int n);
+
+float dpu_round(float x);
+
+float py3_round(float x);
 
 void LaunchBFPCPUKernel(const float* input,
                           float* output,
@@ -33,4 +43,4 @@ void LaunchBFPPrimeCPUKernel(const float* input,
                              const int sub_block_shift_bits,
                              const int rounding_mode);
 
-#endif // _INCLUDE_CPU_BFP_H_
+#endif // _INCLUDE_CPU_BFP_KERNEL_H_

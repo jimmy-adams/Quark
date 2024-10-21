@@ -15,37 +15,6 @@ from quark.onnx.operators.custom_ops import get_library_path
 data_type_mapping = {"float32": TensorProto.FLOAT, "bfloat16": TensorProto.BFLOAT16}
 
 
-def test_custom_op(data_type: TensorProto.DataType, data_shape: Tuple[int, ...]) -> None:
-    gamma = np.ones(data_shape).astype(np.float32)
-    beta = np.zeros(data_shape).astype(np.float32)
-
-    in_param_nodes = [
-        helper.make_node("Constant", [], ["gamma"],
-                         value=onnx.helper.make_tensor("y_scale", data_type, data_shape, gamma)),
-        helper.make_node("Constant", [], ["beta"],
-                         value=onnx.helper.make_tensor("y_zero_point", data_type, data_shape, beta)),
-    ]
-
-    graph_def = helper.make_graph(
-        nodes=[
-            helper.make_node(
-                "VitisInstanceNormalization",
-                ["x", "gamma", "beta"],
-                ["y"],
-                domain="com.vai.quantize",
-            ),
-        ] + in_param_nodes,
-        name="test-in",
-        inputs=[helper.make_tensor_value_info("x", data_type, shape=None)],
-        outputs=[helper.make_tensor_value_info("y", data_type, shape=None)],
-    )
-
-    produce_opset_version = 11  # you could set any opset here
-    opset_imports = [onnx.helper.make_operatorsetid("", produce_opset_version)]
-    model_def = helper.make_model(graph_def, producer_name="quark.onnx", ir_version=8, opset_imports=opset_imports)
-    onnx.save(model_def, "test.onnx")
-
-
 def run(inputs: Any) -> Any:
     # Load library and create session
     so = onnxruntime.SessionOptions()
@@ -88,6 +57,36 @@ if __name__ == "__main__":
         ref = ReferenceEvaluator(onnx_model)
         return ref.run(None, {"X": arr.astype(np.float32)})[0]
 
+    def _create_model(data_type: TensorProto.DataType, data_shape: Tuple[int, ...]) -> None:
+        gamma = np.ones(data_shape).astype(np.float32)
+        beta = np.zeros(data_shape).astype(np.float32)
+
+        in_param_nodes = [
+            helper.make_node("Constant", [], ["gamma"],
+                             value=onnx.helper.make_tensor("y_scale", data_type, data_shape, gamma)),
+            helper.make_node("Constant", [], ["beta"],
+                             value=onnx.helper.make_tensor("y_zero_point", data_type, data_shape, beta)),
+        ]
+
+        graph_def = helper.make_graph(
+            nodes=[
+                helper.make_node(
+                    "VitisInstanceNormalization",
+                    ["x", "gamma", "beta"],
+                    ["y"],
+                    domain="com.vai.quantize",
+                ),
+            ] + in_param_nodes,
+            name="test-in",
+            inputs=[helper.make_tensor_value_info("x", data_type, shape=None)],
+            outputs=[helper.make_tensor_value_info("y", data_type, shape=None)],
+        )
+
+        produce_opset_version = 11  # you could set any opset here
+        opset_imports = [onnx.helper.make_operatorsetid("", produce_opset_version)]
+        model_def = helper.make_model(graph_def, producer_name="quark.onnx", ir_version=8, opset_imports=opset_imports)
+        onnx.save(model_def, "test.onnx")
+
     if data_type == TensorProto.FLOAT:
         # x = np.ones(data_shape).astype(np.float32)
         x = np.random.random(data_shape).astype(np.float32)
@@ -98,7 +97,7 @@ if __name__ == "__main__":
     else:
         raise ValueError("data type {} is not supported yet.".format(data_type))
 
-    test_custom_op(data_type, data_shape[1:2])
+    _create_model(data_type, data_shape[1:2])
 
     y = run({"x": x})
     print("x : {} \ny : {}".format(x, y))
