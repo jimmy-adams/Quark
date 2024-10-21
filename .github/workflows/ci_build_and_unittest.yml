@@ -127,8 +127,12 @@ jobs:
         cp .coverage_* ./htmlcov/
         [ -f "./htmlcov/.gitignore" ] && rm ./htmlcov/.gitignore
         # caculate coverage rate of quark/torch and quark/onnx
-        coverage html --include="../quark/torch/*" -d coverage_torch
-        coverage html --include="../quark/onnx/*" -d coverage_onnx
+        if [[ "${{ env.test_target }}" == "torch" || "${{ env.test_target }}" == "all" ]]; then
+            coverage html --include="../quark/torch/*" -d coverage_torch
+        fi
+        if [[ "${{ env.test_target }}" == "onnx" || "${{ env.test_target }}" == "all" ]]; then
+            coverage html --include="../quark/onnx/*" -d coverage_onnx
+        fi
         if [[ -f htmlcov/index.html && -f htmlcov/class_index.html && -f htmlcov/function_index.html && -f coverage_torch/index.html && -f coverage_onnx/index.html ]]; then
             coverage_torch=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_torch/index.html)
             coverage_onnx=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_onnx/index.html)
