@@ -483,7 +483,8 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     if args.quant_algo == 'awq':
         # AWQ is only tested with w_int4/uint4_per_group quantization in Quark
         assert args.quant_scheme in [
-            'w_uint4_per_group_asym', "w_int4_per_group_sym", "w_int8_per_group_sym", "w_uint8_per_group_asym"
+            'w_uint4_per_group_asym', "w_int4_per_group_sym", "w_int8_per_group_sym", "w_uint8_per_group_asym",
+            "w_uint4_per_group_a_int8_per_tensor", "w_uint4_per_channel_asym", "w_uint4_per_channel_a_int8_per_tensor"
         ]
         quant_config = replace(quant_config, algo_config=AWQConfig())
         if "llama-3-8" in args.model_dir.lower():  # LLaMA-3 has GQA (Group Query Attention)

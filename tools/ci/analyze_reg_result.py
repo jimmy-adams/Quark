@@ -195,14 +195,14 @@ def compare_vision_accs(model_list, quant_config_list, golden_file, curr_file, l
             if config == "qat":
                 if model == 'mobilenetv2':
                     # if curr_data - df_curr.at[model, 'ptq'] < 3:
-                    if curr_data < 68:
+                    if curr_data < 68 or compared_result == 'ERROR':
                         error_count += 1
                         err_overview_df.loc[len(err_overview_df)] = compared_line
                     elif 'drops' in compared_result:
                         acc_diff_count += 1
                         acc_diff_df.loc[len(acc_diff_df)] = compared_line
                 if model == 'resnet18':
-                    if curr_data < df_curr.at[model, 'ptq']:
+                    if curr_data < df_curr.at[model, 'ptq'] or compared_result == 'ERROR':
                         error_count += 1
                         err_overview_df.loc[len(err_overview_df)] = compared_line
                     elif 'drops' in compared_result:
@@ -368,6 +368,7 @@ def compare_llm_accs(model_list, quant_config_list, golden_file, curr_file, log_
                     curr_data = df_curr.at[model, fmt]
                 else:
                     print(f"The target file {tgt} for perplexity information was not found")
+                    date_str = 0
                     curr_data = pd.NA
                 compared_result = compare_single_acc(golden_data, curr_data)
                 compared_line = {'model': model, 'config': fmt, 'golden': golden_data, 'current': curr_data, 'diff': compared_result, 'duration': date_str}
