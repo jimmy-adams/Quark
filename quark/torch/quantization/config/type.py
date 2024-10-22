@@ -55,6 +55,7 @@ class Dtype(Enum):
     mx = "mx"
     mx6 = "mx6"
     mx9 = "mx9"
+    bfp16 = "bfp16"
 
     @staticmethod
     def from_str(s: str) -> "Dtype":

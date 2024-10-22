@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import torch
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
@@ -35,9 +35,9 @@ torch.manual_seed(seed=seed)
 @pytest.mark.gpu_test
 def test_lsq_FakeQuantize():
     data = torch.randn((1, 3, 16, 16)).to(torch_device)
-    lsq_quantizer_weight = FakeQuantize(
+    lsq_quantizer_weight = ScaledFakeQuantize(
         DEFAULT_QAT_INT8_PER_CHANNEL_SPEC_LSQ_WEIGHT, device=torch_device)
-    lsq_quantizer_input = FakeQuantize(
+    lsq_quantizer_input = ScaledFakeQuantize(
         DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_INPUT, device=torch_device)
 
     output1 = lsq_quantizer_weight(data)

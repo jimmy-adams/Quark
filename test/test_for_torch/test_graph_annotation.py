@@ -11,7 +11,7 @@ import torch
 import torch.nn as nn
 from torch.fx import Node
 from torch._export import capture_pre_autograd_graph
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.graph.processor import insert_quantizer
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
@@ -224,7 +224,7 @@ def test_annotation_element_arithmetic():
     quantized_model(example_inputs[0])
     count_quantizer = 0
     for module in quantized_model.modules():
-        if isinstance(module, FakeQuantize):
+        if isinstance(module, ScaledFakeQuantize):
             count_quantizer += 1
     assert count_quantizer == 16, "The total quantizer in this model should be 16"
     print("Finish test: test_annotation_element_arithmetic")

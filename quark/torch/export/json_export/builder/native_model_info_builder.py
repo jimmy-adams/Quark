@@ -6,7 +6,7 @@
 from typing import Dict, Any, Union
 import torch
 import torch.nn as nn
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.export.config.config import JsonExporterConfig
 
 
@@ -25,7 +25,7 @@ class NativeModelInfoBuilder:
         return False
 
     @staticmethod
-    def _build_quant_info(quantizer: FakeQuantize, param_dict: Dict[str, torch.Tensor], tensor_type: str,
+    def _build_quant_info(quantizer: ScaledFakeQuantize, param_dict: Dict[str, torch.Tensor], tensor_type: str,
                           node_name: str) -> Dict[str, Union[str, int, float, None]]:
         quant_dict: Dict[str, Union[str, int, float, None]] = {}
         scale_name = f"{tensor_type}_scale"

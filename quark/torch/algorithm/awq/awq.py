@@ -317,9 +317,9 @@ class AwqProcessor(BaseAlgoProcessor):
                                w: torch.Tensor,
                                linear_layer: nn.Linear,
                                get_scale_zp: bool = False) -> torch.Tensor:
-        from quark.torch.quantization.tensor_quantize import FakeQuantize
+        from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
         for module in linear_layer.modules():
-            if isinstance(module, FakeQuantize):
+            if isinstance(module, ScaledFakeQuantize):
                 module.enable_observer()
                 module.enable_fake_quant()
 
@@ -340,7 +340,7 @@ class AwqProcessor(BaseAlgoProcessor):
         linear_layer._weight_quantizer.observer.reset_min_max_vals()
         linear_layer._weight_quantizer.observer.to(self.device)
         for module in linear_layer.modules():
-            if isinstance(module, FakeQuantize):
+            if isinstance(module, ScaledFakeQuantize):
                 module.disable_observer()
                 module.disable_fake_quant()
 

@@ -8,7 +8,7 @@ import torch
 import torch.fx
 from torch import ops  # type: ignore[attr-defined]
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.shares.utils.log import DebugLogger, ScreenLogger
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
@@ -130,7 +130,7 @@ def _active_bn_(model: torch.fx.GraphModule, enable: bool = True) -> None:
 # During eval, disable observer update
 def _enable_observer(model: torch.fx.GraphModule, enable: bool = True) -> None:
     for module in model.modules():
-        if isinstance(module, FakeQuantize):
+        if isinstance(module, ScaledFakeQuantize):
             if enable is True:
                 module.enable_observer()
             else:
@@ -145,7 +145,7 @@ def _enable_observer(model: torch.fx.GraphModule, enable: bool = True) -> None:
 # During eval,  enable FakeQuantize
 def _enable_fake_quant(model: torch.fx.GraphModule, enable: bool = True) -> None:
     for module in model.modules():
-        if isinstance(module, FakeQuantize):
+        if isinstance(module, ScaledFakeQuantize):
             if enable is True:
                 module.enable_fake_quant()
             else:

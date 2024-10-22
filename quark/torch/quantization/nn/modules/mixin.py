@@ -4,7 +4,7 @@
 #
 import torch
 from typing import Optional, Any, Dict
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
 
 
@@ -16,29 +16,29 @@ class QuantMixin(torch.nn.Module):
         self._output_qspec = quant_config.output_tensors
         self._weight_qspec = quant_config.weight
         self._bias_qspec = quant_config.bias
-        self._input_quantizer = FakeQuantize(self._input_qspec, device, **
-                                             kwargs) if self._input_qspec is not None else None
-        self._output_quantizer = FakeQuantize(self._output_qspec, device, **
-                                              kwargs) if self._output_qspec is not None else None
-        self._weight_quantizer = FakeQuantize(self._weight_qspec, device, **
-                                              kwargs) if self._weight_qspec is not None else None
-        self._bias_quantizer = FakeQuantize(self._bias_qspec, device, **
-                                            kwargs) if self._bias_qspec is not None else None
+        self._input_quantizer = FakeQuantizeBase.get_fake_quantize(self._input_qspec, device, **
+                                                                   kwargs) if self._input_qspec is not None else None
+        self._output_quantizer = FakeQuantizeBase.get_fake_quantize(self._output_qspec, device, **
+                                                                    kwargs) if self._output_qspec is not None else None
+        self._weight_quantizer = FakeQuantizeBase.get_fake_quantize(self._weight_qspec, device, **
+                                                                    kwargs) if self._weight_qspec is not None else None
+        self._bias_quantizer = FakeQuantizeBase.get_fake_quantize(self._bias_qspec, device, **
+                                                                  kwargs) if self._bias_qspec is not None else None
 
     @property
-    def input_quantizer(self) -> Optional[FakeQuantize]:
+    def input_quantizer(self) -> Optional[FakeQuantizeBase]:
         return self._input_quantizer
 
     @property
-    def weight_quantizer(self) -> Optional[FakeQuantize]:
+    def weight_quantizer(self) -> Optional[FakeQuantizeBase]:
         return self._weight_quantizer
 
     @property
-    def output_quantizer(self) -> Optional[FakeQuantize]:
+    def output_quantizer(self) -> Optional[FakeQuantizeBase]:
         return self._output_quantizer
 
     @property
-    def bias_quantizer(self) -> Optional[FakeQuantize]:
+    def bias_quantizer(self) -> Optional[FakeQuantizeBase]:
         return self._bias_quantizer
 
     @property

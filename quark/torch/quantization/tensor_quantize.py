@@ -46,8 +46,11 @@ class FakeQuantizeBase(ABC, nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         pass
 
-    @abstractmethod
     def calculate_qparams(self, x: torch.Tensor) -> None:
+        pass
+
+    @abstractmethod
+    def to_freezed_module(self) -> nn.Module:
         pass
 
     def enable_fake_quant(self, enabled: bool = True) -> None:
@@ -93,8 +96,17 @@ class FakeQuantizeBase(ABC, nn.Module):
         buffer = buffer.to(input_tensor_device)
         setattr(self, buffer_name, buffer)
 
+    @staticmethod  # type: ignore
+    def get_fake_quantize(quant_spec: QuantizationSpec,
+                          device: Optional[torch.device] = None,
+                          **kwargs) -> 'FakeQuantizeBase':
+        if quant_spec.dtype in [Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.bfp16]:
+            return NonScaledFakeQuantize(quant_spec=quant_spec, device=device)
+        else:
+            return ScaledFakeQuantize(quant_spec=quant_spec, device=device, **kwargs)
 
-class FakeQuantize(FakeQuantizeBase):
+
+class ScaledFakeQuantize(FakeQuantizeBase):
     scale: torch.Tensor
     zero_point: torch.Tensor
 
@@ -176,7 +188,7 @@ class FakeQuantize(FakeQuantizeBase):
             else:
                 mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
 
-                X = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
+                X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
                     self.dtype.value,
                     X,
                     self.scale,
@@ -245,13 +257,31 @@ class FakeQuantize(FakeQuantizeBase):
         super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
                                       error_msgs)  # type: ignore
 
+    def to_freezed_module(self) -> nn.Module:
+        freezed_fake_quantize_model = FreezedScaledFakeQuantize(self.dtype)
+        if self.dtype in [
+                Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
+                Dtype.mx9
+        ]:
+            freezed_fake_quantize_model.register_buffer('scale', self.scale)
+            freezed_fake_quantize_model.register_buffer('zero_point', self.zero_point)
+        freezed_fake_quantize_model.qscheme = self.qscheme
+        freezed_fake_quantize_model.qscheme_str_name = self.qscheme_str_name
+        freezed_fake_quantize_model.ch_axis = self.ch_axis
+        freezed_fake_quantize_model.group_size = self.group_size
+        freezed_fake_quantize_model.round_method = self.round_method
+        freezed_fake_quantize_model.quant_min = getattr(self, 'quant_min', None)
+        freezed_fake_quantize_model.quant_max = getattr(self, 'quant_max', None)
+        freezed_fake_quantize_model.mx_element_dtype = self.mx_element_dtype
+        return freezed_fake_quantize_model
 
-class FreezedFakeQuantize(nn.Module):
+
+class FreezedScaledFakeQuantize(nn.Module):
     scale: torch.Tensor
     zero_point: torch.Tensor
 
     def __init__(self, dtype: Dtype) -> None:
-        super(FreezedFakeQuantize, self).__init__()
+        super(FreezedScaledFakeQuantize, self).__init__()
         self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
         self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
         self.dtype: Dtype = dtype
@@ -267,28 +297,31 @@ class FreezedFakeQuantize(nn.Module):
     def forward(self, X: torch.Tensor) -> torch.Tensor:
         mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
 
-        X = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
+        X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
             self.dtype.value, X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.group_size,
             self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name, mx_element_dtype_value)
         assert isinstance(X, torch.Tensor)
 
         return X
 
-    @classmethod
-    def from_fake_quantize(cls, fake_quantize_model: FakeQuantize) -> nn.Module:
-        freezed_fake_quantize_model = cls(fake_quantize_model.dtype)
-        if fake_quantize_model.dtype in [
-                Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
-                Dtype.mx9
-        ]:
-            freezed_fake_quantize_model.register_buffer('scale', fake_quantize_model.scale)
-            freezed_fake_quantize_model.register_buffer('zero_point', fake_quantize_model.zero_point)
-        freezed_fake_quantize_model.qscheme = fake_quantize_model.qscheme
-        freezed_fake_quantize_model.qscheme_str_name = fake_quantize_model.qscheme_str_name
-        freezed_fake_quantize_model.ch_axis = fake_quantize_model.ch_axis
-        freezed_fake_quantize_model.group_size = fake_quantize_model.group_size
-        freezed_fake_quantize_model.round_method = fake_quantize_model.round_method
-        freezed_fake_quantize_model.quant_min = getattr(fake_quantize_model, 'quant_min', None)
-        freezed_fake_quantize_model.quant_max = getattr(fake_quantize_model, 'quant_max', None)
-        freezed_fake_quantize_model.mx_element_dtype = fake_quantize_model.mx_element_dtype
-        return freezed_fake_quantize_model
+
+class NonScaledFakeQuantize(FakeQuantizeBase):
+
+    def __init__(self, quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
+        super().__init__(device)
+
+        self.dtype = quant_spec.dtype
+        self.mx_element_dtype = quant_spec.mx_element_dtype
+        self.axis = quant_spec.ch_axis
+        self.group_size = quant_spec.group_size
+        self.is_dynamic = quant_spec.is_dynamic
+
+    def forward(self, X: torch.Tensor) -> torch.Tensor:
+        X = quark.torch.kernel.non_scaled_fake_quantize(  # type: ignore[attr-defined]
+            X, self.dtype.value, self.mx_element_dtype.value if self.mx_element_dtype is not None else "", self.axis,
+            self.group_size)
+        assert isinstance(X, torch.Tensor)
+        return X
+
+    def to_freezed_module(self) -> nn.Module:
+        return self

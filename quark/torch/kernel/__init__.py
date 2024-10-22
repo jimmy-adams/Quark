@@ -102,7 +102,7 @@ quant_fp8_e5m2 = QuantE5M2Function.apply
 dequant_fp8_e5m2 = DequantE5M2Function.apply
 
 
-class FakeQuantizeFunction(Function):
+class ScaledFakeQuantizeFunction(Function):
 
     @staticmethod
     def forward(ctx: Any, quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor,
@@ -118,8 +118,8 @@ class FakeQuantizeFunction(Function):
         qscheme = qscheme if qscheme is not None else 'None'
         mx_element_dtype = 'None' if mx_element_dtype is None else mx_element_dtype
 
-        return ops.quark.fake_quantize(quant_dtype, inputs, scale, zero_point, axis, group_size, quant_min, quant_max,
-                                       round_mode, qscheme, mx_element_dtype)
+        return ops.quark.scaled_fake_quantize(quant_dtype, inputs, scale, zero_point, axis, group_size, quant_min,
+                                              quant_max, round_mode, qscheme, mx_element_dtype)
 
     @staticmethod
     def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
@@ -182,7 +182,31 @@ class FakeQuantizeFunction(Function):
             raise ValueError(f"Unsupported mode: {quant_dtype}")
 
 
-fake_quantize = FakeQuantizeFunction.apply
+scaled_fake_quantize = ScaledFakeQuantizeFunction.apply
+
+
+class NonScaledFakeQuantizeFunction(Function):
+
+    @staticmethod
+    def forward(ctx: Any, input_tensor: torch.Tensor, quant_dtype: str, mx_element_dtype: str, axis: int,
+                block_size: int) -> torch.Tensor:
+        return ops.quark.non_scaled_fake_quantize(input_tensor=input_tensor,
+                                                  quant_dtype=quant_dtype,
+                                                  mx_element_dtype=mx_element_dtype,
+                                                  axis=axis,
+                                                  block_size=block_size)
+
+    @staticmethod
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
+        return grad_outputs, None, None, None, None
+
+    @staticmethod
+    @symbolic_helper.parse_args("s", "v")
+    def symbolic(g: jit_utils.GraphContext, quant_dtype: str, inputs: torch.Tensor) -> torch.Value:
+        return None
+
+
+non_scaled_fake_quantize = NonScaledFakeQuantizeFunction.apply
 
 
 class RealQuantizeFunction(Function):

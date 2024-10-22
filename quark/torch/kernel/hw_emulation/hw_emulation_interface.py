@@ -19,7 +19,7 @@ logger = ScreenLogger(__name__)
 
 __all__ = [
     "quant_fp8_e4m3", "dequant_fp8_e4m3", "quant_fp8_e4m3_with_scale", "dequant_fp8_e4m3_with_scale", "quant_fp8_e5m2",
-    "dequant_fp8_e5m2", "quant_fp8_e5m2_with_scale", "dequant_fp8_e5m2_with_scale", "fake_quantize"
+    "dequant_fp8_e5m2", "quant_fp8_e5m2_with_scale", "dequant_fp8_e5m2_with_scale", "scaled_fake_quantize"
 ]
 
 # namespace
@@ -118,15 +118,14 @@ def quant_dequant_fp8_e5m2(inputs: torch.Tensor) -> torch.Tensor:
 
 
 quant_scope_lib.define(
-    "fake_quantize(str quant_dtype, Tensor inputs, Tensor scale, Tensor zero_point, int axis, int group_size, float quant_min, float quant_max, int round_mode, str qscheme, str mx_element_dtype) -> Tensor"
+    "scaled_fake_quantize(str quant_dtype, Tensor inputs, Tensor scale, Tensor zero_point, int axis, int group_size, float quant_min, float quant_max, int round_mode, str qscheme, str mx_element_dtype) -> Tensor"
 )
 
 
-@log_errors
-@impl(quant_scope_lib, "fake_quantize", "CompositeExplicitAutograd")
-def fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
-                  group_size: int, quant_min: float, quant_max: float, round_mode: int, qscheme: str,
-                  mx_element_dtype: str) -> torch.Tensor:
+@impl(quant_scope_lib, "scaled_fake_quantize", "CompositeExplicitAutograd")
+def scaled_fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
+                         axis: int, group_size: int, quant_min: float, quant_max: float, round_mode: int, qscheme: str,
+                         mx_element_dtype: str) -> torch.Tensor:
     fake_quantizers = {
         Dtype.int4.value: fake_quantize_int,
         Dtype.uint4.value: fake_quantize_int,
@@ -135,10 +134,7 @@ def fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, z
         Dtype.fp8_e4m3.value: fake_quantize_fp8_e4m3,
         Dtype.fp8_e5m2.value: fake_quantize_fp8_e5m2,
         Dtype.bfloat16.value: fake_quantize_with_dtype_convert,
-        Dtype.float16.value: fake_quantize_with_dtype_convert,
-        Dtype.mx.value: fake_quantize_mx,
-        Dtype.mx6.value: partial(fake_quantize_mx6_mx9, quant_bit=5),
-        Dtype.mx9.value: partial(fake_quantize_mx6_mx9, quant_bit=8),
+        Dtype.float16.value: fake_quantize_with_dtype_convert
     }
 
     if quant_dtype not in fake_quantizers:
@@ -159,10 +155,40 @@ def fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, z
     )
 
 
-@impl_abstract("quark::fake_quantize")
+quant_scope_lib.define(
+    "non_scaled_fake_quantize(Tensor input_tensor, str quant_dtype, str mx_element_dtype, int axis, int block_size) -> Tensor"
+)
+
+
+@impl(quant_scope_lib, "non_scaled_fake_quantize", "CompositeExplicitAutograd")
+def non_scaled_fake_quantize(input_tensor: torch.Tensor, quant_dtype: str, mx_element_dtype: str, axis: int,
+                             block_size: int) -> torch.Tensor:
+    fake_quantize_funcs = {
+        Dtype.bfp16.value: fake_quantize_bfp16,
+        Dtype.mx.value: fake_quantize_mx,
+        Dtype.mx6.value: partial(fake_quantize_mx6_mx9, quant_bit=5),
+        Dtype.mx9.value: partial(fake_quantize_mx6_mx9, quant_bit=8),
+    }
+
+    if quant_dtype not in fake_quantize_funcs:
+        logger.error(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
+
+    return fake_quantize_funcs[quant_dtype](input_tensor=input_tensor,
+                                            quant_dtype=quant_dtype,
+                                            mx_element_dtype=mx_element_dtype,
+                                            axis=axis,
+                                            block_size=block_size)
+
+
+@impl_abstract("quark::scaled_fake_quantize")
 def _(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int, group_size: int,
       quant_min: float, quant_max: float, round_mode: int, qscheme: str, mx_element_dtype: str) -> torch.Tensor:
     return torch.empty_like(inputs)
+
+
+@impl_abstract("quark::non_scaled_fake_quantize")
+def _(input_tensor: torch.Tensor, quant_dtype: str, mx_element_dtype: str, axis: int, block_size: int) -> torch.Tensor:
+    return torch.empty_like(input_tensor)
 
 
 def fake_quantize_int(inputs: torch.Tensor,
@@ -344,39 +370,69 @@ def _fake_quantize_with_dtype_convert(inputs: torch.Tensor, quant_dtype: str) ->
     return inputs
 
 
-def fake_quantize_mx(input_tensor: torch.Tensor,
-                     scale: torch.Tensor,
-                     mx_element_dtype: str,
-                     axis: int = -1,
-                     group_size: int = 32,
-                     round_mode: int = 0,
-                     **kwargs: Any) -> torch.Tensor:
-    """Fake Quantization Function for OCP MX datatypes
+def fake_quantize_bfp16(input_tensor: torch.Tensor, axis: int, block_size: int, **kwargs: Any) -> torch.Tensor:
+    block_size = 8
+    input_shape = list(input_tensor.shape)
+    input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
+    eps = torch.finfo(torch.float32).eps
 
-    Args:
-        input_tensor (torch.Tensor): Input tensor.
-        scale (torch.Tensor): Scaling factor.
-        mx_element_dtype (str): Internal element datatype. Choices: fp8_e5m2, fp8_e4m3, fp6_e3m2, fp6_e2m3, fp4.
-            Note: MX int8 is not implemented yet.
-        axis (int, optional): Quantization axis. Defaults to -1.
-        group_size (int, optional): MX group size. Defaults to 32.
-        round_mode (int, optional): Rounding mode. Defaults to 0.
+    block_x = reshape_to_blocks(input_tensor.detach(), block_size, axis)  # type: ignore
+    block_x = block_x.nan_to_num(nan=0.0, posinf=0.0, neginf=0.0)
+    amax, _ = torch.max(torch.abs(block_x), dim=-1)
 
-    Returns:
-        torch.Tensor: Output tensor after QDQ.
-    """
+    scale = torch.pow(2, torch.floor(torch.log2(amax)) - 6)
+    scale = scale.masked_fill(scale == 0.0, eps)
+    zero_point = torch.zeros_like(scale).to(torch.int32)
+
+    quantized_block_x_int = fake_quantize_int(inputs=block_x,
+                                              scale=scale,
+                                              zero_point=zero_point,
+                                              axis=-1,
+                                              group_size=block_size,
+                                              quant_min=-129,
+                                              quant_max=128,
+                                              qscheme=QSchemeType.per_group.value) / scale.unsqueeze(-1)
+    bool_mask = torch.logical_or(quantized_block_x_int >= 128, quantized_block_x_int < -128)
+    scale_adjust = torch.pow(2, torch.any(bool_mask, dim=-1).to(torch.float32))
+    amax *= scale_adjust
+
+    scale = torch.pow(2, torch.floor(torch.log2(amax)) - 6)
+    scale = scale.masked_fill(scale == 0.0, eps)
+    zero_point = torch.zeros_like(scale).to(torch.int32)
+
+    output_tensor = fake_quantize_int(inputs=block_x,
+                                      scale=scale,
+                                      zero_point=zero_point,
+                                      axis=-1,
+                                      group_size=block_size,
+                                      quant_min=-128,
+                                      quant_max=127,
+                                      qscheme=QSchemeType.per_group.value)
+
+    output_tensor = output_tensor.reshape(-1, output_tensor.size(-1) * output_tensor.size(-2))[:, :input_shape[-1]]
+    output_tensor = output_tensor.reshape(input_shape)
+    return output_tensor.transpose(axis, -1)
+
+
+def fake_quantize_mx(input_tensor: torch.Tensor, axis: int, block_size: int, **kwargs: Any) -> torch.Tensor:
+    mx_element_dtype = kwargs["mx_element_dtype"]
+    input_shape = list(input_tensor.shape)
+    input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
+
+    block_x = reshape_to_blocks(input_tensor.detach(), block_size, axis)
+    amax, _ = torch.max(torch.abs(block_x), dim=-1, keepdim=True)
+    ebits, mbits, emax = get_dtype_params(mx_element_dtype)
+    scale = torch.pow(2, torch.floor(torch.log2(amax)) - emax)
+    eps = torch.finfo(torch.float32).eps
+    scale = scale.masked_fill(scale == 0.0, eps)
 
     element_dtype = Dtype(mx_element_dtype)
-
-    ebits, mbits, _ = get_dtype_params(element_dtype)
 
     input_dtype = input_tensor.dtype
     input_tensor = input_tensor.to(torch.float32)
     scale = scale.to(torch.float32)
 
-    shape_list = list(input_tensor.shape)
-    shape_list[axis], shape_list[-1] = shape_list[-1], shape_list[axis]
-    input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
+    input_tensor = reshape_to_blocks(input_tensor, block_size, axis)
 
     # convert input_tensor to different element_dtypes
     if element_dtype == Dtype.int8:
@@ -384,10 +440,10 @@ def fake_quantize_mx(input_tensor: torch.Tensor,
                                                            scale=scale / 64,
                                                            zero_point=torch.zeros_like(scale),
                                                            axis=-1,
-                                                           group_size=group_size,
+                                                           group_size=block_size,
                                                            quant_min=-127,
                                                            quant_max=127,
-                                                           round_mode=round_mode)
+                                                           round_mode=0)
     elif element_dtype == Dtype.fp8_e4m3:
         output_tensor = fake_quantize_fp8_e4m3_per_channel_with_scale(inputs=input_tensor, scale=scale, axis=-1)
     elif element_dtype == Dtype.fp8_e5m2:
@@ -401,43 +457,32 @@ def fake_quantize_mx(input_tensor: torch.Tensor,
 
         input_tensor = input_tensor / scale
         output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(input_tensor.contiguous(), ebits, mbits, quant_max,
-                                                                     round_mode)
+                                                                     0)
         output_tensor *= scale
     else:
         raise ValueError(f"unsupported element dtype : {element_dtype}")  # pragma: no cover
 
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
-    output_tensor = output_tensor[:, :shape_list[-1]].reshape(shape_list).to(input_dtype)
+    output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape).to(input_dtype)
     return output_tensor.transpose(axis, -1)
 
 
-def fake_quantize_mx6_mx9(input_tensor: torch.Tensor,
-                          scale: torch.Tensor,
-                          axis: int = -1,
-                          group_size: int = 16,
-                          round_mode: int = 0,
-                          quant_bit: int = 5,
-                          **kwargs: Any) -> torch.Tensor:
-    """Fake Quantization Function for Shared Micro exponents with Multi-Level Scaling (MX6, MX9)
+def fake_quantize_mx6_mx9(input_tensor: torch.Tensor, axis: int, block_size: int, **kwargs: Any) -> torch.Tensor:
+    quant_bit = kwargs["quant_bit"]
+    input_shape = list(input_tensor.shape)
+    input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
 
-    Args:
-        input_tensor (torch.Tensor): Input tensor.
-        scale (torch.Tensor): Scaling factor.
-        axis (int, optional): Quantization axis. Defaults to -1.
-        group_size (int, optional): MX group size. Defaults to 16.
-        round_mode (int, optional): Rounding mode. Defaults to 0.
-        quant_bit (int, optional): 5 for mx6, 8 for mx9. Defaults to 5.
-
-    Returns:
-        torch.Tensor: Output tensor after QDQ.
-    """
+    block_x = reshape_to_blocks(input_tensor.detach(), block_size, axis)
+    block_x.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
+    amax, _ = torch.max(torch.abs(block_x), dim=-1, keepdim=True)
+    scale = t_exponent(amax)
 
     input_dtype = input_tensor.dtype
     max_exp = scale
 
     shape_list = list(input_tensor.shape)
     shape_list[axis], shape_list[-1] = shape_list[-1], shape_list[axis]
-    input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
+    input_tensor = reshape_to_blocks(input_tensor, block_size, axis)
 
     t_exp = t_exponent(input_tensor)
     idx2 = max_exp - t_exp >= 1
@@ -461,12 +506,11 @@ def fake_quantize_mx6_mx9(input_tensor: torch.Tensor,
                                           max_exp.to(torch.float64) + 1) - scale,
                                 torch.finfo(torch.float32).max).to(torch.float32) / scale
 
-    # TODO: support different rounding mode
     output_tensor = torch.round(input_tensor / scale)
     output_tensor = torch.clamp(output_tensor, -quant_max, quant_max) * scale
 
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
-    output_tensor = output_tensor[:, :shape_list[-1]].reshape(shape_list).to(input_dtype)
+    output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape).to(input_dtype)
     return output_tensor.transpose(axis, -1)
 
 

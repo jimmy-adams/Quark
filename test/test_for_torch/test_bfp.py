@@ -8,7 +8,7 @@ import pytest
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, RoundType, QSchemeType
 from quark.torch.quantization.observer.observer import PerBlockBFPObserver
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize
 
 
 def generate_test_case_input_normal():
@@ -30,10 +30,40 @@ def generate_test_case_input_normal():
     return normal_input
 
 
+def generate_test_case_input_float():
+    float_input = torch.tensor([[45, 42, 125, 63, -48, 89, 124, 63, 126, -17, 81, 63,
+                                 69, 23, 108, 63, -101, 108, 92, 63, -68, -32, 16, 62,
+                                 -88, -27, -109, 61, 78, -7, -101, 62],
+                                [-125, 65, 84, 63, -74, -5, 122, 63, 26, -79, 124, 63,
+                                 104, -85, -92, 61, 66, -26, 109, 63, -12, -74, -33, 62,
+                                 -16, 110, 53, 63, 48, 10, -14, 61],
+                                [-96, -116, 53, 62, -60, -32, 116, 63, 125, 19, 39, 63,
+                                 -8, 4, 25, 63, -67, 50, 3, 63, 64, -28, -127, 60,
+                                 88, -40, 58, 63, 111, 58, 16, 63],
+                                [71, 33, 22, 63, -106, 8, -18, 62, 52, 53, -25, 62,
+                                 -52, 80, 5, 62, 74, -83, -68, 62, 32, 93, -2, 61,
+                                 -80, 17, 108, 63, -106, 28, 90, 63],
+                                [47, 29, 40, 63, 84, 86, -44, 62, 90, -89, 109, 63,
+                                 -38, -51, 104, 63, -44, -21, 46, 63, 126, -11, -62, 62,
+                                 -63, -2, 8, 63, -90, 106, -7, 62],
+                                [8, 112, -107, 61, -93, -123, 91, 63, -2, -73, 13, 63,
+                                 -124, 34, 35, 62, 47, 43, 35, 63, -42, 91, -20, 62,
+                                 -90, 65, -67, 62, -24, 88, 84, 63],
+                                [21, -98, 87, 63, 55, 26, 1, 63, 69, 127, 52, 63,
+                                 -28, 51, 48, 62, 2, -97, -10, 62, -43, 74, 61, 63,
+                                 68, 75, -8, 62, 80, 125, 57, 62],
+                                [-128, -70, 23, 60, -64, 45, -81, 61, 115, -74, 66, 63,
+                                 -47, -116, 20, 63, 121, -122, 63, 63, -16, 61, -125, 62,
+                                 64, 97, -66, 60, 88, -118, 61, 62]], dtype=torch.int8)
+    return float_input
+
+
 def generate_test_case_input():
     test_data = {
         'normal':
         generate_test_case_input_normal(),
+        'float':
+        generate_test_case_input_float(),
         'zeros':
         torch.tensor(
             [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -266,13 +296,13 @@ def fake_quantize_bfp(test_scene, is_dynamic: bool = True):
     test_tensor = generate_test_case_input().get(test_scene)
     test_tensor = test_tensor.view(torch.float32)
     spec = QuantizationSpec(
-        dtype=Dtype.int8,
+        dtype=Dtype.bfp16,
         observer_cls=PerBlockBFPObserver,
         qscheme=QSchemeType.per_group,
         ch_axis=-1, group_size=8,
         is_dynamic=is_dynamic, round_method=RoundType.half_even)
 
-    quantizer = FakeQuantize(quant_spec=spec)
+    quantizer = NonScaledFakeQuantize(quant_spec=spec)
     quantizer.enable_observer()
     quantizer.enable_fake_quant()
     quark_output = quantizer(test_tensor)
@@ -290,7 +320,9 @@ def test_fake_quantize_bfp(test_scene):
 def test_fake_quantize_bfp_static(test_scene):
     quark_output = fake_quantize_bfp(test_scene, is_dynamic=False)
 
-@pytest.mark.parametrize("test_scene", test_scenes)
+compare_scenes = ["normal", "zeros", "nan", "inf", "maximum"]
+
+@pytest.mark.parametrize("test_scene", compare_scenes)
 def test_compare_quark_bfp_with_groundtruth(test_scene):
     test_tensor = generate_test_case_input().get(test_scene)
     test_tensor = test_tensor.view(torch.float32)

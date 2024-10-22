@@ -20,7 +20,7 @@ from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
-from quark.torch.quantization.tensor_quantize import FakeQuantize, FreezedFakeQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize
 from quark.torch.quantization.utils import deep_compare
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo
@@ -158,13 +158,13 @@ class ModelQuantizer:
         # ----replace FakeQuantize to FreezedFakeQuantize --------------
         named_modules = dict(model.named_modules(remove_duplicate=False))
         for name, module in named_modules.items():
-            if isinstance(module, FakeQuantize):
+            if isinstance(module, FakeQuantizeBase):
                 if module.is_dynamic:
                     # TODO: Add freeze for dynamic model
                     logger.warning("Cannot freeze dynamic quantize model for now. Keep use FakeQuantize.")
                     pass
                 else:
-                    freezed_quantized_module = FreezedFakeQuantize.from_fake_quantize(module)
+                    freezed_quantized_module = module.to_freezed_module()
                     set_op_by_name(model, name, freezed_quantized_module)
 
         # ----if model is quantized in fx.graph mode--------------
@@ -208,24 +208,24 @@ class ModelQuantizer:
         elif self.is_weight_only is True:
             logger.info("Weight only quantization start.")
             for module in model.modules():
-                if isinstance(module, FakeQuantize):
+                if isinstance(module, ScaledFakeQuantize):
                     module.enable_observer()
                     module.disable_fake_quant()
 
             for module in tqdm(model.modules()):
                 if isinstance(module, QuantMixin):
-                    if module._weight_quantizer is not None and module._weight_quantizer.scale.numel(
-                    ) == 1 and module._weight_quantizer.scale.item() == 1:
+                    if module._weight_quantizer is not None and isinstance(module._weight_quantizer, ScaledFakeQuantize) \
+                            and module._weight_quantizer.scale.numel() == 1 and module._weight_quantizer.scale.item() == 1:
                         module.weight = module.get_quant_weight(module.weight)
-                    if module._bias_quantizer is not None and module._bias_quantizer.scale.numel(
-                    ) == 1 and module._bias_quantizer.scale.item() == 1:
+                    if module._bias_quantizer is not None and isinstance(module._bias_quantizer, ScaledFakeQuantize) \
+                            and module._bias_quantizer.scale.numel() == 1 and module._bias_quantizer.scale.item() == 1:
                         module.bias = module.get_quant_bias(module.bias)
 
             logger.info("Weight only quantization end.")
         else:
             logger.info("Calibration start.")
             for module in model.modules():
-                if isinstance(module, FakeQuantize):
+                if isinstance(module, ScaledFakeQuantize):
                     module.enable_observer()
                     module.disable_fake_quant()
 
@@ -243,12 +243,12 @@ class ModelQuantizer:
                 self.config.algo_config, "static_groups"
         ) and self.config.algo_config.static_groups is False:  # Dynamic group in GPTQ does not support FakeQuantize and exporting, turn off the FakeQuantize
             for module in model.modules():
-                if isinstance(module, FakeQuantize):
+                if isinstance(module, ScaledFakeQuantize):
                     module.disable_observer()
                     module.disable_fake_quant()
         else:
             for module in model.modules():
-                if isinstance(module, FakeQuantize):
+                if isinstance(module, ScaledFakeQuantize):
                     if module.is_dynamic:  # For dynamic quantization, observer should be enable and update qparam every time.
                         module.enable_observer()
                         module.enable_fake_quant()

@@ -9,7 +9,7 @@ from torch import ops
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.kernel import quant_fp8_e4m3, dequant_fp8_e4m3, quant_fp8_e5m2, dequant_fp8_e5m2
 from quark.shares.utils.testing_utils import torch_device
 
@@ -27,7 +27,7 @@ input_tensor = torch.tensor([[0.6191, 0.7309, 0.3578, 0.8316, 0.5851, 0.2182, 0.
 
 def process_int_per_tensor_quantize(quantization_spec, device, scale, zero_point):
 
-    fake_quantize = FakeQuantize(quantization_spec)
+    fake_quantize = ScaledFakeQuantize(quantization_spec)
     fake_quantize.observer_enabled = torch.tensor([1], dtype=torch.uint8)
     fake_quantize.scale = scale.to(device)
     fake_quantize.zero_point = zero_point.to(device)
@@ -54,7 +54,7 @@ def test_int_per_tensor_quantize():
 
 def process_int_per_channel_quantize(quantization_spec, device, scale, zero_point):
 
-    fake_quantize = FakeQuantize(quantization_spec)
+    fake_quantize = ScaledFakeQuantize(quantization_spec)
     fake_quantize.observer_enabled = torch.tensor([1], dtype=torch.uint8)
     fake_quantize.scale = scale.to(device)
     fake_quantize.zero_point = zero_point.to(device)
@@ -82,7 +82,7 @@ def test_int_per_channel_quantize():
 
 def process_fp8_per_tensor_quantize(quantization_spec, device, scale, zero_point, torch_dtype, max_norm):
 
-    fake_quantize = FakeQuantize(quantization_spec)
+    fake_quantize = ScaledFakeQuantize(quantization_spec)
     fake_quantize.observer_enabled = torch.tensor([1], dtype=torch.uint8)
     fake_quantize.scale = scale.to(device)
     fake_quantize.zero_point = zero_point.to(device)

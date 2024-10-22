@@ -240,9 +240,9 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
         if quantizer is None:
             return w
 
-        from quark.torch.quantization.tensor_quantize import FakeQuantize
+        from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
         for module in linear_layer.modules():
-            if isinstance(module, FakeQuantize):
+            if isinstance(module, ScaledFakeQuantize):
                 module.enable_observer()
                 module.enable_fake_quant()
 
@@ -263,7 +263,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
         quantizer.observer.reset_min_max_vals()
         quantizer.observer.to(linear_layer.weight.device)
         for module in linear_layer.modules():
-            if isinstance(module, FakeQuantize):
+            if isinstance(module, ScaledFakeQuantize):
                 module.disable_observer()
                 module.disable_fake_quant()
 

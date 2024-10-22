@@ -4,7 +4,7 @@
 #
 
 import torch
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.config.config import QuantizationSpec, TQTSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, TQTThresholdInitMeth
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
@@ -37,9 +37,9 @@ torch.manual_seed(seed=seed)
 @pytest.mark.gpu_test
 def test_tqt_FakeQuantize():
     data = torch.randn((1, 3, 16, 16)).to(torch_device)
-    tqt_quantizer_weight = FakeQuantize(
+    tqt_quantizer_weight = ScaledFakeQuantize(
         DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT)
-    tqt_quantizer_input = FakeQuantize(
+    tqt_quantizer_input = ScaledFakeQuantize(
         DEFAULT_QAT_INT4_PER_TENSOR_SPEC_TQT_INPUT)
 
     output1 = tqt_quantizer_weight(data)

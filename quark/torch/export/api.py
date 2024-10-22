@@ -17,7 +17,7 @@ import torch.nn as nn
 from safetensors.torch import save_file
 from transformers import AutoTokenizer
 
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.config.type import QuantizationMode
 from quark.torch.export.config.config import ExporterConfig
@@ -217,7 +217,7 @@ class ModelExporter:
         logger.info("Start exporting quantized onnx model ...")
 
         for module in model.modules():
-            if isinstance(module, FakeQuantize):
+            if isinstance(module, ScaledFakeQuantize):
                 module.disable_observer()
                 module.enable_fake_quant()
         onnx_path = str(self.export_dir / "quark_model.onnx")

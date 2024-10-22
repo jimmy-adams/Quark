@@ -9,7 +9,7 @@ import torch
 import torch.nn as nn
 from typing import Dict, List, Any, Optional
 from typing import no_type_check
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.export.utils import find_patterns_groups
 from .llm_info import (CURRENT_VERSION, EmbeddingType, LayerNormType, QuantInfo, EmbeddingInfo, LayerNormInfo,
@@ -70,7 +70,7 @@ class LLMInfoBuilder:
         return layernorm_info
 
     @staticmethod
-    def get_scale(quantizer: FakeQuantize) -> Optional[torch.Tensor]:
+    def get_scale(quantizer: ScaledFakeQuantize) -> Optional[torch.Tensor]:
         """Returns scale from the quantizer as torch.Tensor."""
         if quantizer is None:
             return None
@@ -81,7 +81,7 @@ class LLMInfoBuilder:
         return None
 
     @staticmethod
-    def get_zero_point(quantizer: FakeQuantize) -> Optional[torch.Tensor]:
+    def get_zero_point(quantizer: ScaledFakeQuantize) -> Optional[torch.Tensor]:
         """Returns zero point from the quantizer as torch.Tensor."""
         if quantizer is None:
             return None

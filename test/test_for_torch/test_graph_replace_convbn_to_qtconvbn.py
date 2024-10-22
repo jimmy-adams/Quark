@@ -9,7 +9,7 @@ sys.path.append("..")
 import torch
 import torch.nn as nn
 
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
@@ -299,12 +299,12 @@ def test_quant_res18_and_export():
 
     # calibration
     for module in prepared_model.modules():
-        if isinstance(module, FakeQuantize):
+        if isinstance(module, ScaledFakeQuantize):
             module.enable_observer()
             module.disable_fake_quant()
     prepared_model(*example_inputs)
     for module in prepared_model.modules():
-        if isinstance(module, FakeQuantize):
+        if isinstance(module, ScaledFakeQuantize):
             module.disable_observer()
             module.enable_fake_quant()
 

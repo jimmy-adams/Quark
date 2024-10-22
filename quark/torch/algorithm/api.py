@@ -10,7 +10,7 @@ from torch.utils.data import DataLoader
 from typing import Dict, List, Optional, Union
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import Config
-from quark.torch.quantization.tensor_quantize import FakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 
 logger = ScreenLogger(__name__)
 
@@ -58,7 +58,7 @@ def apply_advanced_quant_algo(
             device_map = model.hf_device_map
 
         for module in model.modules():
-            if isinstance(module, FakeQuantize):
+            if isinstance(module, ScaledFakeQuantize):
                 module.disable_fake_quant()
                 module.disable_observer()
 

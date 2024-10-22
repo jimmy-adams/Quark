@@ -78,7 +78,7 @@ class ImportOperator(nn.Module):
                 self.input_zero_point = None if self.input_zero_point is None else pack_method.unpack(
                     self.input_zero_point, self.reorder)
                 self.input_has_unpacked = True
-            input = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
+            input = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
                 self.input_qconfig.dtype, input, self.input_scale, self.input_zero_point, self.input_qconfig.ch_axis,
                 self.input_qconfig.group_size, self.input_qconfig.quant_min, self.input_qconfig.quant_max,
                 self.input_qconfig.round_method, self.input_qconfig.qscheme, None).to(dtype)
@@ -91,7 +91,7 @@ class ImportOperator(nn.Module):
                 self.output_zero_point = None if self.output_zero_point is None else pack_method.unpack(
                     self.output_zero_point, self.reorder)
                 self.output_has_unpacked = True
-            output = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
+            output = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
                 self.output_qconfig.dtype, output, self.output_scale, self.output_zero_point,
                 self.output_qconfig.ch_axis, self.output_qconfig.group_size, self.output_qconfig.quant_min,
                 self.output_qconfig.quant_max, self.output_qconfig.round_method, self.output_qconfig.qscheme,

@@ -139,7 +139,7 @@ def process_fp8_per_tensor_qdq(quantization_spec, device, scale, max_norm):
     global input_tensor
     input_tensor = input_tensor.to(device)
 
-    quark_tensor = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
+    quark_tensor = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
         quantization_spec.dtype.value, input_tensor, scale.to(device), None, quantization_spec.ch_axis,
         quantization_spec.group_size, -max_norm, max_norm, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None), None)
@@ -176,7 +176,7 @@ def process_fp8_per_channel_qdq(quantization_spec, device, scale, max_norm):
     global input_tensor
     input_tensor = input_tensor.to(device)
 
-    quark_tensor = quark.torch.kernel.fake_quantize(  # type: ignore[attr-defined]
+    quark_tensor = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
         quantization_spec.dtype.value, input_tensor, scale.to(device), None, quantization_spec.ch_axis,
         quantization_spec.group_size, -max_norm, max_norm, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None), None)

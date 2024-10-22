@@ -585,7 +585,7 @@ class BFP16Spec(DataTypeSpec):
     ch_axis: int = -1
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.int8,
+        return QuantizationSpec(dtype=Dtype.bfp16,
                                 symmetric=True,
                                 observer_cls=PerBlockBFPObserver,
                                 qscheme=QSchemeType.per_group,
