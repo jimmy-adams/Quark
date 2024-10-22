@@ -11,12 +11,19 @@ from pathlib import Path
 from typing import Union, List, Dict, Tuple, Optional, Any
 import dataclasses
 from tqdm import tqdm
+from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
+from quark.torch.export.config.quant_config import QuantConfig
+from quark.torch.export.main_import.pretrained_config import PretrainedConfig
+from quark.torch.export.main_import.safetensors_loader import SafetensorsLoader
+from quark.torch.export.main_export.quant_config_parser import get_quant_config
+from quark.torch.export.nn.modules.import_operator import ImportLinear
 
 import torch
 import torch.nn as nn
 from safetensors.torch import save_file
 from transformers import AutoTokenizer
 
+from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.config.type import QuantizationMode
@@ -55,7 +62,8 @@ class ModelExporter:
                           model_dtype: torch.dtype = torch.float16,
                           quant_config: Optional[Config] = None,
                           export_type: Optional[str] = None,
-                          tokenizer: AutoTokenizer = None) -> None:
+                          tokenizer: AutoTokenizer = None,
+                          custom_mode: str = "quark") -> None:
         """
         This function aims to export json and safetensors files of the quantized Pytorch model.
 
@@ -67,6 +75,10 @@ class ModelExporter:
             model_dtype (torch.dtype): The weight data type of the quantized model. Default is torch.float16.
             quant_config (Optional[Config]): Configuration object containing settings for quantization. Default is None.
             export_type (Optional[str]): The specific format in which the JSON and safetensors files are stored. Default is None. The file list of the default exporting format is the same as the original HuggingFace file list. On the basis of these files, add quantization information into them. If set to 'vllm-adopt', the exported files are customized for the VLLM compiler. This option is going to be deprecated soon.
+            custom_mode (str): Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
+                - `"quark"`: standard quark format. This is the default and recommended format that should be favored.
+                - `"awq"`: targets AutoAWQ library.
+                - `"fp8"`: targets vLLM-compatible fp8 models.
 
         Returns:
             None
@@ -100,6 +112,11 @@ class ModelExporter:
             Currently, default exporting format supports large language models(LLM) in HuggingFace.
             If set to 'vllm-adopt', supported quantization types include fp8, int4_per_group, and w4a8_per_group, and supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
         """
+        if custom_mode not in ["quark", "fp8", "awq"]:
+            raise ValueError(
+                f"The supported values for `custom_mode` are {['quark', 'fp8', 'awq', 'auto']} but custom_mode={custom_mode} was provided. Please check your code or open an issue in Quark repository."
+            )
+
         if export_type == "vllm-adopt":
             if model_type == "":
                 raise ValueError("model_type should not be empty when exporting vllm-adopt files")
@@ -107,7 +124,7 @@ class ModelExporter:
         else:
             if quant_config is None:
                 raise ValueError("quant_config should not be None when exporting default format files")
-            self._export_quark_model_info(model, quant_config, tokenizer=tokenizer)
+            self._export_quark_model_info(model, quant_config, tokenizer=tokenizer, custom_mode=custom_mode)
 
     def _export_vllm_adopt_info(self,
                                 model: nn.Module,
@@ -143,15 +160,51 @@ class ModelExporter:
 
         logger.info("VLLM adopted quantized model exported to {} and {} successfully.".format(json_path, params_path))
 
-    def _export_quark_model_info(self, model: nn.Module, quant_config: Config, tokenizer: AutoTokenizer = None) -> None:
+    def _export_quark_model_info(self,
+                                 model: nn.Module,
+                                 quant_config: Config,
+                                 tokenizer: AutoTokenizer = None,
+                                 custom_mode: str = "quark") -> None:
         logger.info("Start exporting json-safetensors quantized model ...")
 
-        parser = QuantConfigParser(quant_config, self.config.json_export_config)
-        config_dict = parser.parse()
-        if config_dict and len(config_dict) > 0:
-            model.config.update({"quantization_config": config_dict})
+        quark_quant_config = quant_config.to_dict()
+        quantization_config_dict = {}
 
-        processor = ModelPostProcessor(model, self.config.json_export_config, parser)
+        config_parser = QuantConfigParser(quant_config, self.config.json_export_config)
+        if custom_mode != "quark":
+            # Some quantization methods (fp8, awq) might be used in external libraries directly. Quark's `Config` is parsed
+            # to detect whether we may add custom keys in the config.json `quantization_config` to make loading quark models
+            # in external libraries easier.
+            custom_config, inferred_custom_mode = config_parser.get_custom_config()
+
+            if inferred_custom_mode != custom_mode:
+                raise ValueError(
+                    f"Requested to export the model in the custom mode `{custom_mode}`, but the quantization config used does not appear to match with this `custom_mode`. If using `custom_mode='awq'` or `custom_mode='fp8'`, please make sure the quantization config is well defined to match these custom modes. Alternatively, please use `custom_mode='quark'` or open an issue in Quark repository."
+                )
+
+            # This custom_config might be empty.
+            if len(custom_config) > 0:
+                quantization_config_dict.update(custom_config)
+            else:
+                quantization_config_dict.update(quark_quant_config)
+        else:
+            _, inferred_custom_mode = config_parser.get_custom_config()
+
+            if inferred_custom_mode != "quark":
+                logger.info(
+                    f"The quantized model is being exported in `ModelExporter.export_model_info` with the default `custom_mode='quark'`, which uses the standard format to export quark. However, the `Config` used also matches with the custom_mode `'{inferred_custom_mode}'`, which is not recommended but may temporarily facilitate usage in some downstream libraries. If you would like to use this custom export, please use `ModelExporter.export_model_info(..., custom_mode='{inferred_custom_mode}')`."
+                )
+
+            quark_quant_config["export"] = dataclasses.asdict(self.config.json_export_config)
+            quantization_config_dict.update(quark_quant_config)
+
+        model.config.update({"quantization_config": quantization_config_dict})
+
+        # Map `QuantLinear` (fake quantization) to `ExportLinear` ("real" quantization, where weights have low precision).
+        processor = ModelPostProcessor(model,
+                                       self.config.json_export_config,
+                                       custom_mode=custom_mode,
+                                       output_quant=quant_config.global_quant_config.output_tensors is not None)
         model = processor.process()
 
         model.save_pretrained(self.export_dir)
@@ -352,7 +405,6 @@ def save_params(model: nn.Module,
 
     if quant_mode is QuantizationMode.eager_mode:
         params_dict: Dict[str, torch.Tensor] = {}
-        from quark.torch.export.config.config import JsonExporterConfig
         builder = NativeModelInfoBuilder(model=model, config=JsonExporterConfig())
         info = builder.build_model_info(params_dict)
 
@@ -404,23 +456,18 @@ def import_model_info(model: nn.Module, model_info_dir: Union[Path, str]) -> nn.
     Note:
         This function only supports large language models(LLM) of HuggingFace, and does not support dynamic quantized models for now.
     """
-    from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
-    from quark.torch.export.config.quant_config import QuantConfig
-    from quark.torch.export.main_import.pretrained_config import PretrainedConfig
-    from quark.torch.export.main_import.safetensors_loader import SafetensorsLoader
-    from quark.torch.export.main_export.quant_config_parser import get_quant_config
-    from quark.torch.export.nn.modules.import_operator import ImportLinear
-
     logger.info("Start importing json-safetensors quantized model ...")
 
     model_config = PretrainedConfig(pretrained_dir=model_info_dir)
-    quantization_config = model_config.quantization_config
-    if quantization_config is None:
+
+    if model_config.quantization_config is None:
         logger.info("This is a non-quantized model")
         return model
 
-    safetensors_loader = SafetensorsLoader(pretrained_dir=model_info_dir,
-                                           quant_method=model_config.quant_method)  # type: ignore[arg-type]
+    quantization_config = model_config.quantization_config
+    custom_mode = quantization_config["quant_method"]
+
+    safetensors_loader = SafetensorsLoader(pretrained_dir=model_info_dir, custom_mode=custom_mode)
 
     logger.info("Start converting quantized ops")
     for op_name in tqdm(safetensors_loader.ops_name):

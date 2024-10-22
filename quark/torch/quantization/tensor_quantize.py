@@ -131,6 +131,8 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         self.scale_type = quant_spec.scale_type
         self._num_bits = get_num_bits(quant_spec.dtype)
 
+        self.quant_spec = quant_spec
+
         if self.dtype is Dtype.mx:
             assert self.mx_element_dtype is not None
             self.quant_min, self.quant_max = calculate_qmin_qmax(self.mx_element_dtype)

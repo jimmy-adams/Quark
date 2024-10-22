@@ -6,21 +6,29 @@
 
 import torch
 import os
-from transformers import AutoModelForCausalLM, AutoTokenizer
+import pytest
+from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig
 from torch.utils.data import DataLoader
 from dataclasses import replace
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver
 from quark.torch import ModelExporter, import_model_info
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 
 from quark.shares.utils.testing_utils import torch_device
+from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
+import huggingface_hub
+import tempfile
 
 model_dir = "facebook/opt-125m"
 torch.manual_seed(42)
 input_ids = torch.randint(0, 1024, (1, 10)).to(torch_device)
+
+GPTQ_CONFIG = GPTQConfig(model_decoder_layers="model.decoder.layers", inside_layer_modules=["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"])
+
+UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4, observer_cls=PerGroupMinMaxObserver, symmetric=False, scale_type=ScaleType.float, round_method=RoundType.half_even, qscheme=QSchemeType.per_group, ch_axis=1, is_dynamic=False, group_size=32)
 
 def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     text = "Hello, how are you?"
@@ -59,16 +67,6 @@ def test_awq_import():
         Import Format:            Json-safetensors
         Quantization Method:      AWQ
     '''
-    UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
-                                                 observer_cls=PerGroupMinMaxObserver,
-                                                 symmetric=False,
-                                                 scale_type=ScaleType.float,
-                                                 round_method=RoundType.half_even,
-                                                 qscheme=QSchemeType.per_group,
-                                                 ch_axis=1,
-                                                 is_dynamic=False,
-                                                 group_size=32)
-
     AWQ_CONFIG = AWQConfig(
         scaling_layers=[
             {
@@ -114,6 +112,10 @@ def test_awq_import():
         model = model.to(torch_device)
         import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
+
+        config = AutoConfig.from_pretrained(import_dir)
+        _ = Config.from_dict(config.quantization_config)  # Make sure the quantization config is reloadable.
+
         outputs = reload_model(input_ids).to_tuple()
 
         for ref_output, output in zip(ref_outputs, outputs):
@@ -165,6 +167,10 @@ def test_fp8_import():
         model = model.to(torch_device)
         import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
+
+        config = AutoConfig.from_pretrained(import_dir)
+        _ = Config.from_dict(config.quantization_config)  # Make sure the quantization config is reloadable.
+
         outputs = reload_model(input_ids).to_tuple()
 
         for ref_output, output in zip(ref_outputs, outputs):
@@ -231,6 +237,10 @@ def test_fp8_kv_cache_import():
         model = model.to(torch_device)
         import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
+
+        config = AutoConfig.from_pretrained(import_dir)
+        _ = Config.from_dict(config.quantization_config)  # Make sure the quantization config is reloadable.
+
         outputs = reload_model(input_ids).to_tuple()
         for ref_output, output in zip(ref_outputs, outputs):
             torch.testing.assert_close(
@@ -285,6 +295,10 @@ def test_int8_import():
 
         import_dir = "./smoke_test_output"
         reload_model = import_model_info(model, model_info_dir=import_dir)
+
+        config = AutoConfig.from_pretrained(import_dir)
+        _ = Config.from_dict(config.quantization_config)  # Make sure the quantization config is reloadable.
+
         outputs = reload_model(input_ids).to_tuple()
 
         for ref_output, output in zip(ref_outputs, outputs):
@@ -304,6 +318,44 @@ def test_int8_import():
             except OSError as e:
                 pass
 
+def test_gptq_import():
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      GPTQ
+    '''
+    W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+    quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQ_CONFIG)
+
+    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+
+    with torch.inference_mode():
+        with tempfile.TemporaryDirectory() as tmpdir:
+            q_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
+            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                                       pack_method="reorder")
+            config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+            exporter = ModelExporter(config=config, export_dir=tmpdir)
+            exporter.export_model_info(q_model, quant_config=quant_config)
+
+            config = AutoConfig.from_pretrained(tmpdir)
+            _ = Config.from_dict(config.quantization_config)  # Make sure the quantization config is reloadable.
+
+            ref_outputs = q_model(input_ids).to_tuple()
+
+            model = AutoModelForCausalLM.from_pretrained(model_dir)
+            model.eval()
+            model = model.to(torch_device)
+
+            reload_model = import_model_info(model, model_info_dir=tmpdir)
+            outputs = reload_model(input_ids).to_tuple()
+
+            for ref_output, output in zip(ref_outputs, outputs):
+                torch.testing.assert_close(
+                    ref_output, output, equal_nan=True, rtol=1e-0, atol=1e-0
+                )
+
 def test_multi_safetensors_load():
     from quark.torch.export.main_import.safetensors_loader import SafetensorsLoader
     script_dir = os.path.dirname(__file__)
@@ -311,3 +363,31 @@ def test_multi_safetensors_load():
     safetensors_dir = os.path.join(script_dir, "simple_model")
     loader = SafetensorsLoader(safetensors_dir, "quark")
     assert(len(loader.state_dict) == 10)
+
+
+@pytest.mark.parametrize("model_id", [
+    pytest.param(model_id, id=model_id) for model_id in ["amd/Meta-Llama-3.1-8B-Instruct-FP8-KV", "fxmarty/dummy-config-awq"]
+])
+def test_custom_config_remap(model_id: str):
+    hf_config = AutoConfig.from_pretrained(model_id)
+
+    _ = QuantConfigParser.from_custom_config(hf_config.quantization_config, is_bias_quantized=False)
+
+
+@pytest.mark.parametrize("model_id", [
+    pytest.param(model_id, id=model_id) for model_id in ["fxmarty/quark-legacy-fp8", "fxmarty/quark-legacy-awq", "fxmarty/quark-legacy-int8"]
+])
+def test_legacy_import(model_id: str):
+    if "awq" not in model_id:
+        original_model_id = "fxmarty/tiny-llama-fast-tokenizer"
+    else:
+        original_model_id = "fxmarty/small-llama-testing"
+
+    model = AutoModelForCausalLM.from_pretrained(original_model_id, torch_dtype="auto", attn_implementation="eager")
+
+    model.eval()
+    model = model.to(torch_device)
+
+    custom_model_path = huggingface_hub.snapshot_download(repo_id=model_id, repo_type="model")
+
+    _ = import_model_info(model, model_info_dir=custom_model_path)

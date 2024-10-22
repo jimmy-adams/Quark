@@ -21,6 +21,7 @@ logger = ScreenLogger(__name__)
 __all__ = ["ExportLinear", "ExportConv2d"]
 
 INT_QUANT_DTYPES = [Dtype.int2, Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]
+AWQ_QUANT_DTYPES = [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]
 
 
 class ExportOperator(nn.Module):

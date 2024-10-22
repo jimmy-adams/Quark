@@ -6,20 +6,20 @@
 from __future__ import annotations
 import torch.nn as nn
 from dataclasses import dataclass, field
-
-from quark.torch.quantization.config.type import TQTThresholdInitMeth
 from typing import Union, Optional, Dict, List, Type, Any
 from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXObserver, PlaceholderObserver, \
     PerTensorMinMaxObserver, PerTensorHistogramObserver, PerTensorMSEObserver, PerTensorPercentileObserver, \
-    PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver
-from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType
-from quark.torch.quantization.config.type import QuantizationMode
+    PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver, OBSERVER_MAP
+from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.gptq.gptq import GptqProcessor
 from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
+from quark.shares.utils.log import ScreenLogger
 from abc import ABC, abstractmethod
+
+logger = ScreenLogger(__name__)
 
 PER_TENSOR_OBSERVER_METHOD_MAP = {
     "min_max": PerTensorMinMaxObserver,
@@ -117,15 +117,63 @@ class Config:
         layer_type_quant_config_dict: Dict[str, Any] = {}
         for type, config in self.layer_type_quant_config.items():
             layer_type_quant_config_dict[type.__name__] = config.to_dict()
-        config_dict["layer_type_quant_config"] = layer_type_quant_config_dict if len(
-            layer_type_quant_config_dict) > 0 else None
+        config_dict["layer_type_quant_config"] = layer_type_quant_config_dict
 
         layer_quant_config_dict: Dict[str, Any] = {}
         for name, config in self.layer_quant_config.items():
             layer_quant_config_dict[name] = config.to_dict()
-        config_dict["layer_quant_config"] = layer_quant_config_dict if len(layer_quant_config_dict) > 0 else None
+        config_dict["layer_quant_config"] = layer_quant_config_dict
+
+        config_dict["quant_mode"] = self.quant_mode.name
 
         return config_dict
+
+    @staticmethod
+    def from_dict(config_dict: Dict[str, Any]) -> Config:
+        global_quant_config = QuantizationConfig.from_dict(config_dict["global_quant_config"])
+
+        # TODO: implement.
+        # TODO: Deprecate legacy configuration and remove the None check here.
+        # Legacy (quark<1.0) configuration used to allow layer_type_quant_config=None in the serialized config, inconstitant with
+        # the type hints of the dataclass.
+        if config_dict["layer_type_quant_config"] is not None and len(config_dict["layer_type_quant_config"]) > 0:
+            raise NotImplementedError("Config.from_dict currently does not support loading `layer_type_quant_config`.")
+
+        # TODO: Deprecate legacy configuration and remove the None check here.
+        # Legacy (quark<1.0) configuration used to allow layer_quant_config=None in the serialized config, inconstitant with
+        # the type hints of the dataclass.
+        if config_dict["layer_quant_config"] is not None:
+            layer_quant_config = {
+                layer_name: QuantizationConfig.from_dict(quant_config_dict)
+                for layer_name, quant_config_dict in config_dict["layer_quant_config"].items()
+            }
+        else:
+            layer_quant_config = {}
+
+        exclude = config_dict["exclude"]
+
+        algo_config = AlgoConfig.from_dict(
+            config_dict["algo_config"]) if config_dict["algo_config"] is not None else None
+
+        if "quant_mode" in config_dict:
+            quant_mode = QuantizationMode[config_dict["quant_mode"]]  # Access by name and not by value.
+        else:
+            # TODO: Deprecate legacy (quark<1.0) configuration and remove the check here.
+            # The key `"quant_mode"` used not to be serialized in the legacy quantization_config, inconstitant with
+            # the type hints of the dataclass.
+            quant_mode = QuantizationMode.eager_mode
+
+        log_severity_level = 1  # `log_severity_level` is not saved.
+
+        # TODO: Currently, `pre_quant_opt_config` is not saved but it might be nice to have?
+        return Config(global_quant_config=global_quant_config,
+                      layer_type_quant_config={},
+                      layer_quant_config=layer_quant_config,
+                      exclude=exclude,
+                      algo_config=algo_config,
+                      pre_quant_opt_config=[],
+                      quant_mode=quant_mode,
+                      log_severity_level=log_severity_level)
 
 
 @dataclass(eq=True)
@@ -157,7 +205,26 @@ class QuantizationConfig:
             "output_tensors": self.output_tensors.to_dict() if self.output_tensors is not None else None,
             "weight": self.weight.to_dict() if self.weight is not None else None,
             "bias": self.bias.to_dict() if self.bias is not None else None,
+            "target_device": self.target_device.value if self.target_device is not None else None
         }
+
+    @staticmethod
+    def from_dict(quantization_config: Dict[str, Any]) -> QuantizationConfig:
+        input_tensors = QuantizationSpec.from_dict(quantization_config["input_tensors"])
+        output_tensors = QuantizationSpec.from_dict(quantization_config["output_tensors"])
+        weight = QuantizationSpec.from_dict(quantization_config["weight"])
+        bias = QuantizationSpec.from_dict(quantization_config["bias"])
+
+        # TODO: Deprecate legacy configuration.
+        # Legacy (quark<1.0) saved quantization_config does not have the key `"target_device"`.
+        target_device = quantization_config["target_device"] if "target_device" in quantization_config else None
+        target_device = DeviceType(target_device) if target_device is not None else None
+
+        return QuantizationConfig(input_tensors=input_tensors,
+                                  output_tensors=output_tensors,
+                                  weight=weight,
+                                  bias=bias,
+                                  target_device=target_device)
 
 
 class DataTypeSpec(ABC):
@@ -654,55 +721,76 @@ class QuantizationSpec:
             assert self.group_size is not None
 
     def to_dict(self) -> Dict[str, Any]:
+        # TODO: qat_spec, mx_element_dtype missing.
         return {
             "dtype": self.dtype.name,
-            "dynamic": self.is_dynamic,
+            "is_dynamic": self.is_dynamic,
             "qscheme": self.qscheme.name if self.qscheme is not None else None,
-            "axis": self.ch_axis,
+            "ch_axis": self.ch_axis,
             "group_size": self.group_size,
             "symmetric": self.symmetric,
             "round_method": self.round_method.name if self.round_method is not None else None,
-            "scale_type": self.scale_type.name if self.scale_type is not None else None
+            "scale_type": self.scale_type.name if self.scale_type is not None else None,
+            "observer_cls": self.observer_cls.__name__ if self.observer_cls is not None else None
         }
 
     @classmethod
-    def from_dict(cls, config_dict: Dict[str, Union[str, int, bool, None]]) -> QuantizationSpec:
-        dtype = Dtype[config_dict["dtype"]]  # type:ignore
+    def from_dict(cls, config_dict: Optional[Dict[str, Any]]) -> Optional[QuantizationSpec]:
+        if config_dict is None:
+            return None
+
+        dtype = Dtype[config_dict["dtype"]]
 
         if config_dict.get("mx_element_dtype", None) is not None:
-            mx_element_dtype = Dtype[config_dict["mx_element_dtype"]]  # type:ignore
+            mx_element_dtype = Dtype[config_dict["mx_element_dtype"]]
         else:
             mx_element_dtype = None
 
         if config_dict.get("qscheme", None) is not None:
-            qscheme = QSchemeType[config_dict["qscheme"]]  # type:ignore
+            qscheme = QSchemeType[config_dict["qscheme"]]
         else:
             qscheme = None
 
         if config_dict.get("round_method", None) is not None:
-            round_method = RoundType[config_dict["round_method"]]  # type:ignore
+            round_method = RoundType[config_dict["round_method"]]
         else:
             round_method = None
 
         if config_dict.get("scale_type", None) is not None:
-            scale_type = ScaleType[config_dict["scale_type"]]  # type:ignore
+            scale_type = ScaleType[config_dict["scale_type"]]
         else:
             scale_type = None
 
-        is_dynamic = config_dict["dynamic"] if config_dict.get("dynamic", None) is not None else None
-        ch_axis = config_dict["ch_axis"] if config_dict.get("ch_axis", None) is not None else None
-        group_size = config_dict["group_size"] if config_dict.get("group_size", None) is not None else None
-        symmetric = config_dict["symmetric"] if config_dict.get("symmetric", None) is not None else None
-        return cls(
-            dtype=dtype,
-            is_dynamic=is_dynamic,  # type:ignore
-            qscheme=qscheme,
-            ch_axis=ch_axis,  # type:ignore
-            group_size=group_size,  # type:ignore
-            symmetric=symmetric,  # type:ignore
-            round_method=round_method,
-            scale_type=scale_type,
-            mx_element_dtype=mx_element_dtype)
+        # TODO: Deprecate legacy configuration.
+        # Accomodate the legacy (quark<1.0) export which used custom keys.
+        is_dynamic = config_dict["is_dynamic"] if "is_dynamic" in config_dict else config_dict["dynamic"]
+        ch_axis = config_dict["ch_axis"] if "ch_axis" in config_dict else config_dict["axis"]
+
+        group_size = config_dict["group_size"]
+        symmetric = config_dict["symmetric"]
+
+        if "observer_cls" in config_dict:
+            if config_dict["observer_cls"] in OBSERVER_MAP:
+                observer_cls = OBSERVER_MAP[config_dict["observer_cls"]]
+            else:  # pragma: no cover
+                logger.warning(
+                    f"Unknown observer_cls={config_dict['observer_cls']}. Loading the QuantizationSpec with observer_cls=PlaceholderObserver."
+                )
+                observer_cls = PlaceholderObserver
+        else:  # pragma: no cover
+            # quark<1.0 used not to save the `observer_cls` in `QuantizationSpec.to_dict()`.
+            observer_cls = PlaceholderObserver
+
+        return cls(dtype=dtype,
+                   is_dynamic=is_dynamic,
+                   qscheme=qscheme,
+                   ch_axis=ch_axis,
+                   group_size=group_size,
+                   symmetric=symmetric,
+                   round_method=round_method,
+                   scale_type=scale_type,
+                   mx_element_dtype=mx_element_dtype,
+                   observer_cls=observer_cls)  # type: ignore[arg-type]
 
 
 @dataclass
@@ -726,6 +814,15 @@ class AlgoConfig:
 
     def to_dict(self) -> Dict[str, Optional[str]]:
         return {"name": self.name if self.name != "" else None}
+
+    @staticmethod
+    def from_dict(algo_config_dict: Dict[str, Any]) -> AlgoConfig:
+        if algo_config_dict["name"] == "awq":
+            return AWQConfig.from_dict(algo_config_dict)
+        elif algo_config_dict["name"] == "gptq":  # pragma: no cover
+            return GPTQConfig.from_dict(algo_config_dict)
+        else:
+            raise ValueError(f"Unknown algorithm name {algo_config_dict['name']}")
 
 
 @dataclass
@@ -814,7 +911,26 @@ class AWQConfig(AlgoConfig):
             "name": self.name,
             "scaling_layers": self.scaling_layers if self.scaling_layers is not None else None,
             "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None,
+            "processor": self.processor.__name__,
         }
+
+    @classmethod
+    def from_dict(cls, algo_config_dict: Dict[str, Any]) -> AWQConfig:
+        processor_class_name = algo_config_dict["processor"]
+
+        if processor_class_name == "AwqProcessor":
+            processor = AwqProcessor
+        else:
+            raise NotImplementedError(
+                f"Reloading AWQConfig from a config dictionary with processor={processor_class_name} is not supported. Only AwqProcessor is supported. Please open an issue."
+            )
+
+        algo_config_dict = {key: val for key, val in algo_config_dict.items() if key != "processor"}
+
+        return cls(name=algo_config_dict["name"],
+                   scaling_layers=algo_config_dict["scaling_layers"],
+                   model_decoder_layers=algo_config_dict["model_decoder_layers"],
+                   processor=processor)
 
 
 @dataclass
@@ -849,4 +965,20 @@ class GPTQConfig(AlgoConfig):
             "true_sequential": self.true_sequential,
             "inside_layer_modules": self.inside_layer_modules if self.inside_layer_modules is not None else None,
             "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None,
+            "processor": self.processor.__name__,
         }
+
+    @classmethod
+    def from_dict(cls, algo_config_dict: Dict[str, Any]) -> GPTQConfig:
+        processor_class_name = algo_config_dict["processor"]
+
+        if processor_class_name == "GptqProcessor":
+            processor = GptqProcessor
+        else:
+            raise NotImplementedError(
+                f"Reloading GPTQConfig from a config dictionary with processor={processor_class_name} is not supported. Only GptqProcessor is supported. Please open an issue."
+            )
+
+        algo_config_dict = {key: val for key, val in algo_config_dict.items() if key != "processor"}
+
+        return cls(**algo_config_dict, processor=processor)

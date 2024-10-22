@@ -66,6 +66,22 @@ class Dtype(Enum):
         else:
             raise Exception("Undefined dtype", s)
 
+    def to_bitwidth(self) -> int:  # pragma: no cover
+        if self.value in ["int8", "uint8", "fp8_e5m2", "fp8_e4m3", "mx"]:
+            return 8
+        elif self.value in ["int4", "uint4", "fp4"]:
+            return 4
+        elif self.value in ["bfloat16", "float16"]:
+            return 16
+        elif self.value in ["int2"]:
+            return 2
+        elif self.value in ["fp6_e3m2", "fp6_e2m3", "mx6"]:
+            return 6
+        elif self.value in ["mx9"]:
+            return 9
+        else:
+            raise ValueError("Unknown Dtype")
+
 
 class ScaleType(Enum):
     """

@@ -4,14 +4,17 @@
 #
 
 from __future__ import annotations
-from typing import Dict, Any, List, Optional, Type
+from typing import Dict, Any, List, Optional, Type, Tuple
 from dataclasses import dataclass, field, replace
-from quark.torch.quantization.config.config import Config
-from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.quantization.utils import deep_compare
 import torch.nn as nn
 import fnmatch
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
+from quark.torch.quantization.config.config import AWQConfig as TrueAWQConfig
+from quark.torch.export.nn.modules.export_operator import AWQ_QUANT_DTYPES
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerGroupMinMaxObserver
+from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 
 
 @dataclass
@@ -177,77 +180,160 @@ class QuantConfigParser:
             return
         self._fp8_kv_cache_scheme = "dynamic" if output_config.is_dynamic is True else "static"  # type: ignore
 
-    def parse(self) -> Optional[Dict[str, Any]]:
-        if self._config.layer_type_quant_config is not None and len(self._config.layer_type_quant_config) > 0:
-            return self._config.to_dict()
-
-        if self._config.layer_quant_config is not None and len(self._config.layer_quant_config) > 0:
-            self.fp8_kv_cache_check(self._config.layer_quant_config)
-            if self._fp8_kv_cache_scheme is None:
-                return self._config.to_dict()
-
-        # if self._config.pre_quant_opt_config is not None and len(self._config.pre_quant_opt_config) > 0:
-        #     return self._config.to_dict()
+    def get_custom_config(self) -> Tuple[Dict[str, Any], str]:
+        """
+        Returns the custom configuration that is required by external libraries for specific quantization schemes.
+        """
+        custom_mode = "quark"
 
         if self._config.global_quant_config is None:
-            return None
+            return {}, custom_mode  # pragma: no cover
 
         weight_config = self._config.global_quant_config.weight
         bias_config = self._config.global_quant_config.bias
         input_config = self._config.global_quant_config.input_tensors
         output_config = self._config.global_quant_config.output_tensors
+
         if output_config is not None:
             self._output_quant = True
 
-        if weight_config is None:
-            if bias_config is None and input_config is None and output_config is None:
-                return None
-            else:
-                return self._config.to_dict()
+        custom_config = {}
+        is_custom = True
+
+        if self._config.layer_type_quant_config is not None and len(self._config.layer_type_quant_config) > 0:
+            return {}, custom_mode  # pragma: no cover
+
+        if self._config.layer_quant_config is not None and len(self._config.layer_quant_config) > 0:
+            self.fp8_kv_cache_check(self._config.layer_quant_config)
+            if self._fp8_kv_cache_scheme is None:
+                return {}, custom_mode  # pragma: no cover
+
+        if weight_config is None:  # pragma: no cover
+            return {}, custom_mode
 
         if weight_config.dtype == Dtype.fp8_e4m3 and weight_config.qscheme == QSchemeType.per_tensor:
+            # fp8 custom config, for vLLM compatibility.
             if input_config is None:
                 activation_scheme = None
             elif (input_config.dtype == Dtype.fp8_e4m3 and input_config.qscheme == QSchemeType.per_tensor):
                 if output_config is None or (output_config.dtype == Dtype.fp8_e4m3
                                              and output_config.qscheme == QSchemeType.per_tensor):
-                    activation_scheme = "dynamic" if input_config.is_dynamic is True else "static"
+                    activation_scheme = "dynamic" if input_config.is_dynamic else "static"
                 else:
-                    return self._config.to_dict()
+                    is_custom = False  # pragma: no cover
             else:
-                return self._config.to_dict()
+                is_custom = False  # pragma: no cover
 
-            if bias_config is None or (bias_config.dtype == Dtype.fp8_e4m3
-                                       and bias_config.qscheme == QSchemeType.per_tensor):
+            if is_custom and (bias_config is None or
+                              (bias_config.dtype == Dtype.fp8_e4m3 and bias_config.qscheme == QSchemeType.per_tensor)):
                 ignored_layers = self._config.exclude
-                self._custom_mode = "fp8"
-                return FP8Config(activation_scheme=activation_scheme,
-                                 kv_cache_scheme=self._fp8_kv_cache_scheme,
-                                 ignored_layers=ignored_layers).to_dict()
-            else:
-                return self._config.to_dict()
+                custom_mode = "fp8"
+                custom_config = FP8Config(activation_scheme=activation_scheme,
+                                          kv_cache_scheme=self._fp8_kv_cache_scheme,
+                                          ignored_layers=ignored_layers).to_dict()
         elif self._config.algo_config is not None and self._config.algo_config.name.lower() == "awq":
-            if weight_config.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8
-                                       ] and weight_config.qscheme == QSchemeType.per_group:
+            # AWQ custom config, for vLLM, AutoAWQ (and others) compatibility.
+            if weight_config.dtype in AWQ_QUANT_DTYPES and weight_config.qscheme == QSchemeType.per_group:
                 if input_config is None and output_config is None and bias_config is None:
-                    if weight_config.dtype in [Dtype.int4, Dtype.uint4]:
-                        bits = 4
-                    else:
-                        bits = 8
-                    if weight_config.symmetric is True:
-                        zero_point = False
-                    else:
-                        zero_point = True
-                    self._custom_mode = "awq"
-                    return AwqConfig(quant_method="awq",
-                                     zero_point=zero_point,
-                                     group_size=weight_config.group_size,
-                                     bits=bits,
-                                     modules_to_not_convert=self._config.exclude,
-                                     pack_method=self._pack_method).to_dict()
-                else:
-                    return self._config.to_dict()
-            else:
-                return self._config.to_dict()
+                    bits = weight_config.dtype.to_bitwidth()
 
-        return self._config.to_dict()
+                    custom_mode = "awq"
+                    custom_config = AwqConfig(quant_method="awq",
+                                              zero_point=not weight_config.symmetric,
+                                              group_size=weight_config.group_size,
+                                              bits=bits,
+                                              modules_to_not_convert=self._config.exclude,
+                                              pack_method=self._pack_method).to_dict()
+
+        return custom_config, custom_mode
+
+    @staticmethod
+    def from_custom_config(custom_config_dict: Dict[str, Any], is_bias_quantized: bool) -> Config:
+        """
+        Maps the custom quantization config Fp8Config and AwqConfig back to Quark's Config. Some important keys
+        can not be inferred from this custom config, namely whether the outputs of quantized ops are quantized, and whether the bias are quantized.
+        By default, we assume the outputs of quantized ops are not quantized.
+        We require the user to provide the argument `is_bias_quantized` to determine whether the bias is quantized.
+        """
+        if custom_config_dict["quant_method"] == "fp8":
+            if custom_config_dict["activation_scheme"] is None:
+                is_dynamic = False  # pragma: no cover
+            else:
+                is_dynamic = custom_config_dict["activation_scheme"] == "dynamic"
+
+            output_tensors = None  # This one is assumed, we have no way from the saved config to know.
+
+            q_spec = QuantizationSpec(
+                dtype=Dtype.fp8_e4m3,
+                observer_cls=PerTensorMinMaxObserver,
+                is_dynamic=False,
+                qscheme=QSchemeType.per_tensor,
+            )
+
+            if custom_config_dict["activation_scheme"] is None:
+                input_tensors = None  # pragma: no cover
+            else:
+                input_tensors = QuantizationSpec(
+                    dtype=Dtype.fp8_e4m3,
+                    observer_cls=PerTensorMinMaxObserver,
+                    is_dynamic=is_dynamic,
+                    qscheme=QSchemeType.per_tensor,
+                )
+
+            global_quant_config = QuantizationConfig(
+                input_tensors=input_tensors,
+                output_tensors=output_tensors,
+                weight=q_spec,
+                bias=q_spec if is_bias_quantized else None,
+            )
+
+            config = Config(
+                global_quant_config=global_quant_config,
+                exclude=custom_config_dict["ignored_layers"],
+                quant_mode=QuantizationMode.eager_mode,
+            )
+
+        elif custom_config_dict["quant_method"] == "awq":
+            if is_bias_quantized:
+                raise ValueError("AWQ does not support bias quantization.")
+
+            symmetric = not custom_config_dict["zero_point"]
+
+            # AWQ uses signed dtypes for symmetric case, unsigned for non-symmetric.
+            if custom_config_dict["bits"] == 4 and symmetric:
+                dtype = Dtype.int4
+            elif custom_config_dict["bits"] == 4 and not symmetric:  # pragma: no cover
+                dtype = Dtype.uint4
+            elif custom_config_dict["bits"] == 8 and symmetric:  # pragma: no cover
+                dtype = Dtype.int8
+            elif custom_config_dict["bits"] == 8 and not symmetric:  # pragma: no cover
+                dtype = Dtype.uint8
+            else:
+                raise ValueError(
+                    f"AWQ in Quark is supported only for 4-bits and 8-bits quantization, but a configuration with {custom_config_dict['bits']} bits was passed."
+                )
+
+            q_spec = QuantizationSpec(
+                dtype=dtype,
+                observer_cls=PerGroupMinMaxObserver,
+                is_dynamic=False,
+                qscheme=QSchemeType.per_group,
+                group_size=custom_config_dict["group_size"],
+                symmetric=not custom_config_dict["zero_point"],
+                ch_axis=1,  # The only meaningful value for per group quantization.
+                round_method=RoundType.half_even,
+                scale_type=ScaleType.float,
+            )
+
+            global_quant_config = QuantizationConfig(weight=q_spec)
+
+            config = Config(
+                global_quant_config=global_quant_config,
+                exclude=custom_config_dict["modules_to_not_convert"],
+                quant_mode=QuantizationMode.eager_mode,
+                algo_config=TrueAWQConfig(),
+            )
+        else:
+            config = Config.from_dict(custom_config_dict)
+
+        return config

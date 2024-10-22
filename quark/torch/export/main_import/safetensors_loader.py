@@ -41,11 +41,11 @@ QUARK_TENSORS_MAP = {
 class SafetensorsLoader:
 
     @log_errors
-    def __init__(self, pretrained_dir: Union[str, Path], quant_method: str) -> None:
+    def __init__(self, pretrained_dir: Union[str, Path], custom_mode: str) -> None:
         safetensors_dir = Path(pretrained_dir)
         safetensors_path = safetensors_dir / SAFE_WEIGHTS_NAME
         safetensors_index_path = safetensors_dir / SAFE_WEIGHTS_INDEX_NAME
-        self._quant_method = quant_method
+        self.custom_mode = custom_mode
         self._is_shared = None
         self._state_dict: Dict[str, torch.Tensor] = {}
         self._ops_names: List[str] = []
@@ -142,7 +142,7 @@ class SafetensorsLoader:
 
     def get_tensor(self, op_name: str, tensor_type: str = "qweight") -> Optional[torch.Tensor]:
         tensors_suffix_map = QUARK_TENSORS_MAP
-        if self.quant_method == "awq":
+        if self.custom_mode == "awq":
             tensors_suffix_map = AWQ_TENSORS_MAP
         if tensor_type not in tensors_suffix_map.keys():
             return None
@@ -151,10 +151,6 @@ class SafetensorsLoader:
         if tensor_name not in self.state_dict.keys():
             return None
         return self.state_dict[tensor_name]
-
-    @property
-    def quant_method(self) -> str:
-        return self._quant_method
 
     @property
     def state_dict(self) -> Dict[str, torch.Tensor]:

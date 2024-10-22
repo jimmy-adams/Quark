@@ -27,37 +27,15 @@ class NativeModelInfoBuilder:
     @staticmethod
     def _build_quant_info(quantizer: ScaledFakeQuantize, param_dict: Dict[str, torch.Tensor], tensor_type: str,
                           node_name: str) -> Dict[str, Union[str, int, float, None]]:
-        quant_dict: Dict[str, Union[str, int, float, None]] = {}
         scale_name = f"{tensor_type}_scale"
         tensor_name = f"{node_name}.{scale_name}"
-        quant_dict["scale"] = tensor_name
         param_dict[tensor_name] = quantizer.scale.detach()
 
         zero_point_name = f"{tensor_type}_zero_point"
         tensor_name = f"{node_name}.{zero_point_name}"
-        quant_dict["zero_point"] = tensor_name
         param_dict[tensor_name] = quantizer.zero_point.detach()
 
-        quant_dict["dtype"] = quantizer.dtype.name if (hasattr(quantizer, "dtype")
-                                                       and quantizer.dtype is not None) else None
-        quant_dict["qscheme"] = quantizer.qscheme.name if (hasattr(quantizer, "qscheme")
-                                                           and quantizer.qscheme is not None) else None
-        quant_dict["ch_axis"] = quantizer.ch_axis if (hasattr(quantizer, "ch_axis")
-                                                      and quantizer.ch_axis is not None) else 0
-        quant_dict["group_size"] = quantizer.group_size if (hasattr(quantizer, "group_size")
-                                                            and quantizer.group_size is not None) else 0
-
-        if (hasattr(quantizer, "round_method") and quantizer.round_method is not None):
-            from quark.torch.quantization.config.type import RoundType
-            if isinstance(quantizer.round_method, int):
-                quant_dict["round_method"] = RoundType(quantizer.round_method).name
-            elif isinstance(quantizer.round_method, RoundType):
-                quant_dict["round_method"] = quantizer.round_method.name
-        else:
-            quant_dict["round_method"] = None
-
-        quant_dict["scale_type"] = quantizer.scale_type.name if (hasattr(quantizer, "scale_type")
-                                                                 and quantizer.scale_type is not None) else "float"
+        quant_dict = quantizer.quant_spec.to_dict()
 
         return quant_dict
 

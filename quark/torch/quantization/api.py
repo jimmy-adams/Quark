@@ -307,32 +307,26 @@ def get_name_and_info(model_info: Dict[str, Any], parent_key: str = "") -> Itera
             continue
 
 
-def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any],
-                        param_dict: Dict[str, torch.Tensor]) -> nn.Module:
+def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any], param_dict: Dict[str, torch.Tensor],
+                        layer_name: str) -> nn.Module:
     input_tensors = None
     quant_params: Dict[str, Optional[torch.Tensor]] = {}
     if quant_info.get("input_quant", None) is not None:
         input_tensors = QuantizationSpec.from_dict(quant_info["input_quant"])
-        scale_name = quant_info["input_quant"]["scale"]
-        quant_params["input_scale"] = param_dict[scale_name]
-        zero_point_name = quant_info["input_quant"]["zero_point"]
-        quant_params["input_zero_point"] = param_dict[zero_point_name]
+        quant_params["input_scale"] = param_dict[layer_name + ".input_scale"]  # pragma: no cover
+        quant_params["input_zero_point"] = param_dict[layer_name + ".input_zero_point"]  # pragma: no cover
 
     output_tensors = None
     if quant_info.get("output_quant", None) is not None:
         output_tensors = QuantizationSpec.from_dict(quant_info["output_quant"])
-        scale_name = quant_info["output_quant"]["scale"]
-        quant_params["output_scale"] = param_dict[scale_name]
-        zero_point_name = quant_info["output_quant"]["zero_point"]
-        quant_params["output_zero_point"] = param_dict[zero_point_name]
+        quant_params["output_scale"] = param_dict[layer_name + ".output_scale"]  # pragma: no cover
+        quant_params["output_zero_point"] = param_dict[layer_name + ".output_zero_point"]  # pragma: no cover
 
     weight = None
     if quant_info.get("weight_quant", None) is not None:
         weight = QuantizationSpec.from_dict(quant_info["weight_quant"])
-        scale_name = quant_info["weight_quant"]["scale"]
-        quant_params["weight_scale"] = param_dict[scale_name]
-        zero_point_name = quant_info["weight_quant"]["zero_point"]
-        quant_params["weight_zero_point"] = param_dict[zero_point_name]
+        quant_params["weight_scale"] = param_dict[layer_name + ".weight_scale"]
+        quant_params["weight_zero_point"] = param_dict[layer_name + ".weight_zero_point"]
 
     module_config = QuantizationConfig(input_tensors=input_tensors, output_tensors=output_tensors, weight=weight)
 
@@ -424,7 +418,7 @@ def load_params(model: Optional[nn.Module] = None,
         for name, module_info in get_name_and_info(model_dict["structure"]):
             float_module = get_op_by_name(model, name)
             if module_info["type"] in [QuantLinear.__name__, QuantConv2d.__name__]:
-                module = from_float_and_dict(float_module, module_info, params_dict)
+                module = from_float_and_dict(float_module, module_info, params_dict, layer_name=name)
                 set_op_by_name(model, name, module)
             else:
                 device = float_module.weight.device

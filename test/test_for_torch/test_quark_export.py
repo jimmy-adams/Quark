@@ -18,7 +18,7 @@ from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch import ModelExporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.testing_utils import torch_device
-
+from transformers import AutoConfig
 
 INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                            observer_cls=PerGroupMinMaxObserver,
@@ -49,11 +49,23 @@ INT4_PER_CHANNEL_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                          ch_axis=0,
                                          is_dynamic=False)
 
+UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
+                                             observer_cls=PerGroupMinMaxObserver,
+                                             symmetric=False,
+                                             scale_type=ScaleType.float,
+                                             round_method=RoundType.half_even,
+                                             qscheme=QSchemeType.per_group,
+                                             ch_axis=1,
+                                             is_dynamic=False,
+                                             group_size=4)
+
 W_INT8_PER_GROUP_CONFIG = QuantizationConfig(weight=INT8_PER_GROUP_SYM_SPEC)
 
 W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
 
 W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
+
+W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
 
 FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
                                        qscheme=QSchemeType.per_tensor,
@@ -62,6 +74,34 @@ FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
 
 W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
                                                    weight=FP8_PER_TENSOR_SPEC)
+
+AWQ_CONFIG = AWQConfig(
+    scaling_layers=[
+        {
+            "prev_op": "self_attn_layer_norm",
+            "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+            "inp": "self_attn.q_proj",
+            "module2inspect": "self_attn"
+        },
+        {
+            "prev_op": "self_attn.v_proj",
+            "layers": ["self_attn.out_proj"],
+            "inp": "self_attn.out_proj"
+        },
+        {
+            "prev_op": "final_layer_norm",
+            "layers": ["fc1"],
+            "inp": "fc1"
+        },
+        {
+            "prev_op": "fc1",
+            "layers": ["fc2"],
+            "inp": "fc2"
+        }
+    ],
+    model_decoder_layers="model.decoder.layers"
+)
+
 
 EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
 sys.path.append("..")
@@ -107,7 +147,7 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     calib_dataloader = DataLoader(tokenized_outputs['input_ids'].to(device))
     return calib_dataloader
 
-def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False):
+def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False, custom_mode: str = "quark"):
     # Get quantizer
     quantizer = ModelQuantizer(quant_config)
 
@@ -127,14 +167,14 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     # Freeze model
     model = quantizer.freeze(model)
     # Export model
-    with torch.inference_mode():
+    with torch.no_grad():
         export_path = "quark_safetensor"
         NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
                                                    pack_method="reorder")
         config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
         config = replace(config, json_export_config=replace(config.json_export_config, pack_method="order"))
         exporter = ModelExporter(config=config, export_dir=export_path)
-        exporter.export_model_info(model, quant_config=quant_config)
+        exporter.export_model_info(model, quant_config=quant_config, custom_mode=custom_mode)
     # Inference with quantized model
     for i in calib_dataloader:
         quant_model(i)
@@ -266,3 +306,22 @@ def test_tokenizer_empty():
     exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
     quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG)
     exporter.export_model_info(model, quant_config=quant_config)
+
+
+def test_custom_mode_export():
+    # AWQ model.
+    quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=AWQ_CONFIG, exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config, custom_mode="awq")
+
+    config = AutoConfig.from_pretrained("quark_safetensor")  # TODO: use tempfile.
+    assert config.quantization_config["quant_method"] == "awq"
+
+    # # FP8 model.
+    quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config, custom_mode="fp8")
+
+    config = AutoConfig.from_pretrained("quark_safetensor")  # TODO: use tempfile.
+    assert config.quantization_config["quant_method"] == "fp8"
+    assert "activation_scheme" in config.quantization_config
+    assert "kv_cache_scheme" in config.quantization_config
+    assert "export" not in config.quantization_config

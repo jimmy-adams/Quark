@@ -76,12 +76,6 @@ example, the exported file list and added information are as below:
 | tokenizer.json               | \-                                                                       |
 +------------------------------+--------------------------------------------------------------------------+
 
-
-For fp8 per_tensor quantization, this exporting format is the same as
-the exporting format of AutoFP8. And for AWQ quantization, this
-exporting format is the same as the exporting format of AutoAWQ when the
-version is 'gemm'.
-
 Example of Json-Safetensors Exporting
 *************************************
 
@@ -95,6 +89,16 @@ Example of Json-Safetensors Exporting
    export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
    exporter = ModelExporter(config=export_config, export_dir=export_path)
    exporter.export_model_info(model, quant_config=quant_config)
+
+By default, ``ModelExporter.export_model_info`` exports models using a Quark-specific format for the checkpoint and ``quantization_config`` format in the ``config.json`` file. This format may not directly be usable by some downstream libraries (AutoAWQ, vLLM).
+
+Until downstream libraries support Quark quantized models, one may export models so that the weight checkpoint and ``config.json`` file targets a specific downstream libraries, using ``custom_mode="awq"`` or ``custom_mode="fp8"``. Example:
+
+.. code:: python
+   exporter = ModelExporter(config=export_config, export_dir=export_path)
+   # `custom_mode="awq"` would e.g. use `qzeros` instead of `weight_zero_point`, `qweight` instead of `weight` in the checkpoint.
+   # Moreover, the `quantization_config` in the `config.json` file is custom, and the full quark `Config` is not serialized.
+   exporter.export_model_info(model, quant_config=quant_config, custom_mode="awq")
 
 Json-Safetensors Importing
 ~~~~~~~~~~~~~~~~~~~~~~~~~~

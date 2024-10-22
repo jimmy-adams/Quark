@@ -665,3 +665,12 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
                 f"Invalid dtype {self.dtype}. Supported fp8 formats: fp8_e4m3, fp8_e5m2.")  # pragma: no cover
         X = X.to(fp8_dtype).to(X_orig_dtype) * scale
         return X
+
+
+OBSERVER_CLASSES = {
+    PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerBlockMXObserver,
+    PerBlockBFPObserver, PerGroupMinMaxObserver, PerTensorHistogramObserver, PerTensorPercentileObserver,
+    PerTensorMSEObserver
+}
+
+OBSERVER_MAP = {observer_cls.__name__: observer_cls for observer_cls in OBSERVER_CLASSES}

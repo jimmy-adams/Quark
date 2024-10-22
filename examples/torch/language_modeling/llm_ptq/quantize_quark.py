@@ -83,7 +83,7 @@ def main(args: argparse.Namespace) -> None:
             print("\n[INFO]: Exporting quark native json and safetensors...")
             with torch.no_grad():
                 quant_config = get_config(args, model_type)
-                exporter.export_model_info(model, quant_config=quant_config, tokenizer=tokenizer)
+                exporter.export_model_info(model, quant_config=quant_config, tokenizer=tokenizer, custom_mode=args.custom_mode)
         # Export option 2: vllm adopted .json and .safetensors
         if "vllm_adopted_safetensors" in args.model_export:
             print("\n[INFO]: Exporting vllm adopted json and safetensors...")
@@ -198,6 +198,8 @@ if __name__ == "__main__":
                         default=None,
                         action="append",
                         choices=[None, "onnx", "vllm_adopted_safetensors", "quark_safetensors", "gguf"])
+
+    parser.add_argument("--custom_mode", help="When selecting `--custom_mode awq` or `--custom_mode fp8`, this legacy argument allows to export FP8 and AWQ models in the custom format they were exported with with quark<1.0, with custom config saved in the config.json, and config checkpoint format (AWQ uses `qzeros`, `qweight`, transposed `scales`).", default="quark", type=str, choices=["quark", "awq", "fp8"])
 
     parser.add_argument("--torch_compile", help="Model torch compile", action="store_true")
 
