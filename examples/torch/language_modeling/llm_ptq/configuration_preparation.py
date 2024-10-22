@@ -21,7 +21,7 @@ from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterC
 
 '''
 Instructions for Setting Up Quark Quantization Configuration:
-Step 1: Configure `QuantizationSpec` for torch.Tensors. Specify attributes such as dtype, observer_cls, etc.
+Step 1: Configure `QuantizationSpec` for torch.Tensors. Specify attributes such as dtype, observer_method, etc.
 Step 2: Establish `QuantizationConfig` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias.
 Step 3: Set up the overall `Config` for the model. This includes:
         - global_quant_config (required)
@@ -33,7 +33,7 @@ Step 3: Set up the overall `Config` for the model. This includes:
         - quant_mode
 '''
 
-# Step 1: Configure `QuantizationSpec` for torch.Tensors. Specify attributes such as dtype, observer_cls, etc.
+# Step 1: Configure `DataTypeSpec` for torch.Tensors. Specify attributes such as dtype, observer_method, etc.
 
 FLOAT16_SPEC = Float16Spec().to_quantization_spec()
 

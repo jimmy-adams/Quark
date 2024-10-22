@@ -8,75 +8,64 @@
 Quark for Pytorch - Configuring Quantization
 ============================================
 
-In this document, we provide steps about how to setting the quantization configuration in Quark for PyTorch.
+In this document, we provide steps to set the quantization configuration in Quark for PyTorch.
 
 Configuration of quantization in ``Quark for Pytorch`` is set by python ``dataclass`` because it is rigorous and can help users avoid typos. 
 We provide a class ``Config`` in ``quark.torch.quantization.config.config`` for configuration. There are several steps to set up the configuration.
 
--  Step 1: Configure ``QuantizationSpec`` for torch.Tensors. Specify attributes such as dtype, observer_cls, etc.
+-  Step 1: Configure ``DataTypeSpec`` for torch.Tensors. Specify attributes such as dtype, observer_method, etc.
 -  Step 2: Establish ``QuantizationConfig`` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias.
 -  Step 3: [Optional] Setting ``AlgoConfig`` for the model.
 -  Step 4: Set up the overall ``Config`` for the model. This includes:
 
-Step 1: Configuring ``QuantizationSpec`` for torch.Tensors.
+Step 1: Configuring ``DataTypeSpec`` for torch.Tensors.
 -----------------------------------------------------------
 
-``QuantizationSpec`` aims to describe the quantization specification for each tensor, including dtype, observer_cls, qscheme, is_dynamic, symmetric, etc. For example:
+``DataTypeSpec`` describes the quantization specification for each tensor, including dtype, observer_method, is_dynamic, symmetric, etc. ``DataTypeSpec`` is the super class. In practice, please use subclasses instead, like ``FP8E4M3PerTensorSpec``, ``Uint4PerGroupSpec``, ``Int8PerTensorSpec``, ``Bfloat16Spec`` involved in the code snippet below:
 
 .. code:: python
 
-   from quark.torch.quantization.config.config import QuantizationSpec
-   from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
-   from quark.torch.quantization.observer.observer import PlaceholderObserver, PerTensorMinMaxObserver, PerGroupMinMaxObserver
+   from quark.torch.quantization import FP8E4M3PerTensorSpec, Uint4PerGroupSpec, Int8PerTensorSpec, Bfloat16Spec
 
-   BFLOAT16_SPEC = QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=PlaceholderObserver)
+   BFLOAT16_SPEC = Bfloat16Spec().to_quantization_spec()
 
-   FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                          qscheme=QSchemeType.per_tensor,
-                                          observer_cls=PerTensorMinMaxObserver,
-                                          is_dynamic=False)
+   FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max",
+                                             is_dynamic=False).to_quantization_spec()
 
-   INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                           qscheme=QSchemeType.per_tensor,
-                                           observer_cls=PerTensorMinMaxObserver,
+   INT8_PER_TENSER_SPEC = Int8PerTensorSpec(observer_method="min_max",
                                            symmetric=True,
-                                           scale_type=ScaleType.float,
-                                           round_method=RoundType.half_even,
-                                           is_dynamic=False)
+                                           scale_type="float",
+                                           round_method="half_even",
+                                           is_dynamic=False).to_quantization_spec()
 
-   UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
-                                                observer_cls=PerGroupMinMaxObserver,
-                                                symmetric=False,
-                                                scale_type=ScaleType.float,
-                                                round_method=RoundType.half_even,
-                                                qscheme=QSchemeType.per_group,
-                                                ch_axis=1,
-                                                is_dynamic=False,
-                                                group_size=128)
+   UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(symmetric=False,
+                                                 scale_type="float",
+                                                 round_method="half_even",
+                                                 ch_axis=1,
+                                                 is_dynamic=False,
+                                                 group_size=128).to_quantization_spec()
+
+Please don't forget to call the method ``to_quantization_spec`` to convert ``DataTypeSpec`` to quark internal quantization specification.
 
 For parameter explanation:
 
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
-| Name           | Description                                                               | Class Type               | Option                                                                                                                                                                                                                                                            | Default |
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
-| ``dtype``      | The data type for quantization.                                           | ``Dtype``                | ``Dtype.int8``, ``Dtype.uint8``, ``Dtype.int4``, ``Dtype.uint4``, ``Dtype.int2``, ``Dtype.bfloat16``, ``Dtype.float16``, ``Dtype.fp8_e5m2``, ``Dtype.fp8_e4m3``, ``Dtype.fp6_e3m2``, ``Dtype.fp6_e2m3``, ``Dtype.fp4``, ``Dtype.mx``, ``Dtype.mx6``, ``Dtype.mx9``|         |
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
-|``observer_cls``| The class of observer to be used for determining quantization parameters. |``Optional[ObserverBase]``| ``PlaceholderObserver``, ``PerTensorMinMaxObserver``, ``PerChannelMinMaxObserver``, ``PerGroupMinMaxObserver``, ``PerBlockMXObserver``, ``PerTensorPercentileObserver``, ``PerTensorMSEObserver``                                                                 | None    |
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
-| ``symmetric``  | Specifies whether dynamic or static quantization should be used.          | ``Optional[bool]``       | True, False, None                                                                                                                                                                                                                                                 | None    |
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
-| ``scale_type`` | The scale type to be used for quantization                                | ``Optional[ScaleType]``  | ``ScaleType.float``, ``ScaleType.pof2``                                                                                                                                                                                                                           | None    |
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
-|``round_method``| The rounding method during quantization.                                  | ``Optional[RoundType]``  | ``RoundType.round``, ``RoundType.floor``, ``RoundType.half_even``                                                                                                                                                                                                 | None    |
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
-| ``qscheme``    | The quantization scheme to use.                                           | ``Optional[QSchemeType]``| ``QSchemeType.per_tensor``, ``QSchemeType.per_channel``, ``QSchemeType.per_group``                                                                                                                                                                                | None    |
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
-| ``ch_axis``    | The channel axis for per-channel quantization.                            | ``Optional[int]``        | int, None                                                                                                                                                                                                                                                         | None    |
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
-| ``is_dynamic`` | Specifies whether dynamic or static quantization should be used.          | ``Optional[bool]``       | True, False, None                                                                                                                                                                                                                                                 | None    |
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
-| ``group_size`` | The size of the group for per-group quantization.                         | ``Optional[int]``        | int, None                                                                                                                                                                                                                                                         | None    |
-+----------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
++-------------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
+| Name              | Description                                                               | Class Type               | Option                                                                                                                                                                                                                                                            | Default |
++-------------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
+|``observer_method``| The method to be used for determining quantization parameters.            |``Optional[str]``         | "min_max", "histogram", "MSE", "percentile"                                                                                                                                                                                                                       | None    |
++-------------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
+| ``symmetric``     | Specifies whether dynamic or static quantization should be used.          | ``Optional[bool]``       | True, False, None                                                                                                                                                                                                                                                 | None    |
++-------------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
+| ``scale_type``    | The scale type to be used for quantization                                | ``Optional[str]``        | "float", "power_of_2"                                                                                                                                                                                                                                             | None    |
++-------------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
+|``round_method``   | The rounding method during quantization.                                  | ``Optional[str]``        | "round", "floor", "half_even"                                                                                                                                                                                                                                     | None    |
++-------------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
+| ``ch_axis``       | The channel axis for per-channel quantization.                            | ``Optional[int]``        | int, None                                                                                                                                                                                                                                                         | None    |
++-------------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
+| ``is_dynamic``    | Specifies whether dynamic or static quantization should be used.          | ``Optional[bool]``       | True, False, None                                                                                                                                                                                                                                                 | None    |
++-------------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
+| ``group_size``    | The size of the group for per-group quantization.                         | ``Optional[int]``        | int, None                                                                                                                                                                                                                                                         | None    |
++-------------------+---------------------------------------------------------------------------+--------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------+
 
 
 Step 2: Establishing ``QuantizationConfig`` for nn.Module.

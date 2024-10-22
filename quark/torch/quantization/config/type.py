@@ -33,7 +33,10 @@ class Dtype(Enum):
     - `float16`: Standard 16-bit floating point format.
     - `fp8_e4m3`: FP8 format with 4 exponent bits and 3 bits of mantissa.
     - `fp8_e5m2`: FP8 format with 5 exponent bits and 2 bits of mantissa.
-    - `mx`: MX format 8 bit shared scale value with fp8 element data types.
+    - `fp6_e3m2`: FP6 format with 3 exponent bits and 2 bits of mantissa.
+    - `fp6_e2m3`: FP6 format with 2 exponent bits and 3 bits of mantissa.
+    - `fp4`: FP4 format.
+    - `mx`: MX format 8 bit shared exponent with specific element data types.
     - `mx6`, `mx9`: Block data representation with multi-level ultra-fine scaling factors.
 
     """
