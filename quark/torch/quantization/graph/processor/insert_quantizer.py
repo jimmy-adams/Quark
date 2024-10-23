@@ -51,7 +51,7 @@ def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
         quantized_mod = getattr(model, node.name)
 
         # insert quantizer for WEIGHT
-        if node.meta["weight_quantizer_quant_config"] is None:
+        if node.meta.get("weight_quantizer_quant_config", None) is None:
             logger.warning("None: {}'s ({}) weight is not quantized".format(node.name,
                                                                             quantized_mod.__class__.__name__))
         else:
@@ -61,7 +61,7 @@ def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
         # insert quantizer for BIAS
         if quantized_mod.bias is not None or (isinstance(quantized_mod, QuantizedConvBatchNorm2d)
                                               and quantized_mod.bn.track_running_stats is True):
-            if node.meta["bias_quantizer_quant_config"] is None:
+            if node.meta.get("bias_quantizer_quant_config", None) is None:
                 logger.warning("None: {}'s ({}) bias is not quantized".format(node.name,
                                                                               quantized_mod.__class__.__name__))
             else:

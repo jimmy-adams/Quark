@@ -32,14 +32,20 @@ STATIC_OPS = [
     "add_act",
     'quantized_convbn_wo_act',  # include [QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d]
     "convlike",
-    "adaptive_avg_pool2d",
-    "avg_pool2d",
+    "avg_pool2d",  # include torch.nn.{Adaptive}AvgPool2d, F.{adaptive_}avg_pool2d
     "max_pool2d",
     "element_arithmetic",  # elementary arithmetic: addition(+), subtraction(-), multiplication(*), division(/).
     'mean',
     'sum',  # the sum of all elements in input tensor.
+    # activation
     'hardtanh',
-    'relu6',
+    'relu_act',  # nn.{ReLU, ReLU6}, functional.{relu, relu6}
+    'sigmoid',
+    'softmax',
+    # concat
+    'cat',
+    # shape
+    'shape_change',  # ops.aten.(reshpe, permute,unsqueeze,squeeze)
 ]
 
 
@@ -162,10 +168,115 @@ def freeze_model(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     return model
 
 
+def _mask_op_with_no_grad_no_quant(model: torch.fx.GraphModule) -> List[str]:
+    # TODO haoliang this is a temponary func, hope to use QuantStub and DeQuantStub
+    # NOTE this is tempory func and may be changed in the future.
+    '''
+    For assuming that the operations that no need grad will not be quantized
+    e.g:
+        op0 = **
+        _set_grad_enabled_1 = torch._C._set_grad_enabled(False)
+        op1 = **
+        op2 = **
+        _set_grad_enabled_1 = torch._C._set_grad_enabled(True)
+        op3 = **
+    Tha above eample we will not intend to quant op1 & op2, so we mark op1 & op2 not to quant.
+    '''
+    skip_quant = False
+    skip_quant_node_name = []
+    for node in model.graph.nodes:
+        if node.op == 'call_function' and node.target == torch._C._set_grad_enabled:
+            if node.args[0] is False:
+                skip_quant = True
+            elif node.args[0] is True:
+                skip_quant = False
+        node.meta['skip_quant'] = skip_quant if skip_quant else node.meta['skip_quant']
+        if skip_quant:
+            skip_quant_node_name.append(node.name)
+    return skip_quant_node_name
+
+
+def _mask_op_by_start_end_name_to_skip_quant(model: torch.fx.GraphModule, start_end_node: Optional[List[str]],
+                                             exclude_st_end_pair: Optional[List[List[str]]]) -> List[str]:
+    # TODO haoliang this is a temponary func, hope to use QuantStub and DeQuantStub
+    # NOTE this is a tempory func, in the future will be replaced by QuantStub() etc.
+    ''' # Step0: All Nodes default set to quantiable.
+        # Step1: Node among the start_end_node will set to not to quant.
+        # Step2: Nodes among Nodes pairs(exclude_st_end_pair) will reactivate to quantiable.
+    e.g:
+        model: node0->node1->node2->node3->node4->node5->node6->node7->node8->node9
+        start_end_node: [node1, node8]
+        exclude_st_end_pair: [[node1, node3], [node5, node7]]
+
+        model: node0(qt)->node1(qt)->node2(qt)->node3(qt)->node4(no qt)->
+                    node5(qt)->node6(qt)->node7(qt)->node8(no qt)->node9(qt)
+    '''
+    # Step0 + Step1
+    if isinstance(start_end_node, list):
+        assert len(start_end_node) in [
+            0, 2
+        ], "Must assign start & end Node name (two str) or set to None, but size is:{}".format(len(start_end_node))
+    st_n_name, end_n_name = start_end_node if isinstance(start_end_node, list) and len(start_end_node) else (None, None)
+    skip_quant = False
+    for node in model.graph.nodes:
+        if st_n_name is not None and node.name == st_n_name:
+            skip_quant = True
+        elif end_n_name is not None and node.name == end_n_name:
+            node.meta['skip_quant'] = skip_quant
+            skip_quant = False
+            continue
+        node.meta['skip_quant'] = skip_quant
+
+    # Step2.1: first loop init node between [start_end_node[0], start_end_node[0]] set to skip
+    # ckeck whether (1) each pair in exclude_st_end_pair among in start_end_node (2) each pair have no overlap
+    bound_list = []  # nodes need to be quantized
+    if isinstance(exclude_st_end_pair, list):
+        for each_pair in exclude_st_end_pair:
+            assert len(each_pair) == 2, "start and end node must be pair"
+            start_node, end_node = each_pair
+            need_collect_qt_node = False
+            for node in model.graph.nodes:
+                if node.name == start_node:
+                    need_collect_qt_node = True
+                elif node.name == end_node:
+                    bound_list.append(node.name)
+                    need_collect_qt_node = False
+                    continue
+                if need_collect_qt_node:
+                    bound_list.append(node.name)
+
+    # Step2.2: set meta info that all nodes that need quantize
+    for node in model.graph.nodes:
+        if node.name in bound_list:
+            node.meta['skip_quant'] = False
+
+    # collect all skip node
+    skip_quant_node = []
+    for node in model.graph.nodes:
+        if node.meta['skip_quant'] is True:
+            skip_quant_node.append(node.name)
+    return skip_quant_node
+
+
+def mark_no_need_quant_node(model: torch.fx.GraphModule, config: Config) -> List[str]:
+    # 0. mask node by start and end node
+    if len(config.exclude) and len(config.exclude) % 2 == 0:
+        start_end_node = [config.exclude[0], config.exclude[1]]
+        exclude_start_end = [list(pair) for pair in zip(config.exclude[2::2], config.exclude[3::2])]
+    else:
+        start_end_node, exclude_start_end = None, None
+    masked_node = _mask_op_by_start_end_name_to_skip_quant(model, start_end_node, exclude_start_end)
+    # 1. start from grad_enabled(False) and end with grad_enabled(False)
+    skip_quant_name = _mask_op_with_no_grad_no_quant(model=model)
+    return masked_node + skip_quant_name
+
+
 def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
     original_graph_meta = model.meta
     # node_name_to_scope = _get_node_name_to_scope(model)
     # optimize before annotation
+    # NOTE: this is a tempory func, future will use QuantStub()
+    skip_quant_node_name = mark_no_need_quant_node(model=model, config=config)
     # TODO haoliang optimize check e.g(1. one param/tensor share over one time 2.)
     model = _quant_optimize(model)
     model = transform_for_annotation(model)

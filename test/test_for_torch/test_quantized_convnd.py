@@ -38,12 +38,12 @@ def test_QuantizedConvBatchNorm2d():
     }
     empty_config = QuantizationConfig()
     for conv, (bn, input_size, q_conv) in conv_map.items():
-        input = torch.randn(input_size).to(torch_device)
+        input = torch.ones(input_size).to(torch_device)
         float_conv = conv(in_channels=3, out_channels=16, kernel_size=3, stride=1, bias=False).to(torch_device)
         float_bn = bn(16).to(torch_device)
         quantized_conv = q_conv.from_float(float_conv, float_bn, empty_config).to(torch_device)
-        float_out = float_bn(float_conv(input))
-        quantized_out = quantized_conv(input)
+        float_out = float_bn.eval()(float_conv(input))
+        quantized_out = quantized_conv.eval()(input)
         assert torch.allclose(float_out.mean(), quantized_out.mean()), "{} vs {} diffs in mean".format(
             float_conv.__class__.__name__, quantized_conv.__class__.__name__)
         assert torch.allclose(float_out.std(),

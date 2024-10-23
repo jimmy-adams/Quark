@@ -11,6 +11,7 @@ from quark.torch.quantization.graph.optimization.utils import get_param_and_del_
 from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.config.config import QuantizationConfig
+from quark.torch.quantization.graph.processor.processor_utils import _is_skip_quant_node
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -50,15 +51,17 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         conv_weight_node = conv_node.args[1]
         conv_bias_node = conv_node.args[2] if len(conv_node.args) > 2 else None
 
-        need_to_delete_node = [bn_node, conv_node, conv_weight_node]  # need to care order
+        to_delete_node = [bn_node, conv_node, conv_weight_node]  # need to care order
         if conv_bias_node is not None:
-            need_to_delete_node.append(conv_bias_node)
+            to_delete_node.append(conv_bias_node)
+
+        skip_quant = True if any(_is_skip_quant_node(node) for node in to_delete_node) else False
 
         bn_w_node = bn_node.args[1]
         bn_b_node = bn_node.args[2]
         bn_rm_node = bn_node.args[3]
         bn_rv_node = bn_node.args[4]
-        need_to_delete_node += [bn_w_node, bn_b_node, bn_rm_node, bn_rv_node]
+        to_delete_node += [bn_w_node, bn_b_node, bn_rm_node, bn_rv_node]
 
         # pre check if conv's weight/bias bn'weight/bias is not parameters, we skip replace
         need_check_node = [conv_weight_node] if conv_bias_node is None else [conv_weight_node, conv_bias_node]
@@ -137,10 +140,11 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> None:
         with m.graph.inserting_after(input_activation_node):
             convbn_node = m.graph.create_node('call_module', convbn_name, (input_activation_node, ), {})
             convbn_node.meta["val"] = conv_node.meta["val"]
+            convbn_node.meta["skip_quant"] = skip_quant
             bn_node.next.replace_all_uses_with(convbn_node)
             for next_node in bn_node.users:
-                need_to_delete_node.insert(0, next_node)
-        [m.graph.erase_node(node) for node in need_to_delete_node]
+                to_delete_node.insert(0, next_node)
+        [m.graph.erase_node(node) for node in to_delete_node]
         count_replace_num += 1
     logger.info("Totally replace op.conv2d->op.bn to {} count:\t{}, found but skip: {}".format(
         QuantizedConvBatchNorm2d.__name__, count_replace_num, recognized_but_not_optimized))

@@ -176,6 +176,7 @@ def test_annotation():
     assert torch.allclose(model_out, graph_out, atol=1e-5), "float model's out diffs vs graph model's out"
     print("Finish test basic graph annotation")
 
+
 # ------------------------------ test annotation elementary arithmetic (+, -, *, /) --------------------
 
 class TinyMathArithmeticModel(nn.Module):
@@ -228,3 +229,74 @@ def test_annotation_element_arithmetic():
             count_quantizer += 1
     assert count_quantizer == 16, "The total quantizer in this model should be 16"
     print("Finish test: test_annotation_element_arithmetic")
+
+
+# ------------ test partly quant model----------------------------
+# Test1: no grad func
+# Test2: partly nodes not to quant
+# Test3: sigmoid, softmax annotation
+# Test4: cat, ops.aten.(reshpe, permute, squeeze)
+class TinyPartQuantModel(nn.Module):
+    '''
+  This model is particually designed to test the graph annotation function,
+  If need to change, please particular care.
+  '''
+
+    def __init__(self):
+        super().__init__()
+        self.conv2d = nn.Conv2d(3, 32, 3, bias=False)
+        self.bn = nn.BatchNorm2d(32)
+
+        self.conv2d_0 = nn.Conv2d(32, 32, 3, bias=True)
+        self.relu_0 = nn.ReLU()
+
+        self.conv2d_1 = nn.Conv2d(32, 64, 3, bias=True)
+        self.sigmoid_1 = nn.Sigmoid()
+
+        self.conv2d_2 = nn.Conv2d(32, 64, 3, bias=True)
+        self.softmax_2 = nn.Softmax(dim=1)
+
+        self.linear = nn.Linear(64, 10)
+
+    def forward(self, x):
+        x = self.conv2d(x)
+        x = self.bn(x)
+        x = torch.nn.functional.sigmoid(x)
+
+        x_1 = self.sigmoid_1(self.conv2d_1(x))
+        x_2 = self.softmax_2(self.conv2d_2(x))
+
+        x_1 = x_1 + 10
+        x_2 = x_2 + 10
+        x = torch.cat([x_1, x_2], dim=1)
+        x = torch.permute(x.reshape([x.shape[0], 64, -1]), [0, 2, 1]).squeeze(0).unsqueeze(0)
+        with torch.no_grad():
+            x = torch.permute(x, [0, 2, 1])
+            sum_num = torch.sum(x)
+            x = x + 0.5
+            x = x + sum_num
+            x = torch.nn.functional.hardtanh(x)
+            x = torch.nn.functional.relu(x)
+            # x = x.mean(dim=2)
+            x = torch.mean(x, dim=2)
+        x = self.linear(x)
+        return x
+
+
+
+def test_annotation_partly_quant():
+    float_model = TinyPartQuantModel().to(torch_device).eval()
+    example_inputs = (torch.ones(1, 3, 56, 56).to(torch_device), )
+    out_put = float_model(example_inputs[0])
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    quant_config.exclude = ['_param_constant3', 'softmax', '_param_constant5', 'softmax']
+    quantizer = ModelQuantizer(quant_config)
+    quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+    quant_config.exclude = []
+    quantized_model(example_inputs[0])
+    count_quantizer = 0
+    for module in quantized_model.modules():
+        if isinstance(module, ScaledFakeQuantize):
+            count_quantizer += 1
+    assert count_quantizer == 21, "The total quantizer in this model should be 21"
+    print("Finish test: def test_annotation_partly_quant")

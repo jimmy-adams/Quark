@@ -22,6 +22,7 @@ CONV3D_OPS = [ops.aten.conv3d.default]
 CONVTRANSPOSE2D_OPS = [ops.aten.conv_transpose2d.input]
 # the possible dropout ops that parse from nn.Dropout()
 DROPOUT_OPS = [ops.aten.dropout.default, ops.aten.dropout_.default, ops.aten.native_dropout.default]
+CAT_OPS = [ops.aten.cat.default]
 # return type -> (Tensor, Tensor)
 '''
 # the possible batchnorm ops that parse from nn.BatchNorm2d()
@@ -108,6 +109,41 @@ def is_dropout_node(n: torch.fx.Node) -> bool:
     Return whether the node refers to an aten dropout op.
     """
     return n.op == "call_function" and n.target in DROPOUT_OPS
+
+
+def is_cat_node(n: torch.fx.Node) -> bool:
+    """
+    Return whether the node refers to an aten cat op.
+    """
+    return n.op == "call_function" and n.target in CAT_OPS
+
+
+def is_act_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in {ops.aten.relu.default, ops.aten.relu_.default}
+
+
+def is_hardtanh_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.hardtanh.default, ops.aten.hardtanh_.default]
+
+
+def is_sigmoid_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.sigmoid.default, ops.aten.sigmoid_.default]
+
+
+def is_reshape_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.reshape.default]
+
+
+def is_permute_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.permute.default]
+
+
+def is_squeeze_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.squeeze.dim]
+
+
+def is_unsqueeze_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.unsqueeze.default]
 
 
 # ------------------------QAT -----------------

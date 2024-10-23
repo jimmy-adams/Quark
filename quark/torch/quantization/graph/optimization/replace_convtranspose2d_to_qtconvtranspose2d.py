@@ -8,6 +8,7 @@ from quark.torch.quantization.graph.optimization.utils import replace_ops_module
 from quark.torch.quantization.config.config import QuantizationConfig
 from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr, is_all_nodes_save_parameters
 from quark.torch.quantization.graph.torch_utils import is_convtranspose2d_node
+from quark.torch.quantization.graph.processor.processor_utils import _is_skip_quant_node
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -32,9 +33,11 @@ def replace_convtranspose2d_qtconvtranspose2d(m: GraphModule) -> None:
         weight_node = convtranspose2d_node.args[1]
         bias_node = convtranspose2d_node.args[2] if len(convtranspose2d_node.args) > 2 else None
 
-        need_to_delete_node = [convtranspose2d_node, weight_node]
+        to_delete_node = [convtranspose2d_node, weight_node]
         if bias_node is not None:
-            need_to_delete_node.append(bias_node)
+            to_delete_node.append(bias_node)
+
+        skip_quant = True if any(_is_skip_quant_node(node) for node in to_delete_node) else False
 
         # pre check if conv's weight/bias is not parameters, we skip replace
         need_check_node = [weight_node] if bias_node is None else [weight_node, bias_node]
@@ -89,13 +92,15 @@ def replace_convtranspose2d_qtconvtranspose2d(m: GraphModule) -> None:
         if convtranspose2d_bias is not None:
             quantized_conv2d.bias = convtranspose2d_bias
 
-        quant_linear_name = convtranspose2d_node.name + replace_ops_module_name_suffix[QuantConvTranspose2d]
-        setattr(m, quant_linear_name, quantized_conv2d)
+        quant_conv2dtranspose_name = convtranspose2d_node.name + replace_ops_module_name_suffix[QuantConvTranspose2d]
+        setattr(m, quant_conv2dtranspose_name, quantized_conv2d)
         with m.graph.inserting_after(input_activation_node):
-            quant_linear_node = m.graph.create_node('call_module', quant_linear_name, (input_activation_node, ), {})
-            quant_linear_node.meta["val"] = convtranspose2d_node.meta["val"]
-            convtranspose2d_node.replace_all_uses_with(quant_linear_node)
-        [m.graph.erase_node(node) for node in need_to_delete_node]
+            quant_convtranspose2d_node = m.graph.create_node('call_module', quant_conv2dtranspose_name,
+                                                             (input_activation_node, ), {})
+            quant_convtranspose2d_node.meta["val"] = convtranspose2d_node.meta["val"]
+            quant_convtranspose2d_node.meta["skip_quant"] = skip_quant
+            convtranspose2d_node.replace_all_uses_with(quant_convtranspose2d_node)
+        [m.graph.erase_node(node) for node in to_delete_node]
         count_replace_num += 1
     logger.info("Totally replace op.conv_transpose2d to {} count:\t{}, found but skip: {}".format(
         QuantConvTranspose2d.__name__, count_replace_num, recognized_but_not_optimized))

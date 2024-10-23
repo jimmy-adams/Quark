@@ -8,6 +8,7 @@ from quark.torch.quantization.graph.optimization.utils import replace_ops_module
 from quark.torch.quantization.config.config import QuantizationConfig
 from quark.torch.quantization.graph.optimization.utils import get_param_and_del_attr, is_all_nodes_save_parameters
 from quark.torch.quantization.graph.torch_utils import is_conv2d_node
+from quark.torch.quantization.graph.processor.processor_utils import _is_skip_quant_node
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -35,6 +36,9 @@ def replace_conv2d_qtconv2d(m: GraphModule) -> None:
         need_to_delete_node = [conv2d_node, weight_node]
         if bias_node is not None:
             need_to_delete_node.append(bias_node)
+        skip_quant = False
+        if any(_is_skip_quant_node(node) for node in need_to_delete_node):
+            skip_quant = True
 
         # pre check if conv's weight/bias is not parameters, we skip replace
         need_check_node = [weight_node] if bias_node is None else [weight_node, bias_node]
@@ -86,9 +90,10 @@ def replace_conv2d_qtconv2d(m: GraphModule) -> None:
         quant_linear_name = conv2d_node.name + replace_ops_module_name_suffix[QuantConv2d]
         setattr(m, quant_linear_name, quantized_conv2d)
         with m.graph.inserting_after(input_activation_node):
-            quant_linear_node = m.graph.create_node('call_module', quant_linear_name, (input_activation_node, ), {})
-            quant_linear_node.meta["val"] = conv2d_node.meta["val"]
-            conv2d_node.replace_all_uses_with(quant_linear_node)
+            quant_conv2d_node = m.graph.create_node('call_module', quant_linear_name, (input_activation_node, ), {})
+            quant_conv2d_node.meta["val"] = conv2d_node.meta["val"]
+            quant_conv2d_node.meta["skip_quant"] = skip_quant
+            conv2d_node.replace_all_uses_with(quant_conv2d_node)
         [m.graph.erase_node(node) for node in need_to_delete_node]
         count_replace_num += 1
     logger.info("Totally replace op.conv2d to {} count:\t{}, found but skip: {}".format(
