@@ -57,7 +57,10 @@ class ModelPostProcessor:
                 if isinstance(module, ExportOperator):
                     module.to_quantized_weight()
                     module.to_quantized_bias()
-                    module.to_packed_scales()
+                    # For int4/uint4 per_group quantization, the scale need to be transposed.
+                    # In this maybe_to_transposed_scales function, the scales of int4/uint4 per_group
+                    # quantization are transposed while the others remain the original shape.
+                    module.maybe_to_transposed_scales()
                     module.to_packed_zero_point()
 
         named_modules = dict(self._model.named_modules(remove_duplicate=False))

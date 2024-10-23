@@ -99,6 +99,10 @@ DEFAULT_W_INT4_BIAS_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_
 DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
                                                              weight=INT8_PER_TENSER_SPEC)
 
+DEFAULT_W_INT8_A_INT8_O_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
+                                                                    weight=INT8_PER_TENSER_SPEC,
+                                                                    output_tensors=INT8_PER_TENSER_SPEC)
+
 DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_DYNAMIC_SPEC,
                                                                      weight=INT8_PER_TENSER_DYNAMIC_SPEC)
 
@@ -301,7 +305,7 @@ def test_smoke_export_quark_pertensor_safetensors():
     Test Features:
         Export Format:            Quark Per_tensor SafeTensors
     '''
-    quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_O_INT8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         export_path = "./smoke_test_output"

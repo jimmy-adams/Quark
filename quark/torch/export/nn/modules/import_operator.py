@@ -51,10 +51,11 @@ class ImportOperator(nn.Module):
     def forward(self, input: torch.Tensor) -> torch.Tensor:
         dtype = input.dtype
         if self.weight_qconfig is not None and self.weight_has_dequantized is False:
-            pack_method = create_pack_method(quant_algo=self.quant_algo, dtype=self.weight_qconfig.dtype)
+            pack_method = create_pack_method(qscheme=self.weight_qconfig.qscheme, dtype=self.weight_qconfig.dtype)
             self.weight.data = pack_method.unpack(self.weight.data, self.reorder)
-            if self.quant_algo == "awq" and self.weight_scale is not None:
-                self.weight_scale.data = self.weight_scale.data.t().contiguous()
+            if self.weight_scale is None:
+                raise ValueError("Weight_scale should not be None if the weight tensor is quantized")
+            self.weight_scale = pack_method.transpose(self.weight_scale)
             self.weight_zero_point = None if self.weight_zero_point is None else pack_method.unpack(
                 self.weight_zero_point, self.reorder)
             self.weight.data = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
@@ -63,8 +64,11 @@ class ImportOperator(nn.Module):
             self.weight_has_dequantized = True
 
         if self.bias is not None and self.bias_qconfig is not None and self.bias_has_dequantized is False:
-            pack_method = create_pack_method(quant_algo=self.quant_algo, dtype=self.bias_qconfig.dtype)
+            pack_method = create_pack_method(qscheme=self.bias_qconfig.qscheme, dtype=self.bias_qconfig.dtype)
             self.bias.data = pack_method.unpack(self.bias.data, self.reorder)
+            if self.bias_scale is None:
+                raise ValueError("Bias_scale should not be None if the bias tensor is quantized")
+            self.bias_scale = pack_method.transpose(self.bias_scale)
             self.bias_zero_point = None if self.bias_zero_point is None else pack_method.unpack(
                 self.bias_zero_point, self.reorder)
             self.bias.data = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
@@ -73,10 +77,13 @@ class ImportOperator(nn.Module):
             self.bias_has_dequantized = True
 
         if self.input_qconfig is not None:
-            pack_method = create_pack_method(quant_algo=self.quant_algo, dtype=self.input_qconfig.dtype)
+            pack_method = create_pack_method(qscheme=self.input_qconfig.qscheme, dtype=self.input_qconfig.dtype)
             if self.input_has_unpacked is False:
                 self.input_zero_point = None if self.input_zero_point is None else pack_method.unpack(
                     self.input_zero_point, self.reorder)
+                if self.input_scale is None:
+                    raise ValueError("Input_scale should not be None if the input tensor is quantized")
+                self.input_scale = pack_method.transpose(self.input_scale)
                 self.input_has_unpacked = True
             input = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
                 self.input_qconfig.dtype, input, self.input_scale, self.input_zero_point, self.input_qconfig.ch_axis,
@@ -86,10 +93,13 @@ class ImportOperator(nn.Module):
         output = self.func_method(input)
 
         if self.output_qconfig is not None:
-            pack_method = create_pack_method(quant_algo=self.quant_algo, dtype=self.output_qconfig.dtype)
+            pack_method = create_pack_method(qscheme=self.output_qconfig.qscheme, dtype=self.output_qconfig.dtype)
             if self.output_has_unpacked is False:
                 self.output_zero_point = None if self.output_zero_point is None else pack_method.unpack(
                     self.output_zero_point, self.reorder)
+                if self.output_scale is None:
+                    raise ValueError("Output_scale should not be None if the output tensor is quantized")
+                self.output_scale = pack_method.transpose(self.output_scale)
                 self.output_has_unpacked = True
             output = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
                 self.output_qconfig.dtype, output, self.output_scale, self.output_zero_point,

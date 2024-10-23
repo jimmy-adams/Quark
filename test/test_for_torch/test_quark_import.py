@@ -134,7 +134,6 @@ def test_awq_import():
             except OSError as e:
                 pass
 
-
 def test_fp8_import():
     '''
     Test Features:

@@ -144,7 +144,7 @@ class ExportOperator(nn.Module):
             dtype, self.weight if self.weight is None else self.weight.cpu(), scale if scale is None else scale.cpu(),
             zero_point if zero_point is None else zero_point.cpu(), ch_axis, group_size, quant_min, quant_max,
             round_method, qscheme_str_name)
-        weight_pack = create_pack_method(self.custom_mode, self.weight_qspec.dtype.value)
+        weight_pack = create_pack_method(qscheme_str_name, self.weight_qspec.dtype.value)
         res = weight_pack.pack(res, self._reorder)
         assert isinstance(res, torch.Tensor)
 
@@ -178,20 +178,34 @@ class ExportOperator(nn.Module):
             dtype, self.bias, scale, zero_point, ch_axis, group_size, quant_min, quant_max, round_method,
             qscheme_str_name)
         assert isinstance(res, torch.Tensor)
-        bias_pack = create_pack_method(self.custom_mode, self.bias_qspec.dtype.value)
+        bias_pack = create_pack_method(qscheme_str_name, self.bias_qspec.dtype.value)
         res = bias_pack.pack(res, self._reorder)
         self.bias.data = res.data
 
-    def to_packed_scales(self) -> None:
-        if (not hasattr(self, "scales")) or (self.weight_scales is None):
-            return
+    def maybe_to_transposed_scales(self) -> None:
 
-        if self.custom_mode == "awq":
-            self.scales.data = self.scales.data.t().contiguous()
+        def scale_transpose(quantization_spec: QuantizationSpec, scales: torch.nn.Parameter) -> None:
+            qscheme_str_name = getattr(quantization_spec.qscheme, "value", None)
+            if getattr(quantization_spec.dtype, "value", None) is not None:
+                pack_method = create_pack_method(qscheme_str_name, quantization_spec.dtype.value)
+                scales.data = pack_method.transpose(scales.data)
+
+        if self.weight_scales is not None and self.weight_qspec is not None:
+            scale_transpose(self.weight_qspec, self.weight_scales)
+
+        if hasattr(self, "bias_scale") and self.bias_qspec is not None:
+            scale_transpose(self.bias_qspec, self.bias_scale)
+
+        if hasattr(self, "input_scale") and self.input_qspec is not None:
+            scale_transpose(self.input_qspec, self.input_scale)
+
+        if hasattr(self, "output_scale") and self.output_qspec is not None:
+            scale_transpose(self.output_qspec, self.output_scale)
 
     def to_packed_zero_point(self) -> None:
         if hasattr(self, "weight_zero_point") and self.weight_qspec and hasattr(self.weight_qspec, "dtype"):
-            weight_zero_point_pack = create_pack_method(self.custom_mode, self.weight_qspec.dtype.value)
+            qscheme_str_name = getattr(self.weight_qspec.qscheme, "value", None)
+            weight_zero_point_pack = create_pack_method(qscheme_str_name, self.weight_qspec.dtype.value)
             if self.custom_mode == "awq":
                 self.qzeros = nn.Parameter(weight_zero_point_pack.pack(self.weight_zero_point, self._reorder),
                                            requires_grad=False)
@@ -202,17 +216,20 @@ class ExportOperator(nn.Module):
                                                       requires_grad=False)
 
         if hasattr(self, "bias_zero_point") and self.bias_qspec and hasattr(self.bias_qspec, "dtype"):
-            bias_zero_point_pack = create_pack_method(self.custom_mode, self.bias_qspec.dtype.value)
+            qscheme_str_name = getattr(self.bias_qspec.qscheme, "value", None)
+            bias_zero_point_pack = create_pack_method(qscheme_str_name, self.bias_qspec.dtype.value)
             self.bias_zero_point = nn.Parameter(bias_zero_point_pack.pack(self.bias_zero_point, self._reorder),
                                                 requires_grad=False)
 
         if hasattr(self, "input_zero_point") and self.input_qspec and hasattr(self.input_qspec, "dtype"):
-            input_zero_point_pack = create_pack_method(self.custom_mode, self.input_qspec.dtype.value)
+            qscheme_str_name = getattr(self.input_qspec.qscheme, "value", None)
+            input_zero_point_pack = create_pack_method(qscheme_str_name, self.input_qspec.dtype.value)
             self.input_zero_point = nn.Parameter(input_zero_point_pack.pack(self.input_zero_point, self._reorder),
                                                  requires_grad=False)
 
         if hasattr(self, "output_zero_point") and self.output_qspec and hasattr(self.output_qspec, "dtype"):
-            output_zero_point_pack = create_pack_method(self.custom_mode, self.output_qspec.dtype.value)
+            qscheme_str_name = getattr(self.output_qspec.qscheme, "value", None)
+            output_zero_point_pack = create_pack_method(qscheme_str_name, self.output_qspec.dtype.value)
             self.output_zero_point = nn.Parameter(output_zero_point_pack.pack(self.output_zero_point, self._reorder),
                                                   requires_grad=False)
 
