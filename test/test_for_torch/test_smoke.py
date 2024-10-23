@@ -18,6 +18,7 @@ from quark.torch.quantization import Config, QuantizationConfig, AWQConfig, Smoo
 from quark.torch.quantization.observer.observer import PerTensorPercentileObserver, PerTensorMSEObserver
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.testing_utils import torch_device
+from quark.torch import save_params, load_params
 
 # Quant_Spec
 FLOAT16_SPEC = Float16Spec().to_quantization_spec()
@@ -155,7 +156,7 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     return calib_dataloader
 
 
-def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False):
+def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False, freeze: bool = False):
 
     # Get quantizer
     quantizer = ModelQuantizer(quant_config)
@@ -174,6 +175,10 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     calib_dataloader = get_dataloader(model_name, model.device)
 
     quant_model = quantizer.quantize_model(model, calib_dataloader)
+
+    if freeze:
+        quant_model = quantizer.freeze(quant_model)
+
     # Inference with quantized model
     for i in calib_dataloader:
         quant_model(i)
@@ -421,21 +426,20 @@ def test_smoke_eager_save_load():
         export_path = "./smoke_test_output"
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
-            quant_model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu)
-            saved_out = quant_model(input_args)
-            from quark.torch import save_params
-            save_params(quant_model, model_type="opt", export_dir=export_path)
+            for freeze in [False, True]:
+                quant_model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu, freeze=freeze)
+                saved_out = quant_model(input_args)
+                save_params(quant_model, model_type="opt", export_dir=export_path)
 
-            from quark.torch import load_params
-            model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
-            model.eval()
-            model = model.to(torch_device)
-            json_path = export_path + "/opt.json"
-            safetensors_path = export_path + "/opt.safetensors"
-            loaded_model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)
-            loaded_out = loaded_model(input_args)
+                model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+                model.eval()
+                model = model.to(torch_device)
+                json_path = export_path + "/opt.json"
+                safetensors_path = export_path + "/opt.safetensors"
+                loaded_model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)
+                loaded_out = loaded_model(input_args)
 
-            assert torch.allclose(saved_out['logits'], loaded_out['logits'], atol=1e-2)
+                assert torch.allclose(saved_out['logits'], loaded_out['logits'], atol=1e-2)
 
         if os.path.isdir(export_path):
             try:

@@ -33,9 +33,12 @@ class FakeQuantizeBase(ABC, nn.Module):
     fake_quant_enabled: torch.Tensor
     observer_enabled: torch.Tensor
 
-    def __init__(self, device: Optional[torch.device] = None) -> None:
+    def __init__(self, quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
         """Set fake_quant_enabled and observer_enabled."""
         super().__init__()
+
+        self.quant_spec = quant_spec
+
         # fake_quant_enabled and observer_enabled are buffers to support their
         # replication in DDP. Data type is uint8 because Multi-GPU does not support
         # bool tensors.
@@ -116,7 +119,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             device: Optional[torch.device] = None,
             **kwargs: Any,  # TODO: Delete kwargs here
     ) -> None:
-        super().__init__(device)
+        super().__init__(quant_spec, device)
 
         # Set properties with Quant Config
         self.dtype = quant_spec.dtype
@@ -130,8 +133,6 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         self.round_method = getattr(quant_spec.round_method, "value", None)
         self.scale_type = quant_spec.scale_type
         self._num_bits = get_num_bits(quant_spec.dtype)
-
-        self.quant_spec = quant_spec
 
         if self.dtype is Dtype.mx:
             assert self.mx_element_dtype is not None
@@ -260,7 +261,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                                       error_msgs)  # type: ignore
 
     def to_freezed_module(self) -> nn.Module:
-        freezed_fake_quantize_model = FreezedScaledFakeQuantize(self.dtype)
+        freezed_fake_quantize_model = FreezedScaledFakeQuantize(self.dtype, self.quant_spec)
         if self.dtype in [
                 Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
                 Dtype.mx9
@@ -282,11 +283,12 @@ class FreezedScaledFakeQuantize(nn.Module):
     scale: torch.Tensor
     zero_point: torch.Tensor
 
-    def __init__(self, dtype: Dtype) -> None:
+    def __init__(self, dtype: Dtype, quant_spec: QuantizationSpec) -> None:
         super(FreezedScaledFakeQuantize, self).__init__()
         self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
         self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
         self.dtype: Dtype = dtype
+        self.quant_spec = quant_spec
         self.quant_min: Optional[int] = None
         self.quant_max: Optional[int] = None
         self.qscheme: Optional[QSchemeType] = None
@@ -310,7 +312,7 @@ class FreezedScaledFakeQuantize(nn.Module):
 class NonScaledFakeQuantize(FakeQuantizeBase):
 
     def __init__(self, quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
-        super().__init__(device)
+        super().__init__(quant_spec, device)
 
         self.dtype = quant_spec.dtype
         self.mx_element_dtype = quant_spec.mx_element_dtype
