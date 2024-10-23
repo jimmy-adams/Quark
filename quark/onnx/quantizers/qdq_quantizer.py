@@ -436,6 +436,15 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                     "enable support.")
                 self.qdq_op_domain = ms_domain
 
+        self.is_weight_symmetric = (weight_qType in (QuantType.QInt8, QuantType.QInt16, VitisQuantType.QInt16,
+                                                     VitisQuantType.QInt32, VitisQuantType.QFloat16,
+                                                     VitisQuantType.QBFloat16) if "WeightSymmetric"
+                                    not in self.extra_options else self.extra_options["WeightSymmetric"])
+        self.is_activation_symmetric = (activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16,
+                                                             VitisQuantType.QBFP,
+                                                             VitisQuantType.QMX) if "ActivationSymmetric"
+                                        not in self.extra_options else self.extra_options["ActivationSymmetric"])
+
         self.quantization_params = self.calc_graph_quant_params()
 
         # Map of all original value names to quantized value names
@@ -448,15 +457,6 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
             self.int32_bias = True
         if extra_options is not None and "Int32Bias" in extra_options:
             self.int32_bias = extra_options["Int32Bias"]
-
-        self.is_weight_symmetric = (weight_qType in (QuantType.QInt8, QuantType.QInt16, VitisQuantType.QInt16,
-                                                     VitisQuantType.QInt32, VitisQuantType.QFloat16,
-                                                     VitisQuantType.QBFloat16) if "WeightSymmetric"
-                                    not in self.extra_options else self.extra_options["WeightSymmetric"])
-        self.is_activation_symmetric = (activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16,
-                                                             VitisQuantType.QBFP,
-                                                             VitisQuantType.QMX) if "ActivationSymmetric"
-                                        not in self.extra_options else self.extra_options["ActivationSymmetric"])
 
     def _is_tensor_quantizable(self, tensor_name: str) -> bool:
         """
