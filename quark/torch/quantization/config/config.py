@@ -137,8 +137,8 @@ class Config(ConfigBase):
 
         return config_dict
 
-    @staticmethod
-    def from_dict(config_dict: Dict[str, Any]) -> Config:
+    @classmethod
+    def from_dict(cls, config_dict: Dict[str, Any]) -> Config:
         global_quant_config = QuantizationConfig.from_dict(config_dict["global_quant_config"])
 
         # TODO: implement.
@@ -175,14 +175,14 @@ class Config(ConfigBase):
         log_severity_level = 1  # `log_severity_level` is not saved.
 
         # TODO: Currently, `pre_quant_opt_config` is not saved but it might be nice to have?
-        return Config(global_quant_config=global_quant_config,
-                      layer_type_quant_config={},
-                      layer_quant_config=layer_quant_config,
-                      exclude=exclude,
-                      algo_config=algo_config,
-                      pre_quant_opt_config=[],
-                      quant_mode=quant_mode,
-                      log_severity_level=log_severity_level)
+        return cls(global_quant_config=global_quant_config,
+                   layer_type_quant_config={},
+                   layer_quant_config=layer_quant_config,
+                   exclude=exclude,
+                   algo_config=algo_config,
+                   pre_quant_opt_config=[],
+                   quant_mode=quant_mode,
+                   log_severity_level=log_severity_level)
 
 
 @dataclass(eq=True)
@@ -217,8 +217,8 @@ class QuantizationConfig:
             "target_device": self.target_device.value if self.target_device is not None else None
         }
 
-    @staticmethod
-    def from_dict(quantization_config: Dict[str, Any]) -> QuantizationConfig:
+    @classmethod
+    def from_dict(cls, quantization_config: Dict[str, Any]) -> QuantizationConfig:
         input_tensors = QuantizationSpec.from_dict(quantization_config["input_tensors"])
         output_tensors = QuantizationSpec.from_dict(quantization_config["output_tensors"])
         weight = QuantizationSpec.from_dict(quantization_config["weight"])
@@ -229,11 +229,11 @@ class QuantizationConfig:
         target_device = quantization_config["target_device"] if "target_device" in quantization_config else None
         target_device = DeviceType(target_device) if target_device is not None else None
 
-        return QuantizationConfig(input_tensors=input_tensors,
-                                  output_tensors=output_tensors,
-                                  weight=weight,
-                                  bias=bias,
-                                  target_device=target_device)
+        return cls(input_tensors=input_tensors,
+                   output_tensors=output_tensors,
+                   weight=weight,
+                   bias=bias,
+                   target_device=target_device)
 
 
 class DataTypeSpec(ConfigBase):
@@ -829,8 +829,8 @@ class PreQuantOptConfig(AlgoConfigBase):
 class AlgoConfig(AlgoConfigBase):
     pass
 
-    @staticmethod
-    def from_dict(algo_config_dict: Dict[str, Any]) -> AlgoConfig:
+    @classmethod
+    def from_dict(cls, algo_config_dict: Dict[str, Any]) -> AlgoConfig:
         if algo_config_dict["name"] == "awq":
             return AWQConfig.from_dict(algo_config_dict)
         elif algo_config_dict["name"] == "gptq":  # pragma: no cover
