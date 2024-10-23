@@ -430,7 +430,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         pre_quant_config_file = 'models/' + model_type + '/rotation_config.json'
         with open(pre_quant_config_file, 'r') as file:
             pre_quant_config_info = json.load(file)
-        pre_quant_optimization.pre_quant_config_info = pre_quant_config_info
+        pre_quant_optimization.scaling_layers = pre_quant_config_info['scaling_layers']
         quant_config.pre_quant_opt_config.append(pre_quant_optimization)
     if 'smoothquant' in args.pre_quantization_optimization:
         pre_quant_optimization = SmoothQuantConfig()

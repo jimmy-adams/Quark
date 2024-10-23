@@ -24,8 +24,8 @@ class RotationProcessor(BaseAlgoProcessor):
 
     def __init__(self, model: nn.Module, pre_quant_opt_config: RotationConfig, _data_loader: Any) -> None:
         self.pre_quant_opt_config = pre_quant_opt_config
-        self.pre_quant_config_info = self.pre_quant_opt_config.pre_quant_config_info
-        assert self.pre_quant_config_info is not None
+        self.scaling_layers = self.pre_quant_opt_config.scaling_layers
+        assert self.scaling_layers is not None
         self.model = model
 
     def apply(self) -> None:
@@ -35,7 +35,9 @@ class RotationProcessor(BaseAlgoProcessor):
 
     def rotate(self, rotation: torch.Tensor) -> None:
 
-        for layers_pattern in tqdm(self.pre_quant_config_info['scaling_layers'], desc="Rotation:"):
+        rotated_list = []
+
+        for layers_pattern in tqdm(self.scaling_layers, desc="Rotation:"):
             prev_modules = [
                 get_nested_attr_from_module(self.model, layer_name) for layer_name in layers_pattern["prev_modules"]
             ]
@@ -52,13 +54,18 @@ class RotationProcessor(BaseAlgoProcessor):
                                       prev_out_channels_dims=prev_out_channels_dims)
 
             for index in range(len(prev_out_channels_dims)):
-                if prev_out_channels_dims[index] == 0:
+                if prev_out_channels_dims[index] == 0 and prev_modules[index] not in rotated_list:
                     rotate_out_channels(prev_modules[index], rotation=rotation)
+                    rotated_list.append(prev_modules[index])
                 else:
-                    rotate_in_channels(prev_modules[index], rotation=rotation)
+                    if prev_modules[index] not in rotated_list:
+                        rotate_in_channels(prev_modules[index], rotation=rotation)
+                        rotated_list.append(prev_modules[index])
 
             for fc in next_modules:
-                rotate_in_channels(fc, rotation=rotation)
+                if fc not in rotated_list:
+                    rotate_in_channels(fc, rotation=rotation)
+                    rotated_list.append(fc)
 
     def get_prev_out_channels_dims(self, prev_modules: List[nn.Module]) -> List[int]:
         prev_out_channels_dims = []

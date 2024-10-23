@@ -4,20 +4,16 @@
 #
 """Quark Quantization Config API for PyTorch"""
 from __future__ import annotations
+import json
 import torch.nn as nn
-from dataclasses import dataclass, field
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field, asdict
 from typing import Union, Optional, Dict, List, Type, Any
 from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXObserver, PlaceholderObserver, \
     PerTensorMinMaxObserver, PerTensorHistogramObserver, PerTensorMSEObserver, PerTensorPercentileObserver, \
     PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver, OBSERVER_MAP
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth
-from quark.torch.algorithm.awq.awq import AwqProcessor
-from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
-from quark.torch.algorithm.rotation.rotation import RotationProcessor
-from quark.torch.algorithm.gptq.gptq import GptqProcessor
-from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 from quark.shares.utils.log import ScreenLogger
-from abc import ABC, abstractmethod
 
 logger = ScreenLogger(__name__)
 
@@ -62,7 +58,20 @@ def get_round_method(round_method: Optional[str] = None) -> Optional[RoundType]:
 
 
 @dataclass(eq=True)
-class Config:
+class ConfigBase(ABC):
+
+    name = ""
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> ConfigBase:
+        return cls(**data)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(eq=True)
+class Config(ConfigBase):
     """
     A class that encapsulates comprehensive quantization configurations for a machine learning model, allowing for detailed and hierarchical control over quantization parameters across different model components.
 
@@ -227,7 +236,7 @@ class QuantizationConfig:
                                   target_device=target_device)
 
 
-class DataTypeSpec(ABC):
+class DataTypeSpec(ConfigBase):
 
     @abstractmethod
     def to_quantization_spec(self) -> QuantizationSpec:
@@ -663,7 +672,7 @@ class BFP16Spec(DataTypeSpec):
                                 round_method=RoundType.half_even)
 
 
-@dataclass(eq=True, frozen=True)
+@dataclass(eq=True)
 class QuantizationSpec:
     """
     A data class that defines the specifications for quantizing tensors within a model.
@@ -794,14 +803,7 @@ class QuantizationSpec:
 
 
 @dataclass
-class PreQuantOptConfig:
-    pass
-
-
-@dataclass
-class TQTSpec:
-    # TODO: @Ruiying add comment for TQTSpec
-
+class TQTSpec(ConfigBase):
     threshold_init_meth: Optional[TQTThresholdInitMeth] = None
 
 
@@ -809,11 +811,23 @@ QATSpec = Union[TQTSpec]
 
 
 @dataclass
-class AlgoConfig:
-    name: str = ""
+class AlgoConfigBase(ConfigBase):
 
-    def to_dict(self) -> Dict[str, Optional[str]]:
-        return {"name": self.name if self.name != "" else None}
+    @classmethod
+    def load_from_file(self, file_path: str) -> ConfigBase:
+        with open(file_path, 'r') as file:
+            algo_config_info = json.load(file)
+        return self.from_dict(algo_config_info)
+
+
+@dataclass
+class PreQuantOptConfig(AlgoConfigBase):
+    pass
+
+
+@dataclass
+class AlgoConfig(AlgoConfigBase):
+    pass
 
     @staticmethod
     def from_dict(algo_config_dict: Dict[str, Any]) -> AlgoConfig:
@@ -834,16 +848,18 @@ class SmoothQuantConfig(PreQuantOptConfig):
     :param str name: The name of the configuration, typically used to identify different quantization settings. Default is "smoothquant".
     :param int alpha: The factor of adjustment in the quantization formula, influencing how aggressively weights are quantized. Default is 1.
     :param float scale_clamp_min: The minimum scaling factor to be used during quantization, preventing the scale from becoming too small. Default is 1e-3.
-    :param Optional[List[Dict[str, str]]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
-    :param Optional[str] model_decoder_layers: Specifies any particular decoder layers in the model that might have unique quantization requirements. Default is None.
-    :param type[SmoothQuantProcessor] processor: The processor object that applies the algorithm.
+    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
+    :param str model_decoder_layers: Specifies any particular decoder layers in the model that might have unique quantization requirements. Default is None.
     """
-    name: str = "smoothquant"
+    name: str = "smooth"
     alpha: float = 1
     scale_clamp_min: float = 1e-3
-    scaling_layers: Optional[List[Dict[str, str]]] = None
-    model_decoder_layers: Optional[str] = None
-    processor: type[SmoothQuantProcessor] = SmoothQuantProcessor
+    scaling_layers: List[Dict[str, str]] = field(default_factory=list)
+    model_decoder_layers: str = field(default_factory=str)
+    # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
+    # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
+    num_attention_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
+    num_key_value_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
 
 
 @dataclass
@@ -853,15 +869,11 @@ class RotationConfig(PreQuantOptConfig):
 
     :param str name: The name of the configuration, typically used to identify different rotation settings. Default is "rotation".
     :param bool random: A boolean flag indicating whether the rotation should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is False.
-    :param type[RotationProcessor] processor: The processor object that applies the rotation algorithm, defaulting to RotationProcessor which handles the actual rotation logic.
+    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
     """
     name: str = "rotation"
     random: bool = False
-    processor: type[RotationProcessor] = RotationProcessor
-    pre_quant_config_info: Dict[str, str] = field(default_factory=dict)
-
-    def to_dict(self) -> Dict[str, Any]:
-        return {"name": self.name, "random": self.random, "pre_quant_config_info": self.pre_quant_config_info}
+    scaling_layers: List[Dict[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -876,19 +888,14 @@ class AutoSmoothQuantConfig(AlgoConfig):
     :param Optional[List[Dict[str, str]]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
     :param Optional[List[str]] embedding_layers: A list of embedding layer names that require special quantization handling to maintain their performance and accuracy. Default is None.
     :param Optional[str] model_decoder_layers: Specifies any particular decoder layers in the model that might have unique quantization requirements. Default is None.
-    :param type[SmoothQuantProcessor] processor: The processor object that applies the algorithm.
     """
     name: str = "autosmoothquant"
-    processor: type[AutoSmoothQuantProcessor] = AutoSmoothQuantProcessor
     scaling_layers: Optional[List[Dict[str, str]]] = None
     model_decoder_layers: Optional[str] = None
-
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "name": self.name,
-            "scaling_layers": self.scaling_layers if self.scaling_layers is not None else None,
-            "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None
-        }
+    # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
+    # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
+    num_attention_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
+    num_key_value_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
 
 
 @dataclass
@@ -897,40 +904,31 @@ class AWQConfig(AlgoConfig):
     Configuration for Activation-aware Weight Quantization (AWQ).
 
     :param str name: The name of the quantization configuration. Default is "awq".
-    :param type[AwqProcessor] processor: The processor type that handles the AWQ algorithm logic.
-    :param Optional[List[Dict[str, str]]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is None.
-    :param Optional[str] model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is None.
+    :param List[Dict[str, str]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is None.
+    :param str model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is None.
     """
     name: str = "awq"
-    processor: type[AwqProcessor] = AwqProcessor
-    scaling_layers: Optional[List[Dict[str, str]]] = None
-    model_decoder_layers: Optional[str] = None
+    scaling_layers: List[Dict[str, str]] = field(default_factory=list)
+    model_decoder_layers: str = field(default_factory=str)
+    # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
+    # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
+    num_attention_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
+    num_key_value_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "name": self.name,
             "scaling_layers": self.scaling_layers if self.scaling_layers is not None else None,
             "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None,
-            "processor": self.processor.__name__,
         }
 
     @classmethod
     def from_dict(cls, algo_config_dict: Dict[str, Any]) -> AWQConfig:
-        processor_class_name = algo_config_dict["processor"]
-
-        if processor_class_name == "AwqProcessor":
-            processor = AwqProcessor
-        else:
-            raise NotImplementedError(
-                f"Reloading AWQConfig from a config dictionary with processor={processor_class_name} is not supported. Only AwqProcessor is supported. Please open an issue."
-            )
-
-        algo_config_dict = {key: val for key, val in algo_config_dict.items() if key != "processor"}
 
         return cls(name=algo_config_dict["name"],
                    scaling_layers=algo_config_dict["scaling_layers"],
-                   model_decoder_layers=algo_config_dict["model_decoder_layers"],
-                   processor=processor)
+                   model_decoder_layers=algo_config_dict["model_decoder_layers"]
+                   if "model_decoder_layers" in algo_config_dict else None)
 
 
 @dataclass
@@ -943,18 +941,16 @@ class GPTQConfig(AlgoConfig):
     :param bool desc_act: Indicates whether descending activation is used, typically to enhance model performance with quantization. Default is True.
     :param bool static_groups: Specifies whether the order of groups for quantization are static or can be dynamically adjusted. Default is True. Quark export only support static_groups as True.
     :param bool true_sequential: Indicates whether the quantization should be applied in a truly sequential manner across the layers. Default is True.
-    :param Optional[List[str]] inside_layer_modules: Lists the names of internal layer modules within the model that require specific quantization handling. Default is None.
-    :param Optional[str] model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model. Default is None.
-    :param type[GptqProcessor] processor: Processor of the algorithm.
+    :param List[str] inside_layer_modules: Lists the names of internal layer modules within the model that require specific quantization handling. Default is None.
+    :param str model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model. Default is None.
     """
     name: str = "gptq"
     damp_percent: float = 0.01
     desc_act: bool = True
     static_groups: bool = True
     true_sequential: bool = True
-    inside_layer_modules: Optional[List[str]] = None
-    model_decoder_layers: Optional[str] = None
-    processor: type[GptqProcessor] = GptqProcessor
+    inside_layer_modules: List[str] = field(default_factory=list)
+    model_decoder_layers: str = field(default_factory=str)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -965,20 +961,8 @@ class GPTQConfig(AlgoConfig):
             "true_sequential": self.true_sequential,
             "inside_layer_modules": self.inside_layer_modules if self.inside_layer_modules is not None else None,
             "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None,
-            "processor": self.processor.__name__,
         }
 
     @classmethod
     def from_dict(cls, algo_config_dict: Dict[str, Any]) -> GPTQConfig:
-        processor_class_name = algo_config_dict["processor"]
-
-        if processor_class_name == "GptqProcessor":
-            processor = GptqProcessor
-        else:
-            raise NotImplementedError(
-                f"Reloading GPTQConfig from a config dictionary with processor={processor_class_name} is not supported. Only GptqProcessor is supported. Please open an issue."
-            )
-
-        algo_config_dict = {key: val for key, val in algo_config_dict.items() if key != "processor"}
-
-        return cls(**algo_config_dict, processor=processor)
+        return cls(**algo_config_dict)

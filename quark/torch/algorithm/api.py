@@ -11,10 +11,24 @@ from typing import Dict, List, Optional, Union
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
+from quark.torch.algorithm.utils.auto_config import is_auto_config_needed, add_auto_config
+from quark.torch.algorithm.awq.awq import AwqProcessor
+from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
+from quark.torch.algorithm.rotation.rotation import RotationProcessor
+from quark.torch.algorithm.gptq.gptq import GptqProcessor
+from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 
 logger = ScreenLogger(__name__)
 
 __all__ = ["apply_pre_quantization_optimization", "apply_advanced_quant_algo"]
+
+PROCESSOR_MAP = {
+    'rotation': RotationProcessor,
+    'smooth': SmoothQuantProcessor,
+    'autosmoothquant': AutoSmoothQuantProcessor,
+    'awq': AwqProcessor,
+    'gptq': GptqProcessor
+}
 
 
 @torch.no_grad()
@@ -33,9 +47,7 @@ def apply_pre_quantization_optimization(
             pre_quant_opts = config.pre_quant_opt_config
 
         for pre_quant_opt_config in pre_quant_opts:
-            assert hasattr(pre_quant_opt_config, "processor")
-
-            pre_quant_optimizer = pre_quant_opt_config.processor(model, pre_quant_opt_config, dataloader)
+            pre_quant_optimizer = PROCESSOR_MAP[pre_quant_opt_config.name](model, pre_quant_opt_config, dataloader)
             pre_quant_optimizer.apply()
 
         logger.info("Pre-quantization optimization end.")
@@ -52,7 +64,6 @@ def apply_advanced_quant_algo(
 ) -> nn.Module:
     if config.algo_config is not None:
         logger.info("Advanced algorithm start.")
-        assert hasattr(config.algo_config, "processor")
         device_map = {"": model.device}
         if is_accelerate:
             device_map = model.hf_device_map
@@ -62,7 +73,7 @@ def apply_advanced_quant_algo(
                 module.disable_fake_quant()
                 module.disable_observer()
 
-        quantizer = config.algo_config.processor(model, config.algo_config, dataloader)
+        quantizer = PROCESSOR_MAP[config.algo_config.name](model, config.algo_config, dataloader)
         quantizer.apply()
 
         if len(device_map) == 1 and "" in device_map.keys():
@@ -74,3 +85,21 @@ def apply_advanced_quant_algo(
                         device_map[name])
         logger.info("Advanced algorithm end.")
     return model
+
+
+def add_algorithm_config_by_model(model: nn.Module,
+                                  dataloader: Union[DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]],
+                                                    DataLoader[dict[str,
+                                                                    torch.Tensor]], None], config: Config) -> Config:
+    # Determine the positions and need for auto configuration
+    smooth_position, rotation_position, is_awq_needed = is_auto_config_needed(config)
+
+    # If any configuration is needed, proceed with auto configuration
+    if smooth_position >= 0 or rotation_position >= 0 or is_awq_needed:
+        assert dataloader is not None, "Dataloader must be provided when auto-configuration is needed."
+        # Get a sample input from the dataloader
+        dummy_input = next(iter(dataloader))
+        # Add auto-generated configurations to the existing config
+        config = add_auto_config(model, dummy_input, config, smooth_position, rotation_position, is_awq_needed)
+
+    return config

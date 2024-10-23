@@ -23,7 +23,7 @@ from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize
 from quark.torch.quantization.utils import deep_compare
 from quark.shares.utils.log import ScreenLogger, log_errors
-from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo
+from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo, add_algorithm_config_by_model
 import logging
 
 __all__ = ["ModelQuantizer", "load_params"]
@@ -111,8 +111,11 @@ class ModelQuantizer:
                 quant_model = quantizer.quantize(model, calib_dataloader)
 
         """
-        # Step0: Pre quant device check
+        # Step0-1: Pre quant device check
         self._check_model_device(model)
+
+        # Step0-2: Enhance config
+        self._generate_complete_config_by_model(model, dataloader)
 
         # Step1[optional]: Pre quant optimization
         model = self._apply_pre_quantization_optimization(model, dataloader)
@@ -141,6 +144,15 @@ class ModelQuantizer:
             self._is_accelerate = True
         else:
             self._is_accelerate = False
+
+    def _generate_complete_config_by_model(
+        self, model: nn.Module, dataloader: Union[DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]],
+                                                  DataLoader[dict[str, torch.Tensor]], None]
+    ) -> None:
+        """
+        Generates a complete configuration based on the provided model and dataloader.
+        """
+        self.config = add_algorithm_config_by_model(model, dataloader, self.config)
 
     @staticmethod
     def freeze(model: nn.Module) -> nn.Module:
