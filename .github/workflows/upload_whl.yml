@@ -68,7 +68,7 @@ jobs:
 
     - name: unit test
       # each push on release branch will trigger unit tests, so skip the unit tests here.
-      if: ${{ github.ref_name }} != release/*
+      if: startsWith(github.ref_name, 'release/') == false
       run: |
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE -e TEST_TARGET=all rocm/pytorch $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
@@ -120,10 +120,6 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}
       run: |
-        # Configure Github secrets
-        git config --local user.name "luow-amd"
-        git config --local user.email "luow-amd@users.noreply.github.com"
-
         # Ensure quark-documentation has the same branch ${{ github.ref_name }} as quark and checkout to it
         cd quark-documentation
         if git branch -r | grep "origin/${{ github.ref_name }}"; then
@@ -134,7 +130,7 @@ jobs:
         else
           echo "Branch ${{ github.ref_name }} does not exist in quark-documentation."
           git checkout -b ${{ github.ref_name }}
-          git push origin ${{ github.ref_name }}
+          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} push origin ${{ github.ref_name }}
         fi
 
         # Copy documentation source-code from <quark_git_repo>/docs to <quark-documentation>/docs
@@ -145,12 +141,8 @@ jobs:
         git add docs
         if git status --porcelain | grep -q .; then
           echo "Need to push new documentation commit."
-          git commit -a -m "Update documentation for ${{ github.ref_name }}"
-          git push origin ${{ github.ref_name }}
+          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} commit -a -m "Update documentation for ${{ github.ref_name }}"
+          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} push origin ${{ github.ref_name }}
         else
           echo "quark-documentation is already up to date. Do not need to push."
         fi
-
-        # unset the git config
-        git config --local --unset user.name
-        git config --local --unset user.email
