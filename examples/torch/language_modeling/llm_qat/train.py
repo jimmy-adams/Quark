@@ -73,4 +73,5 @@ def simple_finetune_one_epoch(model, loader, main_device):
             shift_labels.reshape(-1))
         loss.backward()
         optimizer.step()
+        optimizer.zero_grad()
     return
