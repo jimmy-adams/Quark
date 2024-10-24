@@ -1969,7 +1969,7 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
         print time information.
         """
         now = datetime.now()
-        print("[VAI_Q_ONNX_INFO]: Time information:")
+        print("[QUARK_INFO]: Time information:")
         print(now)
 
     def _print_os_cpu_info() -> None:
@@ -1982,7 +1982,7 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
         version_info = platform.version()
         machine_info = platform.machine()
         processor_info = platform.processor()
-        print("[VAI_Q_ONNX_INFO]: OS and CPU information:")
+        print("[QUARK_INFO]: OS and CPU information:")
         print("{:>50}".format("system ---"), system_info)
         print("{:>50}".format("node ---"), node_info)
         print("{:>50}".format("release ---"), release_info)
@@ -1998,7 +1998,7 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
         onnx_version = onnx.__version__  # type: ignore[attr-defined]
         onnxruntime_version = ort.__version__
         quark_onnx_version = __version__
-        print("[VAI_Q_ONNX_INFO]: Tools version information:")
+        print("[QUARK_INFO]: Tools version information:")
         print("{:>50}".format("python ---"), python_version)
         print("{:>50}".format("onnx ---"), onnx_version)
         print("{:>50}".format("onnxruntime ---"), onnxruntime_version)
@@ -2008,7 +2008,7 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
         """
         print quantized configuration information.
         """
-        print("[VAI_Q_ONNX_INFO]: Quantized Configuration information:")
+        print("[QUARK_INFO]: Quantized Configuration information:")
         print("{:>50}".format("model_input ---"), model_input)
         print("{:>50}".format("model_output ---"), model_output)
         print("{:>50}".format("calibration_data_reader ---"), calibration_data_reader)
@@ -2062,7 +2062,7 @@ def print_quantize_dynamic_info(model_input: Union[str, Path, onnx.ModelProto], 
         print time information.
         """
         now = datetime.now()
-        print("[VAI_Q_ONNX_INFO]: Time information:")
+        print("[QUARK_INFO]: Time information:")
         print(now)
 
     def _print_os_cpu_info() -> None:
@@ -2075,7 +2075,7 @@ def print_quantize_dynamic_info(model_input: Union[str, Path, onnx.ModelProto], 
         version_info = platform.version()
         machine_info = platform.machine()
         processor_info = platform.processor()
-        print("[VAI_Q_ONNX_INFO]: OS and CPU information:")
+        print("[QUARK_INFO]: OS and CPU information:")
         print("{:>50}".format("system ---"), system_info)
         print("{:>50}".format("node ---"), node_info)
         print("{:>50}".format("release ---"), release_info)
@@ -2091,7 +2091,7 @@ def print_quantize_dynamic_info(model_input: Union[str, Path, onnx.ModelProto], 
         onnx_version = onnx.__version__  # type: ignore[attr-defined]
         onnxruntime_version = ort.__version__
         quark_onnx_version = __version__
-        print("[VAI_Q_ONNX_INFO]: Tools version information:")
+        print("[QUARK_INFO]: Tools version information:")
         print("{:>50}".format("python ---"), python_version)
         print("{:>50}".format("onnx ---"), onnx_version)
         print("{:>50}".format("onnxruntime ---"), onnxruntime_version)
@@ -2101,7 +2101,7 @@ def print_quantize_dynamic_info(model_input: Union[str, Path, onnx.ModelProto], 
         """
         print quantized configuration information.
         """
-        print("[VAI_Q_ONNX_INFO]: Quantized Configuration information:")
+        print("[QUARK_INFO]: Quantized Configuration information:")
         print("{:>50}".format("model_input ---"), model_input)
         print("{:>50}".format("model_output ---"), model_output)
         print("{:>50}".format("op_types_to_quantize ---"), op_types_to_quantize)
