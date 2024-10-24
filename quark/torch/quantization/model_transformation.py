@@ -33,13 +33,14 @@ def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
 
 def setup_config_per_layer(config: Config, named_modules: Dict[str, nn.Module],
                            module_configs: Dict[str, QuantizationConfig]) -> None:
-
+    exclude_count = {name_pattern: 0 for name_pattern in config.exclude}
     for name, module in named_modules.items():
         if type(module) in LAYER_TO_QUANT_LAYER_MAP:
             excluded = False
             for name_pattern in config.exclude:
                 if fnmatch.fnmatch(name, name_pattern):
                     excluded = True
+                    exclude_count[name_pattern] += 1
                     break
             if excluded:
                 continue
@@ -61,6 +62,14 @@ def setup_config_per_layer(config: Config, named_modules: Dict[str, nn.Module],
 
             if not reset:
                 module_configs[name] = config.global_quant_config
+
+    if len(config.exclude) > 0:
+        row_format = "|{:^28}|{:^28}|"
+        table = row_format.format("Exclude pattern", "Number of modules excluded") + "\n"
+        for name_pattern in config.exclude:
+            table += row_format.format(name_pattern, exclude_count[name_pattern]) + "\n"
+
+        logger.info(f"Module exclusion from quantization summary:\n{table}")
 
 
 @log_errors
