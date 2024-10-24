@@ -4,3 +4,4 @@ onnx
 onnxoptimizer
 pytest
 pytest-cov
+transformers==4.45

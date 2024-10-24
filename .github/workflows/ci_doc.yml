@@ -2,12 +2,10 @@ name: CI Docs
 on:
   push:
     branches:
-      - 'feature/**'
       - 'release/**'
       - main
   pull_request:
     branches:
-      - 'feature/**'
       - 'release/**'
       - main
     types:  # default: opened, synchronize, reopened

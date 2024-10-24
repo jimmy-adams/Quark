@@ -3,12 +3,10 @@ name: CI Build and UnitTest
 on:
   push:
     branches:
-      - 'feature/**'
       - 'release/**'
       - main
   pull_request:
     branches:
-      - 'feature/**'
       - 'release/**'
       - main
     types:  # default: opened, synchronize, reopened

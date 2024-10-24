@@ -3,7 +3,6 @@ name: Clean out-of-date deploy
 on:
   pull_request:
     branches:
-      - 'feature/**'
       - 'release/**'
       - main
     types:

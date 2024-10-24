@@ -337,7 +337,7 @@ pip install [quark_whl_package].whl
 
 > **Note**: Only CPU is supported on Windows.
 
-**CI Checks Triggered by PRs on `feature/*`, `release/*` or `main` branches:**
+**CI Checks Triggered by PRs on `release/*` branches or `main` branch:**
 
 | Action                | Event                        | Related scripts                                | Avg. Time |
 |-----------------------|------------------------------|------------------------------------------------|-----------|
