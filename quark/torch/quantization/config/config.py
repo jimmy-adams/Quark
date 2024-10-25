@@ -14,6 +14,7 @@ from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXO
     PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver, OBSERVER_MAP
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.quantization.config.utils import dataclass_pretty_string
 
 logger = ScreenLogger(__name__)
 
@@ -136,6 +137,10 @@ class Config(ConfigBase):
         config_dict["quant_mode"] = self.quant_mode.name
 
         return config_dict
+
+    def __str__(self) -> str:
+        s = dataclass_pretty_string(self)
+        return s
 
     @classmethod
     def from_dict(cls, config_dict: Dict[str, Any]) -> Config:

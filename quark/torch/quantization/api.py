@@ -111,6 +111,8 @@ class ModelQuantizer:
                 quant_model = quantizer.quantize(model, calib_dataloader)
 
         """
+        logger.info(f"Quantizing with the quantization configuration:\n{self.config}")
+
         # Step0-1: Pre quant device check
         self._check_model_device(model)
 
