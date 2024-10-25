@@ -1,8 +1,20 @@
 #
-# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# Modifications copyright(c) 2024 Advanced Micro Devices,Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-# Part of this file is licensed under Apache 2.0.
+# Copyright 2022 The HuggingFace Team. All rights reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import importlib
 import importlib.metadata
@@ -15,6 +27,7 @@ logger = ScreenLogger(__name__)
 
 def _is_package_available(pkg_name: str) -> Tuple[bool, str]:  # pragma: no cover
     # This function is licensed under Apache 2.0, Copyright 2022 The HuggingFace Team. All rights reserved.
+    # It is unmodified and comes from https://github.com/huggingface/transformers/blob/93352e81f5019abaa52f7bdc2e3284779e864367/src/transformers/utils/import_utils.py#L42.
 
     # Check if the package spec exists and grab its version to avoid importing a local directory
     package_exists = importlib.util.find_spec(pkg_name) is not None
