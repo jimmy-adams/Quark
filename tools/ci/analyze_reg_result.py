@@ -27,7 +27,7 @@ quant_config_list = [
     'W_UInt4_Per_Group_Asym_with_SmoothQuant',
     'W_UInt4_Per_Group_Asym_with_GPTQ',
     'W_UInt4_Per_Group_Asym_with_AWQ',
-    'rotation',
+    'w_int8_a_int8_per_tensor_sym_with_rotation',
     'w_mx_fp6_e2m3_per_group_sym',
     'w_uint8_per_tensor_mse',
     'w_uint4_per_channel_asym',
@@ -46,8 +46,7 @@ quant_config_list = [
     'w_uint4_per_channel_asym_with_AWQ',
     'w_uint4_per_channel_a_int8_per_tensor_with_AWQ',
     'w_uint4_per_channel_asym_with_GPTQ',
-    'w_uint4_per_group_a_int8_per_tensor_with_AWQ',
-    'w_uint4_per_group_asym_with_AWQ'
+    'w_uint4_per_group_a_int8_per_tensor_with_AWQ'
 ]
 
 export_onnx_list = [
@@ -306,7 +305,8 @@ def get_accs_from_log(log_dir, output_csv, model_list, quant_config_list):
                     ctx = f.read()
                 number = search_ppl(ctx)
                 if number is not None:
-                    df.at[md, fmt] = f"{number:.6f}"
+                    # remove unnecessary 0 or dot at number end
+                    df.at[md, fmt] = f"{number:.6f}".rstrip('0').rstrip('.')
     df.to_csv(output_csv)
     print(f"Success to get_acc_from_log, result file is: {output_csv}")
 

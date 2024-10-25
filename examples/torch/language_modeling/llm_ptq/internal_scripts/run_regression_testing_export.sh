@@ -249,7 +249,7 @@ model_name='chatglm3-6b'
 MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 
 SECONDS=0
-log_file=${log_dir}/${model_name}_w_uint4_per_group_asym_with_AWQ.log
+log_file=${log_dir}/${model_name}_W_UInt4_Per_Group_Asym_with_AWQ.log
 cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 >> ${log_file} 2>&1"
 echo ${cmd} |tee ${log_file}
 eval ${cmd}
@@ -269,7 +269,7 @@ model_name='grok'
 MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 
 SECONDS=0
-log_file=${log_dir}/${model_name}_w_uint4_per_group_asym_with_AWQ.log
+log_file=${log_dir}/${model_name}_W_UInt4_Per_Group_Asym_with_AWQ.log
 cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 >> ${log_file} 2>&1"
 echo ${cmd} |tee ${log_file}
 eval ${cmd}
@@ -284,15 +284,18 @@ eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
-model_name='Meta_Llama_3.1_8B'
-MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
-
-SECONDS=0
-log_file=${log_dir}/${model_name}_rotation.log
-cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --pre_quantization_optimization rotation --seq_len 512 >> ${log_file} 2>&1"
-echo ${cmd} |tee ${log_file}
-eval ${cmd}
-date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
-TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+# w_int8_a_int8_per_tensor_sym with rotation
+rotation_model_names=('Meta_Llama_3.1_8B' 'Meta_Llama_2_7b' 'Meta_Llama_3_8B')
+for model_name in ${rotation_model_names[@]};do
+  MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
+  SECONDS=0
+  log_file=${log_dir}/${model_name}_w_int8_a_int8_per_tensor_sym_with_rotation.log
+  cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --pre_quantization_optimization rotation --seq_len 512 >> ${log_file}
+2>&1"
+  echo ${cmd} |tee ${log_file}
+  eval ${cmd}
+  date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+  TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+done
 
 echo "${TOTAL_TIME}" |tee -a ${log_dir}/llm_total_time.log

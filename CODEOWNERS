@@ -1,6 +1,6 @@
 /docs @zhaofeng @kewang2 @luow @bowenbao @tfernand @chaoli1 @tcostiga @agerdela @gengxinw
 /examples/torch/ @zhaofeng @meng @luow @xniu @bowenbao @kewang2 @tfernand
-/examples/torch/language_modeling/internal_scripts/ @yuzho @xinlithu
+/examples/torch/language_modeling/llm_ptq/internal_scripts/ @yuzho @xinlithu
 /quark/torch/algorithm @zhaofeng @zhaolin @luow
 /quark/torch/export @kewang2 @haoyanli @felmarty
 /quark/torch/kernel @meng @zhaofeng @luow @bowenbao @tfernand
