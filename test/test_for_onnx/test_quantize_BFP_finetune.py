@@ -13,7 +13,6 @@ from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import BFP16_CONFIG
 from quark.onnx.quantization.config.config import Config
 from quark.shares.utils.testing_utils import require_torch_gpu
-import pytest
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -169,20 +168,18 @@ class TestTensorQuantize(unittest.TestCase):
         self.assertEqual(np.all(comp_equal), True)
 
     @require_torch_gpu
-    @pytest.mark.gpu_test
     def test_quantize_BFP_cuda_cpu_fastfinetune(self):
         output = tensor_quantize('cuda', 'cpu')
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    @pytest.mark.gpu_test
+
     def test_quantize_BFP_cpu_cuda_fastfinetune(self):
         output = tensor_quantize('cpu', 'cuda')
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
     @require_torch_gpu
-    @pytest.mark.gpu_test
     def test_quantize_BFP_cuda_cuda_fastfinetune(self):
         output = tensor_quantize('cuda', 'cuda')
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)

@@ -43,7 +43,7 @@ def process_int_per_tensor_qdq(quantization_spec, device, scale, zero_point):
     assert torch.equal(deq_res, golden_tensor)
 
 
-@pytest.mark.gpu_test
+
 def test_int_per_tensor_quantize():
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                         qscheme=QSchemeType.per_tensor,
@@ -77,7 +77,7 @@ def process_int_per_channel_qdq(quantization_spec, device, scale, zero_point):
     assert torch.equal(deq_res, golden_tensor)
 
 
-@pytest.mark.gpu_test
+
 def test_int_per_channel_quantize():
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                                         qscheme=QSchemeType.per_channel,
@@ -114,7 +114,7 @@ def process_int_per_group_qdq(quantization_spec, device, scale, zero_point):
     golden_tensor = golden_tensor.reshape(deq_res.shape)
     assert torch.equal(deq_res, golden_tensor)
 
-@pytest.mark.gpu_test
+
 def test_int_per_group_quantize():
     DEFAULT_INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int4,
                                                        qscheme=QSchemeType.per_group,
@@ -159,7 +159,6 @@ def process_fp8_per_tensor_qdq(quantization_spec, device, scale, max_norm):
     (Dtype.fp8_e4m3, 448),
     (Dtype.fp8_e5m2, 57344),
 ])
-@pytest.mark.gpu_test
 def test_fp8_per_tensor_quantize(dtype, max_norm):
     DEFAULT_FP8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=dtype,
                                                        qscheme=QSchemeType.per_tensor,
@@ -192,7 +191,7 @@ def process_fp8_per_channel_qdq(quantization_spec, device, scale, max_norm):
     assert torch.equal(deq_res, quark_tensor)
 
 
-@pytest.mark.gpu_test
+
 @pytest.mark.parametrize("dtype,max_norm", [
     (Dtype.fp8_e4m3, 448),
     (Dtype.fp8_e5m2, 57344),

@@ -186,6 +186,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     return quant_model
 
 
+
 @pytest.mark.parametrize("quant_config", [
     (DEFAULT_FLOAT16_CONFIG),
     (DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG),
@@ -217,6 +218,7 @@ def test_smoke_basic_quantization(quant_config):
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
+
 @pytest.mark.parametrize("global_config,kv_config", [
     (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, FP8_PER_TENSOR_SPEC),
     (DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG, FP8_E5M2_PER_TENSOR_SPEC),
@@ -237,6 +239,7 @@ def test_smoke_kv_cache_quant(global_config, kv_config):
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
+
 @pytest.mark.parametrize("global_config,observer_cls", [
     (DEFAULT_W_INT4_PER_TENSOR_CONFIG, PerTensorPercentileObserver),
     (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, PerTensorPercentileObserver),
@@ -255,6 +258,7 @@ def test_smoke_calibration_method(global_config, observer_cls):
                                                       observer_cls=observer_cls)
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
+
 
 
 @pytest.mark.parametrize("global_config", [

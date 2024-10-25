@@ -8,7 +8,6 @@ import torch.nn as nn
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PlaceholderObserver
 from dataclasses import replace
-
 from torch.utils.data import Dataset, DataLoader
 
 from quark.torch.algorithm.awq.scale import scale_fc_fc
@@ -69,6 +68,7 @@ class SimpleLM(nn.Module):
         x = self.o_proj(value_states)
         return x
 
+
 def test_gqa_smoothquant():
     class MyDataset(Dataset):
 
@@ -106,6 +106,7 @@ def test_gqa_smoothquant():
     # check SmoothQuant results
     assert torch.norm(output_original - output_smooth) < 1e-6
     logger.info("GQA for SmoothQuant is checked valid!")
+
 
 def test_gqa_awq():
     class MyDataset(Dataset):

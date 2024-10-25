@@ -71,7 +71,7 @@ def quantize_and_compile_model(device, QUANT_SPEC):
     assert torch.equal(output1, output2)
 
 
-@pytest.mark.gpu_test
+
 def test_int_per_tensor_for_torch_compile():
     QUANT_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                   qscheme=QSchemeType.per_tensor,
@@ -83,7 +83,7 @@ def test_int_per_tensor_for_torch_compile():
     quantize_and_compile_model(torch_device, QUANT_SPEC)
 
 
-@pytest.mark.gpu_test
+
 def test_int_per_channel_for_torch_compile():
     QUANT_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                   qscheme=QSchemeType.per_channel,
@@ -96,7 +96,7 @@ def test_int_per_channel_for_torch_compile():
     quantize_and_compile_model(torch_device, QUANT_SPEC)
 
 
-@pytest.mark.gpu_test
+
 def test_int_per_group_for_torch_compile():
     QUANT_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                   qscheme=QSchemeType.per_group,
@@ -110,7 +110,7 @@ def test_int_per_group_for_torch_compile():
     quantize_and_compile_model(torch_device, QUANT_SPEC)
 
 
-@pytest.mark.gpu_test
+
 @pytest.mark.parametrize("dtype", [
     (Dtype.fp8_e4m3),
     (Dtype.fp8_e5m2),
@@ -126,7 +126,7 @@ def test_fp8_per_tensor_for_torch_compile(dtype):
     quantize_and_compile_model(torch_device, QUANT_SPEC)
 
 
-@pytest.mark.gpu_test
+
 @pytest.mark.parametrize("dtype,element_dtype", [
     (Dtype.mx6, None),
     (Dtype.mx9, None),

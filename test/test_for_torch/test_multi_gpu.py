@@ -4,7 +4,6 @@
 #
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
-import pytest
 
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig
@@ -37,7 +36,6 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
 
 
 @require_torch_gpu
-@pytest.mark.gpu_test
 def test_smoke_multi_gpu_load_to_cpu_or_disk():
     model_kwargs = {"torch_dtype": "auto", "max_memory": {0: "0.1GB", "cpu": "100GB"}}
     quantizer = ModelQuantizer(DEFAULT_AWQ_CONFIG)

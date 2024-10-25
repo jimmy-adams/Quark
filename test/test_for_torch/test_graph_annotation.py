@@ -127,6 +127,7 @@ class TinyModel(nn.Module):
         x = self.linear(x)  # annoate -> convlike
         return x
 
+
 def test_annotation():
     from torch._export import capture_pre_autograd_graph
     from quark.torch.quantization.graph.processor import processor

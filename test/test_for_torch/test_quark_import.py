@@ -22,6 +22,7 @@ from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 import huggingface_hub
 import tempfile
 
+
 model_dir = "facebook/opt-125m"
 torch.manual_seed(42)
 input_ids = torch.randint(0, 1024, (1, 10)).to(torch_device)

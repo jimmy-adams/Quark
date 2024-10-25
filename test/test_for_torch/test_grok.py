@@ -9,6 +9,7 @@ from quark.torch.algorithm.awq.scale import scale_ln_fcs
 from quark.torch.algorithm.utils.prepare import get_layers_for_scaling
 from quark.shares.utils.testing_utils import torch_device
 
+
 def test_grok():
     class RMSNorm(nn.Module):
         def __init__(

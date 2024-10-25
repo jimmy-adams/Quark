@@ -86,11 +86,9 @@ unit_test(){
             target_folder="../quark/"
         fi
         if [[ "$TEST_TARGET" == "torch" || "$TEST_TARGET" == "all" ]]; then
-            CUDA_VISIBLE_DEVICES="" pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_torch/
-
             # Make sure the CI actually runs tests on GPU.
             python -c "import torch; assert torch.cuda.is_available();"
-            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_torch/ -m "gpu_test"
+            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_torch/
 
             mv .coverage .coverage_torch
         fi

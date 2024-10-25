@@ -5,7 +5,6 @@
 
 import sys
 sys.path.append("..")
-
 import torch
 import torch.nn as nn
 
@@ -239,6 +238,7 @@ def _resnet(arch, block, layers, pretrained):
 
 def resnet18(pretrained):
     return _resnet('resnet18', BasicBlock, [2, 2, 2, 2], pretrained)
+
 
 def test_replace_convbn_to_qt_convnb():
     from quark.torch.quantization.graph.optimization.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
