@@ -2,7 +2,7 @@
 
 set_conda(){
     python_version=$1
-    export HOME=/scratch
+    export HOME=${WKSPACE_ROOT_DIR}
     conda create -y -n quark_reg_ort17 python=${python_version}
     if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
         conda create -y -n quark_reg_ort18 python=${python_version}
@@ -49,7 +49,7 @@ verify_quark(){
 }
 
 clear_compile_path(){
-    COMPILE_DIR="/scratch/.cache/torch_extensions/py39_cpu/kernel_ext"
+    COMPILE_DIR="${WKSPACE_ROOT_DIR}/.cache/torch_extensions/py39_cpu/kernel_ext"
     if [ -d "$COMPILE_DIR" ]; then
         echo "clean the compile dir: ${COMPILE_DIR}"
         rm -rf ${COMPILE_DIR}/
