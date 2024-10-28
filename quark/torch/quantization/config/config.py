@@ -112,16 +112,12 @@ class Config(ConfigBase):
     # Log level for printing on screen
     log_severity_level: Optional[int] = 1
 
-    # pack_method to be used ("reorder" or "order")
-    pack_method: str = field(default="reorder")
-
     def to_dict(self) -> Dict[str, Any]:
         config_dict: Dict[str, Any] = {
             "global_quant_config": self.global_quant_config.to_dict(),
             "exclude": self.exclude if len(self.exclude) > 0 else None,
             "algo_config": self.algo_config.to_dict() if self.algo_config is not None else None,
-            "quant_method": "quark",
-            "pack_method": self.pack_method
+            "quant_method": "quark"
         }
 
         layer_type_quant_config_dict: Dict[str, Any] = {}

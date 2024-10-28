@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 from typing import Dict, Any, List, Optional, Type, Tuple
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.quantization.utils import deep_compare
 import torch.nn as nn
@@ -129,7 +129,7 @@ class QuantConfigParser:
 
     def __init__(self, quant_config: Config, json_config: JsonExporterConfig) -> None:
         self._pack_method = json_config.pack_method
-        self._config = replace(quant_config, pack_method=self._pack_method)
+        self._config = quant_config
         self._kv_cache_group = json_config.kv_cache_group
         self._fp8_kv_cache_scheme = None
         self._custom_mode: Optional[str] = None

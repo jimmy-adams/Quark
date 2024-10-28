@@ -36,7 +36,7 @@ class PretrainedConfig():
 
     @property
     def pack_method(self) -> Optional[str]:
-        if self.quantization_config is None or self.quantization_config.get("pack_method", None) is None:
+        if self.quantization_config is None or self.quantization_config.get("export", None) is None:
             return None
         else:
-            return self.quantization_config['pack_method']  # type: ignore
+            return self.quantization_config["export"]['pack_method']  # type: ignore
