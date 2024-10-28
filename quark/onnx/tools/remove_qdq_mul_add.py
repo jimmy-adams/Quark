@@ -100,8 +100,8 @@ def main() -> None:
     model = onnx.load_model(FLAGS.input_model)
     converted_model = remove_qdq_mul_add(model)
     onnx.save(converted_model, FLAGS.output_model)
-    print('Conversion Finished!')
-    print('Converted model saved in: {}'.format(FLAGS.output_model))
+    logger.info('Conversion Finished!')
+    logger.info('Converted model saved in: {}'.format(FLAGS.output_model))
 
 
 if __name__ == '__main__':

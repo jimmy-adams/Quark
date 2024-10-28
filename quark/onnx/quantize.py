@@ -811,6 +811,17 @@ def quantize_static(
             from .tools.remove_qdq_mul_add import remove_qdq_mul_add
             remove_qdq_mul_add(quantizer.model.model)
 
+        if 'RemoveQDQBetweenOps' in extra_options:
+            from .tools.remove_qdq_between_ops import remove_qdq_between_ops
+
+            between_ops = extra_options.get('RemoveQDQBetweenOps')
+            if not (isinstance(between_ops, list) and all(
+                    isinstance(item, tuple) and len(item) == 2 and all(isinstance(elem, str) for elem in item)
+                    for item in between_ops)):
+                logger.warning(f"'RemoveQDQBetweenOps' should be a list of (str, str) tuples. Actual: {between_ops}")
+
+            remove_qdq_between_ops(quantizer.model.model, between_ops)
+
         quantizer.model.save_model_to_file(model_output, use_external_data_format)
 
     if quantize_fp16 and use_fp32_scale:

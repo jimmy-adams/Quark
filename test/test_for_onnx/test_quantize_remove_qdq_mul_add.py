@@ -75,8 +75,8 @@ def prepare_model():
 
 def prepare_config(config):
     config_copy = copy.deepcopy(config)
-    quant_config = Config(global_quant_config=config_copy)
     config_copy.extra_options['RemoveQDQMulAdd'] = True
+    quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
 
