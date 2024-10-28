@@ -462,3 +462,39 @@ def test_graph_share_weight_and_skip_replace_quant_module():
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(4, 3, 112, 112).to(torch_device) for _ in range(3)])
     quantized_model(example_inputs[0])
     print("Finish test: test_graph_skip_fold_conv_bn_condition")
+
+# =============== Test reshape param change ============
+class TinyReshapeParamChangeModel(nn.Module):
+    '''
+    This model is particularly designed to test graph optimization function,
+    If reshape params are all set, we can let the the first reshape param to -1.
+    e.g reshape(tensor, [10, 64, 64]) to reshape(tensor, [-1, 64, 64])
+    '''
+
+    def __init__(self):
+        super().__init__()
+        self.conv2d = nn.Conv2d(3, 32, 3, bias=True, padding=1)
+        self.relu = nn.ReLU(inplace=True)
+        self.adaptive_avg_pool2d = nn.AdaptiveAvgPool2d((1, 1))
+        self.linear = nn.Linear(32, 32)
+
+    def forward(self, x):
+        x = self.conv2d(x)
+        x = self.relu(x)
+        x = self.adaptive_avg_pool2d(x)
+        # x.shape = [b, 32, 1, 1]
+        x = torch.reshape(x, [x.shape[0], x.shape[1]])  # reshape [b, 32]
+        x = self.linear(x)
+        return x
+
+
+def test_graph_reshape_param_change():
+    float_model = TinyReshapeParamChangeModel().to(torch_device).eval()
+    example_inputs = (torch.rand(4, 3, 112, 112).to(torch_device), )
+    # prepare the torch.fx.GraphModule
+    float_model(example_inputs[0])
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    quantizer = ModelQuantizer(quant_config)
+    quantized_model = quantizer.quantize_model(graph_model, [torch.rand(4, 3, 112, 112).to(torch_device) for _ in range(3)])
+    quantized_model(example_inputs[0])
+    print("Finish test: test_graph_reshape_param_change")

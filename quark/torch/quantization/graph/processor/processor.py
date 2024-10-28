@@ -12,6 +12,7 @@ from quark.torch.quantization.graph.optimization.replace_linear_to_qtlinear impo
 from quark.torch.quantization.graph.optimization.replace_conv2d_to_qtconv2d import replace_conv2d_qtconv2d
 from quark.torch.quantization.graph.optimization.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
 from quark.torch.quantization.graph.optimization.replace_convtranspose2d_to_qtconvtranspose2d import replace_convtranspose2d_qtconvtranspose2d
+from quark.torch.quantization.graph.optimization.modify_reshape_param import modify_reshape_param
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor_utils import _convert_scalars_to_attrs
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR
@@ -115,6 +116,8 @@ def _quant_optimize(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     replace_conv2d_qtconv2d(model)
     # 4: [ops.aten.conv_transpose2d] -> QuantConvTranspose2d
     replace_convtranspose2d_qtconvtranspose2d(model)
+    # 5 change ops.aten,reshape param
+    modify_reshape_param(model)
     return model
 
 
