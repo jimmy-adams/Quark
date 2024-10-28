@@ -21,6 +21,13 @@ def main(args: argparse.Namespace) -> None:
     model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu)
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
+    if model_type == "mllama" and args.model_export is not None:
+        from transformers import AutoProcessor
+        from pathlib import Path
+        processor = AutoProcessor.from_pretrained(args.model_dir)
+        export_dir = Path(args.output_dir)
+        export_dir.mkdir(parents=True, exist_ok=True)
+        processor.save_pretrained(args.output_dir)
 
     from quark.shares.utils.log import ScreenLogger
     logger = ScreenLogger(__name__)

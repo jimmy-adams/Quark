@@ -2,13 +2,14 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-
+import os
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from typing import Optional, Tuple
 import torch
 import torch.nn as nn
 
 MODEL_NAME_KV_LAYERS_MAP = {
+    "mllama": ["*self_attn.k_proj", "*self_attn.v_proj"],
     "llama": ["*k_proj", "*v_proj"],
     "opt": ["*k_proj", "*v_proj"],
     "qwen2moe": ["*k_proj", "*v_proj"],
@@ -27,6 +28,7 @@ MODEL_NAME_KV_LAYERS_MAP = {
 }
 
 MODEL_NAME_EXCLUDE_LAYERS_MAP = {
+        "mllama": ["*lm_head", "vision_model*", "multi_modal_projector"],
         "llama": ["lm_head"],
         "opt": ["lm_head"],
         "qwen2moe": ["lm_head", "*.gate", "*.shared_expert_gate"],
@@ -44,6 +46,7 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "deepseek": ["lm_head", "*.gate"]}
 
 MODEL_NAME_PATTERN_MAP = {
+        "Mllama": "mllama",
         "Llama": "llama",
         "OPT": "opt",
         "Qwen2Moe": "qwen2moe",
@@ -96,10 +99,16 @@ def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", mul
         model_dtype = data_type
     else:
         raise ValueError(f"{data_type} not support for current model")
-    try:
-        model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation="eager")
-    except Exception as e:
-        model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True)
+    mllama_list = ["Llama-3.2-11B-Vision", "Llama-3.2-90B-Vision", "Llama-3.2-11B-Vision-Instruct", "Llama-3.2-90B-Vision-Instruct"]
+    model_name = os.path.basename(os.path.normpath(ckpt_path))
+    if model_name in mllama_list:
+        from transformers import MllamaForConditionalGeneration
+        model = MllamaForConditionalGeneration.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation="eager")
+    else:
+        try:
+            model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation="eager")
+        except Exception as e:
+            model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True)
 
     # For certain models, the attribute model.config._name_or_path is an empty string; enforce the setting here.
     model.config._name_or_path = ckpt_path
