@@ -4,28 +4,28 @@ This document provides examples of quantizing and exporting the language models(
 
 ## Preparation
 
-For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta. For additional details, see the [Llama2 page on Huggingface](https://huggingface.co/docs/transformers/main/en/model_doc/llama2). Upon obtaining permission, download the checkpoint to the `[llama2_checkpoint_folder]`.
+For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta. For additional details, see the [Llama2 page on Huggingface](https://huggingface.co/docs/transformers/main/en/model_doc/llama2). Upon obtaining permission, download the checkpoint to the `[llama checkpoint folder]`.
 
 ## Quantization & Export Scripts
 
-You can run the following Python scripts in the `examples/torch/language_modeling` path. Here we use Llama2-7b as an example.
+You can run the following Python scripts in the current path. Here we use Llama as an example.
 
 **Note:**
 
 1. To avoid memory limitations, GPU users can add the `--multi_gpu` argument when running the model on multiple GPUs.
 2. CPU users should add the `--device cpu` argument.
 
-### Recipe 1: Evaluation of Llama2 Float16 Model without Quantization
+### Recipe 1: Evaluation of Llama Float16 Model without Quantization
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --skip_quantization
 ```
 
 ### Recipe 2: FP8 (OCP fp8_e4m3) Quantization & Json_SafeTensors_Export with KV Cache
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --output_dir output_dir \
                          --quant_scheme w_fp8_a_fp8 \
                          --kv_cache_dtype fp8 \
@@ -33,10 +33,10 @@ python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                          --model_export quark_safetensors
 ```
 
-### Recipe 3: INT Weight Only Quantization & Json_SafeTensors_Export of Llama2 with AWQ
+### Recipe 3: INT Weight-Only Quantization & Json_SafeTensors_Export with AWQ
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --output_dir output_dir \
                          --quant_scheme w_int4_per_group_sym \
                          --num_calib_data 128 \
@@ -46,10 +46,10 @@ python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                          --model_export quark_safetensors
 ```
 
-### Recipe 4: INT Static Quantization & Json_SafeTensors_Export of Llama2 with AWQ (on CPU)
+### Recipe 4: INT Static Quantization & Json_SafeTensors_Export (on CPU)
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --output_dir output_dir \
                          --quant_scheme w_int8_a_int8_per_tensor_sym \
                          --num_calib_data 128 \
@@ -60,7 +60,7 @@ python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
 ### Recipe 5: Quantization & GGUF_Export with AWQ (W_uint4 A_float16 per_group asymmetric)
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --output_dir output_dir \
                          --quant_scheme w_uint4_per_group_asym \
                          --quant_algo awq \
@@ -69,14 +69,12 @@ python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
                          --model_export gguf
 ```
 
-If the code runs successfully, it will produce one gguf file in `[output_dir]` and the terminal will display `GGUF quantized model exported to ... successfully.`
-
 ### Recipe 6: MX Quantization
 
 Quark now supports the datatype microscaling, abbreviated as MX. Use the following command to quantize the model to datatype MX:
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --output_dir output_dir \
                          --quant_scheme w_mx_fp8 \
                          --num_calib_data 32 \
@@ -86,7 +84,7 @@ python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
 The command above is weight-only quantization. If users want activations to be quantized as well, use the command below:
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --output_dir output_dir \
                          --quant_scheme w_mx_fp8_a_mx_fp8 \
                          --num_calib_data 32 \
@@ -98,7 +96,7 @@ python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
 Quark now supports the datatype BFP16 (Block Floating Point 16 bits). Use the following command to quantize the model to datatype BFP16:
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --output_dir output_dir \
                          --quant_scheme w_bfp16 \
                          --num_calib_data 16
@@ -107,7 +105,7 @@ python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
 The command above is weight-only quantization. If users want activations to be quantized as well, use the command below:
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --output_dir output_dir \
                          --quant_scheme w_bfp16_a_bfp16 \
                          --num_calib_data 16
@@ -118,7 +116,7 @@ python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
 Quark now supports the datatype MX6. Use the following command to quantize the model to datatype MX6:
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --output_dir output_dir \
                          --quant_scheme w_mx6 \
                          --num_calib_data 16
@@ -127,7 +125,7 @@ python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
 The command above is weight-only quantization. If users want activations to be quantized as well, use the command below:
 
 ```bash
-python3 quantize_quark.py --model_dir [llama2 checkpoint folder] \
+python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --output_dir output_dir \
                          --quant_scheme w_mx6_a_mx6 \
                          --num_calib_data 16
