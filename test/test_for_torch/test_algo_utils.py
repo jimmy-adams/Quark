@@ -6,23 +6,51 @@
 import tempfile
 import os
 
-from quark.torch.quantization.config.config import SmoothQuantConfig
+from quark.torch.quantization.config.config import load_pre_optimization_config_from_file, load_quant_algo_config_from_file, _load_pre_optimization_config_from_dict, _load_quant_algo_config_from_dict
 
-# Test case using pytest
-def test_algo_config_base_load_from_file():
-    # Create a temporary JSON file to simulate loading from file
+def create_temp_file(content: str):
     temp_file = tempfile.NamedTemporaryFile(delete=False, mode='w', suffix='.json')
-    temp_file.write('{"scaling_layers":[{"prev_op": "self_attn_layer_norm"}], "model_decoder_layers": "model.decoder.layers"}')
+    temp_file.write(content)
     temp_file.close()
+    return temp_file.name
 
+def test_load_pre_optimization_config_from_file():
+    file_path = create_temp_file(
+        '{"name":"smooth", "scaling_layers":[{"prev_op": "self_attn_layer_norm"}], "model_decoder_layers": "model.decoder.layers"}'
+    )
     try:
-        config = SmoothQuantConfig()
-
-        # Load configuration from the temporary file
-        loaded_config = config.load_from_file(temp_file.name)
-
-        # Assertions to verify correctness
+        loaded_config = load_pre_optimization_config_from_file(file_path)
         assert loaded_config.model_decoder_layers == "model.decoder.layers"
     finally:
-        # Clean up the temporary file
-        os.unlink(temp_file.name)
+        os.unlink(file_path)
+
+
+def test_load_quant_algo_config_from_file():
+    file_path = create_temp_file(
+        '{"name":"awq", "scaling_layers":[{"prev_op": "self_attn_layer_norm"}], "model_decoder_layers": "model.decoder.layers"}'
+    )
+    try:
+        loaded_config = load_quant_algo_config_from_file(file_path)
+        assert loaded_config.model_decoder_layers == "model.decoder.layers"
+    finally:
+        os.unlink(file_path)
+
+
+def test_load_pre_optimization_config_from_dict():
+    config_dict = {
+        "name": "smooth",
+        "scaling_layers": [{"prev_op": "self_attn_layer_norm"}],
+        "model_decoder_layers": "model.decoder.layers",
+    }
+    loaded_config = _load_pre_optimization_config_from_dict(config_dict)
+    assert loaded_config.model_decoder_layers == "model.decoder.layers"
+
+
+def test_load_quant_algo_config_from_dict():
+    config_dict = {
+        "name": "awq",
+        "scaling_layers": [{"prev_op": "self_attn_layer_norm"}],
+        "model_decoder_layers": "model.decoder.layers",
+    }
+    loaded_config = _load_quant_algo_config_from_dict(config_dict)
+    assert loaded_config.model_decoder_layers == "model.decoder.layers"

@@ -195,10 +195,12 @@ if __name__ == "__main__":
                         choices=["rotation", "smoothquant"],
                         action='append',
                         default=[])
+    parser.add_argument("--pre_optimization_config_file_path", help="The JSON file path of pre-optimization config.", type=str, default=None)
     parser.add_argument("--quant_algo",
                         help="Quantization Algorithms.",
                         default=None,
                         choices=["awq", "gptq", "autosmoothquant", None])
+    parser.add_argument("--quant_algo_config_file_path", help="The JSON file path of quantization algorithm config.", type=str, default=None)
 
     parser.add_argument("--model_export",
                         help="Model export format",

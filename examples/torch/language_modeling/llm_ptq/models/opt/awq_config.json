@@ -1,4 +1,5 @@
 {
+    "name": "awq",
     "scaling_layers":[
         {
             "prev_op": "self_attn_layer_norm",

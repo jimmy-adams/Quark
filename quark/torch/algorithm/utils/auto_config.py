@@ -12,7 +12,7 @@ from operator import add, mul
 from typing import Tuple, Dict, List, Any, Type, Union, Callable, cast
 
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import Config, RotationConfig, SmoothQuantConfig, AWQConfig
+from quark.torch.quantization.config.config import Config, RotationConfig, SmoothQuantConfig, AWQConfig, AlgoConfig
 
 logger = ScreenLogger(__name__)
 logging = logger.info
@@ -50,23 +50,21 @@ def add_auto_config(model: nn.Module, dummy_input: torch.Tensor, config: Config,
     if rotation_position >= 0:
         logger.info("Auto generating rotation configuration...")
         rotation_config_dict = eg.get_rotation_config()
-        config.pre_quant_opt_config[rotation_position] = cast(RotationConfig,
-                                                              RotationConfig.from_dict(rotation_config_dict))
+        config.pre_quant_opt_config[rotation_position] = RotationConfig.from_dict(rotation_config_dict)
         # dump_config_to_json(model, "rotations_config", rotation_config_dict)
 
     # Generate smooth configuration if needed
     if smooth_position >= 0:
         logger.info("Auto generating smooth configuration...")
         smooth_config = eg.get_parameterized_pair_config()
-        config.pre_quant_opt_config[smooth_position] = cast(SmoothQuantConfig,
-                                                            SmoothQuantConfig.from_dict(smooth_config))
+        config.pre_quant_opt_config[smooth_position] = SmoothQuantConfig.from_dict(smooth_config)
         # dump_config_to_json(model, "parameterized_pair_config", smooth_config)
 
     # Generate AWQ configuration if needed
     if is_awq_needed:
         logger.info("Auto generating AWQ configuration...")
         awq_config = eg.get_parameterized_pair_config()
-        config.algo_config = AWQConfig.from_dict(awq_config)
+        config.algo_config = cast(AlgoConfig, AWQConfig.from_dict(awq_config))
         # dump_config_to_json(model, "parameterized_pair_config", awq_config)
 
     return config

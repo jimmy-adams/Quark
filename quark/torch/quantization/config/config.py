@@ -8,7 +8,7 @@ import json
 import torch.nn as nn
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, asdict
-from typing import Union, Optional, Dict, List, Type, Any
+from typing import Union, Optional, Dict, List, Type, Any, cast, TypeVar
 from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXObserver, PlaceholderObserver, \
     PerTensorMinMaxObserver, PerTensorHistogramObserver, PerTensorMSEObserver, PerTensorPercentileObserver, \
     PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver, OBSERVER_MAP
@@ -58,13 +58,16 @@ def get_round_method(round_method: Optional[str] = None) -> Optional[RoundType]:
     return ret
 
 
+T = TypeVar('T', bound='ConfigBase')
+
+
 @dataclass(eq=True)
 class ConfigBase(ABC):
 
     name = ""
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> ConfigBase:
+    def from_dict(cls: Type[T], data: Dict[str, Any]) -> T:
         return cls(**data)
 
     def to_dict(self) -> Dict[str, Any]:
@@ -162,7 +165,7 @@ class Config(ConfigBase):
 
         exclude = config_dict["exclude"]
 
-        algo_config = AlgoConfig.from_dict(
+        algo_config = _load_quant_algo_config_from_dict(
             config_dict["algo_config"]) if config_dict["algo_config"] is not None else None
 
         if "quant_mode" in config_dict:
@@ -184,6 +187,23 @@ class Config(ConfigBase):
                    pre_quant_opt_config=[],
                    quant_mode=quant_mode,
                    log_severity_level=log_severity_level)
+
+    def set_algo_config(self, algo_config: Optional[AlgoConfig]) -> None:
+        """
+        Sets the algorithm configuration for quantization.
+
+        :param Optional[AlgoConfig] algo_config: The quantization algorithm configuration to be set.
+        """
+        self.algo_config = algo_config
+
+    def add_pre_optimization_config(self, pre_quant_opt_config: PreQuantOptConfig) -> None:
+        """
+        Adds a pre-processing optimization configuration to the list of existing pre-quant optimization configs.
+
+        :param PreQuantOptConfig pre_quant_opt_config: The pre-quantization optimization configuration to add.
+        """
+        assert isinstance(pre_quant_opt_config, PreQuantOptConfig)
+        self.pre_quant_opt_config.append(pre_quant_opt_config)
 
 
 @dataclass(eq=True)
@@ -730,6 +750,11 @@ class QuantizationSpec:
             assert self.ch_axis is not None
             assert self.group_size is not None
 
+    def set_group_size(self, group_size: int) -> None:
+        if not isinstance(group_size, int) or group_size <= 0:
+            raise ValueError("Group size must be a positive integer.")
+        self.group_size = group_size
+
     def to_dict(self) -> Dict[str, Any]:
         # TODO: qat_spec, mx_element_dtype missing.
         return {
@@ -811,14 +836,73 @@ class TQTSpec(ConfigBase):
 QATSpec = Union[TQTSpec]
 
 
+def load_pre_optimization_config_from_file(file_path: str) -> PreQuantOptConfig:
+    """
+    Load pre-optimization configuration from a JSON file.
+
+    :param file_path: The path to the JSON file containing the pre-optimization configuration.
+    :type file_path: str
+    :return: The pre-optimization configuration.
+    :rtype: PreQuantOptConfig
+    """
+    with open(file_path, 'r') as file:
+        algo_config_info = json.load(file)
+    return _load_pre_optimization_config_from_dict(algo_config_info)
+
+
+def load_quant_algo_config_from_file(file_path: str) -> AlgoConfig:
+    """
+    Load quantization algorithm configuration from a JSON file.
+
+    :param file_path: The path to the JSON file containing the quantization algorithm configuration.
+    :type file_path: str
+    :return: The quantization algorithm configuration.
+    :rtype: AlgoConfig
+    """
+    with open(file_path, 'r') as file:
+        algo_config_info = json.load(file)
+    return _load_quant_algo_config_from_dict(algo_config_info)
+
+
+def _load_pre_optimization_config_from_dict(pre_optimization_config_dict: Dict[str, Any]) -> PreQuantOptConfig:
+    """
+    Load pre-optimization configuration from a dictionary.
+
+    :param pre_optimization_config_dict: A dictionary containing the pre-optimization configuration.
+    :type pre_optimization_config_dict: Dict[str, Any]
+    :return: The pre-optimization configuration.
+    :rtype: PreQuantOptConfig
+    :raises ValueError: If the configuration name is not recognized.
+    """
+    if pre_optimization_config_dict["name"] == "rotation":
+        return cast(PreQuantOptConfig, RotationConfig.from_dict(pre_optimization_config_dict))
+    elif pre_optimization_config_dict["name"] == "smooth":
+        return cast(PreQuantOptConfig, SmoothQuantConfig.from_dict(pre_optimization_config_dict))
+    else:
+        raise ValueError(f"Unknown algorithm name {pre_optimization_config_dict['name']}")
+
+
+def _load_quant_algo_config_from_dict(algo_config_dict: Dict[str, Any]) -> AlgoConfig:
+    """
+    Load quantization algorithm configuration from a dictionary.
+
+    :param algo_config_dict: A dictionary containing the quantization algorithm configuration.
+    :type algo_config_dict: Dict[str, Any]
+    :return: The quantization algorithm configuration.
+    :rtype: AlgoConfig
+    :raises ValueError: If the configuration name is not recognized.
+    """
+    if algo_config_dict["name"] == "awq":
+        return cast(AlgoConfig, AWQConfig.from_dict(algo_config_dict))
+    elif algo_config_dict["name"] == "gptq":  # pragma: no cover
+        return cast(AlgoConfig, GPTQConfig.from_dict(algo_config_dict))
+    else:
+        raise ValueError(f"Unknown algorithm name {algo_config_dict['name']}")
+
+
 @dataclass
 class AlgoConfigBase(ConfigBase):
-
-    @classmethod
-    def load_from_file(self, file_path: str) -> ConfigBase:
-        with open(file_path, 'r') as file:
-            algo_config_info = json.load(file)
-        return self.from_dict(algo_config_info)
+    pass
 
 
 @dataclass
@@ -830,19 +914,9 @@ class PreQuantOptConfig(AlgoConfigBase):
 class AlgoConfig(AlgoConfigBase):
     pass
 
-    @classmethod
-    def from_dict(cls, algo_config_dict: Dict[str, Any]) -> AlgoConfig:
-        if algo_config_dict["name"] == "awq":
-            return AWQConfig.from_dict(algo_config_dict)
-        elif algo_config_dict["name"] == "gptq":  # pragma: no cover
-            return GPTQConfig.from_dict(algo_config_dict)
-        else:
-            raise ValueError(f"Unknown algorithm name {algo_config_dict['name']}")
-
 
 @dataclass
 class SmoothQuantConfig(PreQuantOptConfig):
-    # Change base class of SmoothQuantConfig to PreQuantOptConfig
     """
     A data class that defines the specifications for Smooth Quantization.
 
@@ -879,7 +953,6 @@ class RotationConfig(PreQuantOptConfig):
 
 @dataclass
 class AutoSmoothQuantConfig(AlgoConfig):
-    # Change base class of SmoothQuantConfig to PreQuantOptConfig
     """
     A data class that defines the specifications for Smooth Quantization.
 
@@ -916,21 +989,6 @@ class AWQConfig(AlgoConfig):
     num_attention_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
     num_key_value_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
 
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "name": self.name,
-            "scaling_layers": self.scaling_layers if self.scaling_layers is not None else None,
-            "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None,
-        }
-
-    @classmethod
-    def from_dict(cls, algo_config_dict: Dict[str, Any]) -> AWQConfig:
-
-        return cls(name=algo_config_dict["name"],
-                   scaling_layers=algo_config_dict["scaling_layers"],
-                   model_decoder_layers=algo_config_dict["model_decoder_layers"]
-                   if "model_decoder_layers" in algo_config_dict else None)
-
 
 @dataclass
 class GPTQConfig(AlgoConfig):
@@ -952,18 +1010,3 @@ class GPTQConfig(AlgoConfig):
     true_sequential: bool = True
     inside_layer_modules: List[str] = field(default_factory=list)
     model_decoder_layers: str = field(default_factory=str)
-
-    def to_dict(self) -> Dict[str, Any]:
-        return {
-            "name": self.name,
-            "damp_percent": self.damp_percent,
-            "desc_act": self.desc_act,
-            "static_groups": self.static_groups,
-            "true_sequential": self.true_sequential,
-            "inside_layer_modules": self.inside_layer_modules if self.inside_layer_modules is not None else None,
-            "model_decoder_layers": self.model_decoder_layers if self.model_decoder_layers is not None else None,
-        }
-
-    @classmethod
-    def from_dict(cls, algo_config_dict: Dict[str, Any]) -> GPTQConfig:
-        return cls(**algo_config_dict)

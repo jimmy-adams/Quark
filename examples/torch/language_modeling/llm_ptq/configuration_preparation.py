@@ -5,18 +5,16 @@
 
 import sys
 import os
-import json
 import argparse
-from dataclasses import replace
 from typing import Dict
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP
 
-from quark.torch.quantization import Config, QuantizationConfig, AWQConfig, AutoSmoothQuantConfig, SmoothQuantConfig, GPTQConfig, FP8E4M3PerTensorSpec, \
+from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, \
     Int4PerTensorSpec, Int4PerChannelSpec, Int8PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int8PerTensorSpec, \
     Uint8PerTensorSpec, Int8PerGroupSpec, Uint8PerGroupSpec, MXSpec, BFP16Spec, MX6Spec, Float16Spec, Bfloat16Spec, \
-    FP8E4M3PerChannelSpec, Uint4PerChannelSpec
+    FP8E4M3PerChannelSpec, Uint4PerChannelSpec, load_pre_optimization_config_from_file, load_quant_algo_config_from_file, RotationConfig
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
 '''
@@ -310,16 +308,13 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config = Config(global_quant_config=W_INT4_PER_CHANNEL_CONFIG, )
     elif args.quant_scheme == 'w_int4_per_group_sym':
         quant_config = Config(global_quant_config=W_INT4_PER_GROUP_SYM_CONFIG, )
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight,
-                                                          group_size=args.group_size)
+        quant_config.global_quant_config.weight.set_group_size(args.group_size)
     elif args.quant_scheme == 'w_uint4_per_group_asym':
         quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight,
-                                                          group_size=args.group_size)
+        quant_config.global_quant_config.weight.set_group_size(args.group_size)
     elif args.quant_scheme == 'w_uint4_a_bfloat16_per_group_asym':
         quant_config = Config(global_quant_config=W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG)
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight,
-                                                          group_size=args.group_size)
+        quant_config.global_quant_config.weight.set_group_size(args.group_size)
     elif args.quant_scheme == 'w_int8_per_tensor_sym':
         quant_config = Config(global_quant_config=W_INT8_PER_TENSOR_CONFIG)
     elif args.quant_scheme == 'w_int8_per_group_sym':
@@ -365,10 +360,10 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config = Config(global_quant_config=W_INT4_PER_CHANNEL_ASYM_CONFIG, )
     elif args.quant_scheme == 'w_int4_per_group_asym':
         quant_config = Config(global_quant_config=W_INT4_PER_GROUP_ASYM_CONFIG, )
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
+        quant_config.global_quant_config.weight.set_group_size(args.group_size)
     elif args.quant_scheme == 'w_uint4_per_group_sym':
         quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_SYM_CONFIG)
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
+        quant_config.global_quant_config.weight.set_group_size(args.group_size)
     elif args.quant_scheme == 'w_uint4_per_channel_sym':
         quant_config = Config(global_quant_config=W_UINT4_PER_CHANNEL_SYM_CONFIG)
     elif args.quant_scheme == 'w_uint4_per_channel_asym':
@@ -403,7 +398,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
             KV_CACHE_CFG[layer_name] = QuantizationConfig(input_tensors=quant_config.global_quant_config.input_tensors,
                                                           weight=quant_config.global_quant_config.weight,
                                                           output_tensors=KV_CACHE_SPEC)
-        quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG)
+        quant_config.layer_quant_config = KV_CACHE_CFG
 
     # Set up `Config` with `exclude`
     if "c4ai-command-r-08-2024" in args.model_dir.lower():  # no quantization for particular layer
@@ -422,106 +417,34 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     else:
         EXCLUDE_LAYERS = args.exclude_layers
 
-    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+    quant_config.exclude = EXCLUDE_LAYERS
 
     # Set up `Config` with `pre_quant_opt_config`
     if "rotation" in args.pre_quantization_optimization:
-        from quark.torch.quantization.config.config import RotationConfig
-        pre_quant_optimization = RotationConfig()
-        pre_quant_config_file = 'models/' + model_type + '/rotation_config.json'
-        with open(pre_quant_config_file, 'r') as file:
-            pre_quant_config_info = json.load(file)
-        pre_quant_optimization.scaling_layers = pre_quant_config_info['scaling_layers']
-        quant_config.pre_quant_opt_config.append(pre_quant_optimization)
+        quant_config.add_pre_optimization_config(RotationConfig())
     if 'smoothquant' in args.pre_quantization_optimization:
-        pre_quant_optimization = SmoothQuantConfig()
-        # SmoothQuant and AWQ share the same algo_config_file
-        if "llama-3-8" in args.model_dir.lower():  # LLaMA-3 has GQA (Group Query Attention)
-            pre_quant_config_file = 'models/' + model_type + '/llama3_8b_awq_config.json'
-        elif "qwen2-7b" in args.model_dir.lower():  # QWen2 has GQA
-            pre_quant_config_file = 'models/' + model_type + '/qwen2_7b_awq_config.json'
-        else:
-            pre_quant_config_file = 'models/' + model_type + '/awq_config.json'
-        with open(pre_quant_config_file, 'r') as file:
-            pre_quant_config_info = json.load(file)
-        assert pre_quant_optimization is not None and hasattr(pre_quant_optimization, 'scaling_layers')
-        pre_quant_optimization.scaling_layers = pre_quant_config_info['scaling_layers']
-        pre_quant_optimization.model_decoder_layers = pre_quant_config_info['model_decoder_layers']
-        # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
-        # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
-        pre_quant_optimization.num_attention_heads = pre_quant_config_info.get(
-            'num_attention_heads',
-            -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
-        pre_quant_optimization.num_key_value_heads = pre_quant_config_info.get(
-            'num_key_value_heads',
-            -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
-        pre_quant_optimization.alpha = pre_quant_config_info.get('alpha', 1.0)  # set smooth alpha: default value 1.0
-        quant_config.pre_quant_opt_config.append(pre_quant_optimization)
+        pre_optimization_config_file_path = args.pre_optimization_config_file_path if args.pre_optimization_config_file_path else 'models/' + model_type + '/smooth_config.json'
+        pre_quant_opt_config = load_pre_optimization_config_from_file(pre_optimization_config_file_path)
+        quant_config.add_pre_optimization_config(pre_quant_opt_config)
     # Set up `Config` with `algo_config`
-    if args.quant_algo == 'autosmoothquant':
-        quant_config = replace(quant_config, algo_config=AutoSmoothQuantConfig())
-        if "llama-3-8" in args.model_dir.lower():  # LLaMA-3 has GQA (Group Query Attention)
-            algo_config_file = 'models/' + model_type + '/llama3_8b_awq_config.json'
-        elif "Qwen2-7B" in args.model_dir:  # QWen2 has GQA (Group Query Attention)
-            algo_config_file = 'models/' + model_type + '/qwen2_7b_awq_config.json'
-        else:
-            algo_config_file = 'models/' + model_type + '/awq_config.json'
-        with open(algo_config_file, 'r') as file:
-            algo_config_info = json.load(file)
-        assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'scaling_layers')
-        quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
-        quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
-        # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
-        # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
-        # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
-        # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
-        quant_config.algo_config.num_attention_heads = algo_config_info.get(
-            'num_attention_heads',
-            -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
-        quant_config.algo_config.num_key_value_heads = algo_config_info.get(
-            'num_key_value_heads',
-            -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
-    if args.quant_algo == 'awq':
-        # AWQ is only tested with w_int4/uint4_per_group quantization in Quark
-        assert args.quant_scheme in [
-            'w_uint4_per_group_asym', "w_int4_per_group_sym", "w_int8_per_group_sym", "w_uint8_per_group_asym",
-            "w_uint4_per_group_a_int8_per_tensor", "w_uint4_per_channel_asym", "w_uint4_per_channel_a_int8_per_tensor"
-        ]
-        quant_config = replace(quant_config, algo_config=AWQConfig())
-        if "llama-3-8" in args.model_dir.lower():  # LLaMA-3 has GQA (Group Query Attention)
-            algo_config_file = 'models/' + model_type + '/llama3_8b_awq_config.json'
-        elif "Qwen2-7B" in args.model_dir:  # QWen2 has GQA (Group Query Attention)
-            algo_config_file = 'models/' + model_type + '/qwen2_7b_awq_config.json'
-        else:
-            algo_config_file = 'models/' + model_type + '/awq_config.json'
-        with open(algo_config_file, 'r') as file:
-            algo_config_info = json.load(file)
-        assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'scaling_layers')
-        quant_config.algo_config.scaling_layers = algo_config_info['scaling_layers']
-        quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
-        # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
-        # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
-        quant_config.algo_config.num_attention_heads = algo_config_info.get(
-            'num_attention_heads',
-            -1)  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
-        quant_config.algo_config.num_key_value_heads = algo_config_info.get(
-            'num_key_value_heads',
-            -1)  # o_project in GQA will not be smoothed if num_key_value_heads is not set in config file.
-    elif args.quant_algo == 'gptq':
-        # GPTQ is only tested with uint4_per_group quantization in Quark
-        assert args.quant_scheme in ['w_uint4_per_group_asym', "w_uint4_per_channel_asym"]
-        quant_config = replace(quant_config, algo_config=GPTQConfig())
-        algo_config_file = 'models/' + model_type + '/gptq_config.json'
-        with open(algo_config_file, 'r') as file:
-            algo_config_info = json.load(file)
-        assert quant_config.algo_config is not None and hasattr(quant_config.algo_config, 'inside_layer_modules')
-        quant_config.algo_config.inside_layer_modules = algo_config_info['inside_layer_modules']
-        quant_config.algo_config.model_decoder_layers = algo_config_info['model_decoder_layers']
+    if args.quant_algo is not None:
+        algo_config = load_algo_config_from_file(args, model_type)
+        quant_config.set_algo_config(algo_config)
 
-    if args.quant_algo is not None and model_type is None:
-        raise ValueError(f"{args.quant_algo} is not tested for current model")
+    if args.pack_method is not None:
+        quant_config.pack_method = args.pack_method
 
     return quant_config
+
+def load_algo_config_from_file(args, model_type):
+    if args.quant_algo in ['awq', 'autosmoothquant']:
+        default_algo_config_file = 'models/' + model_type + '/awq_config.json'
+    elif args.quant_algo == 'gptq':
+        assert args.quant_scheme in ['w_uint4_per_group_asym']  # GPTQ is only tested with uint4_per_group quantization in Quark
+        default_algo_config_file = 'models/' + model_type + '/gptq_config.json'
+    quant_algo_config_file_path = args.quant_algo_config_file_path if args.quant_algo_config_file_path else default_algo_config_file
+    algo_config = load_quant_algo_config_from_file(quant_algo_config_file_path)
+    return algo_config
 
 
 MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"],
