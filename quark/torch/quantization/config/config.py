@@ -751,8 +751,8 @@ class QuantizationSpec:
             assert self.group_size is not None
 
     def set_group_size(self, group_size: int) -> None:
-        if not isinstance(group_size, int) or group_size <= 0:
-            raise ValueError("Group size must be a positive integer.")
+        assert isinstance(group_size, int) and (group_size > 0 or group_size == -1), \
+            "Group size must be a positive integer or -1 (which means group size equals to dimension size)."
         self.group_size = group_size
 
     def to_dict(self) -> Dict[str, Any]:
