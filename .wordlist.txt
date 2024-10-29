@@ -112,6 +112,7 @@ DataSize
 DataType
 DataTypeSpec
 dbrx
+Deci
 DedicatedQDQPair
 deepseek
 densenet
@@ -189,6 +190,7 @@ isQuantType
 iter
 itisQuantType
 JIRA
+jpg
 json
 Json
 JsonExporterConfig
@@ -212,6 +214,7 @@ MatMulNBits
 MatMulNBitsParams
 MaxLoopNum
 maxpool
+md
 MicroeXponents
 Microscaling
 microsoft
@@ -339,6 +342,7 @@ RandomDataReader
 RandomDataReaderInputDataRange
 RandomDataReaderInputShape
 REALQ
+README
 ReduceMean
 Relu
 RemoveInputInit
