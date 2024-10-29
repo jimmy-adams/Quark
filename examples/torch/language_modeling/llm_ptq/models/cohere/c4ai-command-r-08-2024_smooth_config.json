@@ -1,4 +1,7 @@
 {
+    "name":"smooth",
+    "alpha": 0.50,
+    "scale_clamp_min": 1e-3,
     "scaling_layers":[
         {
             "prev_op": "input_layernorm",
@@ -20,6 +23,5 @@
     ],
     "model_decoder_layers": "model.layers",
     "num_attention_heads": 64,
-    "num_key_value_heads": 8,
-    "alpha": 0.50
+    "num_key_value_heads": 8
 }
