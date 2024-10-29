@@ -240,6 +240,15 @@ if __name__ == "__main__":
                         default="reorder",
                         choices=["order", "reorder"])
 
+    # Add the --exclude_layers option with default layer exclusion being determined by the model type
+    parser.add_argument(
+        '--exclude_layers',
+        type=str,
+        nargs='*',  # Allows to pass a list of strings
+        default=None,  # Default is None to allow model-specific layer exclusion
+        help='List of layers to exclude from quantization. Default depends on model type. Usage: `--exclude_layers "*down_proj*" "*31.fc*" "*k_proj"`. To avoid excluding layers at all, simply use `--exclude_layers` without any argument.'
+    )
+
     args = parser.parse_args()
 
     main(args)

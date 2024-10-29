@@ -411,15 +411,18 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     if "c4ai-command-r-08-2024" in args.model_dir.lower():  # no quantization for particular layer
         MODEL_NAME_EXCLUDE_LAYERS_MAP["cohere"].append("*2.down_proj")
 
-    if model_type in MODEL_NAME_EXCLUDE_LAYERS_MAP:
-        EXCLUDE_LAYERS = MODEL_NAME_EXCLUDE_LAYERS_MAP[model_type]
+    if args.exclude_layers is None:
+        if model_type in MODEL_NAME_EXCLUDE_LAYERS_MAP:
+            EXCLUDE_LAYERS = MODEL_NAME_EXCLUDE_LAYERS_MAP[model_type]
+        else:
+            EXCLUDE_LAYERS = ["lm_head"]
+            import warnings
+            warnings.warn(
+                f'Exclude layers configuration for {model_type} could not be supported automatically.'
+                'Using EXCLUDE_LAYERS = ["lm_head"]. Please customize the exclude layers in MODEL_NAME_EXCLUDE_LAYERS_MAP.',
+                UserWarning)
     else:
-        EXCLUDE_LAYERS = ["lm_head"]
-        import warnings
-        warnings.warn(
-            f'Exclude layers configuration for {model_type} could not be supported automatically.'
-            'Using EXCLUDE_LAYERS = ["lm_head"]. Please customize the exclude layers in MODEL_NAME_EXCLUDE_LAYERS_MAP.',
-            UserWarning)
+        EXCLUDE_LAYERS = args.exclude_layers
 
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
