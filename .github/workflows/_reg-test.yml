@@ -37,7 +37,7 @@ jobs:
       env:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
         CUDA_VISIBLE_DEVICES: 0
-        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
+        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
       run: |
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined \
@@ -89,7 +89,7 @@ jobs:
     - name: Run CPU Regression Tests
       env:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
-        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/hub/
+        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
       run: |
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined \

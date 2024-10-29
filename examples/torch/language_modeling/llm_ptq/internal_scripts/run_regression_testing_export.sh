@@ -22,7 +22,8 @@ if [ -n "$PRETRAINED_MODEL_DIR" ]; then
     ['Meta_Llama_3_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3-8B" \
     ['chatglm3-6b']="${PRETRAINED_MODEL_DIR}THUDM/chatglm3-6b" \
     ['Meta_Llama_3.1_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3.1-8B" \
-    ['grok']="${PRETRAINED_MODEL_DIR}grok_layer_num_1"
+    ['grok']="${PRETRAINED_MODEL_DIR}grok_layer_num_1" \
+    ['Qwen_Qwen2-7B']="${PRETRAINED_MODEL_DIR}Qwen/Qwen2-7B"
     )
 else
     PRETRAINED_MODEL_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
@@ -33,7 +34,8 @@ else
     ['Meta_Llama_3_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3-8B" \
     ['chatglm3-6b']="${PRETRAINED_MODEL_DIR}THUDM/chatglm3-6b" \
     ['Meta_Llama_3.1_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3.1-8B" \
-    ['grok']="${PRETRAINED_MODEL_DIR}grok_layer_num_1"
+    ['grok']="${PRETRAINED_MODEL_DIR}grok_layer_num_1" \
+    ['Qwen_Qwen2-7B']="${PRETRAINED_MODEL_DIR}Qwen/Qwen2-7B"
     )
 fi
 
@@ -297,5 +299,16 @@ for model_name in ${rotation_model_names[@]};do
   date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
   TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 done
+
+model_name='Qwen_Qwen2-7B'
+MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
+
+SECONDS=0
+log_file=${log_dir}/${model_name}_w_int4_per_group_sym_with_AWQ.log
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --output_dir ${model_name}-W_Int4-Per_Group-AWQ-BFloat16 --quant_algo_config_file_path models/qwen2/qwen2_7b_awq_config.json >> ${log_file} 2>&1"
+echo ${cmd} |tee ${log_file}
+eval ${cmd}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
 echo "${TOTAL_TIME}" |tee -a ${log_dir}/llm_total_time.log
