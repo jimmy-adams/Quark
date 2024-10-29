@@ -1,6 +1,70 @@
 Release Note
 ============
 
+New Features (Version 0.6.0)
+----------------------------
+
+-  **Quark for PyTorch**
+
+   -  Model Support:
+
+      -  Provided more examples of LLM PTQ, such as Llama3.2 and Llama3.2-Vision models (only quantizing language part).
+      -  Provided examples of Phi and ChatGLM for LLM QAT.
+      -  Provided examples of LLM pruning for Qwen2.5, LLaMA, OPT, CohereForAI/c4ai-command models.
+      -  Provided an example of YOLO-NAS, a detection model PTQ/QAT, which can partially quantize the model using user configuration under FX mode.
+      -  Provided an example of SDXL v1.0 with weight INT8 activation INT8 under Eager Mode.
+      -  Supported more models for rotation, such as Qwen models under Eager Mode
+
+   -  PyTorch Quantizer Enhancements:
+
+      -  Supported partially quantizing the model by user config under FX mode.
+      -  Supported quantization of ``ConvTranspose2d`` in Eager Mode and FX mode.
+      -  Advanced Quantization Algorithms: Improved rotation by auto-generating configurations.
+      -  Optimized Configuration with DataTypeSpec for easy-of-use.
+      -  Accelerated in-place replacement under Eager Mode.
+      -  Supported loading configuration from file of algorithms and pre-optimizations under Eager Mode.
+
+   -  Evaluation:
+
+      -  Provided LLM evaluation method of quantized models on benchmark tasks: Open LLM Leaderboard, etc.
+
+   -  Export Capabilities:
+
+      -  Integrated the export configurations into the quark format export content, standardizing the pack method for per-group quantization.
+
+   -  PyTorch Pruning:
+
+      -  Supported LLM pruning algorithm.
+
+-  **Quark for ONNX**
+
+   -  Model Support:
+
+      -  Provided more ONNX quantization examples of LLM models such as Llama2.
+
+   -  Data Types:
+
+      -  Supported int4 and uint4 data types
+      -  Supported Microscaling (MX) data types with ``int8``, ``fp8_e4m3fn``, ``fp8_e5m2``, ``fp6_e3m2``, ``fp6_e2m3``and ``fp4 elements``.
+
+   -  ONNX Quantizer Enhancements:
+
+      -  Supported compatibility with ONNX Runtime version 1.19
+      -  Supported MatMulNBits quantization for LLM models
+      -  Supported fast fine-tuning on the Matmul operator
+      -  Supported quantizing specified operators
+      -  Supported quantization type alignment of element-wise operators 
+      -  Supported ONNX graph cleaning for Ryzen AI workflow
+      -  Supported int32 bias quantization for Ryzen AI workflow
+      -  Enhanced support for Windows systems and ROCm GPU
+      -  Optimized the quantization of FP16 models to save memory
+      -  Optimized the custom operator compilation process
+      -  Optimized the default parameters for auto mixed precision
+
+   -  Advanced Quantization Algorithms:
+
+      -  Supported GPTQ for both QDQ format and MatMulNBits format
+
 New Features (Version 0.5.1)
 ----------------------------
 
