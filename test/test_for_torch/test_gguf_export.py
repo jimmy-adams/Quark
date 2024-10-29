@@ -9,6 +9,9 @@ from quark.torch.export.gguf_export.tensor_convert import convert_to_gguf, conve
 from gguf import GGMLQuantizationType
 import pytest
 from quark.shares.utils.testing_utils import torch_device
+from quark.torch import ModelExporter
+from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 # flake8: noqa: C901
 def generate_test_data():
@@ -195,8 +198,8 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
 
     return quant_model
 
-
-def test_gguf_export():
+@use_temporary_directory
+def test_gguf_export(tmpdir: str):
     '''
     Test Features:
         Export Format:            GGUF
@@ -215,15 +218,7 @@ def test_gguf_export():
     quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
     with patch('quark.torch.export.gguf_export.api.convert_exported_model_to_gguf'):
         with torch.inference_mode():
-            export_path = "./smoke_test_output"
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-            exporter = ModelExporter(config=ExporterConfig(json_export_config=JsonExporterConfig()), export_dir=export_path)
+            exporter = ModelExporter(config=ExporterConfig(json_export_config=JsonExporterConfig()), export_dir=tmpdir)
             for multi_gpu in [False]:
                 model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu)
                 exporter.export_gguf_model(model, tokenizer_path="facebook/opt-125m", model_type="llama")
-            if os.path.isdir(export_path):
-                try:
-                    os.rmdir(export_path)
-                except OSError as e:
-                    pass

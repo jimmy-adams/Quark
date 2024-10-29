@@ -3,8 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 import unittest
-import torch
-import torch.nn as nn
 import numpy as np
 import onnxruntime
 import copy
@@ -12,6 +10,8 @@ from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import BF16_MIXED_BFP16_ADAQUANT_CONFIG
 from quark.onnx.quantization.config.config import Config
+from testing_utils import prepare_model
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -51,35 +51,6 @@ class DataReader(CalibrationDataReader):
         self.index = 0
 
 
-class SimpleConvModel(nn.Module):
-
-    def __init__(self):
-        super(SimpleConvModel, self).__init__()
-        self.conv = nn.Conv2d(in_channels=3, out_channels=1, kernel_size=3, stride=1, padding=1)
-
-    def forward(self, x):
-        x = self.conv(x)
-        return x
-
-
-def prepare_model():
-    torch.manual_seed(42)
-    model = SimpleConvModel()
-
-    dummy_input = torch.randn(1, 3, 4, 4)
-
-    onnx_model_path = 'simple_conv_model.onnx'
-    torch.onnx.export(model,
-                      dummy_input,
-                      onnx_model_path,
-                      input_names=['input'],
-                      output_names=['output'],
-                      opset_version=17)
-
-    print(f'Model has been saved to {onnx_model_path}')
-    return "simple_conv_model.onnx", "simple_conv_model_quantized.onnx"
-
-
 def prepare_config():
     config_copy = copy.deepcopy(BF16_MIXED_BFP16_ADAQUANT_CONFIG)
     config_copy.extra_options['AutoMixprecision']['L2Target'] = 10000
@@ -117,8 +88,8 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize():
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(output_dir):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config()
     quantizer = prepare_quantizer(quant_config)
@@ -128,9 +99,9 @@ def tensor_quantize():
 
 
 class TestTensorQuantize(unittest.TestCase):
-
-    def test_quantize_mix_precision(self):
-        output = tensor_quantize()
+    @use_temporary_directory
+    def test_quantize_mix_precision(self, tmpdir: str):
+        output = tensor_quantize(tmpdir)
         comp_equal = np.allclose(output, output_tensor, atol=1e-2)
         self.assertEqual(np.all(comp_equal), True)
 

@@ -3,17 +3,15 @@
 # SPDX-License-Identifier: MIT
 #
 import unittest
-import torch
-import torch.nn as nn
 import numpy as np
 import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx import get_library_path
 from quark.onnx.quantization.config.custom_config import XINT8_CONFIG, XINT8_ADAROUND_CONFIG, XINT8_ADAQUANT_CONFIG, S8S8_AAWS_CONFIG, S8S8_AAWS_ADAROUND_CONFIG, S8S8_AAWS_ADAQUANT_CONFIG, U8S8_AAWS_CONFIG, U8S8_AAWS_ADAROUND_CONFIG, U8S8_AAWS_ADAQUANT_CONFIG, S16S8_ASWS_CONFIG, U16S8_AAWS_CONFIG, U16S8_AAWS_ADAROUND_CONFIG, U16S8_AAWS_ADAQUANT_CONFIG, BF16_CONFIG, BFP16_CONFIG, BFP16_ADAQUANT_CONFIG, BF16_MIXED_BFP16_ADAQUANT_CONFIG, INT16_CNN_ACCURATE_CONFIG, INT16_CNN_DEFAULT_CONFIG, INT8_CNN_ACCURATE_CONFIG, INT8_CNN_DEFAULT_CONFIG, S16S8_ASWS_ADAQUANT_CONFIG, S16S8_ASWS_ADAROUND_CONFIG, S16S16_MIXED_S8S8_CONFIG
-
-
+from testing_utils import prepare_model
 from quark.onnx.quantization.config.config import Config
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -167,35 +165,6 @@ class DataReader(CalibrationDataReader):
         self.index = 0
 
 
-class SimpleConvModel(nn.Module):
-
-    def __init__(self):
-        super(SimpleConvModel, self).__init__()
-        self.conv = nn.Conv2d(in_channels=3, out_channels=1, kernel_size=3, stride=1, padding=1)
-
-    def forward(self, x):
-        x = self.conv(x)
-        return x
-
-
-def prepare_model():
-    torch.manual_seed(42)
-    model = SimpleConvModel()
-
-    dummy_input = torch.randn(1, 3, 4, 4)
-
-    onnx_model_path = 'simple_conv_model.onnx'
-    torch.onnx.export(model,
-                      dummy_input,
-                      onnx_model_path,
-                      input_names=['input'],
-                      output_names=['output'],
-                      opset_version=17)
-
-    print(f'Model has been saved to {onnx_model_path}')
-    return "simple_conv_model.onnx", "simple_conv_model_quantized.onnx"
-
-
 def prepare_config(config):
     quant_config = Config(global_quant_config=config)
     return quant_config
@@ -229,8 +198,8 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(config):
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(config, output_dir):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config(config)
     quantizer = prepare_quantizer(quant_config)
@@ -240,148 +209,171 @@ def tensor_quantize(config):
 
 
 class TestTensorQuantize(unittest.TestCase):
-
-    def test_quantize_XINT8(self):
+    @use_temporary_directory
+    def test_quantize_XINT8(self, tmpdir: str):
         config = XINT8_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, XINT8_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_XINT8_ADAROUND(self):
+    @use_temporary_directory
+    def test_quantize_XINT8_ADAROUND(self, tmpdir: str):
         config = XINT8_ADAROUND_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, XINT8_ADAROUND_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_XINT8_ADAQUANT(self):
+    @use_temporary_directory
+    def test_quantize_XINT8_ADAQUANT(self, tmpdir: str):
         config = XINT8_ADAQUANT_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, XINT8_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_S8S8_AAWS(self):
+    @use_temporary_directory
+    def test_quantize_S8S8_AAWS(self, tmpdir: str):
         config = S8S8_AAWS_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, S8S8_AAWS_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_S8S8_AAWS_ADAROUND(self):
+    @use_temporary_directory
+    def test_quantize_S8S8_AAWS_ADAROUND(self, tmpdir: str):
         config = S8S8_AAWS_ADAROUND_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, S8S8_AAWS_ADAROUND_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_S8S8_AAWS_ADAQUANT(self):
+    @use_temporary_directory
+    def test_quantize_S8S8_AAWS_ADAQUANT(self, tmpdir: str):
         config = S8S8_AAWS_ADAQUANT_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, S8S8_AAWS_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_U8S8_AAWS(self):
+    @use_temporary_directory
+    def test_quantize_U8S8_AAWS(self, tmpdir: str):
         config = U8S8_AAWS_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, U8S8_AAWS_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_U8S8_AAWS_ADAROUND(self):
+    @use_temporary_directory
+    def test_quantize_U8S8_AAWS_ADAROUND(self, tmpdir: str):
         config = U8S8_AAWS_ADAROUND_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, U8S8_AAWS_ADAROUND_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_U8S8_AAWS_ADAQUANT(self):
+    @use_temporary_directory
+    def test_quantize_U8S8_AAWS_ADAQUANT(self, tmpdir: str):
         config = U8S8_AAWS_ADAQUANT_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, U8S8_AAWS_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_S16S8_ASWS(self):
+    @use_temporary_directory
+    def test_quantize_S16S8_ASWS(self, tmpdir: str):
         config = S16S8_ASWS_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, S16S8_ASWS_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_U16S8_AAWS(self):
+    @use_temporary_directory
+    def test_quantize_U16S8_AAWS(self, tmpdir: str):
         config = U16S8_AAWS_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, U16S8_AAWS_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_U16S8_AAWS_ADAROUND(self):
+    @use_temporary_directory
+    def test_quantize_U16S8_AAWS_ADAROUND(self, tmpdir: str):
         config = U16S8_AAWS_ADAROUND_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, U16S8_AAWS_ADAROUND_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_U16S8_AAWS_ADAQUANT(self):
+    @use_temporary_directory
+    def test_quantize_U16S8_AAWS_ADAQUANT(self, tmpdir: str):
         config = U16S8_AAWS_ADAQUANT_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, U16S8_AAWS_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_BF16(self):
+    @use_temporary_directory
+    def test_quantize_BF16(self, tmpdir: str):
         config = BF16_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, BF16_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_BFP16(self):
+    @use_temporary_directory
+    def test_quantize_BFP16(self, tmpdir: str):
         config = BFP16_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, BFP16_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_BFP16_ADAQUANT(self):
+    @use_temporary_directory
+    def test_quantize_BFP16_ADAQUANT(self, tmpdir: str):
         config = BFP16_ADAQUANT_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, BFP16_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_BF16_MIXED_BFP16_ADAQUANT(self):
+    @use_temporary_directory
+    def test_quantize_BF16_MIXED_BFP16_ADAQUANT(self, tmpdir: str):
         config = BF16_MIXED_BFP16_ADAQUANT_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, BF16_MIXED_BFP16_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_INT16_CNN(self):
+    @use_temporary_directory
+    def test_quantize_INT16_CNN(self, tmpdir: str):
         config = INT16_CNN_DEFAULT_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, INT16_CNN_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_INT16_CNN_ACCURATE(self):
+    @use_temporary_directory
+    def test_quantize_INT16_CNN_ACCURATE(self, tmpdir: str):
         config = INT16_CNN_ACCURATE_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, INT16_CNN_ACCURATE_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_INT8_CNN(self):
+    @use_temporary_directory
+    def test_quantize_INT8_CNN(self, tmpdir: str):
         config = INT8_CNN_DEFAULT_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, INT8_CNN_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_INT8_CNN_ACCURATE(self):
+    @use_temporary_directory
+    def test_quantize_INT8_CNN_ACCURATE(self, tmpdir: str):
         config = INT8_CNN_ACCURATE_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, INT8_CNN_ACCURATE_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_S16S8_ASWS_ADAROUND(self):
+    @use_temporary_directory
+    def test_quantize_S16S8_ASWS_ADAROUND(self, tmpdir: str):
         config = S16S8_ASWS_ADAROUND_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, S16S8_ASWS_ADAROUND_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_S16S8_ASWS_ADAQUANT(self):
+    @use_temporary_directory
+    def test_quantize_S16S8_ASWS_ADAQUANT(self, tmpdir: str):
         config = S16S8_ASWS_ADAQUANT_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, S16S8_ASWS_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_S16S16_MIXED_S8S8(self):
+    @use_temporary_directory
+    def test_quantize_S16S16_MIXED_S8S8(self, tmpdir: str):
         config = S16S16_MIXED_S8S8_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, S16S16_MIXED_S8S8_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 

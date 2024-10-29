@@ -5,14 +5,16 @@
 import unittest
 import os
 import shutil
-import torch
-import torch.nn as nn
 import numpy as np
 import onnxruntime
 from quark.onnx.quant_utils import RandomDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
+import torch
+from pathlib import Path
+from testing_utils import SimpleConvModel
+from quark.shares.utils.testing_utils import use_temporary_directory, delete_directory_content
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -46,23 +48,15 @@ golden_output = np.array([[[[-0.52279645, -0.39127532, -0.3189387, -0.25646618],
                             [-0.20714575, -0.13809717, -0.11179294, -0.28934646],
                             [-0.12165703, -0.23016195, -0.19399364, -0.07233661]]]]).astype(np.float32)
 
-class SimpleConvModel(nn.Module):
-
-    def __init__(self):
-        super(SimpleConvModel, self).__init__()
-        self.conv = nn.Conv2d(in_channels=3, out_channels=1, kernel_size=3, stride=1, padding=1)
-
-    def forward(self, x):
-        x = self.conv(x)
-        return x
-
-def prepare_model():
-    torch.manual_seed(12345)
+def prepare_model(output_dir):
+    torch.manual_seed(12345)  # Not the same seed as in testing_utils.py...
     model = SimpleConvModel()
 
     dummy_input = torch.randn(1, 3, 4, 4)
 
-    onnx_model_path = 'simple_conv_model.onnx'
+    onnx_model_path = Path(output_dir, 'simple_conv_model.onnx').as_posix()
+    quant_onnx_model_path = Path(output_dir, 'simple_conv_model_quantized.onnx').as_posix()
+
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -71,8 +65,7 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return "simple_conv_model.onnx", "simple_conv_model_quantized.onnx"
-
+    return onnx_model_path, quant_onnx_model_path
 
 def prepare_config():
     quant_config = Config(global_quant_config=U8S8_AAWS_CONFIG)
@@ -105,9 +98,9 @@ def prepare_calib_data(calib_data_dir = 'output'):
     np.save(file_path, calib_data)
 
 class TestTensorQuantize(unittest.TestCase):
-
-    def test_random_data_reader_with_shape(self):
-        input_model_path, output_model_path = prepare_model()
+    @use_temporary_directory
+    def test_random_data_reader_with_shape(self, tmpdir: str):
+        input_model_path, output_model_path = prepare_model(tmpdir)
         data_reader = RandomDataReader(input_model_path, {'input': [1, 3, 4, 4]})
         quant_config = prepare_config()
         quantizer = prepare_quantizer(quant_config)
@@ -116,8 +109,9 @@ class TestTensorQuantize(unittest.TestCase):
         comp_equal = np.allclose(output, golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_random_data_reader_no_shape(self):
-        input_model_path, output_model_path = prepare_model()
+    @use_temporary_directory
+    def test_random_data_reader_no_shape(self, tmpdir: str):
+        input_model_path, output_model_path = prepare_model(tmpdir)
         data_reader = RandomDataReader(input_model_path)
         quant_config = prepare_config()
         quantizer = prepare_quantizer(quant_config)
@@ -126,10 +120,11 @@ class TestTensorQuantize(unittest.TestCase):
         comp_equal = np.allclose(output, golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_CalibrationDataPath(self):
+    @use_temporary_directory
+    def test_quantize_CalibrationDataPath(self, tmpdir: str):
         calib_data_dir = 'calib_data'
         prepare_calib_data(calib_data_dir)
-        input_model_path, output_model_path = prepare_model()
+        input_model_path, output_model_path = prepare_model(tmpdir)
         quant_config = prepare_config()
         quantizer = prepare_quantizer(quant_config)
         quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, calibration_data_reader=None, calibration_data_path=calib_data_dir)
@@ -138,8 +133,9 @@ class TestTensorQuantize(unittest.TestCase):
         self.assertEqual(np.all(comp_equal), True)
         shutil.rmtree(calib_data_dir)
 
-    def test_data_reader_none(self):
-        input_model_path, output_model_path = prepare_model()
+    @use_temporary_directory
+    def test_data_reader_none(self, tmpdir: str):
+        input_model_path, output_model_path = prepare_model(tmpdir)
         quant_config = prepare_config()
         quantizer = prepare_quantizer(quant_config)
 
@@ -148,9 +144,10 @@ class TestTensorQuantize(unittest.TestCase):
             quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, calibration_data_reader=None)
 
         self.assertIn("calibration data reader is required for static quantization", str(context.exception))
+        delete_directory_content(tmpdir)
 
         # Enable random data reader.
-        input_model_path, output_model_path = prepare_model()
+        input_model_path, output_model_path = prepare_model(tmpdir)
         quant_config = prepare_config()
         quant_config.global_quant_config.extra_options["UseRandomData"] = True
 

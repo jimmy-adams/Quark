@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-import os
 import sys
 import pytest
 import torch
@@ -18,7 +17,10 @@ from quark.torch.quantization import Config, QuantizationConfig, AWQConfig, Smoo
 from quark.torch.quantization.observer.observer import PerTensorPercentileObserver, PerTensorMSEObserver
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.testing_utils import torch_device
+from quark.torch import ModelExporter
 from quark.torch import save_params, load_params
+from quark.shares.utils.testing_utils import use_temporary_directory
+import tempfile
 
 # Quant_Spec
 FLOAT16_SPEC = Float16Spec().to_quantization_spec()
@@ -260,7 +262,6 @@ def test_smoke_calibration_method(global_config, observer_cls):
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
-
 @pytest.mark.parametrize("global_config", [
     (DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG),
     (DEFAULT_W_FP8E5M2_A_FP8E5M2_OFP8E5M2_PER_TENSOR_CONFIG),
@@ -273,21 +274,15 @@ def test_smoke_export_quark_fp8_safetensors(global_config):
     quant_config = Config(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
-        export_path = "./smoke_test_output"
-        from quark.torch import ModelExporter
-        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
-        for multi_gpu in [False]:
-            model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
-            exporter.export_model_info(model, quant_config=quant_config)
-        if os.path.isdir(export_path):
-            try:
-                os.rmdir(export_path)
-            except OSError as e:
-                pass
+        with tempfile.TemporaryDirectory() as tmpdir:
+            exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
+            #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+            for multi_gpu in [False]:
+                model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
+                exporter.export_model_info(model, quant_config=quant_config)
 
-
-def test_smoke_export_quark_pergroup_safetensors():
+@use_temporary_directory
+def test_smoke_export_quark_pergroup_safetensors(tmpdir: str):
     '''
     Test Features:
         Export Format:            Quark Per_group SafeTensors
@@ -295,21 +290,14 @@ def test_smoke_export_quark_pergroup_safetensors():
     quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
-        export_path = "./smoke_test_output"
-        from quark.torch import ModelExporter
-        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
             exporter.export_model_info(model, quant_config=quant_config)
-        if os.path.isdir(export_path):
-            try:
-                os.rmdir(export_path)
-            except OSError as e:
-                pass
 
-
-def test_smoke_export_quark_pertensor_safetensors():
+@use_temporary_directory
+def test_smoke_export_quark_pertensor_safetensors(tmpdir: str):
     '''
     Test Features:
         Export Format:            Quark Per_tensor SafeTensors
@@ -317,21 +305,14 @@ def test_smoke_export_quark_pertensor_safetensors():
     quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_O_INT8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
-        export_path = "./smoke_test_output"
-        from quark.torch import ModelExporter
-        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
             exporter.export_model_info(model, quant_config=quant_config)
-        if os.path.isdir(export_path):
-            try:
-                os.rmdir(export_path)
-            except OSError as e:
-                pass
 
-
-def test_smoke_export_quark_perchannel_safetensors():
+@use_temporary_directory
+def test_smoke_export_quark_perchannel_safetensors(tmpdir: str):
     '''
     Test Features:
         Export Format:            Quark Per_channel SafeTensors
@@ -339,18 +320,11 @@ def test_smoke_export_quark_perchannel_safetensors():
     quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
-        export_path = "./smoke_test_output"
-        from quark.torch import ModelExporter
-        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
             exporter.export_model_info(model, quant_config=quant_config)
-        if os.path.isdir(export_path):
-            try:
-                os.rmdir(export_path)
-            except OSError as e:
-                pass
 
 
 @pytest.mark.parametrize("global_config,kv_config", [
@@ -371,19 +345,12 @@ def test_smoke_export_vllm_adopt_safetensors(global_config, kv_config):
     quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
-        export_path = "./smoke_test_output"
-        from quark.torch import ModelExporter
-        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
-        for multi_gpu in [False]:
-            model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
-            exporter.export_model_info(model, "llama", torch.bfloat16, export_type="vllm-adopt")
-        if os.path.isdir(export_path):
-            try:
-                os.rmdir(export_path)
-            except OSError as e:
-                pass
-
+        with tempfile.TemporaryDirectory() as tmpdir:
+            exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
+            #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+            for multi_gpu in [False]:
+                model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
+                exporter.export_model_info(model, "llama", torch.bfloat16, export_type="vllm-adopt")
 
 @pytest.mark.parametrize("global_config", [
     (DEFAULT_W_INT4_PER_TENSOR_CONFIG),
@@ -401,21 +368,15 @@ def test_smoke_export_onnx(global_config):
         batch_iter = iter(calib_dataloader)
         input_args = next(batch_iter)
 
-        from quark.torch import ModelExporter
-        export_path = "./smoke_test_output"
-        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
-        # for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
-        for multi_gpu in [False]:
-            model = quantize_model(quant_config, multi_gpu=multi_gpu)
-            exporter.export_onnx_model(model, input_args.to(model.device))
-        if os.path.isdir(export_path):
-            try:
-                os.rmdir(export_path)
-            except OSError as e:
-                pass
+        with tempfile.TemporaryDirectory() as tmpdir:
+            exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
+            # for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+            for multi_gpu in [False]:
+                model = quantize_model(quant_config, multi_gpu=multi_gpu)
+                exporter.export_onnx_model(model, input_args.to(model.device))
 
-
-def test_smoke_eager_save_load():
+@use_temporary_directory
+def test_smoke_eager_save_load(tmpdir: str):
     '''
     Test Features:
         Eager mode save and load functions
@@ -427,29 +388,22 @@ def test_smoke_eager_save_load():
         batch_iter = iter(calib_dataloader)
         input_args = next(batch_iter)
 
-        export_path = "./smoke_test_output"
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             for freeze in [False, True]:
                 quant_model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu, freeze=freeze)
                 saved_out = quant_model(input_args)
-                save_params(quant_model, model_type="opt", export_dir=export_path)
+                save_params(quant_model, model_type="opt", export_dir=tmpdir)
 
                 model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
                 model.eval()
                 model = model.to(torch_device)
-                json_path = export_path + "/opt.json"
-                safetensors_path = export_path + "/opt.safetensors"
+                json_path = tmpdir + "/opt.json"
+                safetensors_path = tmpdir + "/opt.safetensors"
                 loaded_model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)
                 loaded_out = loaded_model(input_args)
 
                 assert torch.allclose(saved_out['logits'], loaded_out['logits'], atol=1e-2)
-
-        if os.path.isdir(export_path):
-            try:
-                os.rmdir(export_path)
-            except OSError as e:
-                pass
 
 
 def set_config_for_awq_or_smooth(algo_config):

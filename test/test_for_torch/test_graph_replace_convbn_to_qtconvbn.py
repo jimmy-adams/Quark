@@ -17,6 +17,9 @@ import quark.torch.kernel  # noqa
 from torch._export import capture_pre_autograd_graph
 from quark.shares.utils.testing_utils import torch_device
 
+from quark.shares.utils.testing_utils import use_temporary_directory
+from pathlib import Path
+
 def conv3x3(in_planes, out_planes, stride=1, groups=1, dilation=1):
     """3x3 convolution with padding"""
     return nn.Conv2d(in_planes,
@@ -274,8 +277,8 @@ def test_replace_convbn_to_qt_convnb():
     assert count_linear == count_quantlinear, "replace linear number not equal"
     assert torch.allclose(model_out, graph_out, atol=1e-5), "float model's out diffs vs graph model's out"
 
-
-def test_quant_res18_and_export():
+@use_temporary_directory
+def test_quant_res18_and_export(tmpdir: str):
     # prepard float model and graph model
     model = resnet18(pretrained=None).to(torch_device).eval()
     example_inputs = (torch.rand(16, 3, 224, 224).to(torch_device), )
@@ -324,7 +327,8 @@ def test_quant_res18_and_export():
 
     # =======================test torch.export =======================
     example_inputs = example_inputs
-    model_file_path = "./test_model_quantized.pth"
+    model_file_path = Path(tmpdir, "test_model_quantized.pth").as_posix()
+
     try:
         from quark.torch.export.api import save_params
         save_params(freezeded_model,

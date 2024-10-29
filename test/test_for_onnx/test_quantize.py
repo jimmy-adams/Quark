@@ -12,6 +12,8 @@ from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
+from pathlib import Path
+from quark.shares.utils.testing_utils import use_temporary_directory, delete_directory_content
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -92,7 +94,7 @@ class SimpleConvModel(nn.Module):
         x = self.fc(x)
         return x
 
-def prepare_model(input_dtype='float'):
+def prepare_model(output_dir: str, input_dtype='float'):
     torch.manual_seed(42)
     model = SimpleConvModel()
     if input_dtype == 'float':
@@ -103,7 +105,8 @@ def prepare_model(input_dtype='float'):
         dummy_input = torch.randint(low=0, high=100, size=(1, 3, 4, 4), dtype=torch.uint8)
     else:
         raise NotImplementedError(f'Unspecified input dtype {input_dtype}!')
-    onnx_model_path = 'simple_conv_model.onnx'
+    onnx_model_path = Path(output_dir, 'simple_conv_model.onnx').as_posix()
+    quant_onnx_model_path = Path(output_dir, 'simple_conv_model_quantized.onnx').as_posix()
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -112,7 +115,7 @@ def prepare_model(input_dtype='float'):
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return "simple_conv_model.onnx", "simple_conv_model_quantized.onnx"
+    return onnx_model_path, quant_onnx_model_path
 
 def prepare_config():
     quant_config = Config(global_quant_config=U8S8_AAWS_CONFIG)
@@ -194,8 +197,8 @@ def infer_quantized_model(quantized_model_path, input_dtype='float'):
     print(f'Model output: {output}')
     return output
 
-def tensor_quantize():
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(output_dir: str):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config()
     quantizer = prepare_quantizer(quant_config)
@@ -203,24 +206,24 @@ def tensor_quantize():
     output = infer_quantized_model(quantized_model_path)
     return output
 
-def tensor_quantize_random_input_with_specific(input_dtype='float'):
-    input_model_path, output_model_path = prepare_model(input_dtype=input_dtype)
+def tensor_quantize_random_input_with_specific(output_dir: str, input_dtype='float'):
+    input_model_path, output_model_path = prepare_model(output_dir=output_dir, input_dtype=input_dtype)
     quant_config = prepare_random_input_config_with_specific(input_dtype=input_dtype)
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, None)
     output = infer_quantized_model(quantized_model_path, input_dtype=input_dtype)
     return output
 
-def tensor_quantize_random_input_with_coarse():
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize_random_input_with_coarse(output_dir: str):
+    input_model_path, output_model_path = prepare_model(output_dir)
     quant_config = prepare_random_input_config_with_coarse()
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, None)
     output = infer_quantized_model(quantized_model_path)
     return output
 
-def tensor_quantize_random_input_with_abnormal(abnormal_type='shape_key'):
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize_random_input_with_abnormal(output_dir: str, abnormal_type='shape_key'):
+    input_model_path, output_model_path = prepare_model(output_dir)
     quant_config = prepare_abnormal_random_input_config(abnormal_type=abnormal_type)
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, None)
@@ -228,38 +231,49 @@ def tensor_quantize_random_input_with_abnormal(abnormal_type='shape_key'):
     return output
 
 class TestTensorQuantize(unittest.TestCase):
+    @use_temporary_directory
+    def test_quantize(self, tmpdir: str):
+        self.assertEqual(tensor_quantize(tmpdir), np.array([[-0.9733977]], dtype=np.float32))
 
-    def test_quantize(self):
-        self.assertEqual(tensor_quantize(), np.array([[-0.9733977]], dtype=np.float32))
+    @use_temporary_directory
+    def test_quantize_random_input_with_specific(self, tmpdir: str):
+        np.random.seed(6)
+        comp_equal = np.allclose(tensor_quantize_random_input_with_specific(output_dir=tmpdir, input_dtype='float'), np.array([[-0.9936558]]), atol=1e-1)
+        self.assertEqual(comp_equal, True)
+        delete_directory_content(tmpdir)
 
-    def test_quantize_random_input_with_specific(self):
         np.random.seed(6)
-        comp_equal = np.allclose(tensor_quantize_random_input_with_specific(input_dtype='float'), np.array([[-0.9936558]]), atol=1e-1)
+        comp_equal = np.allclose(tensor_quantize_random_input_with_specific(output_dir=tmpdir, input_dtype='int8'), np.array([[-2.0879145]]), atol=1e-1)
         self.assertEqual(comp_equal, True)
-        np.random.seed(6)
-        comp_equal = np.allclose(tensor_quantize_random_input_with_specific(input_dtype='int8'), np.array([[-2.0879145]]), atol=1e-1)
-        self.assertEqual(comp_equal, True)
-        np.random.seed(6)
-        comp_equal = np.allclose(tensor_quantize_random_input_with_specific(input_dtype='uint8'), np.array([[4.522602]]), atol=1e-1)
-        self.assertEqual(comp_equal, True)
+        delete_directory_content(tmpdir)
 
-    def test_quantize_random_input_with_coarse(self):
         np.random.seed(6)
-        comp_equal = np.allclose(tensor_quantize_random_input_with_coarse(), np.array([[-0.9670421]]), atol=1e-1)
+        comp_equal = np.allclose(tensor_quantize_random_input_with_specific(output_dir=tmpdir, input_dtype='uint8'), np.array([[4.522602]]), atol=1e-1)
         self.assertEqual(comp_equal, True)
 
-    def test_quantize_random_input_with_abnormal(self):
+    @use_temporary_directory
+    def test_quantize_random_input_with_coarse(self, tmpdir: str):
+        np.random.seed(6)
+        comp_equal = np.allclose(tensor_quantize_random_input_with_coarse(output_dir=tmpdir), np.array([[-0.9670421]]), atol=1e-1)
+        self.assertEqual(comp_equal, True)
+
+    @use_temporary_directory
+    def test_quantize_random_input_with_abnormal(self, tmpdir: str):
         np.random.seed(6)
         with self.assertRaises(ValueError) as context:
-            tensor_quantize_random_input_with_abnormal(abnormal_type='shape_key')
+            tensor_quantize_random_input_with_abnormal(output_dir=tmpdir, abnormal_type='shape_key')
         self.assertIn(" Please check whether the parameter config.global_quant_config.extra_options[\"RandomDataReaderInputShape\"] is correct.", str(context.exception))
+        delete_directory_content(tmpdir)
+
         np.random.seed(6)
         with self.assertRaises(ValueError) as context:
-            tensor_quantize_random_input_with_abnormal(abnormal_type='range_key')
+            tensor_quantize_random_input_with_abnormal(output_dir=tmpdir, abnormal_type='range_key')
         self.assertIn(" Please check whether the parameter config.global_quant_config.extra_options[\"RandomDataReaderInputDataRange\"] is correct.", str(context.exception))
+        delete_directory_content(tmpdir)
+
         np.random.seed(6)
         with self.assertRaises(TypeError) as context:
-            tensor_quantize_random_input_with_abnormal(abnormal_type='dtype')
+            tensor_quantize_random_input_with_abnormal(output_dir=tmpdir, abnormal_type='dtype')
         self.assertIn("The RandomDataReaderInputShape must be a Dict[str, List[int]]", str(context.exception))
 
 if __name__ == '__main__':

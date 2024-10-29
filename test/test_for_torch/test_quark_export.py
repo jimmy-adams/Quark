@@ -19,6 +19,7 @@ from quark.torch import ModelExporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.testing_utils import torch_device
 from transformers import AutoConfig
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                            observer_cls=PerGroupMinMaxObserver,
@@ -290,8 +291,8 @@ def test_fp8_kv_cache_check():
     assert parser.fp8_kv_cache_check(layer_quant_config) is None
     assert parser._fp8_kv_cache_scheme is None
 
-
-def test_tokenizer_empty():
+@use_temporary_directory
+def test_tokenizer_empty(tmpdir: str):
     model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
     model.eval()
     model = model.to(torch_device)
@@ -302,8 +303,8 @@ def test_tokenizer_empty():
                                             weight_format="real_quantized",
                                             pack_method="reorder")
     DEFAULT_EXPORTER_CONFIG = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
-    export_path = "./smoke_test_output"
-    exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=export_path)
+
+    exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
     quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG)
     exporter.export_model_info(model, quant_config=quant_config)
 

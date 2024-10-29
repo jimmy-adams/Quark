@@ -11,7 +11,8 @@ from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
-
+from quark.shares.utils.testing_utils import use_temporary_directory
+from pathlib import Path
 from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
@@ -64,13 +65,14 @@ class SimpleConvModel(nn.Module):
         return x
 
 
-def prepare_model():
+def prepare_model(output_dir: str):
     torch.manual_seed(42)
     model = SimpleConvModel()
 
     dummy_input = torch.randn(1, 3, 4, 4)
 
-    onnx_model_path = 'simple_conv_model.onnx'
+    onnx_model_path = Path(output_dir, 'simple_conv_model.onnx').as_posix()
+    onnx_quantized_model_path = Path(output_dir, "simple_conv_model_quantized.onnx").as_posix()
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -79,7 +81,7 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return "simple_conv_model.onnx", "simple_conv_model_quantized.onnx"
+    return onnx_model_path, onnx_quantized_model_path
 
 
 def prepare_config():
@@ -144,8 +146,8 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize():
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(output_dir):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config()
     quantizer = prepare_quantizer(quant_config)
@@ -155,8 +157,8 @@ def tensor_quantize():
 
 
 class TestTensorQuantize(unittest.TestCase):
-
-    def test_quantize(self):
+    @use_temporary_directory
+    def test_quantize(self, tmpdir: str):
         # check log debug
         logger.debug("Failed to check Log Debug.")
 
@@ -188,7 +190,7 @@ class TestTensorQuantize(unittest.TestCase):
             logger.exception("Checking Logger Exception: " + str(e))
             print('Successfully checked Logger Exception.')
 
-        self.assertEqual(tensor_quantize(), np.array([[-0.9733977]], dtype=np.float32))
+        self.assertEqual(tensor_quantize(tmpdir), np.array([[-0.9733977]], dtype=np.float32))
 
 
 if __name__ == '__main__':

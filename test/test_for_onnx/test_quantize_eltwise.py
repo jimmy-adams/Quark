@@ -12,6 +12,8 @@ from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import S16S8_ASWS_CONFIG, XINT8_CONFIG
 from quark.onnx.quantization.config.config import Config
+from pathlib import Path
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array([3.0]).astype(np.float32)
 
@@ -44,13 +46,15 @@ class SimpleMulModel(nn.Module):
     def forward(self, x):
         return x * self.weight
 
-def prepare_model():
+def prepare_model(output_dir):
     torch.manual_seed(42)
     model = SimpleMulModel()
 
     dummy_input = torch.randn(1)
 
-    onnx_model_path = 'simple_mul_model.onnx'
+    onnx_model_path = Path(output_dir, 'simple_mul_model.onnx').as_posix()
+    onnx_quantized_model_path = Path(output_dir, "simple_mul_model_quantized.onnx").as_posix()
+
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -59,7 +63,7 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return "simple_mul_model.onnx", "simple_mul_model_quantized.onnx"
+    return onnx_model_path, onnx_quantized_model_path
 
 
 def prepare_config(tmp_config):
@@ -95,8 +99,8 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(tmp_config):
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(tmp_config, output_dir):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config(tmp_config)
     quantizer = prepare_quantizer(quant_config)
@@ -106,14 +110,15 @@ def tensor_quantize(tmp_config):
 
 
 class TestTensorQuantize(unittest.TestCase):
-
-    def test_quantize_eltwise(self):
-        output = tensor_quantize(S16S8_ASWS_CONFIG)
+    @use_temporary_directory
+    def test_quantize_eltwise(self, tmpdir: str):
+        output = tensor_quantize(S16S8_ASWS_CONFIG, tmpdir)
         golden = np.array([[6.0]], dtype=np.float32)
         self.assertEqual(output, golden)
 
-    def test_quantize_eltwise_warning(self):
-        output = tensor_quantize(XINT8_CONFIG)
+    @use_temporary_directory
+    def test_quantize_eltwise_warning(self, tmpdir: str):
+        output = tensor_quantize(XINT8_CONFIG, tmpdir)
         golden = np.array([[6.0]], dtype=np.float32)
         self.assertEqual(output, golden)
 

@@ -10,14 +10,14 @@ import numpy as np
 
 import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
-
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import XINT8_CONFIG
 from quark.onnx.quantization.config.config import Config
+from pathlib import Path
 
 input_data = np.array([[0.36239759, 0.55816052, 0.28596501, 0.2115006]]).astype(np.float32)
 golden_output = np.array([[0.4375, -0.0625, -0.109375, 0.0546875]]).astype(np.float32)
-
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 class DataReader(CalibrationDataReader):
     def __init__(self, input_tensor):
@@ -52,12 +52,12 @@ class MultiMulAddModel(nn.Module):
         return x
 
 
-def prepare_model():
+def prepare_model(output_dir: str):
     torch.manual_seed(42)
 
     model = MultiMulAddModel()
-    onnx_model_path = 'multi_mul_add.onnx'
-    quant_onnx_model_path = 'multi_mul_add_quantized.onnx'
+    onnx_model_path = Path(output_dir, 'multi_mul_add.onnx').as_posix()
+    quant_onnx_model_path = Path(output_dir, 'multi_mul_add_quantized.onnx').as_posix()
 
     dummy_input = torch.randn([1, 4])
     torch.onnx.export(model,
@@ -105,9 +105,9 @@ def infer_quantized_model(input_data, quantized_model_path):
     return output
 
 
-def tensor_quantize(input_data):
+def tensor_quantize(input_data, output_dir: str):
     data_reader = prepare_data(input_data)
-    input_model_path, output_model_path = prepare_model()
+    input_model_path, output_model_path = prepare_model(output_dir)
     quant_config = prepare_config(XINT8_CONFIG)
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
@@ -116,9 +116,10 @@ def tensor_quantize(input_data):
 
 
 class TestTensorQuantize(unittest.TestCase):
-    def test_quantize_MultiMulAddModel(self):
+    @use_temporary_directory
+    def test_quantize_MultiMulAddModel(self, tmpdir: str):
         with self.assertLogs('quark.onnx.tools.remove_qdq_mul_add_screen', level='INFO') as cm:
-            output, quantized_model_path = tensor_quantize(input_data)
+            output, quantized_model_path = tensor_quantize(input_data, output_dir=tmpdir)
         self.assertTrue(any("Removed QuantizeLinear & DequantizeLinear operations: mul-add." in message for message in cm.output))
         comp_equal = np.allclose(output, golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)

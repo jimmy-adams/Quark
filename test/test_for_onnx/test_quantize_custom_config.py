@@ -4,14 +4,14 @@
 #
 import unittest
 import copy
-import torch
-import torch.nn as nn
 import numpy as np
 import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
 from onnxruntime.quantization.quant_utils import QuantFormat
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config import (Config, get_default_config)
+from quark.shares.utils.testing_utils import use_temporary_directory
+from testing_utils import prepare_model
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -66,32 +66,6 @@ class DataReader(CalibrationDataReader):
         self.index = 0
 
 
-class SimpleConvModel(nn.Module):
-
-    def __init__(self):
-        super(SimpleConvModel, self).__init__()
-        self.conv = nn.Conv2d(in_channels=3, out_channels=1, kernel_size=3, stride=1, padding=1)
-
-    def forward(self, x):
-        x = self.conv(x)
-        return x
-
-
-def prepare_model():
-    torch.manual_seed(42)
-    model = SimpleConvModel()
-    dummy_input = torch.randn(1, 3, 4, 4)
-    onnx_model_path = 'simple_conv_model.onnx'
-    torch.onnx.export(model,
-                      dummy_input,
-                      onnx_model_path,
-                      input_names=['input'],
-                      output_names=['output'],
-                      opset_version=17)
-
-    print(f'Model has been saved to {onnx_model_path}')
-    return "simple_conv_model.onnx", "simple_conv_model_quantized.onnx"
-
 def prepare_data():
     data_reader = DataReader(input_tensor)
     return data_reader
@@ -118,8 +92,8 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(quant_config):
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(quant_config, output_dir):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
@@ -128,42 +102,45 @@ def tensor_quantize(quant_config):
 
 
 class TestTensorQuantize(unittest.TestCase):
-
-    def test_quantize_QuantFormat_QOperator_with_CPU(self):
+    @use_temporary_directory
+    def test_quantize_QuantFormat_QOperator_with_CPU(self, tmpdir: str):
         quant_config = get_default_config("U8S8_AAWS")
         config_copy = copy.deepcopy(quant_config)
         config_copy.quant_format = QuantFormat.QOperator
         config = Config(global_quant_config=config_copy)
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, QuantFormat_QOperator_with_CPU_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_QuantFormat_QOperator_with_NPU(self):
+    @use_temporary_directory
+    def test_quantize_QuantFormat_QOperator_with_NPU(self, tmpdir: str):
         quant_config = get_default_config("XINT8")
         config_copy = copy.deepcopy(quant_config)
         config_copy.quant_format = QuantFormat.QOperator
         config = Config(global_quant_config=config_copy)
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, QuantFormat_QOperator_with_NPU_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_Int16Scale(self):
+    @use_temporary_directory
+    def test_quantize_Int16Scale(self, tmpdir: str):
         quant_config = get_default_config("U8S8_AAWS")
         config_copy = copy.deepcopy(quant_config)
         config_copy.quant_format = QuantFormat.QOperator
         config_copy.extra_options['Int16Scale'] = True
         config = Config(global_quant_config=config_copy)
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, Int16Scale_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_QuantFormat_QDQ(self):
+    @use_temporary_directory
+    def test_quantize_QuantFormat_QDQ(self, tmpdir: str):
         quant_config = get_default_config("U8S8_AAWS")
         config_copy = copy.deepcopy(quant_config)
         config_copy.quant_format = QuantFormat.QDQ
         config_copy.extra_options['Int16Scale'] = True
         config = Config(global_quant_config=config_copy)
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, QuantFormat_QDQ_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 

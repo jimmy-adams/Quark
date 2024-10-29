@@ -13,7 +13,8 @@ from quark.onnx import ModelQuantizer
 from quark.onnx import get_library_path
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import XINT8_CONFIG, INT8_TRANSFORMER_DEFAULT_CONFIG, S8S8_AAWS_CONFIG
-
+from quark.shares.utils.testing_utils import use_temporary_directory
+from pathlib import Path
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -77,13 +78,13 @@ class Extra_Types_To_Quantize_Model(nn.Module):
         return x
 
 
-def prepare_model():
+def prepare_model(output_dir):
     torch.manual_seed(42)
     model = Extra_Types_To_Quantize_Model()
     dummy_input = torch.randn(1, 3, 4, 4)
 
-    onnx_model_path = 'extra_op_types_to_quantize_model.onnx'
-    quant_onnx_model_path = 'extra_op_types_to_quantize_model_quantized.onnx'
+    onnx_model_path = Path(output_dir, 'extra_op_types_to_quantize_model.onnx').as_posix()
+    quant_onnx_model_path = Path(output_dir, 'extra_op_types_to_quantize_model_quantized.onnx').as_posix()
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -131,8 +132,8 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(config, op_types_to_quantize, extra_op_types_to_quantize):
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(config, op_types_to_quantize, extra_op_types_to_quantize, output_dir):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config(config, op_types_to_quantize, extra_op_types_to_quantize)
     quantizer = prepare_quantizer(quant_config)
@@ -142,31 +143,36 @@ def tensor_quantize(config, op_types_to_quantize, extra_op_types_to_quantize):
 
 
 class TestTensorQuantize(unittest.TestCase):
-    def test_quantize_Raise(self):
+    @use_temporary_directory
+    def test_quantize_Raise(self, tmpdir: str):
         with self.assertLogs('quark.onnx.quant_utils_screen', level='WARNING') as cm:
-            output = tensor_quantize(XINT8_CONFIG, [], ['BatchNormalization', 'xxx'])
+            output = tensor_quantize(XINT8_CONFIG, [], ['BatchNormalization', 'xxx'], tmpdir)
         self.assertTrue(any("The model does not contain the following op types: " in message for message in cm.output))
 
         comp_equal = np.allclose(output, XINT8_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize(self):
-        output = tensor_quantize(XINT8_CONFIG, ['Conv'], ['Gemm'])
+    @use_temporary_directory
+    def test_quantize(self, tmpdir: str):
+        output = tensor_quantize(XINT8_CONFIG, ['Conv'], ['Gemm'], tmpdir)
         comp_equal = np.allclose(output, golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
 
-    def test_quantize_XINT8(self):
-        output = tensor_quantize(XINT8_CONFIG, [], ['BatchNormalization'])
+    @use_temporary_directory
+    def test_quantize_XINT8(self, tmpdir: str):
+        output = tensor_quantize(XINT8_CONFIG, [], ['BatchNormalization'], tmpdir)
         comp_equal = np.allclose(output, XINT8_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_S8S8_AAWS(self):
-        output = tensor_quantize(S8S8_AAWS_CONFIG, [], ['PRelu'])
+    @use_temporary_directory
+    def test_quantize_S8S8_AAWS(self, tmpdir: str):
+        output = tensor_quantize(S8S8_AAWS_CONFIG, [], ['PRelu'], tmpdir)
         comp_equal = np.allclose(output, S8S8_AAWS_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_INT8_TRANSFORMER(self):
-        output = tensor_quantize(INT8_TRANSFORMER_DEFAULT_CONFIG, [], ['ConvTranspose', 'PRelu'])
+    @use_temporary_directory
+    def test_quantize_INT8_TRANSFORMER(self, tmpdir: str):
+        output = tensor_quantize(INT8_TRANSFORMER_DEFAULT_CONFIG, [], ['ConvTranspose', 'PRelu'], tmpdir)
         comp_equal = np.allclose(output, INT8_TRANSFORMER_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
 

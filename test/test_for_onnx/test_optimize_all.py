@@ -13,6 +13,8 @@ from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import XINT8_CONFIG, INT8_TRANSFORMER_DEFAULT_CONFIG
 from quark.onnx.quantization.config.config import Config
+from pathlib import Path
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_data = np.array([[[[0.9296161, 0.31637555, 0.18391882, 0.20456028],
                          [0.567725, 0.5955447, 0.9645145, 0.6531771],
@@ -287,44 +289,34 @@ class Fuse_Layer_Norm_Model(nn.Module):
         return x
 
 
-def prepare_model(input_shape, model_type):
+def prepare_model(input_shape, model_type, output_dir: str):
     torch.manual_seed(42)
     opset_version = 17
 
+    onnx_model_path = Path(output_dir, model_type + ".onnx").as_posix()
+    quant_onnx_model_path = Path(output_dir, model_type + '_quantized.onnx').as_posix()
+
     if model_type == "fold_batch_norm_after_concat":
         model = Fold_Batch_Norm_After_Concat_Model()
-        onnx_model_path = 'fold_batch_norm_after_concat.onnx'
-        quant_onnx_model_path = 'fold_batch_norm_after_concat_quantized.onnx'
     elif model_type == "fold_batch_norm":
         model = ConvBN_ConvTransposeBN_GemmBN_Model()
-        onnx_model_path = 'fold_batch_norm.onnx'
-        quant_onnx_model_path = 'fold_batch_norm_quantized.onnx'
     elif model_type == "split_large_kernel_pool":
         model = Split_Large_Kernel_Pool_Model()
-        onnx_model_path = 'split_large_kernel_pool.onnx'
-        quant_onnx_model_path = 'split_large_kernel_pool_quantized.onnx'
     elif model_type == "convert_split_to_slice":
         model = Convert_Split_To_Slice_Model()
-        onnx_model_path = 'convert_split_to_slice.onnx'
-        quant_onnx_model_path = 'convert_split_to_slice_quantized.onnx'
     elif model_type == "convert_reduce_mean_to_global_avg_pool":
         model = Convert_Reduce_Mean_To_Global_Avg_Pool_Model()
-        onnx_model_path = 'convert_reduce_mean_to_global_avg_pool.onnx'
-        quant_onnx_model_path = 'convert_reduce_mean_to_global_avg_pool_quantized.onnx'
     elif model_type == "convert_bn_to_conv":
         model = Convert_Bn_To_Conv_Model()
-        onnx_model_path = 'convert_bn_to_conv.onnx'
-        quant_onnx_model_path = 'convert_bn_to_conv_quantized.onnx'
     elif model_type == "convert_clip_to_relu":
         model = Convert_Clip_To_Relu_Model()
-        onnx_model_path = 'convert_clip_to_relu.onnx'
-        quant_onnx_model_path = 'convert_clip_to_relu_quantized.onnx'
-    elif model_type == "fuse_layer_norm":
+
+    if model_type == "fuse_layer_norm":
         opset_version = 13  # For opset 13, the exported model includes a scattered LayerNorm op
         model = Fuse_Layer_Norm_Model()
-        onnx_model_path = 'vit_model_opset_13.onnx'
-        onnx_model_update_opset_path = 'vit_model_opset_17.onnx'
-        quant_onnx_model_path = 'vit_model_opset_17_quantized.onnx'
+        onnx_model_path = Path(output_dir, 'vit_model_opset_13.onnx').as_posix()
+        onnx_model_update_opset_path = Path(output_dir, 'vit_model_opset_17.onnx').as_posix()
+        quant_onnx_model_path = Path(output_dir, 'vit_model_opset_17_quantized.onnx').as_posix()
 
     dummy_input = torch.randn(input_shape)
     torch.onnx.export(model,
@@ -406,9 +398,9 @@ def contains_op_type(model_path, target_op_type):
     return any(node.op_type == target_op_type for node in model.graph.node)
 
 
-def tensor_quantize(input_data, input_shape, model_type):
+def tensor_quantize(input_data, input_shape, model_type, output_dir: str):
     data_reader = prepare_data(input_data)
-    input_model_path, output_model_path = prepare_model(input_shape, model_type=model_type)
+    input_model_path, output_model_path = prepare_model(input_shape, model_type=model_type, output_dir=output_dir)
     if model_type == "convert_bn_to_conv":
         quant_config = prepare_config_convert_bn_to_conv(XINT8_CONFIG)
     elif model_type == "convert_clip_to_relu":
@@ -424,80 +416,91 @@ def tensor_quantize(input_data, input_shape, model_type):
 
 
 class TestTensorQuantize(unittest.TestCase):
-    def test_optimize_convert_bn_to_conv(self):
-        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'convert_bn_to_conv')
+    @use_temporary_directory
+    def test_optimize_convert_bn_to_conv(self, tmpdir: str):
+        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'convert_bn_to_conv', tmpdir)
+        has_target_op_type = contains_op_type(quantized_model_path, 'BatchNormalization')
+
         comp_equal = np.allclose(output, convert_bn_to_conv_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
-
-        has_target_op_type = contains_op_type(quantized_model_path, 'BatchNormalization')
         self.assertEqual(has_target_op_type, False)
 
-    def test_optimize_convert_clip_to_relu(self):
-        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'convert_clip_to_relu')
+    @use_temporary_directory
+    def test_optimize_convert_clip_to_relu(self, tmpdir: str):
+        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'convert_clip_to_relu', tmpdir)
+        has_target_op_type = contains_op_type(quantized_model_path, 'Relu')
+
         comp_equal = np.allclose(output, convert_clip_to_relu_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
-
-        has_target_op_type = contains_op_type(quantized_model_path, 'Relu')
         self.assertEqual(has_target_op_type, True)
 
-    def test_optimize_convert_reduce_mean_to_global_avg_pool(self):
-        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'convert_reduce_mean_to_global_avg_pool')
+    @use_temporary_directory
+    def test_optimize_convert_reduce_mean_to_global_avg_pool(self, tmpdir: str):
+        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'convert_reduce_mean_to_global_avg_pool', tmpdir)
+        contains_average_pool = contains_op_type(quantized_model_path, 'GlobalAveragePool')
+
         comp_equal = np.allclose(output, convert_reduce_mean_to_global_avg_pool_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
-
-        contains_average_pool = contains_op_type(quantized_model_path, 'GlobalAveragePool')
         self.assertEqual(contains_average_pool, True)
 
-    def test_optimize_convert_split_to_slice(self):
-        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'convert_split_to_slice')
+    @use_temporary_directory
+    def test_optimize_convert_split_to_slice(self, tmpdir: str):
+        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'convert_split_to_slice', tmpdir)
+        has_target_op_type = contains_op_type(quantized_model_path, 'Slice')
+
         comp_equal = np.allclose(output, convert_split_to_slice_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
-
-        has_target_op_type = contains_op_type(quantized_model_path, 'Slice')
         self.assertEqual(has_target_op_type, True)
 
-    def test_optimize_fold_batch_norm(self):
-        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'fold_batch_norm')
+    @use_temporary_directory
+    def test_optimize_fold_batch_norm(self, tmpdir: str):
+        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'fold_batch_norm', tmpdir)
+        has_target_op_type = contains_op_type(quantized_model_path, 'BatchNormalization')
+
         comp_equal = np.allclose(output, fold_batch_norm_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
-
-        has_target_op_type = contains_op_type(quantized_model_path, 'BatchNormalization')
         self.assertEqual(has_target_op_type, False)
 
-    def test_optimize_fold_batch_norm_after_concat(self):
-        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'fold_batch_norm_after_concat')
+    @use_temporary_directory
+    def test_optimize_fold_batch_norm_after_concat(self, tmpdir: str):
+        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'fold_batch_norm_after_concat', tmpdir)
+        has_target_op_type = contains_op_type(quantized_model_path, 'BatchNormalization')
+
         comp_equal = np.allclose(output, fold_batch_norm_after_concat_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
-
-        has_target_op_type = contains_op_type(quantized_model_path, 'BatchNormalization')
         self.assertEqual(has_target_op_type, False)
 
-    def test_optimize_fuse_layer_norm(self):
-        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'fuse_layer_norm')
+    @use_temporary_directory
+    def test_optimize_fuse_layer_norm(self, tmpdir: str):
+        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'fuse_layer_norm', tmpdir)
+        has_target_op_type = contains_op_type(quantized_model_path, 'LayerNormalization')
+
         comp_equal = np.allclose(output, fuse_layer_norm_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
-
-        has_target_op_type = contains_op_type(quantized_model_path, 'LayerNormalization')
         self.assertEqual(has_target_op_type, True)
 
-    def test_optimize_split_large_kernel_pool_with_input_shape_23x23(self):
+    @use_temporary_directory
+    def test_optimize_split_large_kernel_pool_with_input_shape_23x23(self, tmpdir: str):
         input_shape = [1, 3, 23, 23]
         input_data = np.resize(split_large_kernel_pool_init_data, input_shape)
-        output, quantized_model_path = tensor_quantize(input_data, input_shape, 'split_large_kernel_pool')
+
+        output, quantized_model_path = tensor_quantize(input_data, input_shape, 'split_large_kernel_pool', tmpdir)
+        contains_average_pool = contains_op_type(quantized_model_path, 'AveragePool')
+
         comp_equal = np.allclose(output, split_large_kernel_pool_with_input_shape_23x23_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
-
-        contains_average_pool = contains_op_type(quantized_model_path, 'AveragePool')
         self.assertEqual(contains_average_pool, False)
 
-    def test_optimize_split_large_kernel_pool_with_input_shape_25x25(self):
+    @use_temporary_directory
+    def test_optimize_split_large_kernel_pool_with_input_shape_25x25(self, tmpdir: str):
         input_shape = [1, 3, 25, 25]
         input_data = np.resize(split_large_kernel_pool_init_data, input_shape)
-        output, quantized_model_path = tensor_quantize(input_data, input_shape, 'split_large_kernel_pool')
+
+        output, quantized_model_path = tensor_quantize(input_data, input_shape, 'split_large_kernel_pool', tmpdir)
+        contains_average_pool = contains_op_type(quantized_model_path, 'AveragePool')
+
         comp_equal = np.allclose(output, split_large_kernel_pool_with_input_shape_25x25_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
-
-        contains_average_pool = contains_op_type(quantized_model_path, 'AveragePool')
         self.assertEqual(contains_average_pool, True)
 
 

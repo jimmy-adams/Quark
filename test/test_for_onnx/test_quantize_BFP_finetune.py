@@ -3,8 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 import unittest
-import torch
-import torch.nn as nn
 import numpy as np
 import onnxruntime
 import copy
@@ -13,6 +11,8 @@ from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import BFP16_CONFIG
 from quark.onnx.quantization.config.config import Config
 from quark.shares.utils.testing_utils import require_torch_gpu
+from quark.shares.utils.testing_utils import use_temporary_directory
+from testing_utils import prepare_model
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -49,35 +49,6 @@ class DataReader(CalibrationDataReader):
 
     def rewind(self):
         self.index = 0
-
-
-class SimpleConvModel(nn.Module):
-
-    def __init__(self):
-        super(SimpleConvModel, self).__init__()
-        self.conv = nn.Conv2d(in_channels=3, out_channels=1, kernel_size=3, stride=1, padding=1)
-
-    def forward(self, x):
-        x = self.conv(x)
-        return x
-
-
-def prepare_model():
-    torch.manual_seed(42)
-    model = SimpleConvModel()
-
-    dummy_input = torch.randn(1, 3, 4, 4)
-
-    onnx_model_path = 'simple_conv_model.onnx'
-    torch.onnx.export(model,
-                      dummy_input,
-                      onnx_model_path,
-                      input_names=['input'],
-                      output_names=['output'],
-                      opset_version=17)
-
-    print(f'Model has been saved to {onnx_model_path}')
-    return "simple_conv_model.onnx", "simple_conv_model_quantized.onnx"
 
 
 def prepare_config(op_device='cpu', in_device='cpu'):
@@ -150,8 +121,8 @@ def infer_quantized_model(quantized_model_path, device='cpu'):
     return output
 
 
-def tensor_quantize(torch_device='cpu', ort_device='cpu'):
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(output_dir: str, torch_device='cpu', ort_device='cpu'):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config(torch_device, ort_device)
     quantizer = prepare_quantizer(quant_config)
@@ -161,27 +132,29 @@ def tensor_quantize(torch_device='cpu', ort_device='cpu'):
 
 
 class TestTensorQuantize(unittest.TestCase):
-
-    def test_quantize_BFP_cpu_cpu_fastfinetune(self):
-        output = tensor_quantize('cpu', 'cpu')
+    @use_temporary_directory
+    def test_quantize_BFP_cpu_cpu_fastfinetune(self, tmpdir: str):
+        output = tensor_quantize(tmpdir, 'cpu', 'cpu')
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
+    @use_temporary_directory
     @require_torch_gpu
-    def test_quantize_BFP_cuda_cpu_fastfinetune(self):
-        output = tensor_quantize('cuda', 'cpu')
+    def test_quantize_BFP_cuda_cpu_fastfinetune(self, tmpdir: str):
+        output = tensor_quantize(tmpdir, 'cuda', 'cpu')
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
-
-    def test_quantize_BFP_cpu_cuda_fastfinetune(self):
-        output = tensor_quantize('cpu', 'cuda')
+    @use_temporary_directory
+    def test_quantize_BFP_cpu_cuda_fastfinetune(self, tmpdir: str):
+        output = tensor_quantize(tmpdir, 'cpu', 'cuda')
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
+    @use_temporary_directory
     @require_torch_gpu
-    def test_quantize_BFP_cuda_cuda_fastfinetune(self):
-        output = tensor_quantize('cuda', 'cuda')
+    def test_quantize_BFP_cuda_cuda_fastfinetune(self, tmpdir: str):
+        output = tensor_quantize(tmpdir, 'cuda', 'cuda')
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
