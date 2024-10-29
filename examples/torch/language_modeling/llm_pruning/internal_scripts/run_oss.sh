@@ -16,16 +16,15 @@ export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/me
 
 echo -n "--------------------------------------------\n"
 echo -n "Without Pruning"
-python3 pruning_quark.py --model_dir $MODEL_DIR \
+python3 main.py --model_dir $MODEL_DIR \
                           --multi_gpu \
                           --skip_pruning
 
 
 echo -n "--------------------------------------------\n"
 echo -n "Pruning Intermediate Size Of MLP "
-python3 pruning_quark.py --model_dir $MODEL_DIR \
-                          --output_dir output_dir \
+python3 main.py --model_dir $MODEL_DIR \
                           --pruning_algo "osscar" \
                           --num_calib_data 128 \
                           --save_pruned_model \
-                          --save_dir "./pruning_model/"
+                          --save_dir save_dir

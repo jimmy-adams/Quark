@@ -6,7 +6,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Dict, List
-from quark.torch.algorithm.osscar.osscar import OsscarProcessor
 
 
 @dataclass(eq=True)
@@ -44,6 +43,4 @@ class OSSCARConfig(AlgoConfig):
     mlp_scaling_layers: Optional[Dict[str, Optional[str]]] = None
     mlp_pruning_ratio: float = 0.1
     mlp_intermediate_size_name: Optional[str] = None
-
     model_decoder_layers: Optional[str] = None
-    processor: type[OsscarProcessor] = OsscarProcessor

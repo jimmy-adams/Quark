@@ -290,6 +290,7 @@ PTQ
 pybind
 Pytorch
 Pytorch's
+PPL
 QAT
 QBFloat
 QBFP

@@ -129,7 +129,6 @@ if __name__ == "__main__":
                         default=None,
                         metavar="N",
                         help="Number of examples in few-shot context")
-    parser.add_argument("--output_dir", default="exported_model")
     parser.add_argument("--tasks",
                         default=None,
                         type=str,
