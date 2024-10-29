@@ -21,6 +21,17 @@ class QSchemeType(Enum):
     per_group = "per_group"
 
 
+class ZeroPointType(Enum):
+    """
+    The zero point Dtype used for zero point.
+
+    - 'int32': int zero point
+    - 'float32': float zero point
+    """
+    int32 = "int32"
+    float32 = "float32"
+
+
 class Dtype(Enum):
     """
     The data types used for quantization of tensors.

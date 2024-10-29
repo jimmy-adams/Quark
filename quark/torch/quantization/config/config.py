@@ -11,16 +11,17 @@ from dataclasses import dataclass, field, asdict
 from typing import Union, Optional, Dict, List, Type, Any, cast, TypeVar
 from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXObserver, PlaceholderObserver, \
     PerTensorMinMaxObserver, PerTensorHistogramObserver, PerTensorMSEObserver, PerTensorPercentileObserver, \
-    PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver, OBSERVER_MAP
-from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth
+    PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver, PerTensorHistogramObserverPro, OBSERVER_MAP
+from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth, ZeroPointType
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.utils import dataclass_pretty_string
 
 logger = ScreenLogger(__name__)
 
-PER_TENSOR_OBSERVER_METHOD_MAP = {
+PER_TENSOR_OBSERVER_METHOD_MAP: Dict[str, Type[ObserverBase]] = {
     "min_max": PerTensorMinMaxObserver,
     "histogram": PerTensorHistogramObserver,
+    "histogrampro": PerTensorHistogramObserverPro,
     "MSE": PerTensorMSEObserver,
     "percentile": PerTensorPercentileObserver
 }
@@ -28,6 +29,8 @@ PER_TENSOR_OBSERVER_METHOD_MAP = {
 SCALE_TYPE_MAP = {"float": ScaleType.float, "power_of_2": ScaleType.pof2}
 
 ROUND_METHOD_MAP = {"round": RoundType.round, "floor": RoundType.floor, "half_even": RoundType.half_even}
+
+ZERO_POINT_TYPE_MAP = {"int32": ZeroPointType.int32, "float32": ZeroPointType.float32}
 
 
 def get_per_tensor_observer(observer_method: Optional[str] = None) -> Optional[Type[ObserverBase]]:
@@ -53,6 +56,15 @@ def get_round_method(round_method: Optional[str] = None) -> Optional[RoundType]:
     if round_method:
         assert round_method in ROUND_METHOD_MAP, f"Invalid round method. Valid round methods are {list(ROUND_METHOD_MAP.keys())}"
         ret = ROUND_METHOD_MAP[round_method]
+    else:
+        ret = None
+    return ret
+
+
+def get_zero_point_type(zero_point_type: Optional[str] = None) -> Optional[ZeroPointType]:
+    if zero_point_type:
+        assert zero_point_type in ZERO_POINT_TYPE_MAP, f"Invalid zero point type, Valid zero point type method are {list(ZERO_POINT_TYPE_MAP.keys())}"
+        ret = ZERO_POINT_TYPE_MAP[zero_point_type]
     else:
         ret = None
     return ret
@@ -289,6 +301,7 @@ class Uint4PerChannelSpec(DataTypeSpec):
     round_method: Optional[str] = None
     ch_axis: Optional[int] = None
     is_dynamic: Optional[bool] = None
+    zero_point_type: Optional[str] = "int32"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.uint4,
@@ -298,7 +311,8 @@ class Uint4PerChannelSpec(DataTypeSpec):
                                 round_method=get_round_method(self.round_method),
                                 qscheme=QSchemeType.per_channel,
                                 ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic)
+                                is_dynamic=self.is_dynamic,
+                                zero_point_type=get_zero_point_type(self.zero_point_type))
 
 
 @dataclass
@@ -741,6 +755,9 @@ class QuantizationSpec:
     ###################################################################################################
     # Quantization Specification for Dtype in [MX]
     mx_element_dtype: Optional[Dtype] = None
+    ###################################################################################################
+    # Quantization zero point Specification for Dtype
+    zero_point_type: Optional[ZeroPointType] = ZeroPointType.int32
 
     def __post_init__(self) -> None:
         self._verify_config()

@@ -8,9 +8,10 @@ from typing import Tuple, TYPE_CHECKING, Any, cast, Optional
 from abc import ABC, abstractmethod
 import torch.nn as nn
 import torch
+from torch.ao.quantization import HistogramObserver
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QuantizationSpec
-from quark.torch.quantization.config.type import Dtype, QSchemeType
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType
 from quark.torch.quantization.nn.utils import check_min_max_valid
 from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params, t_exponent
 from quark.shares.utils.log import ScreenLogger, log_errors
@@ -82,6 +83,7 @@ class UniformScalingObserver(ObserverBase):
         self.scale_type = qspec.scale_type
         self.qscheme = qspec.qscheme
         self.is_dynamic = qspec.is_dynamic
+        self.zero_point_type = qspec.zero_point_type
 
         self.register_buffer("min_val", torch.tensor(float("inf"), device=device))
         self.register_buffer("max_val", torch.tensor(float("-inf"), device=device))
@@ -124,13 +126,18 @@ class UniformScalingObserver(ObserverBase):
             scale = max_val_pos / (float(quant_max - quant_min) / 2)
             scale = torch.max(scale, self.eps)
         else:
-            # AWQ
-            scale = (max_val_pos - min_val_neg) / float(quant_max - quant_min)
-            # TODO: reset eps's device
-            self.eps = self.eps.to(scale.device)
-            scale = torch.max(scale, self.eps)
-            zero_point = quant_min - torch.round(min_val_neg / scale).to(torch.int)
-            zero_point = torch.clamp(zero_point, quant_min, quant_max)
+            if self.zero_point_type == ZeroPointType.float32:
+                scale = (max_val - min_val) / float(quant_max - quant_min)
+                scale = torch.where(scale > self.eps, scale, torch.ones_like(scale))
+                zero_point = -1 * min_val / scale
+            else:
+                # AWQ
+                scale = (max_val_pos - min_val_neg) / float(quant_max - quant_min)
+                # TODO: reset eps's device
+                self.eps = self.eps.to(scale.device)
+                scale = torch.max(scale, self.eps)
+                zero_point = quant_min - torch.round(min_val_neg / scale).to(torch.int)
+                zero_point = torch.clamp(zero_point, quant_min, quant_max)
 
         return scale, zero_point
 
@@ -500,6 +507,53 @@ class PerTensorHistogramObserver(UniformScalingObserver):
         return x_orig
 
 
+class PerTensorHistogramObserverPro(UniformScalingObserver):
+    '''
+    A wrap of pytorch version observer: HistogramObserver
+    '''
+
+    def __init__(self,
+                 qspec: QuantizationSpec,
+                 device: Optional[torch.device] = None,
+                 bins: int = 256,
+                 reduce_range: bool = False,
+                 upsample_rate: int = 384) -> None:
+        super().__init__(qspec, device)
+        self.qscheme = qspec.qscheme
+        self.symmetric = qspec.symmetric
+
+        if self.qscheme != QSchemeType.per_tensor:
+            raise ValueError("PerTensorHistogramObserverPro only supports per_tensor")
+        torch_qscheme = torch.per_tensor_symmetric if self.symmetric else torch.per_tensor_affine
+
+        dtype = qspec.dtype
+        if dtype not in [Dtype.uint4, Dtype.int8, Dtype.uint8]:
+            raise ValueError("PerTensorHistogramObserverPro only supports 4bit and 8bit")
+        else:
+            quant_min, quant_max = calculate_qmin_qmax(dtype)
+            if dtype == Dtype.uint4:
+                torch_dtype = torch.quint4x2
+            elif dtype == Dtype.int8:
+                torch_dtype = torch.qint8
+            elif dtype == Dtype.uint8:
+                torch_dtype = torch.quint8
+
+        self.histogram = HistogramObserver(qscheme=torch_qscheme,
+                                           dtype=torch_dtype,
+                                           upsample_rate=upsample_rate,
+                                           bins=bins,
+                                           quant_min=quant_min,
+                                           quant_max=quant_max,
+                                           reduce_range=reduce_range)
+
+    def forward(self, x_orig: torch.Tensor) -> Any:
+        return self.histogram(x_orig)
+
+    def _calculate_qparams(self) -> Any:
+        new_min, new_max = self.histogram._non_linear_param_search()
+        return self.histogram._calculate_qparams(new_min, new_max)
+
+
 class PerTensorPercentileObserver(PerTensorHistogramObserver):
 
     def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
@@ -670,7 +724,7 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
 OBSERVER_CLASSES = {
     PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerBlockMXObserver,
     PerBlockBFPObserver, PerGroupMinMaxObserver, PerTensorHistogramObserver, PerTensorPercentileObserver,
-    PerTensorMSEObserver
+    PerTensorMSEObserver, PerTensorHistogramObserverPro
 }
 
 OBSERVER_MAP = {observer_cls.__name__: observer_cls for observer_cls in OBSERVER_CLASSES}

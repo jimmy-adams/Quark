@@ -13,7 +13,7 @@ from quark.torch.quantization.observer.observer import ObserverBase, Placeholder
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
-from quark.torch.quantization.config.type import Dtype, QSchemeType
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
 
 
@@ -134,6 +134,8 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         self.scale_type = quant_spec.scale_type
         self._num_bits = get_num_bits(quant_spec.dtype)
 
+        self.zero_point_type = quant_spec.zero_point_type
+
         if self.dtype is Dtype.mx:
             assert self.mx_element_dtype is not None
             self.quant_min, self.quant_max = calculate_qmin_qmax(self.mx_element_dtype)
@@ -144,7 +146,11 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         self.observer = self.create_observer(quant_spec, device)
         self.verify_observer(quant_spec, self.observer)
         self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float, device=device))
-        self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int, device=device))
+
+        if self.zero_point_type == ZeroPointType.float32:
+            self.register_buffer('zero_point', torch.tensor([0.0], dtype=torch.float, device=device))
+        else:
+            self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int, device=device))
 
     @staticmethod
     def create_observer(quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> ObserverBase:
@@ -190,20 +196,34 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                     self.observer.quant_min, self.observer.quant_max, self.ch_axis, self.round_method)
             else:
                 mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
-
-                X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                    self.dtype.value,
-                    X,
-                    self.scale,
-                    self.zero_point.to(torch.int),
-                    self.ch_axis,
-                    self.group_size,
-                    self.quant_min,
-                    self.quant_max,
-                    self.round_method,
-                    self.qscheme_str_name,
-                    mx_element_dtype_value,
-                )
+                if self.zero_point_type == ZeroPointType.float32:
+                    X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+                        self.dtype.value,
+                        X,
+                        self.scale,
+                        self.zero_point.to(torch.float),
+                        self.ch_axis,
+                        self.group_size,
+                        self.quant_min,
+                        self.quant_max,
+                        self.round_method,
+                        self.qscheme_str_name,
+                        mx_element_dtype_value,
+                    )
+                else:
+                    X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+                        self.dtype.value,
+                        X,
+                        self.scale,
+                        self.zero_point.to(torch.int),
+                        self.ch_axis,
+                        self.group_size,
+                        self.quant_min,
+                        self.quant_max,
+                        self.round_method,
+                        self.qscheme_str_name,
+                        mx_element_dtype_value,
+                    )
 
         return X
 
@@ -276,6 +296,8 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         freezed_fake_quantize_model.quant_min = getattr(self, 'quant_min', None)
         freezed_fake_quantize_model.quant_max = getattr(self, 'quant_max', None)
         freezed_fake_quantize_model.mx_element_dtype = self.mx_element_dtype
+        freezed_fake_quantize_model.zero_point_type = self.zero_point_type
+        freezed_fake_quantize_model.quant_spec = self.quant_spec
         return freezed_fake_quantize_model
 
 
@@ -285,8 +307,12 @@ class FreezedScaledFakeQuantize(nn.Module):
 
     def __init__(self, dtype: Dtype, quant_spec: QuantizationSpec) -> None:
         super(FreezedScaledFakeQuantize, self).__init__()
+        self.zero_point_type: Optional[ZeroPointType] = quant_spec.zero_point_type
         self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
-        self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
+        if self.zero_point_type == ZeroPointType.float32:
+            self.register_buffer('zero_point', torch.tensor([0.0], dtype=torch.float))
+        else:
+            self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
         self.dtype: Dtype = dtype
         self.quant_spec = quant_spec
         self.quant_min: Optional[int] = None
@@ -300,10 +326,14 @@ class FreezedScaledFakeQuantize(nn.Module):
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
         mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
-
-        X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-            self.dtype.value, X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.group_size,
-            self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name, mx_element_dtype_value)
+        if self.zero_point_type == ZeroPointType.float32:
+            X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+                self.dtype.value, X, self.scale, self.zero_point.to(torch.float), self.ch_axis, self.group_size,
+                self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name, mx_element_dtype_value)
+        else:
+            X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+                self.dtype.value, X, self.scale, self.zero_point.to(torch.int), self.ch_axis, self.group_size,
+                self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name, mx_element_dtype_value)
         assert isinstance(X, torch.Tensor)
 
         return X

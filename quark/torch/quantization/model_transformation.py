@@ -11,12 +11,19 @@ from quark.torch.quantization.config.config import Config, QuantizationConfig
 from quark.torch.quantization.utils import set_op_by_name
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
+from quark.torch.quantization.nn.modules.quantize_embed import QuantEmbedding, QuantEmbeddingBag
 from quark.shares.utils.log import DebugLogger, ScreenLogger, log_errors
 
 in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
-LAYER_TO_QUANT_LAYER_MAP = {nn.Conv2d: QuantConv2d, nn.Linear: QuantLinear, nn.ConvTranspose2d: QuantConvTranspose2d}
+LAYER_TO_QUANT_LAYER_MAP = {
+    nn.Conv2d: QuantConv2d,
+    nn.Linear: QuantLinear,
+    nn.ConvTranspose2d: QuantConvTranspose2d,
+    nn.Embedding: QuantEmbedding,
+    nn.EmbeddingBag: QuantEmbeddingBag
+}
 
 
 def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
@@ -35,6 +42,10 @@ def setup_config_per_layer(config: Config, named_modules: Dict[str, nn.Module],
                            module_configs: Dict[str, QuantizationConfig]) -> None:
     exclude_count = {name_pattern: 0 for name_pattern in config.exclude}
     for name, module in named_modules.items():
+        strict = False
+        if type(module) in [nn.Embedding, nn.EmbeddingBag]:
+            strict = True
+
         if type(module) in LAYER_TO_QUANT_LAYER_MAP:
             excluded = False
             for name_pattern in config.exclude:
@@ -60,7 +71,7 @@ def setup_config_per_layer(config: Config, named_modules: Dict[str, nn.Module],
                         reset = True
                         break
 
-            if not reset:
+            if not reset and not strict:
                 module_configs[name] = config.global_quant_config
 
     if len(config.exclude) > 0:

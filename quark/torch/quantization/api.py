@@ -9,7 +9,7 @@ import torch.nn as nn
 import torch.fx
 from torch.utils.data import DataLoader
 from tqdm import tqdm
-from typing import Dict, Any, Optional, Union, List, Tuple, Iterable
+from typing import Dict, Any, Optional, Union, List, Tuple, Iterable, Type
 from dataclasses import fields
 from quark.torch.quantization.config.type import QuantizationMode
 from quark.torch.quantization.model_transformation import process_model_transformation
@@ -18,17 +18,25 @@ from quark.torch.quantization.config.config_verification import init_quantizatio
 from quark.torch.quantization.graph.processor.processor import prepare_quant_model
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
-from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize
 from quark.torch.quantization.utils import deep_compare
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo, add_algorithm_config_by_model
 import logging
+from quark.torch.quantization.nn.modules import QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantEmbedding, QuantEmbeddingBag
 
 __all__ = ["ModelQuantizer", "load_params"]
 
 logger = ScreenLogger(__name__)
+
+QUARK_QUANT_OPS: Dict[str, Type[Union[QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantEmbedding,
+                                      QuantEmbeddingBag]]] = {
+                                          "QuantConv2d": QuantConv2d,
+                                          "QuantConvTranspose2d": QuantConvTranspose2d,
+                                          "QuantLinear": QuantLinear,
+                                          "QuantEmbedding": QuantEmbedding,
+                                          "QuantEmbeddingBag": QuantEmbeddingBag,
+                                      }
 
 
 class ModelQuantizer:
@@ -349,18 +357,16 @@ def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any], par
     if quant_info.get("bias", None) is not None:
         bias_tensor = param_dict[quant_info.get("bias", None)]
     quant_module: nn.Module
-    if quant_info['type'] == QuantLinear.__name__:
-        quant_module = QuantLinear.from_float(float_module,
-                                              module_config,
-                                              reload=True,
-                                              weight_tensor=weight_tensor,
-                                              bias_tensor=bias_tensor)
-    elif quant_info['type'] == QuantConv2d.__name__:
-        quant_module = QuantConv2d.from_float(float_module,
-                                              module_config,
-                                              reload=True,
-                                              weight_tensor=weight_tensor,
-                                              bias_tensor=bias_tensor)
+    if quant_info['type'] in QUARK_QUANT_OPS:
+        quant_module = QUARK_QUANT_OPS[quant_info['type']].from_float(
+            float_module,
+            module_config,
+            reload=True,
+            weight_tensor=weight_tensor,
+            bias_tensor=bias_tensor,
+        )
+    else:
+        raise ValueError(f"The type {quant_info['type']} dose not support in Quark now!")
     quant_module.load_quant_params(quant_params)
     return quant_module
 
@@ -431,7 +437,7 @@ def load_params(model: Optional[nn.Module] = None,
         logger.info("In-place OPs replacement start.")
         for name, module_info in get_name_and_info(model_dict["structure"]):
             float_module = get_op_by_name(model, name)
-            if module_info["type"] in [QuantLinear.__name__, QuantConv2d.__name__]:
+            if module_info["type"] in QUARK_QUANT_OPS:
                 module = from_float_and_dict(float_module, module_info, params_dict, layer_name=name)
                 set_op_by_name(model, name, module)
             else:
