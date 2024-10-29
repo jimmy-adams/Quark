@@ -75,7 +75,7 @@ def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
     clear_memory()
     layer_args_iter: Iterator[Optional[torch.Tensor]] = iter(layer_args)
     for k, v in required_kwargs.items():
-        if k == "hidden_states" or k in layer_kwargs:
+        if k == "hidden_states" or k in layer_kwargs or v.kind == v.VAR_KEYWORD:
             continue
         else:
             layer_kwargs[k] = next(layer_args_iter, None)
