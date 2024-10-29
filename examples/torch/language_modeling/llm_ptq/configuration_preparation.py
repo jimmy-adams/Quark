@@ -371,10 +371,8 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
     elif args.quant_scheme == 'w_uint4_per_channel_sym':
         quant_config = Config(global_quant_config=W_UINT4_PER_CHANNEL_SYM_CONFIG)
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
     elif args.quant_scheme == 'w_uint4_per_channel_asym':
         quant_config = Config(global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG)
-        quant_config.global_quant_config.weight = replace(quant_config.global_quant_config.weight, group_size=args.group_size)
     elif args.quant_scheme == 'w_int8_per_tensor_percentile':
         quant_config = Config(global_quant_config=W_INT8_A_INT8_PER_TENSER_PERCENTILE_CONFIG)
     elif args.quant_scheme == 'w_int8_per_tensor_mse':
