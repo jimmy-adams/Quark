@@ -118,10 +118,9 @@ def task_eval(model, tokenizer, batch_size, max_batch_size, tasks, num_fewshot, 
 
     hflm = HFLM(pretrained=model, tokenizer=tokenizer, batch_size=batch_size)
     results = lm_eval.simple_evaluate(hflm, tasks=task_names, batch_size=batch_size, num_fewshot=num_fewshot, apply_chat_template=apply_chat_template)
+    print(make_table(results))
     if "groups" in results:
         print(make_table(results, "groups"))
-    else:
-        print(make_table(results))
 
 
 # ppl_for_kv_cache

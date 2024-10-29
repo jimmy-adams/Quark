@@ -1,7 +1,7 @@
 Language Model Post Training Quantization (PTQ) Using Quark
 ===========================================================
 
-This document provides examples of post training quantizing (PTQ) and exporting the language models(OPT, Llama…) using Quark.
+This document provides examples of post training quantizing (PTQ) and exporting the language models (OPT, Llama…) using Quark. For evaluation of quantized model, please refer to :doc:`Model Evaluation <example_quark_torch_llm_eval>`.
 
 
 Table of Contents
@@ -91,7 +91,6 @@ The example folder is in quark.zip.
                      + utils
                         + data_preparation.py
                         + model_preparation.py
-                        + evaluation.py
 
 .. raw:: html
 
