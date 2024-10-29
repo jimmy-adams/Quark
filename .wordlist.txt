@@ -209,6 +209,7 @@ maxpool
 MaxLoopNum
 MXAttributes
 MXFixNeuron
+microsoft
 MicroeXponents
 Microscaling
 mininum

@@ -5,12 +5,11 @@
 
 from __future__ import annotations
 import torch
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, TensorDataset, Subset
 import logging
 from typing import List, Optional, Dict, Any, Union
 from datasets import load_dataset
 from transformers import PreTrainedTokenizer, AutoTokenizer
-
 
 def get_pileval(tokenizer: PreTrainedTokenizer,
                 nsamples: int,
@@ -220,3 +219,32 @@ def get_calib_dataloader(
         return get_ultrachat(dataset_name, **kwargs)
     else:
         raise NotImplementedError
+
+def get_dataset(path, name, subset, tokenizer, seqlen):
+    text = load_dataset(path=path, name=name, split=subset)
+    if path in ['wikitext']:
+        strtext = "\n\n".join(text['text'])
+    elif path in ['shibing624/AdvertiseGen']:
+        strtext = "\n\n".join(str(i[0]) + str(i[1]) for i in list(zip(list(text['content']), list(text['summary']))))
+    tokenized_text = tokenizer(strtext, return_tensors='pt')
+    tokenized_text_len = tokenized_text.input_ids.shape[1]
+
+    sample = []
+    for i in range(0, tokenized_text_len - seqlen - 1, seqlen):
+        sample.append(tokenized_text.input_ids[:, i : i + seqlen])
+    sample = torch.dstack(sample).squeeze(0).permute(1, 0)
+
+    dataset = TensorDataset(sample)
+    return dataset
+
+def get_loader(path, name, subset, tokenizer, seqlen=1024, num_batch=-1, batch_size=1, shuffle=False):
+    dataset = get_dataset(path, name, subset, tokenizer, seqlen)
+    data_size = len(dataset)
+
+    if num_batch != -1:  # num_batch == -1 using the whole dataset
+        sample_size = min(data_size, num_batch * batch_size)
+        subset_indices = torch.randperm(data_size)[:sample_size]
+        dataset = Subset(dataset, subset_indices)
+
+    data_loader = DataLoader(dataset, batch_size=batch_size, shuffle=shuffle)
+    return data_loader

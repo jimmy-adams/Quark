@@ -64,14 +64,6 @@ def main(args: argparse.Namespace) -> None:
         quantizer = ModelQuantizer(quant_config)
         model = quantizer.quantize_model(model, calib_dataloader)
 
-    if args.finetune:
-        from llm_qat.train import simple_finetune_quantized_model
-        assert args.data_type == "bfloat16"
-        assert args.quant_scheme in ["w_uint4_per_group_asym", "w_int4_per_group_sym"]
-        use_cache = model.config.use_cache
-        model.config.use_cache = False
-        simple_finetune_quantized_model(args, model, tokenizer, args.finetune_path)
-        model.config.use_cache = use_cache
 
     # 5. (Optional) Model freeze
     if not args.skip_quantization and (args.model_export is not None or args.params_save or args.torch_compile):
@@ -186,9 +178,6 @@ if __name__ == "__main__":
                             "w_uint4_per_channel_a_int8_per_tensor", "w_uint4_per_group_a_int8_per_tensor", "w_bfp16_per_group_sym",
                             None
                         ])
-    parser.add_argument("--finetune", help="simple finetune quantized model for limited quant_scheme w_xxx_per_group_xxx", action='store_true')
-    parser.add_argument("--finetune_path", help="save path to store the finetuned model", default="./finetuned_model.pth", type=str)
-    parser.add_argument("--finetune_epoch", default=5, type=int)
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
     parser.add_argument("--pre_quantization_optimization",
                         help="Pre Quantization Optimization.",
