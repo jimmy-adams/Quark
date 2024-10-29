@@ -105,11 +105,34 @@ Example Code:
    output_model_path = "path/to/your/resnet50_quantized.onnx"
    calib_data_path= "path/to/your/calib/data/folder"
 
-   quant_config = get_default_config("U8S8_AAWS")
+   quant_config = get_default_config("XINT8")
    config = Config(global_quant_config=quant_config)
 
    quantizer = ModelQuantizer(config)
    quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None, calibration_data_path=calib_data_path)
+
+Using Random Data to Quark quantizer
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Random Data Calibration uses random numbers when no calibration data is available. To enable this feature, set the `UseRandomData` parameter to `True`. This option is useful for testing, but may yield worse quantization results than using a real calibration dataset. It is recommended to use a real calibration dataset when doing static quantization.
+
+Example Code:
++++++++++++++++++++++++
+.. code-block:: python
+
+   import onnxruntime
+   from quark.onnx import ModelQuantizer
+   from quark.onnx.quantization.config.config import Config, get_default_config
+
+   input_model_path = "path/to/your/resnet50.onnx"
+   output_model_path = "path/to/your/resnet50_quantized.onnx"
+
+   quant_config = get_default_config("XINT8")
+   quant_config.extra_options['UseRandomData'] = True
+   config = Config(global_quant_config=quant_config)
+
+   quantizer = ModelQuantizer(config)
+   quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None)
 
 .. raw:: html
 
