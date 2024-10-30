@@ -75,11 +75,15 @@ def prune_weights_tool(weights: torch.Tensor, bias: torch.Tensor,
     indices_to_keep = np.where(~mask)[0]  # Find the indices to keep
 
     if weights.shape[0] == len(mask):
-        pruned_weights = weights.T[:, indices_to_keep].T  # Transpose and prune
-    elif weights.shape[0] == len(mask) * 2:  # For chatglm3
-        pruned_weights = weights.T[:, np.concatenate((indices_to_keep, indices_to_keep))].T  # Transpose and prune
+        pruned_weights = weights[indices_to_keep, :]
+    elif weights.shape[0] % len(mask) == 0:
+        indices_to_keep_doubled = indices_to_keep.copy()
+        for n in range(1, weights.shape[0] // len(mask)):
+            indices_to_keep_doubled_add = indices_to_keep + len(mask) * n
+            indices_to_keep_doubled = np.concatenate((indices_to_keep_doubled, indices_to_keep_doubled_add))
+        pruned_weights = weights[indices_to_keep_doubled, :]
     elif weights.shape[1] == len(mask):
-        pruned_weights = weights[:, indices_to_keep]  # Directly prune
+        pruned_weights = weights[:, indices_to_keep]
     else:
         raise ValueError(
             f"The shape of the weight tensor {weights.shape} does not match the shape of the mask {mask.shape}")

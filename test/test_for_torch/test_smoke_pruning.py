@@ -4,7 +4,9 @@
 #
 
 import sys
+import random
 import torch
+import torch.nn as nn
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -12,8 +14,36 @@ from quark.torch import ModelPruner
 from quark.torch.pruning.config import Config, OSSCARConfig
 
 from quark.shares.utils.testing_utils import torch_device
+from quark.torch.pruning.model_transformation import prune_layer
 
 sys.path.append("..")
+
+hidden_size = 32
+intermediate_size = 64
+
+
+class SimpleMLP(nn.Module):
+
+    def __init__(self, hidden_size, intermediate_size):
+        super().__init__()
+
+        self.hidden_size = hidden_size
+
+        self.intermediate_size = intermediate_size
+
+        self.gate_up_proj = nn.Linear(self.hidden_size, 2 * self.intermediate_size, bias=False)
+        self.down_proj = nn.Linear(self.intermediate_size, self.hidden_size, bias=False)
+
+        self.gate_up_proj.weight.data.fill_(2.0)
+        self.down_proj.weight.data.fill_(1.0)
+
+    def forward(self, hidden_states: torch.FloatTensor) -> torch.FloatTensor:
+        up_states = self.gate_up_proj(hidden_states)
+
+        gate, up_states = up_states.chunk(2, dim=-1)
+        up_states = up_states * gate
+
+        return self.down_proj(up_states)
 
 
 def get_dataloader(model_name: str, device: torch.device):
@@ -42,7 +72,6 @@ def llm_pruning_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=Fa
         model.eval()
         model = model.to(torch_device)
 
-
     # Get dataloader, if multi_gpu, give the first layer's device
     calib_dataloader = get_dataloader(model_name, model.device)
 
@@ -59,6 +88,18 @@ def test_smoke_osscar():
     '''
         Pruning Algorithm: OSSCAR
     '''
+
+    mlp_module = SimpleMLP(hidden_size, intermediate_size)
+
+    pruning_list = [False] * int(intermediate_size * 0.75) + [True] * int(intermediate_size * 0.25)
+
+    random.shuffle(pruning_list)
+
+    pruned_layer = prune_layer(mlp_module.gate_up_proj, pruning_list)
+
+    assert pruned_layer.out_features == int(intermediate_size * 0.75) * 2
+
+
     pruning_config = Config()
 
     pruning_config.algo_config = OSSCARConfig()

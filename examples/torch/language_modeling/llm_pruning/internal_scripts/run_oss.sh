@@ -12,6 +12,8 @@ export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/me
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/Qwen/Qwen2.5-14B-Instruct
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/CohereForAI/c4ai-command-r-08-2024
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/facebook/opt-6.7b
+# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/microsoft/Phi-3.5-mini-instruct
+# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/THUDM/chatglm3-6b
 
 
 echo -n "--------------------------------------------\n"
