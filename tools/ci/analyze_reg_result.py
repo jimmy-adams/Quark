@@ -13,41 +13,9 @@ import pathlib
 from pathlib import Path
 
 # The cases of torch/language_modeling:
-llm_model_list = ["Facebook_Opt_125m", "Qwen_Qwen1.5-0.5B", "Meta_Llama_2_7b", "Meta_Llama_3_8B", 'chatglm3-6b', 'Meta_Llama_3.1_8B', 'grok']
-
-quant_config_list = [
-    'Without_Quantization',
-    'W_UInt4_A_Bfloat16_Per_Group_Asym',
-    'W_Int4_Per_Group_Sym',
-    'W_Int4_Per_Channel_Sym',
-    'W_Int8_A_Int8_Per_Tensor_Sym_Dynamic',
-    'W_Int8_A_Int8_Per_Tensor_Sym',
-    'W_FP8_A_FP8_O_FP8',
-    'W_FP8_A_FP8_KV_Cache_FP8',
-    'W_UInt4_Per_Group_Asym_with_SmoothQuant',
-    'W_UInt4_Per_Group_Asym_with_GPTQ',
-    'W_UInt4_Per_Group_Asym_with_AWQ',
-    'w_int8_a_int8_per_tensor_sym_with_rotation',
-    'w_mx_fp6_e2m3_per_group_sym',
-    'w_uint8_per_tensor_mse',
-    'w_uint4_per_channel_asym',
-    'w_uint4_per_group_sym',
-    'w_int8_per_tensor_percentile',
-    'w_int8_per_tensor_mse',
-    'w_mx_fp4_per_group_sym',
-    'w_int4_per_channel_asym',
-    'w_bfp16_per_group_sym',
-    'w_uint8_per_tensor_percentile',
-    'w_uint4_per_channel_sym',
-    'w_mx_fp6_e3m2_per_group_sym',
-    'w_mx_int8_per_group_sym',
-    'w_fp8_per_channel_sym',
-    'w_int4_per_group_asym',
-    'w_uint4_per_channel_asym_with_AWQ',
-    'w_uint4_per_channel_a_int8_per_tensor_with_AWQ',
-    'w_uint4_per_channel_asym_with_GPTQ',
-    'w_uint4_per_group_a_int8_per_tensor_with_AWQ'
-]
+def get_llm_models_and_configs(csv_file):
+    df = pd.read_csv(csv_file, index_col=0)
+    return df.index.tolist(), df.columns.tolist()
 
 export_onnx_list = [
     ('Facebook_Opt_125m', 'W_UInt4_A_Bfloat16_Per_Group_Asym'),
@@ -519,8 +487,8 @@ def count_non_nan_values(csv_file):
     non_nan_count = df.count().sum()
     return non_nan_count
 
-def get_overview_result(model_list, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, diffusers_err_count, diffusers_err_overview_df, diffusers_diff_count, diffusers_diff_df, overview_csv):
-    quant_total_case = count_non_nan_values(args.llm_golden_file)
+def get_overview_result(llm_golden_file, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, diffusers_err_count, diffusers_err_overview_df, diffusers_diff_count, diffusers_diff_df, overview_csv):
+    quant_total_case = count_non_nan_values(llm_golden_file)
     onnx_total_case = len(export_onnx_list)
     vsafetensors_case = len(export_vsafetensors_list)
     qsafetensors_case = len(export_qsafetensors_list)
@@ -581,6 +549,7 @@ if __name__ == '__main__':
     diffusers_compared_acc = os.path.join(args.output_dir, "diffusers_compared_acc.md")
     overview_csv = os.path.join(args.output_dir, "overview.md")
     # analyze torch/llm result
+    llm_model_list, quant_config_list = get_llm_models_and_configs(llm_golden_file)
     get_accs_from_log(log_dir, current_acc_csv, llm_model_list, quant_config_list)
     quant_err_count, quant_err_overview_df, quant_diff_count, quant_diff_df = compare_llm_accs(llm_model_list, quant_config_list, llm_golden_file, current_acc_csv, log_dir, compared_acc_result)
     onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df = get_export_state_from_log(log_dir, export_state_csv)
@@ -589,4 +558,4 @@ if __name__ == '__main__':
     vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df = compare_vision_accs(vison_model_list, vison_quant_type_list, vision_golden_file, vision_acc_csv, log_dir, vision_compared_acc)
     diffusers_err_count, diffusers_err_overview_df, diffusers_diff_count, diffusers_diff_df = compare_diffusers_accs(diffusers_golden_file, log_dir, diffusers_compared_acc)
     # overview
-    get_overview_result(llm_model_list, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, diffusers_err_count, diffusers_err_overview_df, diffusers_diff_count, diffusers_diff_df, overview_csv)
+    get_overview_result(llm_golden_file, quant_err_count, quant_err_overview_df, onnx_err_count, vsafetensors_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df, quant_diff_count, quant_diff_df, vision_err_count, vision_err_overview_df, vision_diff_count, vision_diff_df, diffusers_err_count, diffusers_err_overview_df, diffusers_diff_count, diffusers_diff_df, overview_csv)
