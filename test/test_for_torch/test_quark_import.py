@@ -16,10 +16,15 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, 
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver
 from quark.torch import ModelExporter, import_model_info
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
+from safetensors.torch import load_file
+import huggingface_hub
+
+from quark.torch.export.api import map_to_quark
+from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
+
 
 from quark.shares.utils.testing_utils import torch_device
-from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
-import huggingface_hub
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 
@@ -320,10 +325,84 @@ def test_custom_config_remap(model_id: str):
     _ = QuantConfigParser.from_custom_config(hf_config.quantization_config, is_bias_quantized=False)
 
 
+# See test/test_for_torch/test_transformers.py on how to generate the reference logits used in this test.
+@pytest.mark.parametrize("model_id", [
+    pytest.param(model_id, id=model_id) for model_id in ["fxmarty/llama-tiny-w-int8-per-tensor", "fxmarty/llama-tiny-w-fp8-a-fp8-o-fp8", "fxmarty/llama-tiny-w-fp8-a-fp8", "fxmarty/llama-tiny-int4-per-group-sym", "fxmarty/llama-small-int4-per-group-sym-awq", "fxmarty/llama-tiny-w-int8-b-int8-per-tensor"]
+])
+def test_load_from_state_dict(model_id: str):
+    if "awq" not in model_id:
+        original_model_id = "fxmarty/tiny-llama-fast-tokenizer"
+    else:
+        original_model_id = "fxmarty/small-llama-testing"
+
+    config = AutoConfig.from_pretrained(model_id)
+    config_dict = config.to_dict()
+
+    with torch.device("meta"):
+        # We use attn_implementation="eager" here as the asset reference logits were originally computed without SDPA.
+        model = AutoModelForCausalLM.from_pretrained(original_model_id, torch_dtype="auto", attn_implementation="eager")
+    model = model.to("meta")  # Meta device loading is bugged in Transformers: https://github.com/huggingface/transformers/issues/34091
+
+    original_model = AutoModelForCausalLM.from_pretrained(original_model_id, torch_dtype="auto", attn_implementation="eager")
+
+    tokenizer = AutoTokenizer.from_pretrained(model_id)
+
+    # Non-custom config is assumed here, as the models in this test were exported with the updated serialized config.
+    quant_config = Config.from_dict(config_dict["quantization_config"])
+
+    json_export_config = JsonExporterConfig(**config_dict["quantization_config"]["export"])
+    custom_mode = config_dict["quantization_config"]["quant_method"]
+
+    # Step 1: Equivalent to _process_model_before_weight_loading in Transformers, inserting `ImportLinear` layers.
+    map_to_quark(model, quant_config, json_export_config, custom_mode)
+
+    # Step 2: load the checkpoint, equivalent to some logic in Transformers PretrainedModel.from_pretrained.
+    checkpoint_path = huggingface_hub.hf_hub_download(model_id, "model.safetensors")
+
+    state_dict = load_file(checkpoint_path)
+    model_state_dict = model.state_dict()
+
+    for key in state_dict.keys():
+        assert model_state_dict[key].device.type == "meta"
+        assert state_dict[key].dtype == model_state_dict[key].dtype
+        assert state_dict[key].shape == model_state_dict[key].shape
+
+    model.load_state_dict(state_dict, assign=True)
+
+    # inv_freq is a non persistent buffer, hence not overriden with the `load_state_dict` above.
+    for name, param in model.named_parameters():
+        if param.device.type == "meta":
+            assert "inv_freq" in name
+            set_op_by_name(model, name, get_op_by_name(original_model, name))
+
+    for name, param in model.named_buffers():
+        if param.device.type == "meta":
+            assert "inv_freq" in name
+            set_op_by_name(model, name, get_op_by_name(original_model, name))
+
+    inp = tokenizer("Today I am in Paris and I would like to", return_tensors="pt")
+
+    model = model.eval()
+
+    with torch.no_grad():
+        logits_reloaded = model(**inp).logits
+
+    ref_filename = model_id.replace("/", "-") + "_ref_output.pt"
+    file_path = huggingface_hub.hf_hub_download("fxmarty/quark-assets", ref_filename)
+    logits_ref = torch.load(file_path, weights_only=True)
+
+    # We should have an exact match between the reference logits obtained from a model before serialization, and from a model after serialization and reload. However, the reference logits were taken locally and for fxmarty/llama-small-int4-per-group-sym-awq we have a small numerical difference in the CI: maxabsdiff 5.9605e-07, due to the different hardware, although the torch.equal test passes locally.
+    # We may want to generate the reference logits on the fly.
+    if "awq" in model_id:
+        assert (logits_reloaded - logits_ref).abs().max() < 1e-6
+    else:
+        assert torch.equal(logits_reloaded, logits_ref)
+
+
 @pytest.mark.parametrize("model_id", [
     pytest.param(model_id, id=model_id) for model_id in ["fxmarty/quark-legacy-fp8", "fxmarty/quark-legacy-awq", "fxmarty/quark-legacy-int8"]
 ])
-def test_legacy_import(model_id: str):
+def test_custom_import(model_id: str):
     if "awq" not in model_id:
         original_model_id = "fxmarty/tiny-llama-fast-tokenizer"
     else:
@@ -337,3 +416,66 @@ def test_legacy_import(model_id: str):
     custom_model_path = huggingface_hub.snapshot_download(repo_id=model_id, repo_type="model")
 
     _ = import_model_info(model, model_info_dir=custom_model_path)
+
+
+@pytest.mark.parametrize("model_id", [
+    pytest.param(model_id, id=model_id) for model_id in ["fxmarty/quark-legacy-fp8", "fxmarty/quark-legacy-awq", "fxmarty/quark-legacy-int8"]
+])
+def test_load_from_state_dict_custom(model_id: str):
+    if "awq" not in model_id:
+        original_model_id = "fxmarty/tiny-llama-fast-tokenizer"
+    else:
+        original_model_id = "fxmarty/small-llama-testing"
+
+    config = AutoConfig.from_pretrained(model_id)
+    config_dict = config.to_dict()
+
+    with torch.device("meta"):
+        # We use attn_implementation="eager" here as the asset reference logits were originally computed without SDPA.
+        model = AutoModelForCausalLM.from_pretrained(original_model_id, torch_dtype="auto", attn_implementation="eager")
+    model = model.to("meta")  # Meta device loading is bugged in Transformers: https://github.com/huggingface/transformers/issues/34091
+
+    original_model = AutoModelForCausalLM.from_pretrained(original_model_id, torch_dtype="auto", attn_implementation="eager")
+
+    tokenizer = AutoTokenizer.from_pretrained(model_id)
+
+    # Custom config is assumed here, as the models in this test were exported with custom mode (or with quark<1.0).
+    quant_config = QuantConfigParser.from_custom_config(config_dict["quantization_config"], is_bias_quantized=False)
+
+    json_export_config = JsonExporterConfig()
+    custom_mode = config_dict["quantization_config"]["quant_method"]
+
+    # Step 1: Equivalent to _process_model_before_weight_loading in Transformers, inserting `ImportLinear` layers.
+    map_to_quark(model, quant_config, json_export_config, custom_mode, legacy=True)
+
+    # Step 2: load the checkpoint, equivalent to some logic in Transformers PretrainedModel.from_pretrained.
+    checkpoint_path = huggingface_hub.hf_hub_download(model_id, "model.safetensors")
+
+    state_dict = load_file(checkpoint_path)
+    model_state_dict = model.state_dict()
+
+    for key in state_dict.keys():
+        assert model_state_dict[key].device.type == "meta"
+        assert model_state_dict[key].shape == state_dict[key].shape
+
+        # No dtype check for legacy (float16 and float32 mismatch for the scale as it used to be casted to float32).
+
+    model.load_state_dict(state_dict, assign=True)
+
+    # inv_freq is a non persistent buffer, hence not overriden with the `load_state_dict` above.
+    for name, param in model.named_parameters():
+        if param.device.type == "meta":
+            assert "inv_freq" in name
+            set_op_by_name(model, name, get_op_by_name(original_model, name))
+
+    for name, param in model.named_buffers():
+        if param.device.type == "meta":
+            assert "inv_freq" in name
+            set_op_by_name(model, name, get_op_by_name(original_model, name))
+
+    inp = tokenizer("Today I am in Paris and I would like to", return_tensors="pt")
+
+    model = model.eval()
+
+    with torch.no_grad():
+        _ = model(**inp).logits

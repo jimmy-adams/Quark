@@ -5,7 +5,7 @@
 
 import quark.torch.kernel  # noqa
 
-from typing import Optional
+from typing import Optional, Any
 import torch
 from torch import nn
 from quark.torch.quantization.config.type import Dtype
@@ -32,6 +32,7 @@ class ExportOperator(nn.Module):
                         custom_mode: Optional[str] = None) -> None:
         if quant_module.weight_qspec is not None and quant_module.weight_quantizer is not None and quant_module.weight_qspec.is_dynamic is False:
             if custom_mode == "awq":
+                # Scales are upcasted to float32 for serialization. This is not on par e.g. with AWQ/GPTQ kernels which implement mixed precision int4/fp16, and this makes the serialized checkpoint larger, so it may be changed in the future.
                 self.scales = torch.nn.Parameter(quant_module.weight_quantizer.scale.to(torch.float),
                                                  requires_grad=False)
             else:
@@ -256,6 +257,11 @@ class ExportLinear(nn.Linear, ExportOperator):
     # allocation operation, reducing the time of inplace ops replacement.
     def reset_parameters(self) -> None:
         pass
+
+    def forward(self, *args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError(
+            "Trying to run a model forward with `ExportLinear` layers. This is not supported nor expected. Please open an issue."
+        )
 
 
 class ExportConv2d(nn.Conv2d, ExportOperator):

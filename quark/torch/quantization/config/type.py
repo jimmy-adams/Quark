@@ -4,6 +4,7 @@
 #
 
 from enum import Enum, auto
+import torch
 
 
 class QSchemeType(Enum):
@@ -90,6 +91,25 @@ class Dtype(Enum):
             return 6
         elif self.value in ["mx9"]:
             return 9
+        else:
+            raise ValueError("Unknown Dtype")
+
+    def to_torch_packed_dtype(self) -> torch.dtype:  # pragma: no cover
+        if self.value == "int8":
+            return torch.int8
+        elif self.value == "uint8":
+            return torch.uint8
+        elif self.value == "fp8_e5m2":
+            return torch.float8_e5m2
+        elif self.value == "fp8_e4m3":
+            return torch.float8_e4m3fn
+        elif self.value in ["int4", "uint4"]:
+            return torch.int32  # Packing of uint4/int4 data is always done on torch.int32.
+        elif self.value in ["int2", "fp6_e3m2", "fp6_e2m3", "fp4", "mx", "mx6", "mx9"]:
+            # Not supported by `ModelExporter.export_model_info`.
+            raise NotImplementedError(
+                "Serialization of int2, float6, float4, OCP MX, MX6 and MX9 models is not yet supported in Quark. Please open an issue."
+            )
         else:
             raise ValueError("Unknown Dtype")
 

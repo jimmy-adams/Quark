@@ -831,6 +831,13 @@ def dequantize_int_per_channel_affine(inputs: torch.Tensor, scale: torch.Tensor,
 
 def dequantize_int_per_group_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
                                     group_size: int) -> torch.Tensor:
+    """
+    Dequantizes `inputs`, which is assumed to be quantized per-group.
+
+    If axis = 1:
+    - `scale` is assumed to be of shape (out_features, in_features // group_size).
+    - `zero_point` is assumed to be of shape (out_features, in_features // group_size).
+    """
     scale_type = scale.dtype
     if scale_type != torch.float:
         scale = scale.to(torch.float)

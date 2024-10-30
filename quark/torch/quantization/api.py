@@ -412,7 +412,7 @@ def load_params(model: Optional[nn.Module] = None,
         if model is None:
             raise ValueError("Model should not be none if loading eager_mode quantized model")
         if json_path == "" or safetensors_path == "":
-            raise ValueError("Json_path and safetenros_path should not be empty if loading eager_mode quantized model")
+            raise ValueError("Json_path and safetensors_path should not be empty if loading eager_mode quantized model")
         import json
         from safetensors.torch import load_file
         # load model structure and parameters
@@ -446,7 +446,6 @@ def load_params(model: Optional[nn.Module] = None,
                 if module_info.get("bias", None) is not None:
                     float_module.bias.data = params_dict[module_info.get("bias", None)].to(device)
 
-            # print(name, module_info)
         model = ModelQuantizer.freeze(model)
         logger.info("In-place OPs replacement end.")
     elif quant_mode is QuantizationMode.fx_graph_mode:

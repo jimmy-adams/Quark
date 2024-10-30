@@ -87,7 +87,7 @@ class UniformScalingObserver(ObserverBase):
 
         self.register_buffer("min_val", torch.tensor(float("inf"), device=device))
         self.register_buffer("max_val", torch.tensor(float("-inf"), device=device))
-        self.register_buffer("eps", torch.tensor([eps], device=device))
+        self.register_buffer("eps", torch.tensor(eps, device=device))
 
         self.quant_min, self.quant_max = calculate_qmin_qmax(qspec.dtype)
 
@@ -119,6 +119,9 @@ class UniformScalingObserver(ObserverBase):
 
         device = min_val_neg.device
         scale = torch.ones(min_val_neg.size(), dtype=torch.float32, device=device)
+
+        # TODO: This makes the assumption that signed integer dtype is used when doing symmetric quantization. There
+        # is no enforcement on that in quark.
         zero_point = torch.zeros(min_val_neg.size(), dtype=torch.int32, device=device)
 
         if self.symmetric:
@@ -383,6 +386,10 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
         x_group_channel_element_num = x_dim[self.ch_axis]
         if self.group_size == -1:
             self.group_count = 1
+        elif x_group_channel_element_num % self.group_size != 0:
+            raise ValueError(
+                f"The number of element per dimension ch_axis={self.ch_axis} is {x_group_channel_element_num} which is not divisible by group_size={self.group_size}. The `group_size` used should be updated in the QuantizationSpec."
+            )
         else:
             self.group_count = x_group_channel_element_num // self.group_size
 

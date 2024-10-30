@@ -4,7 +4,6 @@
 #
 
 import sys
-import pytest
 import torch
 from torch.utils.data import DataLoader
 import torch.nn as nn
@@ -14,7 +13,7 @@ from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
-from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_quant_config
+from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch import ModelExporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.testing_utils import torch_device
@@ -193,31 +192,6 @@ DEFAULT_AWQ_CONFIG = Config(global_quant_config=W_INT4_PER_GROUP_SYM_CONFIG, alg
 DEFAULT_AWQ_CONFIG.algo_config = set_config_for_awq_or_smooth(DEFAULT_AWQ_CONFIG.algo_config)
 
 DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
-
-
-
-@pytest.mark.parametrize("quant_config", [
-    LAYER_QUANT_CONFIG.to_dict(),
-    LAYER_TYPE_QUANT_CONFIG.to_dict(),
-    DEFAULT_AWQ_CONFIG.to_dict(),
-    DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG.to_dict(),
-    {"quant_method": "fp8", "kv_cache_scheme": None, "activation_scheme": None, "ignored_layers": ["model.model.decoder.layers.0.self_attn"]},
-    {"quant_method": "fp8", "kv_cache_scheme": None, "activation_scheme": None, "ignored_layers": ["model.model.decoder.layers.0.self_attn"]},
-    {"quant_method": "fp8", "kv_cache_scheme": "dynamic", "activation_scheme": "dynamic", "ignored_layers": None},
-    {"quant_method": "fp8", "kv_cache_scheme": None, "activation_scheme": None, "ignored_layers": None},
-
-    {"quant_method": "awq", "bits": 8, "zero_point": True, "group_size": 128, "modules_to_not_convert": ["model.model.decoder.layers.0.self_attn"]},
-    {"quant_method": "awq", "bits": 8, "zero_point": True, "group_size": 128, "modules_to_not_convert": None},
-    {"quant_method": "awq", "bits": 8, "zero_point": False, "group_size": 128, "modules_to_not_convert": None},
-    {"quant_method": "awq", "bits": 4, "zero_point": True, "group_size": 128, "modules_to_not_convert": None},
-    {"quant_method": "awq", "bits": 4, "zero_point": False, "group_size": 128, "modules_to_not_convert": None},
-
-    {"quant_method": "quark", "exclude": EXCLUDE_LAYERS, "global_quant_config": W_INT8_PER_GROUP_CONFIG.to_dict()},
-])
-def test_get_quant_config(quant_config):
-    get_quant_config(quant_config, nn.Linear, "model.model.decoder.layers.0.self_attn")
-    get_quant_config(quant_config, nn.Linear, "test.gate")
-
 
 def test_fp8_kv_cache_check():
     layer_quant_config = {

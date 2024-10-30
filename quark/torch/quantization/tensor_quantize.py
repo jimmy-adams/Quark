@@ -145,12 +145,12 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
         self.observer = self.create_observer(quant_spec, device)
         self.verify_observer(quant_spec, self.observer)
-        self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float, device=device))
+        self.register_buffer('scale', torch.tensor(1.0, dtype=torch.float, device=device))
 
         if self.zero_point_type == ZeroPointType.float32:
-            self.register_buffer('zero_point', torch.tensor([0.0], dtype=torch.float, device=device))
+            self.register_buffer('zero_point', torch.tensor(0.0, dtype=torch.float, device=device))
         else:
-            self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int, device=device))
+            self.register_buffer('zero_point', torch.tensor(0, dtype=torch.int, device=device))
 
     @staticmethod
     def create_observer(quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> ObserverBase:
