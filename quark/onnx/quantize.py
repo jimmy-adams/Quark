@@ -45,7 +45,7 @@ else:
     from .quantizers.npu_transformer_quantizer import QDQNPUTransformerQuantizer
     from .quantizers.extended_quantizer import VitisExtendedQuantizer
     from .quantizers.bfp_quantizer import VitisBFPQuantizer
-from .quantizers.matmul_nbits_quantizer import MatMulNBitsQuantizer, DefaultWeightOnlyQuantConfig, GPTQWeightOnlyQuantConfig
+from .quantizers.matmul_nbits_quantizer import MatMulNBitsQuantizer, DefaultWeightOnlyQuantConfig, GPTQWeightOnlyQuantConfig, HQQWeightOnlyQuantConfig
 
 logger = ScreenLogger(__name__)
 
@@ -531,7 +531,8 @@ def quantize_static(
         else:
             matmul_nbits_accuracy_level = 0
 
-        algo_config: Union[DefaultWeightOnlyQuantConfig, GPTQWeightOnlyQuantConfig, None] = None
+        algo_config: Union[DefaultWeightOnlyQuantConfig, GPTQWeightOnlyQuantConfig, HQQWeightOnlyQuantConfig,
+                           None] = None
         if extra_options.get("MatMulNBitsParams", {}).get("Algorithm", "DEFAULT") == "GPTQ":
             algo_config = GPTQWeightOnlyQuantConfig(calibration_data_reader=cached_data_reader,
                                                     percdamp=extra_options.get('GPTQParams', {}).get('PercDamp', 0.01),
@@ -541,6 +542,8 @@ def quantize_static(
                                                     mse=extra_options.get('GPTQParams', {}).get('MSE', False),
                                                     perchannel=extra_options.get('GPTQParams',
                                                                                  {}).get('PerChannel', False))
+        elif extra_options.get("MatMulNBitsParams", {}).get("Algorithm", "DEFAULT") == "HQQ":
+            algo_config = HQQWeightOnlyQuantConfig(block_size=matmul_nbits_group_size, bits=matmul_nbits_bits)
         else:
             algo_config = DefaultWeightOnlyQuantConfig(block_size=matmul_nbits_group_size,
                                                        is_symmetric=matmul_nbits_symmetric,

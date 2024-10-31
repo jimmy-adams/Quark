@@ -51,6 +51,8 @@ def main(args: argparse.Namespace) -> None:
     config_copy = copy.deepcopy(quant_config)
     config_copy.use_external_data_format = True
     config_copy.extra_options['MatMulNBitsParams']['AccuracyLevel'] = 0
+    if args.hqq:
+        config_copy.extra_options['MatMulNBitsParams']['Algorithm'] = 'HQQ'
     config_copy.extra_options['QuantizeFP16'] = True
     config_copy.extra_options['UseFP32Scale'] = False
     config_copy.extra_options['UseRandomData'] = True
@@ -77,6 +79,7 @@ if __name__ == "__main__":
                         default='',
                         required=False)
     parser.add_argument("--config", help="The configuration for quantization", type=str, default="MATMUL_NBITS")
+    parser.add_argument('--hqq', help="Whether to use HQQ algorithm", action='store_true')
 
     args = parser.parse_args()
 

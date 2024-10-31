@@ -5,12 +5,13 @@
 Quark ONNX Quantization Example
 ===============================
 
-This folder contains an example of quantizing an Llama-2-7b model using the ONNX MatMulNBits quantizer of Quark.
+This folder contains an example of quantizing an Llama-2-7b model using the ONNX MatMulNBits quantizer of Quark including an option for HQQ algorithm.
 The example has the following parts:
 
 - `Pip Requirements <#pip-requirements>`__
 - `Prepare Model <#prepare-model>`__
 - `Quantization <#quantization>`__
+- `Quantization with HQQ <#quantization-with-hqq>`__
 - `Evaluation <#evaluation>`__
 
 
@@ -60,6 +61,23 @@ The quantizer takes the float16 model and produces a matmul_4bits quantized mode
 
 This command will generate a quantized model under the **matmul_4bits_quantized_models** folder, using the 4bits quantization configuration for MatMul.
 
+Quantization with HQQ
+---------------------
+
+The quantizer takes the float16 model and produces a matmul_4bits quantized model with HQQ algorithm:
+
+::
+
+   mkdir matmul_4bits_hqq_quantized_models
+   cp -r fp16_models/*.json matmul_4bits_hqq_quantized_models
+   cp fp16_models/tokenizer.model matmul_4bits_hqq_quantized_models
+   python quantize_model.py --input_model_path fp16_models/model.onnx \
+                            --output_model_path matmul_4bits_hqq_quantized_models/model.onnx \
+                            --config MATMUL_NBITS \
+                            --hqq
+
+This command will generate a quantized model under the **matmul_4bits_hqq_quantized_models** folder, using the 4bits quantization configuration for MatMul with HQQ algorithm.
+
 Evaluation
 ----------
 
@@ -75,14 +93,20 @@ Test the PPL of the matmul 4bits quantized model:
 
    python onnx_validate.py --model_name_or_path matmul_4bits_quantized_models/ --per_gpu_eval_batch_size 1 --block_size 2048 --do_onnx_eval --no_cuda
 
+Test the PPL of the matmul 4bits quantized model with hqq algorithm:
 
-+------------+-------------+------------------------------+
-|            | Float Model | MatMul 4bits Quantized Model |
-+============+=============+==============================+
-| Model Size | 26.0 G      | 3.5 G                        |
-+------------+-------------+------------------------------+
-| PPL        | 5.6267      | 5.9228                       |
-+------------+-------------+------------------------------+
+::
+
+   python onnx_validate.py --model_name_or_path matmul_4bits_hqq_quantized_models/ --per_gpu_eval_batch_size 1 --block_size 2048 --do_onnx_eval --no_cuda
+
+
++------------+-------------+------------------------------+---------------------------------------+
+|            | Float Model | MatMul 4bits Quantized Model | MatMul 4bits Quantized Model with HQQ |
++============+=============+==============================+=======================================+
+| Model Size | 26.0 G      | 3.5 G                        | 3.6 G                                 |
++------------+-------------+------------------------------+---------------------------------------+
+| PPL        | 5.6267      | 5.9228                       | 5.9210                                |
++------------+-------------+------------------------------+---------------------------------------+
 
 .. raw:: html
 

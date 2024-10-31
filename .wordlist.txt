@@ -176,6 +176,7 @@ GptqProcessor
 gpu
 GroupSize
 hpcai
+HQQ
 HuggingFace
 HW
 ImageDataReader

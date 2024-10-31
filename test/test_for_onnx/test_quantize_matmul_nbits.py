@@ -10,6 +10,7 @@ from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import MATMUL_NBITS_CONFIG
 from quark.onnx.quantization.config.config import Config
+from quark.onnx.quant_utils import is_ort_version_below
 from testing_utils import prepare_model_vit
 from quark.shares.utils.testing_utils import use_temporary_directory
 
@@ -32,6 +33,7 @@ output_tensor = np.array([[
 output_tensor_gptq = np.array([[
     0.14073174, 0.72223854, -0.7341187, -0.8268701, 0.22473133, 0.44346523, 0.1087392, 0.8950456, -0.13907433, -0.74229425
 ]]).astype(np.float32)
+output_tensor_hqq = np.array([[0.13278924, 0.7027687, -0.7434849, -0.8260411, 0.26645112, 0.4434718, 0.10804553, 0.89408153, -0.1228957, -0.7243466]]).astype(np.float32)
 
 
 class DataReader(CalibrationDataReader):
@@ -67,6 +69,13 @@ def prepare_config_gptq():
                                                'GroupSize': 32,
                                                'ActOrder': True,
                                                'PerChannel': True}
+    quant_config = Config(global_quant_config=config_copy)
+    return quant_config
+
+def prepare_config_hqq():
+    config_copy = copy.deepcopy(MATMUL_NBITS_CONFIG)
+    config_copy.extra_options['MatMulNBitsParams']['Symmetric'] = False
+    config_copy.extra_options['MatMulNBitsParams']['Algorithm'] = "HQQ"
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
@@ -126,6 +135,14 @@ def tensor_quantize_matmul_4bits_gptq(output_dir):
     output = infer_quantized_model(quantized_model_path)
     return output
 
+def tensor_quantize_matmul_4bits_hqq(output_dir):
+    input_model_path, output_model_path = prepare_model_vit(output_dir)
+    data_reader = prepare_data()
+    quant_config = prepare_config_hqq()
+    quantizer = prepare_quantizer(quant_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
+    output = infer_quantized_model(quantized_model_path)
+    return output
 
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
@@ -146,6 +163,12 @@ class TestTensorQuantize(unittest.TestCase):
         comp_equal = np.allclose(output_gptq, output_tensor_gptq, atol=1e-1)
         self.assertEqual(comp_equal, True)
 
+    @use_temporary_directory
+    def test_quantize_hqq(self, tmpdir: str):
+        if not is_ort_version_below("1.18.0"):
+            output_hqq = tensor_quantize_matmul_4bits_hqq(tmpdir)
+            comp_equal = np.allclose(output_hqq, output_tensor_hqq, atol=1e-1)
+            self.assertEqual(comp_equal, True)
 
 
 if __name__ == '__main__':
