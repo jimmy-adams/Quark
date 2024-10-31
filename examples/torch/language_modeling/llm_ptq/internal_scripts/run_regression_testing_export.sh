@@ -23,7 +23,9 @@ if [ -n "$PRETRAINED_MODEL_DIR" ]; then
     ['chatglm3-6b']="${PRETRAINED_MODEL_DIR}THUDM/chatglm3-6b" \
     ['Meta_Llama_3.1_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3.1-8B" \
     ['grok']="${PRETRAINED_MODEL_DIR}grok_layer_num_1" \
-    ['Qwen_Qwen2-7B']="${PRETRAINED_MODEL_DIR}Qwen/Qwen2-7B"
+    ['Qwen_Qwen2-7B']="${PRETRAINED_MODEL_DIR}Qwen/Qwen2-7B" \
+    ['Meta_Llama_3.2_1B_Instruct']="${PRETRAINED_MODEL_DIR}meta-llama/Llama-3.2-1B-Instruct" \
+    ['Meta_Llama_3.2_3B_Instruct']="${PRETRAINED_MODEL_DIR}meta-llama/Llama-3.2-3B-Instruct"
     )
 else
     PRETRAINED_MODEL_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
@@ -35,7 +37,9 @@ else
     ['chatglm3-6b']="${PRETRAINED_MODEL_DIR}THUDM/chatglm3-6b" \
     ['Meta_Llama_3.1_8B']="${PRETRAINED_MODEL_DIR}meta-llama/Meta-Llama-3.1-8B" \
     ['grok']="${PRETRAINED_MODEL_DIR}grok_layer_num_1" \
-    ['Qwen_Qwen2-7B']="${PRETRAINED_MODEL_DIR}Qwen/Qwen2-7B"
+    ['Qwen_Qwen2-7B']="${PRETRAINED_MODEL_DIR}Qwen/Qwen2-7B" \
+    ['Meta_Llama_3.2_1B_Instruct']="${PRETRAINED_MODEL_DIR}meta-llama/Llama-3.2-1B-Instruct" \
+    ['Meta_Llama_3.2_3B_Instruct']="${PRETRAINED_MODEL_DIR}meta-llama/Llama-3.2-3B-Instruct"
     )
 fi
 
@@ -306,6 +310,28 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 SECONDS=0
 log_file=${log_dir}/${model_name}_w_int4_per_group_sym_with_AWQ.log
 cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --output_dir ${model_name}-W_Int4-Per_Group-AWQ-BFloat16 --quant_algo_config_file_path models/qwen2/qwen2_7b_awq_config.json >> ${log_file} 2>&1"
+echo ${cmd} |tee ${log_file}
+eval ${cmd}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+model_name='Meta_Llama_3.2_1B_Instruct'
+MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
+
+SECONDS=0
+log_file=${log_dir}/${model_name}_W_FP8_A_FP8_KV_Cache_FP8.log
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir Llama-3.2-1B-Instruct-FP8-KV --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 --multi_gpu --no_weight_matrix_merge --custom_mode fp8 >> ${log_file} 2>&1"
+echo ${cmd} |tee ${log_file}
+eval ${cmd}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+model_name='Meta_Llama_3.2_3B_Instruct'
+MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
+
+SECONDS=0
+log_file=${log_dir}/${model_name}_W_FP8_A_FP8_KV_Cache_FP8.log
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir Llama-3.2-3B-Instruct-FP8-KV --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 --multi_gpu --no_weight_matrix_merge --custom_mode fp8 >> ${log_file} 2>&1"
 echo ${cmd} |tee ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
