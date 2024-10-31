@@ -29,11 +29,6 @@ int_k model quantization. - model : ``llama2 7b`` - calib method :
 
 **run script**
 
-for inner test
-``model_path=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-7b``
-and
-``dataset_path= /group/ossdphi_algo_scratch_06/meng/pytorch-light/examples/calib/hf_llm/``
-
 ::
 
    model_path={your `llama-2-7b` model path}
@@ -61,11 +56,6 @@ calib method : ``minmax`` - quant dtype : ``bfp16``
 
 **run script**
 
-for inner test
-``model_path=/group/modelzoo/sequence_learning/weights/nlp-pretrained-model/opt_125m_pretrained_pytorch``
-and
-``dataset_path= /group/ossdphi_algo_scratch_06/meng/pytorch-light/examples/calib/hf_llm/``
-
 ::
 
    model_path={your `opt-125m` model path}
@@ -91,9 +81,6 @@ This example demonstrates how to use the ``brecq`` algorithm through
 -  calib method : ``minmax``
 -  quant dtype : ``int8``
 
-for inner test
-``model_path=/group/modelzoo/sequence_learning/weights/nlp-pretrained-model/opt_125m_pretrained_pytorch``\ and
-``dataset_path= /group/ossdphi_algo_scratch_06/meng/pytorch-light/examples/calib/hf_llm/``
 
 ::
 
