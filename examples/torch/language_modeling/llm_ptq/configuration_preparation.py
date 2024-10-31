@@ -440,7 +440,7 @@ def load_algo_config_from_file(args, model_type):
     if args.quant_algo in ['awq', 'autosmoothquant']:
         default_algo_config_file = 'models/' + model_type + '/awq_config.json'
     elif args.quant_algo == 'gptq':
-        assert args.quant_scheme in ['w_uint4_per_group_asym']  # GPTQ is only tested with uint4_per_group quantization in Quark
+        assert args.quant_scheme in ['w_uint4_per_group_asym', 'w_uint4_per_channel_asym']  # GPTQ is only tested with uint4_per_group and w_uint4_per_channel_asym quantization in Quark
         default_algo_config_file = 'models/' + model_type + '/gptq_config.json'
     quant_algo_config_file_path = args.quant_algo_config_file_path if args.quant_algo_config_file_path else default_algo_config_file
     algo_config = load_quant_algo_config_from_file(quant_algo_config_file_path)
