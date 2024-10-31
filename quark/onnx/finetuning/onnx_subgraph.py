@@ -141,8 +141,7 @@ class Subgraph(object):
                 if input_name in n.output:
                     input_node = n
                     break
-
-            if input_node and input_node.op_type == "DequantizeLinear":
+            if input_node and (input_node.op_type in DQ or input_node.op_type in BFPFN):
                 if any(init.name == input_node.input[0] for init in self.qmodel.graph.initializer):
                     weight_count += 1
                     if weight_count > weights_check:
