@@ -234,14 +234,15 @@ class ModelQuantizer:
                     module.enable_observer()
                     module.disable_fake_quant()
 
+            # Simply run through the observers to set min_val, max_val, scale and zero_point buffers for the weight and bias.
             for module in tqdm(model.modules()):
                 if isinstance(module, QuantMixin):
                     if module._weight_quantizer is not None and isinstance(module._weight_quantizer, ScaledFakeQuantize) \
                             and module._weight_quantizer.scale.numel() == 1 and module._weight_quantizer.scale.item() == 1:
-                        module.weight = module.get_quant_weight(module.weight)
+                        _ = module.get_quant_weight(module.weight)
                     if module._bias_quantizer is not None and isinstance(module._bias_quantizer, ScaledFakeQuantize) \
                             and module._bias_quantizer.scale.numel() == 1 and module._bias_quantizer.scale.item() == 1:
-                        module.bias = module.get_quant_bias(module.bias)
+                        _ = module.get_quant_bias(module.bias)
 
             logger.info("Weight only quantization end.")
         else:
