@@ -13,6 +13,7 @@ from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXO
     PerTensorMinMaxObserver, PerTensorHistogramObserver, PerTensorMSEObserver, PerTensorPercentileObserver, \
     PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver, PerTensorHistogramObserverPro, OBSERVER_MAP
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth, ZeroPointType
+from quark.torch.quantization.constants import QUARK_LAYER_TYPES
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.utils import dataclass_pretty_string
 
@@ -130,7 +131,7 @@ class Config(ConfigBase):
     def to_dict(self) -> Dict[str, Any]:
         config_dict: Dict[str, Any] = {
             "global_quant_config": self.global_quant_config.to_dict(),
-            "exclude": self.exclude if len(self.exclude) > 0 else None,
+            "exclude": self.exclude,
             "algo_config": self.algo_config.to_dict() if self.algo_config is not None else None,
             "quant_method": "quark"
         }
@@ -157,12 +158,19 @@ class Config(ConfigBase):
     def from_dict(cls, config_dict: Dict[str, Any]) -> Config:
         global_quant_config = QuantizationConfig.from_dict(config_dict["global_quant_config"])
 
-        # TODO: implement.
         # TODO: Deprecate legacy configuration and remove the None check here.
         # Legacy (quark<1.0) configuration used to allow layer_type_quant_config=None in the serialized config, inconstitant with
         # the type hints of the dataclass.
-        if config_dict["layer_type_quant_config"] is not None and len(config_dict["layer_type_quant_config"]) > 0:
-            raise NotImplementedError("Config.from_dict currently does not support loading `layer_type_quant_config`.")
+        layer_type_quant_config = {}
+        if config_dict["layer_type_quant_config"] is not None:
+            for layer_type_name, layer_type_quantization_config in config_dict["layer_type_quant_config"].items():
+                if layer_type_name in QUARK_LAYER_TYPES:
+                    layer_type_quant_config[QUARK_LAYER_TYPES[layer_type_name]] = QuantizationConfig.from_dict(
+                        layer_type_quantization_config)
+                else:
+                    raise NotImplementedError(
+                        f"Quark does not support reloading a quantization `Config` from a dictionary using custom `layer_type_quantization_config`. Found `'{layer_type_name}'` in `layer_type_quantization_config`, which is not among the supported {QUARK_LAYER_TYPES}."
+                    )
 
         # TODO: Deprecate legacy configuration and remove the None check here.
         # Legacy (quark<1.0) configuration used to allow layer_quant_config=None in the serialized config, inconstitant with
@@ -175,7 +183,12 @@ class Config(ConfigBase):
         else:
             layer_quant_config = {}
 
-        exclude = config_dict["exclude"]
+        # TODO: Deprecate legacy (quark<1.0) configuration and remove the check here.
+        # `exclude` used to be serialized as `None` when there was no exclude layer, instead of `[]`.
+        if config_dict["exclude"] is None:  # pragma: no cover
+            exclude = []
+        else:
+            exclude = config_dict["exclude"]
 
         algo_config = _load_quant_algo_config_from_dict(
             config_dict["algo_config"]) if config_dict["algo_config"] is not None else None
@@ -192,7 +205,7 @@ class Config(ConfigBase):
 
         # TODO: Currently, `pre_quant_opt_config` is not saved but it might be nice to have?
         return cls(global_quant_config=global_quant_config,
-                   layer_type_quant_config={},
+                   layer_type_quant_config=layer_type_quant_config,
                    layer_quant_config=layer_quant_config,
                    exclude=exclude,
                    algo_config=algo_config,
