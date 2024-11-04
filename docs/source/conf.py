@@ -63,6 +63,7 @@ extensions = [
     'sphinx.ext.viewcode',
     'sphinx.ext.githubpages',
     'notfound.extension',
+    'version_substitution'
 	#'recommonmark',
 	#'sphinx_markdown_tables',
 	#'edit_on_github',

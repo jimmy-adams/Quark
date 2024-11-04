@@ -21,9 +21,9 @@ Install from ZIP
 
 **Step 1**: Download and unzip 📥*quark-\*.zip* which has a wheel package in it. You can download wheel package 📥*quark-\*.whl* directly.
 
-   `📥quark.zip release_version (recommend) <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.6.0.zip>`__
+   `📥quark.zip release_version (recommend) <https://www.xilinx.com/bin/public/openDownload?filename=quark-@version@.zip>`__
 
-   `📥quark.whl release_version <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.6.0-py3-none-any.whl>`__
+   `📥quark.whl release_version <https://www.xilinx.com/bin/public/openDownload?filename=quark-@version@-py3-none-any.whl>`__
 
    Directory Structure of zip file:
 
