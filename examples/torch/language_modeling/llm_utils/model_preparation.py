@@ -43,7 +43,8 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "grok": ["lm_head", "*.gate"],
         "cohere": ["lm_head"],
         "dbrx": ["lm_head", "*router.layer"],
-        "deepseek": ["lm_head", "*.gate"]}
+        "deepseek": ["lm_head", "*.gate"],
+        "olmo": ["lm_head"]}
 
 MODEL_NAME_PATTERN_MAP = {
         "Mllama": "mllama",
@@ -61,12 +62,13 @@ MODEL_NAME_PATTERN_MAP = {
         "Grok": "grok",
         "Cohere": "cohere",
         "dbrx": "dbrx",
-        "Deepseek": "deepseek"
+        "Deepseek": "deepseek",
+        "olmo": "olmo"
         }
 
 def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
     print(f"Initializing tokenizer from {ckpt_path}")
-    use_fast = True if model_type == "grok" or model_type == "cohere" else False
+    use_fast = True if model_type in ["grok", "cohere", "olmo"] else False
     tokenizer = AutoTokenizer.from_pretrained(ckpt_path,
                                               model_max_length=max_seq_len,
                                               padding_side="left",
@@ -134,7 +136,7 @@ def get_model_type(model: nn.Module) -> str:
     for k, v in MODEL_NAME_PATTERN_MAP.items():
         if k.lower() in type(model).__name__.lower():
             return v
-    print("\n[INFO]: This model has not been tested with the example provided!")
+    print(f"\n[INFO]: This model: {type(model).__name__.lower()} has not been tested with the example provided!")
     print("        There may be risks associated with model loading, algorithm configuration, and exporting.")
     print("        However, this does not mean that Quark definitively does not support this model.")
     print("        If you choose to run this model, please add the model information to the `get_model_type` function in utils/model_preparation.py.")
