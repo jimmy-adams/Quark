@@ -926,6 +926,8 @@ def _load_quant_algo_config_from_dict(algo_config_dict: Dict[str, Any]) -> AlgoC
         return cast(AlgoConfig, AWQConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "gptq":  # pragma: no cover
         return cast(AlgoConfig, GPTQConfig.from_dict(algo_config_dict))
+    elif algo_config_dict["name"] == "autosmoothquant":  # pragma: no cover:
+        return cast(AlgoConfig, AutoSmoothQuantConfig.from_dict(algo_config_dict))
     else:
         raise ValueError(f"Unknown algorithm name {algo_config_dict['name']}")
 
