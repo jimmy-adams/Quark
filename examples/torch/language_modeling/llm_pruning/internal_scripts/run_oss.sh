@@ -7,6 +7,7 @@ set -e
 export CUDA_VISIBLE_DEVICES=0
 
 
+
 export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-7b-hf
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Meta-Llama-3-8B
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/Qwen/Qwen2.5-14B-Instruct
@@ -14,6 +15,7 @@ export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/me
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/facebook/opt-6.7b
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/microsoft/Phi-3.5-mini-instruct
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/THUDM/chatglm3-6b
+# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/mistralai/Mixtral-8x7B-Instruct-v0.1
 
 
 echo -n "--------------------------------------------\n"

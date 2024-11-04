@@ -34,8 +34,10 @@ CUDA = torch.device("cuda")
 
 class OSSCAR:
 
-    def __init__(self, layer: nn.Module) -> None:
+    def __init__(self, layer: nn.Module, layer_idx: int) -> None:
         self.layer = layer
+        self.layer_idx = layer_idx
+
         self.dev = self.layer.weight.device
         self.nsamples = 0
         W = layer.weight.data.clone()
@@ -95,10 +97,16 @@ class OSSCAR:
         logger.info(f'mlp pruning ratio is : {(mlp_pruning_ratio)}')
         logger.info(f'input channel of layer is : {(num_cin)}')
 
-        num_sp = int(num_cin * (1 - mlp_pruning_ratio))
+        num_sp_orig = int(num_cin * (1 - mlp_pruning_ratio))
 
-        if num_sp % 128 != 0:
-            num_sp = round(num_sp / 128) * 128
+        if num_sp_orig % 128 != 0:
+            num_sp = round(num_sp_orig / 128) * 128
+            logger.info(
+                f'pruned channel is : {(num_sp_orig)}, which can not divisible by 128 and is adjusted to be : {(num_sp)}'
+            )
+        else:
+            num_sp = num_sp_orig
+            logger.info(f'pruned channel is : {(num_sp)}')
 
         B_sol, B_obj = self.OSSCAR_fastprune(B.clone(), self.XtX, self.XtY, num_cin, num_sp, upd_iter)
 
@@ -262,50 +270,58 @@ class OsscarProcessor(BaseAlgoProcessor):
                 inside_layer_modules = [''.join(self.inside_layer_modules)]
 
             for names in inside_layer_modules:
-                subset = {names: full[names]}
+                if isinstance(names, list):
+                    subset = {n: full[n] for n in names if n in full}
+                elif isinstance(names, str):
+                    subset = {names: full[names]}
+                else:
+                    raise ValueError("inside_layer_modules set error")
 
                 osscar = {}
                 for name in subset:
                     if self.mlp_pruning_modules is not None and name not in self.mlp_pruning_modules:
                         continue
+                    osscar[name] = OSSCAR(subset[name], i)
 
-                    osscar[name] = OSSCAR(subset[name])
+                def add_batch(name: str) -> Callable[[torch.nn.Module, Tuple[torch.Tensor, ...], torch.Tensor], None]:
 
-                    def add_batch(
-                            name: str) -> Callable[[torch.nn.Module, Tuple[torch.Tensor, ...], torch.Tensor], None]:
+                    def tmp(_: nn.Module, inp: Tuple[torch.Tensor, ...], out: torch.Tensor) -> None:
+                        osscar[name].add_batch(inp[0].data, out.data)
 
-                        def tmp(_: nn.Module, inp: Tuple[torch.Tensor, ...], out: torch.Tensor) -> None:
-                            osscar[name].add_batch(inp[0].data, out.data)
+                    return tmp
 
-                        return tmp
+                handles = []
+                for name in subset:
+                    if self.mlp_pruning_modules is not None and name not in self.mlp_pruning_modules:
+                        continue
+                    handles.append(subset[name].register_forward_hook(add_batch(name)))
 
-                    handles = []
-                    for name in subset:
-                        handles.append(subset[name].register_forward_hook(add_batch(name)))
+                # collect linear input data to calculate Hessian
+                for j in range(num_batches):
+                    layer_input = move_to_device(layer_inputs[j], cur_layer_device)
+                    additional_layer_inputs: Dict[str, Union[None, torch.Tensor, torch.nn.Module]] = {}
+                    for k, v in self.module_kwargs.items():
+                        if isinstance(v, torch.Tensor):
+                            additional_layer_inputs[k] = move_to_device(v, cur_layer_device)
+                        else:
+                            additional_layer_inputs[k] = v
+                    if "past_key_value" in additional_layer_inputs:
+                        additional_layer_inputs['past_key_value'] = None
+                    layer(layer_input, **additional_layer_inputs)
 
-                    # collect linear input data to calculate Hessian
-                    for j in range(num_batches):
-                        layer_input = move_to_device(layer_inputs[j], cur_layer_device)
-                        additional_layer_inputs: Dict[str, Union[None, torch.Tensor, torch.nn.Module]] = {}
-                        for k, v in self.module_kwargs.items():
-                            if isinstance(v, torch.Tensor):
-                                additional_layer_inputs[k] = move_to_device(v, cur_layer_device)
-                            else:
-                                additional_layer_inputs[k] = v
-                        if "past_key_value" in additional_layer_inputs:
-                            additional_layer_inputs['past_key_value'] = None
-                        layer(layer_input, **additional_layer_inputs)
-                    for h in handles:
-                        h.remove()
+                for h in handles:
+                    h.remove()
 
-                    for name in subset:
-                        logger.info(f'Pruning {name} in layer {i + 1}/{len(self.modules)}...')
-                        osscar[name].prune(
-                            mlp_pruning_ratio=self.mlp_pruning_ratio,
-                            percdamp=self.damp_percent,
-                        )
+                for name in subset:
+                    if self.mlp_pruning_modules is not None and name not in self.mlp_pruning_modules:
+                        continue
+                    logger.info(f'Pruning {name} in layer {i + 1}/{len(self.modules)}...')
+                    osscar[name].prune(
+                        mlp_pruning_ratio=self.mlp_pruning_ratio,
+                        percdamp=self.damp_percent,
+                    )
 
-                        osscar[name].free()
+                    osscar[name].free()
 
             for j in range(num_batches):
                 layer_input = move_to_device(layer_inputs[j], cur_layer_device)

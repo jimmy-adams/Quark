@@ -117,55 +117,59 @@ def prune_layer(layer: nn.Module, zero_input_channels: List[bool]) -> nn.Module:
 def model_pruning_on_cpu(model: nn.Module, config: Config) -> Tuple[nn.Module, int]:
 
     if config.algo_config is not None and hasattr(config.algo_config, 'mlp_pruning_modules') and hasattr(
-            config.algo_config, 'mlp_pruning_ratio') and hasattr(config.algo_config, 'mlp_intermediate_size_name'):
-        mlp_pruning_module = config.algo_config.mlp_pruning_modules[0]
+            config.algo_config, 'mlp_pruning_ratio') and hasattr(
+                config.algo_config, 'mlp_intermediate_size_name') and hasattr(config.algo_config, 'mlp_scaling_layers'):
 
         pruned_size = int((1 - config.algo_config.mlp_pruning_ratio) *
                           model.config.__getattribute__(config.algo_config.mlp_intermediate_size_name))
-    else:
-        raise ValueError("Algorithm configuration is not set.")
 
-    for name, module in model.named_modules():
+        if pruned_size % 128 != 0:
+            pruned_size = int(round(pruned_size / 128) * 128)
 
-        if mlp_pruning_module in name:
+        for name, module in model.named_modules():
+            for mlp_pruning_module in config.algo_config.mlp_pruning_modules:
+                if mlp_pruning_module in name:
 
-            weights = module.weight.data.cpu().numpy()
-            zero_input_channels = np.all(weights == 0, axis=0)
+                    weights = module.weight.data.cpu().numpy()
+                    zero_input_channels = np.all(weights == 0, axis=0)
 
-            original_input_channel = weights.shape[1]
-            remove_input_channel = sum(zero_input_channels)
+                    original_input_channel = weights.shape[1]
+                    remove_input_channel = sum(zero_input_channels)
 
-            current_pruned_size = int(original_input_channel - remove_input_channel)
+                    current_pruned_size = int(original_input_channel - remove_input_channel)
 
-            # adjust for opt since opt's activation is relu
-            if current_pruned_size < pruned_size:
-                diff = pruned_size - current_pruned_size
-                for i in range(len(zero_input_channels)):
-                    if zero_input_channels[i] is True:
-                        zero_input_channels[i] = False
-                        diff -= 1
-                    if diff == 0:
-                        break
-
-            logger.info(
-                f"Start pruning layer {name}, original input channel: {original_input_channel} --> pruned input channel {pruned_size}"
-            )
-
-            pruned_layer = prune_layer(module, zero_input_channels)
-
-            set_op_by_name(model, name, pruned_layer)
-
-            if config.algo_config is not None and hasattr(config.algo_config, 'mlp_scaling_layers'):
-                for prev_name in config.algo_config.mlp_scaling_layers[mlp_pruning_module]:
-
-                    prev_module_name = name.replace(mlp_pruning_module, prev_name)
-
-                    prev_pruned_module = prune_layer(get_op_by_name(model, prev_module_name), zero_input_channels)
+                    # adjust for opt since opt's activation is relu
+                    if current_pruned_size <= pruned_size:
+                        diff = pruned_size - current_pruned_size
+                        for i in range(len(zero_input_channels)):
+                            if zero_input_channels[i] is True:
+                                zero_input_channels[i] = False
+                                diff -= 1
+                            if diff == 0:
+                                break
+                    else:
+                        raise ValueError("Pruning not in effect.")
 
                     logger.info(
-                        f"Start pruning prev_layer {prev_module_name}, original out channel: {original_input_channel} --> pruned out channel {pruned_size}"
+                        f"Start pruning layer {name}, original input channel: {original_input_channel} --> pruned input channel {pruned_size}"
                     )
 
-                    set_op_by_name(model, prev_module_name, prev_pruned_module)
+                    pruned_layer = prune_layer(module, zero_input_channels)
 
-    return model, pruned_size
+                    set_op_by_name(model, name, pruned_layer)
+
+                    for prev_name in config.algo_config.mlp_scaling_layers[mlp_pruning_module]:
+
+                        prev_module_name = name.replace(mlp_pruning_module, prev_name)
+
+                        prev_pruned_module = prune_layer(get_op_by_name(model, prev_module_name), zero_input_channels)
+
+                        logger.info(
+                            f"Start pruning prev_layer {prev_module_name}, original out channel: {original_input_channel} --> pruned out channel {pruned_size}"
+                        )
+
+                        set_op_by_name(model, prev_module_name, prev_pruned_module)
+
+        return model, pruned_size
+    else:
+        raise ValueError("Algorithm configuration is not set.")

@@ -70,6 +70,7 @@ CalibrationMethod
 CalibTensorRangeSymmetric
 capi
 CFG
+chatglm
 ChatGLM
 cle
 CLEScaleAppendBias
@@ -392,6 +393,7 @@ TargetIndices
 TargetOpType
 TargetQuantType
 TargetTensors
+THUDM
 tensor's
 tisQuantType
 TODO
