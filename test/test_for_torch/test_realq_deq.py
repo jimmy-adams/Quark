@@ -35,7 +35,7 @@ def process_int_per_tensor_qdq(quantization_spec, device, scale, zero_point):
                                             zero_point.to(device), quantization_spec.ch_axis,
                                             quantization_spec.group_size,
                                             getattr(quantization_spec.qscheme, "value", None))
-
+    scale = scale.to(torch.float)
     golden_tensor = torch.fake_quantize_per_tensor_affine(  # type: ignore[attr-defined]
         input_tensor, scale.to(device),
         zero_point.to(device).to(torch.int), -128, 127)
@@ -56,6 +56,19 @@ def test_int_per_tensor_quantize():
     zero_point = torch.tensor([2])
     process_int_per_tensor_qdq(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch_device, scale, zero_point)
 
+# This is to test dtype conversion of scale and zeropoint
+def test_int_per_tensor_quantize_dtype_conversion():
+    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                                        qscheme=QSchemeType.per_tensor,
+                                                        observer_cls=PerTensorMinMaxObserver,
+                                                        symmetric=False,
+                                                        scale_type=ScaleType.float,
+                                                        round_method=RoundType.half_even,
+                                                        is_dynamic=False)
+    scale = torch.tensor([13])
+    zero_point = torch.tensor([2.])
+    process_int_per_tensor_qdq(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch_device, scale, zero_point)
+
 def process_int_per_channel_qdq(quantization_spec, device, scale, zero_point):
 
     global input_tensor
@@ -71,6 +84,7 @@ def process_int_per_channel_qdq(quantization_spec, device, scale, zero_point):
                                             quantization_spec.group_size,
                                             getattr(quantization_spec.qscheme, "value", None))
 
+    scale = scale.to(torch.float)
     golden_tensor = torch.fake_quantize_per_channel_affine(  # type: ignore[attr-defined]
         input_tensor, scale.to(device),
         zero_point.to(device).to(torch.int), 1, -128, 127)
@@ -79,17 +93,31 @@ def process_int_per_channel_qdq(quantization_spec, device, scale, zero_point):
 
 
 def test_int_per_channel_quantize():
-    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                                        qscheme=QSchemeType.per_channel,
-                                                        observer_cls=PerChannelMinMaxObserver,
-                                                        symmetric=False,
-                                                        scale_type=ScaleType.float,
-                                                        round_method=RoundType.half_even,
-                                                        ch_axis=1,
-                                                        is_dynamic=False)
+    DEFAULT_INT8_PER_CHANNEL_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                                         qscheme=QSchemeType.per_channel,
+                                                         observer_cls=PerChannelMinMaxObserver,
+                                                         symmetric=False,
+                                                         scale_type=ScaleType.float,
+                                                         round_method=RoundType.half_even,
+                                                         ch_axis=1,
+                                                         is_dynamic=False)
     scale = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
     zero_point = torch.tensor([2, 3, 2, 1, 4, 1, 0, 2, 6, 1])
-    process_int_per_channel_qdq(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch_device, scale, zero_point)
+    process_int_per_channel_qdq(DEFAULT_INT8_PER_CHANNEL_SYM_SPEC, torch_device, scale, zero_point)
+
+# This is to test dtype conversion of scale and zeropoint
+def test_int_per_channel_quantize_dtype_conversion():
+    DEFAULT_INT8_PER_CHANNEL_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                                         qscheme=QSchemeType.per_channel,
+                                                         observer_cls=PerChannelMinMaxObserver,
+                                                         symmetric=False,
+                                                         scale_type=ScaleType.float,
+                                                         round_method=RoundType.half_even,
+                                                         ch_axis=1,
+                                                         is_dynamic=False)
+    scale = torch.tensor([4, 5, 7, 9, 6, 2, 1, 0, 1, 5])
+    zero_point = torch.tensor([2., 3., 2., 1., 4., 1., 0., 2., 6., 1.])
+    process_int_per_channel_qdq(DEFAULT_INT8_PER_CHANNEL_SYM_SPEC, torch_device, scale, zero_point)
 
 
 def process_int_per_group_qdq(quantization_spec, device, scale, zero_point):
@@ -207,3 +235,49 @@ def test_fp8_per_channel_quantize(dtype, max_norm):
                                                         is_dynamic=False)
     scale = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
     process_fp8_per_channel_qdq(DEFAULT_FP8_PER_CHANNEL_SYM_SPEC, torch_device, scale, max_norm)
+
+# This test is to improve code coverage for nonpositive values of ch_axis
+@pytest.mark.parametrize("dtype,max_norm,ch_axis", [(Dtype.fp8_e4m3, 448, i) for i in range(0, -3, -1)])
+def test_fp8_per_channel_quantize_axis_range(dtype, max_norm, ch_axis):
+    DEFAULT_FP8_PER_CHANNEL_SYM_SPEC = QuantizationSpec(dtype=dtype,
+                                                        qscheme=QSchemeType.per_channel,
+                                                        observer_cls=PerChannelMinMaxObserver,
+                                                        symmetric=True,
+                                                        scale_type=ScaleType.float,
+                                                        round_method=RoundType.half_even,
+                                                        ch_axis=ch_axis,
+                                                        is_dynamic=False)
+    scale = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
+    process_fp8_per_channel_qdq(DEFAULT_FP8_PER_CHANNEL_SYM_SPEC, torch_device, scale, max_norm)
+
+def process_fp16_per_channel_qdq(quantization_spec, device, scale, max_norm):
+    global input_tensor
+    input_tensor = input_tensor.to(device)
+
+    quark_tensor = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+        quantization_spec.dtype.value, input_tensor, scale.to(device), None, quantization_spec.ch_axis,
+        quantization_spec.group_size, -max_norm, max_norm, getattr(quantization_spec.round_method, "value", None),
+        getattr(quantization_spec.qscheme, "value", None), None)
+
+    realq_res = quark.torch.kernel.real_quantize(  # type: ignore[attr-defined]
+        quantization_spec.dtype.value, input_tensor, scale.to(device), None, quantization_spec.ch_axis,
+        quantization_spec.group_size, -max_norm, max_norm, getattr(quantization_spec.round_method, "value", None),
+        getattr(quantization_spec.qscheme, "value", None))
+    deq_res = quark.torch.kernel.dequantize(quantization_spec.dtype.value, realq_res, scale.to(device), None,
+                                            quantization_spec.ch_axis, quantization_spec.group_size,
+                                            getattr(quantization_spec.qscheme, "value", None))
+
+    assert torch.equal(deq_res, quark_tensor)
+
+@pytest.mark.parametrize("dtype,max_norm", [(Dtype.float16, 448), (Dtype.bfloat16, 448)])
+def test_fp16_per_channel_quantize_axis_range(dtype, max_norm):
+    DEFAULT_FP16_PER_CHANNEL_SYM_SPEC = QuantizationSpec(dtype=dtype,
+                                                         qscheme=QSchemeType.per_channel,
+                                                         observer_cls=PerChannelMinMaxObserver,
+                                                         symmetric=True,
+                                                         scale_type=ScaleType.float,
+                                                         round_method=RoundType.half_even,
+                                                         ch_axis=1,
+                                                         is_dynamic=False)
+    scale = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
+    process_fp16_per_channel_qdq(DEFAULT_FP16_PER_CHANNEL_SYM_SPEC, torch_device, scale, max_norm)

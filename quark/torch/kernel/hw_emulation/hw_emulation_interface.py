@@ -10,10 +10,17 @@ import torch
 from torch.types import Number
 from typing import Optional, Any
 from .extensions import kernel_ext
-from torch.library import Library, impl, impl_abstract
+from torch.library import Library, impl
 from quark.torch.quantization.config.type import QSchemeType, Dtype
 from quark.torch.quantization.utils import get_dtype_params, reshape_to_blocks, t_exponent
 from quark.shares.utils.log import ScreenLogger, log_errors
+
+# impl_abstract renamed to register_fake in PyTorch 2.4
+from packaging.version import Version
+if Version(torch.__version__) < Version("2.4.0"):  # pragma: no cover
+    from torch.library import impl_abstract as register_fake
+else:  # pragma: no cover
+    from torch.library import register_fake
 
 logger = ScreenLogger(__name__)
 
@@ -180,13 +187,13 @@ def non_scaled_fake_quantize(input_tensor: torch.Tensor, quant_dtype: str, mx_el
                                             block_size=block_size)
 
 
-@impl_abstract("quark::scaled_fake_quantize")
+@register_fake("quark::scaled_fake_quantize")
 def _(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int, group_size: int,
       quant_min: float, quant_max: float, round_mode: int, qscheme: str, mx_element_dtype: str) -> torch.Tensor:
     return torch.empty_like(inputs)
 
 
-@impl_abstract("quark::non_scaled_fake_quantize")
+@register_fake("quark::non_scaled_fake_quantize")
 def _(input_tensor: torch.Tensor, quant_dtype: str, mx_element_dtype: str, axis: int, block_size: int) -> torch.Tensor:
     return torch.empty_like(input_tensor)
 
