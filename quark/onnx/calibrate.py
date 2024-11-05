@@ -20,7 +20,7 @@ from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataC
                                                 EntropyCalibrater as OrtEntropyCalibrater, PercentileCalibrater as
                                                 OrtPercentileCalibrater)
 from onnxruntime.quantization.quant_utils import QuantType
-from .quant_utils import PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, VitisQuantType
+from .quant_utils import (PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, VitisQuantType)
 from typing import List, Dict, Any, Union, Optional, Sequence
 
 logger = ScreenLogger(__name__)

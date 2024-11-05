@@ -14,11 +14,11 @@ from typing import Union, Optional, List, Dict, Any
 
 import time
 import onnx
-from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
-from onnxruntime.quantization.quant_utils import ms_domain, QuantizationMode, QuantType, QuantFormat
+from onnxruntime.quantization.calibrate import (CalibrationDataReader, CalibrationMethod)
+from onnxruntime.quantization.quant_utils import (ms_domain, QuantizationMode, QuantType, QuantFormat)
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxsim import simplify
-from .calibrate import create_calibrator_power_of_two, create_calibrator_float_scale
+from .calibrate import (create_calibrator_power_of_two, create_calibrator_float_scale)
 from .optimize import optimize
 from .equalization import cle_transforms, replace_all_clip6_to_relu
 from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantFormat, get_exclude_nodes,
@@ -30,7 +30,7 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           check_qdq_model, print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32,
                           get_eltwise_op)
 
-from .registry import QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry
+from .registry import (QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry)
 from .bias_correction import bias_correction
 from .smooth_quant import smooth_transforms
 if is_ort_version_below("1.18.0"):
@@ -45,7 +45,8 @@ else:
     from .quantizers.npu_transformer_quantizer import QDQNPUTransformerQuantizer
     from .quantizers.extended_quantizer import VitisExtendedQuantizer
     from .quantizers.bfp_quantizer import VitisBFPQuantizer
-from .quantizers.matmul_nbits_quantizer import MatMulNBitsQuantizer, DefaultWeightOnlyQuantConfig, GPTQWeightOnlyQuantConfig, HQQWeightOnlyQuantConfig
+from .quantizers.matmul_nbits_quantizer import (MatMulNBitsQuantizer, DefaultWeightOnlyQuantConfig,
+                                                GPTQWeightOnlyQuantConfig, HQQWeightOnlyQuantConfig)
 
 logger = ScreenLogger(__name__)
 

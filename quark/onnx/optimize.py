@@ -8,7 +8,7 @@ from math import sqrt
 import copy
 import onnx
 from onnxruntime.quantization.onnx_model import ONNXModel
-from .quant_utils import (QUANT_OP_TYPES, DEQUANT_OP_TYPES, get_clip_min_max)
+from .quant_utils import QUANT_OP_TYPES, DEQUANT_OP_TYPES, get_clip_min_max
 from typing import Tuple, List, Optional, Union, Any
 from numpy.typing import NDArray
 from onnx import ModelProto, NodeProto

@@ -97,7 +97,7 @@ value other than zero.
 The Calibration Methods
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-Quark for PyTorch supports these types of calibration methods:
+Quark for ONNX supports these types of calibration methods:
 
 -  **MinMax Calibration method**: The ``MinMax`` calibration method for
    computing the quantization parameters based on the running min and

@@ -3,20 +3,20 @@
 # SPDX-License-Identifier: MIT
 #
 from onnx import NodeProto
-from onnxruntime.quantization.operators.activation import QDQRemovableActivation, QLinearActivation
+from onnxruntime.quantization.operators.activation import (QDQRemovableActivation, QLinearActivation)
 from onnxruntime.quantization.operators.argmax import QArgMax
 from onnxruntime.quantization.operators.attention import AttentionQuant
 from onnxruntime.quantization.operators.base_operator import QuantOperatorBase
 from onnxruntime.quantization.operators.binary_op import QLinearBinaryOp
 from onnxruntime.quantization.operators.concat import QLinearConcat
-from onnxruntime.quantization.operators.conv import ConvInteger, QDQConv, QLinearConv
-from onnxruntime.quantization.operators.direct_q8 import Direct8BitOp, QDQDirect8BitOp
+from onnxruntime.quantization.operators.conv import (ConvInteger, QDQConv, QLinearConv)
+from onnxruntime.quantization.operators.direct_q8 import (Direct8BitOp, QDQDirect8BitOp)
 from onnxruntime.quantization.operators.embed_layernorm import EmbedLayerNormalizationQuant
 from onnxruntime.quantization.operators.gather import GatherQuant, QDQGather
 from onnxruntime.quantization.operators.gavgpool import QGlobalAveragePool
 from onnxruntime.quantization.operators.gemm import QDQGemm, QLinearGemm
 from onnxruntime.quantization.operators.lstm import LSTMQuant
-from onnxruntime.quantization.operators.matmul import MatMulInteger, QDQMatMul, QLinearMatMul
+from onnxruntime.quantization.operators.matmul import (MatMulInteger, QDQMatMul, QLinearMatMul)
 from onnxruntime.quantization.operators.maxpool import QDQMaxPool, QMaxPool
 from onnxruntime.quantization.operators.norm import QDQNormalization
 from onnxruntime.quantization.operators.pad import QPad

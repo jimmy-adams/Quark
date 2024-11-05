@@ -8,7 +8,8 @@ import onnx
 import copy
 from .optimize import Optimize
 from onnx import numpy_helper
-from .quant_utils import remove_nodes, remove_initializers, get_weights_node_of_node, get_model_weight_name_dict, get_model_node_output_node_name_dict, get_weight_from_weight_name, get_output_nodes_of_node
+from .quant_utils import (remove_nodes, remove_initializers, get_weights_node_of_node, get_model_weight_name_dict,
+                          get_model_node_output_node_name_dict, get_weight_from_weight_name, get_output_nodes_of_node)
 from typing import Tuple, Any, Dict, List, Optional
 from onnx import ModelProto, NodeProto, TensorProto
 from numpy.typing import NDArray

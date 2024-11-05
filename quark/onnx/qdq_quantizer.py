@@ -17,7 +17,7 @@ import onnx.numpy_helper
 from onnx import TensorProto, ModelProto, NodeProto
 from onnx import onnx_pb as onnx_proto
 from onnxruntime.quantization.qdq_quantizer import QDQQuantizer as OrtQDQQuantizer
-from onnxruntime.quantization.qdq_quantizer import QDQQuantTensorType, QDQTensorQuantInfo
+from onnxruntime.quantization.qdq_quantizer import (QDQQuantTensorType, QDQTensorQuantInfo)
 from onnxruntime.quantization.quant_utils import (
     QuantType,
     QuantizationMode,
@@ -56,7 +56,7 @@ from .quant_utils import (
     modified_annotate_input,
     get_tensor_type_from_qType,
 )
-from .registry import CreateQDQQuantizer, CreateNPUCnnQDQQuantizer, CreateNPUTransformerQDQQuantizer
+from .registry import (CreateQDQQuantizer, CreateNPUCnnQDQQuantizer, CreateNPUTransformerQDQQuantizer)
 from .refine import adjust_quantize_info, align_quantize_info
 from .simulate_dpu import simulate_transforms
 from .onnx_quantizer import VitisONNXQuantizer

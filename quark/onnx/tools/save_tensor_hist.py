@@ -22,8 +22,8 @@ from pathlib import Path
 from tqdm import tqdm
 
 from quark.onnx.calibrate import create_calibrator_float_scale
-from quark.onnx.quant_utils import CachedDataReader, RandomDataReader, check_and_create_path
-from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod, CalibraterBase
+from quark.onnx.quant_utils import (CachedDataReader, RandomDataReader, check_and_create_path)
+from onnxruntime.quantization.calibrate import (CalibrationDataReader, CalibrationMethod, CalibraterBase)
 
 from typing import List, Dict, Any, Optional, Iterator
 from numpy.typing import NDArray

@@ -17,25 +17,12 @@ from onnx import TensorProto, ModelProto
 from onnx import onnx_pb as onnx_proto
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.qdq_quantizer import QDQBiasQuantInfo
-from onnxruntime.quantization.quant_utils import (
-    QuantType,
-    QuantizationMode,
-    DEQUANT_OP_NAME,
-    add_dequant_output_suffix,
-    add_dequant_suffix,
-    add_quant_output_suffix,
-    add_quant_suffix,
-    find_by_name,
-)
+from onnxruntime.quantization.quant_utils import (QuantType, QuantizationMode, DEQUANT_OP_NAME,
+                                                  add_dequant_output_suffix, add_dequant_suffix,
+                                                  add_quant_output_suffix, add_quant_suffix, find_by_name)
 
-from ..quant_utils import (
-    __producer__,
-    __version__,
-    get_annotate_tensors,
-    get_qdq_to_remove,
-    remove_nodes,
-    modified_annotate_input,
-)
+from ..quant_utils import (__producer__, __version__, get_annotate_tensors, get_qdq_to_remove, remove_nodes,
+                           modified_annotate_input)
 from .qdq_quantizer import VitisQDQQuantizer
 from ..registry import CreateNPUCnnQDQQuantizer
 from ..refine import adjust_quantize_info

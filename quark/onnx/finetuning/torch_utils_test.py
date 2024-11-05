@@ -11,7 +11,7 @@ import onnxruntime
 import torch
 from torch import nn
 from quark.onnx.quant_utils import PowerOfTwoMethod
-from quark.onnx.finetuning.torch_utils import (convert_onnx_to_torch, train_torch_module_api)
+from quark.onnx.finetuning.torch_utils import convert_onnx_to_torch, train_torch_module_api
 from quark.onnx.quantize import quantize_static
 from typing import List, Any
 

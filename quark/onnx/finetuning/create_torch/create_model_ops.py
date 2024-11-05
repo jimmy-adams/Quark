@@ -10,10 +10,10 @@ import onnx
 
 from .create_model_utils import (ComputeOperations, NormalizationOperations, ActivationMapping, QuantizeLinearOps,
                                  DequantizeLinearOps, FixNeuronOps, ONNXModelParser, extract_attr_values)
-from .quant_base_ops import (QuantizationModule, QuantizeWrapper)
+from .quant_base_ops import QuantizationModule, QuantizeWrapper
 from .quant_conv_ops import (QConv1d, QConv2d, QConv3d, QConvTranspose1d, QConvTranspose2d, QConvTranspose3d)
-from .quant_gemm_ops import (QGemm)
-from .quant_matmul_ops import (QMatMul)
+from .quant_gemm_ops import QGemm
+from .quant_matmul_ops import QMatMul
 from .quant_norm_ops import QInstanceNorm2d
 from typing import Any, Tuple, Dict, List, Union, Optional
 from numpy.typing import NDArray

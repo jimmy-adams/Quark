@@ -9,7 +9,7 @@ from typing import Any, Callable, List
 
 import onnx
 
-from .quant_utils import dpu_leaky_relu_alpha, HARD_SIGMOID_SCALE, check_hard_sigmoid_condition, remove_nodes
+from .quant_utils import (dpu_leaky_relu_alpha, HARD_SIGMOID_SCALE, check_hard_sigmoid_condition, remove_nodes)
 from .simulate_dpu_softmax import SimulateDPUSoftmax
 
 logger = ScreenLogger(__name__)

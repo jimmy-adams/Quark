@@ -12,7 +12,8 @@ import tempfile
 from pathlib import Path
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
-from .quant_utils import inference_sub_model_with_data, get_output_nodes_of_node, dequantize_data, quantize_data_pof2s, get_tensor_type_from_qType, PowerOfTwoMethod
+from .quant_utils import (inference_sub_model_with_data, get_output_nodes_of_node, dequantize_data, quantize_data_pof2s,
+                          get_tensor_type_from_qType, PowerOfTwoMethod)
 from typing import Tuple, Set, Optional, Any, Union, Dict, List
 from onnxruntime.quantization.quant_utils import QuantType
 from .quant_utils import VitisQuantType, CachedDataReader

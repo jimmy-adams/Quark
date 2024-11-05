@@ -12,20 +12,11 @@ from quark.shares.utils.log import ScreenLogger
 from typing import Any, List, Dict, Optional
 
 from onnx import ModelProto
-from onnxruntime.quantization.quant_utils import (
-    QuantizationMode,
-    ms_domain,
-)
+from onnxruntime.quantization.quant_utils import QuantizationMode, ms_domain
 
 from .qdq_quantizer import QDQQuantizer
-from ..quant_utils import (
-    __producer__,
-    __version__,
-    get_annotate_tensors,
-    get_qdq_to_remove,
-    remove_nodes,
-    modified_annotate_input,
-)
+from ..quant_utils import (__producer__, __version__, get_annotate_tensors, get_qdq_to_remove, remove_nodes,
+                           modified_annotate_input)
 from ..registry import CreateNPUTransformerQDQQuantizer
 
 logger = ScreenLogger(__name__)

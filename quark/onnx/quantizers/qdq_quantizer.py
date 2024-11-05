@@ -16,7 +16,7 @@ import onnx
 import onnx.numpy_helper
 from onnx import TensorProto, ModelProto
 from onnx import onnx_pb as onnx_proto
-from onnxruntime.quantization.base_quantizer import QuantizationParams, to_array_extended
+from onnxruntime.quantization.base_quantizer import (QuantizationParams, to_array_extended)
 from onnxruntime.quantization.qdq_quantizer import QDQQuantizer as OrtQDQQuantizer
 from onnxruntime.quantization.qdq_quantizer import QDQBiasQuantInfo
 from onnxruntime.quantization.quant_utils import (

@@ -23,9 +23,9 @@ from onnx.onnx_ml_pb2 import TensorProto, NodeProto, ModelProto, GraphProto
 from onnx import shape_inference
 import onnxruntime as ort
 from onnxruntime import __version__ as OrtVersion
-from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
+from onnxruntime.quantization.calibrate import (CalibrationDataReader, CalibrationMethod)
 from onnxruntime.quantization.onnx_model import ONNXModel
-from onnxruntime.quantization.quant_utils import QuantType, QUANT_OP_NAME, DEQUANT_OP_NAME
+from onnxruntime.quantization.quant_utils import (QuantType, QUANT_OP_NAME, DEQUANT_OP_NAME)
 from onnxruntime import SessionOptions
 from packaging import version as pv
 from quark.version import __version__ as versions
@@ -1193,7 +1193,7 @@ def customqdq_to_contribqdq(model_path: str, use_external_data_format: bool) -> 
     :param model_path: the model path
     :return: None
     """
-    from onnxruntime.quantization.quant_utils import (QUANT_OP_NAME, DEQUANT_OP_NAME, ms_domain)
+    from onnxruntime.quantization.quant_utils import QUANT_OP_NAME, DEQUANT_OP_NAME, ms_domain
 
     OpMapping = {
         COP_QUANT_OP_NAME: QUANT_OP_NAME,

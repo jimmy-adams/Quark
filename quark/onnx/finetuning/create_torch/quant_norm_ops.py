@@ -6,7 +6,7 @@
 import torch
 
 from .quant_base_ops import QuantizeWrapper
-from torch.nn import (InstanceNorm1d, InstanceNorm2d, InstanceNorm3d)
+from torch.nn import InstanceNorm1d, InstanceNorm2d, InstanceNorm3d
 from typing import Any
 
 

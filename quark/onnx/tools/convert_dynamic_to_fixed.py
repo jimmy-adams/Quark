@@ -10,7 +10,7 @@ import sys
 
 import onnx
 
-from onnxruntime.tools.onnx_model_utils import fix_output_shapes, make_input_shape_fixed
+from onnxruntime.tools.onnx_model_utils import (fix_output_shapes, make_input_shape_fixed)
 from typing import Dict, List
 
 

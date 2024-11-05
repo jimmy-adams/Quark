@@ -10,7 +10,7 @@ from typing import Dict, Any, List, Union
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType, QuantFormat
 
-from quark.onnx.quant_utils import PowerOfTwoMethod, VitisQuantType, VitisQuantFormat
+from quark.onnx.quant_utils import (PowerOfTwoMethod, VitisQuantType, VitisQuantFormat)
 
 
 @dataclass(eq=True)
