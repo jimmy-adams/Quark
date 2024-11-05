@@ -478,7 +478,6 @@ def test_smoke_smooth_quant_and_awq_quantization():
     quant_config.pre_quant_opt_config = [set_config_for_awq_or_smooth(quant_config.pre_quant_opt_config[0]),]
     quant_config.algo_config = set_config_for_awq_or_smooth(quant_config.algo_config)
     quantize_model(quant_config)
-test_smoke_smooth_quant_and_awq_quantization()
 
 def test_smoke_rotation():
     '''
