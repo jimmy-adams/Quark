@@ -171,6 +171,7 @@ For SmoothQuant parameter explanation:
 |``model_decoder_layers``| ``Optional[str]``                | None    |
 +------------------------+----------------------------------+---------+
 
+More details about SmoothQuant parameters are available in :doc:`Activation/weight smoothing (SmoothQuant) documentation <smoothquant>`.
 
 For GPTQ, Quark for PyTorch only supports ``GPTQ`` with quantization
 data type as ``uint4/int4`` and ``per group``, running on ``Linux`` with

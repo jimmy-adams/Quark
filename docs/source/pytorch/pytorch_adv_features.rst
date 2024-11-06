@@ -8,6 +8,7 @@ of Quark.
 -  :doc:`Bridge from Quark to llama.cpp <tutorial_gguf>`
 -  :doc:`Using MX (Microscaling) with Quark <tutorial_mx>`
 -  :doc:`Two level quantization formats (MX4, MX6, MX9: shared MicroeXponents) <mx_shared_microexponents>`
+-  :doc:`Activation/weight smoothing (SmoothQuant) <smoothquant>`
 
 .. raw:: html
 

@@ -426,6 +426,26 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         pre_optimization_config_file_path = args.pre_optimization_config_file_path if args.pre_optimization_config_file_path else 'models/' + model_type + '/smooth_config.json'
         pre_quant_opt_config = load_pre_optimization_config_from_file(pre_optimization_config_file_path)
         quant_config.add_pre_optimization_config(pre_quant_opt_config)
+
+        # TODO: These warnings should be moved into quark.torch directly at some point.
+        smoothquant_alpha = pre_quant_opt_config.alpha
+        if quant_config.global_quant_config.input_tensors is None and smoothquant_alpha > 0:
+            print(
+                f"[WARNING] Weight-only quantization is used, but SmoothQuant alpha={smoothquant_alpha} is larger than 0.0. In this case, using alpha = 0.0 is recommended to shift all the quantization difficulty from the weights into from the activations."
+            )
+
+        if quant_config.global_quant_config.weight is None and smoothquant_alpha < 1:
+            print(
+                f"[WARNING] Activation-only quantization is used, but SmoothQuant alpha={smoothquant_alpha} is smaller than 1.0. In this case, using alpha = 1.0 is recommended to shift all the quantization difficulty from the activations into the weights."
+            )
+
+        if quant_config.global_quant_config.weight is not None and quant_config.global_quant_config.input_tensors is not None and smoothquant_alpha in [
+                0.0, 1.0
+        ]:
+            print(
+                f"[WARNING] Both weights and activations are quantized, but SmoothQuant alpha={smoothquant_alpha} is used. alpha = 0.0 shifts all the quantization difficulty to activations, while alpha = 1.0 shifts all the quantization difficulty to the weights. If this is the desired behavior, this warning can be ignored."
+            )
+
     # Set up `Config` with `algo_config`
     if args.quant_algo is not None:
         algo_config = load_algo_config_from_file(args, model_type)
