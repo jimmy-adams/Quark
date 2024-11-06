@@ -284,6 +284,18 @@ def quantize_static(
         except Exception as e:
             logger.warning(f"Fail to Simplify ONNX model because of {e}.")
 
+    shared_init_optypes = extra_options.get("CopySharedInit", [])
+    if shared_init_optypes is not None:
+        from quark.onnx.tools import convert_shared_initializer_to_unique
+        try:
+            model = onnx.load(model_input)
+            model_copyinit = convert_shared_initializer_to_unique.convert(model, shared_init_optypes)
+            onnx.save_model(model_copyinit, model_input, save_as_external_data=use_external_data_format)
+            logger.info(
+                "Duplicate the shared initializers in the model for separate quantization use across different nodes!")
+        except Exception as e:
+            logger.warning(f"Fail to duplicate the shared initializers in the ONNX model because of {e}.")
+
     logger.info("Loading model...")
     fold_batch_norm = optimize_model
     from onnxruntime.quantization.quant_utils import load_model_with_shape_infer

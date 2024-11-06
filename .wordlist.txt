@@ -98,6 +98,7 @@ ConvertSoftmaxToDPUVersion
 ConvertSplitToSlice
 convsersion
 ConvTranspose
+CopySharedInit
 cpu
 CPUExecutionProvider
 CrossLayerEqualization

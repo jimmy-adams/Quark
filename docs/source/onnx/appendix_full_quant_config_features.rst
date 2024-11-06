@@ -398,6 +398,13 @@ Quantization Configuration
       when calculating the scale of the weights, The default is True.
    -  **FastFinetune**: (Dictionary) A parameter used to specify the
       settings for fast finetune.
+   -  **CopySharedInit**: (List or None) Specifies the node op_types to run 
+      duplicating initializer in the model for separate quantization use across 
+      different nodes, e.g. ['Conv', 'Gemm', 'Mul'] input, only shared initializer 
+      in these nodes will be duplicated. None means that skip this conversion 
+      while empty list means that run this for all op_types included in the 
+      given model, default is empty list.
+
       
       -  **OptimAlgorithm**: (String) The specified algorithm for fast finetune. Optional values are "adaround" and "adaquant". The
          "adaround" adjusts the weights rounding function, which is
