@@ -120,7 +120,7 @@ def main(args: argparse.Namespace) -> None:
     # 9. (Optional) Model Evaluation
     if not args.skip_evaluation:
         print("\n[INFO]: Evaluating ...")
-        eval_model(args, model, main_device, save_metrics_to_csv=args.save_metrics_to_csv, metrics_csv_dir=args.output_dir)
+        eval_model(args, model, main_device, save_metrics_to_csv=args.save_metrics_to_csv, output_dir=args.output_dir)
 
 
 if __name__ == "__main__":
