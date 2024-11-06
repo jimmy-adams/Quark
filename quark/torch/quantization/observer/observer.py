@@ -11,7 +11,7 @@ import torch
 from torch.ao.quantization import HistogramObserver
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QuantizationSpec
-from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType, ScaleType
 from quark.torch.quantization.nn.utils import check_min_max_valid
 from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params, t_exponent
 from quark.shares.utils.log import ScreenLogger, log_errors
@@ -25,6 +25,10 @@ class ObserverBase(ABC, nn.Module):
     def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
         super().__init__()
         self.dtype = qspec.dtype
+
+        self.scale_torch_dtype = None
+        if qspec.scale_type in [ScaleType.float32, ScaleType.float16, ScaleType.bfloat16]:
+            self.scale_torch_dtype = qspec.scale_type.to_torch_dtype()
 
     @abstractmethod
     def forward(self, x: torch.Tensor) -> Any:
@@ -142,7 +146,7 @@ class UniformScalingObserver(ObserverBase):
                 zero_point = quant_min - torch.round(min_val_neg / scale).to(torch.int)
                 zero_point = torch.clamp(zero_point, quant_min, quant_max)
 
-        return scale, zero_point
+        return scale.to(self.scale_torch_dtype), zero_point
 
     def calculate_fp8_quant_parameters(self, min_val: torch.Tensor,
                                        max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
@@ -156,7 +160,7 @@ class UniformScalingObserver(ObserverBase):
         amax = torch.maximum(torch.abs(min_val_neg), torch.abs(max_val_pos))
         _, max_norm = calculate_qmin_qmax(self.dtype)
         scale = amax / max_norm
-        return scale, zero_point
+        return scale.to(self.scale_torch_dtype), zero_point
 
     def extra_repr(self) -> str:
         return f"min_val={self.min_val}, max_val={self.max_val}"
@@ -275,7 +279,7 @@ class PerBlockMXObserver(ObserverBase):
         self.is_dynamic = qspec.is_dynamic
         self.amax = torch.tensor(0.0, dtype=torch.float)
 
-        self.register_buffer("scale", torch.tensor(0.0, dtype=torch.float, device=device))
+        self.register_buffer("scale", torch.tensor(0.0, dtype=self.scale_torch_dtype, device=device))
         self.register_buffer("zero_point", torch.tensor(0.0, dtype=torch.float, device=device))
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
@@ -299,6 +303,8 @@ class PerBlockMXObserver(ObserverBase):
             self.zero_point = torch.zeros_like(scale)
         else:
             self.scale = t_exponent(self.amax)
+
+        self.scale = self.scale.to(self.scale_torch_dtype)
         return self.scale, self.zero_point
 
     def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
@@ -347,7 +353,7 @@ class PerBlockBFPObserver(ObserverBase):
     def calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
         scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - 6)
         scale = scale.masked_fill(scale == 0.0, self.eps)
-        self.scale = scale
+        self.scale = scale.to(self.scale_torch_dtype)
         self.zero_point = torch.zeros_like(scale).to(torch.int32)
         return self.scale, self.zero_point
 

@@ -118,12 +118,29 @@ class ScaleType(Enum):
     """
     The types of scales used in quantization.
 
-    - `float`: Scale values are floating-point numbers.
+    - `float`: Scale values are floating-point numbers. They use the same floating point dtype as the original model dtype.
     - `pof2`: Scale values are powers of two.
-
+    - `float32`: Scale values are float32 numbers.
+    - `float16`: Scale values are float16 numbers.
+    - `bfloat16`: Scale values are bfloat16 numbers.
     """
-    float = auto()
-    pof2 = auto()
+    float = "float"
+    pof2 = "pof2"
+    float32 = "float32"
+    float16 = "float16"
+    bfloat16 = "bfloat16"
+
+    def to_torch_dtype(self) -> torch.dtype:
+        if self.value == "float16":
+            return torch.float16
+        elif self.value == "bfloat16":
+            return torch.bfloat16
+        elif self.value == "float32":
+            return torch.float32
+        else:
+            raise ValueError(
+                "ScaleType.float and ScaleType.pof2 could be implemented with various torch dtype. The method `ScaleType.to_torch_dtype` should not be called with these values."
+            )
 
 
 class RoundType(Enum):

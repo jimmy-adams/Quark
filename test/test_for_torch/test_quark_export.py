@@ -18,7 +18,11 @@ from quark.torch import ModelExporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.testing_utils import torch_device
 from transformers import AutoConfig
-from quark.shares.utils.testing_utils import use_temporary_directory
+from quark.shares.utils.testing_utils import use_temporary_directory, delete_directory_content
+import pytest
+import tempfile
+from safetensors.torch import load_file
+from pathlib import Path
 
 INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                            observer_cls=PerGroupMinMaxObserver,
@@ -147,7 +151,7 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     calib_dataloader = DataLoader(tokenized_outputs['input_ids'].to(device))
     return calib_dataloader
 
-def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False, custom_mode: str = "quark"):
+def quantize_model(quant_config, export_path: str, model_name="facebook/opt-125m", multi_gpu=False, custom_mode: str = "quark"):
     # Get quantizer
     quantizer = ModelQuantizer(quant_config)
 
@@ -168,7 +172,6 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     model = quantizer.freeze(model)
     # Export model
     with torch.no_grad():
-        export_path = "quark_safetensor"
         NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
                                                    pack_method="reorder")
         config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
@@ -282,21 +285,86 @@ def test_tokenizer_empty(tmpdir: str):
     quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG)
     exporter.export_model_info(model, quant_config=quant_config)
 
-
-def test_custom_mode_export():
+@use_temporary_directory
+def test_custom_mode_export(tmpdir: str):
     # AWQ model.
     quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=AWQ_CONFIG, exclude=EXCLUDE_LAYERS)
-    quantize_model(quant_config, custom_mode="awq")
+    quantize_model(quant_config, custom_mode="awq", export_path=tmpdir)
 
-    config = AutoConfig.from_pretrained("quark_safetensor")  # TODO: use tempfile.
+    config = AutoConfig.from_pretrained(tmpdir)
     assert config.quantization_config["quant_method"] == "awq"
 
-    # # FP8 model.
-    quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
-    quantize_model(quant_config, custom_mode="fp8")
+    delete_directory_content(tmpdir)
 
-    config = AutoConfig.from_pretrained("quark_safetensor")  # TODO: use tempfile.
+    # FP8 model.
+    quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config, custom_mode="fp8", export_path=tmpdir)
+
+    config = AutoConfig.from_pretrained(tmpdir)
     assert config.quantization_config["quant_method"] == "fp8"
     assert "activation_scheme" in config.quantization_config
     assert "kv_cache_scheme" in config.quantization_config
     assert "export" not in config.quantization_config
+
+
+@pytest.mark.parametrize("model_dtype", [
+    pytest.param(model_dtype, id=str(model_dtype)) for model_dtype in [torch.float32, torch.float16, torch.bfloat16]
+])
+@pytest.mark.parametrize("scale_type", [
+    pytest.param(scale_type, id=str(scale_type)) for scale_type in [ScaleType.float, ScaleType.float32, ScaleType.float16, ScaleType.bfloat16]
+])
+def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
+    # Test that exported scale dtype match with what was specified in the quantization config.
+
+    scale_type_to_torch = {
+        ScaleType.float32: torch.float32,
+        ScaleType.float16: torch.float16,
+        ScaleType.bfloat16: torch.bfloat16
+    }
+
+    model = AutoModelForCausalLM.from_pretrained("fxmarty/tiny-llama-fast-tokenizer", torch_dtype=model_dtype)
+    model = model.eval()
+
+    quant_spec = INT4_PER_CHANNEL_SPEC
+    quant_spec.scale_type = scale_type
+    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+
+    quantizer = ModelQuantizer(quant_config)
+    quant_model = quantizer.quantize_model(model)
+
+    for name, param in quant_model.named_parameters():
+        if "scale" in name:
+            if scale_type == ScaleType.float:
+                assert param.dtype == model_dtype
+            else:
+                assert param.dtype == scale_type_to_torch[scale_type]
+
+    for name, param in quant_model.named_buffers():
+        if "scale" in name:
+            if scale_type == ScaleType.float:
+                assert param.dtype == model_dtype
+            else:
+                assert param.dtype == scale_type_to_torch[scale_type]
+
+    # Freeze model.
+    quant_model = quantizer.freeze(quant_model)
+
+    # Export model.
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with torch.no_grad():
+            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                                       pack_method="reorder")
+            config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+
+
+            exporter = ModelExporter(config=config, export_dir=tmpdir)
+            exporter.export_model_info(model, quant_config=quant_config)
+
+        # Check that the serialized scales are of correct dtype.
+        checkpoint = load_file(Path(tmpdir, "model.safetensors"))
+        for name, param in checkpoint.items():
+            if name == "scale":
+                if scale_type == ScaleType.float:
+                    assert param.dtype == model_dtype
+                else:
+                    assert param.dtype == scale_type_to_torch[scale_type]

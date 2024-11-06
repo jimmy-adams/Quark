@@ -30,14 +30,15 @@ class ExportOperator(nn.Module):
                         quant_module: QuantMixin,
                         reorder: bool = True,
                         custom_mode: Optional[str] = None) -> None:
+        """
+        Assigns module parameters attributes of the `ExportOperator` instance or of one of its subclass instance.
+        """
         if quant_module.weight_qspec is not None and quant_module.weight_quantizer is not None and quant_module.weight_qspec.is_dynamic is False:
             if custom_mode == "awq":
-                # Scales are upcasted to float32 for serialization. This is not on par e.g. with AWQ/GPTQ kernels which implement mixed precision int4/fp16, and this makes the serialized checkpoint larger, so it may be changed in the future.
-                self.scales = torch.nn.Parameter(quant_module.weight_quantizer.scale.to(torch.float),
-                                                 requires_grad=False)
+                self.scales = torch.nn.Parameter(quant_module.weight_quantizer.scale, requires_grad=False)
             else:
-                self.weight_scale = torch.nn.Parameter(quant_module.weight_quantizer.scale.to(torch.float),
-                                                       requires_grad=False)
+                self.weight_scale = torch.nn.Parameter(quant_module.weight_quantizer.scale, requires_grad=False)
+
             if quant_module.weight_qspec.dtype in INT_QUANT_DTYPES:
                 self.weight_zero_point = torch.nn.Parameter(quant_module.weight_quantizer.zero_point.to(torch.int),
                                                             requires_grad=False)
@@ -46,8 +47,7 @@ class ExportOperator(nn.Module):
             self.weight_quant_max = getattr(quant_module.weight_quantizer, 'quant_max', None)
 
         if quant_module.input_qspec is not None and quant_module.input_quantizer is not None and quant_module.input_qspec.is_dynamic is False:
-            self.input_scale = torch.nn.Parameter(quant_module.input_quantizer.scale.to(torch.float),
-                                                  requires_grad=False)
+            self.input_scale = torch.nn.Parameter(quant_module.input_quantizer.scale, requires_grad=False)
             if quant_module.input_qspec.dtype in INT_QUANT_DTYPES:
                 self.input_zero_point = torch.nn.Parameter(quant_module.input_quantizer.zero_point.to(torch.int),
                                                            requires_grad=False)
@@ -56,8 +56,8 @@ class ExportOperator(nn.Module):
             self.input_quant_max = getattr(quant_module.input_quantizer, 'quant_max', None)
 
         if quant_module.output_qspec is not None and quant_module.output_quantizer is not None and quant_module.output_qspec.is_dynamic is False:
-            self.output_scale = torch.nn.Parameter(quant_module.output_quantizer.scale.to(torch.float),
-                                                   requires_grad=False)
+            self.output_scale = torch.nn.Parameter(quant_module.output_quantizer.scale, requires_grad=False)
+
             if quant_module.output_qspec.dtype in INT_QUANT_DTYPES:
                 self.output_zero_point = torch.nn.Parameter(quant_module.output_quantizer.zero_point.to(torch.int),
                                                             requires_grad=False)
@@ -66,7 +66,8 @@ class ExportOperator(nn.Module):
             self.output_quant_max = getattr(quant_module.output_quantizer, 'quant_max', None)
 
         if quant_module.bias_qspec is not None and quant_module.bias_quantizer is not None and quant_module.bias_qspec.is_dynamic is False:
-            self.bias_scale = torch.nn.Parameter(quant_module.bias_quantizer.scale.to(torch.float), requires_grad=False)
+            self.bias_scale = torch.nn.Parameter(quant_module.bias_quantizer.scale, requires_grad=False)
+
             if quant_module.bias_qspec.dtype in INT_QUANT_DTYPES:
                 self.bias_zero_point = torch.nn.Parameter(quant_module.bias_quantizer.zero_point.to(torch.int),
                                                           requires_grad=False)
@@ -80,9 +81,6 @@ class ExportOperator(nn.Module):
         self._weight_qspec = quant_module.weight_qspec
         self._bias_qspec = quant_module.bias_qspec
         self._reorder = reorder
-
-        # self.to_quantized_weight()
-        # self.to_quantized_bias()
 
     @property
     def input_qspec(self) -> Optional[QuantizationSpec]:

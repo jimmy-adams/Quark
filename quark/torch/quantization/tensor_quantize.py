@@ -13,7 +13,7 @@ from quark.torch.quantization.observer.observer import ObserverBase, Placeholder
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
-from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType, ScaleType
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
 
 
@@ -134,6 +134,10 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         self.scale_type = quant_spec.scale_type
         self._num_bits = get_num_bits(quant_spec.dtype)
 
+        self.scale_torch_dtype = None
+        if self.scale_type in [ScaleType.float32, ScaleType.float16, ScaleType.bfloat16]:
+            self.scale_torch_dtype = self.scale_type.to_torch_dtype()
+
         self.zero_point_type = quant_spec.zero_point_type
 
         if self.dtype is Dtype.mx:
@@ -145,7 +149,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
         self.observer = self.create_observer(quant_spec, device)
         self.verify_observer(quant_spec, self.observer)
-        self.register_buffer('scale', torch.tensor(1.0, dtype=torch.float, device=device))
+        self.register_buffer('scale', torch.tensor(1.0, dtype=self.scale_torch_dtype, device=device))
 
         if self.zero_point_type == ZeroPointType.float32:
             self.register_buffer('zero_point', torch.tensor(0.0, dtype=torch.float, device=device))
