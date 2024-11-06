@@ -19,7 +19,7 @@ do
     echo $MODEL_NAME
 
     echo -n "----  Without Quantization with Bfloat16  ----"
-    python3 quantize_quark.py --model_dir $MODEL_DIR --data_type bfloat16 --skip_quantization --output_dir $MODEL_NAME-BFloat16
+    python3 quantize_quark.py --model_dir $MODEL_DIR --data_type bfloat16 --skip_quantization --output_dir $MODEL_NAME-BFloat16 --save_metrics_to_csv
 
     # Recipe 1:
     #   Quantized Layers: All linear layers
@@ -40,6 +40,7 @@ do
                             --exclude_layers \
                             --model_export quark_safetensors \
                             --custom_mode awq \
+                            --save_metrics_to_csv
                             # --device cpu
 
     # Recipe 2:
@@ -62,6 +63,7 @@ do
                             --exclude_layers \
                             --model_export quark_safetensors \
                             --custom_mode awq \
+                            --save_metrics_to_csv
                             # --device cpu
 
 done

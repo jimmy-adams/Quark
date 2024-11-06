@@ -120,7 +120,7 @@ def main(args: argparse.Namespace) -> None:
     # 9. (Optional) Model Evaluation
     if not args.skip_evaluation:
         print("\n[INFO]: Evaluating ...")
-        eval_model(args, model, main_device)
+        eval_model(args, model, main_device, save_metrics_to_csv=args.save_metrics_to_csv, metrics_csv_dir=args.output_dir)
 
 
 if __name__ == "__main__":
@@ -137,7 +137,6 @@ if __name__ == "__main__":
     parser.add_argument("--data_type", help="Datatype of the model", default="auto", choices=["auto", "float16", "bfloat16", "float32"])
     parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
     parser.add_argument("--skip_quantization", action='store_true')
-    parser.add_argument("--skip_evaluation", action='store_true')
 
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
     parser.add_argument("--eval_batch_size",
@@ -155,11 +154,7 @@ if __name__ == "__main__":
     parser.add_argument("--num_fewshot", type=int, default=None, metavar="N", help="Number of examples in few-shot context")
     parser.add_argument("--output_dir", default="exported_model")
     parser.add_argument("--no_weight_matrix_merge", help="Whether to merge weight matrix when dump llm-specific quantized model", action='store_true')
-    parser.add_argument("--tasks",
-                        default=None,
-                        type=str,
-                        metavar="task1,task2",
-                        help="Comma-separated list of task names or task groupings to evaluate on.")
+
     parser.add_argument("--apply_chat_template", action="store_true", help="Providing `--apply_chat_template` without an argument will apply the default chat template to the prompt.")
     parser.add_argument("--quant_scheme",
                         help="Supported quant_scheme in the script. \
@@ -212,24 +207,16 @@ if __name__ == "__main__":
     parser.add_argument("--safetensors_path", help="Specify the path of saved safetensors file")
 
     parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
+
+    # Argument for evaluation
+    parser.add_argument("--skip_evaluation", action='store_true')
+    parser.add_argument("--save_metrics_to_csv", action="store_true")
+    parser.add_argument("--tasks", default=None, type=str, metavar="task1,task2", help="Comma-separated list of task names or task groupings to evaluate on.")
     parser.add_argument("--use_ppl_eval_for_kv_cache", action="store_true")
-    parser.add_argument("--ppl_eval_for_kv_cache_context_size",
-                        type=int,
-                        help="Context size used in PPL evaluation for KV cache.",
-                        default=1024)
-    parser.add_argument("--ppl_eval_for_kv_cache_sample_size",
-                        type=int,
-                        help="Sample size used in PPL evaluation for KV cache.",
-                        default=512)
-    parser.add_argument("--ppl_eval_for_kv_cache_patch_size",
-                        type=int,
-                        help="Patch size used in PPL evaluation for KV cache.",
-                        default=None)
-    parser.add_argument("--pack_method",
-                        type=str,
-                        help="Pack method for awq_export",
-                        default="reorder",
-                        choices=["order", "reorder"])
+    parser.add_argument("--ppl_eval_for_kv_cache_context_size", type=int, help="Context size used in PPL evaluation for KV cache.", default=1024)
+    parser.add_argument("--ppl_eval_for_kv_cache_sample_size", type=int, help="Sample size used in PPL evaluation for KV cache.", default=512)
+    parser.add_argument("--ppl_eval_for_kv_cache_patch_size", type=int, help="Patch size used in PPL evaluation for KV cache.", default=None)
+    parser.add_argument("--pack_method", type=str, help="Pack method for awq_export", default="reorder", choices=["order", "reorder"])
 
     # Add the --exclude_layers option with default layer exclusion being determined by the model type
     parser.add_argument(

@@ -3,18 +3,21 @@
 # SPDX-License-Identifier: MIT
 #
 
+import os
+import csv
 import torch
 import torch.nn as nn
 from tqdm import tqdm
+from pathlib import Path
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from typing import Dict, Any
+from typing import Dict, Any, Union
 import datetime
 import math
 import argparse
 from datasets import load_dataset
 
 
-def eval_model(args: argparse.Namespace, model: nn.Module, main_device):
+def eval_model(args: argparse.Namespace, model: nn.Module, main_device, output_dir: Union[Path, str], save_metrics_to_csv: bool = False):
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
     tokenizer = AutoTokenizer.from_pretrained(args.model_dir, trust_remote_code=True,)
 
@@ -23,19 +26,33 @@ def eval_model(args: argparse.Namespace, model: nn.Module, main_device):
     else:
         testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
 
-    # eval ppl
+    metrics = []
+
+    # eval kv_cache ppl
     if args.use_ppl_eval_for_kv_cache:
         ppl_eval_for_kv_cache(model, testenc, args.ppl_eval_for_kv_cache_context_size,
                               args.ppl_eval_for_kv_cache_sample_size, args.ppl_eval_for_kv_cache_patch_size,
                               main_device)
+    # eval model ppl
     else:
-        ppl_eval(model, testenc, main_device)
+        ppl = ppl_eval(model, testenc, main_device)
+        print("\n[INFO] Perplexity: {}".format(ppl.item()))
+        metrics.append(['Perplexity', ppl.cpu().numpy()])
 
     # eval tasks
     if args.tasks is not None:
-        import os
         os.environ["TOKENIZERS_PARALLELISM"] = "false"
         task_eval(model, tokenizer, args.eval_batch_size, args.max_eval_batch_size, args.tasks, args.num_fewshot, args.apply_chat_template)  # batch_size: N|auto|auto:1
+
+    # save result into csv
+    if save_metrics_to_csv:
+        Path(output_dir).mkdir(parents=True, exist_ok=True)
+        evaluation_metrics_path = Path(output_dir, 'evaluation_metrics.csv').as_posix()
+        with open(evaluation_metrics_path, mode='w', newline='') as file:
+            writer = csv.writer(file)
+            for metric in metrics:
+                writer.writerow(metric)
+        print(f"[INFO] Saved evaluation_metrics to {evaluation_metrics_path}.")
 
 
 @torch.no_grad()
@@ -58,7 +75,6 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
         neg_log_likelihood = loss.float() * seqlen_for_eval
         nlls.append(neg_log_likelihood)
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen_for_eval))
-    print("\nPerplexity: {}".format(ppl.item()))
     return ppl
 
 @torch.no_grad()
