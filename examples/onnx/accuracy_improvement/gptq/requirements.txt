@@ -1,3 +1,4 @@
+datasets
 huggingface-hub~=0.24.5
 numpy
 onnx>=1.16.0

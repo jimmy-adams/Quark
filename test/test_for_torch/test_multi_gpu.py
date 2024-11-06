@@ -4,13 +4,14 @@
 #
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
+import pytest
 
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
 
-from quark.shares.utils.testing_utils import require_torch_gpu, torch_device
+from quark.shares.utils.testing_utils import require_torch_gpu, torch_device, require_accelerate
 
 DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
                                                      observer_cls=PerGroupMinMaxObserver,
@@ -36,6 +37,8 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
 
 
 @require_torch_gpu
+@require_accelerate
+@pytest.mark.accelerate_test
 def test_smoke_multi_gpu_load_to_cpu_or_disk():
     model_kwargs = {"torch_dtype": "auto", "max_memory": {0: "0.1GB", "cpu": "100GB"}}
     quantizer = ModelQuantizer(DEFAULT_AWQ_CONFIG)

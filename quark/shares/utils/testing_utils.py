@@ -9,7 +9,7 @@ from typing import Any, Union, Optional
 import tempfile
 import shutil
 
-from .import_utils import is_torch_available
+from .import_utils import is_torch_available, is_accelerate_available
 
 if is_torch_available():  # pragma: no cover
     # Set env var CUDA_VISIBLE_DEVICES="" to force cpu-mode
@@ -43,6 +43,11 @@ def require_torch_gpu(test_case: Any) -> Any:  # pragma: no cover
     """Decorator marking a test that requires CUDA and PyTorch."""
     return unittest.skipUnless(
         isinstance(torch_device, torch.device) and torch_device.type == "cuda", "test requires CUDA")(test_case)
+
+
+def require_accelerate(test_case: Any) -> Any:  # pragma: no cover
+    """Decorator marking a test that requires Accelerate library."""
+    return unittest.skipUnless(is_accelerate_available(), "test requires accelerate")(test_case)
 
 
 def use_temporary_directory(func):  # type: ignore

@@ -1,3 +1,4 @@
+datasets
 immutabledict
 langdetect
 lm-eval

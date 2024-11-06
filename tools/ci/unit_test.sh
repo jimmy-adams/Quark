@@ -90,6 +90,10 @@ unit_test(){
             python -c "import torch; assert torch.cuda.is_available();"
             pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_torch/
 
+            # Run accelerate tests separately, as `accelerate` is not a dependency of Quark.
+            pip install accelerate
+            pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_torch/ -m "accelerate_test"
+
             mv .coverage .coverage_torch
         fi
         if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
