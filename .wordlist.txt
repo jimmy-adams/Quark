@@ -46,6 +46,7 @@ AwqProcessor
 Baalen
 BatchNormalization
 BatchSize
+BF
 bfloat
 BFloat
 bfp
@@ -187,6 +188,7 @@ InferDevice
 InferenceSession
 information
 inp
+BF16WithClip
 InstanceNorm
 InstanceNormalization
 isQuantType
@@ -428,5 +430,6 @@ WeightSymmetric
 WeightTargetQuantType
 whl
 wikitext
+WithClip
 YOLO
 Zhu

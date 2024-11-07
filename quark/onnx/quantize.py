@@ -888,6 +888,11 @@ def quantize_static(
         model = gptq_processor.apply()
         onnx.save(model, model_output)
 
+    if extra_options.get('BF16WithClip', False):
+        from .tools.insert_clip_bfloat16_qdq import insert_clip_bfloat16_qdq
+        model = insert_clip_bfloat16_qdq(model)
+        onnx.save(model, model_output)
+
     # This optimization should after calibration
     convert_clip_to_relu = False
     if "ConvertClipToRelu" in extra_options:

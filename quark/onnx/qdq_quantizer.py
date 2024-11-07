@@ -1618,6 +1618,13 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                 # Quantize the input
                 initializer = find_by_name(tensor_name, self.model.initializer())
                 if initializer:
+                    if self.weight_qType == TensorProto.BFLOAT16:
+                        weight = onnx.numpy_helper.to_array(initializer)
+                        # clip weight to the range of BFLOAT16 [1.17549435e-38, 3.38953139e38]
+                        weight = (np.sign(weight) * np.clip(np.abs(weight), 1.17549435e-38, 3.38953139e38)).astype(
+                            weight.dtype)
+                        initializer_new = onnx.numpy_helper.from_array(weight, name=initializer.name)
+                        initializer.CopyFrom(initializer_new)
                     self._add_fn_pair_for_weight(initializer, tensor_info.axis, zp_type, qdq_pair)
                 else:
                     used_scale, used_zp = self.find_quant_scale_zp(tensor_name)

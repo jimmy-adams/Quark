@@ -266,6 +266,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                                 scale_name: str,
                                 zp_name: str,
                                 axis: Any = None) -> None:
+
         qlinear_node = onnx.helper.make_node(
             COP_QUANT_OP_NAME,
             [q_input, scale_name, zp_name],
