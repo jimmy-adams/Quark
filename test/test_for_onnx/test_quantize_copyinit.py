@@ -8,11 +8,12 @@ import torch.nn as nn
 import numpy as np
 import onnxruntime
 import onnx
-import copy
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
+from pathlib import Path
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -63,7 +64,6 @@ class DoubleConvModel(nn.Module):
             self.conv4.weight *= 100.0
             self.conv3.weight = self.conv2.weight
 
-
     def forward(self, x):
         x = self.conv1(x)
         x = self.relu(x)
@@ -76,13 +76,14 @@ class DoubleConvModel(nn.Module):
         return x
 
 
-def prepare_model():
+def prepare_model(output_dir):
     torch.manual_seed(42)
     model = DoubleConvModel()
 
     dummy_input = torch.randn(1, 3, 4, 4)
 
-    onnx_model_path = 'double_conv_model.onnx'
+    onnx_model_path = Path(output_dir, 'double_conv_model.onnx').as_posix()
+    onnx_quantized_model_path = Path(output_dir, "double_conv_model_quantized.onnx").as_posix()
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -91,11 +92,11 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return "double_conv_model.onnx", "double_conv_model_quantized.onnx"
+    return onnx_model_path, onnx_quantized_model_path
 
 
 def prepare_config():
-    config_copy = copy.deepcopy(U8S8_AAWS_CONFIG)
+    config_copy = U8S8_AAWS_CONFIG
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
@@ -126,8 +127,8 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize():
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(output_dir):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config()
     quantizer = prepare_quantizer(quant_config)
@@ -137,6 +138,7 @@ def tensor_quantize():
     quant_config.global_quant_config.extra_options["CopySharedInit"] = None
     quantizer = prepare_quantizer(quant_config)
     output_model_path2 = "new_output.onnx"
+    output_model_path2 = Path(output_dir, "new_output.onnx").as_posix()
     data_reader.rewind()
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path2, data_reader)
     output2 = infer_quantized_model(quantized_model_path)
@@ -144,9 +146,9 @@ def tensor_quantize():
 
 
 class TestTensorQuantize(unittest.TestCase):
-
-    def test_quantize_cle(self):
-        output, output2, output_model_path, _ = tensor_quantize()
+    @use_temporary_directory
+    def test_quantize_cle(self, tmpdir: str):
+        output, output2, output_model_path, _ = tensor_quantize(tmpdir)
         self.assertEqual(output, output2)
 
         new_onnx_model = onnx.load(output_model_path)
