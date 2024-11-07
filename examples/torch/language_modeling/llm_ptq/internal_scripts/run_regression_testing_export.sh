@@ -50,6 +50,9 @@ echo "HUGGINGFACE_HUB_CACHE in run_regression_test_export.sh is: $HUGGINGFACE_HU
 echo "HF_DATASETS_CACHE in run_regression_test_export.sh is: $HF_DATASETS_CACHE"
 echo "CUDA_VISIBLE_DEVICES in run_regression_test_export.sh is: $CUDA_VISIBLE_DEVICES"
 
+# install pkgs from llm_ptq
+pip install -r requirements.txt
+
 declare -a order=(
 'Facebook_Opt_125m' \
 'Qwen_Qwen1.5-0.5B' \
