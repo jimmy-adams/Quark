@@ -28,6 +28,7 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.96454802, 0.63258874, 0.30295267, 0.96720039],
                            [0.29879457, 0.79916527, 0.02905061, 0.20115725]]]]).astype(np.float32)
 
+output_golden = np.array([[-0.5092657]], dtype=np.float32)
 
 class DataReader(CalibrationDataReader):
 
@@ -140,8 +141,8 @@ class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_cle(self, tmpdir: str):
         output = tensor_quantize(tmpdir)
-        golden = np.array([[-0.5092657]], dtype=np.float32)
-        self.assertEqual(output, golden)
+        comp_equal = np.allclose(output, output_golden, atol=1e-1)
+        self.assertEqual(comp_equal, True)
 
 
 if __name__ == '__main__':

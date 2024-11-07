@@ -313,6 +313,7 @@ QBFloat
 QBFP
 QDQ
 QDQOpTypePerChannelSupportToAxis
+QDQToCast
 QFloat
 QInt
 QK

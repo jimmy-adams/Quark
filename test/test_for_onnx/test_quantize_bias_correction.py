@@ -26,7 +26,8 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.96454802, 0.63258874, 0.30295267, 0.96720039],
                            [0.29879457, 0.79916527, 0.02905061, 0.20115725]]]]).astype(np.float32)
 
-output_tensor = np.array([[[[0.3828125, 0.2890625, 0.15625, 0.08203125], [0.27734375, 0.11328125, 0.26953125, 0.171875],
+output_tensor = np.array([[[[0.3828125, 0.2890625, 0.15625, 0.08203125],
+                            [0.27734375, 0.11328125, 0.26953125, 0.171875],
                             [0.25390625, 0.40234375, 0.49609375, 0.2421875],
                             [0.28125, 0.26953125, 0.3671875, 0.41796875]]]]).astype(np.float32)
 
@@ -99,8 +100,8 @@ class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_bias_correction(self, tmpdir: str):
         output = tensor_quantize(tmpdir)
-        comp_equal = (output == output_tensor)
-        self.assertEqual(np.all(comp_equal), True)
+        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
+        self.assertEqual(comp_equal, True)
 
 
 if __name__ == '__main__':

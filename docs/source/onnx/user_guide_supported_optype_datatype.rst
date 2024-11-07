@@ -114,10 +114,9 @@ size of 8.
        extra_options={
            "ActivationSymmetric": True,
            "BFPAttributes": {
-               "bfp_method": "to_bfp_prime_shared",
+               "bfp_method": "to_bfp",
                "bit_width": 16,
                "block_size": 8,
-               "sub_block_shift_bits": 2,
            }
        },
    )

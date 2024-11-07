@@ -893,6 +893,12 @@ def quantize_static(
         model = insert_clip_bfloat16_qdq(model)
         onnx.save(model, model_output)
 
+    if extra_options.get('BF16QDQToCast', False):
+        from .tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
+        quant_model = onnx.load(model_output)
+        quant_model = replace_bfloat16_qdq_cast(quant_model)
+        onnx.save(quant_model, model_output)
+
     # This optimization should after calibration
     convert_clip_to_relu = False
     if "ConvertClipToRelu" in extra_options:
