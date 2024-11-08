@@ -19,6 +19,10 @@ from typing import Any, Callable, ContextManager, Iterator, Sequence, TypeVar, c
 import torch
 from .tensor_convert import convert_to_gguf
 from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.shares.utils.import_utils import is_transformers_available
+
+if is_transformers_available():
+    from transformers import AutoTokenizer
 
 logger = ScreenLogger(__name__)
 
@@ -234,7 +238,10 @@ class ModelWriter(ABC):
         tokens: list[str] = []
         toktypes: list[int] = []
 
-        from transformers import AutoTokenizer
+        if not is_transformers_available():  # pragma: no cover
+            raise ImportError(
+                "The `transformers` library is required to run `ModelWriter.get_vocab_base`, but the library was not found in the current environment. Please install Transformers library (`pip install transformers`)."
+            )
         tokenizer = AutoTokenizer.from_pretrained(self.tokenizer_dir)
         vocab_size = int(self.hparams.get("vocab_size", len(tokenizer.vocab)))
         assert max(tokenizer.vocab.values()) < vocab_size

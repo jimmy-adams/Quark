@@ -6,6 +6,8 @@ This directory contains examples of pruning of language models (OPT, Llama, etc.
 
 For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta. For additional details, see the [Llama2 page on Huggingface](https://huggingface.co/docs/transformers/main/en/model_doc/llama2). Upon obtaining permission, download the checkpoint to the `[llama2_checkpoint_folder]`.
 
+Please install the requirements for this example with `pip install -r requirements.txt`.
+
 ## Pruning Scripts
 
 You can run the following Python scripts in the `examples/torch/language_modeling/llm_pruning` path. Here we use Llama2-7b as an example.

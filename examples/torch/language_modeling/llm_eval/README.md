@@ -4,6 +4,8 @@ This document provides examples of evaluating large language models using Quark 
 
 ## Quick Start
 
+Please install the requirements for this example:
+
 ```bash
 pip install -r requirements.txt
 ```

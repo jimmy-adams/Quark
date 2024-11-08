@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import tempfile
 from pathlib import Path
-from typing import Union, List, Dict, Tuple, Optional, Any
+from typing import Union, List, Dict, Tuple, Optional, Any, TYPE_CHECKING
 import dataclasses
 from tqdm import tqdm
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
@@ -19,8 +19,12 @@ from quark.torch.export.nn.modules.import_operator import ImportLinear
 import torch
 import torch.nn as nn
 from safetensors.torch import save_file
-from transformers import AutoTokenizer
+from quark.shares.utils.import_utils import is_transformers_available
+if TYPE_CHECKING and is_transformers_available():
+    from transformers import PreTrainedModel  # pragma: no cover
 
+if is_transformers_available():
+    from transformers import AutoTokenizer
 from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.config.config import Config
@@ -57,12 +61,12 @@ class ModelExporter:
         self.config = config
 
     def export_model_info(self,
-                          model: nn.Module,
+                          model: "PreTrainedModel",
                           model_type: str = "",
                           model_dtype: torch.dtype = torch.float16,
                           quant_config: Optional[Config] = None,
                           export_type: Optional[str] = None,
-                          tokenizer: AutoTokenizer = None,
+                          tokenizer: "AutoTokenizer" = None,
                           custom_mode: str = "quark") -> None:
         """
         This function aims to export json and safetensors files of the quantized Pytorch model.
@@ -70,7 +74,7 @@ class ModelExporter:
         The model's network architecture or configuration is stored in the json file, and parameters including weight, bias, scale, and zero_point are stored in the safetensors file.
 
         Parameters:
-            model (torch.nn.Module): The quantized model to be exported.
+            model (transformers.PreTrainedModel): The quantized model to be exported.
             model_type (str): The type of the model, e.g. gpt2, gptj, llama or gptnext.
             model_dtype (torch.dtype): The weight data type of the quantized model. Default is torch.float16.
             quant_config (Optional[Config]): Configuration object containing settings for quantization. Default is None.
@@ -117,6 +121,12 @@ class ModelExporter:
                 f"The supported values for `custom_mode` are {['quark', 'fp8', 'awq', 'auto']} but custom_mode={custom_mode} was provided. Please check your code or open an issue in Quark repository."
             )
 
+        # TODO: export_model_info should not be tied to Transformers.
+        if not is_transformers_available():
+            raise ImportError(
+                "The `transformers` library is required to run `ModelExporter.export_model_info`, but the library was not found in the current environment. Please install Transformers library (`pip install transformers`)."
+            )
+
         if export_type == "vllm-adopt":
             if model_type == "":
                 raise ValueError("model_type should not be empty when exporting vllm-adopt files")
@@ -127,7 +137,7 @@ class ModelExporter:
             self._export_quark_model_info(model, quant_config, tokenizer=tokenizer, custom_mode=custom_mode)
 
     def _export_vllm_adopt_info(self,
-                                model: nn.Module,
+                                model: "PreTrainedModel",
                                 model_type: str,
                                 model_dtype: torch.dtype = torch.float16) -> None:
         logger.info("Start exporting VLLM adopted quantized model ...")
@@ -161,9 +171,9 @@ class ModelExporter:
         logger.info("VLLM adopted quantized model exported to {} and {} successfully.".format(json_path, params_path))
 
     def _export_quark_model_info(self,
-                                 model: nn.Module,
+                                 model: "PreTrainedModel",
                                  quant_config: Config,
-                                 tokenizer: AutoTokenizer = None,
+                                 tokenizer: "AutoTokenizer" = None,
                                  custom_mode: str = "quark") -> None:
         logger.info("Start exporting json-safetensors quantized model ...")
 

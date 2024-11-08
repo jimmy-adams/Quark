@@ -14,7 +14,6 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, cast, Union, TYPE
 
 import torch
 import torch.nn as nn
-import transformers
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import GPTQConfig
 from quark.torch.algorithm.processor import BaseAlgoProcessor
@@ -45,7 +44,9 @@ class GPTQ:
         W = layer.weight.data.clone()
         if isinstance(self.layer, nn.Conv2d):
             W = W.flatten(1)
-        if isinstance(self.layer, transformers.pytorch_utils.Conv1D):
+
+        # Transformers might not be in the user environment, hence the class name check instead.
+        if "transformers.pytorch_utils.Conv1D" in str(self.layer.__class__):
             W = W.t()
         self.rows = W.shape[0]
         self.columns = W.shape[1]
@@ -83,7 +84,7 @@ class GPTQ:
         if len(inp.shape) == 2:
             inp = inp.unsqueeze(0)
         tmp = inp.shape[0]
-        if isinstance(self.layer, nn.Linear) or isinstance(self.layer, transformers.Conv1D):
+        if isinstance(self.layer, nn.Linear) or "transformers.pytorch_utils.Conv1D" in str(self.layer.__class__):
             if len(inp.shape) == 3:
                 inp = inp.reshape((-1, inp.shape[-1]))
             inp = inp.t()
@@ -113,7 +114,7 @@ class GPTQ:
         W = self.layer.weight.data.clone()
         if isinstance(self.layer, nn.Conv2d):
             W = W.flatten(1)
-        if isinstance(self.layer, transformers.Conv1D):
+        if "transformers.pytorch_utils.Conv1D" in str(self.layer.__class__):
             W = W.t()
         W = W.float()
 
@@ -241,7 +242,7 @@ class GPTQ:
             Q = Q[:, invperm]
             g_idx = g_idx[invperm]
 
-        if isinstance(self.layer, transformers.Conv1D):
+        if "transformers.pytorch_utils.Conv1D" in str(self.layer.__class__):
             Q = Q.t()
         self.layer.weight.data = Q.reshape(self.layer.weight.shape).type_as(self.layer.weight.data)
         # scale and zero of perchannel, pertensor have been added to buffer

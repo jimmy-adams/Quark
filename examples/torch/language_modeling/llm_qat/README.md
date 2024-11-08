@@ -6,6 +6,8 @@ This document provides examples of Quantization-Aware Training (QAT) for languag
 
 (Optional) For LLM models, download the Huggingface checkpoint.
 
+Please install the requirements for this example with `pip install -r requirements.txt`.
+
 ## QAT Scripts
 
 You can run the following Python scripts in the `examples/torch/language_modeling/llm_qat` path. Here we use Phi-3-mini as an example.
