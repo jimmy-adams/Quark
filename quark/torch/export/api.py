@@ -364,7 +364,9 @@ def save_params(model: nn.Module,
                 args: Optional[Tuple[Any, ...]] = None,
                 kwargs: Optional[Dict[str, Any]] = None,
                 export_dir: Union[Path, str] = tempfile.gettempdir(),
-                quant_mode: QuantizationMode = QuantizationMode.eager_mode) -> None:
+                quant_mode: QuantizationMode = QuantizationMode.eager_mode,
+                compressed: bool = False,
+                reorder: bool = True) -> None:
     """
     Save the network architecture or configurations and parameters of the quantized model.
     For eager mode quantization, the model's configurations are stored in json file, and parameters including weight, bias, scale, and zero_point are stored in safetensors file.
@@ -377,6 +379,8 @@ def save_params(model: nn.Module,
         kwargs (Optional[Dict[str, Any]]): Example dict inputs for this quantized model. Only available for fx_graph mode quantization. Default is None.
         export_dir (Union[Path, str]): The target export directory. This could be a string or a pathlib.Path(string) object.
         quant_mode (QuantizationMode): The quantization mode. The choice includes "QuantizationMode.eager_mode" and "QuantizationMode.fx_graph_mode". Default is "QuantizationMode.eager_mode".
+        compressed (bool): export the compressed (real quantized) model or QDQ model, Default is False and export the QDQ model
+        reorder (bool): pack method, uses pack the weight(eg. packs four torch.int8 value into one torch.int32 value). Default is True
 
     Returns:
         None
@@ -402,12 +406,10 @@ def save_params(model: nn.Module,
     logger.info("Start saving parameters of quantized model ...")
     export_dir = Path(export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
-
     if quant_mode is QuantizationMode.eager_mode:
         params_dict: Dict[str, torch.Tensor] = {}
         builder = NativeModelInfoBuilder(model=model, config=JsonExporterConfig())
-        info = builder.build_model_info(params_dict)
-
+        info = builder.build_model_info(params_dict, compressed=compressed, reorder=reorder)
         json_path = export_dir / f"{model_type}.json"
         with open(json_path, "w") as f:
             json.dump(info, f, indent=4)

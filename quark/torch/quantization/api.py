@@ -11,7 +11,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 from typing import Dict, Any, Optional, Union, List, Tuple, Iterable, Type
 from dataclasses import fields
-from quark.torch.quantization.config.type import QuantizationMode
+from quark.torch.quantization.config.type import QuantizationMode, Dtype, QSchemeType
 from quark.torch.quantization.model_transformation import process_model_transformation
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
@@ -24,6 +24,8 @@ from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo, add_algorithm_config_by_model
 import logging
 from quark.torch.quantization.nn.modules import QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantEmbedding, QuantEmbeddingBag
+from quark.torch.utils.pack import create_pack_method
+import quark.torch.kernel
 
 __all__ = ["ModelQuantizer", "load_params"]
 
@@ -330,8 +332,12 @@ def get_name_and_info(model_info: Dict[str, Any], parent_key: str = "") -> Itera
             continue
 
 
-def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any], param_dict: Dict[str, torch.Tensor],
-                        layer_name: str) -> nn.Module:
+def from_float_and_dict(float_module: nn.Module,
+                        quant_info: Dict[str, Any],
+                        param_dict: Dict[str, torch.Tensor],
+                        layer_name: str,
+                        compressed: bool = False,
+                        reorder: bool = True) -> nn.Module:
     input_tensors = None
     quant_params: Dict[str, Optional[torch.Tensor]] = {}
     if quant_info.get("input_quant", None) is not None:
@@ -342,21 +348,35 @@ def from_float_and_dict(float_module: nn.Module, quant_info: Dict[str, Any], par
     output_tensors = None
     if quant_info.get("output_quant", None) is not None:
         output_tensors = QuantizationSpec.from_dict(quant_info["output_quant"])
-        quant_params["output_scale"] = param_dict[layer_name + ".output_scale"]  # pragma: no cover
-        quant_params["output_zero_point"] = param_dict[layer_name + ".output_zero_point"]  # pragma: no cover
+        quant_params["output_scale"] = param_dict[layer_name + ".output_scale"]
+        quant_params["output_zero_point"] = param_dict[layer_name + ".output_zero_point"]
 
-    weight = None
-    if quant_info.get("weight_quant", None) is not None:
-        weight = QuantizationSpec.from_dict(quant_info["weight_quant"])
-        quant_params["weight_scale"] = param_dict[layer_name + ".weight_scale"]
-        quant_params["weight_zero_point"] = param_dict[layer_name + ".weight_zero_point"]
-
-    module_config = QuantizationConfig(input_tensors=input_tensors, output_tensors=output_tensors, weight=weight)
-
+    weight_qspec: Optional[QuantizationSpec] = None
     weight_tensor = param_dict[quant_info.get("weight", None)]
+    if quant_info.get("weight_quant", None) is not None:
+        weight_qspec = QuantizationSpec.from_dict(quant_info["weight_quant"])
+        weight_scale = param_dict[layer_name + ".weight_scale"]
+        weight_zero_point = param_dict[layer_name + ".weight_zero_point"]
+
+        if compressed:
+            assert isinstance(weight_qspec, QuantizationSpec), "weight_qspec must be QuantizationSpec instance"
+            assert isinstance(weight_qspec.qscheme, QSchemeType), "weight_qspec.qscheme must be QSchemeType instance"
+            assert isinstance(weight_qspec.dtype, Dtype), "weight_qspec.dtype must be Dtype instance"
+            pack_method = create_pack_method(qscheme=weight_qspec.qscheme.value, dtype=weight_qspec.dtype.value)
+            weight_tensor = pack_method.unpack(weight_tensor, reorder)
+            weight_tensor = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
+                weight_qspec.dtype.value, weight_tensor, weight_scale, weight_zero_point, weight_qspec.ch_axis,
+                weight_qspec.group_size, weight_qspec.qscheme.value)
+
+        quant_params["weight_scale"] = weight_scale
+        quant_params["weight_zero_point"] = weight_zero_point
+
+    module_config = QuantizationConfig(input_tensors=input_tensors, output_tensors=output_tensors, weight=weight_qspec)
+
     bias_tensor = None
     if quant_info.get("bias", None) is not None:
         bias_tensor = param_dict[quant_info.get("bias", None)]
+
     quant_module: nn.Module
     if quant_info['type'] in QUARK_QUANT_OPS:
         quant_module = QUARK_QUANT_OPS[quant_info['type']].from_float(
@@ -377,7 +397,9 @@ def load_params(model: Optional[nn.Module] = None,
                 json_path: str = "",
                 safetensors_path: str = "",
                 pth_path: str = "",
-                quant_mode: QuantizationMode = QuantizationMode.eager_mode) -> nn.Module:
+                quant_mode: QuantizationMode = QuantizationMode.eager_mode,
+                compressed: bool = False,
+                reorder: bool = True) -> nn.Module:
     """
     Instantiate a quantized model from saved model files, which is generated from "save_params" function.
 
@@ -439,7 +461,12 @@ def load_params(model: Optional[nn.Module] = None,
         for name, module_info in get_name_and_info(model_dict["structure"]):
             float_module = get_op_by_name(model, name)
             if module_info["type"] in QUARK_QUANT_OPS:
-                module = from_float_and_dict(float_module, module_info, params_dict, layer_name=name)
+                module = from_float_and_dict(float_module,
+                                             module_info,
+                                             params_dict,
+                                             layer_name=name,
+                                             compressed=compressed,
+                                             reorder=reorder)
                 set_op_by_name(model, name, module)
             else:
                 device = float_module.weight.device
