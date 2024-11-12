@@ -47,10 +47,22 @@ class PackMethod:
         elif quantization_spec.qscheme == QSchemeType.per_channel:
             if quantization_spec.ch_axis == 0:
                 scale_shape = (out_features, )
-                zero_point_shape = (out_features, )
-            else:
+
+                if out_features % qparams_per_item != 0:
+                    raise ValueError(
+                        f"out_features={out_features} is not divisible by the packing size qparams_per_item={qparams_per_item}. Please open an issue."
+                    )
+
+                zero_point_shape = (out_features // qparams_per_item, )
+            else:  # pragma: no cover
                 scale_shape = (in_features, )
-                zero_point_shape = (in_features, )
+
+                if in_features % qparams_per_item != 0:
+                    raise ValueError(
+                        f"in_features={in_features} is not divisible by the packing size qparams_per_item={qparams_per_item}. Please open an issue."
+                    )
+
+                zero_point_shape = (in_features // qparams_per_item, )
         elif quantization_spec.qscheme == QSchemeType.per_group:
             if quantization_spec.group_size is None:
                 raise ValueError(
@@ -124,6 +136,8 @@ class Pack_4_bits(PackMethod):
                     if self.dtype == "int4":
                         packed_col = packed_col & 0x0F
                     packed[:, c] = torch.bitwise_or(packed[:, c], torch.bitwise_left_shift(packed_col, i * 4))
+        elif to_pack.ndim == 0:
+            packed = to_pack.to(torch.int32)
         else:
             packed = torch.zeros(to_pack.shape[0] // pack_num, dtype=torch.int32, device=to_pack.device)
             new_c = to_pack.shape[0] // pack_num
@@ -154,7 +168,6 @@ class Pack_4_bits(PackMethod):
                 order_tensor = order_tensor.view(-1, 8)
                 order_tensor = order_tensor[:, ORDER].view(-1)
                 unpacked = unpacked[:, order_tensor]
-
         elif to_unpack.ndim == 1:
             unpacked = (to_unpack.unsqueeze(-1) >> shifts.view(1, -1)).view(-1).to(torch.int8)
             if reorder:
@@ -166,6 +179,8 @@ class Pack_4_bits(PackMethod):
                 order_tensor = order_tensor.view(-1, 8)
                 order_tensor = order_tensor[:, ORDER].view(-1)
                 unpacked = unpacked[order_tensor]
+        elif to_unpack.ndim == 0:
+            unpacked = to_unpack
 
         unpacked &= 0b1111
         # Use -3 as an example, we have to restore 00001101 to 11111101, so we can check the fourth digit of the unzipped number,
@@ -189,7 +204,13 @@ class Pack_4_bits(PackMethod):
     def _infer_tensor_shape(self, unpacked_shape: Tuple[int, ...]) -> Tuple[int, ...]:
         out_features, in_features = unpacked_shape
         qparams_per_item = 8  # int4 is packed on int32, in the out_features dimension.
-        return (in_features, out_features // qparams_per_item)
+
+        if self.qscheme == "per_group":
+            shape = (in_features, out_features // qparams_per_item)
+        else:
+            shape = (out_features, in_features // qparams_per_item)
+
+        return shape
 
     def infer_packed_shape(self,
                            unpacked_shape: Tuple[int, ...],

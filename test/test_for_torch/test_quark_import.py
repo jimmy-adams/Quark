@@ -13,19 +13,19 @@ from dataclasses import replace
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
-from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver
+from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver
 from quark.torch import ModelExporter, import_model_info
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from safetensors.torch import load_file
 import huggingface_hub
+import tempfile
+from pathlib import Path
+from typing import Optional
 
 from quark.torch.export.api import map_to_quark
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
-
-
-from quark.shares.utils.testing_utils import torch_device
-from quark.shares.utils.testing_utils import use_temporary_directory
+from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
 
 
 model_dir = "facebook/opt-125m"
@@ -43,13 +43,13 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     calib_dataloader = DataLoader(tokenized_outputs['input_ids'].to(device))
     return calib_dataloader
 
-def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False):
+def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False, device_map: Optional[str] = "auto"):
     # Get quantizer
     quantizer = ModelQuantizer(quant_config)
 
     if multi_gpu:
         model = AutoModelForCausalLM.from_pretrained(model_name,
-                                                     device_map="auto",
+                                                     device_map=device_map,
                                                      torch_dtype="auto",
                                                      trust_remote_code=True)
         model.eval()
@@ -66,6 +66,91 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
         quant_model(i)
 
     return quant_model
+
+@pytest.mark.parametrize("qscheme", [
+    pytest.param(qscheme, id=str(qscheme)) for qscheme in [QSchemeType.per_tensor, QSchemeType.per_channel, QSchemeType.per_group]
+])
+def test_int4_import(qscheme: QSchemeType):
+    model_id = "facebook/opt-125m"
+    qscheme_to_observer = {
+        QSchemeType.per_tensor: PerTensorMinMaxObserver,
+        QSchemeType.per_channel: PerChannelMinMaxObserver,
+        QSchemeType.per_group: PerGroupMinMaxObserver,
+    }
+    qscheme_to_ch_axis = {
+        QSchemeType.per_tensor: None,
+        QSchemeType.per_channel: 0,
+        QSchemeType.per_group: 1,
+    }
+    quant_spec = QuantizationSpec(dtype=Dtype.int4,
+                                  qscheme=qscheme,
+                                  observer_cls=qscheme_to_observer[qscheme],
+                                  symmetric=True,
+                                  scale_type=ScaleType.float,
+                                  round_method=RoundType.half_even,
+                                  is_dynamic=False,
+                                  ch_axis=qscheme_to_ch_axis[qscheme],
+                                  group_size=8 if qscheme == QSchemeType.per_group else None)
+
+    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+
+    quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False, device_map=None)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        export_config = ExporterConfig(json_export_config=JsonExporterConfig(weight_format="real_quantized"))
+        exporter = ModelExporter(config=export_config, export_dir=tmpdir)
+        exporter.export_model_info(quant_model, quant_config=quant_config)
+
+        with torch.no_grad():
+            ref_outputs = quant_model(input_ids).to_tuple()
+
+        config = AutoConfig.from_pretrained(tmpdir)
+
+        original_model = AutoModelForCausalLM.from_pretrained(model_id)
+
+        # Transformers is bit bugged with `with torch.device("meta"):` so not using it here.
+        q_model = AutoModelForCausalLM.from_pretrained(model_id)
+        q_model = q_model.to("meta")
+        q_model = q_model.eval()
+
+        # Non-custom config is assumed here, as the models in this test were exported with the updated serialized config.
+        quant_config = Config.from_dict(config.quantization_config)
+
+        json_export_config = JsonExporterConfig(**config.quantization_config["export"])
+        custom_mode = config.quantization_config["quant_method"]
+
+        # Step 1: Equivalent to _process_model_before_weight_loading in Transformers, inserting `ImportLinear` layers.
+        map_to_quark(q_model, quant_config, json_export_config, custom_mode)
+
+        state_dict = load_file(Path(tmpdir, "model.safetensors"))
+        q_model_state_dict = q_model.state_dict()
+
+        for key in state_dict.keys():
+            assert q_model_state_dict[key].device.type == "meta"
+            assert state_dict[key].dtype == q_model_state_dict[key].dtype
+            assert state_dict[key].shape == q_model_state_dict[key].shape
+
+        q_model.load_state_dict(state_dict, assign=True)
+
+        # inv_freq is a non persistent buffer, hence not overriden with the `load_state_dict` above.
+        for name, param in q_model.named_parameters():
+            if param.device.type == "meta":
+                assert "inv_freq" in name
+                set_op_by_name(q_model, name, get_op_by_name(original_model, name))
+
+        for name, param in q_model.named_buffers():
+            if param.device.type == "meta":
+                assert "inv_freq" in name
+                set_op_by_name(q_model, name, get_op_by_name(original_model, name))
+
+        q_model = q_model.to(torch_device)
+
+        with torch.no_grad():
+            outputs = q_model(input_ids).to_tuple()
+
+        for ref_output, output in zip(ref_outputs[0], outputs[0]):
+            assert((ref_output - output).abs().max() < 1.5)  # TODO: This absolute tolerance is much much too high.
+
 
 @use_temporary_directory
 def test_awq_import(tmpdir: str):
