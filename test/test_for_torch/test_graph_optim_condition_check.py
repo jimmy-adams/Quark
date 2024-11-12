@@ -142,6 +142,7 @@ conv2d_1 = torch.ops.aten.conv2d.default(reshape, view)
 
 
 def test_graph_conv_weight_replace_condition():
+    torch.cuda.empty_cache()
     float_model = TinyModel().to(torch_device).eval()
     example_inputs = (torch.ones(1, 3, 14, 14).to(torch_device), )
     # prepare the torch.fx.GraphModule
@@ -149,7 +150,7 @@ def test_graph_conv_weight_replace_condition():
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
     prepared_quant_model = prepare_quant_model(graph_model, quant_config)
     print("Finish test: test_graph_conv_weight_replace_condition")
-
+    torch.cuda.empty_cache()
 
 # ======== following test when some operation is in CPU, however some operation may in GPU.
 # If not in same device, we will not (1) insert quantizer and (2) convert scalar to attr
@@ -360,6 +361,7 @@ class TinyAttentionModel(nn.Module):
 
 
 def test_graph_scalar_convert_insert_quantizer_condition():
+    torch.cuda.empty_cache()
     float_model = TinyAttentionModel().to(torch_device).eval()
     example_inputs = (torch.rand(1, 3, 14, 14).to(torch_device), )
     # prepare the torch.fx.GraphModule
@@ -368,6 +370,7 @@ def test_graph_scalar_convert_insert_quantizer_condition():
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(1, 3, 14, 14).to(torch_device) for _ in range(3)])
     quantized_model(example_inputs[0])
     print("Finish test: test_graph_scalar_convert_insert_quantizer_condition")
+    torch.cuda.empty_cache()
 
 
 # ================ Test if conv + bn, but another layer use conv's output, then skip fold
@@ -404,6 +407,7 @@ class TinyConvModel(nn.Module):
 
 
 def test_graph_skip_fold_conv_bn_condition():
+    torch.cuda.empty_cache()
     float_model = TinyConvModel().to(torch_device).eval()
     example_inputs = (torch.rand(1, 3, 14, 14).to(torch_device), )
     # prepare the torch.fx.GraphModule
@@ -413,55 +417,8 @@ def test_graph_skip_fold_conv_bn_condition():
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(1, 3, 14, 14).to(torch_device) for _ in range(3)])
     quantized_model(example_inputs[0])
     print("Finish test: test_graph_skip_fold_conv_bn_condition")
+    torch.cuda.empty_cache()
 
-
-
-# =============== Test if contain multi layers share weight, skip replace Quantmodule==
-
-class TinyShareWeightModel(nn.Module):
-    '''
-    This model is particularly designed to test graph optimization function,
-    If some layer used multi times, this mean in parsed graph model, multi layers will share weight.
-    In this case, we will skip replace QuantModule (e.g. ops.aten.conv -> QuantConv2d)
-    '''
-
-    def __init__(self):
-        super().__init__()
-        self.conv2d = nn.Conv2d(3, 32, 3, bias=True, padding=1)
-        self.relu = nn.ReLU(inplace=True)
-        self.conv2d_1 = nn.Conv2d(32, 32, 3, bias=True)
-        self.relu_1 = nn.ReLU(inplace=True)
-        self.adaptive_avg_pool2d = nn.AdaptiveAvgPool2d((1, 1))
-        self.linear = nn.Linear(32, 32)
-        self.linear_1 = nn.Linear(32, 10)
-
-    def forward(self, x):
-        x = self.conv2d(x)
-        x = self.relu(x)
-        # self.conv2d_1 will be used multi times
-        x = self.conv2d_1(x)
-        x = self.relu_1(x)
-        x = self.conv2d_1(x)
-        x = self.relu_1(x)
-
-        x = self.adaptive_avg_pool2d(x)
-        x = torch.flatten(x, 1)
-        x = self.linear(x)
-        x = self.linear(x)
-        x = self.linear_1(x)
-        return x
-
-
-def test_graph_share_weight_and_skip_replace_quant_module():
-    float_model = TinyShareWeightModel().to(torch_device).eval()
-    example_inputs = (torch.rand(4, 3, 112, 112).to(torch_device), )
-    # prepare the torch.fx.GraphModule
-    # float_model(example_inputs[0])
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    quantizer = ModelQuantizer(quant_config)
-    quantized_model = quantizer.quantize_model(graph_model, [torch.rand(4, 3, 112, 112).to(torch_device) for _ in range(3)])
-    quantized_model(example_inputs[0])
-    print("Finish test: test_graph_skip_fold_conv_bn_condition")
 
 # =============== Test reshape param change ============
 class TinyReshapeParamChangeModel(nn.Module):
@@ -489,6 +446,7 @@ class TinyReshapeParamChangeModel(nn.Module):
 
 
 def test_graph_reshape_param_change():
+    torch.cuda.empty_cache()
     float_model = TinyReshapeParamChangeModel().to(torch_device).eval()
     example_inputs = (torch.rand(4, 3, 112, 112).to(torch_device), )
     # prepare the torch.fx.GraphModule
@@ -498,3 +456,13 @@ def test_graph_reshape_param_change():
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(4, 3, 112, 112).to(torch_device) for _ in range(3)])
     quantized_model(example_inputs[0])
     print("Finish test: test_graph_reshape_param_change")
+    torch.cuda.empty_cache()
+
+
+if __name__ == "__main__":
+    torch.cuda.empty_cache()
+    test_graph_conv_weight_replace_condition()
+    test_graph_scalar_convert_insert_quantizer_condition()
+    test_graph_skip_fold_conv_bn_condition()
+    test_graph_skip_fold_conv_bn_condition()
+    torch.cuda.empty_cache()

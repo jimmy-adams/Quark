@@ -81,6 +81,7 @@ def test_gqa_smoothquant():
         def __getitem__(self, index):
             return input_tensor
 
+    torch.cuda.empty_cache()
     # dataset
     input_tensor = torch.randn(1, 4, hidden_size, device=torch_device)
     dataset = MyDataset()
@@ -120,6 +121,7 @@ def test_gqa_awq():
         def __getitem__(self, index):
             return input_tensor
 
+    torch.cuda.empty_cache()
     # dataset
     input_tensor = torch.randn(1, 4, hidden_size, device=torch_device)
     dataset = MyDataset()
@@ -147,5 +149,7 @@ def test_gqa_awq():
     logger.info("GQA for AWQ is checked valid!")
 
 if __name__ == "__main__":
+    torch.cuda.empty_cache()
     test_gqa_smoothquant()
     test_gqa_awq()
+    torch.cuda.empty_cache()

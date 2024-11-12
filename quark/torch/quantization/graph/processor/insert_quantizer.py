@@ -46,9 +46,9 @@ def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
     for node in model.graph.nodes:
         if node.op != "call_module":
             continue
-        if not isinstance(getattr(model, node.name), QUANT_CONV_MODULE):
+        if not isinstance(getattr(model, node.target), QUANT_CONV_MODULE):
             continue
-        quantized_mod = getattr(model, node.name)
+        quantized_mod = getattr(model, node.target)
 
         # insert quantizer for WEIGHT
         if node.meta.get("weight_quantizer_quant_config", None) is None:

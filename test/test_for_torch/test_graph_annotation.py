@@ -129,6 +129,7 @@ class TinyModel(nn.Module):
 
 
 def test_annotation():
+    torch.cuda.empty_cache()
     from torch._export import capture_pre_autograd_graph
     from quark.torch.quantization.graph.processor import processor
     batch_shape = [4, 3, 56, 56]
@@ -176,7 +177,7 @@ def test_annotation():
     graph_out = graph_model(example_inputs[0])
     assert torch.allclose(model_out, graph_out, atol=1e-5), "float model's out diffs vs graph model's out"
     print("Finish test basic graph annotation")
-
+    torch.cuda.empty_cache()
 
 # ------------------------------ test annotation elementary arithmetic (+, -, *, /) --------------------
 
@@ -216,6 +217,7 @@ class TinyMathArithmeticModel(nn.Module):
 
 
 def test_annotation_element_arithmetic():
+    torch.cuda.empty_cache()
     float_model = TinyMathArithmeticModel().to(torch_device).eval()
     example_inputs = (torch.ones(1, 3, 56, 56).to(torch_device), )
     # prepare the torch.fx.GraphModule
@@ -230,7 +232,7 @@ def test_annotation_element_arithmetic():
             count_quantizer += 1
     assert count_quantizer == 16, "The total quantizer in this model should be 16"
     print("Finish test: test_annotation_element_arithmetic")
-
+    torch.cuda.empty_cache()
 
 # ------------ test partly quant model----------------------------
 # Test1: no grad func
@@ -284,8 +286,8 @@ class TinyPartQuantModel(nn.Module):
         return x
 
 
-
 def test_annotation_partly_quant():
+    torch.cuda.empty_cache()
     float_model = TinyPartQuantModel().to(torch_device).eval()
     example_inputs = (torch.ones(1, 3, 56, 56).to(torch_device), )
     out_put = float_model(example_inputs[0])
@@ -301,3 +303,11 @@ def test_annotation_partly_quant():
             count_quantizer += 1
     assert count_quantizer == 21, "The total quantizer in this model should be 21"
     print("Finish test: def test_annotation_partly_quant")
+    torch.cuda.empty_cache()
+
+if __name__ == "__main__":
+    torch.cuda.empty_cache()
+    test_annotation()
+    test_annotation_element_arithmetic()
+    test_annotation_element_arithmetic()
+    torch.cuda.empty_cache()

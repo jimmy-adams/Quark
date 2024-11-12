@@ -244,6 +244,7 @@ def resnet18(pretrained):
 
 
 def test_replace_convbn_to_qt_convnb():
+    torch.cuda.empty_cache()
     from quark.torch.quantization.graph.optimization.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
     from quark.torch.quantization.graph.optimization.replace_linear_to_qtlinear import replace_linear_qtlinear
     from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
@@ -276,9 +277,11 @@ def test_replace_convbn_to_qt_convnb():
     assert count_conv2d == count_bn2d and count_bn2d == count_quantconvbn2d, "replace conv bn number not equal"
     assert count_linear == count_quantlinear, "replace linear number not equal"
     assert torch.allclose(model_out, graph_out, atol=1e-5), "float model's out diffs vs graph model's out"
+    torch.cuda.empty_cache()
 
 @use_temporary_directory
 def test_quant_res18_and_export(tmpdir: str):
+    torch.cuda.empty_cache()
     # prepard float model and graph model
     model = resnet18(pretrained=None).to(torch_device).eval()
     example_inputs = (torch.rand(16, 3, 224, 224).to(torch_device), )
@@ -350,3 +353,4 @@ def test_quant_res18_and_export(tmpdir: str):
         print("Graph model  torch.export successful")
     except Exception:
         print("Graph model torch.export faild")
+    torch.cuda.empty_cache()

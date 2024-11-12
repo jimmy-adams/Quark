@@ -29,6 +29,7 @@ INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
 
 
 def test_QuantizedConvBatchNorm2d():
+    torch.cuda.empty_cache()
     conv_map = {
         torch.nn.Conv2d: (torch.nn.BatchNorm2d, (1, 3, 16, 16), conv_bn_fused.QuantizedConvBatchNorm2d),
         # TODO haoliang
@@ -58,11 +59,13 @@ def test_QuantizedConvBatchNorm2d():
         float_bn = bn(16).to(torch_device)
         quantized_conv = q_conv.from_float(float_conv, float_bn, quant_config)
         quantized_out = quantized_conv(input)
+    torch.cuda.empty_cache()
 
 
 # =======================test QuantConvTranspose2d function =======================
 
 def test_transpose_conv():
+    torch.cuda.empty_cache()
     transposeconv = torch.nn.ConvTranspose2d(in_channels=3, out_channels=64, kernel_size=3, stride=1,
                                              padding=1).to(torch_device)
     quant_config = QuantizationConfig()
@@ -74,7 +77,7 @@ def test_transpose_conv():
     output_2 = quant_transpose_conv(dummy_input).to(torch_device)
     assert torch.allclose(output_1, output_2, atol=1e-5), "ConvTranspose2d diff with QuantConvTranspose2d"
     print("Finish Test: {} equal to {}".format(torch.nn.ConvTranspose2d.__name__, QuantConvTranspose2d.__name__))
-
+    torch.cuda.empty_cache()
 
 # =======================test QuantConvTranspose2d eager&fx mode quant =======================
 
@@ -106,6 +109,7 @@ def test_transpose_model_quant():
             x = self.fc(x)
             return x
 
+    torch.cuda.empty_cache()
     batch_shape = [4, 3, 56, 56]
     example_inputs = torch.rand(batch_shape).to(torch_device)
     quant_config = QuantizationConfig(input_tensors=None, output_tensors=None, weight=None, bias=None)
@@ -141,3 +145,4 @@ def test_transpose_model_quant():
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs for _ in range(2)])
     quant_out = quantized_model(example_inputs)
     print("Finish test: SimpleCNNWithTransposeConv model FX mode quant(int8 quant)")
+    torch.cuda.empty_cache()

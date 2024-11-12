@@ -11,6 +11,7 @@ from quark.torch.quantization.config.config import QuantizationConfig, Config
 from quark.torch.quantization.graph.optimization.replace_linear_to_qtlinear import replace_linear_qtlinear
 from quark.torch.quantization.graph.optimization.replace_conv2d_to_qtconv2d import replace_conv2d_qtconv2d
 from quark.torch.quantization.graph.optimization.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
+from quark.torch.quantization.graph.optimization.split_quant_module_called_over_once import split_quant_module_called_over_once
 from quark.torch.quantization.graph.optimization.replace_convtranspose2d_to_qtconvtranspose2d import replace_convtranspose2d_qtconvtranspose2d
 from quark.torch.quantization.graph.optimization.modify_reshape_param import modify_reshape_param
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
@@ -50,6 +51,7 @@ STATIC_OPS = [
 ]
 
 
+# TODO maybe delete later
 def _share_weight_check(model: torch.fx.GraphModule) -> List[str]:
     '''
     In some models, like coat_tiny(in TIMM), some components may used over one time.
@@ -93,19 +95,13 @@ def _share_weight_check(model: torch.fx.GraphModule) -> List[str]:
     return skip_op_list
 
 
-def _quant_optimize(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
+def _quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
     '''
-        using QuantizedConvBatchNorm2d can let training process more stable and quantizer more easily,
-        [ops.aten.conv2d -> ops.aten.cudnn_batch_norm] -> QuantizedConvBatchNorm2d
-        '''
-    # because we replace [ops.aten.linear, ops.aten.conv2d, ops.aten.batch_norm] to quantizedModel
-    # We need to pre-check to avoid share weights occasions.
-    # 0: Check whether contain share weights occasion, if contain, we will skip replacement
-    skip_op_name = _share_weight_check(model=model)
-    if len(skip_op_name) > 0:
-        logger.warning("In this model, total {} opeartions have shared parameters, skip model optimatition".format(
-            len(skip_op_name)))
-        return model
+    In this session, we replace torch.ops.aten.[conv2d, batchnorm, linear, etc] to Quantized[Conv2d, ConvBatchNorm2d] etc.
+
+    using QuantizedConvBatchNorm2d can let training process more stable and quantizer more easily,
+    [ops.aten.conv2d -> ops.aten.cudnn_batch_norm] -> QuantizedConvBatchNorm2d
+    '''
 
     # 1: [ops.aten.conv2d -> ops.aten.cudnn_batch_norm] -> QuantizedConvBatchNorm2d/QuantizedConv2d
     # TODO further refin 1.if CLE etc. con + bn -> qconv 2. IF NO FOLD: conv + vn -> QuantizedConvBatchNorm2d
@@ -118,7 +114,11 @@ def _quant_optimize(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     replace_convtranspose2d_qtconvtranspose2d(model)
     # 5 change ops.aten,reshape param
     modify_reshape_param(model)
-    return model
+    # 6 if hw constrain applied, split QuantModule that call over once
+    if hw_constrain:
+        split_quant_module_called_over_once(model)
+    model = torch.fx.GraphModule(model, model.graph)
+    return model  # type: ignore [no-any-return]
 
 
 def transform_for_annotation(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
@@ -281,7 +281,7 @@ def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx
     # NOTE: this is a tempory func, future will use QuantStub()
     skip_quant_node_name = mark_no_need_quant_node(model=model, config=config)
     # TODO haoliang optimize check e.g(1. one param/tensor share over one time 2.)
-    model = _quant_optimize(model)
+    model = _quant_optimize(model, hw_constrain=True)
     model = transform_for_annotation(model)
     annotate(model, config)
     # inset the quantizer
