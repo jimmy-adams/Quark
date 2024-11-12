@@ -72,7 +72,7 @@ class PackMethod:
             group_size = quantization_spec.group_size
 
             if quantization_spec.ch_axis == 1:
-                if not legacy and quantization_spec.dtype in [Dtype.int4, Dtype.uint4]:
+                if not legacy and quantization_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]:
                     scale_shape = (in_features // group_size, out_features)
                 elif legacy and custom_mode == "awq":
                     scale_shape = (in_features // group_size, out_features)
@@ -115,8 +115,8 @@ class Pack_4_bits(PackMethod):
     def pack(self, to_pack: torch.Tensor, reorder: bool = True) -> torch.Tensor:
         if to_pack.ndim > 2:
             raise ValueError("Pack: Only supports tensors with dimensions not greater than 2.")
-        if self.qscheme == "per_group":
-            to_pack = to_pack.t().contiguous()
+
+        to_pack = self.transpose(to_pack)
 
         if reorder:
             order_map = [0, 2, 4, 6, 1, 3, 5, 7]
@@ -189,8 +189,7 @@ class Pack_4_bits(PackMethod):
             mask = (unpacked & 0x08).bool()
             unpacked[mask] = unpacked[mask] | 0xF0
 
-        if self.qscheme == "per_group":
-            unpacked = unpacked.t().contiguous()
+        unpacked = self.transpose(unpacked)
 
         return unpacked
 
@@ -235,13 +234,23 @@ class Pack_8_bits(PackMethod):
         super().__init__(qscheme, dtype)
 
     def pack(self, to_pack: torch.Tensor, reorder: bool) -> torch.Tensor:
+        to_pack = self.transpose(to_pack)  # per_group quantization transposes the weight.
+
         if self.dtype == "uint8":
             return to_pack.to(torch.uint8).contiguous()
         else:
             return to_pack.to(torch.int8).contiguous()
 
     def unpack(self, to_unpack: torch.Tensor, reorder: bool) -> torch.Tensor:
+        to_unpack = self.transpose(to_unpack)
         return to_unpack.to(torch.int32).contiguous()
+
+    def transpose(self, tensor: torch.Tensor) -> torch.Tensor:
+        if tensor.ndim > 2:
+            raise ValueError("Only supports tensors with dimensions not greater than 2.")
+        if self.qscheme == "per_group":  # pragma: no cover
+            tensor = tensor.t().contiguous()
+        return tensor
 
 
 def create_pack_method(qscheme: Optional[str], dtype: str) -> PackMethod:

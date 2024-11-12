@@ -23,6 +23,7 @@ import pytest
 import tempfile
 from safetensors.torch import load_file
 from pathlib import Path
+import copy
 
 INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                            observer_cls=PerGroupMinMaxObserver,
@@ -325,7 +326,7 @@ def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
     model = AutoModelForCausalLM.from_pretrained("fxmarty/tiny-llama-fast-tokenizer", torch_dtype=model_dtype)
     model = model.eval()
 
-    quant_spec = INT4_PER_CHANNEL_SPEC
+    quant_spec = copy.deepcopy(INT4_PER_CHANNEL_SPEC)
     quant_spec.scale_type = scale_type
     quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
 
@@ -368,3 +369,20 @@ def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
                     assert param.dtype == model_dtype
                 else:
                     assert param.dtype == scale_type_to_torch[scale_type]
+
+@use_temporary_directory
+def test_int8_per_group(tmpdir: str):
+    quant_spec = copy.deepcopy(INT8_PER_GROUP_SYM_SPEC)
+    quant_spec.group_size = 8
+    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+
+    quantize_model(quant_config, export_path=tmpdir, model_name="fxmarty/tiny-llama-fast-tokenizer")
+
+    checkpoint = load_file(Path(tmpdir, "model.safetensors"))
+
+    # Original gate_proj shape: [64, 16]
+    gate_proj = checkpoint["model.layers.0.mlp.gate_proj.weight"]
+    gate_proj_scale = checkpoint["model.layers.0.mlp.gate_proj.weight_scale"]
+
+    assert gate_proj.shape == (16, 64)
+    assert gate_proj_scale.shape == (2, 64)

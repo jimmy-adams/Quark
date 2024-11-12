@@ -57,9 +57,9 @@ class ModelPostProcessor:
                 if isinstance(module, ExportOperator):
                     module.to_quantized_weight()
                     module.to_quantized_bias()
-                    # For int4/uint4 per_group quantization, the scale need to be transposed.
-                    # In this maybe_to_transposed_scales function, the scales of int4/uint4 per_group
-                    # quantization are transposed while the others remain the original shape.
+                    # Quark serializes models using integer quantization with transposed scales when per-group
+                    # quantization is used. Originally, this stems from the original AWQ repositories that did
+                    # so for int4/uint4, extended in quark to all per-group integer quantization schemes for uniformity.
                     module.maybe_to_transposed_scales()
                     module.to_packed_zero_point()
 
