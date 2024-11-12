@@ -29,8 +29,6 @@ def main(args: argparse.Namespace) -> None:
         export_dir.mkdir(parents=True, exist_ok=True)
         processor.save_pretrained(args.output_dir)
 
-    from quark.shares.utils.log import ScreenLogger
-    logger = ScreenLogger(__name__)
     # 2. (Optional) Reload quantized model
     if args.params_load:
         print("\nRestore quantized model from json and safetensors file ...")
@@ -57,7 +55,7 @@ def main(args: argparse.Namespace) -> None:
     # 4. Quantization
     if not args.skip_quantization:
         # 4-1. Set quantization configuration
-        quant_config = get_config(args, model_type)
+        quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, args.exclude_layers, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
 
         # 4-2. In-place replacement of model modules with quantized versions.
         from quark.torch import ModelQuantizer
@@ -83,12 +81,7 @@ def main(args: argparse.Namespace) -> None:
             with torch.no_grad():
                 quant_config = get_config(args, model_type)
                 exporter.export_model_info(model, quant_config=quant_config, tokenizer=tokenizer, custom_mode=args.custom_mode)
-        # Export option 2: vllm adopted .json and .safetensors
-        if "vllm_adopted_safetensors" in args.model_export:
-            print("\n[INFO]: Exporting vllm adopted json and safetensors...")
-            with torch.inference_mode():
-                exporter.export_model_info(model, model_type=model_type, model_dtype=model_dtype, export_type="vllm-adopt")
-        # Export option 3: onnx
+        # Export option 2: onnx
         if "onnx" in args.model_export:
             print("\n[INFO]: Exporting onnx graph...")
             with torch.inference_mode():
@@ -100,7 +93,7 @@ def main(args: argparse.Namespace) -> None:
                     uint4_int4_flag = False
 
                 exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
-        # Export option 4: gguf
+        # Export option 3: gguf
         if "gguf" in args.model_export:
             print("\n[INFO]: Exporting gguf model...")
             with torch.inference_mode():
@@ -125,88 +118,55 @@ def main(args: argparse.Namespace) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model_dir",
-                        help="Specify where the HuggingFace model is. This example support Llama, OPT models",
-                        required=True)
-    parser.add_argument("--dataset",
-                        help="Dataset for calibration",
-                        default="pileval",
-                        choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark", "HuggingFaceH4/ultrachat_200k"])
+    # Argument for model
+    parser.add_argument("--model_dir", help="Specify where the HuggingFace model is. This example support Llama, OPT models", required=True)
     parser.add_argument("--device", help="Device for running the quantizer", default="cuda", choices=["cuda", "cpu"])
     parser.add_argument("--multi_gpu", action='store_true')
+
+    # Argument for calibration dataset
+    parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark", "HuggingFaceH4/ultrachat_200k"])
     parser.add_argument("--data_type", help="Datatype of the model", default="auto", choices=["auto", "float16", "bfloat16", "float32"])
     parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
-    parser.add_argument("--skip_quantization", action='store_true')
-
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
-    parser.add_argument("--eval_batch_size",
-                        type=str,
-                        default=8,
-                        metavar="auto|auto:N|N",
-                        help="Batch size for evaluation. Acceptable values are 'auto', 'auto:N' or N, where N is an integer. Default 1.")
-    parser.add_argument("--max_eval_batch_size",
-                        type=int,
-                        default=None,
-                        metavar="N",
-                        help="Maximal batch size to try with --batch_size auto.")
     parser.add_argument("--num_calib_data", help="Number of samples for calibration.", type=int, default=512)
-    parser.add_argument("--num_eval_data", help="Number of samples for evaluation. The default value is -1, which means the entire dataset is used for evaluation.", type=int, default=-1)
-    parser.add_argument("--num_fewshot", type=int, default=None, metavar="N", help="Number of examples in few-shot context")
-    parser.add_argument("--output_dir", default="exported_model")
-    parser.add_argument("--no_weight_matrix_merge", help="Whether to merge weight matrix when dump llm-specific quantized model", action='store_true')
 
-    parser.add_argument("--apply_chat_template", action="store_true", help="Providing `--apply_chat_template` without an argument will apply the default chat template to the prompt.")
+    # Argument for quantization
+    parser.add_argument("--skip_quantization", action='store_true')
+    parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
     parser.add_argument("--quant_scheme",
                         help="Supported quant_scheme in the script. \
                             If there is no suitable quantization strategy among the options, \
                             users can customize the quantization configuration according to their own needs. \
-                            If None, the model will be quantized by float16",
-                        default=None,
-                        choices=[
-                            "w_fp8_a_fp8", "w_int4_per_channel_sym", "w_uint4_per_group_asym", "w_int4_per_group_sym",
-                            "w_uint4_a_bfloat16_per_group_asym", "w_int8_per_tensor_sym", "w_int8_per_group_sym", "w_uint8_per_group_asym", "w_int8_a_int8_per_tensor_sym",
-                            "w_int8_a_int8_per_tensor_sym_dynamic", "w_uint8_a_uint8_per_tensor_asym", "w_fp8_a_fp8_o_fp8", "w_mx_fp8", "w_mx_fp8_a_mx_fp8", "w_int8_a_int8_per_token_dynamic",
-                            "w_bfp16", "w_bfp16_a_bfp16", "w_mx6", "w_mx6_a_mx6",
-                            'w_fp8_per_channel_sym', 'w_int4_per_channel_asym', 'w_int4_per_group_asym', 'w_uint4_per_group_sym', 'w_uint4_per_channel_sym',
-                            'w_uint4_per_channel_asym', 'w_int8_per_tensor_percentile', 'w_int8_per_tensor_mse', 'w_uint8_per_tensor_percentile', 'w_uint8_per_tensor_mse',
-                            "w_mx_fp4_per_group_sym", "w_mx_fp6_e3m2_per_group_sym", "w_mx_fp6_e2m3_per_group_sym", "w_mx_int8_per_group_sym",
-                            "w_uint4_per_channel_a_int8_per_tensor", "w_uint4_per_group_a_int8_per_tensor", "w_bfp16_per_group_sym",
-                            None
-                        ])
+                            choices for users: [w_fp8_a_fp8, w_int4_per_channel_sym, w_uint4_per_group_asym, w_int4_per_group_sym]", default=None,
+                        )
     parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
-    parser.add_argument("--pre_quantization_optimization",
-                        help="Pre Quantization Optimization.",
-                        choices=["rotation", "smoothquant"],
-                        action='append',
-                        default=[])
+    parser.add_argument("--pre_quantization_optimization", help="Pre Quantization Optimization.", choices=["rotation", "smoothquant"], action='append', default=[])
     parser.add_argument("--pre_optimization_config_file_path", help="The JSON file path of pre-optimization config.", type=str, default=None)
-    parser.add_argument("--quant_algo",
-                        help="Quantization Algorithms.",
-                        default=None,
-                        choices=["awq", "gptq", "autosmoothquant", None])
+    parser.add_argument("--quant_algo", help="Quantization Algorithms.", default=None, choices=["awq", "gptq", "autosmoothquant", None])
     parser.add_argument("--quant_algo_config_file_path", help="The JSON file path of quantization algorithm config.", type=str, default=None)
+    parser.add_argument('--exclude_layers', type=str,
+                        nargs='*',  # Allows to pass a list of strings
+                        default=None,  # Default is None to allow model-specific layer exclusion
+                        help='List of layers to exclude from quantization. Default depends on model type. Usage: `--exclude_layers "*down_proj*" "*31.fc*" "*k_proj"`. To avoid excluding layers at all, simply use `--exclude_layers` without any argument.')
 
-    parser.add_argument("--model_export",
-                        help="Model export format",
-                        default=None,
-                        action="append",
-                        choices=[None, "onnx", "vllm_adopted_safetensors", "quark_safetensors", "gguf"])
-
-    parser.add_argument("--custom_mode", help="When selecting `--custom_mode awq` or `--custom_mode fp8`, this legacy argument allows to export FP8 and AWQ models in the custom format they were exported with with quark<1.0, with custom config saved in the config.json, and config checkpoint format (AWQ uses `qzeros`, `qweight`, transposed `scales`).", default="quark", type=str, choices=["quark", "awq", "fp8"])
-
-    parser.add_argument("--torch_compile", help="Model torch compile", action="store_true")
-
+    # Argument for reloading
     parser.add_argument("--safetensors_model_reload", help="Safetensors model reload", action="store_true")
     parser.add_argument("--safetensors_model_dir", help="directory of safetensors model")
-
-    parser.add_argument("--params_save", help="Model parameters save", action='store_true')
-    parser.add_argument("--save_dir", help="Directory to save model parameters as safetensors or pth, in the case when --params_save is used.", default="model_params")
-
     parser.add_argument("--params_load", help="Model parameters load", action="store_true")
     parser.add_argument("--json_path", help="Specify the path of saved json file")
     parser.add_argument("--safetensors_path", help="Specify the path of saved safetensors file")
 
-    parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
+    # Argument for export
+    parser.add_argument("--model_export", help="Model export format", default=None, action="append", choices=[None, "onnx", "quark_safetensors", "gguf"])
+    parser.add_argument("--custom_mode", help="When selecting `--custom_mode awq` or `--custom_mode fp8`, this legacy argument allows to export FP8 and AWQ models in the custom format they were exported with with quark<1.0, with custom config saved in the config.json, and config checkpoint format (AWQ uses `qzeros`, `qweight`, transposed `scales`).", default="quark", type=str, choices=["quark", "awq", "fp8"])
+    parser.add_argument("--torch_compile", help="Model torch compile", action="store_true")
+    parser.add_argument("--pack_method", type=str, help="Pack method for awq_export", default="reorder", choices=["order", "reorder"])
+    parser.add_argument("--output_dir", default="exported_model")
+    parser.add_argument("--no_weight_matrix_merge", help="Whether to merge weight matrix when dump llm-specific quantized model", action='store_true')
+
+    # Argument for saving
+    parser.add_argument("--params_save", help="Model parameters save", action='store_true')
+    parser.add_argument("--save_dir", help="Directory to save model parameters as safetensors or pth, in the case when --params_save is used.", default="model_params")
 
     # Argument for evaluation
     parser.add_argument("--skip_evaluation", action='store_true')
@@ -216,16 +176,11 @@ if __name__ == "__main__":
     parser.add_argument("--ppl_eval_for_kv_cache_context_size", type=int, help="Context size used in PPL evaluation for KV cache.", default=1024)
     parser.add_argument("--ppl_eval_for_kv_cache_sample_size", type=int, help="Sample size used in PPL evaluation for KV cache.", default=512)
     parser.add_argument("--ppl_eval_for_kv_cache_patch_size", type=int, help="Patch size used in PPL evaluation for KV cache.", default=None)
-    parser.add_argument("--pack_method", type=str, help="Pack method for awq_export", default="reorder", choices=["order", "reorder"])
-
-    # Add the --exclude_layers option with default layer exclusion being determined by the model type
-    parser.add_argument(
-        '--exclude_layers',
-        type=str,
-        nargs='*',  # Allows to pass a list of strings
-        default=None,  # Default is None to allow model-specific layer exclusion
-        help='List of layers to exclude from quantization. Default depends on model type. Usage: `--exclude_layers "*down_proj*" "*31.fc*" "*k_proj"`. To avoid excluding layers at all, simply use `--exclude_layers` without any argument.'
-    )
+    parser.add_argument("--eval_batch_size", type=str, default=8, metavar="auto|auto:N|N", help="Batch size for evaluation. Acceptable values are 'auto', 'auto:N' or N, where N is an integer. Default 1.")
+    parser.add_argument("--max_eval_batch_size", type=int, default=None, metavar="N", help="Maximal batch size to try with --batch_size auto.")
+    parser.add_argument("--num_eval_data", help="Number of samples for evaluation. The default value is -1, which means the entire dataset is used for evaluation.", type=int, default=-1)
+    parser.add_argument("--num_fewshot", type=int, default=None, metavar="N", help="Number of examples in few-shot context")
+    parser.add_argument("--apply_chat_template", action="store_true", help="Providing `--apply_chat_template` without an argument will apply the default chat template to the prompt.")
 
     args = parser.parse_args()
 
