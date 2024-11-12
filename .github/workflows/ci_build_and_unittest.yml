@@ -22,10 +22,10 @@ permissions:
   id-token: write
   pull-requests: write
 
-# needs to make sure action can clean up workspace if abort this workflow
-# concurrency:
-#   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
-#   cancel-in-progress: true
+# if using 'cancel-in-progress: true', needs to make sure all files in workspace can be written by action before the suspension.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: false
 
 jobs:
   build-install-test:

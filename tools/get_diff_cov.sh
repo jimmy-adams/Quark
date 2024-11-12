@@ -15,8 +15,14 @@
 # kindly reminder: please make sure your current env can run quark, refer to the 'Installation Guide' part in docs/source/install.rst.
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-cd ${SCRIPT_DIR}/../
+WKSPACE_ROOT_DIR=${SCRIPT_DIR}/../
+cd ${WKSPACE_ROOT_DIR}
+# in docker environment, needs to add the current path to git safe.dir, otherwise cannot use 'diff-cover' to compare with main branch.
+if ! git config --local --get-all safe.directory | grep -q "^$WKSPACE_ROOT_DIR$"; then
+    git config --local --add safe.directory $WKSPACE_ROOT_DIR
+fi
 test_cases=$1
+test_cases="${test_cases#*test/}"
 pip uninstall quark -y
 pip install -e .
 pip install -r requirements.txt
@@ -38,6 +44,7 @@ mkdir diff_cov_result
 if [ -f coverage.xml ]; then
     # diff-cover needs to compare with a target branch.
     # For example, if your branch will be merged into main, then the target branch is main:
+    echo "#### the diff coverage rate with main is: ####"
     diff-cover --compare-branch remotes/origin/main --html-report diff_cov_result/index.html coverage.xml
     sed -n 's/.*<li><b>Coverage<\/b>: \([0-9]\+%\)<\/li>.*/\1/p' diff_cov_result/index.html
 fi

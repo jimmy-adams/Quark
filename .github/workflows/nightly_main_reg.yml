@@ -1,8 +1,10 @@
 name: Nightly Main Reg
 
 on:
-  schedule:
-  - cron: '00 13 * * *'
+  workflow_run:
+    workflows: ["Build and Upload Package"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -31,14 +33,20 @@ jobs:
       - name: Check if updated
         id: get_names
         run: |
-          if [[ ${{ github.event_name }} == "schedule" ]]; then
+          if [[ ${{ github.event_name }} == "workflow_run" ]]; then
             commit_id=$(git rev-parse origin/main)
-            if grep -q "linux_gpu_amd, $commit_id" $GITHUB_WORKSPACE/testreports_history.md; then
-              echo "This commit in main '$commit_id' has testreports."
-              branch_name=''
+            if [[ ${{ github.event.workflow_run.conclusion }} == "success" ]]; then
+              echo "today's packaging successed, so continue to run regression tests."
+              if grep -q "linux_gpu_amd, $commit_id" $GITHUB_WORKSPACE/testreports_history.md; then
+                echo "This commit in main '$commit_id' has testreports."
+                branch_name=''
+              else
+                echo "This commit in main '$commit_id' does not have testreports, needs to run regression."
+                branch_name='main'
+              fi
             else
-              echo "This commit in main '$commit_id' doesnot have testreports, needs to run regression."
-              branch_name='main'
+              echo "today's packaging failed, so stop the regression tests."
+              branch_name=''
             fi
           else
             branch_name="${{ steps.manual_triggered.outputs.manual_branch }}"
@@ -76,7 +84,7 @@ jobs:
       - get_branch
       - check_permission
     uses: ./.github/workflows/_reg-test.yml
-    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && needs.check_permission.outputs.permitted == 'true')) && needs.get_branch.outputs.branch_to_run != ''
+    if: (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && needs.check_permission.outputs.permitted == 'true')) && needs.get_branch.outputs.branch_to_run != ''
     with:
       branch: ${{ needs.get_branch.outputs.branch_to_run }}
       trigger: ${{ github.event_name }}

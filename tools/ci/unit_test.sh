@@ -123,7 +123,8 @@ unit_test(){
 }
 
 clear_wkspace(){
-    echo "docker starts with root permission, so needs to change the files' permission in workspace."
+    # docker starts with root permission, so needs to change the files' permission in workspace.
+    echo "clearing workspace..."
     if [ "$(id -u)" -eq 0 ]; then
         chmod -R 777 ${WKSPACE_ROOT_DIR}
     fi
