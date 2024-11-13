@@ -2,17 +2,18 @@
 # Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import copy
 import unittest
+import numpy as np
 import torch
 import torch.nn as nn
-import numpy as np
 import onnxruntime
-import copy
+
+from pathlib import Path
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
-from pathlib import Path
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
@@ -77,7 +78,6 @@ def prepare_model(output_dir):
     model = DoubleConvModel()
 
     dummy_input = torch.randn(1, 3, 4, 4)
-
     onnx_model_path = Path(output_dir, 'double_conv_model.onnx').as_posix()
     onnx_quantized_model_path = Path(output_dir, "double_conv_model_quantized.onnx").as_posix()
     torch.onnx.export(model,

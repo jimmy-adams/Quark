@@ -8,6 +8,8 @@ import torch.nn as nn
 import numpy as np
 import onnxruntime
 import copy
+
+from pathlib import Path
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.config import Config
@@ -18,6 +20,7 @@ from onnxruntime.quantization.quant_utils import QuantType, QuantFormat
 from quark.onnx.quant_utils import is_ort_version_below, PowerOfTwoMethod
 from typing import Any
 from quark.onnx.quantization.config.custom_config import DEFAULT_ADAROUND_PARAMS
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
@@ -76,13 +79,14 @@ class DoubleConvModel(nn.Module):
         return x
 
 
-def prepare_model():
+def prepare_model(output_dir):
     torch.manual_seed(42)
     model = DoubleConvModel()
 
     dummy_input = torch.randn(1, 3, 4, 4)
 
-    onnx_model_path = 'double_conv_model.onnx'
+    onnx_model_path = Path(output_dir, 'double_conv_model.onnx').as_posix()
+    onnx_quantized_model_path = Path(output_dir, "double_conv_model_quantized.onnx").as_posix()
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -91,7 +95,7 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return "double_conv_model.onnx", "double_conv_model_quantized.onnx"
+    return onnx_model_path, onnx_quantized_model_path
 
 def generate_int4_config(config_name: str) -> Any:
     if is_ort_version_below("1.19.0"):
@@ -191,8 +195,8 @@ def infer_quantized_model(quantized_model_path):
 
 class TestQuantization(unittest.TestCase):
 
-    def tensor_quantize(self, config):
-        input_model_path, output_model_path = prepare_model()
+    def tensor_quantize(self, config, output_dir):
+        input_model_path, output_model_path = prepare_model(output_dir)
         data_reader = prepare_data()
         quant_config = prepare_config(config)
         quantizer = prepare_quantizer(quant_config)
@@ -212,39 +216,44 @@ class TestQuantization(unittest.TestCase):
             output = infer_quantized_model(quantized_model_path)
         return output
 
-    def exec_quantize(self, config_name):
+    def exec_quantize(self, config_name, tmpdir):
         if is_ort_version_below("1.19.0"):
             with self.assertRaises(Exception) as context:
                 config = generate_int4_config(config_name)
             self.assertIn("The onnxruntime version is below 1.19.0 and does not support int4 and uint4 quantization.", str(context.exception))
         else:
             config = generate_int4_config(config_name)
-            output = self.tensor_quantize(config)
+            output = self.tensor_quantize(config, tmpdir)
 
             if output:
                 golden = np.array([[-0.5092657]], dtype=np.float32)
                 comp_equal = np.allclose(output, golden, atol=1e-1)
                 self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_U4S4_POF2S(self):
+    @use_temporary_directory
+    def test_quantize_U4S4_POF2S(self, tmpdir: str):
         config_name = "U4S4_AAWS_POF2S"
-        self.exec_quantize(config_name)
+        self.exec_quantize(config_name, tmpdir)
 
-    def test_quantize_U4S4(self):
+    @use_temporary_directory
+    def test_quantize_U4S4(self, tmpdir: str):
         config_name = "U4S4_AAWS"
-        self.exec_quantize(config_name)
+        self.exec_quantize(config_name, tmpdir)
 
-    def test_quantize_S4S4(self):
+    @use_temporary_directory
+    def test_quantize_S4S4(self, tmpdir: str):
         config_name = "U4S4_AAWS"
-        self.exec_quantize(config_name)
+        self.exec_quantize(config_name, tmpdir)
 
-    def test_quantize_U4S4_ADAROUND(self):
+    @use_temporary_directory
+    def test_quantize_U4S4_ADAROUND(self, tmpdir: str):
         config_name = "U4S4_AAWS_ADAROUND"
-        self.exec_quantize(config_name)
+        self.exec_quantize(config_name, tmpdir)
 
-    def test_quantize_S4S4_ADAROUND(self):
+    @use_temporary_directory
+    def test_quantize_S4S4_ADAROUND(self, tmpdir: str):
         config_name = "S4S4_AAWS_ADAROUND"
-        self.exec_quantize(config_name)
+        self.exec_quantize(config_name, tmpdir)
 
 if __name__ == '__main__':
     unittest.main()

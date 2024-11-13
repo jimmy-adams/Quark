@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import time
+import tempfile
 import unittest
 
 import onnx
@@ -11,8 +12,9 @@ from onnx.onnx_ml_pb2 import TensorProto
 import onnxruntime
 import numpy as np
 import torch
-
 import torch.nn as nn
+
+from pathlib import Path
 from onnxruntime.quantization import CalibrationDataReader
 
 from quark.torch.quantization.config.type import Dtype
@@ -22,9 +24,10 @@ from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize
 from quark.onnx import get_library_path
 from quark.onnx import ModelQuantizer, CalibrationMethod, VitisQuantFormat, VitisQuantType
 from quark.onnx.quantization.config.config import Config, QuantizationConfig
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 
-def create_custom_op(element_dtype: str) -> None:
+def create_custom_op(element_dtype: str, output_dir: str) -> None:
     graph_def = helper.make_graph(
         nodes=[
             helper.make_node(
@@ -46,7 +49,8 @@ def create_custom_op(element_dtype: str) -> None:
         producer_name="onnx-example",
         ir_version=9,  # Specify the IR version here
         opset_imports=[helper.make_operatorsetid('', 19)])
-    onnx.save(model_def, "test.onnx")
+    onnx_model_path = Path(output_dir, 'test.onnx').as_posix()
+    onnx.save(model_def, onnx_model_path)
 
 quark_supported_elem_dtype = {
     "fp8_e4m3": Dtype.fp8_e4m3,
@@ -182,7 +186,7 @@ def load_test_case_result():
     }
     return result
 
-def compare_fixed_data(elem_dtype: str, device_type: str = 'CPU') -> None:
+def compare_fixed_data(output_dir: str, elem_dtype: str, device_type: str = 'CPU') -> None:
     result = load_test_case_result()
     test_tensor = result["input"]
 
@@ -210,7 +214,8 @@ def compare_fixed_data(elem_dtype: str, device_type: str = 'CPU') -> None:
     # Inference ONNX model and verify the results
     so = onnxruntime.SessionOptions()
     so.register_custom_ops_library(get_library_path(device_type))
-    ort_session = onnxruntime.InferenceSession("test.onnx",
+    onnx_model_path = Path(output_dir, 'test.onnx').as_posix()
+    ort_session = onnxruntime.InferenceSession(onnx_model_path,
                                                so,
                                                providers=[device_type + 'ExecutionProvider'])
     ort_inputs = {"input": test_tensor.numpy()}
@@ -226,7 +231,8 @@ def compare_fixed_data(elem_dtype: str, device_type: str = 'CPU') -> None:
           f"the differnece is {max_diff} and it costs {end_time-start_time:.2f}ms")
 
 
-def compare_random_data(elem_dtype: str, device_type: str = 'CPU') -> None:
+def compare_random_data(output_dir: str, elem_dtype: str, device_type: str = 'CPU') -> None:
+    onnx_model_path = Path(output_dir, 'test.onnx').as_posix()
     test_tensor = torch.randn(1, 32, 8, 8)
 
     block_size, axis = 32, 1
@@ -245,7 +251,7 @@ def compare_random_data(elem_dtype: str, device_type: str = 'CPU') -> None:
     # Inference ONNX model and verify the results
     so = onnxruntime.SessionOptions()
     so.register_custom_ops_library(get_library_path(device_type))
-    ort_session = onnxruntime.InferenceSession("test.onnx",
+    ort_session = onnxruntime.InferenceSession(onnx_model_path,
                                                so,
                                                providers=[device_type + 'ExecutionProvider'])
     ort_inputs = {"input": test_tensor.numpy()}
@@ -261,23 +267,23 @@ def compare_random_data(elem_dtype: str, device_type: str = 'CPU') -> None:
           f"the differnece is {max_diff} and it costs {end_time-start_time:.2f}ms")
 
 
-def verify_mx_fixneuron():
+def verify_mx_fixneuron(output_dir: str) -> None:
     for key in quark_supported_elem_dtype.keys():
         if key == 'fp4':
-            create_custom_op('fp4_e2m1')  # Different name for fp4
+            create_custom_op('fp4_e2m1', output_dir)  # Different name for fp4
         else:
-            create_custom_op(key)
+            create_custom_op(key, output_dir)
 
         if key == 'int8':  # No fixed groundtruth for int8, so exclude it here
             continue
 
-        compare_fixed_data(key)
+        compare_fixed_data(output_dir, key)
         if 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
-            compare_fixed_data(key, 'CUDA')
+            compare_fixed_data(output_dir, key, 'CUDA')
 
-        compare_random_data(key)
+        compare_random_data(output_dir, key)
         if 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
-            compare_random_data(key, 'CUDA')
+            compare_random_data(output_dir, key, 'CUDA')
 
 # ==========================================================================
 
@@ -330,13 +336,14 @@ class SimpleConvModel(nn.Module):
         return x
 
 
-def prepare_model():
+def prepare_model(output_dir):
     torch.manual_seed(42)
     model = SimpleConvModel()
 
     dummy_input = torch.randn(1, 3, 4, 4)
 
-    onnx_model_path = 'simple_conv_model.onnx'
+    onnx_model_path = Path(output_dir, 'simple_conv_model.onnx').as_posix()
+    onnx_quantized_model_path = Path(output_dir, "simple_conv_model_quantized.onnx").as_posix()
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -345,7 +352,7 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return "simple_conv_model.onnx", "simple_conv_model_quantized.onnx"
+    return onnx_model_path, onnx_quantized_model_path
 
 
 def prepare_config(element_dtype='int8'):
@@ -403,8 +410,8 @@ def infer_quantized_model(quantized_model_path, device='cpu'):
     return output
 
 
-def tensor_quantize():
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(output_dir):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config()
     quantizer = prepare_quantizer(quant_config)
@@ -416,8 +423,9 @@ def tensor_quantize():
 class TestTensorQuantize(unittest.TestCase):
 
     # By default, we test the MXINT8 quantization running on CPU
-    def test_quantize_MX(self):
-        output = tensor_quantize()
+    @use_temporary_directory
+    def test_quantize_MX(self, tmpdir: str):
+        output = tensor_quantize(tmpdir)
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
@@ -425,7 +433,8 @@ class TestTensorQuantize(unittest.TestCase):
 if __name__ == "__main__":
     # Verify the function of mxfixneuron, we should ensure
     # its output is consistent with torch API
-    verify_mx_fixneuron()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        verify_mx_fixneuron(output_dir=tmpdir)
 
     # Verify the quantized model
     unittest.main()

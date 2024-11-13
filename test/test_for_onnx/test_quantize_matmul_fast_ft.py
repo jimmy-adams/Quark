@@ -7,10 +7,12 @@ import torch
 import torch.nn as nn
 import numpy as np
 import onnxruntime
+from pathlib import Path
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import XINT8_ADAROUND_CONFIG, XINT8_WEIGHTSONLY_ADAROUND_CONFIG
 from quark.onnx.quantization.config.config import Config
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor_x = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -68,14 +70,15 @@ class SimpleConvModel(nn.Module):
         output = output.sum()
         return output
 
-def prepare_model():
+def prepare_model(output_dir):
     torch.manual_seed(42)
     model = SimpleConvModel()
 
     dummy_input_x = torch.randn(1, 3, 4, 4)
     dummy_input_y = torch.randn(4, 4)
 
-    onnx_model_path = 'simple_matmul_model.onnx'
+    onnx_model_path = Path(output_dir, 'simple_matmul_model.onnx').as_posix()
+    onnx_quantized_model_path = Path(output_dir, "simple_matmul_model_quantized.onnx").as_posix()
     torch.onnx.export(model,
                       dummy_input_x,
                       onnx_model_path,
@@ -84,7 +87,7 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return "simple_matmul_model.onnx", "simple_matmul_model_quantized.onnx"
+    return onnx_model_path, onnx_quantized_model_path
 
 
 def prepare_config(config):
@@ -118,8 +121,8 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(config):
-    input_model_path, output_model_path = prepare_model()
+def tensor_quantize(config, output_dir):
+    input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config(config)
     quantizer = prepare_quantizer(quant_config)
@@ -129,18 +132,20 @@ def tensor_quantize(config):
 
 
 class TestTensorQuantize(unittest.TestCase):
-    def test_quantize_fastfinetune(self):
+    @use_temporary_directory
+    def test_quantize_fastfinetune(self, tmpdir: str):
         config = XINT8_ADAROUND_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         print("output", output)
         print("output_tensor", output_tensor)
         self.assertEqual(np.all(comp_equal), True)
 
-    def test_quantize_weights_only_fastfinetune(self):
+    @use_temporary_directory
+    def test_quantize_weights_only_fastfinetune(self, tmpdir: str):
 
         config = XINT8_WEIGHTSONLY_ADAROUND_CONFIG
-        output = tensor_quantize(config)
+        output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         print("output", output)
         print("output_tensor", output_tensor)

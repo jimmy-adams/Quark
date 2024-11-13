@@ -8,11 +8,14 @@ import torch
 import torch.nn as nn
 import numpy as np
 import onnxruntime
+
+from pathlib import Path
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import BF16_CONFIG
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.operators.custom_ops import get_library_path
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 
 input_data = np.array([[[[0.26619988, 0.73333566, 0.32430612, 0.56555123, 0.78568403],
@@ -80,15 +83,16 @@ class Model(nn.Module):
         return x
 
 
-def prepare_model():
+def prepare_model(output_dir):
     torch.manual_seed(42)
 
     model = Model()
-    onnx_model_path = 'onnx_input.onnx'
-    quant_onnx_model_path_qdq = 'onnx_quantized_qdq.onnx'
-    quant_onnx_model_path_cast = 'onnx_quantized_cast.onnx'
 
     dummy_input = torch.randn([1, 3, 5, 5])
+    onnx_model_path = Path(output_dir, 'onnx_input.onnx').as_posix()
+    onnx_quantized_model_path_qdq = Path(output_dir, "onnx_quantized_qdq.onnx").as_posix()
+    onnx_quantized_model_path_clip = Path(output_dir, "onnx_quantized_clip.onnx").as_posix()
+
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -99,7 +103,7 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return onnx_model_path, quant_onnx_model_path_qdq, quant_onnx_model_path_cast
+    return onnx_model_path, onnx_quantized_model_path_qdq, onnx_quantized_model_path_clip
 
 
 def prepare_config(config, is_insert_clip_bfloat16_qdq):
@@ -140,13 +144,13 @@ def infer_quantized_model(input_data, quantized_model_path):
     return output
 
 
-def tensor_quantize(input_data, is_replace_bfloat16_qdq_cast):
+def tensor_quantize(input_data, is_replace_bfloat16_qdq_clip, output_dir):
     data_reader = prepare_data(input_data)
-    input_model_path, output_model_path_qdq, output_model_path_cast = prepare_model()
-    quant_config = prepare_config(BF16_CONFIG, is_replace_bfloat16_qdq_cast)
+    input_model_path, output_model_path_qdq, output_model_path_clip = prepare_model(output_dir)
+    quant_config = prepare_config(BF16_CONFIG, is_replace_bfloat16_qdq_clip)
     quantizer = prepare_quantizer(quant_config)
-    if is_replace_bfloat16_qdq_cast:
-        quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path_cast, data_reader)
+    if is_replace_bfloat16_qdq_clip:
+        quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path_clip, data_reader)
     else:
         quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path_qdq, data_reader)
     output = infer_quantized_model(input_data, quantized_model_path)
@@ -154,12 +158,13 @@ def tensor_quantize(input_data, is_replace_bfloat16_qdq_cast):
 
 
 class TestTensorQuantize(unittest.TestCase):
-    def test_quantize_MultiMulAddModel(self):
-        output_qdq, quantized_model_path_qdq = tensor_quantize(input_data, False)
-        output_cast, quantized_model_path_cast = tensor_quantize(input_data, True)
+    @use_temporary_directory
+    def test_quantize_MultiMulAddModel(self, tmpdir: str):
+        output_qdq, quantized_model_path_qdq = tensor_quantize(input_data, False, tmpdir)
+        output_clip, quantized_model_path_clip = tensor_quantize(input_data, True, tmpdir)
         comp_equal = np.allclose(output_qdq, golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
-        comp_equal = np.allclose(output_cast, output_qdq, atol=1e-1)
+        comp_equal = np.allclose(output_clip, output_qdq, atol=1e-1)
         self.assertEqual(comp_equal, True)
 
 

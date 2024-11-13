@@ -2,7 +2,7 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-
+import tempfile
 import argparse
 from typing import Any, Tuple
 import onnx
@@ -10,16 +10,18 @@ from onnx import helper
 from onnx.onnx_ml_pb2 import TensorProto
 import onnxruntime
 import numpy as np
+from pathlib import Path
 from quark.onnx.operators.custom_ops import get_library_path
 
 data_type_mapping = {"float32": TensorProto.FLOAT, "bfloat16": TensorProto.BFLOAT16}
 
 
-def run(inputs: Any) -> Any:
+def run(inputs: Any, output_dir: str) -> Any:
+    onnx_model_path = Path(output_dir, 'test.onnx').as_posix()
     # Load library and create session
     so = onnxruntime.SessionOptions()
     so.register_custom_ops_library(get_library_path("CPU"))
-    ort_session = onnxruntime.InferenceSession("test.onnx", so, providers=['CPUExecutionProvider'])
+    ort_session = onnxruntime.InferenceSession(onnx_model_path, so, providers=['CPUExecutionProvider'])
 
     # Session run 5 cycles
     for _ in range(5):
@@ -57,7 +59,7 @@ if __name__ == "__main__":
         ref = ReferenceEvaluator(onnx_model)
         return ref.run(None, {"X": arr.astype(np.float32)})[0]
 
-    def _create_model(data_type: TensorProto.DataType, data_shape: Tuple[int, ...]) -> None:
+    def _create_model(data_type: TensorProto.DataType, data_shape: Tuple[int, ...], output_dir: str) -> None:
         gamma = np.ones(data_shape).astype(np.float32)
         beta = np.zeros(data_shape).astype(np.float32)
 
@@ -85,7 +87,8 @@ if __name__ == "__main__":
         produce_opset_version = 11  # you could set any opset here
         opset_imports = [onnx.helper.make_operatorsetid("", produce_opset_version)]
         model_def = helper.make_model(graph_def, producer_name="quark.onnx", ir_version=8, opset_imports=opset_imports)
-        onnx.save(model_def, "test.onnx")
+        onnx_model_path = Path(output_dir, 'test.onnx').as_posix()
+        onnx.save(model_def, onnx_model_path)
 
     if data_type == TensorProto.FLOAT:
         # x = np.ones(data_shape).astype(np.float32)
@@ -97,7 +100,8 @@ if __name__ == "__main__":
     else:
         raise ValueError("data type {} is not supported yet.".format(data_type))
 
-    _create_model(data_type, data_shape[1:2])
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _create_model(data_type, data_shape[1:2], output_dir=tmpdir)
 
-    y = run({"x": x})
-    print("x : {} \ny : {}".format(x, y))
+        y = run({"x": x}, output_dir=tmpdir)
+        print("x : {} \ny : {}".format(x, y))

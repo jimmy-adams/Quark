@@ -8,10 +8,13 @@ import torch
 import torch.nn as nn
 import numpy as np
 import onnxruntime
+
+from pathlib import Path
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import XINT8_CONFIG
 from quark.onnx.quantization.config.config import Config
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 
 input_data = np.array([[[[0.26619988, 0.73333566, 0.32430612, 0.56555123, 0.78568403],
@@ -79,12 +82,12 @@ class RemoveQDQBetweenOpsModel(nn.Module):
         return x
 
 
-def prepare_model():
+def prepare_model(output_dir):
     torch.manual_seed(42)
 
     model = RemoveQDQBetweenOpsModel()
-    onnx_model_path = 'remove_qdq_between_ops.onnx'
-    quant_onnx_model_path = 'remove_qdq_between_ops_quantized.onnx'
+    onnx_model_path = Path(output_dir, 'remove_qdq_between_ops.onnx').as_posix()
+    onnx_quantized_model_path = Path(output_dir, "remove_qdq_between_ops_quantized.onnx").as_posix()
 
     dummy_input = torch.randn([1, 3, 5, 5])
     torch.onnx.export(model,
@@ -97,7 +100,7 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return onnx_model_path, quant_onnx_model_path
+    return onnx_model_path, onnx_quantized_model_path
 
 
 def prepare_config(config, betweenops):
@@ -136,9 +139,9 @@ def infer_quantized_model(input_data, quantized_model_path):
     return output
 
 
-def tensor_quantize(input_data, betweenops):
+def tensor_quantize(input_data, betweenops, output_dir):
     data_reader = prepare_data(input_data)
-    input_model_path, output_model_path = prepare_model()
+    input_model_path, output_model_path = prepare_model(output_dir)
     quant_config = prepare_config(XINT8_CONFIG, betweenops)
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
@@ -147,16 +150,18 @@ def tensor_quantize(input_data, betweenops):
 
 
 class TestTensorQuantize(unittest.TestCase):
-    def test_quantize_MultiMulAddModel(self):
+    @use_temporary_directory
+    def test_quantize_MultiMulAddModel(self, tmpdir: str):
         with self.assertLogs('quark.onnx.tools.remove_qdq_between_ops_screen', level='INFO') as cm:
-            output, quantized_model_path = tensor_quantize(input_data, [('Conv', 'Relu'), ('Conv', 'LeakyRelu'), ('Conv', 'PRelu'), ('Mul', 'Add')])
+            output, quantized_model_path = tensor_quantize(input_data, [('Conv', 'Relu'), ('Conv', 'LeakyRelu'), ('Conv', 'PRelu'), ('Mul', 'Add')], tmpdir)
         self.assertTrue(any("Removed QuantizeLinear & DequantizeLinear operations: " in message for message in cm.output))
         comp_equal = np.allclose(output, golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
 
-    def test_quantize_MultiMulAddModel_raise_config(self):
+    @use_temporary_directory
+    def test_quantize_MultiMulAddModel_raise_config(self, tmpdir: str):
         with self.assertLogs('quark.onnx.quantize_screen', level='WARNING') as cm:
-            output, quantized_model_path = tensor_quantize(input_data, ('Conv', 'Relu'))
+            output, quantized_model_path = tensor_quantize(input_data, ('Conv', 'Relu'), tmpdir)
         self.assertTrue(any("'RemoveQDQBetweenOps' should be a list of (str, str) tuples. Actual: " in message for message in cm.output))
         comp_equal = np.allclose(output, golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)

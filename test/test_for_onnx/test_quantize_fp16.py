@@ -15,6 +15,8 @@ from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quant_utils import is_ort_version_below, convert_fp16_scale_to_fp32
+from pathlib import Path
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 fp16_input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                                 [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -73,7 +75,10 @@ class DoubleConvModel(nn.Module):
         x = self.fc(x)
         return x
 
-def prepare_cast_model():
+def prepare_cast_model(output_dir):
+    onnx_model_path = Path(output_dir, 'cast_model.onnx').as_posix()
+    onnx_quantized_model_path = Path(output_dir, "cast_model_quantized.onnx").as_posix()
+
     cast_node = helper.make_node(
         'Cast',
         inputs=['input'],
@@ -93,11 +98,14 @@ def prepare_cast_model():
 
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
     model.ir_version = 9
-    onnx.save(model, 'cast_model.onnx')
+    onnx.save(model, onnx_model_path)
 
-    return 'cast_model.onnx', 'cast_model_quantized.onnx'
+    return onnx_model_path, onnx_quantized_model_path
 
-def prepare_constant_of_shape_model():
+def prepare_constant_of_shape_model(output_dir):
+
+    onnx_model_path = Path(output_dir, 'constant_of_shape_model.onnx').as_posix()
+
     input_shape_tensor = helper.make_tensor_value_info("input_shape", TensorProto.INT64, [4])
 
     constant_of_shape_node = helper.make_node(
@@ -119,17 +127,18 @@ def prepare_constant_of_shape_model():
     model = helper.make_model(graph, producer_name='onnx-example')
 
     model.ir_version = 9
-    onnx.save(model, 'constant_of_shape_model.onnx')
-    return 'constant_of_shape_model.onnx'
+    onnx.save(model, onnx_model_path)
+    return onnx_model_path
 
-def prepare_model():
+def prepare_model(output_dir):
     torch.manual_seed(42)
     model = DoubleConvModel()
     model = model.half()
 
     dummy_input = torch.randn(1, 3, 4, 4).half()
 
-    onnx_model_path = 'double_conv_model.onnx'
+    onnx_model_path = Path(output_dir, 'double_conv_model.onnx').as_posix()
+    onnx_quantized_model_path = Path(output_dir, "double_conv_model_quantized.onnx").as_posix()
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -138,7 +147,7 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return "double_conv_model.onnx", "double_conv_model_quantized.onnx"
+    return onnx_model_path, onnx_quantized_model_path
 
 
 def prepare_config():
@@ -185,8 +194,9 @@ def tensor_quantize(input_model_path, output_model_path, input_tensor):
 
 class TestTensorQuantize(unittest.TestCase):
 
-    def test_quantize_fp16(self):
-        input_model_path, output_model_path = prepare_model()
+    @use_temporary_directory
+    def test_quantize_fp16(self, tmpdir: str):
+        input_model_path, output_model_path = prepare_model(tmpdir)
         output = tensor_quantize(input_model_path, output_model_path, fp16_input_tensor)
         if is_ort_version_below("1.18.0"):
             golden = np.array([[-0.5093]], dtype=np.float16)
@@ -194,8 +204,9 @@ class TestTensorQuantize(unittest.TestCase):
             golden = np.array([[0.]], dtype=np.float16)
         self.assertEqual(output, golden)
 
-    def test_quantize_fp16_cast(self):
-        input_model_path, output_model_path = prepare_cast_model()
+    @use_temporary_directory
+    def test_quantize_fp16_cast(self, tmpdir: str):
+        input_model_path, output_model_path = prepare_cast_model(tmpdir)
         output = tensor_quantize(input_model_path, output_model_path, fp16_input_cast_tensor)
         if is_ort_version_below("1.18.0"):
             golden = np.array([[1.0]], dtype=np.float16)
@@ -203,8 +214,9 @@ class TestTensorQuantize(unittest.TestCase):
             golden = np.array([[1.0]], dtype=np.float16)
         self.assertEqual(output, golden)
 
-    def test_quantize_fp16_constant_of_shape_node(self):
-        model_path = prepare_constant_of_shape_model()
+    @use_temporary_directory
+    def test_quantize_fp16_constant_of_shape_node(self, tmpdir: str):
+        model_path = prepare_constant_of_shape_model(tmpdir)
         convert_fp16_scale_to_fp32(model_path, False)
 
 

@@ -3,16 +3,17 @@
 # SPDX-License-Identifier: MIT
 #
 import unittest
+import numpy as np
 import torch
 import torch.nn as nn
-import numpy as np
-
 import onnxruntime
-from onnxruntime.quantization import CalibrationDataReader
 
+from pathlib import Path
+from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer, QuantFormat
 from quark.onnx.quantization.config.config import Config, QuantizationConfig
 from quark.onnx.quant_utils import PowerOfTwoMethod, QuantType
+from quark.shares.utils.testing_utils import use_temporary_directory
 
 
 input_data = np.array([[[[0.26619988, 0.73333566, 0.32430612, 0.56555123, 0.78568403],
@@ -73,14 +74,14 @@ class Int32BiasNpuCnnQuantizerModel(nn.Module):
         return x
 
 
-def prepare_model():
+def prepare_model(output_dir):
     torch.manual_seed(42)
 
     model = Int32BiasNpuCnnQuantizerModel()
-    onnx_model_path = 'int32_bias_npu_cnn_quantizer.onnx'
-    quant_onnx_model_path = 'int32_bias_npu_cnn_quantizer_quantized.onnx'
 
     dummy_input = torch.randn([1, 3, 5, 5])
+    onnx_model_path = Path(output_dir, 'int32_bias_npu_cnn_quantizer.onnx').as_posix()
+    onnx_quantized_model_path = Path(output_dir, "int32_bias_npu_cnn_quantizer_quantized.onnx").as_posix()
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -91,7 +92,7 @@ def prepare_model():
                       opset_version=17)
 
     print(f'Model has been saved to {onnx_model_path}')
-    return onnx_model_path, quant_onnx_model_path
+    return onnx_model_path, onnx_quantized_model_path
 
 
 def prepare_config(int32_bias=False):
@@ -130,9 +131,9 @@ def infer_quantized_model(input_data, quantized_model_path):
     return output
 
 
-def tensor_quantize(input_data, int32_bias):
+def tensor_quantize(input_data, int32_bias, output_dir):
     data_reader = prepare_data(input_data)
-    input_model_path, output_model_path = prepare_model()
+    input_model_path, output_model_path = prepare_model(output_dir)
     quant_config = prepare_config(int32_bias)
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
@@ -141,13 +142,15 @@ def tensor_quantize(input_data, int32_bias):
 
 
 class TestTensorQuantize(unittest.TestCase):
-    def test_quantize_npu_cnn_quantizer_int32_bias_true(self):
-        output, quantized_model_path = tensor_quantize(input_data, True)
+    @use_temporary_directory
+    def test_quantize_npu_cnn_quantizer_int32_bias_true(self, tmpdir: str):
+        output, quantized_model_path = tensor_quantize(input_data, True, tmpdir)
         comp_equal = np.allclose(output, int32_bias_true_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
 
-    def test_quantize_npu_cnn_quantizer_int32_bias_false(self):
-        output, quantized_model_path = tensor_quantize(input_data, False)
+    @use_temporary_directory
+    def test_quantize_npu_cnn_quantizer_int32_bias_false(self, tmpdir: str):
+        output, quantized_model_path = tensor_quantize(input_data, False, tmpdir)
         comp_equal = np.allclose(output, int32_bias_false_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
 

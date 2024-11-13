@@ -137,7 +137,6 @@ def tensor_quantize(output_dir):
 
     quant_config.global_quant_config.extra_options["CopySharedInit"] = None
     quantizer = prepare_quantizer(quant_config)
-    output_model_path2 = "new_output.onnx"
     output_model_path2 = Path(output_dir, "new_output.onnx").as_posix()
     data_reader.rewind()
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path2, data_reader)
