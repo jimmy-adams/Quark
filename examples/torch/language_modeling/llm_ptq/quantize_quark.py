@@ -113,7 +113,7 @@ def main(args: argparse.Namespace) -> None:
     # 9. (Optional) Model Evaluation
     if not args.skip_evaluation:
         print("\n[INFO]: Evaluating ...")
-        eval_model(args, model, main_device, save_metrics_to_csv=args.save_metrics_to_csv, output_dir=args.output_dir)
+        eval_model(args, model, main_device, save_metrics_to_csv=args.save_metrics_to_csv, output_dir=args.metrics_output_dir)
 
 
 if __name__ == "__main__":
@@ -171,6 +171,7 @@ if __name__ == "__main__":
     # Argument for evaluation
     parser.add_argument("--skip_evaluation", action='store_true')
     parser.add_argument("--save_metrics_to_csv", action="store_true")
+    parser.add_argument("--metrics_output_dir", default="metrics_output_dir", help="Output path of csv with metrics.")
     parser.add_argument("--tasks", default=None, type=str, metavar="task1,task2", help="Comma-separated list of task names or task groupings to evaluate on.")
     parser.add_argument("--use_ppl_eval_for_kv_cache", action="store_true")
     parser.add_argument("--ppl_eval_for_kv_cache_context_size", type=int, help="Context size used in PPL evaluation for KV cache.", default=1024)

@@ -17,7 +17,7 @@ import argparse
 from datasets import load_dataset
 
 
-def eval_model(args: argparse.Namespace, model: nn.Module, main_device, output_dir: Union[Path, str], save_metrics_to_csv: bool = False):
+def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_metrics_to_csv: bool = False, output_dir: Union[Path, str] = 'metrics_output_dir'):
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
     tokenizer = AutoTokenizer.from_pretrained(args.model_dir, trust_remote_code=True,)
 
