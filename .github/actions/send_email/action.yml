@@ -17,14 +17,14 @@ runs:
       id: get_committers
       shell: bash
       run: |
-        if [[ ${{ github.event_name }} == "schedule" ]]; then
-          echo "schedule triggered, send email to the users who committed in 48h and cc to quark managers."
-          COMMITTERS=$(git log --since="48 hours ago" --pretty=format:"%ae" | sort | uniq)
-          CC_TO="wei.luo@amd.com, xinjun.niu@amd.com, Chao.Li@amd.com, xin.li01@amd.com, yuzho@amd.com"
-        else
+        if [[ ${{ github.event_name }} == "workflow_dispatch" ]]; then
           echo "workflow_dispatch triggered, only send email to the user who triggered this action."
           COMMITTERS="${{ github.actor }}@amd.com"
           CC_TO="yuzho@amd.com"
+        else
+          echo "schedule triggered or workflow_run triggered, send email to the users who committed in 48h and cc to quark managers."
+          COMMITTERS=$(git log --since="48 hours ago" --pretty=format:"%ae" | sort | uniq)
+          CC_TO="wei.luo@amd.com, xinjun.niu@amd.com, Chao.Li@amd.com, xin.li01@amd.com, yuzho@amd.com, Thiago.FernandesCrepaldi@amd.com"
         fi
         if [ $(echo "$COMMITTERS" | wc -l) -eq 1 ]; then
           echo "::set-output name=committers::$COMMITTERS"
