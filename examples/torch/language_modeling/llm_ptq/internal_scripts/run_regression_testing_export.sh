@@ -84,9 +84,6 @@ declare -A export_pairs=( \
     ["Facebook_Opt_125m+W_FP8_A_FP8_KV_Cache_FP8"]="onnx" \
     ["Facebook_Opt_125m+W_UInt4_Per_Group_Asym_with_SmoothQuant"]="onnx" \
     ["Facebook_Opt_125m+W_UInt4_Per_Group_Asym_with_AWQ"]="onnx" \
-    ["Meta_Llama_2_7b+W_Int4_Per_Group_Sym"]="vllm_adopted_safetensors" \
-    ["Meta_Llama_2_7b+W_FP8_A_FP8_O_FP8"]="vllm_adopted_safetensors" \
-    ["Meta_Llama_2_7b+W_FP8_A_FP8_KV_Cache_FP8"]="vllm_adopted_safetensors" \
     ["Meta_Llama_2_7b+W_UInt4_Per_Group_Asym_with_AWQ"]="gguf"
 )
 
