@@ -79,7 +79,7 @@ def main(args: argparse.Namespace) -> None:
         if "quark_safetensors" in args.model_export:
             print("\n[INFO]: Exporting quark native json and safetensors...")
             with torch.no_grad():
-                quant_config = get_config(args, model_type)
+                quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, args.exclude_layers, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
                 exporter.export_model_info(model, quant_config=quant_config, tokenizer=tokenizer, custom_mode=args.custom_mode)
         # Export option 2: onnx
         if "onnx" in args.model_export:
