@@ -83,6 +83,13 @@ jobs:
         if [[ ${{ github.ref_name }} == 'main' ]]; then
           export ARTIFACTORY_DIR=$ARTIFACTORY_DIR/nightly
         fi
+        $JFROG_CLI rt del ${ARTIFACTORY_DIR}/latest/ --quiet
+        $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/latest/
+        $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/latest/
+        if [[ ${{ github.ref_name }} == release/* ]]; then
+          $JFROG_CLI rt del $REPO_ROOT/release/latest/ --quiet
+          $JFROG_CLI rt cp --flat ${ARTIFACTORY_DIR}/latest/ $REPO_ROOT/release/latest/
+        fi
         $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
         $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
 
