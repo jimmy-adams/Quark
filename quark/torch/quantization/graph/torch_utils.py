@@ -9,9 +9,8 @@ import torch.fx
 from torch import ops  # type: ignore[attr-defined]
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-from quark.shares.utils.log import DebugLogger, ScreenLogger
+from quark.shares.utils.log import ScreenLogger
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
-in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
 # NOTE different torch version and device may parse to different ops

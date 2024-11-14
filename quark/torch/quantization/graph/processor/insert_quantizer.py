@@ -107,6 +107,7 @@ def _insert_obs_or_fkq(model: GraphModule, edge_or_node_to_group_id: Dict[EdgeOr
         if group_id in processed_obs_or_fkq_id:
             continue
         processed_obs_or_fkq_id.append(group_id)
+        # TODO delete in the future
         # Skip insert quantizer if node's tensor device is not equal to model device
         if isinstance(edge_or_node, tuple):
             tensor_1_device = edge_or_node[0].meta['val'].device if isinstance(edge_or_node[0], Node) and hasattr(

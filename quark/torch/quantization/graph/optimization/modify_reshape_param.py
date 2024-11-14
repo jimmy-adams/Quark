@@ -9,7 +9,7 @@ from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 
-def modify_reshape_param(m: GraphModule) -> None:
+def modify_reshape_param(m: GraphModule) -> GraphModule:
     '''
     In some case, reshape param in fx graph is traced by input datashape.
     For example: reshape.default(conv2d_85, [25, 80, 6400]) # where 25 is batch size
@@ -29,4 +29,4 @@ def modify_reshape_param(m: GraphModule) -> None:
 
     m.graph.eliminate_dead_code()
     m.recompile()
-    return
+    return m

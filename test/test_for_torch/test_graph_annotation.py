@@ -11,6 +11,9 @@ import torch
 import torch.nn as nn
 from torch.fx import Node
 from torch._export import capture_pre_autograd_graph
+from quark.torch.quantization.graph.optimization.pre_quant.replace_linear_to_qtlinear import replace_linear_qtlinear
+from quark.torch.quantization.graph.optimization.pre_quant.replace_conv2d_to_qtconv2d import replace_conv2d_qtconv2d
+from quark.torch.quantization.graph.optimization.pre_quant.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.graph.processor import insert_quantizer
@@ -138,9 +141,9 @@ def test_annotation():
     # [[x.name, x.meta.get("nn_module_stack", None)] for x in graph_model.graph.nodes]
     graph_model = capture_pre_autograd_graph(model, example_inputs)
     # graph_model = processor._quant_optimize(graph_model)
-    processor.replace_conv2dbn_quantizedconv_module(graph_model)
-    processor.replace_linear_qtlinear(graph_model)
-    processor.replace_conv2d_qtconv2d(graph_model)
+    replace_conv2dbn_quantizedconv_module(graph_model)
+    replace_linear_qtlinear(graph_model)
+    replace_conv2d_qtconv2d(graph_model)
     graph_model = processor.transform_for_annotation(graph_model)
     processor.annotate(graph_model, quant_config)
     # graph_model =processor.insert_quantizer(graph_model)

@@ -245,8 +245,8 @@ def resnet18(pretrained):
 
 def test_replace_convbn_to_qt_convnb():
     torch.cuda.empty_cache()
-    from quark.torch.quantization.graph.optimization.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
-    from quark.torch.quantization.graph.optimization.replace_linear_to_qtlinear import replace_linear_qtlinear
+    from quark.torch.quantization.graph.optimization.pre_quant.replace_linear_to_qtlinear import replace_linear_qtlinear
+    from quark.torch.quantization.graph.optimization.pre_quant.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
     from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
     from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
     model = resnet18(pretrained=None).to(torch_device).eval()

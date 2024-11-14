@@ -13,7 +13,7 @@ from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 
-def split_quant_module_called_over_once(m: GraphModule) -> None:
+def split_quant_module_called_over_once(m: GraphModule) -> GraphModule:
     '''
     For better deployment for AMD's specific hard, e.g IPU
     if one module used over one in forward, we will instance a quant module for each all proceduce
@@ -48,4 +48,4 @@ def split_quant_module_called_over_once(m: GraphModule) -> None:
 
     m.graph.eliminate_dead_code()
     m.recompile()
-    return
+    return m

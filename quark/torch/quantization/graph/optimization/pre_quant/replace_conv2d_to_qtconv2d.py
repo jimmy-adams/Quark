@@ -15,7 +15,7 @@ from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 
-def replace_conv2d_qtconv2d(m: GraphModule) -> None:
+def replace_conv2d_qtconv2d(m: GraphModule) -> GraphModule:
     '''
     replace [ops.aten.conv2d] to QuantConv2d
     ops.aten.conv2d:
@@ -117,4 +117,4 @@ def replace_conv2d_qtconv2d(m: GraphModule) -> None:
     [m.graph.erase_node(node) for node in need_to_delete_node]
     m.graph.eliminate_dead_code()
     m.recompile()
-    return
+    return m

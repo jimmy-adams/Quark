@@ -5,27 +5,19 @@
 import types
 import torch.fx
 from torch.fx import Node
-from typing import Callable, Optional, List, Dict
+from typing import Callable, Optional, List
 from quark.torch.quantization.config.config import QuantizationConfig, Config
 # Graph
-from quark.torch.quantization.graph.optimization.replace_linear_to_qtlinear import replace_linear_qtlinear
-from quark.torch.quantization.graph.optimization.replace_conv2d_to_qtconv2d import replace_conv2d_qtconv2d
-from quark.torch.quantization.graph.optimization.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
-from quark.torch.quantization.graph.optimization.split_quant_module_called_over_once import split_quant_module_called_over_once
-from quark.torch.quantization.graph.optimization.replace_convtranspose2d_to_qtconvtranspose2d import replace_convtranspose2d_qtconvtranspose2d
-from quark.torch.quantization.graph.optimization.modify_reshape_param import modify_reshape_param
+from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, pre_quant_hw_constrain, apply_hw_constrain_passes
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor_utils import _convert_scalars_to_attrs
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR
 from quark.torch.quantization.graph.processor.processor_utils import propagate_annotation
 from quark.torch.quantization.graph.torch_utils import allow_exported_model_train_eval
-from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
-from quark.torch.quantization.graph.torch_utils import LINEAR_OPS, CONV1D_OPS, CONV2D_OPS, BATCHNORM_OPS
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
+from quark.shares.utils.log import ScreenLogger
 # from quark.torch.quantization.graph.optimization.remove_dropout_node import RemoveDropoutNode
-from quark.shares.utils.log import DebugLogger, ScreenLogger
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
-in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
 
 STATIC_OPS = [
@@ -51,74 +43,12 @@ STATIC_OPS = [
 ]
 
 
-# TODO maybe delete later
-def _share_weight_check(model: torch.fx.GraphModule) -> List[str]:
-    '''
-    In some models, like coat_tiny(in TIMM), some components may used over one time.
-    This causes the parsed graph to contain multi conv/linear/bn use shared weight/bias.
-    This function will pick out the names of the operations that used shared weights/biases.
-    '''
-    skip_op_list = []
-    # The parameters' names are always weight and bias, and are positioned in indexes 1 and 2.
-    need_check_opeartion = LINEAR_OPS + CONV1D_OPS + CONV2D_OPS + BATCHNORM_OPS
-    param_name_count: Dict[str, int] = {}
-    node_param_list: Dict[str, List[str]] = {}
-    for n in model.graph.nodes:
-        if n.op != "call_function" or n.target not in need_check_opeartion:
-            continue
-
-        opeartion_node = n
-        # using index 1 to fetch weight is effective for linear, conv2d, batch_norm
-        weight_node = opeartion_node.args[1]
-        # using index 2 to fetch bias is effective for linear, conv2d, batch_norm
-        bias_node = opeartion_node.args[2] if len(opeartion_node.args) > 2 else None
-        node_param_list[opeartion_node.name] = []
-        if isinstance(weight_node, Node) and weight_node.op == "get_attr" and isinstance(
-                _get_tensor_constant_from_node(weight_node, model),  # type: ignore [no-untyped-call]
-                torch.nn.Parameter):
-            weight_name = weight_node.target
-            param_name_count[
-                weight_name] = 1 if weight_name not in param_name_count else param_name_count[weight_name] + 1
-            node_param_list[opeartion_node.name].append(weight_name)
-        if bias_node is not None and isinstance(bias_node, Node) and bias_node.op == "get_attr" and isinstance(
-                _get_tensor_constant_from_node(bias_node, model), torch.nn.Parameter):  # type: ignore [no-untyped-call]
-            bias_name = bias_node.target
-            param_name_count[bias_name] = 1 if bias_name not in param_name_count else param_name_count[bias_name] + 1
-            node_param_list[opeartion_node.name].append(bias_name)
-
-    for node_name, params_name_list in node_param_list.items():
-        for param_name in params_name_list:
-            if param_name_count[param_name] > 1:
-                skip_op_list.append(node_name)
-                break
-
-    return skip_op_list
-
-
-def _quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
-    '''
-    In this session, we replace torch.ops.aten.[conv2d, batchnorm, linear, etc] to Quantized[Conv2d, ConvBatchNorm2d] etc.
-
-    using QuantizedConvBatchNorm2d can let training process more stable and quantizer more easily,
-    [ops.aten.conv2d -> ops.aten.cudnn_batch_norm] -> QuantizedConvBatchNorm2d
-    '''
-
-    # 1: [ops.aten.conv2d -> ops.aten.cudnn_batch_norm] -> QuantizedConvBatchNorm2d/QuantizedConv2d
-    # TODO further refin 1.if CLE etc. con + bn -> qconv 2. IF NO FOLD: conv + vn -> QuantizedConvBatchNorm2d
-    replace_conv2dbn_quantizedconv_module(model)
-    # 2: [ops.aten.linear] -> QuantLinear
-    replace_linear_qtlinear(model)
-    # 3: [ops.aten.conv2d] -> QuantConv2d
-    replace_conv2d_qtconv2d(model)
-    # 4: [ops.aten.conv_transpose2d] -> QuantConvTranspose2d
-    replace_convtranspose2d_qtconvtranspose2d(model)
-    # 5 change ops.aten,reshape param
-    modify_reshape_param(model)
-    # 6 if hw constrain applied, split QuantModule that call over once
+def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
+    model = trans_opsfunc_2_quant_module(model)
     if hw_constrain:
-        split_quant_module_called_over_once(model)
-    model = torch.fx.GraphModule(model, model.graph)
-    return model  # type: ignore [no-any-return]
+        model = pre_quant_hw_constrain(model)
+        model = apply_hw_constrain_passes(model=model)
+    return model
 
 
 def transform_for_annotation(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
@@ -277,11 +207,10 @@ def mark_no_need_quant_node(model: torch.fx.GraphModule, config: Config) -> List
 def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
     original_graph_meta = model.meta
     # node_name_to_scope = _get_node_name_to_scope(model)
-    # optimize before annotation
     # NOTE: this is a tempory func, future will use QuantStub()
     skip_quant_node_name = mark_no_need_quant_node(model=model, config=config)
-    # TODO haoliang optimize check e.g(1. one param/tensor share over one time 2.)
-    model = _quant_optimize(model, hw_constrain=True)
+    # Process before quant
+    model = _pre_quant_optimize(model, hw_constrain=True)
     model = transform_for_annotation(model)
     annotate(model, config)
     # inset the quantizer

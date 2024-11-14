@@ -15,7 +15,7 @@ from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 
-def replace_linear_qtlinear(m: GraphModule) -> None:
+def replace_linear_qtlinear(m: GraphModule) -> GraphModule:
     '''
     replace [ops.aten.linear] to QuantLinear
     ops.aten.linear:
@@ -91,4 +91,4 @@ def replace_linear_qtlinear(m: GraphModule) -> None:
     [m.graph.erase_node(node) for node in need_to_delete_node]
     m.graph.eliminate_dead_code()
     m.recompile()
-    return
+    return m
