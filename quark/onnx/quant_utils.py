@@ -2330,10 +2330,13 @@ def infer_custom_op_shape(model: onnx.ModelProto) -> onnx.ModelProto:
     guess_output_rank = True
     verbose = 0
     shape_infer = SymbolicShapeInference(int_max, auto_merge, guess_output_rank, verbose)
+    infer_onnx_file = 'sym_shape_infer_temp.onnx'
+    has_file = os.path.isfile(infer_onnx_file)
     try:
         model = shape_infer.infer_shapes(model)
     except Exception:
-        pass
+        if not has_file and os.path.isfile(infer_onnx_file):
+            os.remove(infer_onnx_file)
 
     input = model.graph.input
     output = model.graph.output
