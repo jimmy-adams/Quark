@@ -1,6 +1,6 @@
-/docs @zhaofeng @kewang2 @luow @bowenbao @tfernand @chaoli1 @tcostiga @agerdela @gengxinw
-/examples/torch/ @zhaofeng @meng @luow @xniu @bowenbao @kewang2 @tfernand
-/examples/torch/language_modeling/llm_ptq/internal_scripts/ @yuzho @xinlithu
+/docs @zhaofeng @kewang2 @luow @bowenbao @chaoli1 @tcostiga @agerdela @gengxinw @AMDNeuralOpt/quark_infra_team
+/examples/torch/ @zhaofeng @meng @luow @xniu @bowenbao @kewang2 @AMDNeuralOpt/quark_infra_team
+/examples/torch/language_modeling/llm_ptq/internal_scripts/ @AMDNeuralOpt/quark_infra_team
 /quark/torch/algorithm @zhaofeng @zhaolin @luow
 /quark/torch/export @kewang2 @haoyanli @felmarty
 /quark/torch/kernel @meng @zhaofeng @luow @bowenbao @tfernand
@@ -10,8 +10,8 @@
 /quark/torch/quantization/api.py @zhaofeng @kewang2 @bowenbao @tfernand @luow @xniu @yuw
 /quark/torch/extensions/brevitas @luow @tcostiga @agerdela @bowenbao
 /quark/torch/utils @zhaofeng @bowenbao @luow @tfernand
-/tools @yuzho @luow @zhaofeng @xinlithu
-/.github @yuzho @xinlithu @luow @tfernand
-/test/test_for_torch @meng @zhaofeng @kewang2 @luow
-/test/run_all_test.sh @yuzho @xinlithu
-/test/test_for_torch/extensions/brevitas @luow @tcostiga @agerdela @bowenbao
+/tools @luow @zhaofeng @AMDNeuralOpt/quark_infra_team
+/.github @luow @AMDNeuralOpt/quark_infra_team
+/test/test_for_torch @meng @zhaofeng @kewang2 @luow @AMDNeuralOpt/quark_infra_team
+/test/run_all_test.sh @AMDNeuralOpt/quark_infra_team
+/test/test_for_torch/extensions/brevitas @luow @tcostiga @agerdela @bowenbao @AMDNeuralOpt/quark_infra_team
