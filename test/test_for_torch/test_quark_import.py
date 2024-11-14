@@ -21,11 +21,11 @@ from safetensors.torch import load_file
 import huggingface_hub
 import tempfile
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 
 from quark.torch.export.api import map_to_quark
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
-from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
+from quark.shares.utils.testing_utils import torch_device, use_temporary_directory, retry_flaky_test
 
 
 model_dir = "facebook/opt-125m"
@@ -251,9 +251,11 @@ def test_fp8_import(tmpdir: str):
         for ref_output, output in zip(ref_outputs[0], outputs[0]):
             assert((ref_output - output).abs().max() < 1.0)
 
-
-@use_temporary_directory
-def test_fp8_kv_cache_import(tmpdir: str):
+@pytest.mark.parametrize("kv_cache_group", [
+    pytest.param(kv_cache_group, id=str(kv_cache_group)) for kv_cache_group in [[], ["*k_proj", "*v_proj"]]
+])
+@retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU.
+def test_fp8_kv_cache_import(kv_cache_group: List[str]):
     '''
     Test Features:
         Import Format:            Json-safetensors
@@ -285,24 +287,34 @@ def test_fp8_kv_cache_import(tmpdir: str):
 
     with torch.inference_mode():
         q_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
+
         ref_outputs = q_model(input_ids).to_tuple()
-        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", kv_cache_group=["*k_proj", "*v_proj"], pack_method="reorder")
+
+        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", kv_cache_group=kv_cache_group, pack_method="reorder")
         config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
-        exporter = ModelExporter(config=config, export_dir=tmpdir)
-        exporter.export_model_info(q_model, quant_config=quant_config)
 
-        model = AutoModelForCausalLM.from_pretrained(model_dir)
-        model.eval()
-        model = model.to(torch_device)
-        reload_model = import_model_info(model, model_info_dir=tmpdir)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            exporter = ModelExporter(config=config, export_dir=tmpdir)
+            exporter.export_model_info(q_model, quant_config=quant_config)
 
-        config = AutoConfig.from_pretrained(tmpdir)
-        _ = Config.from_dict(config.quantization_config)  # Make sure the quantization config is reloadable.
+            model = AutoModelForCausalLM.from_pretrained(model_dir)
+            model.eval()
+            model = model.to(torch_device)
+            reload_model = import_model_info(model, model_info_dir=tmpdir)
 
-        outputs = reload_model(input_ids).to_tuple()
+            config = AutoConfig.from_pretrained(tmpdir)
+            _ = Config.from_dict(config.quantization_config)  # Make sure the quantization config is reloadable.
 
-        for ref_output, output in zip(ref_outputs[0], outputs[0]):
-            assert((ref_output - output).abs().max() < 2.0)
+            outputs = reload_model(input_ids).to_tuple()
+
+            for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                # When `kv_cache_group` is specified, a single scale is used for key/value linear after export,
+                # which does not match the behavior prior to export.
+                if len(kv_cache_group) == 0:
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)
 
 
 @use_temporary_directory

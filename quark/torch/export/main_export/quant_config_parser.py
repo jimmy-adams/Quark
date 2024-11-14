@@ -64,12 +64,15 @@ def get_layer_quant_config(quant_config: Config, layer_type: Type[nn.Module],
         if fnmatch.fnmatch(layer_name, exclude_layer):
             return None
 
-    if layer_name in quant_config.layer_quant_config:  # pragma: no cover
-        layer_quantization_config = quant_config.layer_quant_config[layer_name]
-    elif layer_type in quant_config.layer_type_quant_config:  # pragma: no cover
-        layer_quantization_config = quant_config.layer_type_quant_config[layer_type]
+    for name_pattern in quant_config.layer_quant_config.keys():
+        if fnmatch.fnmatch(layer_name, name_pattern):
+            layer_quantization_config = quant_config.layer_quant_config[name_pattern]
+            break
     else:
-        layer_quantization_config = quant_config.global_quant_config
+        if layer_type in quant_config.layer_type_quant_config:  # pragma: no cover
+            layer_quantization_config = quant_config.layer_type_quant_config[layer_type]
+        else:
+            layer_quantization_config = quant_config.global_quant_config
 
     return layer_quantization_config
 

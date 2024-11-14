@@ -8,6 +8,7 @@ import unittest
 from typing import Any, Union, Optional
 import tempfile
 import shutil
+import functools
 
 from .import_utils import is_torch_available, is_accelerate_available
 
@@ -78,3 +79,28 @@ def delete_directory_content(directory: str) -> None:  # pragma: no cover
                 print(f"Failed to delete {file_path}. Reason: {e}")
     else:
         print(f"{directory} is not a valid directory.")
+
+
+def retry_flaky_test(max_attempts: int = 5):  # type: ignore
+    """
+    Allows to retry flaky tests multiple times.
+    """
+
+    def decorator(test_func):  # type: ignore
+
+        @functools.wraps(test_func)
+        def wrapper(*args, **kwargs):  # type: ignore
+            retry_count = 1
+
+            while retry_count < max_attempts:
+                try:
+                    return test_func(*args, **kwargs)
+                except Exception as exception:  # pragma: no cover
+                    print(f"Test failed with exception {exception} at try {retry_count}/{max_attempts}.")
+                    retry_count += 1
+
+            return test_func(*args, **kwargs)  # pragma: no cover
+
+        return wrapper
+
+    return decorator
