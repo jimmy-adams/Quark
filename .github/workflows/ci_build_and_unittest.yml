@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   build-install-test:
-    runs-on: MI210
+    runs-on: ROCm
     if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
     outputs:
       result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
