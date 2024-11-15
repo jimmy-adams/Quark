@@ -60,7 +60,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
         target_qrange = ONNX_INT_TYPE_RANGE[target_dtype][1] - ONNX_INT_TYPE_RANGE[target_dtype][0]
 
         weight = onnx.numpy_helper.to_array(init)
-        weight = weight - np.asarray(ONNX_INT_TYPE_RANGE[source_dtype][0])
+        weight = weight - np.asarray(ONNX_INT_TYPE_RANGE[source_dtype][0]).astype(weight.dtype)
         weight = weight * np.asarray(target_qrange / source_qrange, dtype=np.float32)
         weight = np.asarray(np.round(weight + ONNX_INT_TYPE_RANGE[target_dtype][0], decimals=0).astype(int))
         weight = weight.astype(ONNX_TYPE_TO_NP_TYPE[target_dtype])
