@@ -8,7 +8,7 @@ import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx import get_library_path
-from quark.onnx.quantization.config.custom_config import XINT8_CONFIG, XINT8_ADAROUND_CONFIG, XINT8_ADAQUANT_CONFIG, S8S8_AAWS_CONFIG, S8S8_AAWS_ADAROUND_CONFIG, S8S8_AAWS_ADAQUANT_CONFIG, U8S8_AAWS_CONFIG, U8S8_AAWS_ADAROUND_CONFIG, U8S8_AAWS_ADAQUANT_CONFIG, S16S8_ASWS_CONFIG, U16S8_AAWS_CONFIG, U16S8_AAWS_ADAROUND_CONFIG, U16S8_AAWS_ADAQUANT_CONFIG, BF16_CONFIG, BFP16_CONFIG, BFP16_ADAQUANT_CONFIG, BF16_MIXED_BFP16_ADAQUANT_CONFIG, INT16_CNN_ACCURATE_CONFIG, INT16_CNN_DEFAULT_CONFIG, INT8_CNN_ACCURATE_CONFIG, INT8_CNN_DEFAULT_CONFIG, S16S8_ASWS_ADAQUANT_CONFIG, S16S8_ASWS_ADAROUND_CONFIG, S16S16_MIXED_S8S8_CONFIG
+from quark.onnx.quantization.config.custom_config import XINT8_CONFIG, XINT8_ADAROUND_CONFIG, XINT8_ADAQUANT_CONFIG, S8S8_AAWS_CONFIG, S8S8_AAWS_ADAROUND_CONFIG, S8S8_AAWS_ADAQUANT_CONFIG, U8S8_AAWS_CONFIG, U8S8_AAWS_ADAROUND_CONFIG, U8S8_AAWS_ADAQUANT_CONFIG, U8U8_AAWA_CONFIG, S16S8_ASWS_CONFIG, U16S8_AAWS_CONFIG, U16S8_AAWS_ADAROUND_CONFIG, U16S8_AAWS_ADAQUANT_CONFIG, BF16_CONFIG, BFP16_CONFIG, BFP16_ADAQUANT_CONFIG, BF16_MIXED_BFP16_ADAQUANT_CONFIG, INT16_CNN_ACCURATE_CONFIG, INT16_CNN_DEFAULT_CONFIG, INT8_CNN_ACCURATE_CONFIG, INT8_CNN_DEFAULT_CONFIG, S16S8_ASWS_ADAQUANT_CONFIG, S16S8_ASWS_ADAROUND_CONFIG, S16S16_MIXED_S8S8_CONFIG
 from testing_utils import prepare_model
 from quark.onnx.quantization.config.config import Config
 from quark.shares.utils.testing_utils import use_temporary_directory
@@ -70,6 +70,11 @@ U8S8_AAWS_ADAQUANT_golden_output = np.array([[[[0.24136764, 0.1602976, 0.0239525
                                                [0.14187258, -0.03685002, 0.13818759, 0.03869252],
                                                [0.12160508, 0.26900515, 0.41456276, 0.11607757],
                                                [0.1492426, 0.13818759, 0.23584014, 0.28558767]]]]).astype(np.float32)
+
+U8U8_AAWA_golden_output = np.array([[[[0.25058016, 0.15845509, 0.02211001, -0.04790503],
+                                      [0.14555758, -0.02026751, 0.13450257, 0.03685002],
+                                      [0.12160508, 0.26716265, 0.41824776, 0.11239257],
+                                      [0.1492426 , 0.13450257, 0.23399764, 0.28374517]]]]).astype(np.float32)
 
 S16S8_ASWS_golden_output = np.array([[[[0.25221714, 0.16079743, 0.02421408, -0.04817111],
                                        [0.1461713, -0.01723518, 0.1378429, 0.03842893],
@@ -273,6 +278,13 @@ class TestTensorQuantize(unittest.TestCase):
         self.assertEqual(np.all(comp_equal), True)
 
     @use_temporary_directory
+    def test_quantize_U8U8_AAWA(self, tmpdir: str):
+        config = U8U8_AAWA_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, U8U8_AAWA_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
     def test_quantize_S16S8_ASWS(self, tmpdir: str):
         config = S16S8_ASWS_CONFIG
         output = tensor_quantize(config, tmpdir)
@@ -376,6 +388,7 @@ class TestTensorQuantize(unittest.TestCase):
         output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, S16S16_MIXED_S8S8_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
+
 
 if __name__ == '__main__':
     unittest.main()
