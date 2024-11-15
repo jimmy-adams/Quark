@@ -27,6 +27,11 @@ from quark.torch.quantization.nn.modules import QuantConv2d, QuantConvTranspose2
 from quark.torch.utils.pack import create_pack_method
 import quark.torch.kernel
 
+import os
+from pathlib import Path
+
+from quark.torch.quantization.debug import insert_stats_hooks, collect_quantization_statistics
+
 __all__ = ["ModelQuantizer", "load_params"]
 
 logger = ScreenLogger(__name__)
@@ -140,6 +145,17 @@ class ModelQuantizer:
 
         # Step4[optional]: Do calibration
         model = self._do_calibration(model, dataloader)
+
+        # Optionally, collect statistics on the quantization errors over the network weights/activations.
+        if os.environ.get("QUARK_DEBUG", None) is not None:
+            log_dir = Path(os.environ["QUARK_DEBUG"])
+            log_dir.mkdir(parents=True, exist_ok=True)
+
+            stats: Dict[str, Any] = {}
+            dataloader = dataloader if not self.is_all_dynamic else None
+
+            with insert_stats_hooks(model, stats, log_dir):
+                collect_quantization_statistics(model, dataloader, stats, log_dir)
 
         return model
 

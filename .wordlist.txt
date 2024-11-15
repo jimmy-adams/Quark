@@ -147,6 +147,7 @@ ExcludeIndices
 exe
 ExporterConfig
 facebook
+FakeQuantize
 FastFinetune
 finetune
 finetuned
@@ -295,6 +296,7 @@ PerGroupSpec
 PerTensorMinMaxObserver
 PerTensorSpec
 PlaceholderObserver
+png
 PowerOfTwoMethod
 PPL
 pred

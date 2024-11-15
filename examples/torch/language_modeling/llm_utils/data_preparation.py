@@ -6,7 +6,6 @@
 from __future__ import annotations
 import torch
 from torch.utils.data import DataLoader, TensorDataset, Subset
-import logging
 from typing import List, Optional, Dict, Any, Union
 from datasets import load_dataset
 from transformers import PreTrainedTokenizer, AutoTokenizer
@@ -38,7 +37,7 @@ def get_pileval(tokenizer: PreTrainedTokenizer,
     # now concatenate all samples and split according to block size
     cat_samples = torch.cat(samples, dim=1)
     n_split = cat_samples.shape[1] // seqlen
-    logging.debug(f" * Split into {n_split} blocks")
+    print(f"Pileval {nsamples} samples split into concatenated {n_split} samples of length {512}.")
     traindataset = []
     for i in range(n_split):
         traindataset.append({"input_ids": cat_samples[:, i * seqlen:(i + 1) * seqlen]})

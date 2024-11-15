@@ -10,6 +10,11 @@ of Quark.
 -  :doc:`Two level quantization formats (MX4, MX6, MX9: shared MicroeXponents) <mx_shared_microexponents>`
 -  :doc:`Activation/weight smoothing (SmoothQuant) <smoothquant>`
 
+Debugging quantization degradation
+----------------------------------
+
+``quark.torch`` provides a tool to analyze the quantization error of each of the quantized layers in a given model. Please refer to :doc:`Debugging quantization degradation in Quark <debug>`.
+
 .. raw:: html
 
    <!-- 

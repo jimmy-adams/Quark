@@ -62,6 +62,7 @@ def _is_package_available(pkg_name: str) -> Tuple[bool, str]:  # pragma: no cove
 _torch_available, _ = _is_package_available("torch")  # pragma: no cover
 _accelerate_available, _ = _is_package_available("accelerate")  # pragma: no cover
 _transformers_available, _ = _is_package_available("transformers")  # pragma: no cover
+_matplotlib_available, _ = _is_package_available("matplotlib")  # pragma: no cover
 
 
 def is_torch_available() -> bool:  # pragma: no cover
@@ -74,3 +75,7 @@ def is_accelerate_available() -> bool:  # pragma: no cover
 
 def is_transformers_available() -> bool:  # pragma: no cover
     return _transformers_available
+
+
+def is_matplotlib_available() -> bool:  # pragma: no cover
+    return _matplotlib_available
