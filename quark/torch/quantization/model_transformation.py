@@ -27,6 +27,9 @@ LAYER_TO_QUANT_LAYER_MAP = {
 
 
 def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
+    """
+    Replaces modules to be quantized by their quantized equivalent (e.g. nn.Linear by QuantLinear), based on the provided global `config`.
+    """
     logger.info("In-place OPs replacement start.")
     named_modules = dict(model.named_modules(remove_duplicate=False))
     module_configs: Dict[str, QuantizationConfig] = {}
@@ -40,6 +43,10 @@ def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
 
 def setup_config_per_layer(config: Config, named_modules: Dict[str, nn.Module],
                            module_configs: Dict[str, QuantizationConfig]) -> None:
+    """
+    Retrieves the `QuantizationConfig` used for each layer, based on the
+    `config`'s `global_quant_config`, `layer_quant_config` and `layer_type_quant_config`.
+    """
     exclude_count = {name_pattern: 0 for name_pattern in config.exclude}
     for name, module in named_modules.items():
         strict = False
@@ -86,7 +93,9 @@ def setup_config_per_layer(config: Config, named_modules: Dict[str, nn.Module],
 @log_errors
 def in_place_replace_layer(model: nn.Module, config: Config, named_modules: Dict[str, nn.Module],
                            module_configs: Dict[str, QuantizationConfig]) -> None:
-    # Inplace replace
+    """
+    Replaces `nn.Linear`, `nn.Conv2d`, etc. marked for quantization in `module_configs` by their quantized module equivalent.
+    """
     for name, module in tqdm(named_modules.items()):
         if name in module_configs and type(module) in LAYER_TO_QUANT_LAYER_MAP:
             quant_module_class = LAYER_TO_QUANT_LAYER_MAP[type(module)]

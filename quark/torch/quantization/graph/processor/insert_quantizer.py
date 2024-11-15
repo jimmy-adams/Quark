@@ -21,7 +21,7 @@ logger = ScreenLogger(__name__)
 QUANT_CONV_MODULE = (QuantLinear, QuantConv2d, QuantConvTranspose2d, QuantizedConvBatchNorm2d)
 
 
-def _create_fq_from_qspec(quantization_spec: Optional[QuantizationSpec]) -> FakeQuantizeBase:
+def _create_fakequantize_from_qspec(quantization_spec: Optional[QuantizationSpec]) -> FakeQuantizeBase:
     """ Create fake quantize objects based on quantization spec
     """
     assert quantization_spec is not None
@@ -29,16 +29,19 @@ def _create_fq_from_qspec(quantization_spec: Optional[QuantizationSpec]) -> Fake
     return FakeQuantizeBase.get_fake_quantize(quantization_spec)
 
 
-def _get_fq_map(edge_or_node_to_group_id: Dict[EdgeOrNode, int],
-                edge_or_node_to_qspec: Dict[EdgeOrNode, QuantizationSpec]) -> Dict[EdgeOrNode, FakeQuantizeBase]:
-    obs_or_fq_map: Dict[EdgeOrNode, FakeQuantizeBase] = {}
-    group_id_to_obs_or_fq: Dict[int, FakeQuantizeBase] = {}
+def _get_node_to_fakequantize_map(
+        edge_or_node_to_group_id: Dict[EdgeOrNode, int],
+        edge_or_node_to_qspec: Dict[EdgeOrNode, QuantizationSpec]) -> Dict[EdgeOrNode, FakeQuantizeBase]:
+    node_to_fakequantize_map: Dict[EdgeOrNode, FakeQuantizeBase] = {}
+    group_id_to_fakequantize_map: Dict[int, FakeQuantizeBase] = {}
+
     for edge_or_node, qspec in edge_or_node_to_qspec.items():
         group_id = edge_or_node_to_group_id[edge_or_node]
-        if group_id not in group_id_to_obs_or_fq:
-            group_id_to_obs_or_fq[group_id] = _create_fq_from_qspec(qspec)
-        obs_or_fq_map[edge_or_node] = group_id_to_obs_or_fq[group_id]
-    return obs_or_fq_map
+        if group_id not in group_id_to_fakequantize_map:
+            group_id_to_fakequantize_map[group_id] = _create_fakequantize_from_qspec(qspec)
+        node_to_fakequantize_map[edge_or_node] = group_id_to_fakequantize_map[group_id]
+
+    return node_to_fakequantize_map
 
 
 def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
@@ -55,7 +58,7 @@ def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
             logger.warning("None: {}'s ({}) weight is not quantized".format(node.name,
                                                                             quantized_mod.__class__.__name__))
         else:
-            quantized_mod._weight_quantizer = _create_fq_from_qspec(
+            quantized_mod._weight_quantizer = _create_fakequantize_from_qspec(
                 node.meta["weight_quantizer_quant_config"]).to(model_device)
 
         # insert quantizer for BIAS
@@ -65,27 +68,22 @@ def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
                 logger.warning("None: {}'s ({}) bias is not quantized".format(node.name,
                                                                               quantized_mod.__class__.__name__))
             else:
-                quantized_mod._bias_quantizer = _create_fq_from_qspec(
+                quantized_mod._bias_quantizer = _create_fakequantize_from_qspec(
                     node.meta["bias_quantizer_quant_config"]).to(model_device)
         else:  # if has no bias
             logger.warning("None: {}'s ({}) has no bias".format(node.name, quantized_mod.__class__.__name__))
     return
 
 
-def _instance_fkq_in_module(model: GraphModule) -> None:
-    _insert_quantizer_for_quantized_module(model)
-    return
-
-
-def _insert_obs_or_fq(
+def _insert_fakequantize_on_node(
     node: Node,
-    obs_or_fq: FakeQuantizeBase,
+    fakequantize_module: FakeQuantizeBase,
     model: GraphModule,
 ) -> None:
     prefix = 'fake_quantizer_'
     get_new_obs_or_fq_name = get_new_attr_name_with_prefix(prefix)
     obs_or_fq_name = get_new_obs_or_fq_name(model)
-    setattr(model, obs_or_fq_name, obs_or_fq)
+    setattr(model, obs_or_fq_name, fakequantize_module)
     with model.graph.inserting_after(node):
         obs_or_fkq_node = model.graph.create_node('call_module', obs_or_fq_name, (node, ), {})
 
@@ -96,8 +94,8 @@ def _insert_obs_or_fq(
         user_node.replace_input_with(node, obs_or_fkq_node)
 
 
-def _insert_obs_or_fkq(model: GraphModule, edge_or_node_to_group_id: Dict[EdgeOrNode, int],
-                       obs_or_fq_map: Dict[EdgeOrNode, FakeQuantizeBase]) -> None:
+def _insert_fakequantize_on_model(model: GraphModule, edge_or_node_to_group_id: Dict[EdgeOrNode, int],
+                                  node_to_fakequantize_map: Dict[EdgeOrNode, FakeQuantizeBase]) -> None:
     '''
     Because at present, all operations have one output, so we can simplify the insert logic.
     '''
@@ -128,28 +126,32 @@ def _insert_obs_or_fkq(model: GraphModule, edge_or_node_to_group_id: Dict[EdgeOr
                     format(edge_or_node, model_device))
                 continue
 
-        fake_quant = obs_or_fq_map[edge_or_node].to(model_device)
+        fake_quant = node_to_fakequantize_map[edge_or_node].to(model_device)
         if isinstance(edge_or_node, Node):
-            _insert_obs_or_fq(edge_or_node, fake_quant, model)
+            _insert_fakequantize_on_node(edge_or_node, fake_quant, model)
         else:
-            _insert_obs_or_fq(edge_or_node[0], fake_quant, model)
+            _insert_fakequantize_on_node(edge_or_node[0], fake_quant, model)
     model.graph.eliminate_dead_code()
     model.recompile()
     return
 
 
-def insert_quantizer(model: GraphModule, ) -> GraphModule:
-    '''
-    step 1 insert the Fakequantizer as node to graph
-    '''
-    edge_or_node_to_qspec = _get_edge_or_node_to_qspec(model)
-    edge_or_node_to_group_id = _get_edge_or_node_to_group_id(edge_or_node_to_qspec)
-    obs_or_fq_map = _get_fq_map(edge_or_node_to_group_id, edge_or_node_to_qspec)  # type: ignore [arg-type]
+def insert_quantizer(model: GraphModule) -> GraphModule:
+    """
+    Inserts FakeQuantize `call_module` nodes in the graph for input and/or output quantization, if necessary, based on the `quantization_annotation` metadata attached to nodes.
+    """
+    # Step 1: insert the FakeQuantize as node into the graph.
+    # `torch.ao` has its own `QuantizationSpec` class that `_get_edge_or_node_to_qspec` is supposed to give a map to,
+    # here we hint as `Dict[EdgeOrNode, QuantizationSpec]` instead as `torch.ao` functions are hijacked to use
+    # quark's `QuantizationSpec`.
+    edge_or_node_to_qspec: Dict[EdgeOrNode, QuantizationSpec] = _get_edge_or_node_to_qspec(model)  # type: ignore
+    edge_or_node_to_group_id = _get_edge_or_node_to_group_id(edge_or_node_to_qspec)  # type: ignore
 
-    _insert_obs_or_fkq(model, edge_or_node_to_group_id, obs_or_fq_map)
+    node_to_fakequantize_map = _get_node_to_fakequantize_map(edge_or_node_to_group_id, edge_or_node_to_qspec)
+
+    _insert_fakequantize_on_model(model, edge_or_node_to_group_id, node_to_fakequantize_map)
     model: GraphModule = GraphModule(model, model.graph)
-    '''
-    step 2 init the Fakequantizer in QuantizedConvBatchNorm2d (the fakequantizer will not treated as Node)
-    '''
-    _instance_fkq_in_module(model)
+
+    # Step 2: initialize FakeQuantize in QuantizedConvBatchNorm2d (it is not treated as Node in this case).
+    _insert_quantizer_for_quantized_module(model)
     return model

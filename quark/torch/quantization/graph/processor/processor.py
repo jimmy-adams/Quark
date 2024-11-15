@@ -65,17 +65,14 @@ def _annotate_all_static_patterns(
     if quantization_config is None:
         return model
 
-    # TODO future annoate by configuration rather fixed order in STATIC_OPS
+    # TODO: annotate by configuration rather than by fixed order in STATIC_OPS
     for op in STATIC_OPS:
         OP_TO_ANNOTATOR[op](model, quantization_config, filter_fn)
     return model
 
 
 def _annotate_for_static_quant_config(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
-    # TODO haoliang refine [layer_type_quant_config]
-    # layer_type_list = list(config.layer_type_quant_config.keys())
-    # layer_name_list = list(config.layer_quant_config.keys())
-
+    # TODO: support layer_type_quant_config and layer_quant_config.
     _annotate_all_static_patterns(model, config.global_quant_config, None)
     return model
 
@@ -191,11 +188,15 @@ def _mask_op_by_start_end_name_to_skip_quant(model: torch.fx.GraphModule, start_
     return skip_quant_node
 
 
-def mark_no_need_quant_node(model: torch.fx.GraphModule, config: Config) -> List[str]:
+def mark_exclude_nodes(model: torch.fx.GraphModule, exclude: List[str]) -> List[str]:
+    """
+    Attaches `skip_quant` metadata to FX nodes to specify which nodes should not be quantized based on the list
+    of patterns `exclude`.
+    """
     # 0. mask node by start and end node
-    if len(config.exclude) and len(config.exclude) % 2 == 0:
-        start_end_node = [config.exclude[0], config.exclude[1]]
-        exclude_start_end = [list(pair) for pair in zip(config.exclude[2::2], config.exclude[3::2])]
+    if len(exclude) and len(exclude) % 2 == 0:
+        start_end_node = [exclude[0], exclude[1]]
+        exclude_start_end = [list(pair) for pair in zip(exclude[2::2], exclude[3::2])]
     else:
         start_end_node, exclude_start_end = None, None
     masked_node = _mask_op_by_start_end_name_to_skip_quant(model, start_end_node, exclude_start_end)
@@ -205,16 +206,36 @@ def mark_no_need_quant_node(model: torch.fx.GraphModule, config: Config) -> List
 
 
 def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
+    if len(config.layer_quant_config) > 0:
+        raise NotImplementedError(
+            f"Quark quantization through fx.GraphModule (graph mode) currently does not support `layer_quant_config`, got {config.layer_quant_config}. Please use eager mode quantization for now."
+        )
+
+    if len(config.layer_type_quant_config) > 0:
+        raise NotImplementedError(
+            f"Quark quantization through fx.GraphModule (graph mode) currently does not support `layer_type_quant_config`, got {config.layer_type_quant_config}. Please use eager mode quantization for now."
+        )
+
     original_graph_meta = model.meta
-    # node_name_to_scope = _get_node_name_to_scope(model)
-    # NOTE: this is a tempory func, future will use QuantStub()
-    skip_quant_node_name = mark_no_need_quant_node(model=model, config=config)
-    # Process before quant
+
+    # Skip nodes matching patterns in `config.exclude` from being quantized (attach metadata to nodes in place).
+    _ = mark_exclude_nodes(model, exclude=config.exclude)
+
+    # TODO haoliang optimize check e.g(1. one param/tensor share over one time 2.)
+    # Replace various non-quantized `call_function` by their quantized equivalent
+    # e.g. torch.ops.aten.linear.default call_function -> QuantLinear call_module.
     model = _pre_quant_optimize(model, hw_constrain=True)
+
+    # Add meta `quantization_annotation` attached to the graph nodes, which are later used to add additional FakeQuantize nodes if necessary.
     model = transform_for_annotation(model)
     annotate(model, config)
-    # inset the quantizer
+
+    # Insert operators input/output QDQ `call_module` nodes if necessary, using the previous meta annotation.
     model = insert_quantizer(model)
+
     model.meta.update(original_graph_meta)
     model.freeze_model = types.MethodType(freeze_model, model)  # type: ignore [assignment]
-    return allow_exported_model_train_eval(model)
+
+    model = allow_exported_model_train_eval(model)
+
+    return model
