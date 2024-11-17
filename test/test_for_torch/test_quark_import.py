@@ -149,8 +149,10 @@ def test_int4_import(qscheme: QSchemeType):
             outputs = q_model(input_ids).to_tuple()
 
         for ref_output, output in zip(ref_outputs[0], outputs[0]):
-            assert((ref_output - output).abs().max() < 1.5)  # TODO: This absolute tolerance is much much too high.
-
+            if torch_device.type == "cpu":
+                assert torch.equal(ref_output, output)
+            else:
+                assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 @use_temporary_directory
 def test_awq_import(tmpdir: str):
@@ -209,10 +211,10 @@ def test_awq_import(tmpdir: str):
         outputs = reload_model(input_ids).to_tuple()
 
         for ref_output, output in zip(ref_outputs[0], outputs[0]):
-            assert((ref_output - output).abs().max() < 1.0)
-
+            assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 @use_temporary_directory
+@retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU with max abs diff ~0.1.
 def test_fp8_import(tmpdir: str):
     '''
     Test Features:
@@ -249,7 +251,10 @@ def test_fp8_import(tmpdir: str):
         outputs = reload_model(input_ids).to_tuple()
 
         for ref_output, output in zip(ref_outputs[0], outputs[0]):
-            assert((ref_output - output).abs().max() < 1.0)
+            if torch_device.type == "cpu":
+                assert torch.equal(ref_output, output)
+            else:
+                assert torch.allclose(output, ref_output, atol=1e-4)
 
 @pytest.mark.parametrize("kv_cache_group", [
     pytest.param(kv_cache_group, id=str(kv_cache_group)) for kv_cache_group in [[], ["*k_proj", "*v_proj"]]
@@ -332,7 +337,7 @@ def test_int8_import(tmpdir: str):
                                             round_method=RoundType.half_even,
                                             is_dynamic=False)
 
-    INT8_PER_TENSOR_CONFIG = QuantizationConfig(bias=INT8_PER_TENSER_SPEC)
+    INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT8_PER_TENSER_SPEC, bias=INT8_PER_TENSER_SPEC)
     quant_config = Config(global_quant_config=INT8_PER_TENSOR_CONFIG)
 
     EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
@@ -358,7 +363,10 @@ def test_int8_import(tmpdir: str):
         outputs = reload_model(input_ids).to_tuple()
 
         for ref_output, output in zip(ref_outputs[0], outputs[0]):
-            assert((ref_output - output).abs().max() < 1.0)
+            if torch_device.type == "cpu":
+                assert torch.equal(ref_output, output)
+            else:
+                assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 @use_temporary_directory
 def test_gptq_import(tmpdir: str):
@@ -394,7 +402,7 @@ def test_gptq_import(tmpdir: str):
         outputs = reload_model(input_ids).to_tuple()
 
         for ref_output, output in zip(ref_outputs[0], outputs[0]):
-            assert((ref_output - output).abs().max() < 1.0)
+            assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
 def test_multi_safetensors_load():

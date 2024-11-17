@@ -10,6 +10,8 @@ from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
 import quark.torch.kernel
 from quark.shares.utils.testing_utils import torch_device
+import huggingface_hub
+from quark.torch.quantization.utils import calculate_qmin_qmax
 
 input_tensor = torch.tensor([[0.6191, 0.7309, 0.3578, 0.8316, 0.5851, 0.2182, 0.9903, 0.2811, 0.0726, 0.3206],
                              [0.7251, 0.3405, 0.0916, 0.1509, 0.7608, 0.1274, 0.8781, 0.1523, 0.4676, 0.9383],
@@ -55,6 +57,34 @@ def test_int_per_tensor_quantize():
     scale = torch.tensor([13.3567])
     zero_point = torch.tensor([2])
     process_int_per_tensor_qdq(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch_device, scale, zero_point)
+
+def test_int_per_tensor_quantize_2():
+    tensor_path = huggingface_hub.hf_hub_download("amd-quark/test-qdq", "tensor.pt")
+    scale_path = huggingface_hub.hf_hub_download("amd-quark/test-qdq", "tensor_scale.pt")
+    zero_point_path = huggingface_hub.hf_hub_download("amd-quark/test-qdq", "tensor_zero_point.pt")
+
+    tensor = torch.load(tensor_path, weights_only=True)
+    zero_point = torch.load(zero_point_path, weights_only=True)
+    scale = torch.load(scale_path, weights_only=True)
+
+    dtype = "int8"
+    ch_axis = None
+    group_size = None
+    round_method = 8  # half_even
+    qscheme = "per_tensor"
+    quant_min, quant_max = calculate_qmin_qmax(Dtype.int8)
+
+    tensor_qdq_ref = quark.torch.kernel.scaled_fake_quantize(dtype, tensor, scale, zero_point.to(torch.int), ch_axis, group_size, quant_min, quant_max, round_method, qscheme, 'None')
+
+    tensor_q = quark.torch.kernel.real_quantize(
+        dtype, tensor, scale, zero_point, ch_axis, group_size, quant_min, quant_max,
+        round_method, qscheme)
+    tensor_qdq = quark.torch.kernel.dequantize(
+            dtype, tensor_q, scale, zero_point, ch_axis,
+            group_size, qscheme).to(torch.float32)
+
+    assert torch.equal(tensor_qdq_ref, tensor_qdq)
+
 
 # This is to test dtype conversion of scale and zeropoint
 def test_int_per_tensor_quantize_dtype_conversion():
