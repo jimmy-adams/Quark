@@ -10,55 +10,62 @@ Please install the requirements for this example with `pip install -r requiremen
 
 ## QAT Scripts
 
-You can run the following Python scripts in the `examples/torch/language_modeling/llm_qat` path. Here we use Phi-3-mini as an example.
+You can run the following Python scripts in the `examples/torch/language_modeling/llm_qat` path. Here we use Chatglm3-6B as an example.
 
 **Note:**
 
-1. For Full Fine-Tuning of Large Language Models, please choose Fine-Tuning Data carefully
+1. The ChatGLM3-6B model may encounter some [tokenizer-related issues](https://github.com/THUDM/ChatGLM3/issues/1324). To resolve this, please install transformers==4.44.0.
 
-### Recipe 1: Evaluation of LLM Model
+2. When performing full fine-tuning on large language models, it is crucial to carefully select an appropriate fine-tuning dataset for optimal results.
+
+### Recipe 1: Evaluation of Original LLM
 
 ```bash
-    mkdir Chatglm3-6B
-    CUDA_VISIBLE_DEVICES=0 python main.py \
-                         --model THUDM/chatglm3-6b \
-                         --model_trust_remote_code \
-                         --output_dir Chatglm3-6B \
-                         --skip_quantization \
-                         --skip_finetune \
-                         --eval_task wikitext | tee Chatglm3-6B/test_bf16.log
+finetune_checkpoint="./finetune_checkpoint/Chatglm3-6B"
+mkdir -p $finetune_checkpoint
+CUDA_VISIBLE_DEVICES=0 python main.py \
+                     --model THUDM/chatglm3-6b \
+                     --model_trust_remote_code \
+                     --skip_quantization \
+                     --skip_finetune \
+                     --eval_task wikitext,openllm | tee $finetune_checkpoint/test_bf16.log
 ```
 
-### Recipe 2: QAT Model (E2E Full Fine-Tune)
+### Recipe 2: QAT Finetuning and Export to Safetensors
 
 ```bash
-    CUDA_VISIBLE_DEVICES=0,1,2,3 python main.py \
-                         --model THUDM/chatglm3-6b \
-                         --model_trust_remote_code \
-                         --output_dir Chatglm3-6B \
-                         --quant_scheme w_uint4_g128_asym \
-                         --finetune_dataset wikitext \
-                         --finetune_datasubset wikitext-2-raw-v1 \
-                         --finetune_epoch 10 \
-                         --finetune_lr 2e-5 \
-                         --finetune_iter 500 \
-                         --finetune_seqlen 512 \
-                         --finetune_batchsize 8 \
-                         --skip_evaluation | tee Chatglm3-6B/finetune_w_uint4_g128_asym.log
+output_dir="./quantized_model/Chatglm3-6B-u4w-ft"
+CUDA_VISIBLE_DEVICES=0,1,2,3 python main.py \
+                     --model THUDM/chatglm3-6b \
+                     --model_trust_remote_code \
+                     --quant_scheme w_uint4_asym \
+                     --group_size 128 \
+                     --finetune_dataset wikitext \
+                     --finetune_datasubset wikitext-2-raw-v1 \
+                     --finetune_epoch 10 \
+                     --finetune_lr 2e-5 \
+                     --finetune_iter 500 \
+                     --finetune_seqlen 512 \
+                     --finetune_batchsize 8 \
+                     --finetune_checkpoint $finetune_checkpoint \
+                     --model_export \
+                     --output_dir $output_dir \
+                     --skip_evaluation | tee $finetune_checkpoint/finetune_w_uint4_asym.log
 
 ```
 
-### Recipe 3: Do Evaluation after QAT
+### Recipe 3: Reload and Evaluate Finetuned Model
 
 ```bash
-    CUDA_VISIBLE_DEVICES=0 python main.py \
-                         --model THUDM/chatglm3-6b \
-                         --model_trust_remote_code \
-                         --output_dir Chatglm3-6B \
-                         --quant_scheme w_uint4_g128_asym \
-                         --quant_resume \
-                         --skip_finetune \
-                         --eval_task wikitext | tee Chatglm3-6B/test_w_uint4_g128_asym_finetuned.log
+CUDA_VISIBLE_DEVICES=0 python main.py \
+                     --model THUDM/chatglm3-6b \
+                     --model_trust_remote_code \
+                     --quant_scheme w_uint4_asym \
+                     --group_size 128 \
+                     --skip_finetune \
+                     --safetensors_model_reload \
+                     --safetensors_model_dir $output_dir \
+                     --eval_task wikitext,openllm | tee $finetune_checkpoint/test_w_uint4_asym_finetuned.log
 
 ```
 

@@ -86,7 +86,6 @@ def task_eval(model, tokenizer, batch_size, max_batch_size, tasks, num_fewshot, 
     from lm_eval.utils import make_table
     import os
 
-
     task_manager = TaskManager("INFO", include_path=None)
     if tasks == "list":
         print(task_manager.list_all_tasks())

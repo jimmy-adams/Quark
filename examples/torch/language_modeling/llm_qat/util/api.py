@@ -21,8 +21,11 @@ from quark.torch.quantization.config.config import Config, QuantizationSpec, Qua
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
 
-def weight_only_quantize(model, loader, quant_scheme):
-    if quant_scheme in ["w_uint4_g128_asym", "w_int4_g128_sym"]:
+from quark.torch import ModelExporter
+from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
+
+def weight_only_quantize(model, loader, quant_scheme, group_size):
+    if quant_scheme in ["w_uint4_asym", "w_int4_sym"]:
         dtype = Dtype.uint4 if 'unint4' in quant_scheme else Dtype.int4
         symmetric = False if 'asym' in quant_scheme else True
         WEIGHT_SPEC = QuantizationSpec(dtype=dtype,
@@ -33,7 +36,7 @@ def weight_only_quantize(model, loader, quant_scheme):
                                        qscheme=QSchemeType.per_group,
                                        ch_axis=1,
                                        is_dynamic=False,
-                                       group_size=128)
+                                       group_size=group_size)
     else:
         raise Exception(f"Not implement for other quant scheme {quant_scheme}")
 
@@ -45,14 +48,14 @@ def weight_only_quantize(model, loader, quant_scheme):
     model = quantizer.quantize_model(model, loader)
     model = quantizer.freeze(model)
 
-    return
+    return model, quant_config
 
 def full_finetune(model, tokenizer, finetune_loader, optimizer, num_epoch, output_dir):
     main_device = next(model.parameters()).device
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
     testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
-    print("\n[EXAMPLE-INFO]: Perplexity Test of Wikitext2 before Fine-Tuning:")
     best_ppl = ppl_eval(model, testenc, main_device)
+    print(f"\n[QUARK-INFO]: Perplexity Test of Wikitext2 before Fine-Tuning: {best_ppl}")
 
     epoch_iters = len(finetune_loader)
     batch_time = AverageMeter()
@@ -63,7 +66,7 @@ def full_finetune(model, tokenizer, finetune_loader, optimizer, num_epoch, outpu
 
     for epoch in range(num_epoch):
         model.train()
-        print(f"\n[EXAMPLE-INFO]: Start Fine-Tuning - Epoch {epoch+1}:")
+        print(f"\n[QUARK-INFO]: Start Fine-Tuning - Epoch {epoch+1}:")
         for i_iter, sample in enumerate(finetune_loader):
             input = sample[0].to(main_device)
             output = model(input).logits.to(main_device)
@@ -90,8 +93,8 @@ def full_finetune(model, tokenizer, finetune_loader, optimizer, num_epoch, outpu
                     batch_time.average(), optimizer.param_groups[0]['lr'], ave_loss.average(), ave_acc.average())
                 print(msg)
 
-        print(f"\n[EXAMPLE-INFO]: Perplexity Test of Wikitext2 after Fine-Tuning - Epoch {epoch+1}:")
         ppl = ppl_eval(model, testenc, main_device)
+        print(f"\n[QUARK-INFO]: Perplexity Test of Wikitext2 after Fine-Tuning - Epoch {epoch+1}: {ppl}")
 
         torch.save({
                     "epoch": epoch + 1,
@@ -106,3 +109,11 @@ def full_finetune(model, tokenizer, finetune_loader, optimizer, num_epoch, outpu
                     "ppl": ppl,
             }, os.path.join(output_dir, 'best.pth'))
     return
+
+def export_safetensor(model, tokenizer, quant_config, export_path):
+    NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", pack_method="reorder")
+    with torch.no_grad():
+        export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG,
+                                       onnx_export_config=OnnxExporterConfig())
+        exporter = ModelExporter(config=export_config, export_dir=export_path)
+        exporter.export_model_info(model, quant_config=quant_config, tokenizer=tokenizer, custom_mode='quark')

@@ -7,40 +7,47 @@ import os
 import sys
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 import argparse
-from pathlib import Path
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
+from quark.torch import import_model_info
 
 from llm_eval.evaluation import task_eval
 from llm_utils.data_preparation import get_loader
-from util.api import weight_only_quantize, full_finetune
+from util.api import weight_only_quantize, full_finetune, export_safetensor
 
 def run(args):
-    output_dir = Path(args.output_dir)
-    if not output_dir.exists():
-        output_dir.mkdir()
 
-    print("\n[EXAMPLE-INFO]: Loading Model and Tokenizer... ")
+    # 1. Define original model
+    print("\n[QUARK-INFO]: Loading Model and Tokenizer... ")
     torch_dtype = "auto" if args.skip_finetune else torch.bfloat16
-    model_kwargs = {"device_map": "auto", "torch_dtype": torch_dtype, "trust_remote_code": args.model_trust_remote_code}
-    model = AutoModelForCausalLM.from_pretrained(args.model, **model_kwargs)
+    model_kwargs = {"torch_dtype": torch_dtype, "trust_remote_code": args.model_trust_remote_code}
+    model = AutoModelForCausalLM.from_pretrained(args.model, device_map="auto", **model_kwargs)
+
     tokenizer_kwargs = {"trust_remote_code": args.model_trust_remote_code}
     tokenizer = AutoTokenizer.from_pretrained(args.model, **tokenizer_kwargs)
 
+    # 2. (Optional) Reload quantized model that is exported by Quark
+    if args.safetensors_model_reload:
+        print("\nRestore quantized model from quark_safetensors file ...")
+        model = import_model_info(model, model_info_dir=args.safetensors_model_dir)
+        args.skip_quantization = True
+
+    # 3. PTQ and load checkpoint (optional)
     if not args.skip_quantization:
-        print("\n[EXAMPLE-INFO]: Quantizing... ")
+        print("\n[QUARK-INFO]: Quantizing... ")
         calib_loader = get_loader('wikitext', 'wikitext-2-raw-v1', 'test', tokenizer, seqlen=2048, num_batch=1)
-        weight_only_quantize(model, calib_loader, args.quant_scheme)
+        model, quant_config = weight_only_quantize(model, calib_loader, args.quant_scheme, args.group_size)
 
         if args.quant_resume:
-            model_state_file = os.path.join(output_dir, 'best.pth')
+            model_state_file = os.path.join(args.finetune_checkpoint, 'best.pth')
             state = torch.load(model_state_file, weights_only=True, map_location="cuda")
             model.load_state_dict(state['state_dict'])
-            print(f"\n[EXAMPLE-INFO]: ReLoaded checkpoint from {model_state_file}")
+            print(f"\n[QUARK-INFO]: ReLoaded checkpoint from {model_state_file}")
 
+    # 4. Finetuning
     if not args.skip_finetune:
-        print("\n[EXAMPLE-INFO]: Fine-Tuning... ")
+        print("\n[QUARK-INFO]: Fine-Tuning... ")
         ft_loader = get_loader(args.finetune_dataset, args.finetune_datasubset, 'train', tokenizer,
                                seqlen=args.finetune_seqlen,
                                num_batch=args.finetune_iter,
@@ -51,38 +58,68 @@ def run(args):
                 lr=args.finetune_lr)
         epoch = args.finetune_epoch
 
-        full_finetune(model, tokenizer, ft_loader, optimizer, epoch, output_dir)
+        os.makedirs(args.finetune_checkpoint, exist_ok=True)
+        full_finetune(model, tokenizer, ft_loader, optimizer, epoch, args.finetune_checkpoint)
 
+    # 5. Export safetensors
+    if args.model_export is not None:
+        export_safetensor(model, tokenizer, quant_config, args.output_dir)
+
+    # 6. Evaluation
     if not args.skip_evaluation:
+        model.eval()
         dtype = args.quant_scheme if not args.skip_quantization else str(next(model.parameters()).dtype)
-        print(f"\n[EXAMPLE-INFO]: Evaluating ({dtype})... ")
+        print(f"\n[QUARK-INFO]: Evaluating ({dtype})... ")
         num_fewshot, apply_chat_template = None, False
-        task_eval(model, tokenizer,
-                  args.eval_batch_size, args.max_eval_batch_size, args.eval_task,
-                  num_fewshot, apply_chat_template)
+        task_eval(model, tokenizer, args.eval_batch_size, args.max_eval_batch_size, args.eval_task, num_fewshot, apply_chat_template)
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-
     parser.add_argument("--model",
                         help="Specify where the HuggingFace model is.",
                         default="THUDM/chatglm3-6b")
     parser.add_argument("--model_trust_remote_code", action='store_true')
-    parser.add_argument('--output_dir', type=str, default='checkpoint')
+
+    # Argument for quant
     parser.add_argument("--skip_quantization", action='store_true')
-    parser.add_argument("--skip_evaluation", action='store_true')
-    parser.add_argument("--skip_finetune", action='store_true')
     parser.add_argument('--quant_resume', action='store_true')
     parser.add_argument("--quant_scheme",
                         help="Supported quant_scheme in the script. \
                             If there is no suitable quantization strategy among the options, \
                             users can customize the quantization configuration according to their own needs. \
                             If None, the model will be quantized by float16",
-                        default="w_int4_g128_sym",
+                        default="w_uint4_asym",
                         choices=[
-                            "w_uint4_g128_asym", "w_int4_g128_sym",
+                            "w_uint4_asym", "w_int4_sym", "w_uint4_asym",
                         ])
-    parser.add_argument('--eval_task', type=str, default='wikitext', choices=["wikitext", "openllm"])
+    parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
+    parser.add_argument("--kv_cache_dtype", help="KV Cache dtype.", default=None, choices=["fp8", None])
+
+    # Argument for finetune
+    parser.add_argument("--skip_finetune", action='store_true')
+    parser.add_argument('--finetune_dataset', type=str, default='shibing624/AdvertiseGen')
+    parser.add_argument('--finetune_datasubset', type=str, default='default')
+    parser.add_argument('--finetune_epoch', type=int, default=10)
+    parser.add_argument('--finetune_lr', type=float, default=2e-5)
+    parser.add_argument('--finetune_iter', type=int, default=500)
+    parser.add_argument('--finetune_seqlen', type=int, default=512)
+    parser.add_argument('--finetune_batchsize', type=int, default=8)
+    parser.add_argument("--finetune_checkpoint", default="finetune_checkpoint")
+
+    # Argument for export
+    parser.add_argument("--model_export", help="Model export format", default=None, action="append", choices=[None, "onnx", "quark_safetensors", "gguf"])
+    parser.add_argument("--custom_mode", help="When selecting `--custom_mode awq` or `--custom_mode fp8`, this legacy argument allows to export FP8 and AWQ models in the custom format they were exported with with quark<1.0, with custom config saved in the config.json, and config checkpoint format (AWQ uses `qzeros`, `qweight`, transposed `scales`).", default="quark", type=str, choices=["quark", "awq", "fp8"])
+    parser.add_argument("--pack_method", type=str, help="Pack method for awq_export", default="reorder", choices=["order", "reorder"])
+    parser.add_argument("--output_dir", default="exported_model")
+    parser.add_argument("--no_weight_matrix_merge", help="Whether to merge weight matrix when dump llm-specific quantized model", action='store_true')
+
+    # Argument for reloading
+    parser.add_argument("--safetensors_model_reload", help="Safetensors model reload", action="store_true")
+    parser.add_argument("--safetensors_model_dir", help="directory of safetensors model")
+
+    # Argument for evaluation
+    parser.add_argument("--skip_evaluation", action='store_true')
+    parser.add_argument("--eval_task", default='wikitext', type=str, metavar="task1,task2", help="Comma-separated list of task names or task groupings to evaluate on.")
     parser.add_argument("--eval_batch_size",
                         type=str,
                         default=1,
@@ -93,16 +130,10 @@ if __name__ == '__main__':
                         default=None,
                         metavar="N",
                         help="Maximal batch size to try with --batch_size auto.")
-    parser.add_argument('--finetune_dataset', type=str, default='shibing624/AdvertiseGen')
-    parser.add_argument('--finetune_datasubset', type=str, default='default')
-    parser.add_argument('--finetune_epoch', type=int, default=3)
-    parser.add_argument('--finetune_lr', type=float, default=1e-5)
-    parser.add_argument('--finetune_iter', type=int, default=100)
-    parser.add_argument('--finetune_seqlen', type=int, default=128)
-    parser.add_argument('--finetune_batchsize', type=int, default=32)
-    args = parser.parse_args()
 
-    run(args)
+    args = parser.parse_args()
 
     msg = '\n'.join([f'{k:<26}: {v}' for k, v in vars(args).items()])
     print(f"\n{msg}")
+
+    run(args)
