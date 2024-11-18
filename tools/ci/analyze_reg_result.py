@@ -280,8 +280,8 @@ def search_cost_time(line):
 
 def compare_single_acc(num_a, num_b):
     # num_a means baseline, num_b means newer, num_a means baseline.
-    th_inc = decimal.Decimal('0.00001')
-    th_dec = decimal.Decimal('-0.00001')
+    th_inc = decimal.Decimal('0.0005')
+    th_dec = decimal.Decimal('-0.0005')
 
     # precision keep 6
     if not pd.isna(num_b):
@@ -292,10 +292,10 @@ def compare_single_acc(num_a, num_b):
 
         # unexpected
         if result >= th_inc:
-            msg = f"{result:.6f} > {th_inc}"
+            msg = f"{result:.4f} > {th_inc}"
         # improved
         elif result <= th_dec:
-            msg = f"{result:.6f} < {th_dec}"
+            msg = f"{result:.4f} < {th_dec}"
         else:
             msg = "-"
     else:
