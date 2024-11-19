@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 import os
-import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -19,7 +18,7 @@ from distutils.errors import DistutilsArgError
     $ python setup.py sdist bdist_wheel -d $YOUR_TARGET --python-tag py39 --plat-name=linux_x86_64
 """
 
-package_name = "quark"
+package_name = os.getenv("QUARK_WHEEL_NAME", "quark-amd")
 version = open("quark/version.txt", "r").read().strip()
 is_nightly = os.getenv('NIGHTLY', 'false').lower() == 'true'
 

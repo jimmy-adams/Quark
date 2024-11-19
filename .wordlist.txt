@@ -27,6 +27,7 @@ AlignPool
 AlignReshape
 AlignSlice
 AlignTranspose
+amd
 APL
 APL's
 args
@@ -47,6 +48,7 @@ Baalen
 BatchNormalization
 BatchSize
 BF
+BF16WithClip
 bfloat
 BFloat
 bfp
@@ -189,7 +191,6 @@ InferDevice
 InferenceSession
 information
 inp
-BF16WithClip
 InstanceNorm
 InstanceNormalization
 isQuantType
@@ -213,8 +214,8 @@ lm
 LogPeriod
 LRAdjust
 LSQ
-MatMul
 Matmul
+MatMul
 MatMulConstBOnly
 MatMulNBits
 MatMulNBitsParams
@@ -267,12 +268,12 @@ numpy
 NumTarget
 onnx
 Onnx
+ONNX's
 OnnxExporterConfig
 onnxruntime
 ONNXRuntime
-ONNXRuntimeError
 onnxruntime's
-ONNX's
+ONNXRuntimeError
 onnxsim
 operatons
 opset
@@ -349,8 +350,8 @@ randint
 RandomDataReader
 RandomDataReaderInputDataRange
 RandomDataReaderInputShape
-REALQ
 README
+REALQ
 ReduceMean
 Relu
 RemoveInputInit
@@ -399,8 +400,8 @@ TargetIndices
 TargetOpType
 TargetQuantType
 TargetTensors
-THUDM
 tensor's
+THUDM
 tisQuantType
 TODO
 toolkits

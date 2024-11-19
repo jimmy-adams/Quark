@@ -32,7 +32,7 @@ install_quark_from_artifactory(){
     else
         part_url="/main/nightly"
     fi
-    whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory | grep -o 'quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')
+    whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory | grep -o 'quark_amd-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')
     whl_with_url="${base_url}${base_part_url}${part_url}/${whlname}"
     wget --no-check-certificate $whl_with_url
     if [[ "$whlname" == *".whl" ]]; then

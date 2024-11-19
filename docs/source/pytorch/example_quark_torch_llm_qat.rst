@@ -27,14 +27,14 @@ Supported Models
 How to get the example code and script
 -----------------------
 
-Users can get the example code after downloading and unzipping ``quark.zip`` (referring to :doc:`Installation Guide <install>`).
-The example folder is in quark.zip.
+Users can get the example code after downloading and unzipping ``quark_amd.zip`` (referring to :doc:`Installation Guide <install>`).
+The example folder is in quark_amd.zip.
 
    Directory Structure of the ZIP File:
 
    ::
 
-         + quark.zip
+         + quark_amd.zip
             + examples
                + torch
                   + language_modeling

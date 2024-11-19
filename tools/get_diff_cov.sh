@@ -23,7 +23,7 @@ if ! git config --local --get-all safe.directory | grep -q "^$WKSPACE_ROOT_DIR$"
 fi
 test_cases=$1
 test_cases="${test_cases#*test/}"
-pip uninstall quark -y
+pip uninstall quark_amd -y
 pip install -e .
 pip install -r requirements.txt
 cd test

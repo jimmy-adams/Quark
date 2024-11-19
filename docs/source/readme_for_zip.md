@@ -10,7 +10,7 @@
 2. Install quark wheel package in current path by
 
     ```bash
-    pip install [quark wheel package].whl
+    pip install quark_amd*.whl
     ```
 
 3. (Optional) Verify the installation by running `python -c "import quark"`. If it does not report error, the installation is done.

@@ -13,8 +13,8 @@ information can be found in User Guide.
 
 Get example code and script
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
-After unzip ``quark.zip`` (referring to :doc:`Installation Guide <install>`).
-The example folder is in quark.zip. In folder ``/examples/torch/vision``, user can get the detailed explaination of
+After unzip ``quark_amd.zip`` (referring to :doc:`Installation Guide <install>`).
+The example folder is in quark_amd.zip. In folder ``/examples/torch/vision``, user can get the detailed explaination of
 image classification and object detection quantization demonstration code.
 
 

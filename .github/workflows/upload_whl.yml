@@ -23,14 +23,14 @@ jobs:
       if: github.ref == 'refs/heads/main'
       run: |
         url="https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/main/nightly?lastModified"
-        whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.zip"'| sed 's/"$//')
+        whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark_amd-.*\.zip"'| sed 's/"$//')
         echo $whlname
         if [[ ! -n $whlname ]]; then
-            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.whl"'| sed 's/"$//')
+            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark_amd-.*\.whl"'| sed 's/"$//')
         fi
         echo $whlname
         if [[ ! -n $whlname ]]; then
-            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark-.*\.tar.gz"'| sed 's/"$//')
+            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark_amd-.*\.tar.gz"'| sed 's/"$//')
         fi
         echo $whlname
         commit_of_whl=$(echo "$whlname" | grep -o -P '\+([a-f0-9]+)' | grep -o -P '[a-f0-9]+')

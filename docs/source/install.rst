@@ -13,24 +13,26 @@ Prerequisites
 1. Use the Developer Command Prompt for Visual Studio, When installing Visual Studio, ensure that Developer Command Prompt for Visual Studio is installed as well. Execute programs in the CMD window of Developer Command Prompt for Visual Studio.
 2. Manually Add Paths to Environment Variables, Visual Studio's cl.exe, MSBuild.exe and link.exe will be used. Please ensure that the paths are added to the PATH environment variable. Those programs are located in the Visual Studio installation directory. In the Edit Environment Variables window, click New, then paste the path to the folder containing cl.exe, link.exe and MSBuild.exe. Click OK on all the windows to apply the changes.
 
+**Note**: Quark package has been renamed to quark_amd. Please use the new package name for releases newer than 0.6.0.
+
 Installation
 ------------
 
 Install from ZIP
 ~~~~~~~~~~~~~~~~
 
-**Step 1**: Download and unzip 📥*quark-\*.zip* which has a wheel package in it. You can download wheel package 📥*quark-\*.whl* directly.
+**Step 1**: Download and unzip 📥*quark_amd-\*.zip* which has a wheel package in it. You can download wheel package 📥*quark_amd-\*.whl* directly.
 
-   `📥quark.zip release_version (recommend) <https://www.xilinx.com/bin/public/openDownload?filename=quark-@version@.zip>`__
+   `📥quark_amd.zip release_version (recommend) <https://www.xilinx.com/bin/public/openDownload?filename=quark_amd-@version@.zip>`__
 
-   `📥quark.whl release_version <https://www.xilinx.com/bin/public/openDownload?filename=quark-@version@-py3-none-any.whl>`__
+   `📥quark_amd.whl release_version <https://www.xilinx.com/bin/public/openDownload?filename=quark_amd-@version@-py3-none-any.whl>`__
 
    Directory Structure of zip file:
 
    ::
 
-      + quark.zip
-         + quark.whl
+      + quark_amd.zip
+         + quark_amd.whl
          + examples    # Examples code of Quark
          + docs        # Off-line documentation of Quark.
          + README.md
@@ -41,7 +43,7 @@ Install from ZIP
 
    ::
 
-      pip install [quark wheel package].whl
+      pip install quark_amd*.whl
 
 Installation Verification
 -------------------------
@@ -68,6 +70,9 @@ Installation Verification
 
 Old version zip
 ---------------
+
+**Note**: The following links are for older versions of Quark, before the package has been renamed to quark_amd.
+
 -  `quark_0.5.1.zip <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.5.1+88e60b456.zip>`__  
 -  `quark_0.5.0.zip <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.5.0+fae64a406.zip>`__
 -  `quark_0.2.0.zip <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.2.0+6af1bac23.zip>`__

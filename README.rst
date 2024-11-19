@@ -73,7 +73,7 @@ Instructions to install Quark from publicly available Python wheels or zip files
 Nightly builds from zip or wheel
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-**Step 1**: Download and unzip 📥*quark-\*.zip* which has a wheel package in it. You can download wheel package 📥*quark-\*.whl* directly.
+**Step 1**: Download and unzip 📥*quark_amd-\*.zip* which has a wheel package in it. You can download wheel package 📥*quark_amd-\*.whl* directly.
 
    `Artifactory repository <https://xcoartifactory/ui/native/uai-pip-local/com/amd/quark/main/nightly/>`__
 
@@ -81,8 +81,8 @@ Nightly builds from zip or wheel
 
    ::
 
-      + quark-<VERSION>.dev<YYYYMMDD>+<GIT_COMMIT>.zip
-         + quark-<VERSION>.dev<YYYYMMDD>+<GIT_COMMIT>-py3-none-any.whl
+      + quark_amd-<VERSION>.dev<YYYYMMDD>+<GIT_COMMIT>.zip
+         + quark_amd-<VERSION>.dev<YYYYMMDD>+<GIT_COMMIT>-py3-none-any.whl
          + examples    # Examples code of Quark
          + docs        # Off-line documentation of Quark.
          + README.md
@@ -93,7 +93,7 @@ Nightly builds from zip or wheel
 
    ::
 
-      pip install [quark-* wheel package].whl
+      pip install quark_amd*.whl
 
 Installation Verification
 -------------------------

@@ -4,15 +4,15 @@ Examples
 How to get the examples
 -----------------------
 
-Users can get the example code after downloading and unzipping ``quark.zip`` (referring to :doc:`Installation Guide <install>`).
-The example folder is in quark.zip.
+Users can get the example code after downloading and unzipping ``quark_amd.zip`` (referring to :doc:`Installation Guide <install>`).
+The example folder is in quark_amd.zip.
 
    Directory Structure of the ZIP File:
 
    ::
 
          + quark.zip
-            + quark.whl
+            + quark_amd.whl
             + examples    # HERE IS THE EXAMPLES
                + torch
                   + language_modeling
