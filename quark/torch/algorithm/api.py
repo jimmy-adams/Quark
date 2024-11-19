@@ -97,6 +97,12 @@ def add_algorithm_config_by_model(model: nn.Module,
     # Determine the positions and need for auto configuration
     smooth_position, rotation_position, is_awq_needed = is_auto_config_needed(config)
 
+    if not torch.__version__.startswith("2.4"):
+        logger.warning(
+            f"Lack of specific information of pre-optimization configuration. However, PyTorch version {torch.__version__} detected. Only torch==2.4 supports auto generating algorithms configuration."
+        )
+        return config
+
     # If any configuration is needed, proceed with auto configuration
     if smooth_position >= 0 or rotation_position >= 0 or is_awq_needed:
         assert dataloader is not None, "Dataloader must be provided when auto-configuration is needed."
