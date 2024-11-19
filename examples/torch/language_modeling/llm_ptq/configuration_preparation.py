@@ -132,6 +132,13 @@ def get_config(
     pre_optimization_configs = []
     if "rotation" in pre_quantization_optimization:
         pre_optimization_configs.append(RotationConfig())
+    if "quarot" in pre_quantization_optimization:
+        pre_optimization_config_file_path = pre_optimization_config_file_path if pre_optimization_config_file_path else 'models/' + model_type + '/quarot_config.json'
+        pre_quant_opt_config = load_pre_optimization_config_from_file(pre_optimization_config_file_path)
+        pre_quant_opt_config.kv_cache_quant = kv_cache_dtype is not None
+        pre_quant_opt_config.act_quant = global_quant_config.input_tensors is not None
+        quant_config.add_pre_optimization_config(pre_quant_opt_config)
+        pre_optimization_configs.append(pre_quant_opt_config)
     if 'smoothquant' in pre_quantization_optimization:
         pre_optimization_config_file_path = pre_optimization_config_file_path if pre_optimization_config_file_path else 'models/' + model_type + '/smooth_config.json'
         pre_opt_config = load_pre_optimization_config_from_file(pre_optimization_config_file_path)

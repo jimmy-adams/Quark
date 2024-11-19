@@ -112,6 +112,13 @@ def _matmul_hadU(X: torch.Tensor, hadamard_K: torch.Tensor, K: int) -> torch.Ten
     return input.view(X.shape) / torch.tensor(n).sqrt()
 
 
+def matmul_hadU(X: torch.Tensor) -> torch.Tensor:
+    """ Find Hadamard matrix and apply to the input tensor."""
+    n = X.shape[-1]
+    hadamard_K, K = _get_hadamard_K(n, force=True)
+    return _matmul_hadU(X, hadamard_K, K)
+
+
 def random_hadamard_matrix(size: int) -> torch.Tensor:
     """Generate a random Hadamard matrix of size `size`."""
     Q = torch.randint(low=0, high=2, size=(size, )).to(torch.float64)

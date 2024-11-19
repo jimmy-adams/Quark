@@ -16,6 +16,7 @@ from quark.torch.algorithm.utils.auto_config import is_auto_config_needed, add_a
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
+from quark.torch.algorithm.quarot.quarot import QuaRotProcessor
 from quark.torch.algorithm.gptq.gptq import GptqProcessor
 from quark.torch.algorithm.osscar.osscar import OsscarProcessor
 from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
@@ -26,6 +27,7 @@ __all__ = ["apply_pre_quantization_optimization", "apply_advanced_quant_algo", "
 
 PROCESSOR_MAP = {
     'rotation': RotationProcessor,
+    'quarot': QuaRotProcessor,
     'smooth': SmoothQuantProcessor,
     'autosmoothquant': AutoSmoothQuantProcessor,
     'awq': AwqProcessor,

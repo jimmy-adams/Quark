@@ -83,6 +83,10 @@ class ConfigBase(ABC):
     def from_dict(cls: Type[T], data: Dict[str, Any]) -> T:
         return cls(**data)
 
+    def update_from_dict(self, data: Dict[str, Any]) -> None:
+        for field_name in data:
+            setattr(self, field_name, data[field_name])
+
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
@@ -906,6 +910,8 @@ def _load_pre_optimization_config_from_dict(pre_optimization_config_dict: Dict[s
     """
     if pre_optimization_config_dict["name"] == "rotation":
         return cast(PreQuantOptConfig, RotationConfig.from_dict(pre_optimization_config_dict))
+    elif pre_optimization_config_dict["name"] == "quarot":
+        return cast(PreQuantOptConfig, QuaRotConfig.from_dict(pre_optimization_config_dict))
     elif pre_optimization_config_dict["name"] == "smooth":
         return cast(PreQuantOptConfig, SmoothQuantConfig.from_dict(pre_optimization_config_dict))
     else:
@@ -981,6 +987,44 @@ class RotationConfig(PreQuantOptConfig):
     name: str = "rotation"
     random: bool = False
     scaling_layers: List[Dict[str, str]] = field(default_factory=list)
+
+
+@dataclass
+class QuaRotConfig(RotationConfig):
+    """
+    A data class that defines the specifications for the QuaRot algorithm.
+    :param str name: The name of the configuration, typically used to identify different rotation settings. Default is "quarot".
+    :param bool random: A boolean flag indicating whether R1 should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is False.
+    :param bool random2: A boolean flag indicating whether R2 should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is False.
+        random and random2 are only relevant if we are using Hadamard rotations for R1 and R2. If optimized_rotation_path specified,
+        then we will load R1 and R2 matrices from a file instad of using Hadamard matrices.
+    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
+    :param bool had: A boolean flag indicating whether online hadamard operations R3 and R4 should be performed.
+    :param Optional[str] optimized_rotation_path: The path to the file 'R.bin' that has saved optimized R1 and (per decoder) R2 matrices.
+        If this is specified, R1 and R2 rotations will be loaded from this file. Otherwise they will be Hadamard matrices.
+    :param bool kv_cache_quant: A boolean flag indicating whether there is kv-cache quantization. R3 rotation is applied only if there is.
+    :param bool act_quant: A boolean flag indicating whether there is kv-cache quantization. R3 rotation is applied only if there is.
+    :param str backbone: A string indicating the path to the model backbone.
+    :param str model_decoder_layers: A string indicating the path to the list of decoder layers.
+    :param str v_proj: A string indicating the path to the v projection layer, starting from the decoder layer it is in.
+    :param str o_proj: A string indicating the path to the o projection layer, starting from the decoder layer it is in.
+    :param str self_attn: A string indicating the path to the self attention block, starting from the decoder layer it is in.
+    :param str mlp: A string indicating the path to the multilayer perceptron layer, starting from the decoder layer it is in.
+    """
+    name: str = "quarot"
+    random: bool = False
+    random2: bool = False
+    scaling_layers: List[Dict[str, str]] = field(default_factory=list)
+    online_had: bool = True
+    optimized_rotation_path: Optional[str] = None
+    kv_cache_quant: bool = True
+    act_quant: bool = True
+    backbone: str = "model"
+    model_decoder_layers: str = "model.layers"
+    v_proj: str = "self_attn.v_proj"
+    o_proj: str = "self_attn.o_proj"
+    self_attn: str = "self_attn"
+    mlp: str = "mlp"
 
 
 @dataclass

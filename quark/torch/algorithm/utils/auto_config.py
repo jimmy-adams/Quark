@@ -50,7 +50,8 @@ def add_auto_config(model: nn.Module, dummy_input: torch.Tensor, config: Config,
     if rotation_position >= 0:
         logger.info("Auto generating rotation configuration...")
         rotation_config_dict = eg.get_rotation_config()
-        config.pre_quant_opt_config[rotation_position] = RotationConfig.from_dict(rotation_config_dict)
+        # config.pre_quant_opt_config[rotation_position] = RotationConfig.from_dict(rotation_config_dict)
+        config.pre_quant_opt_config[rotation_position].update_from_dict(rotation_config_dict)
         # dump_config_to_json(model, "rotations_config", rotation_config_dict)
 
     # Generate smooth configuration if needed

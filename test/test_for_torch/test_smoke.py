@@ -11,7 +11,7 @@ from dataclasses import replace
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.torch import ModelQuantizer
-from quark.torch.quantization import Config, QuantizationConfig, AWQConfig, SmoothQuantConfig, RotationConfig, \
+from quark.torch.quantization import Config, QuantizationConfig, AWQConfig, SmoothQuantConfig, RotationConfig, QuaRotConfig, \
     Float16Spec, Bfloat16Spec, FP8E4M3PerTensorSpec, FP8E5M2PerTensorSpec, Int4PerTensorSpec, Int4PerChannelSpec, Int4PerGroupSpec, \
     Uint4PerGroupSpec, Uint8PerGroupSpec, Int8PerTensorSpec, AutoSmoothQuantConfig
 from quark.torch.quantization.observer.observer import PerTensorPercentileObserver, PerTensorMSEObserver
@@ -488,6 +488,26 @@ def test_smoke_rotation():
 
     quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
                           pre_quant_opt_config=[rotation_config,],
+                          exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B")
+    # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
+
+def test_smoke_quarot():
+    '''
+    Test Features:
+        Pre-Quant Optimization:   QuaRot
+    '''
+    quarot_config = QuaRotConfig(scaling_layers= [{"prev_modules": ["model.embed_tokens"], "norm_module": "model.layers.0.input_layernorm", "next_modules": ["model.layers.0.self_attn.q_proj", "model.layers.0.self_attn.k_proj", "model.layers.0.self_attn.v_proj"]}, {"prev_modules": ["model.layers.0.self_attn.o_proj"], "norm_module": "model.layers.0.post_attention_layernorm", "next_modules": ["model.layers.0.mlp.up_proj", "model.layers.0.mlp.gate_proj"]}],
+                                 backbone="model",
+                                 model_decoder_layers="model.layers",
+                                 v_proj="self_attn.v_proj",
+                                 o_proj="self_attn.o_proj",
+                                 self_attn="self_attn",
+                                 mlp="mlp",
+                                 online_had=False)  # type: ignore
+
+    quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
+                          pre_quant_opt_config=[quarot_config,],
                           exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B")
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
