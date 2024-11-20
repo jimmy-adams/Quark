@@ -35,7 +35,8 @@ jobs:
         run: |
           if [[ ${{ github.event_name }} == "workflow_run" ]]; then
             commit_id=$(git rev-parse origin/main)
-            if [[ ${{ github.event.workflow_run.conclusion }} == "success" ]]; then
+            workflow_conclusion="${{ github.event.workflow_run.conclusion }}"
+            if [[ ${workflow_conclusion} == "success" ]]; then
               echo "today's packaging successed, so continue to run regression tests."
               if grep -q "linux_gpu_amd, $commit_id" $GITHUB_WORKSPACE/testreports_history.md; then
                 echo "This commit in main '$commit_id' has testreports."
