@@ -28,7 +28,7 @@ CUDA_VISIBLE_DEVICES=0 python main.py \
                      --model_trust_remote_code \
                      --skip_quantization \
                      --skip_finetune \
-                     --eval_task wikitext,openllm | tee $finetune_checkpoint/test_bf16.log
+                     --eval_task openllm | tee $finetune_checkpoint/test_bf16.log
 ```
 
 ### Recipe 2: QAT Finetuning and Export to Safetensors
@@ -65,7 +65,7 @@ CUDA_VISIBLE_DEVICES=0 python main.py \
                      --skip_finetune \
                      --safetensors_model_reload \
                      --safetensors_model_dir $output_dir \
-                     --eval_task wikitext,openllm | tee $finetune_checkpoint/test_w_uint4_asym_finetuned.log
+                     --eval_task openllm | tee $finetune_checkpoint/test_w_uint4_asym_finetuned.log
 
 ```
 
