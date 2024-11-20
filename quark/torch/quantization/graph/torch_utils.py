@@ -117,11 +117,12 @@ def is_cat_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in CAT_OPS
 
 
-def is_act_node(n: torch.fx.Node) -> bool:
+def is_relu_act_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in {ops.aten.relu.default, ops.aten.relu_.default}
 
 
-def is_hardtanh_node(n: torch.fx.Node) -> bool:
+def is_hardtanh_act_node(n: torch.fx.Node) -> bool:
+    # NOTE nn.ReLU6() will be map to aten.hardtanh_.default in fx graph
     return n.op == "call_function" and n.target in [ops.aten.hardtanh.default, ops.aten.hardtanh_.default]
 
 
@@ -143,6 +144,10 @@ def is_squeeze_node(n: torch.fx.Node) -> bool:
 
 def is_unsqueeze_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in [ops.aten.unsqueeze.default]
+
+
+def is_clip_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.clip.default]
 
 
 # ------------------------QAT -----------------

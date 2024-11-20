@@ -16,6 +16,7 @@ from quark.torch.quantization.model_transformation import process_model_transfor
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
 from quark.torch.quantization.graph.processor.processor import prepare_quant_model
+from quark.torch.quantization.graph.processor.processor import post_quant_optimize
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize
@@ -183,7 +184,7 @@ class ModelQuantizer:
         self.config = add_algorithm_config_by_model(model, dataloader, self.config)
 
     @staticmethod
-    def freeze(model: nn.Module) -> nn.Module:
+    def freeze(model: Union[nn.Module, torch.fx.GraphModule]) -> Union[nn.Module, torch.fx.GraphModule]:
         """
         Freezes the quantized model by replacing FakeQuantize modules with FreezedFakeQuantize modules.
         If Users want to export quantized model to torch_compile, please freeze model first.
@@ -210,6 +211,9 @@ class ModelQuantizer:
         # ----if model is quantized in fx.graph mode--------------
         if isinstance(model, torch.fx.GraphModule):
             model = model.freeze_model()
+            assert isinstance(model, torch.fx.GraphModule)
+            model = post_quant_optimize(model=model, hw_constrain=True)  # TODO pass argument
+
         logger.info("Freeze model end.")
         return model
 

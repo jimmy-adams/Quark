@@ -8,7 +8,7 @@ from torch.fx import Node
 from typing import Callable, Optional, List
 from quark.torch.quantization.config.config import QuantizationConfig, Config
 # Graph
-from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, pre_quant_hw_constrain, apply_hw_constrain_passes
+from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, pre_quant_hw_constrain, apply_pre_hw_constrain_passes, apply_post_hw_constrain_passes
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor_utils import _convert_scalars_to_attrs
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR
@@ -31,6 +31,7 @@ STATIC_OPS = [
     "element_arithmetic",  # elementary arithmetic: addition(+), subtraction(-), multiplication(*), division(/).
     'mean',
     'sum',  # the sum of all elements in input tensor.
+    'clip',  # torch.clip()  torch.clamp()
     # activation
     'hardtanh',
     'relu_act',  # nn.{ReLU, ReLU6}, functional.{relu, relu6}
@@ -47,7 +48,14 @@ def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) 
     model = trans_opsfunc_2_quant_module(model)
     if hw_constrain:
         model = pre_quant_hw_constrain(model)
-        model = apply_hw_constrain_passes(model=model)
+        model = apply_pre_hw_constrain_passes(model=model)
+    return model
+
+
+def post_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
+    logger.warning("Only after calibration/training and before convert to Onnx model, can use _post_quant_optimize()")
+    if hw_constrain:
+        model = apply_post_hw_constrain_passes(model)
     return model
 
 

@@ -51,6 +51,7 @@ class ConvertBn2D2ConvQOPass(OptPassBase):
         '''
         device = [module for module in m.parameters()][0].device  # cpu/gpu
         count_replace_num = 0  # used for track
+        to_delete_node = []
         for n in m.graph.nodes:
             if not is_batchnorm2d_node(n):
                 continue
@@ -96,6 +97,13 @@ class ConvertBn2D2ConvQOPass(OptPassBase):
             setattr(m, quant_conv2d_name, quantized_conv2d)
             input_activation_node = bn_node.args[0]
             count_replace_num += 1
+
+            to_delete_node.append(bn_node)
+            to_delete_node += [bn_w_node, bn_b_node, bn_rm_node, bn_rv_node]
+            # NOTE as diffenert torch version may capture different torch.opt.aten.**BN** version
+            if isinstance(bn_node.next.target, type(operator.getitem)):
+                for next_node in bn_node.users:
+                    to_delete_node.insert(0, next_node)
             with m.graph.inserting_after(input_activation_node):
                 quant_conv2d_node = m.graph.create_node('call_module', quant_conv2d_name, (input_activation_node, ), {})
                 quant_conv2d_node.meta = bn_node.meta
@@ -107,6 +115,7 @@ class ConvertBn2D2ConvQOPass(OptPassBase):
                 else:
                     bn_node.replace_all_uses_with(quant_conv2d_node)
         if count_replace_num:
+            [m.graph.erase_node(node) for node in to_delete_node]
             logger.info("Totally replace sg ops.aten.batch_norm to {} count:\t{}.".format(
                 QuantConv2d.__name__, count_replace_num))
             m.graph.eliminate_dead_code()

@@ -17,7 +17,9 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
+from quark.torch.quantization.graph.torch_utils import is_clip_node, is_relu_act_node
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
+import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_after_qt
 from quark.shares.utils.testing_utils import torch_device
 from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
@@ -299,6 +301,7 @@ def test_torch_sg_bn2d_to_conv2d_optim_strategy():
     for module in opt_graph_module.modules():
         if isinstance(module, QuantConv2d):
             count_QuantConv2d += 1
+    assert count_QuantConv2d == 2
     assert torch.allclose(out_fp32, out_fx_graph)
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
     quantizer = ModelQuantizer(quant_config)
@@ -309,11 +312,82 @@ def test_torch_sg_bn2d_to_conv2d_optim_strategy():
             count_quantizer += 1
     assert count_quantizer == 7, "The total quantizer in this model should be 7"
     quantized_model(example_inputs[0])
+    torch.cuda.empty_cache()
 
+'''
+Tiny_Convert_Clip_To_Relu: post quantize optim strategy:
+After quantization, conver a clip operation to Relu (with restriction, need to check the clip param)
+'''
+class Tiny_Convert_Clip_To_Relu(nn.Module):
+    def __init__(self):
+        super(Tiny_Convert_Clip_To_Relu, self).__init__()
+        self.conv = nn.Conv2d(3, 8, kernel_size=3, stride=1, padding=1, bias=True)
+        self.relu = nn.ReLU(inplace=True)
+
+    def forward(self, x):
+        x = self.conv(x)  # input, weight, bias
+        x = self.relu(x)  # output
+        x = torch.clip(x, 0, 1)  # output ,   will be transfer to Relu
+        x = torch.clip(x, -1, 1)  # output ,  will not be transfer to Relu
+        return x
+
+def test_torch_clip_2_relu_optim_strategy():
+    '''
+    For better allign with hw requirements for deployment,
+    transfer one clip node to relu node after quantization.
+    '''
+    float_model = Tiny_Convert_Clip_To_Relu().to(torch_device).eval()
+    example_inputs = (torch.rand(1, 3, 16, 16).to(torch_device), )
+    # ========== test using hardware constrain ===============
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    # graph_model = torch.export.export_for_training(float_model, example_inputs).module() # TODO torch2.5
+    # === condition check, as no quantizer followd the clip, will not replace ====
+    opt_graph_module = opt_after_qt.ConvertClip2ReLUQOPass()(graph_model)
+    ops_relu_count, ops_clip_count = 0, 0
+    for n in opt_graph_module.graph.nodes:
+        if is_relu_act_node(n):
+            ops_relu_count += 1
+        if is_clip_node(n):
+            ops_clip_count += 1
+    assert ops_relu_count == 1
+    assert ops_clip_count == 2
+
+    # ===quantization quantizer will be inserted
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    quantizer = ModelQuantizer(quant_config)
+    quantized_model = quantizer.quantize_model(graph_model, [torch.rand(4, 3, 16, 16).to(torch_device) for _ in range(3)])
+    count_quantizer = 0
+    for module in quantized_model.modules():
+        if isinstance(module, ScaledFakeQuantize):
+            count_quantizer += 1
+    assert count_quantizer == 6, "The total quantizer in this model should be 7"
+
+    # NOTE only perform clip 2 relu after quantization
+    ops_relu_count, ops_clip_count = 0, 0
+    for n in opt_graph_module.graph.nodes:
+        if is_relu_act_node(n):
+            ops_relu_count += 1
+        if is_clip_node(n):
+            ops_clip_count += 1
+    assert ops_relu_count == 1
+    assert ops_clip_count == 2
+    opt_graph_module = opt_after_qt.ConvertClip2ReLUQOPass()(quantized_model)
+    ops_relu_count, ops_clip_count = 0, 0
+    for n in opt_graph_module.graph.nodes:
+        if is_relu_act_node(n):
+            ops_relu_count += 1
+        if is_clip_node(n):
+            ops_clip_count += 1
+    assert ops_relu_count == 2, 'After optimize, total relu num should be 2'
+    assert ops_clip_count == 1, 'After optimize, total relu num should be 1'
+    opt_graph_module = quantizer.freeze(quantized_model.eval())
+    quantized_model(example_inputs[0])
+    torch.cuda.empty_cache()
 
 if __name__ == "__main__":
     torch.cuda.empty_cache()
     test_torch_module_used_over_once_optim_strategy()
     test_torch_sg_bn2d_to_conv2d_optim_strategy()
     test_use_over_once_module_optim()
+    test_torch_clip_2_relu_optim_strategy()
     torch.cuda.empty_cache()
