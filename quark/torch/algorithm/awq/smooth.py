@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple, cast, TYPE_CHECKING
 
 import torch
 import torch.nn as nn
+from torch.utils.data import DataLoader
 from quark.torch.algorithm.awq.scale import apply_scale
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_linears, get_op_name, move_to_device)
@@ -29,7 +30,7 @@ CUDA = torch.device("cuda")
 class SmoothQuantProcessor(BaseAlgoProcessor):
 
     def __init__(self, model: nn.Module, quant_algo_config: SmoothQuantConfig,
-                 data_loader: List[Dict[str, torch.Tensor]]) -> None:
+                 data_loader: DataLoader[torch.Tensor]) -> None:
         self.model = model
         self.device = model.device
         self.data_loader = data_loader

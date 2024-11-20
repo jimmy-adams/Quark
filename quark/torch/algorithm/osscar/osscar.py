@@ -9,6 +9,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, cast, Union, TYPE
 
 import torch
 import torch.nn as nn
+from torch.utils.data import DataLoader
 import transformers
 if TYPE_CHECKING:
     from quark.torch.pruning.config import OSSCARConfig
@@ -218,7 +219,7 @@ class OSSCAR:
 class OsscarProcessor(BaseAlgoProcessor):
 
     def __init__(self, model: nn.Module, quant_algo_config: OSSCARConfig,
-                 data_loader: List[Dict[str, torch.Tensor]]) -> None:
+                 data_loader: DataLoader[torch.Tensor]) -> None:
         self.model = model
         self.device = model.device
         self.damp_percent = quant_algo_config.damp_percent

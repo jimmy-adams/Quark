@@ -7,14 +7,14 @@ from __future__ import annotations
 import torch
 from typing import List, Tuple, Any, Dict, cast, Union, Iterator, Optional
 import torch.nn as nn
-from quark.torch.algorithm.utils.module import get_device, move_to_device
+from torch.utils.data import DataLoader
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.module import get_nested_attr_from_module
 import inspect
 
 
 def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
-                     samples: List[Dict[str, Any]]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+                     samples: DataLoader[torch.Tensor]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
 
     inps: List[torch.Tensor] = []
     layer_args: List[Union[torch.Tensor, None]] = []
@@ -51,7 +51,6 @@ def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
 
         # patch layer 0 to catch input and kwargs
 
-    cur_layer_device = get_device(modules[0])
     required_kwargs = inspect.signature(modules[0].forward).parameters
     modules[0] = Catcher(modules[0], inps, layer_args, layer_kwargs)
     for sample in samples:
@@ -61,10 +60,6 @@ def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
             except ValueError:  # work with early exit
                 pass
         else:
-            for k, v in sample.items():
-                if len(v.shape) == 1:
-                    v = v.unsqueeze(0)
-                sample[k] = move_to_device(v, cur_layer_device)
             try:
                 model(**sample)
             except ValueError:  # work with early exit

@@ -29,8 +29,7 @@ CUDA = torch.device("cuda")
 
 class AutoSmoothQuantProcessor(BaseAlgoProcessor):
 
-    def __init__(self, model: nn.Module, quant_algo_config: Any,
-                 data_loader: DataLoader[List[Dict[str, torch.Tensor]]]) -> None:
+    def __init__(self, model: nn.Module, quant_algo_config: Any, data_loader: DataLoader[torch.Tensor]) -> None:
         self.model = model
         self.device = model.device
         self.data_loader = data_loader
@@ -273,26 +272,9 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[Any]]:
         modules = get_model_layers(self.model, self.model_decoder_layers)
-        batch_inps = []
-        for sample in self.data_loader:
-            if isinstance(sample, Dict):
-                batch_inps.append(sample['input_ids'])
-            elif isinstance(sample, torch.Tensor):
-                batch_inps.append(sample)
-
-        batch_inps = torch.cat(batch_inps, dim=0)
-        batched_samples = {}
-        batched_samples['input_ids'] = batch_inps
-        data_loader_iter = iter(self.data_loader)
-        first_batch = next(data_loader_iter)
-        if not isinstance(first_batch, torch.Tensor):
-            for k, v in first_batch.items():
-                if k == 'input_ids':
-                    continue
-                batched_samples[k] = v
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False
-        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, [batched_samples])
+        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
         self.model.config.use_cache = forward_pass_use_cache
         return modules, layer_kwargs, inputs
 

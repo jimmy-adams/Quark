@@ -10,45 +10,39 @@ from typing import List, Optional, Dict, Any, Union
 from datasets import load_dataset
 from transformers import PreTrainedTokenizer, AutoTokenizer
 
-def get_pileval(tokenizer: PreTrainedTokenizer,
-                nsamples: int,
-                seqlen: int,
-                device: Optional[str],
-                seed: int = 0) -> List[Dict[str, torch.Tensor]]:
+def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seqlen: int, device: Optional[str], seed: int = 0) -> DataLoader[torch.Tensor]:
+    dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation").shuffle(seed=seed)
 
-    dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation")
-    dataset = dataset.shuffle(seed=seed)
     samples = []
     n_run = 0
     for data in dataset:
-        line = data["text"]
-        line = line.strip()
-        line_encoded = tokenizer.encode(line)
-        if len(line_encoded) > 512:
-            continue
-        sample = torch.tensor([line_encoded])
-        if sample.numel() == 0:
-            continue
-        sample = sample.to(device)
-        samples.append(sample)
-        n_run += 1
+        line_encoded = tokenizer.encode(data["text"].strip())
+        if 0 < len(line_encoded) <= seqlen:
+            sample = torch.tensor([line_encoded], device=device)
+            samples.append(sample)
+            n_run += 1
         if n_run == nsamples:
             break
-    # now concatenate all samples and split according to block size
+
+    # Concatenate all samples and split according to block size
     cat_samples = torch.cat(samples, dim=1)
     n_split = cat_samples.shape[1] // seqlen
-    print(f"Pileval {nsamples} samples split into concatenated {n_split} samples of length {512}.")
-    traindataset = []
-    for i in range(n_split):
-        traindataset.append({"input_ids": cat_samples[:, i * seqlen:(i + 1) * seqlen]})
-    return traindataset
+
+    # Create training dataset by splitting concatenated samples
+    train_dataset = [cat_samples[:, i * seqlen:(i + 1) * seqlen] for i in range(n_split)]
+
+    # Create batched samples
+    batch_inps = torch.cat(train_dataset, dim=0)
+
+    return batch_inps
+
 
 
 def get_wikitext2(tokenizer: PreTrainedTokenizer,
                   nsamples: int,
                   seqlen: int,
                   device: Optional[str],
-                  seed: int = 0) -> List[Dict[str, torch.Tensor]]:
+                  seed: int = 0) -> DataLoader[torch.Tensor]:
 
     traindata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='train')
     trainenc = tokenizer("\n\n".join(traindata['text']), return_tensors='pt')
@@ -65,24 +59,28 @@ def get_wikitext2(tokenizer: PreTrainedTokenizer,
         inp = trainenc.input_ids[:, i:j]
         attention_mask = torch.ones_like(inp)
         traindataset.append({'input_ids': inp, 'attention_mask': attention_mask})
-    return traindataset
+    batch_inps = torch.cat([sample['input_ids'] for sample in traindataset], dim=0)
+    return batch_inps
 
 
-def get_calib_dataloader_to_list(dataset_name: str = "pileval_for_awq_benchmark",
-                                 tokenizer: AutoTokenizer = None,
-                                 batch_size: int = 1,
-                                 num_calib_data: int = 128,
-                                 seqlen: int = 2048,
-                                 device: str = 'cpu') -> DataLoader[List[Dict[str, torch.Tensor]]]:
+def get_calib_dataloader_for_benchmark(dataset_name: str = "pileval_for_awq_benchmark",
+                                       tokenizer: AutoTokenizer = None,
+                                       batch_size: int = 1,
+                                       num_calib_data: int = 128,
+                                       seqlen: int = 2048,
+                                       device: str = 'cpu') -> DataLoader[torch.Tensor]:
     if dataset_name == "pileval_for_awq_benchmark":
         samples = get_pileval(tokenizer, num_calib_data, seqlen, device, seed=42)
+        if batch_size != len(samples):
+            print(f"[INFO-Warning] For AWQ benchmark, batch_size should be {len(samples)}. Changing batch_size to {len(samples)}.")
+            batch_size = len(samples)
     elif dataset_name == "wikitext_for_gptq_benchmark":
         samples = get_wikitext2(tokenizer, num_calib_data, seqlen, device)
     else:
         raise NotImplementedError
 
-    calib_dataloader: DataLoader[List[Dict[str, torch.Tensor]]] = DataLoader(samples, batch_size=None,
-                                                                             shuffle=False)  # type: ignore
+    calib_dataloader: DataLoader[List[Dict[str, torch.Tensor]]] = DataLoader(samples, batch_size=batch_size,
+                                                                             shuffle=False, drop_last=True)  # type: ignore
 
     return calib_dataloader
 
@@ -111,7 +109,7 @@ def get_calib_dataloader_to_tensor(dataset_name: str = "cnn_dailymail",
         batch_encoded = batch_encoded.to(device)
     batch_encoded = batch_encoded["input_ids"]
 
-    calib_dataloader = DataLoader(batch_encoded, batch_size=batch_size, shuffle=shuffle)
+    calib_dataloader = DataLoader(batch_encoded, batch_size=batch_size, shuffle=shuffle, drop_last=True)
 
     return calib_dataloader
 
@@ -213,7 +211,7 @@ def get_calib_dataloader(
     if dataset_name in ["pileval", "cnn_dailymail", "wikitext"]:
         return get_calib_dataloader_to_tensor(dataset_name, **kwargs)
     elif dataset_name in ["pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark"]:
-        return get_calib_dataloader_to_list(dataset_name, **kwargs)
+        return get_calib_dataloader_for_benchmark(dataset_name, **kwargs)
     elif "ultrachat" in dataset_name:
         return get_ultrachat(dataset_name, **kwargs)
     else:

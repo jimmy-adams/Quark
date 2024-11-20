@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, cast, Union, TYPE
 
 import torch
 import torch.nn as nn
+from torch.utils.data import DataLoader
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import GPTQConfig
 from quark.torch.algorithm.processor import BaseAlgoProcessor
@@ -269,8 +270,7 @@ class GPTQ:
 
 class GptqProcessor(BaseAlgoProcessor):
 
-    def __init__(self, model: nn.Module, quant_algo_config: GPTQConfig, data_loader: List[Dict[str,
-                                                                                               torch.Tensor]]) -> None:
+    def __init__(self, model: nn.Module, quant_algo_config: GPTQConfig, data_loader: DataLoader[torch.Tensor]) -> None:
         self.model = model
         self.device = model.device
         self.damp_percent = quant_algo_config.damp_percent
@@ -285,7 +285,6 @@ class GptqProcessor(BaseAlgoProcessor):
         self.modules, self.module_kwargs, self.inps = self.init_quant()
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
-        assert self.model_decoder_layers is not None
         modules = get_model_layers(self.model, self.model_decoder_layers)
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False

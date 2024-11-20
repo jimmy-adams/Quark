@@ -47,7 +47,7 @@ def main(args: argparse.Namespace) -> None:
     main_device = model.device if args.multi_gpu else args.device
     calib_dataloader = get_calib_dataloader(dataset_name=args.dataset,
                                             tokenizer=tokenizer,
-                                            batch_size=1,
+                                            batch_size=args.batch_size,
                                             num_calib_data=args.num_calib_data,
                                             seqlen=args.seq_len,
                                             device=main_device)
