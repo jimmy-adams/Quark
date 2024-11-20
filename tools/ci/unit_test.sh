@@ -79,9 +79,9 @@ unit_test(){
         echo "Running unit test with COVERAGE=$COVERAGE in multi ort envs..."
         # get the target folder to caculate coverage
         if [[ "$TEST_TARGET" == "torch" ]]; then
-            target_folder="../quark/torch --cov=../quark/shares"
+            target_folder="../quark/torch --cov=../quark/shares --cov=../quark/__init__.py"
         elif [[ "$TEST_TARGET" == "onnx" ]]; then
-            target_folder="../quark/onnx --cov=../quark/shares"
+            target_folder="../quark/onnx --cov=../quark/shares --cov=../quark/__init__.py"
         else
             target_folder="../quark/"
         fi
