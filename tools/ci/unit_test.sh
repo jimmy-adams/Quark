@@ -79,9 +79,9 @@ unit_test(){
         echo "Running unit test with COVERAGE=$COVERAGE in multi ort envs..."
         # get the target folder to caculate coverage
         if [[ "$TEST_TARGET" == "torch" ]]; then
-            target_folder="../quark/torch"
+            target_folder="../quark/torch --cov=../quark/shares"
         elif [[ "$TEST_TARGET" == "onnx" ]]; then
-            target_folder="../quark/onnx"
+            target_folder="../quark/onnx --cov=../quark/shares"
         else
             target_folder="../quark/"
         fi
@@ -92,7 +92,7 @@ unit_test(){
 
             # Run accelerate tests separately, as `accelerate` is not a dependency of Quark.
             pip install accelerate
-            pytest -s --cov-config=setup.cfg --cov=../quark/ --cov-append test_for_torch/ -m "accelerate_test"
+            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_torch/ -m "accelerate_test"
 
             mv .coverage .coverage_torch
         fi

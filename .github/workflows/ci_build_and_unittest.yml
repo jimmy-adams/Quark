@@ -101,8 +101,8 @@ jobs:
         python-version: '3.9'
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
 
-    - name: Combine Coverage rate
-      if: ${{ github.event_name == 'workflow_dispatch' || env.files_changed != 'false' }}
+    - name: (Push) Combine Coverage rate
+      if: ${{ github.event_name == 'push' && env.files_changed != 'false' || github.event_name == 'workflow_dispatch' }}
       run: |
         cd $GITHUB_WORKSPACE/test
         pip install coverage
