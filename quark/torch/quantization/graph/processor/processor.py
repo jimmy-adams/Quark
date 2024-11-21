@@ -213,7 +213,12 @@ def mark_exclude_nodes(model: torch.fx.GraphModule, exclude: List[str]) -> List[
     return masked_node + skip_quant_name
 
 
-def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
+def check_supported_model_and_config(model: torch.fx.GraphModule, config: Config) -> None:  # pragma: no cover
+    if not isinstance(model, torch.fx.GraphModule):
+        raise ValueError(
+            "Quark graph-based quantization requires a model inheriting from torch.fx.GraphModule but the provided model is not. Please check your model and refer to https://pytorch.org/docs/stable/fx.html and https://pytorch.org/docs/stable/export.html#torch.export.ExportedProgram.module."
+        )
+
     if len(config.layer_quant_config) > 0:
         raise NotImplementedError(
             f"Quark quantization through fx.GraphModule (graph mode) currently does not support `layer_quant_config`, got {config.layer_quant_config}. Please use eager mode quantization for now."
@@ -224,6 +229,13 @@ def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx
             f"Quark quantization through fx.GraphModule (graph mode) currently does not support `layer_type_quant_config`, got {config.layer_type_quant_config}. Please use eager mode quantization for now."
         )
 
+    if any(node.op == "call_module" for node in model.graph.nodes):
+        raise NotImplementedError(
+            "Quark quantizer in graph mode does not support non-flattened graphs that use `call_module` nodes within the graph, but the provided graph contains `call_module` nodes. Please use a flattened graph, typically obtained with `torch.export.export` (reference: https://pytorch.org/docs/stable/export.html), or please open an issue."
+        )
+
+
+def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
     original_graph_meta = model.meta
 
     # Skip nodes matching patterns in `config.exclude` from being quantized (attach metadata to nodes in place).

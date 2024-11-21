@@ -15,7 +15,7 @@ from quark.torch.quantization.config.type import QuantizationMode, Dtype, QSchem
 from quark.torch.quantization.model_transformation import process_model_transformation
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
-from quark.torch.quantization.graph.processor.processor import prepare_quant_model
+from quark.torch.quantization.graph.processor.processor import prepare_quant_model, check_supported_model_and_config
 from quark.torch.quantization.graph.processor.processor import post_quant_optimize
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
@@ -229,8 +229,11 @@ class ModelQuantizer:
         if self.config.quant_mode is QuantizationMode.eager_mode:
             return process_model_transformation(model, self.config)
         elif self.config.quant_mode is QuantizationMode.fx_graph_mode:
-            assert isinstance(model, torch.fx.GraphModule)
-            return prepare_quant_model(model, self.config).eval()
+            # Quantization with torch.fx does not support some quantization config and some FX graphs.
+            # This raises an error if the config / model used are not supported.
+            check_supported_model_and_config(model, self.config)  # type: ignore [arg-type]
+
+            return prepare_quant_model(model, self.config).eval()  # type: ignore [arg-type]
 
     def _apply_advanced_quant_algo(
         self,
