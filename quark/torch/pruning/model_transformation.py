@@ -5,11 +5,12 @@
 
 import torch
 import torch.nn as nn
-import numpy as np
-from typing import List, Optional, Tuple
+from typing import Optional, Tuple
 from quark.torch.algorithm.utils.utils import clear_memory
+from quark.torch.algorithm.utils.utils import get_device_map, set_device_map
 from quark.torch.pruning.config import Config
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
+
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -24,11 +25,9 @@ def process_model_pruning(
     logger.info("Pruning model start.")
     before_pruning_parameters = sum(p.numel() for p in model.parameters())
 
-    device_map = {"": model.device}
-    if is_accelerate:
-        device_map = model.hf_device_map
+    device_map = get_device_map(model, is_accelerate)
 
-    model = model.half().cpu()
+    model = model.cpu()
     clear_memory()
 
     pruned_model, pruned_intermediate_size = model_pruning_on_cpu(model, config)
@@ -39,48 +38,29 @@ def process_model_pruning(
     del model
     clear_memory()
 
+    pruned_model = set_device_map(pruned_model, device_map)
+
     after_pruning_parameters = sum(p.numel() for p in pruned_model.parameters())
     logger.info("#Param before pruning: {}, #Param after pruning: {}, Pruning Ratio = {:.4f}%".format(
         before_pruning_parameters, after_pruning_parameters,
         100.0 * after_pruning_parameters / before_pruning_parameters))
     logger.info("Pruning model end.")
 
-    if len(device_map) == 1 and "" in device_map.keys():
-        pruned_model = pruned_model.to(device_map[""])
-    else:
-        for name, module in pruned_model.named_modules(remove_duplicate=False):
-            if name in device_map:
-                module.to(torch.device(device_map[name])) if isinstance(device_map[name], int) else pruned_model.to(
-                    device_map[name])
-
     return pruned_model
 
 
 def prune_weights_tool(weights: torch.Tensor, bias: torch.Tensor,
-                       mask: List[bool]) -> Tuple[torch.Tensor, torch.Tensor]:
-    """
-    Weight pruning tool that removes weights based on the given mask.
+                       mask: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
 
-    Parameters:
-    weights: np.ndarray - The weight tensor
-    bias: np.ndarray - The bias tensor
-    mask: List[bool] - A boolean mask indicating which weights to keep
-
-    Returns:
-    np.ndarray - The pruned weight tensor
-    """
-
-    mask = np.array(mask).astype(bool)  # Ensure the mask is of boolean type
-
-    indices_to_keep = np.where(~mask)[0]  # Find the indices to keep
+    indices_to_keep = torch.nonzero(~mask).squeeze()  # Find the indices to keep
 
     if weights.shape[0] == len(mask):
         pruned_weights = weights[indices_to_keep, :]
     elif weights.shape[0] % len(mask) == 0:
-        indices_to_keep_doubled = indices_to_keep.copy()
+        indices_to_keep_doubled = indices_to_keep.clone()
         for n in range(1, weights.shape[0] // len(mask)):
             indices_to_keep_doubled_add = indices_to_keep + len(mask) * n
-            indices_to_keep_doubled = np.concatenate((indices_to_keep_doubled, indices_to_keep_doubled_add))
+            indices_to_keep_doubled = torch.cat((indices_to_keep_doubled, indices_to_keep_doubled_add))
         pruned_weights = weights[indices_to_keep_doubled, :]
     elif weights.shape[1] == len(mask):
         pruned_weights = weights[:, indices_to_keep]
@@ -96,7 +76,7 @@ def prune_weights_tool(weights: torch.Tensor, bias: torch.Tensor,
     return pruned_weights, pruned_bias
 
 
-def prune_layer(layer: nn.Module, zero_input_channels: List[bool]) -> nn.Module:
+def prune_layer(layer: nn.Module, zero_input_channels: torch.Tensor) -> nn.Module:
     if isinstance(layer, nn.Linear):
         with torch.no_grad():
             weight = layer.weight.data.clone()
@@ -130,8 +110,8 @@ def model_pruning_on_cpu(model: nn.Module, config: Config) -> Tuple[nn.Module, i
             for mlp_pruning_module in config.algo_config.mlp_pruning_modules:
                 if mlp_pruning_module in name:
 
-                    weights = module.weight.data.cpu().numpy()
-                    zero_input_channels = np.all(weights == 0, axis=0)
+                    weights = module.weight.data.cpu()
+                    zero_input_channels = torch.all(weights == 0, dim=0)
 
                     original_input_channel = weights.shape[1]
                     remove_input_channel = sum(zero_input_channels)
@@ -151,7 +131,7 @@ def model_pruning_on_cpu(model: nn.Module, config: Config) -> Tuple[nn.Module, i
                         raise ValueError("Pruning not in effect.")
 
                     logger.info(
-                        f"Start pruning layer {name}, original input channel: {original_input_channel} --> pruned input channel {pruned_size}"
+                        f"Start pruning layer {name}, original input channel: {original_input_channel} -> pruned input channel {pruned_size}"
                     )
 
                     pruned_layer = prune_layer(module, zero_input_channels)
@@ -165,7 +145,7 @@ def model_pruning_on_cpu(model: nn.Module, config: Config) -> Tuple[nn.Module, i
                         prev_pruned_module = prune_layer(get_op_by_name(model, prev_module_name), zero_input_channels)
 
                         logger.info(
-                            f"Start pruning prev_layer {prev_module_name}, original out channel: {original_input_channel} --> pruned out channel {pruned_size}"
+                            f"Start pruning prev_layer {prev_module_name}, original out channel: {original_input_channel} -> pruned out channel {pruned_size}"
                         )
 
                         set_op_by_name(model, prev_module_name, prev_pruned_module)

@@ -4,7 +4,7 @@
 #
 
 from __future__ import annotations
-from typing import Any, Union, Dict, List, Tuple, cast
+from typing import Any, Union, Dict, List, Tuple, cast, TypeVar
 import torch
 import torch.nn as nn
 from functools import reduce
@@ -71,11 +71,25 @@ def set_op_by_name(layer: Union[nn.Module, nn.ModuleList], name: str, new_module
 def get_device(obj: Union[torch.Tensor, nn.Module]) -> torch.device:
     if isinstance(obj, torch.Tensor):
         return obj.device
-    return next(obj.parameters()).device
+    elif isinstance(obj, nn.Module):
+        return next(obj.parameters()).device
+    else:
+        raise TypeError("obj must be a torch.Tensor or nn.Module")
 
 
-def move_to_device(obj: Union[torch.Tensor, nn.Module], device: torch.device) -> Union[torch.Tensor, nn.Module]:
+def get_dtype(obj: Union[torch.Tensor, nn.Module]) -> torch.dtype:
+    if isinstance(obj, torch.Tensor):
+        return obj.dtype
+    elif isinstance(obj, nn.Module):
+        return next(obj.parameters()).dtype
+    else:
+        raise TypeError("obj must be a torch.Tensor or nn.Module")
 
+
+T = TypeVar('T', torch.Tensor, torch.nn.Module)
+
+
+def move_to_device(obj: T, device: torch.device) -> T:
     if get_device(obj) != device:
         obj = obj.to(device)
 

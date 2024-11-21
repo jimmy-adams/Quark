@@ -9,7 +9,7 @@ from typing import List, Tuple, Any, Dict, cast, Union, Iterator, Optional
 import torch.nn as nn
 from torch.utils.data import DataLoader
 from quark.torch.algorithm.utils.utils import clear_memory
-from quark.torch.algorithm.utils.module import get_nested_attr_from_module
+from quark.torch.algorithm.utils.module import get_nested_attr_from_module, get_device
 import inspect
 
 
@@ -51,17 +51,18 @@ def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
 
         # patch layer 0 to catch input and kwargs
 
+    cur_layer_device = get_device(modules[0])
     required_kwargs = inspect.signature(modules[0].forward).parameters
     modules[0] = Catcher(modules[0], inps, layer_args, layer_kwargs)
     for sample in samples:
         if isinstance(sample, torch.Tensor):
             try:
-                model(sample)
+                model(sample.to(cur_layer_device))
             except ValueError:  # work with early exit
                 pass
         else:
             try:
-                model(**sample)
+                model(**sample.to(cur_layer_device))
             except ValueError:  # work with early exit
                 pass
     del samples
@@ -147,3 +148,15 @@ def init_device_map(model: nn.Module) -> dict[str, torch.device]:
         device = model.device
         k_name_v_device = defaultdict(lambda: device)
     return k_name_v_device
+
+
+def init_blockwise_algo(
+        model: nn.Module, model_decoder_layers: Optional[str],
+        data_loader: DataLoader[torch.Tensor]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
+    assert model_decoder_layers is not None
+    modules = get_model_layers(model, model_decoder_layers)
+    forward_pass_use_cache = model.config.use_cache
+    model.config.use_cache = False
+    modules, layer_kwargs, inputs = cache_model_inps(model, modules, data_loader)
+    model.config.use_cache = forward_pass_use_cache
+    return modules, layer_kwargs, inputs

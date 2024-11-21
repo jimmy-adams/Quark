@@ -5,10 +5,9 @@
     ],
 
     "mlp_pruning_modules": ["mlp.down_proj"],
-    "mlp_pruning_ratio": 0.1,
+    "mlp_pruning_ratio": 0.25,
     "mlp_scaling_layers": {
-        "mlp.down_proj": ["mlp.up_proj", "mlp.gate_proj"],
-        "help": "Record the previous ops of mlp_pruning_modules"
+        "mlp.down_proj": ["mlp.up_proj", "mlp.gate_proj"]
     },
 
     "mlp_intermediate_size_name": "intermediate_size",

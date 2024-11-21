@@ -4,12 +4,32 @@
 #
 """Quark Pruning Config API for PyTorch"""
 from __future__ import annotations
-from dataclasses import dataclass
-from typing import Optional, Dict, List
+from abc import ABC
+from dataclasses import dataclass, field, asdict
+from typing import Optional, TypeVar, Type, Any, Dict, List
+
+T = TypeVar('T', bound='ConfigBase')
 
 
 @dataclass(eq=True)
-class Config:
+class ConfigBase(ABC):
+
+    name = ""
+
+    @classmethod
+    def from_dict(cls: Type[T], data: Dict[str, Any]) -> T:
+        return cls(**data)
+
+    def update_from_dict(self, data: Dict[str, Any]) -> None:
+        for field_name in data:
+            setattr(self, field_name, data[field_name])
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(eq=True)
+class Config(ConfigBase):
     """
     A class that encapsulates comprehensive pruning configurations for a machine learning model, allowing for detailed and hierarchical control over pruning parameters across different model components.
 
@@ -20,16 +40,20 @@ class Config:
     # After this process, the datatype/fake_datatype of weights will be changed with pruning scales.
     algo_config: Optional[AlgoConfig] = None
 
+    blockwise_tuning_config: Optional[AlgoConfig] = None
+
     # Log level for printing on screen
     log_severity_level: Optional[int] = 1
 
 
 @dataclass
-class AlgoConfig:
-    name: str = ""
+class AlgoConfigBase(ConfigBase):
+    pass
 
-    def to_dict(self) -> Dict[str, Optional[str]]:
-        return {"name": self.name if self.name != "" else None}
+
+@dataclass
+class AlgoConfig(AlgoConfigBase):
+    pass
 
 
 @dataclass
@@ -38,9 +62,22 @@ class OSSCARConfig(AlgoConfig):
     name: str = "osscar"
     damp_percent: float = 0.01
     true_sequential: bool = True
-    inside_layer_modules: Optional[List[str]] = None
-    mlp_pruning_modules: Optional[List[str]] = None
-    mlp_scaling_layers: Optional[Dict[str, Optional[str]]] = None
+    inside_layer_modules: List[str] = field(default_factory=list)
+    mlp_pruning_modules: List[str] = field(default_factory=list)
+    mlp_scaling_layers: Dict[str, Optional[str]] = field(default_factory=dict)
     mlp_pruning_ratio: float = 0.1
-    mlp_intermediate_size_name: Optional[str] = None
-    model_decoder_layers: Optional[str] = None
+    mlp_intermediate_size_name: str = field(default_factory=str)
+    model_decoder_layers: str = field(default_factory=str)
+
+
+@dataclass
+class BlockwiseTuningConfig(AlgoConfig):
+
+    name: str = "blockwise_tuning"
+    epochs: int = 5
+    weight_lr: float = 0.0001
+    weight_decay: float = 0.0
+    min_lr_factor: float = 20.0
+    max_grad_norm: float = 0.3
+    model_decoder_layers: str = field(default_factory=str)
+    trainable_modules: List[str] = field(default_factory=list)

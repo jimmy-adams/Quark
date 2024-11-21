@@ -10,8 +10,8 @@ from __future__ import annotations
 import math
 import os
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple, cast, Union, TYPE_CHECKING
-
+from typing import Any, Callable, List, Optional, Tuple, cast, TYPE_CHECKING
+from tqdm import tqdm
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -19,9 +19,9 @@ if TYPE_CHECKING:
     from quark.torch.quantization.config.config import GPTQConfig
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_quant_linears, move_to_device)
-from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, init_device_map
-from tqdm import tqdm
-
+from quark.torch.algorithm.utils.prepare import init_device_map, init_blockwise_algo
+from quark.torch.algorithm.blockwise_tuning.blockwise_utils import block_forward
+from quark.torch.algorithm.utils.utils import clear_memory
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
@@ -258,39 +258,24 @@ class GPTQ:
         return g_idx
 
     def free(self) -> None:
-        if os.environ.get("DEBUG"):
-            self.inp1 = None
-            self.out1 = None
         self.H = None
-        # self.Losses = None
-        # self.Trace = None
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        clear_memory()
 
 
 class GptqProcessor(BaseAlgoProcessor):
 
     def __init__(self, model: nn.Module, quant_algo_config: GPTQConfig, data_loader: DataLoader[torch.Tensor]) -> None:
         self.model = model
-        self.device = model.device
         self.damp_percent = quant_algo_config.damp_percent
         self.act_order = quant_algo_config.desc_act
         self.static_groups = quant_algo_config.static_groups
         self.true_sequential = quant_algo_config.true_sequential
         self.inside_layer_modules = quant_algo_config.inside_layer_modules
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
-        # seqlen = getattr(self.model.config,  self.gptq_model.max_new_tokens_key)
         self.data_loader = data_loader
         self.device_map = init_device_map(self.model)
-        self.modules, self.module_kwargs, self.inps = self.init_quant()
-
-    def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
-        modules = get_model_layers(self.model, self.model_decoder_layers)
-        forward_pass_use_cache = self.model.config.use_cache
-        self.model.config.use_cache = False
-        modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
-        self.model.config.use_cache = forward_pass_use_cache
-        return modules, layer_kwargs, inputs
+        self.modules, self.module_kwargs, self.inps = init_blockwise_algo(self.model, self.model_decoder_layers,
+                                                                          self.data_loader)
 
     def apply(self) -> None:
         cache_examples_on_gpu = True
@@ -302,6 +287,7 @@ class GptqProcessor(BaseAlgoProcessor):
         for i in tqdm(range(len(self.modules)), desc="GPTQ"):
             logger.info(f"Start quantizing layer {i + 1}/{len(self.modules)}")
             layer = self.modules[i]
+
             force_layer_back_to_cpu = False
             if get_device(layer) == CPU:
                 move_to_device(layer, self.device_map[f"{self.model_decoder_layers}.{i}"])
@@ -331,18 +317,10 @@ class GptqProcessor(BaseAlgoProcessor):
                 for name in subset:
                     handles.append(subset[name].register_forward_hook(add_batch(name)))
 
-                # collect linear input data to calculate Hessian
-                for j in range(num_batches):
-                    layer_input = move_to_device(layer_inputs[j], cur_layer_device)
-                    additional_layer_inputs: Dict[str, Union[None, torch.Tensor, torch.nn.Module]] = {}
-                    for k, v in self.module_kwargs.items():
-                        if isinstance(v, torch.Tensor):
-                            additional_layer_inputs[k] = move_to_device(v, cur_layer_device)
-                        else:
-                            additional_layer_inputs[k] = v
-                    if "past_key_value" in additional_layer_inputs:
-                        additional_layer_inputs['past_key_value'] = None
-                    layer(layer_input, **additional_layer_inputs)
+                layer_outputs = block_forward(layer, self.module_kwargs, num_batches, cur_layer_device, layer_inputs,
+                                              layer_outputs, cache_examples_on_gpu)
+                layer_outputs = []
+
                 for h in handles:
                     h.remove()
 
@@ -355,28 +333,14 @@ class GptqProcessor(BaseAlgoProcessor):
 
                     gptq[name].free()
 
-            for j in range(num_batches):
-                layer_input = move_to_device(layer_inputs[j], cur_layer_device)
-                for k, v in self.module_kwargs.items():
-                    if isinstance(v, torch.Tensor):
-                        additional_layer_inputs[k] = move_to_device(v, cur_layer_device)
-                    else:
-                        additional_layer_inputs[k] = v
-                if "past_key_value" in additional_layer_inputs:
-                    additional_layer_inputs['past_key_value'] = None
-                layer_output = cast(
-                    torch.Tensor,
-                    move_to_device(
-                        layer(layer_input, **additional_layer_inputs)[0],
-                        cur_layer_device if cache_examples_on_gpu else CPU))
-                layer_outputs.append(layer_output)
+            layer_outputs = block_forward(layer, self.module_kwargs, num_batches, cur_layer_device, layer_inputs,
+                                          layer_outputs, cache_examples_on_gpu)
 
-            self.modules[i] = cast(nn.Module, move_to_device(layer,
-                                                             CPU if force_layer_back_to_cpu else cur_layer_device))
+            layer = move_to_device(layer, CPU if force_layer_back_to_cpu else cur_layer_device)
+
             del layer
             del gptq
             del layer_inputs
             layer_inputs, layer_outputs = layer_outputs, []
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            clear_memory()
         self.model.config.use_cache = forward_pass_use_cache

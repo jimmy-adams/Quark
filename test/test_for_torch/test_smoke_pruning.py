@@ -11,9 +11,10 @@ from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.torch import ModelPruner
-from quark.torch.pruning.config import Config, OSSCARConfig
+from quark.torch.pruning.config import Config, OSSCARConfig, BlockwiseTuningConfig
 
 from quark.shares.utils.testing_utils import torch_device
+from quark.torch.algorithm.utils.module import get_dtype
 from quark.torch.pruning.model_transformation import prune_layer
 
 sys.path.append("..")
@@ -54,7 +55,7 @@ def get_dataloader(model_name: str, device: torch.device):
     return calib_dataloader
 
 
-def llm_pruning_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=False):
+def llm_pruning_model(quant_config, dtype, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=False):
     # Get pruner
     pruner = ModelPruner(quant_config)
 
@@ -68,7 +69,7 @@ def llm_pruning_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=Fa
                                                      trust_remote_code=True)
         model.eval()
     else:
-        model = AutoModelForCausalLM.from_pretrained(model_name)
+        model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=dtype)
         model.eval()
         model = model.to(torch_device)
 
@@ -76,6 +77,8 @@ def llm_pruning_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=Fa
     calib_dataloader = get_dataloader(model_name, model.device)
 
     pruned_model = pruner.pruning_model(model, calib_dataloader)
+
+    assert get_dtype(pruned_model) == dtype
 
     # Inference with pruned model
     for i in calib_dataloader:
@@ -95,10 +98,9 @@ def test_smoke_osscar():
 
     random.shuffle(pruning_list)
 
-    pruned_layer = prune_layer(mlp_module.gate_up_proj, pruning_list)
+    pruned_layer = prune_layer(mlp_module.gate_up_proj, torch.tensor(pruning_list))
 
     assert pruned_layer.out_features == int(intermediate_size * 0.75) * 2
-
 
     pruning_config = Config()
 
@@ -120,20 +122,11 @@ def test_smoke_osscar():
 
     pruning_config.algo_config.model_decoder_layers = "model.layers"
 
-    llm_pruning_model(pruning_config)
+    pruning_config.blockwise_tuning_config = BlockwiseTuningConfig(
+        model_decoder_layers="model.layers",
+        trainable_modules=["mlp.down_proj"],
+        epochs=1,
+    )
 
-    pruning_config.algo_config.inside_layer_modules = [
-        "self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"
-    ]
-
-    pruning_config.algo_config.mlp_pruning_modules = ["fc2"]
-    pruning_config.algo_config.mlp_scaling_layers = {
-        "fc2": ["fc1"],
-    }
-    pruning_config.algo_config.mlp_pruning_ratio = 0.1
-
-    pruning_config.algo_config.mlp_intermediate_size_name = "ffn_dim"
-
-    pruning_config.algo_config.model_decoder_layers = "model.decoder.layers"
-
-    llm_pruning_model(pruning_config, model_name="facebook/opt-125m", multi_gpu=False)
+    for dtype in [torch.float16, torch.bfloat16, torch.float32]:
+        llm_pruning_model(pruning_config, dtype)

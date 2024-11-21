@@ -14,17 +14,22 @@ from quark.torch.quantization.config.config import Config
 from quark.torch.pruning.config import Config as Pruning_Config
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.algorithm.utils.auto_config import is_auto_config_needed, add_auto_config
+from quark.torch.algorithm.utils.utils import get_device_map, set_device_map
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.quarot.quarot import QuaRotProcessor
 from quark.torch.algorithm.gptq.gptq import GptqProcessor
 from quark.torch.algorithm.osscar.osscar import OsscarProcessor
+from quark.torch.algorithm.blockwise_tuning.blockwise_tuning import BlockwiseTuningProcessor
 from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 
 logger = ScreenLogger(__name__)
 
-__all__ = ["apply_pre_quantization_optimization", "apply_advanced_quant_algo", "apply_advanced_pruning_algo"]
+__all__ = [
+    "apply_pre_quantization_optimization", "apply_advanced_quant_algo", "apply_advanced_pruning_algo",
+    "blockwise_tuning_algo"
+]
 
 PROCESSOR_MAP = {
     'rotation': RotationProcessor,
@@ -33,7 +38,8 @@ PROCESSOR_MAP = {
     'autosmoothquant': AutoSmoothQuantProcessor,
     'awq': AwqProcessor,
     'gptq': GptqProcessor,
-    'osscar': OsscarProcessor
+    'osscar': OsscarProcessor,
+    'blockwise_tuning': BlockwiseTuningProcessor
 }
 
 
@@ -70,9 +76,8 @@ def apply_advanced_quant_algo(
 ) -> nn.Module:
     if config.algo_config is not None:
         logger.info("Advanced algorithm start.")
-        device_map = {"": model.device}
-        if is_accelerate:
-            device_map = model.hf_device_map
+
+        device_map = get_device_map(model, is_accelerate)
 
         for module in model.modules():
             if isinstance(module, ScaledFakeQuantize):
@@ -82,13 +87,8 @@ def apply_advanced_quant_algo(
         quantizer = PROCESSOR_MAP[config.algo_config.name](model, config.algo_config, dataloader)
         quantizer.apply()
 
-        if len(device_map) == 1 and "" in device_map.keys():
-            model = model.to(device_map[""])
-        else:
-            for name, module in model.named_modules(remove_duplicate=False):
-                if name in device_map:
-                    module.to(torch.device(device_map[name])) if isinstance(device_map[name], int) else model.to(
-                        device_map[name])
+        model = set_device_map(model, device_map)
+
         logger.info("Advanced algorithm end.")
     return model
 
@@ -127,19 +127,38 @@ def apply_advanced_pruning_algo(
 ) -> nn.Module:
     if config.algo_config is not None:
         logger.info("Advanced pruning algorithm start.")
-        device_map = {"": model.device}
-        if is_accelerate:
-            device_map = model.hf_device_map
+
+        device_map = get_device_map(model, is_accelerate)
 
         pruner = PROCESSOR_MAP[config.algo_config.name](model, config.algo_config, dataloader)
         pruner.apply()
 
-        if len(device_map) == 1 and "" in device_map.keys():
-            model = model.to(device_map[""])
-        else:
-            for name, module in model.named_modules(remove_duplicate=False):
-                if name in device_map:
-                    module.to(torch.device(device_map[name])) if isinstance(device_map[name], int) else model.to(
-                        device_map[name])
+        model = set_device_map(model, device_map)
+
         logger.info("Advanced pruning algorithm end.")
+    return model
+
+
+def blockwise_tuning_algo(
+    fp_model: nn.Module,
+    model: nn.Module,
+    config: Pruning_Config,
+    is_accelerate: Optional[bool],
+    dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                               DataLoader[Dict[str, torch.Tensor]]]] = None
+) -> nn.Module:
+
+    if config.blockwise_tuning_config is not None:
+        logger.info("Blockwise tuning algorithm start.")
+
+        device_map = get_device_map(model, is_accelerate)
+
+        pruner = PROCESSOR_MAP[config.blockwise_tuning_config.name](fp_model, model, config.blockwise_tuning_config,
+                                                                    dataloader)
+        pruner.apply()
+
+        model = set_device_map(model, device_map)
+
+        logger.info("Blockwise tuning algorithm end.")
+
     return model

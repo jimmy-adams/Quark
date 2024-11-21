@@ -10,9 +10,10 @@ import torch.fx
 from torch.utils.data import DataLoader
 from typing import Dict, Optional, Union, List
 from quark.torch.pruning.model_transformation import process_model_pruning
+from quark.torch.pruning.utils import pre_process_tuning
 from quark.torch.pruning.config import Config
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.algorithm.api import apply_advanced_pruning_algo
+from quark.torch.algorithm.api import apply_advanced_pruning_algo, blockwise_tuning_algo
 import logging
 
 __all__ = ["ModelPruner"]
@@ -56,7 +57,7 @@ class ModelPruner:
         This function aims to prune the given PyTorch model to optimize its performance and reduce its size. This function accepts a model and a torch dataloader. The dataloader is used to provide data necessary for calibration during the pruning process. Depending on the type of data provided (either tensors directly or structured as lists or dictionaries of tensors), the function will adapt the pruning approach accordingly.It's important that the model and dataloader are compatible in terms of the data they expect and produce. Misalignment in data handling between the model and the dataloader can lead to errors during the pruning process.
 
         Parameters:
-            model (nn.Module): The PyTorch model to be quantized. This model should be already trained and ready for pruning.
+            model (nn.Module): The PyTorch model to be pruning. This model should be already trained and ready for pruning.
             dataloader (Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]], DataLoader[Dict[str, torch.Tensor]]]):
                 The DataLoader providing data that the pruning process will use for calibration. This can be a simple DataLoader returning
                 tensors, or a more complex structure returning either a list of dictionaries or a dictionary of tensors.
@@ -66,14 +67,20 @@ class ModelPruner:
             performance on targeted devices.
 
         """
-        # Step0: Pre quant device check
+        # Step0: Pre pruning device check
         self._check_model_device(model)
 
-        # Step1[optional]: Apply Advanced pruning algo such as osscar ...
+        # Step1[optional]: Pre-processing for blockwise tuning ...
+        fp_model = self._pre_process_tuning(model)
+
+        # Step2: Apply Advanced pruning algo such as osscar ...
         model = self._apply_advanced_pruning_algo(model, dataloader)
 
-        # Step2[optional]: pruning model ...
+        # Step3: pruning model ...
         model = self._post_process_model(model)
+
+        # Step4[optional]: pruning model ...
+        model = self._blockwise_tuning_algo(fp_model, model, dataloader)
 
         return model
 
@@ -91,6 +98,9 @@ class ModelPruner:
         else:
             self._is_accelerate = False
 
+    def _pre_process_tuning(self, model: nn.Module) -> nn.Module:
+        return pre_process_tuning(model, self.config, self._is_accelerate)
+
     def _apply_advanced_pruning_algo(
         self,
         model: nn.Module,
@@ -101,3 +111,12 @@ class ModelPruner:
 
     def _post_process_model(self, model: nn.Module) -> nn.Module:
         return process_model_pruning(model, self.config, self._is_accelerate)
+
+    def _blockwise_tuning_algo(
+        self,
+        fp_model: nn.Module,
+        model: nn.Module,
+        dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                                   DataLoader[Dict[str, torch.Tensor]]]] = None
+    ) -> nn.Module:
+        return blockwise_tuning_algo(fp_model, model, self.config, self._is_accelerate, dataloader)

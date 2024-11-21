@@ -4,10 +4,9 @@
     ],
 
     "mlp_pruning_modules": ["fc2"],
-    "mlp_pruning_ratio": 0.1,
+    "mlp_pruning_ratio": 0.25,
     "mlp_scaling_layers": {
-        "fc2": ["fc1"],
-        "help": "Record the previous ops of mlp_pruning_modules"
+        "fc2": ["fc1"]
     },
 
     "mlp_intermediate_size_name": "ffn_dim",

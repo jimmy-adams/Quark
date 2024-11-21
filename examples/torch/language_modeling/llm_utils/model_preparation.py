@@ -3,10 +3,13 @@
 # SPDX-License-Identifier: MIT
 #
 import os
+import random
+import numpy as np
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from typing import Optional, Tuple
 import torch
 import torch.nn as nn
+
 
 MODEL_NAME_KV_LAYERS_MAP = {
     "mllama": ["*self_attn.k_proj", "*self_attn.v_proj"],
@@ -141,3 +144,23 @@ def get_model_type(model: nn.Module) -> str:
     print("        However, this does not mean that Quark definitively does not support this model.")
     print("        If you choose to run this model, please add the model information to the `get_model_type` function in utils/model_preparation.py.")
     exit(2)
+
+
+def save_model(model: nn.Module, tokenizer: AutoTokenizer, save_dir: str) -> None:
+    model.save_pretrained(save_dir, safe_serialization=True)
+    if tokenizer is None and getattr(model.config, "_name_or_path", None):
+        try:
+            tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=True)
+            print(f"Save the tokenizer from pretrained: {model.config._name_or_path}")
+        except Exception as e:
+            print(f"An error occurred when loading tokenizer: {e}")
+    if tokenizer is not None:
+        tokenizer.save_pretrained(save_dir)
+
+def set_seed(seed):
+    random.seed(seed)
+    os.environ['PYTHONHASHSEED'] = str(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed(seed)
+    torch.backends.cudnn.deterministic = True
