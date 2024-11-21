@@ -115,12 +115,12 @@ jobs:
         fi
         if [[ -f .coverage_torch && -f .coverage_onnx ]]; then
             echo "start to combine coverage report with .coverage_torch and .coverage_onnx"
-            coverage combine --keep .coverage_torch .coverage_onnx
+            coverage combine --rcfile=setup.cfg --keep .coverage_torch .coverage_onnx
         else
             echo "do not have .coverage_torch or .coverage_onnx, trying to generate .coverage with all the current .coverage files"
-            coverage combine --keep .coverage*
+            coverage combine --rcfile=setup.cfg --keep .coverage*
         fi
-        coverage html -d htmlcov
+        coverage html --rcfile=setup.cfg -d htmlcov
         # update .coverage_torch and .coverage_onnx to gh-pages for next use
         cp .coverage_* ./htmlcov/
         [ -f "./htmlcov/.gitignore" ] && rm ./htmlcov/.gitignore

@@ -39,6 +39,7 @@ verify_envs(){
     echo "WKSPACE_ROOT_DIR in unit_test.sh is: $WKSPACE_ROOT_DIR"
     echo "COVERAGE in unit_test.sh is: $COVERAGE"
     echo "TEST_TARGET in unit_test.sh is: $TEST_TARGET"
+    echo "CUDA_VISIBLE_DEVICES in unit_test.sh is: $CUDA_VISIBLE_DEVICES"
 }
 
 verify_quark(){
@@ -77,31 +78,23 @@ unit_test(){
     ./install_requirements.sh
     if [ "$COVERAGE" == "TRUE" ]; then
         echo "Running unit test with COVERAGE=$COVERAGE in multi ort envs..."
-        # get the target folder to caculate coverage
-        if [[ "$TEST_TARGET" == "torch" ]]; then
-            target_folder="../quark/torch --cov=../quark/shares --cov=../quark/__init__.py"
-        elif [[ "$TEST_TARGET" == "onnx" ]]; then
-            target_folder="../quark/onnx --cov=../quark/shares --cov=../quark/__init__.py"
-        else
-            target_folder="../quark/"
-        fi
         if [[ "$TEST_TARGET" == "torch" || "$TEST_TARGET" == "all" ]]; then
             # Make sure the CI actually runs tests on GPU.
             python -c "import torch; assert torch.cuda.is_available();"
-            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_torch/
+            pytest -s --cov-config=setup.cfg --cov=../quark/torch --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_torch/
 
             # Run accelerate tests separately, as `accelerate` is not a dependency of Quark.
             pip install accelerate
-            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_torch/ -m "accelerate_test"
+            pytest -s --cov-config=setup.cfg --cov=../quark/torch --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_torch/ -m "accelerate_test"
 
             mv .coverage .coverage_torch
         fi
         if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
-            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_onnx/
+            pytest -s --cov-config=setup.cfg --cov=../quark/onnx --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_onnx/
             conda activate quark_reg_ort18
-            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_onnx/
+            pytest -s --cov-config=setup.cfg --cov=../quark/onnx --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_onnx/
             conda activate quark_reg_ort19
-            pytest -s --cov-config=setup.cfg --cov=${target_folder} --cov-append test_for_onnx/
+            pytest -s --cov-config=setup.cfg --cov=../quark/onnx --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_onnx/
             mv .coverage .coverage_onnx
         fi
             set +e
