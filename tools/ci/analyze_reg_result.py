@@ -296,8 +296,10 @@ def compare_single_acc(num_a, num_b):
         # improved
         elif result <= th_dec:
             msg = f"{result:.4f} < {th_dec}"
+        elif result == 0:
+            msg = "="
         else:
-            msg = "-"
+            msg = "~"
     else:
         msg = 'ERROR'
     return msg
@@ -338,7 +340,7 @@ def compare_llm_accs(model_list, quant_config_list, golden_file, curr_file, log_
                 if compared_result == 'ERROR':
                     error_count += 1
                     err_overview_df.loc[len(err_overview_df)] = compared_line
-                elif compared_result != "-":
+                elif compared_result != "~" and compared_result != "=":
                     acc_diff_count += 1
                     acc_diff_df.loc[len(acc_diff_df)] = compared_line
     md_ctx = result_df.to_markdown(index=False)
