@@ -115,6 +115,35 @@ unit_test(){
     fi
 }
 
+combine_cov_rage(){
+    # get '.coverage_onnx' or '.coverage_torch' file from gh-pages branch, then combine coverage
+    cd ${WKSPACE_ROOT_DIR}/test
+    target_subdir=$([ "$BRANCH" == "main" ] && echo "coverage" || echo "$BRANCH/coverage")
+    if [[ "$TEST_TARGET" == "torch" ]]; then
+        [ -f "${WKSPACE_ROOT_DIR}/gh-pages_branch/${target_subdir}/.coverage_onnx" ] && cp ${WKSPACE_ROOT_DIR}/gh-pages_branch/${target_subdir}/.coverage_onnx ./
+    elif [[ "$TEST_TARGET" == "onnx" ]]; then
+        [ -f "${WKSPACE_ROOT_DIR}/gh-pages_branch/${target_subdir}/.coverage_torch" ] && cp ${WKSPACE_ROOT_DIR}/gh-pages_branch/${target_subdir}/.coverage_torch ./
+    fi
+    if [[ -f .coverage_torch && -f .coverage_onnx ]]; then
+        echo "start to combine coverage report with .coverage_torch and .coverage_onnx"
+        coverage combine --rcfile=setup.cfg --keep .coverage_torch .coverage_onnx
+    else
+        echo "do not have .coverage_torch or .coverage_onnx, trying to generate .coverage with all the current .coverage files"
+        coverage combine --rcfile=setup.cfg --keep .coverage*
+    fi
+    coverage html --rcfile=setup.cfg -d htmlcov
+    # update .coverage_torch and .coverage_onnx to gh-pages for next use
+    cp .coverage_* ./htmlcov/
+    [ -f "./htmlcov/.gitignore" ] && rm ./htmlcov/.gitignore
+    # caculate coverage rate of quark/torch and quark/onnx
+    if [[ "$TEST_TARGET" == "torch" || "$TEST_TARGET" == "all" ]]; then
+        coverage html --include="../quark/torch/*" -d coverage_torch
+    fi
+    if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
+        coverage html --include="../quark/onnx/*" -d coverage_onnx
+    fi
+}
+
 clear_wkspace(){
     # docker starts with root permission, so needs to change the files' permission in workspace.
     echo "clearing workspace..."
@@ -128,4 +157,5 @@ set_conda 3.9
 verify_quark
 clear_compile_path
 unit_test
+combine_cov_rage
 clear_wkspace
