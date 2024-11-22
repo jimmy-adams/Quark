@@ -5,17 +5,63 @@
 import torch
 import operator
 from typing import Tuple
-from torch.fx import GraphModule
-from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+import copy
+from torch.fx import GraphModule, Node
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
+from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
-from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm2d_node
+from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm2d_node, is_mean_node
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassBase
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
-__all__ = ["ConvertBn2D2ConvQOPass"]
+__all__ = ['SplitQuantModuleCalledOverOnce', "ConvertBn2D2ConvQOPass", 'ConvertReduceMean2GapQOPass']
+
+
+class SplitQuantModuleCalledOverOnce(OptPassBase):
+
+    def requires(self, graph_module: GraphModule) -> None:
+        pass
+
+    def call(self, m: GraphModule) -> GraphModule:
+        '''
+        For better deployment for AMD's specific hardware, e.g IPU
+        if one module used over one in forward, we will instance a quant module for each all proceduce
+        '''
+        need_process_qt_module = (QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantizedConvBatchNorm2d)
+        device = [module for module in m.parameters()][0].device  # cpu/gpu
+        qt_module_target = set()
+
+        def _get_split_module_name(name: str) -> str:
+            idx = 1
+            while name + "_sp_" + str(idx) in qt_module_target:
+                idx += 1
+            return name + "_sp_" + str(idx)
+
+        for n in m.graph.nodes:
+            if not n.op == "call_module":
+                continue
+            if not isinstance(getattr(m, n.target), need_process_qt_module):
+                continue
+            if n.target in qt_module_target:
+                getattr(m, n.target)
+                split_module = copy.deepcopy(getattr(m, n.target)).to(device)
+                new_module_name = _get_split_module_name(n.target)
+                setattr(m, new_module_name, split_module)
+                n.target = new_module_name
+                qt_module_target.add(new_module_name)
+                logger.info("Node {}, call moduele: {}, instant another dependent module: {}".format(
+                    n.name,
+                    getattr(m, n.target).__class__.__name__, new_module_name))
+            else:
+                qt_module_target.add(n.target)
+
+        m.graph.eliminate_dead_code()
+        m.recompile()
+        return m
 
 
 class ConvertBn2D2ConvQOPass(OptPassBase):
@@ -118,6 +164,74 @@ class ConvertBn2D2ConvQOPass(OptPassBase):
             [m.graph.erase_node(node) for node in to_delete_node]
             logger.info("Totally replace sg ops.aten.batch_norm to {} count:\t{}.".format(
                 QuantConv2d.__name__, count_replace_num))
+            m.graph.eliminate_dead_code()
+            m.recompile()
+        return m
+
+
+class ConvertReduceMean2GapQOPass(OptPassBase):
+    '''
+    For torch code: is torch.mean( **args) is equal to torch.nn.AdaptiveAvgPool2d((1, 1)) # Global Average Pooling
+    for the corresponding ONNX model: change reduce_mean type node to GlobalAveragePooling type node
+    change reduce mean to global average pooling if they are equal.
+     NOTE at present support 2D image/feature  [N, C,H, W]
+    '''
+
+    def requires(self, graph_module: GraphModule) -> None:
+        pass
+
+    def _check_replace_condition(
+        self, mean_node: Node
+    ) -> bool:  # func: mean.dim(Tensor self, int[1]? dim, bool keepdim=False, *, ScalarType? dtype=None)
+        mean_dim = mean_node.args[1] if len(
+            mean_node.args) >= 2 else mean_node.target._schema.arguments[1].default_value  # type: ignore[union-attr]
+        keep_dim = mean_node.args[2] if len(
+            mean_node.args) >= 3 else mean_node.target._schema.arguments[2].default_value  # type: ignore[union-attr]
+        if mean_dim == [2, 3] and keep_dim:
+            if len(mean_node.meta['val'].shape) == 4 and mean_node.meta['val'].shape[2:] == torch.Size([1, 1]):
+                return True  # only 2D tensor with size (b, c, 1, 1)
+            else:
+                return False
+        else:
+            return False
+
+    def _modify_meta_info(self, avg_pool_node: Node) -> None:
+        #  torch/fx/passes/utils/source_matcher_utils.py: get_source_partitions
+        assert avg_pool_node.meta.get("source_fn_stack", None) is not None
+        avg_pool_node.meta["source_fn_stack"][-1] = (avg_pool_node.name, torch.nn.AdaptiveAvgPool2d)
+        return
+
+    def call(self, m: GraphModule) -> GraphModule:
+        '''
+        if a torch.ops.aten.mean.dim() equal to torch.ops.aten.adaptive_avg_pool2d.default(x, [1, 1])
+        then change, to align with ONNX strategy, to let the final onnx model to GlobalAveragePooling node
+        '''
+        device = [module for module in m.parameters()][0].device  # cpu/gpu
+        count_replace_num = 0  # used for track
+        to_delete_node = []
+        for n in m.graph.nodes:
+            if not is_mean_node(n):
+                continue
+            mean_node = n
+            parent_node = mean_node.args[0]
+            if not self._check_replace_condition(mean_node):
+                continue
+            to_delete_node.append(mean_node)
+            count_replace_num += 1
+            with m.graph.inserting_after(mean_node):
+                adaptive_avg_pool_node = m.graph.create_node(
+                    'call_function',
+                    torch.ops.aten.adaptive_avg_pool2d.default,  # type: ignore[attr-defined]
+                    (parent_node, [1, 1]),
+                    {})
+                adaptive_avg_pool_node.meta = mean_node.meta  # TODO use deepcopy future
+                self._modify_meta_info(adaptive_avg_pool_node)
+                mean_node.replace_all_uses_with(adaptive_avg_pool_node)
+
+        if count_replace_num:
+            [m.graph.erase_node(node) for node in to_delete_node]
+            logger.info(
+                "Totally replace ops.aten.mean to ops.aten.adaptive_avg_pool2d count:\t{}.".format(count_replace_num))
             m.graph.eliminate_dead_code()
             m.recompile()
         return m

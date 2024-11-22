@@ -8,7 +8,7 @@ from torch.fx import Node
 from typing import Callable, Optional, List
 from quark.torch.quantization.config.config import QuantizationConfig, Config
 # Graph
-from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, pre_quant_hw_constrain, apply_pre_hw_constrain_passes, apply_post_hw_constrain_passes
+from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, apply_pre_hw_constrain_passes, apply_post_hw_constrain_passes
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor_utils import _convert_scalars_to_attrs
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR
@@ -47,7 +47,6 @@ STATIC_OPS = [
 def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
     model = trans_opsfunc_2_quant_module(model)
     if hw_constrain:
-        model = pre_quant_hw_constrain(model)
         model = apply_pre_hw_constrain_passes(model=model)
     return model
 

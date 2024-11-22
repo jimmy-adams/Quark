@@ -5,7 +5,6 @@
 
 import sys
 sys.path.append("..")
-from quark.torch.quantization.graph.processor.processor import _pre_quant_optimize
 import torch
 import torch.nn as nn
 # from torch.fx import Node
@@ -15,12 +14,13 @@ from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
+from quark.torch.quantization.graph.processor.processor import _pre_quant_optimize
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
-from quark.torch.quantization.graph.torch_utils import is_clip_node, is_relu_act_node
+from quark.torch.quantization.graph.torch_utils import is_clip_node, is_relu_act_node, is_mean_node, is_adaptive_avg_pool_node
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_after_qt
-from quark.shares.utils.testing_utils import torch_device
+from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
 from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
@@ -331,7 +331,8 @@ class Tiny_Convert_Clip_To_Relu(nn.Module):
         x = torch.clip(x, -1, 1)  # output ,  will not be transfer to Relu
         return x
 
-def test_torch_clip_2_relu_optim_strategy():
+@use_temporary_directory
+def test_torch_clip_2_relu_optim_strategy(tmpdir: str):
     '''
     For better allign with hw requirements for deployment,
     transfer one clip node to relu node after quantization.
@@ -382,7 +383,104 @@ def test_torch_clip_2_relu_optim_strategy():
     assert ops_clip_count == 1, 'After optimize, total relu num should be 1'
     opt_graph_module = quantizer.freeze(quantized_model.eval())
     quantized_model(example_inputs[0])
+    torch.onnx.export(opt_graph_module, *example_inputs, tmpdir + "/clip2relu.onnx")
     torch.cuda.empty_cache()
+
+
+'''
+TinyMean2GAP: pre quantize optim strategy:
+Before quantization, conver a mean to GAP (with restriction, need to check mean equal to GAP)
+'''
+class TinyMean2GAP(nn.Module):
+    def __init__(self):
+        super(TinyMean2GAP, self).__init__()
+        self.conv = nn.Conv2d(3, 8, 3, bias=True)
+        self.pool1 = nn.AdaptiveAvgPool2d(1)
+        self.pool2 = nn.AdaptiveAvgPool2d((2, 2))
+        self.pool3 = nn.AvgPool2d(3, stride=2)
+
+    def forward(self, x0, x1, x2, x3, x4, x5, x6, x7):
+        x0 = torch.mean(x0, dim=(2), keepdim=False)   # onnx: reducemean
+        # input output  -> 2
+        x1 = torch.mean(x1, dim=(2), keepdim=True)  # onnx: reducemean
+        # input output  -> 2
+        x2 = torch.mean(x2, dim=(2, 3), keepdim=True)  # onnx: GlobalAveragePool  # torch2.5 & cap: torch.ops.aten.mean.dim()
+        # input output  -> 2
+        x3 = self.pool1(x3)  # onnx: GlobalAveragePool  #torch2.5 & torchcap torch.ops.aten.adaptive_avg_pool2d.default()
+        # input output  -> 2
+        x4 = nn.functional.adaptive_avg_pool2d(x4, (1, 1))  # onnx: GlobalAveragePool
+        # input output  -> 2
+        x5 = self.pool2(x5)  # onnx: AveragePool  #torch.ops.aten.avg_pool2d.default();
+        # input output  -> 2
+        x6 = self.pool3(x6)  # onnx: AveragePool  #torch.ops.aten.avg_pool2d.default();
+        # input output  -> 2
+        x7 = self.conv(x7)
+        # input output weight, bias -> 4
+        return x0, x1, x2, x3, x4, x5, x6, x7
+
+@use_temporary_directory
+def test_mean_2_pooling_strategy(tmpdir: str):
+    '''
+    For better allign with hw requirements for deployment,
+    transfer one clip node to relu node after quantization.
+    '''
+    float_model = TinyMean2GAP().to(torch_device).eval()
+    example_inputs = (torch.rand(1, 3, 10, 10).to(torch_device),
+                      torch.rand(1, 3, 20, 20).to(torch_device),
+                      torch.rand(1, 3, 30, 30).to(torch_device),
+                      torch.rand(1, 3, 40, 40).to(torch_device),
+                      torch.rand(1, 3, 50, 50).to(torch_device),
+                      torch.rand(1, 3, 60, 60).to(torch_device),
+                      torch.rand(1, 3, 70, 70).to(torch_device),
+                      torch.rand(1, 3, 80, 80).to(torch_device))
+    quant_inputs = {"x" + str(index): value for index, value in enumerate(example_inputs)}
+    org_out = float_model(*example_inputs)
+    # ========== test using hardware constrain ===============
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    from quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant import ConvertReduceMean2GapQOPass
+    ops_mean_count, ops_adaptive_avg_pool_count = 0, 0
+    for n in graph_model.graph.nodes:
+        if is_mean_node(n):
+            ops_mean_count += 1
+        if is_adaptive_avg_pool_node(n):
+            ops_adaptive_avg_pool_count += 1
+    assert ops_mean_count == 3
+    assert ops_adaptive_avg_pool_count == 3
+    graph_model = ConvertReduceMean2GapQOPass()(graph_model)
+    ops_mean_count, ops_adaptive_avg_pool_count = 0, 0
+    for n in graph_model.graph.nodes:
+        if is_mean_node(n):
+            ops_mean_count += 1
+        if is_adaptive_avg_pool_node(n):
+            ops_adaptive_avg_pool_count += 1
+    assert ops_mean_count == 2
+    assert ops_adaptive_avg_pool_count == 4
+    graph_out = graph_model(*example_inputs)
+    assert all([torch.allclose(x[0], x[1]) for x in zip(org_out, graph_out)])
+    torch.cuda.empty_cache()
+    # ========small network quantization=====
+    quantizer = ModelQuantizer(quant_config)
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    quantized_model = quantizer.quantize_model(graph_model, [quant_inputs])
+
+    count_quantizer = 0
+    for module in quantized_model.modules():
+        if isinstance(module, ScaledFakeQuantize):
+            count_quantizer += 1
+    assert count_quantizer == 18, "The total quantizer in this model should be 7"
+    ops_mean_count, ops_adaptive_avg_pool_count = 0, 0
+    for n in quantized_model.graph.nodes:
+        if is_mean_node(n):
+            ops_mean_count += 1
+        if is_adaptive_avg_pool_node(n):
+            ops_adaptive_avg_pool_count += 1
+    assert ops_mean_count == 2
+    assert ops_adaptive_avg_pool_count == 4
+    opt_graph_module = quantizer.freeze(quantized_model.eval())
+    torch.onnx.export(opt_graph_module, quant_inputs, tmpdir + "/mean2gap.onnx")
+    torch.cuda.empty_cache()
+
+
 
 if __name__ == "__main__":
     torch.cuda.empty_cache()
@@ -390,4 +488,5 @@ if __name__ == "__main__":
     test_torch_sg_bn2d_to_conv2d_optim_strategy()
     test_use_over_once_module_optim()
     test_torch_clip_2_relu_optim_strategy()
+    test_mean_2_pooling_strategy()
     torch.cuda.empty_cache()

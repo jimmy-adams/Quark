@@ -150,6 +150,14 @@ def is_clip_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in [ops.aten.clip.default]
 
 
+def is_mean_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.mean.dim]
+
+
+def is_adaptive_avg_pool_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.adaptive_avg_pool2d.default]
+
+
 # ------------------------QAT -----------------
 # During train, enable bn update
 # During eval, disable bn update

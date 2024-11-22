@@ -7,7 +7,6 @@ import torch.fx
 from quark.torch.quantization.graph.optimization.pre_quant.replace_linear_to_qtlinear import replace_linear_qtlinear
 from quark.torch.quantization.graph.optimization.pre_quant.replace_conv2d_to_qtconv2d import replace_conv2d_qtconv2d
 from quark.torch.quantization.graph.optimization.pre_quant.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
-from quark.torch.quantization.graph.optimization.pre_quant.split_quant_module_called_over_once import split_quant_module_called_over_once
 from quark.torch.quantization.graph.optimization.pre_quant.replace_convtranspose2d_to_qtconvtranspose2d import replace_convtranspose2d_qtconvtranspose2d
 from quark.torch.quantization.graph.optimization.modify_reshape_param import modify_reshape_param
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_pre_qt_pass
@@ -17,10 +16,7 @@ from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
-__all__ = [
-    "trans_opsfunc_2_quant_module", 'pre_quant_hw_constrain', 'apply_pre_hw_constrain_passes',
-    'apply_post_hw_constrain_passes'
-]
+__all__ = ["trans_opsfunc_2_quant_module", 'apply_pre_hw_constrain_passes', 'apply_post_hw_constrain_passes']
 '''
 ==========================================
 optimize function used befor quantization
@@ -47,16 +43,14 @@ def trans_opsfunc_2_quant_module(model: torch.fx.GraphModule) -> torch.fx.GraphM
     return model
 
 
-def pre_quant_hw_constrain(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
-    # split QuantModule that call over once
-    model = split_quant_module_called_over_once(model)
-    return model
-
-
 def apply_pre_hw_constrain_passes(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     pass_manager = OptPassManager()
-    # 1. transfer single bn to conv2d layer
+    # 1. Transfer the shared module to multiple copies where it is called.
+    pass_manager.add_pass(opt_pre_qt_pass.SplitQuantModuleCalledOverOnce())
+    # 2. transfer single bn to conv2d layer
     pass_manager.add_pass(opt_pre_qt_pass.ConvertBn2D2ConvQOPass())
+    # 3. transfer mean bn to globalavgpooling(adaptive_avg_pool2d) layer if appliable
+    pass_manager.add_pass(opt_pre_qt_pass.ConvertReduceMean2GapQOPass())
     model = pass_manager(model)
     return model
 
