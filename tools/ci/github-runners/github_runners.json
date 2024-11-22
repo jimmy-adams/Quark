@@ -1,0 +1,74 @@
+{
+  "xcomx300-1": {
+    "xcomx300-1-1": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-1"
+    },
+    "xcomx300-1-2": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-2"
+    },
+    "xcomx300-1-3": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-3"
+    },
+    "xcomx300-1-4": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-4"
+    }
+  },
+  "xcomx250-1": {
+    "xcomx250-1-1": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-1"
+    },
+    "xcomx250-1-2": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-2"
+    },
+    "xcomx250-1-3": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-3"
+    },
+    "xcomx250-1-4": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-4"
+    }
+  },
+  "xcomx250-2": {
+    "xcomx250-2-1": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-1"
+    },
+    "xcomx250-2-2": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-2"
+    },
+    "xcomx250-2-3": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-3"
+    },
+    "xcomx250-2-4": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-4"
+    }
+  },
+  "xcosdaem462": {
+    "xcosdaem462-1": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-1"
+    }
+  },
+  "xcosdaem474": {
+    "xcosdaem474-1": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-1"
+    }
+  },
+  "xcosdaem496": {
+    "xcosdaem496-1": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-1"
+    }
+  }
+}
