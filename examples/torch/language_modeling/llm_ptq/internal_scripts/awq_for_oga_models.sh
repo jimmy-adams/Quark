@@ -8,6 +8,7 @@ export CUDA_VISIBLE_DEVICES=0
 MODEL_DIRS=(
     "/group/amdneuralopt/huggingface/pretrained_models/meta-llama/Llama-3.2-1B-Instruct" \
     "/group/amdneuralopt/huggingface/pretrained_models/meta-llama/Llama-3.2-3B-Instruct" \
+    "/group/amdneuralopt/huggingface/pretrained_models/meta-llama/CodeLlama-7b-Instruct-hf" \
     "/group/amdneuralopt/huggingface/pretrained_models/amd/AMD-OLMo-1B-SFT-DPO" \
 )
 
