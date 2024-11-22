@@ -1,11 +1,12 @@
 import argparse
 import json
+import os
 import paramiko
 import sys
 from typing import List, Optional
 
 
-GITHUB_RUNNERS_JSON = "github_runners.json"
+GITHUB_RUNNERS_JSON = os.path.join(os.path.dirname(os.path.realpath(__file__)), "github_runners.json")
 
 STATUS_MAP = {
     "offline": "stop",
