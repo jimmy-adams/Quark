@@ -32,7 +32,7 @@ Step 1: Configuring ``DataTypeSpec`` for torch.Tensors.
    FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max",
                                              is_dynamic=False).to_quantization_spec()
 
-   INT8_PER_TENSER_SPEC = Int8PerTensorSpec(observer_method="min_max",
+   INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(observer_method="min_max",
                                            symmetric=True,
                                            scale_type="float",
                                            round_method="half_even",
@@ -80,8 +80,8 @@ Step 2: Establishing ``QuantizationConfig`` for nn.Module.
    W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
                                                       weight=FP8_PER_TENSOR_SPEC)
 
-   W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                                        weight=INT8_PER_TENSER_SPEC)
+   W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
+                                                        weight=INT8_PER_TENSOR_SPEC)
 
    W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
 

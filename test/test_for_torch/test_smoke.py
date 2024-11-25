@@ -31,7 +31,7 @@ FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic
 
 FP8_E5M2_PER_TENSOR_SPEC = FP8E5M2PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
 
-INT4_PER_TENSER_SPEC = Int4PerTensorSpec(observer_method="min_max",
+INT4_PER_TENSOR_SPEC = Int4PerTensorSpec(observer_method="min_max",
                                          symmetric=True, scale_type="float",
                                          round_method="half_even",
                                          is_dynamic=False).to_quantization_spec()
@@ -63,13 +63,13 @@ DEFAULT_UINT8_PER_GROUP_ASYM_SPEC = Uint8PerGroupSpec(symmetric=False,
                                                       is_dynamic=False,
                                                       group_size=128).to_quantization_spec()
 
-INT8_PER_TENSER_SPEC = Int8PerTensorSpec(observer_method="min_max",
+INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(observer_method="min_max",
                                          symmetric=True,
                                          scale_type="float",
                                          round_method="half_even",
                                          is_dynamic=False).to_quantization_spec()
 
-INT8_PER_TENSER_DYNAMIC_SPEC = Int8PerTensorSpec(observer_method="min_max",
+INT8_PER_TENSOR_DYNAMIC_SPEC = Int8PerTensorSpec(observer_method="min_max",
                                                  symmetric=True,
                                                  scale_type="float",
                                                  round_method="half_even",
@@ -95,19 +95,19 @@ DEFAULT_W_FP8E5M2_A_FP8E5M2_OFP8E5M2_PER_TENSOR_CONFIG = QuantizationConfig(inpu
                                                                             output_tensors=FP8_E5M2_PER_TENSOR_SPEC)
 
 # Per tensor config
-DEFAULT_W_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSER_SPEC)
+DEFAULT_W_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSOR_SPEC)
 
-DEFAULT_W_INT4_BIAS_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSER_SPEC, bias=INT4_PER_TENSER_SPEC)
+DEFAULT_W_INT4_BIAS_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSOR_SPEC, bias=INT4_PER_TENSOR_SPEC)
 
-DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                                             weight=INT8_PER_TENSER_SPEC)
+DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
+                                                             weight=INT8_PER_TENSOR_SPEC)
 
-DEFAULT_W_INT8_A_INT8_O_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                                                    weight=INT8_PER_TENSER_SPEC,
-                                                                    output_tensors=INT8_PER_TENSER_SPEC)
+DEFAULT_W_INT8_A_INT8_O_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
+                                                                    weight=INT8_PER_TENSOR_SPEC,
+                                                                    output_tensors=INT8_PER_TENSOR_SPEC)
 
-DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_DYNAMIC_SPEC,
-                                                                     weight=INT8_PER_TENSER_DYNAMIC_SPEC)
+DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSOR_DYNAMIC_SPEC,
+                                                                     weight=INT8_PER_TENSOR_DYNAMIC_SPEC)
 
 # Per Channel Config
 DEFAULT_W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)

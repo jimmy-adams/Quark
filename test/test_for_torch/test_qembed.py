@@ -72,28 +72,28 @@ class EmbeddingBagDataset(Dataset):
 
 
 def test_net():
-    INT8_PER_TENSER_SPEC = Int8PerTensorSpec(
+    INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(
             observer_method="histogrampro",
             symmetric=False,
             scale_type="float",
             round_method="half_even",
             is_dynamic=False).to_quantization_spec()
 
-    UINT8_PER_TENSER_SPEC = Uint8PerTensorSpec(
+    UINT8_PER_TENSOR_SPEC = Uint8PerTensorSpec(
             observer_method="histogrampro",
             symmetric=False,
             scale_type="float",
             round_method="half_even",
             is_dynamic=False).to_quantization_spec()
 
-    UINT4_PER_TENSER_SPEC = Uint4PerTensorSpec(
+    UINT4_PER_TENSOR_SPEC = Uint4PerTensorSpec(
             observer_method="histogrampro",
             symmetric=False,
             scale_type="float",
             round_method="half_even",
             is_dynamic=True).to_quantization_spec()
     params = []
-    for observal_val in [INT8_PER_TENSER_SPEC, UINT8_PER_TENSER_SPEC, UINT4_PER_TENSER_SPEC]:
+    for observal_val in [INT8_PER_TENSOR_SPEC, UINT8_PER_TENSOR_SPEC, UINT4_PER_TENSOR_SPEC]:
         for zero_point_type in ["int32", "float32"]:
             for padding_idx in [-1, 0, 1]:
                 params.append((observal_val, zero_point_type, padding_idx))
@@ -109,7 +109,7 @@ def test_net():
                 is_dynamic=False).to_quantization_spec()
         quant_config = QuantizationConfig(input_tensors=observal_val, weight=INT8_PER_CHANNEL_SPEC, output_tensors=observal_val, bias=observal_val)
 
-        INT4_PER_TENSER_SPEC = Uint4PerChannelSpec(
+        INT4_PER_TENSOR_SPEC = Uint4PerChannelSpec(
                 symmetric=False,
                 scale_type="float",
                 round_method="half_even",
@@ -117,7 +117,7 @@ def test_net():
                 is_dynamic=False,
                 zero_point_type=zero_point_type,
                 ).to_quantization_spec()
-        layer_type_quant_config = {torch.nn.modules.sparse.EmbeddingBag: QuantizationConfig(weight=INT4_PER_TENSER_SPEC), torch.nn.modules.sparse.Embedding: QuantizationConfig(weight=INT4_PER_TENSER_SPEC)}
+        layer_type_quant_config = {torch.nn.modules.sparse.EmbeddingBag: QuantizationConfig(weight=INT4_PER_TENSOR_SPEC), torch.nn.modules.sparse.Embedding: QuantizationConfig(weight=INT4_PER_TENSOR_SPEC)}
         quant_config = Config(global_quant_config=quant_config, layer_type_quant_config=layer_type_quant_config, quant_mode=QuantizationMode.eager_mode)
 
         print("==================================Begin test embeddingbag =================================")

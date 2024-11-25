@@ -97,17 +97,17 @@ The exported Python code `module.py` in folder`my_code` is critical for further 
 
 ```python
 # we adopt INT8 quantization for weight, bias and activation.
-INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                             qscheme=QSchemeType.per_tensor,
                                             observer_cls=PerTensorMinMaxObserver,
                                             symmetric=True,
                                             scale_type=ScaleType.float,
                                             round_method=RoundType.half_even,
                                             is_dynamic=False)
-quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                      output_tensors=INT8_PER_TENSER_SPEC,
-                                      weight=INT8_PER_TENSER_SPEC,
-                                      bias=INT8_PER_TENSER_SPEC)
+quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
+                                      output_tensors=INT8_PER_TENSOR_SPEC,
+                                      weight=INT8_PER_TENSOR_SPEC,
+                                      bias=INT8_PER_TENSOR_SPEC)
 ```
 
 #### Select and scope that do not want to quantize (Further Improve in the future)

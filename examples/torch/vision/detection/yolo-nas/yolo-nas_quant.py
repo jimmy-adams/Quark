@@ -171,17 +171,17 @@ def main():
     # NOTE  In the future, we will use torch.export.export_for_training to replace capture_pre_autograd_graph
 
     # Init quantization config and let Quantizer automatically insert quantizer
-    INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+    INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                             qscheme=QSchemeType.per_tensor,
                                             observer_cls=PerTensorMinMaxObserver,
                                             symmetric=True,
                                             scale_type=ScaleType.float,
                                             round_method=RoundType.half_even,
                                             is_dynamic=False)
-    quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                      output_tensors=INT8_PER_TENSER_SPEC,
-                                      weight=INT8_PER_TENSER_SPEC,
-                                      bias=INT8_PER_TENSER_SPEC)
+    quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
+                                      output_tensors=INT8_PER_TENSOR_SPEC,
+                                      weight=INT8_PER_TENSOR_SPEC,
+                                      bias=INT8_PER_TENSOR_SPEC)
     # NOTE this is a temponary config
     exclude_node = [
         '_param_constant310', '_set_grad_enabled_1', '_param_constant310', 'softmax', '_param_constant323', 'softmax_1',

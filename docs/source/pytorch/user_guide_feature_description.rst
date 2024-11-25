@@ -81,15 +81,15 @@ Here is one sample example for different quant strategies:
    quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
 
    # 2-2. For dynamic quantization, please uncomment the following lines.
-   # INT8_PER_TENSER_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
+   # INT8_PER_TENSOR_DYNAMIC_SPEC = QuantizationSpec(dtype=Dtype.int8,
    #                                                 qscheme=QSchemeType.per_tensor,
    #                                                 observer_cls=PerTensorMinMaxObserver,
    #                                                 symmetric=True,
    #                                                 scale_type=ScaleType.float,
    #                                                 round_method=RoundType.half_even,
    #                                                 is_dynamic=True)
-   # DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_DYNAMIC_SPEC,
-   #                                                                      weight=INT8_PER_TENSER_DYNAMIC_SPEC)
+   # DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSOR_DYNAMIC_SPEC,
+   #                                                                      weight=INT8_PER_TENSOR_DYNAMIC_SPEC)
    # quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG)
 
    # 2-3. For static quantization , please uncomment the following lines.

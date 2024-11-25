@@ -395,7 +395,7 @@ def main():
         assert args.qat, "Must set qat is True!"
 
     # Init quantization config and instance quantizer
-    INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+    INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                             qscheme=QSchemeType.per_tensor,
                                             observer_cls=PerTensorMinMaxObserver,
                                             symmetric=True,
@@ -422,8 +422,8 @@ def main():
                                                                       qat_spec=TQTSpec(threshold_init_meth=TQTThresholdInitMeth._KL_J))
         quant_config = QuantizationConfig(weight=DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT,
                                           input_tensors=DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_INPUT,
-                                          output_tensors=INT8_PER_TENSER_SPEC,
-                                          bias=INT8_PER_TENSER_SPEC)
+                                          output_tensors=INT8_PER_TENSOR_SPEC,
+                                          bias=INT8_PER_TENSOR_SPEC)
     elif args.lsq:
         DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_WEIGHT = QuantizationSpec(dtype=Dtype.int8,
                                                                        qscheme=QSchemeType.per_tensor,
@@ -442,13 +442,13 @@ def main():
                                                                       is_dynamic=False)
         quant_config = QuantizationConfig(weight=DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_WEIGHT,
                                           input_tensors=DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_INPUT,
-                                          output_tensors=INT8_PER_TENSER_SPEC,
-                                          bias=INT8_PER_TENSER_SPEC)
+                                          output_tensors=INT8_PER_TENSOR_SPEC,
+                                          bias=INT8_PER_TENSOR_SPEC)
     else:
-        quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                          output_tensors=INT8_PER_TENSER_SPEC,
-                                          weight=INT8_PER_TENSER_SPEC,
-                                          bias=INT8_PER_TENSER_SPEC)
+        quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
+                                          output_tensors=INT8_PER_TENSOR_SPEC,
+                                          weight=INT8_PER_TENSOR_SPEC,
+                                          bias=INT8_PER_TENSOR_SPEC)
     quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(quant_config)
     # prepare the torch.fx.GraphModule

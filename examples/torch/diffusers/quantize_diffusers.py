@@ -515,8 +515,8 @@ if __name__ == "__main__":
             FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False)
             config = QuantizationConfig(weight=FP8_PER_TENSOR_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
         elif g_args.quant_scheme == 'w_int8_per_tensor_sym':
-            INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, symmetric=True, scale_type=ScaleType.float, round_method=RoundType.half_even, is_dynamic=False)
-            config = QuantizationConfig(weight=INT8_PER_TENSER_SPEC)
+            INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, symmetric=True, scale_type=ScaleType.float, round_method=RoundType.half_even, is_dynamic=False)
+            config = QuantizationConfig(weight=INT8_PER_TENSOR_SPEC)
         elif g_args.quant_scheme == 'w_int8_a_int8':
             CONV_WEIGHT_SPEC = QuantizationSpec(dtype=Dtype.int8, qscheme=QSchemeType.per_channel, observer_cls=PerChannelMinMaxObserver, symmetric=True, scale_type=ScaleType.float, round_method=RoundType.half_even, ch_axis=0, is_dynamic=False)
             CONV_INPUT_SPEC = QuantizationSpec(dtype=Dtype.int8, qscheme=QSchemeType.per_tensor, observer_cls=CustomPercentileObserver, symmetric=True, scale_type=ScaleType.float, round_method=RoundType.half_even, is_dynamic=False)

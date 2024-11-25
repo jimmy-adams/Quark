@@ -287,17 +287,17 @@ def test_quant_res18_and_export(tmpdir: str):
     example_inputs = (torch.rand(16, 3, 224, 224).to(torch_device), )
     graph_model = capture_pre_autograd_graph(model, example_inputs)
     # init config
-    INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+    INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                             qscheme=QSchemeType.per_tensor,
                                             observer_cls=PerTensorMinMaxObserver,
                                             symmetric=True,
                                             scale_type=ScaleType.float,
                                             round_method=RoundType.half_even,
                                             is_dynamic=False)
-    quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                      output_tensors=INT8_PER_TENSER_SPEC,
-                                      weight=INT8_PER_TENSER_SPEC,
-                                      bias=INT8_PER_TENSER_SPEC)
+    quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
+                                      output_tensors=INT8_PER_TENSOR_SPEC,
+                                      weight=INT8_PER_TENSOR_SPEC,
+                                      bias=INT8_PER_TENSOR_SPEC)
     quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(quant_config)
 

@@ -14,7 +14,7 @@ from torch.utils.data import Dataset, DataLoader
 
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
 
-INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         qscheme=QSchemeType.per_tensor,
                                         observer_cls=PerTensorMinMaxObserver,
                                         symmetric=True,
@@ -22,10 +22,10 @@ INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         round_method=RoundType.half_even,
                                         is_dynamic=False)
 
-DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSER_SPEC,
-                                                             weight=INT8_PER_TENSER_SPEC,
-                                                             bias=INT8_PER_TENSER_SPEC,
-                                                             output_tensors=INT8_PER_TENSER_SPEC)
+DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
+                                                             weight=INT8_PER_TENSOR_SPEC,
+                                                             bias=INT8_PER_TENSOR_SPEC,
+                                                             output_tensors=INT8_PER_TENSOR_SPEC)
 
 class SimpleCNN(nn.Module):
     def __init__(self, num_classes=10):

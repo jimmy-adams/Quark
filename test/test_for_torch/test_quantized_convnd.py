@@ -18,7 +18,7 @@ from quark.torch.quantization.nn.modules.quantize_conv import QuantConvTranspose
 from quark.torch import ModelQuantizer
 from quark.shares.utils.testing_utils import torch_device
 
-INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         qscheme=QSchemeType.per_tensor,
                                         observer_cls=PerTensorMinMaxObserver,
                                         symmetric=True,
@@ -52,7 +52,7 @@ def test_QuantizedConvBatchNorm2d():
                                                                                    quantized_conv.__class__.__name__)
 
     # test forward
-    quant_config = QuantizationConfig(weight=INT8_PER_TENSER_SPEC, bias=INT8_PER_TENSER_SPEC)
+    quant_config = QuantizationConfig(weight=INT8_PER_TENSOR_SPEC, bias=INT8_PER_TENSOR_SPEC)
     for conv, (bn, input_size, q_conv) in conv_map.items():
         input = torch.randn(input_size).to(torch_device)
         float_conv = conv(in_channels=3, out_channels=16, kernel_size=3, stride=1, bias=True).to(torch_device)
@@ -136,8 +136,8 @@ def test_transpose_model_quant():
     print("Finish test: SimpleCNNWithTransposeConv model FX mode quant(no quant)")
 
     # fx model quant with int8 quant
-    int8_quant_config = QuantizationConfig(weight=INT8_PER_TENSER_SPEC, bias=INT8_PER_TENSER_SPEC,
-                                           output_tensors=INT8_PER_TENSER_SPEC, input_tensors=INT8_PER_TENSER_SPEC)
+    int8_quant_config = QuantizationConfig(weight=INT8_PER_TENSOR_SPEC, bias=INT8_PER_TENSOR_SPEC,
+                                           output_tensors=INT8_PER_TENSOR_SPEC, input_tensors=INT8_PER_TENSOR_SPEC)
     float_model = SimpleCNNWithTransposeConv().to(torch_device).eval()
     graph_model = capture_pre_autograd_graph(float_model, (example_inputs, ))
     fx_quant_conf = Config(global_quant_config=int8_quant_config, quant_mode=QuantizationMode.fx_graph_mode)

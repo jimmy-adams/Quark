@@ -329,7 +329,7 @@ def test_int8_import(tmpdir: str):
         Import Format:            Json-safetensors
         Quantization Method:      INT8
     '''
-    INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+    INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                             qscheme=QSchemeType.per_tensor,
                                             observer_cls=PerTensorMinMaxObserver,
                                             symmetric=True,
@@ -337,7 +337,7 @@ def test_int8_import(tmpdir: str):
                                             round_method=RoundType.half_even,
                                             is_dynamic=False)
 
-    INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT8_PER_TENSER_SPEC, bias=INT8_PER_TENSER_SPEC)
+    INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT8_PER_TENSOR_SPEC, bias=INT8_PER_TENSOR_SPEC)
     quant_config = Config(global_quant_config=INT8_PER_TENSOR_CONFIG)
 
     EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
