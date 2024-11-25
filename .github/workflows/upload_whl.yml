@@ -46,7 +46,7 @@ jobs:
     - name: Set python
       uses: actions/setup-python@v4
       with:
-        python-version: '>=3.9'
+        python-version: '>=3.9,<3.12'
         check-latest: true
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
 
@@ -110,7 +110,7 @@ jobs:
     - name: Set python
       uses: actions/setup-python@v4
       with:
-        python-version: '>=3.9'
+        python-version: '>=3.9,<3.12'
         check-latest: true
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
     - name: Install dependencies

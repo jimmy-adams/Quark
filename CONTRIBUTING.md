@@ -40,7 +40,7 @@ git submodule update --init --recursive
 
 If you are installing from source, you will need:
 
-* Python 3.9 or later
+* Python 3.9, 3.10, or 3.11 is required. Python 3.12 is currently unsupported.
 * Install PyTorch >= 2.2.0
 * Install ONNX >= 1.16.0
 * Install ONNX Runtime >= 1.17.0, <1.20.0
