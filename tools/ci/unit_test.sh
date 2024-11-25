@@ -142,6 +142,7 @@ combine_cov_rage(){
     if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
         coverage html --include="../quark/onnx/*" -d coverage_onnx
     fi
+    coverage xml
 }
 
 clear_wkspace(){

@@ -129,10 +129,8 @@ jobs:
     - name: (Pull Request) Diff cov
       if: ${{ github.event_name == 'pull_request' && env.files_changed != 'false' }}
       run: |
-        ./test/install_requirements.sh
-        pip install coverage diff-cover
-        cd test && coverage xml
-        cd ../ && mkdir diff_cov_result
+        pip install diff-cover
+        mkdir diff_cov_result
         if [ -f test/coverage.xml ]; then
           diff-cover --compare-branch remotes/origin/${{ github.event.pull_request.base.ref }} --html-report diff_cov_result/index.html test/coverage.xml
         fi
