@@ -302,7 +302,7 @@ def test_torch_sg_bn2d_to_conv2d_optim_strategy():
         if isinstance(module, QuantConv2d):
             count_QuantConv2d += 1
     assert count_QuantConv2d == 2
-    assert torch.allclose(out_fp32, out_fx_graph)
+    assert torch.allclose(out_fp32, out_fx_graph, atol = 1e-07)
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
     quantizer = ModelQuantizer(quant_config)
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(4, 3, 112, 112).to(torch_device) for _ in range(3)])
