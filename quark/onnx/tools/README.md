@@ -91,6 +91,16 @@ Use the convert_u16u8_to_u8u8 tool to do the conversion:
 python -m quark.onnx.tools.convert_u16u8_to_u8u8 --input [INPUT_PATH] --output [OUTPUT_PATH]
 ```
 
+## Remove BFloat16 Casts for a BFloat16 quantized model
+
+Remove Casts(float32->bfloat16 or bfloat16->float32) in a bfloat16 quantized model.
+
+Use the remove_bf16_cast tool:
+
+```bash
+python -m quark.onnx.tools.remove_bf16_cast --input_model_path [INPUT_PATH] --output_model_path [OUTPUT_PATH]
+```
+
 <!--
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT

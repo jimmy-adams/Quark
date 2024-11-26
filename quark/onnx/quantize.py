@@ -893,10 +893,16 @@ def quantize_static(
         model = insert_clip_bfloat16_qdq(model)
         onnx.save(model, model_output)
 
-    if extra_options.get('BF16QDQToCast', False):
+    if extra_options.get('BF16QDQToCast', extra_options.get('EnableVaimlBF16', False)):
         from .tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
         quant_model = onnx.load(model_output)
         quant_model = replace_bfloat16_qdq_cast(quant_model)
+        onnx.save(quant_model, model_output)
+
+    if extra_options.get('EnableVaimlBF16', False):
+        from .tools.remove_bf16_cast import remove_bf16_cast
+        quant_model = onnx.load(model_output)
+        quant_model = remove_bf16_cast(quant_model)
         onnx.save(quant_model, model_output)
 
     # This optimization should after calibration

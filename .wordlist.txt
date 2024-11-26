@@ -142,6 +142,8 @@ dtypes
 dynmaic
 EarlyStop
 EnableSubgraph
+EnableVaimlBF
+EnableVaimlBF16
 enum
 eval
 EvaluateFunction
@@ -316,6 +318,7 @@ Pytorch's
 QAT
 QBFloat
 QBFP
+qdq
 QDQ
 QDQOpTypePerChannelSupportToAxis
 QDQToCast
@@ -422,8 +425,10 @@ UseQDQVitisCustomOps
 UseRandomData
 UseUnsignedReLU
 vai
+Vaiml
 ValueError
 Vit
+vitis
 VitisDequantizeLinear
 VitisInstanceNormalization
 VitisLSTM
