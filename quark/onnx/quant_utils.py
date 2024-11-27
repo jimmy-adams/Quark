@@ -313,11 +313,21 @@ def get_tensor_type_from_qType(quant_type: Union[QuantType, VitisQuantType]) -> 
 def get_qmin_qmax_for_qType(qType: int, reduce_range: bool = False, symmetric: bool = False) -> Any:
     """
     Return qmin and qmax, the minimum and maximum value representable by the given qType
-    :parameter qType: onnx.onnx_pb.TensorProto.UINT8/16 or onnx.onnx_pb.TensorProto.UINT8/16
+    :parameter qType: Integer or Floating Point Type
     :return: qmin, qmax
     """
     if qType in ONNX_FP_QTYPES_LIST:
-        raise NotImplementedError("This function is not implemented for (b)float 16 as not needed.")
+        if qType == onnx_proto.TensorProto.FLOAT16:
+            return (np.array(-65504.0, dtype=np.float32), np.array(65504.0, dtype=np.float32))
+        elif qType == onnx_proto.TensorProto.BFLOAT16:
+            if reduce_range:
+                # For narrow-bit floating point data types, to utilize the dense area near zero,
+                # we use a reduced range cooperated with scaling, which could avoid overflow also
+                return (np.array(-2.0, dtype=np.float32), np.array(2.0, dtype=np.float32))
+            else:
+                return (np.array(-3.38953139e38, dtype=np.float32), np.array(3.38953139e38, dtype=np.float32))
+        else:
+            raise NotImplementedError(f"This function does not support the qType {qType}.")
 
     qrange = None
 
@@ -1323,7 +1333,7 @@ def compute_scale_zp(rmin: np.ndarray[Any, Any],
     :parameter rmax: maximum value of r
     :parameter qmin: minimum value representable by the target quantization data type
     :parameter qmax: maximum value representable by the target quantization data type
-    :return: zero and scale [z, s] of pof2s
+    :return: zero and scale [z, s]
 
     """
 
@@ -1402,14 +1412,18 @@ def compute_scale_zp(rmin: np.ndarray[Any, Any],
 @log_errors
 def compute_scale_zp_fp(rmin: np.ndarray[Any, Any],
                         rmax: np.ndarray[Any, Any],
+                        qmin: np.ndarray[Any, Any],
+                        qmax: np.ndarray[Any, Any],
                         element_type: int,
-                        symmetric: bool = True) -> List[Any]:
+                        method: CalibrationMethod,
+                        symmetric: bool = True,
+                        use_scaling: bool = False) -> List[Any]:
     """Calculate the scale and zero point for a float type.
 
     :param rmin: minimum value of r
     :param rmax: maximum value of r
     :param element_type: the element data type of the tensor to quantize
-    :return: zero and scale [z, s] of pof2s
+    :return: zero and scale [z, s]
     """
     if element_type not in ONNX_FP_QTYPES_LIST:
         raise ValueError(f"Quantization to element_type={element_type} not implemented.")
@@ -1433,12 +1447,25 @@ def compute_scale_zp_fp(rmin: np.ndarray[Any, Any],
         rmin = -absmax
         rmax = +absmax
 
-    scale = np.array(1.0, dtype=rmax.dtype)
-    if symmetric:
+    assert qmin <= qmax, f"qmin={rmin} > qmax={rmax}"
+    dr = np.array(rmax.astype(np.float64) - rmin.astype(np.float64), dtype=np.float64)
+    dq = np.array(qmax, dtype=np.float64) - np.array(qmin, dtype=np.float64)
+    scale = np.array(dr / dq) if use_scaling else np.array(1.0, dtype=np.float32)
+    if np.isnan(scale):
+        raise ValueError("NaN detected, please check the correctness of the model")
+    assert scale >= 0, "scale issue"
+    if scale < np.finfo(rmax.dtype).tiny:
+        scale = np.array(1.0, dtype=rmax.dtype)
         zero_point = np.array(0, dtype=scale.dtype)
     else:
-        rmid = (rmax + rmin) / 2
-        zero_point = np.array((0 - rmid / scale), dtype=scale.dtype)
+        scale = scale.astype(rmax.dtype)
+        if symmetric:
+            zero_point = np.array(0, dtype=scale.dtype)
+        else:
+            zero_point = np.array(np.round(qmin - rmin / scale), dtype=scale.dtype)
+
+    if method not in CalibrationMethod:
+        logger.warning("Suggest using methods from CalibrationMethod as it only supports float scale.")
 
     return [zero_point, scale]
 
@@ -1464,7 +1491,8 @@ def quantize_data_pof2s(data: np.ndarray[Any, Any],
                         rmax_override: Optional[np.ndarray[Any, Any]] = None,
                         method: PowerOfTwoMethod = PowerOfTwoMethod.NonOverflow,
                         pos_range: int = 5,
-                        use_pof2s: bool = True) -> Any:
+                        use_pof2s: bool = True,
+                        use_scaling: bool = False) -> Any:
     """
     :param data: data to quantize
     :param qType: data type to quantize to. Supported types UINT8/16 and INT8/16
@@ -1502,7 +1530,16 @@ def quantize_data_pof2s(data: np.ndarray[Any, Any],
     scale = np.array(1.0, dtype=data.dtype)
 
     if qType in ONNX_FP_QTYPES_LIST:
-        zero_point, scale = compute_scale_zp_fp(rmin, rmax, qType, symmetric=symmetric)
+        reduce_range = use_scaling  # If scale the activation, it will use a reduced range
+        qmin, qmax = get_qmin_qmax_for_qType(qType, reduce_range=reduce_range)
+        zero_point, scale = compute_scale_zp_fp(rmin,
+                                                rmax,
+                                                qmin,
+                                                qmax,
+                                                qType,
+                                                method,
+                                                symmetric=symmetric,
+                                                use_scaling=use_scaling)
         quantized_data = quantize_nparray(qType, np.asarray(data), scale, zero_point)
         return _check_type(rmin, rmax, zero_point, scale, quantized_data, zero_point_index=2)
 

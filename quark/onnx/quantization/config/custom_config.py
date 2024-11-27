@@ -174,10 +174,29 @@ U16S8_AAWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMeth
                                                 include_fast_ft=True,
                                                 extra_options={'FastFinetune': DEFAULT_ADAQUANT_PARAMS})
 
+FP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                 quant_format=VitisQuantFormat.QDQ,
+                                 activation_type=VitisQuantType.QFloat16,
+                                 weight_type=VitisQuantType.QFloat16)
+
+FP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                          quant_format=VitisQuantFormat.QDQ,
+                                          activation_type=VitisQuantType.QFloat16,
+                                          weight_type=VitisQuantType.QFloat16,
+                                          include_fast_ft=True,
+                                          extra_options={'FastFinetune': DEFAULT_ADAQUANT_PARAMS})
+
 BF16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                  quant_format=VitisQuantFormat.QDQ,
                                  activation_type=VitisQuantType.QBFloat16,
                                  weight_type=VitisQuantType.QBFloat16)
+
+BF16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                          quant_format=VitisQuantFormat.QDQ,
+                                          activation_type=VitisQuantType.QBFloat16,
+                                          weight_type=VitisQuantType.QBFloat16,
+                                          include_fast_ft=True,
+                                          extra_options={'FastFinetune': DEFAULT_ADAQUANT_PARAMS})
 
 BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                   quant_format=VitisQuantFormat.BFPFixNeuron,
@@ -353,7 +372,10 @@ DefaultConfigMapping = {
     'U16S8_AAWS': U16S8_AAWS_CONFIG,
     'U16S8_AAWS_ADAROUND': U16S8_AAWS_ADAROUND_CONFIG,
     'U16S8_AAWS_ADAQUANT': U16S8_AAWS_ADAQUANT_CONFIG,
+    'FP16': FP16_CONFIG,
+    'FP16_ADAQUANT': FP16_ADAQUANT_CONFIG,
     'BF16': BF16_CONFIG,
+    'BF16_ADAQUANT': BF16_ADAQUANT_CONFIG,
     'BFP16': BFP16_CONFIG,
     'BFP16_ADAQUANT': BFP16_ADAQUANT_CONFIG,
     'MXINT8': MXINT8_CONFIG,

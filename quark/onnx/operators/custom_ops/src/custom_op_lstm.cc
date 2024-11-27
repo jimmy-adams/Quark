@@ -13,9 +13,9 @@
 #define WLEN (LEN_INPUT  * LEN_HIDDEN * 4)
 #define RLEN (LEN_HIDDEN * LEN_HIDDEN * 4)
 #define BLEN (LEN_HIDDEN * 4             )
-#include "lstm.h"
+#include "lstm/cpu/lstm.h"
 
-#include "quantize_linear.h"
+#include "qdq/cpu/quantize_linear.h"
 
 #include <vector>
 #include <cmath>
@@ -138,7 +138,7 @@ static void QuantizeData(Ort::ConstValue& input, float scale, T zp, T* &quantize
   int broadcast_dim = 1;
   int block_size = data_len;
 
-  QuantizeLinearApply<T>().op(block_count, broadcast_dim, block_size,
+  QuantizeLinearApply<T>().op(nullptr, block_count, broadcast_dim, block_size,
                               data, &scale, quantized_data, &zp);
 };
 
@@ -151,7 +151,7 @@ static void DequantizeData(T* quantized_data, int data_len, float scale, T zp, f
   int broadcast_dim = 1;
   int block_size = data_len;
 
-  DequantizeLinearApply<T>().op(block_count, broadcast_dim, block_size,
+  DequantizeLinearApply<T>().op(nullptr, block_count, broadcast_dim, block_size,
                               quantized_data, &scale, data, &zp);
 };
 

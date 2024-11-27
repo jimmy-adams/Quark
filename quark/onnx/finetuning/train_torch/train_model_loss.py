@@ -8,7 +8,7 @@ import torch
 
 from .train_model_param import TrainParameters
 
-from quark.onnx.finetuning.create_torch.quant_base_ops import AdaroundConstants
+from quark.onnx.finetuning.create_torch.base_qdq_quantizers import AdaroundConstants
 import numpy as np
 
 

@@ -10,14 +10,15 @@
 #include "onnxruntime_c_api.h"
 #include <limits>
 
+
 namespace vai_q {
 
-// InT : [float]; T : [uint8/int8, uint16/int16]
+// InT : [float]; T : [uint8/int8, uint16/int16, uint32/int32]
 // formula is Y = X / Scale + ZeroPoint
 #define QUANTIZE_LINEAR_APPLY(InT)                                                        \
   template <typename T>                                                                   \
   struct QuantizeLinearApply {                                                            \
-    void op(int64_t N, int64_t broadcast_dim, int64_t block_size,                         \
+    void op(void* stream, int64_t N, int64_t broadcast_dim, int64_t block_size,           \
      		    const InT* input, const InT* scale, T* output, const T* zero_point) { \
       for (size_t n = 0; n < static_cast<size_t>(N); n++) {                               \
         for (size_t bd = 0; bd < static_cast<size_t>(broadcast_dim); bd++) {              \
@@ -39,7 +40,7 @@ namespace vai_q {
 #define QUANTIZE_LINEAR_APPLY_FP8(InT)                                               \
   template <typename T>                                                              \
   struct QuantizeLinearApplyFp8 {                                                    \
-    void op(int64_t N, int64_t broadcast_dim, int64_t block_size,                    \
+    void op(void* stream, int64_t N, int64_t broadcast_dim, int64_t block_size,      \
                     const InT* input, const InT* scale, T* output, const T*) {       \
       for (size_t n = 0; n < static_cast<size_t>(N); n++) {                          \
         for (size_t bd = 0; bd < static_cast<size_t>(broadcast_dim); bd++) {         \
@@ -52,17 +53,37 @@ namespace vai_q {
     }                                                                                \
   };                                                                                 \
 
-// InT : [float]; T : [float16/bfloat16]
+// InT : [float]; T : [float16]
 // formula is Y = X / Scale + ZeroPoint
 #define QUANTIZE_LINEAR_APPLY_FP16(InT)                                              \
   template <typename T>                                                              \
   struct QuantizeLinearApplyFp16 {                                                   \
-    void op(int64_t N, int64_t broadcast_dim, int64_t block_size,                    \
+    void op(void* stream, int64_t N, int64_t broadcast_dim, int64_t block_size,      \
          const InT* input, const InT* scale, T* output, const T* zero_point) {       \
       for (size_t n = 0; n < static_cast<size_t>(N); n++) {                          \
         for (size_t bd = 0; bd < static_cast<size_t>(broadcast_dim); bd++) {         \
           auto sc = static_cast<float>(scale[bd]);                                   \
-          T zp = zero_point ? zero_point[bd] : T(0);                                 \
+          T zp = zero_point ? zero_point[bd] : T(0.0f);                              \
+          for (size_t bs = 0; bs < static_cast<size_t>(block_size); bs++)          { \
+            float temp = static_cast<float>(*input++) / sc + zp.ToFloat();           \
+            *output++ = T(temp);                                                     \
+          }                                                                          \
+        }                                                                            \
+      }                                                                              \
+    }                                                                                \
+  };                                                                                 \
+
+// InT : [float]; T : [bfloat16]
+// formula is Y = X / Scale + ZeroPoint
+#define QUANTIZE_LINEAR_APPLY_BF16(InT)                                              \
+  template <typename T>                                                              \
+  struct QuantizeLinearApplyBf16 {                                                   \
+    void op(void* stream, int64_t N, int64_t broadcast_dim, int64_t block_size,      \
+         const InT* input, const InT* scale, T* output, const T* zero_point) {       \
+      for (size_t n = 0; n < static_cast<size_t>(N); n++) {                          \
+        for (size_t bd = 0; bd < static_cast<size_t>(broadcast_dim); bd++) {         \
+          auto sc = static_cast<float>(scale[bd]);                                   \
+          T zp = zero_point ? zero_point[bd] : T(0.0f);                              \
           for (size_t bs = 0; bs < static_cast<size_t>(block_size); bs++)          { \
             float temp = static_cast<float>(*input++) / sc + zp.ToFloat();           \
             *output++ = T(temp);                                                     \
@@ -78,7 +99,7 @@ namespace vai_q {
 #define DEQUANTIZE_LINEAR_APPLY(OutT)                                                                    \
   template <typename T>                                                                                  \
   struct DequantizeLinearApply {                                                                         \
-    void op(int64_t N, int64_t broadcast_dim, int64_t block_size,                                        \
+    void op(void* stream, int64_t N, int64_t broadcast_dim, int64_t block_size,                          \
   		    const T* input, const OutT* scale, OutT* output, const T* zero_point) {              \
       for (size_t n = 0; n < static_cast<size_t>(N); n++) {                                              \
         for (size_t bd = 0; bd < static_cast<size_t>(broadcast_dim); bd++) {                             \
@@ -97,7 +118,7 @@ namespace vai_q {
 #define DEQUANTIZE_LINEAR_APPLY_FP8(OutT)                                            \
   template <typename T>                                                              \
   struct DequantizeLinearApplyFp8 {                                                  \
-    void op(int64_t N, int64_t broadcast_dim, int64_t block_size,                    \
+    void op(void* stream, int64_t N, int64_t broadcast_dim, int64_t block_size,      \
                     const T* input, const OutT* scale, OutT* output, const T*) {     \
       for (size_t n = 0; n < static_cast<size_t>(N); n++) {                          \
         for (size_t bd = 0; bd < static_cast<size_t>(broadcast_dim); bd++) {         \
@@ -110,17 +131,36 @@ namespace vai_q {
     }                                                                                \
   };                                                                                 \
 
-// T : [float16/bfloat16]; OutT : [float]
+// T : [float16]; OutT : [float]
 // formula is Y = (X - ZeroPoint) * Scale
 #define DEQUANTIZE_LINEAR_APPLY_FP16(OutT)                                           \
   template <typename T>                                                              \
   struct DequantizeLinearApplyFp16 {                                                 \
-    void op(int64_t N, int64_t broadcast_dim, int64_t block_size,                    \
+    void op(void* stream, int64_t N, int64_t broadcast_dim, int64_t block_size,      \
          const T* input, const OutT* scale, OutT* output, const T* zero_point) {     \
       for (size_t n = 0; n < static_cast<size_t>(N); n++) {                          \
         for (size_t bd = 0; bd < static_cast<size_t>(broadcast_dim); bd++) {         \
           auto sc = static_cast<float>(scale[bd]);                                   \
-          T zp = zero_point ? zero_point[bd] : T(0);                                 \
+          T zp = zero_point ? zero_point[bd] : T(0.0f);                              \
+          for (size_t bs = 0; bs < static_cast<size_t>(block_size); bs++, input++) { \
+            *output++ = static_cast<OutT>((input->ToFloat() - zp.ToFloat()) * sc);   \
+          }                                                                          \
+        }                                                                            \
+      }                                                                              \
+    }                                                                                \
+  };                                                                                 \
+
+// T : [bfloat16]; OutT : [float]
+// formula is Y = (X - ZeroPoint) * Scale
+#define DEQUANTIZE_LINEAR_APPLY_BF16(OutT)                                           \
+  template <typename T>                                                              \
+  struct DequantizeLinearApplyBf16 {                                                 \
+    void op(void* stream, int64_t N, int64_t broadcast_dim, int64_t block_size,      \
+         const T* input, const OutT* scale, OutT* output, const T* zero_point) {     \
+      for (size_t n = 0; n < static_cast<size_t>(N); n++) {                          \
+        for (size_t bd = 0; bd < static_cast<size_t>(broadcast_dim); bd++) {         \
+          auto sc = static_cast<float>(scale[bd]);                                   \
+          T zp = zero_point ? zero_point[bd] : T(0.0f);                              \
           for (size_t bs = 0; bs < static_cast<size_t>(block_size); bs++, input++) { \
             *output++ = static_cast<OutT>((input->ToFloat() - zp.ToFloat()) * sc);   \
           }                                                                          \

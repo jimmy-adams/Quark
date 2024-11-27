@@ -4,7 +4,12 @@
 //
 
 #include "custom_op_qdq.h"
-#include "quantize_linear.h"
+
+#ifdef USE_CUDA
+#include "qdq/cuda/quantize_linear.h"
+#else
+#include "qdq/cpu/quantize_linear.h"
+#endif
 
 #include <vector>
 #include <cmath>
@@ -66,10 +71,10 @@ static int64_t HandleNegativeAxis(int64_t axis, int64_t tensor_rank) {
 }
 
 /*
-* Returns true if given shape is empty or a scalar that has no size.
+* Returns true if given shape is empty or a scalar that has no size, or a vector with one element.
 */
 static bool IsScalarOr1ElementVector(std::vector<int64_t>& dims) {
-  if (dims.empty() || dims.size() == 0)
+  if (dims.empty() || dims.size() == 0 || (dims.size() == 1 && dims[0] == 1))
     return true;
   else
     return false;
@@ -82,9 +87,9 @@ static void PrepareForQDQ(const Ort::ConstValue& input,
                           const Ort::ConstValue& scale,
                           const Ort::ConstValue* pzero_point,
                           int64_t axis,
-                          int64_t& block_count,
-                          int64_t& broadcast_dim,
-                          int64_t& block_size) {
+                          int64_t& block_count,  // can be understood as batch size
+                          int64_t& broadcast_dim,  // channels
+                          int64_t& block_size) {  // can be understood as (height * width)
   auto input_info = input.GetTensorTypeAndShapeInfo();
   auto scale_info = scale.GetTensorTypeAndShapeInfo();
 
@@ -205,6 +210,7 @@ void NativeCastOpInvokeFromFloat16(OrtKernelContext* context, Ort::Op& op) {
 
 QUANTIZE_LINEAR_APPLY(float)
 QUANTIZE_LINEAR_APPLY_FP16(float)
+QUANTIZE_LINEAR_APPLY_BF16(float)
 
 void KernelCustomQuantizeLinear::ComputeBase(OrtKernelContext* context) {
   Ort::KernelContext ctx(context);
@@ -229,51 +235,65 @@ void KernelCustomQuantizeLinear::ComputeBase(OrtKernelContext* context) {
   auto dimensions = x.GetTensorTypeAndShapeInfo().GetShape();
   auto y = ctx.GetOutput(0, dimensions);
 
+#ifdef USE_CUDA
+  void* compute_stream = nullptr;
+  OrtStatus* status = api_.KernelContext_GetGPUComputeStream(context, &compute_stream);
+  if (status != nullptr) {
+    api_.ReleaseStatus(status);
+    ORT_CXX_API_THROW("Failed to get CUDA compute stream from OrtKernelContext!",
+                      OrtErrorCode::ORT_INVALID_GRAPH);
+  }
+
+  cudaStream_t stream = static_cast<cudaStream_t>(compute_stream);
+#else
+  void* stream = nullptr;  // To be consistent with CUDA
+#endif
+
   ONNXTensorElementDataType zp_type = y_zero_point.GetTensorTypeAndShapeInfo().GetElementType();
   switch(zp_type) {
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8: {
       const uint8_t* y_zero_point_data = y_zero_point.GetTensorData<uint8_t>();
       uint8_t* y_data = y.GetTensorMutableData<uint8_t>();
-      QuantizeLinearApply<uint8_t>().op(N, broadcast_dim, block_size,
+      QuantizeLinearApply<uint8_t>().op(stream, N, broadcast_dim, block_size,
 		    x_data, y_scale_data, y_data, y_zero_point_data);
       break;
     }
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8: {
       const int8_t* y_zero_point_data = y_zero_point.GetTensorData<int8_t>();
       int8_t* y_data = y.GetTensorMutableData<int8_t>();
-      QuantizeLinearApply<int8_t>().op(N, broadcast_dim, block_size,
+      QuantizeLinearApply<int8_t>().op(stream, N, broadcast_dim, block_size,
 		    x_data, y_scale_data, y_data, y_zero_point_data);
       break;
     }
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT16: {
       const uint16_t* y_zero_point_data = y_zero_point.GetTensorData<uint16_t>();
       uint16_t* y_data = y.GetTensorMutableData<uint16_t>();
-      QuantizeLinearApply<uint16_t>().op(N, broadcast_dim, block_size,
+      QuantizeLinearApply<uint16_t>().op(stream, N, broadcast_dim, block_size,
 		    x_data, y_scale_data, y_data, y_zero_point_data);
       break;
     }
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT16: {
       const int16_t* y_zero_point_data = y_zero_point.GetTensorData<int16_t>();
       int16_t* y_data = y.GetTensorMutableData<int16_t>();
-      QuantizeLinearApply<int16_t>().op(N, broadcast_dim, block_size,
+      QuantizeLinearApply<int16_t>().op(stream, N, broadcast_dim, block_size,
 		    x_data, y_scale_data, y_data, y_zero_point_data);
       break;
     }
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT32: {
       const uint32_t* y_zero_point_data = y_zero_point.GetTensorData<uint32_t>();
       uint32_t* y_data = y.GetTensorMutableData<uint32_t>();
-      QuantizeLinearApply<uint32_t>().op(N, broadcast_dim, block_size,
+      QuantizeLinearApply<uint32_t>().op(stream, N, broadcast_dim, block_size,
                     x_data, y_scale_data, y_data, y_zero_point_data);
       break;
     }
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32: {
       const int32_t* y_zero_point_data = y_zero_point.GetTensorData<int32_t>();
       int32_t* y_data = y.GetTensorMutableData<int32_t>();
-      QuantizeLinearApply<int32_t>().op(N, broadcast_dim, block_size,
+      QuantizeLinearApply<int32_t>().op(stream, N, broadcast_dim, block_size,
                     x_data, y_scale_data, y_data, y_zero_point_data);
       break;
     }
-#ifdef USE_NATIVE_OP_CAST
+#if defined(USE_NATIVE_OP_CAST) && !defined(USE_CUDA)
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16: {
       NativeCastOpInvokeToFloat16(context, cast_to_float16_);
       break;
@@ -282,7 +302,7 @@ void KernelCustomQuantizeLinear::ComputeBase(OrtKernelContext* context) {
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16: {
       const onnxruntime::MLFloat16* y_zero_point_data = y_zero_point.GetTensorData<onnxruntime::MLFloat16>();
       onnxruntime::MLFloat16* y_data = y.GetTensorMutableData<onnxruntime::MLFloat16>();
-      QuantizeLinearApplyFp16<onnxruntime::MLFloat16>().op(N, broadcast_dim, block_size,
+      QuantizeLinearApplyFp16<onnxruntime::MLFloat16>().op(stream, N, broadcast_dim, block_size,
 		    x_data, y_scale_data, y_data, y_zero_point_data);
       break;
     }
@@ -290,7 +310,7 @@ void KernelCustomQuantizeLinear::ComputeBase(OrtKernelContext* context) {
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16: {
       const onnxruntime::BFloat16* y_zero_point_data = y_zero_point.GetTensorData<onnxruntime::BFloat16>();
       onnxruntime::BFloat16* y_data = y.GetTensorMutableData<onnxruntime::BFloat16>();
-      QuantizeLinearApplyFp16<onnxruntime::BFloat16>().op(N, broadcast_dim, block_size,
+      QuantizeLinearApplyBf16<onnxruntime::BFloat16>().op(stream, N, broadcast_dim, block_size,
 		    x_data, y_scale_data, y_data, y_zero_point_data);
       break;
     }
@@ -305,6 +325,7 @@ void KernelCustomQuantizeLinear::ComputeBase(OrtKernelContext* context) {
 
 DEQUANTIZE_LINEAR_APPLY(float)
 DEQUANTIZE_LINEAR_APPLY_FP16(float)
+DEQUANTIZE_LINEAR_APPLY_BF16(float)
 
 void KernelCustomDequantizeLinear::ComputeBase(OrtKernelContext* context) {
   Ort::KernelContext ctx(context);
@@ -329,51 +350,65 @@ void KernelCustomDequantizeLinear::ComputeBase(OrtKernelContext* context) {
   auto y = ctx.GetOutput(0, dimensions);
   float* y_data = y.GetTensorMutableData<float>();
 
+#ifdef USE_CUDA
+  void* compute_stream = nullptr;
+  OrtStatus* status = api_.KernelContext_GetGPUComputeStream(context, &compute_stream);
+  if (status != nullptr) {
+    api_.ReleaseStatus(status);
+    ORT_CXX_API_THROW("Failed to get CUDA compute stream from OrtKernelContext!",
+                      OrtErrorCode::ORT_INVALID_GRAPH);
+  }
+
+  cudaStream_t stream = static_cast<cudaStream_t>(compute_stream);
+#else
+  void* stream = nullptr;  // To be consistent with CUDA
+#endif
+
   ONNXTensorElementDataType zp_type = x_zero_point.GetTensorTypeAndShapeInfo().GetElementType();
   switch(zp_type) {
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8: {
       const uint8_t* x_data = x.GetTensorData<uint8_t>();
       const uint8_t* x_zero_point_data = x_zero_point.GetTensorData<uint8_t>();
-      DequantizeLinearApply<uint8_t>().op(N, broadcast_dim, block_size,
+      DequantizeLinearApply<uint8_t>().op(stream, N, broadcast_dim, block_size,
                     x_data, x_scale_data, y_data, x_zero_point_data);
       break;
     }
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8: {
       const int8_t* x_data = x.GetTensorData<int8_t>();
       const int8_t* x_zero_point_data = x_zero_point.GetTensorData<int8_t>();
-      DequantizeLinearApply<int8_t>().op(N, broadcast_dim, block_size,
+      DequantizeLinearApply<int8_t>().op(stream, N, broadcast_dim, block_size,
                     x_data, x_scale_data, y_data, x_zero_point_data);
       break;
     }
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT16: {
       const uint16_t* x_data = x.GetTensorData<uint16_t>();
       const uint16_t* x_zero_point_data = x_zero_point.GetTensorData<uint16_t>();
-      DequantizeLinearApply<uint16_t>().op(N, broadcast_dim, block_size,
+      DequantizeLinearApply<uint16_t>().op(stream, N, broadcast_dim, block_size,
                     x_data, x_scale_data, y_data, x_zero_point_data);
       break;
     }
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT16: {
       const int16_t* x_data = x.GetTensorData<int16_t>();
       const int16_t* x_zero_point_data = x_zero_point.GetTensorData<int16_t>();
-      DequantizeLinearApply<int16_t>().op(N, broadcast_dim, block_size,
+      DequantizeLinearApply<int16_t>().op(stream, N, broadcast_dim, block_size,
                     x_data, x_scale_data, y_data, x_zero_point_data);
       break;
     }
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT32: {
       const uint32_t* x_data = x.GetTensorData<uint32_t>();
       const uint32_t* x_zero_point_data = x_zero_point.GetTensorData<uint32_t>();
-      DequantizeLinearApply<uint32_t>().op(N, broadcast_dim, block_size,
+      DequantizeLinearApply<uint32_t>().op(stream, N, broadcast_dim, block_size,
                     x_data, x_scale_data, y_data, x_zero_point_data);
       break;
     }
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32: {
       const int32_t* x_data = x.GetTensorData<int32_t>();
       const int32_t* x_zero_point_data = x_zero_point.GetTensorData<int32_t>();
-      DequantizeLinearApply<int32_t>().op(N, broadcast_dim, block_size,
+      DequantizeLinearApply<int32_t>().op(stream, N, broadcast_dim, block_size,
                     x_data, x_scale_data, y_data, x_zero_point_data);
       break;
     }
-#ifdef USE_NATIVE_OP_CAST
+#if defined(USE_NATIVE_OP_CAST) && !defined(USE_CUDA)
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16: {
       NativeCastOpInvokeFromFloat16(context, cast_from_float16_);
       break;
@@ -382,7 +417,7 @@ void KernelCustomDequantizeLinear::ComputeBase(OrtKernelContext* context) {
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16: {
       const onnxruntime::MLFloat16* x_data = x.GetTensorData<onnxruntime::MLFloat16>();
       const onnxruntime::MLFloat16* x_zero_point_data = x_zero_point.GetTensorData<onnxruntime::MLFloat16>();
-      DequantizeLinearApplyFp16<onnxruntime::MLFloat16>().op(N, broadcast_dim, block_size,
+      DequantizeLinearApplyFp16<onnxruntime::MLFloat16>().op(stream, N, broadcast_dim, block_size,
                     x_data, x_scale_data, y_data, x_zero_point_data);
       break;
     }
@@ -390,7 +425,7 @@ void KernelCustomDequantizeLinear::ComputeBase(OrtKernelContext* context) {
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16: {
       const onnxruntime::BFloat16* x_data = x.GetTensorData<onnxruntime::BFloat16>();
       const onnxruntime::BFloat16* x_zero_point_data = x_zero_point.GetTensorData<onnxruntime::BFloat16>();
-      DequantizeLinearApplyFp16<onnxruntime::BFloat16>().op(N, broadcast_dim, block_size,
+      DequantizeLinearApplyBf16<onnxruntime::BFloat16>().op(stream, N, broadcast_dim, block_size,
                     x_data, x_scale_data, y_data, x_zero_point_data);
       break;
     }

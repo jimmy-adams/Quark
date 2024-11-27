@@ -45,7 +45,13 @@ struct CustomQuantizeLinear : Ort::CustomOpBase<CustomQuantizeLinear, vai_q::Ker
 
   const char* GetName() const { return "VitisQuantizeLinear"; };
 
-  const char* GetExecutionProviderType() const { return "CPUExecutionProvider"; };
+  const char* GetExecutionProviderType() const {
+  #ifdef USE_CUDA
+    return "CUDAExecutionProvider";
+  #else
+    return "CPUExecutionProvider";
+  #endif
+  };
 
   size_t GetInputTypeCount() const { return 3; };
   ONNXTensorElementDataType GetInputType(size_t index) const {
@@ -102,8 +108,13 @@ struct CustomDequantizeLinear : Ort::CustomOpBase<CustomDequantizeLinear, vai_q:
 #endif
 
   const char* GetName() const { return "VitisDequantizeLinear"; };
-  const char* GetExecutionProviderType() const { return "CPUExecutionProvider"; };
-
+  const char* GetExecutionProviderType() const {
+  #ifdef USE_CUDA
+    return "CUDAExecutionProvider";
+  #else
+    return "CPUExecutionProvider";
+  #endif
+  };
 
   size_t GetInputTypeCount() const { return 3; };
   ONNXTensorElementDataType GetInputType(size_t index) const {

@@ -11,8 +11,7 @@ import torch
 from .train_model_loss import TrainLoss
 from .train_model_param import TrainParameters
 
-from quark.onnx.finetuning.create_torch.quant_base_fns import BFPQuantizer
-from quark.onnx.finetuning.create_torch.quant_base_ops import AdaroundQuantizer
+from quark.onnx.finetuning.create_torch.base_qdq_quantizers import INTQuantizer, AdaroundINTQuantizer
 
 from quark.shares.utils.log import ScreenLogger, log_errors
 
@@ -243,14 +242,13 @@ class ModelOptimizer:
         """
         default_quantizer = quant_module._module.weight_quantizer
 
-        if isinstance(default_quantizer, BFPQuantizer):
-            # BFPQuantizer does not support adaround
-            raise NotImplementedError("Can't apply adaround for FixNeuron")
-        elif not isinstance(default_quantizer, AdaroundQuantizer):
+        if not isinstance(default_quantizer, INTQuantizer):
+            raise NotImplementedError("Can't apply adaround for non-integer quantization")
+        else:
             # Create a new quantizer that has "alpha" parameter
-            quantizer = AdaroundQuantizer(default_quantizer.scale, default_quantizer.zero_point,
-                                          default_quantizer.min_q, default_quantizer.max_q, default_quantizer.ch_axis,
-                                          default_quantizer.q_folded)
+            quantizer = AdaroundINTQuantizer(default_quantizer.scale, default_quantizer.zero_point,
+                                             default_quantizer.min_q, default_quantizer.max_q,
+                                             default_quantizer.ch_axis, default_quantizer.q_folded)
             # Initialize "alpha" by the weight tensor
             quantizer.initialize_alpha(quant_module._module.weight.data)
 

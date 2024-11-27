@@ -6,7 +6,7 @@
 import torch
 
 from .quant_base_ops import QuantizeWrapper
-from torch.nn import InstanceNorm1d, InstanceNorm2d, InstanceNorm3d
+from torch.nn import InstanceNorm1d, InstanceNorm2d, InstanceNorm3d, LayerNorm
 from typing import Any
 
 
@@ -62,3 +62,13 @@ class QInstanceNorm3d(QuantizeWrapper, InstanceNorm3d):
             use_input_stats=True,
             momentum=self.momentum,  # type: ignore
             eps=self.eps)
+
+
+class QLayerNorm(QuantizeWrapper, LayerNorm):
+
+    def __init__(self, **kwargs: Any) -> None:
+        QuantizeWrapper.__init__(self, **kwargs)
+        LayerNorm.__init__(self, **kwargs)
+
+    def forward_impl(self, input: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
+        return torch.nn.functional.layer_norm(input, self.normalized_shape, weight=weight, bias=None, eps=self.eps)

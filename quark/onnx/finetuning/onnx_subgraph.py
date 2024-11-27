@@ -18,11 +18,14 @@ from numpy.typing import NDArray
 
 logger = ScreenLogger(__name__)
 
-TARGET_OPS = ['Conv', 'ConvTranspose', 'InstanceNormalization', 'VitisInstanceNormalization', 'Gemm', 'MatMul']
+TARGET_OPS = [
+    'Conv', 'ConvTranspose', 'InstanceNormalization', 'VitisInstanceNormalization', 'LayerNormalization', 'Gemm',
+    'MatMul'
+]
 Q = ["QuantizeLinear", "VitisQuantizeLinear"]
 DQ = ["DequantizeLinear", "VitisDequantizeLinear"]
-BFPFN = ["BFPFixNeuron"]
-ACT_OPS = ['Relu', 'PRelu', 'LeakyRelu', 'Tanh', 'Clip', 'Sigmoid', 'Softmax']
+FN = ["BFPFixNeuron", "MXFixNeuron"]
+ACT_OPS = ['Relu', 'PRelu', 'LeakyRelu', 'Gelu', 'Tanh', 'Clip', 'Sigmoid', 'Softmax']
 
 
 class Subgraph(object):
@@ -90,8 +93,7 @@ class Subgraph(object):
         if self.parallel:
             self.q_input_data = self.get_q_paralle_input_data()
             self.q_input_data_list = list(self.q_input_data.values())
-        optim_device = extra_options.get('FastFinetune', {}).get('OptimDevice', 'cpu').lower()
-        self.ort_infer_device = extra_options.get('FastFinetune', {}).get('InferDevice', optim_device).lower()
+        self.ort_infer_device = extra_options.get('FastFinetune', {}).get('InferDevice', 'cpu').lower()
 
     def get_f_tensor_to_producer(self) -> Dict[str, NodeProto]:
         onnx_fmodel = ONNXModel(self.fmodel)
@@ -133,20 +135,34 @@ class Subgraph(object):
             tensor_to_consumer[init.name] = init
         return tensor_to_consumer
 
-    def check_node_with_weights_num(self, node: NodeProto, weights_check: int) -> bool:
-        weight_count = 0
-        for input_name in node.input:
-            input_node = None
-            for n in self.qmodel.graph.node:
-                if input_name in n.output:
-                    input_node = n
-                    break
-            if input_node and (input_node.op_type in DQ or input_node.op_type in BFPFN):
-                if any(init.name == input_node.input[0] for init in self.qmodel.graph.initializer):
-                    weight_count += 1
-                    if weight_count > weights_check:
-                        return False
-        return weight_count == weights_check
+    def check_qmodel_constb_matmul(self, node: NodeProto) -> bool:
+        if node.op_type != "MatMul" or len(node.input) != 2:
+            return False
+
+        inp_1 = node.input[1]  # check input b only
+        if inp_1 not in self.q_tensor_to_producer:
+            return False
+
+        inp_1_node = self.q_tensor_to_producer[inp_1]
+        if isinstance(inp_1_node, TensorProto):
+            return True  # it's a initializer and was not quantized
+        elif not (isinstance(inp_1_node, NodeProto) and inp_1_node.op_type in DQ + FN):
+            return False  # it's not a quantization node
+
+        if inp_1_node.input[0] not in self.q_tensor_to_producer:
+            return False
+
+        inp_1_node_parent = self.q_tensor_to_producer[inp_1_node.input[0]]
+        if isinstance(inp_1_node_parent, TensorProto):
+            return True  # it's a initializer and was quantized by DQ (Q was folded) or FN
+        elif inp_1_node.op_type in DQ:
+            if isinstance(inp_1_node_parent, NodeProto) and inp_1_node_parent.op_type in Q:
+                if inp_1_node_parent.input[0] not in self.q_tensor_to_producer:
+                    return False
+                elif isinstance(self.q_tensor_to_producer[inp_1_node_parent.input[0]], TensorProto):
+                    return True  # it's a initializer and was quantized by Q/DQ
+
+        return False
 
     def find_start(self, node: NodeProto) -> Any:
         try:
@@ -154,35 +170,26 @@ class Subgraph(object):
             inp_0_node = self.q_tensor_to_producer[inp_0]
             inp_1 = node.input[1]
             inp_1_node = self.q_tensor_to_producer[inp_1]
-            if inp_0_node.op_type in DQ and inp_1_node.op_type in DQ:
+
+            # ensure the weight was quantized
+            if not (isinstance(inp_1_node, NodeProto) and inp_1_node.op_type in DQ + FN):
+                return []
+
+            # find the input tensor as a start
+            if inp_0_node.op_type in DQ:
                 dq_node = inp_0_node
                 dq_inp_0 = dq_node.input[0]
                 dq_inp_0_node = self.q_tensor_to_producer[dq_inp_0]
-                w_node = inp_1_node
-                w_inp_0 = w_node.input[0]
-                w_inp_0_node = self.q_tensor_to_producer[w_inp_0]
-                # ensure weight of conv is initializer
-                if dq_inp_0_node.op_type in Q and isinstance(w_inp_0_node, TensorProto):
+                if dq_inp_0_node.op_type in Q:
                     return dq_inp_0_node.input[0]
-            elif inp_0_node.op_type in BFPFN and inp_1_node.op_type in BFPFN:
-                w_node = inp_1_node
-                w_inp_0 = w_node.input[0]
-                w_inp_0_node = self.q_tensor_to_producer[w_inp_0]
-                # ensure weight of conv is initializer
-                if isinstance(w_inp_0_node, TensorProto):
-                    return inp_0_node.input[0]
-            # support QDQ weights-only
-            elif inp_0_node.op_type not in DQ and inp_1_node.op_type in DQ:
-                w_node = inp_1_node
-                w_inp_0 = w_node.input[0]
-                w_inp_0_node = self.q_tensor_to_producer[w_inp_0]
-                if isinstance(w_inp_0_node, TensorProto):
-                    return inp_0_node.output[0]
-
-            return []
+            elif inp_0_node.op_type in FN:
+                return inp_0_node.input[0]
+            else:
+                return inp_0_node.output[0]
         except Exception as e:
             logger.debug(f"Cannot find start tensor because {e}")
-            return []
+
+        return []
 
     def find_end(self, node: NodeProto) -> Tuple[Any, bool]:
         try:
@@ -198,8 +205,7 @@ class Subgraph(object):
                     q_out_0_node = self.q_tensor_to_consumer[q_out_0]
                     if q_out_0_node.op_type in DQ:
                         return q_out_0_node.output[0], False
-
-            elif out_0_node.op_type in BFPFN:
+            elif out_0_node.op_type in FN:
                 if not self.output_qdq:
                     return out_0, False
                 else:
@@ -220,16 +226,16 @@ class Subgraph(object):
                             q_out_0_node = self.q_tensor_to_consumer[q_out_0]
                             if q_out_0_node.op_type in DQ:
                                 return q_out_0_node.output[0], True
-                        elif a_out_0_node.op_type in BFPFN:
+                        elif a_out_0_node.op_type in FN:
                             return a_out_0_node.output[0], True
                         else:
                             return a_out_0, True
                 else:
                     return out_0, False
-            return [], False
         except Exception as e:
             logger.debug(f"Cannot find end tensor because {e}")
-            return [], False
+
+        return [], False
 
     def get_subgraph_qmodel(self) -> Any:
 
@@ -239,7 +245,7 @@ class Subgraph(object):
 
         for node in self.qmodel.graph.node:
             if node.op_type in self.target_ops:
-                if node.op_type == "MatMul" and not self.check_node_with_weights_num(node, 1):
+                if node.op_type == "MatMul" and not self.check_qmodel_constb_matmul(node):
                     continue
                 start_tensor = self.find_start(node)
                 end_tensor, is_act = self.find_end(node)
@@ -261,12 +267,14 @@ class Subgraph(object):
                     # Allow using another quantized model as the reference model
                     if n.input[0] in self.f_tensor_to_producer:
                         parent = self.f_tensor_to_producer[n.input[0]]
-                        if isinstance(
-                                parent,
-                                NodeProto) and parent.op_type in DQ and parent.input[0] in self.f_tensor_to_producer:
-                            parent = self.f_tensor_to_producer[parent.input[0]]
-                            if isinstance(parent, NodeProto) and parent.op_type in Q:
+                        if isinstance(parent, NodeProto):
+                            if parent.op_type in FN:
                                 start_tensor = parent.input[0]
+                            elif parent.op_type in DQ:
+                                if parent.input[0] in self.f_tensor_to_producer:
+                                    parent = self.f_tensor_to_producer[parent.input[0]]
+                                    if isinstance(parent, NodeProto) and parent.op_type in Q:
+                                        start_tensor = parent.input[0]
                     if subgraph_act[k]:
                         act_node = self.f_tensor_to_consumer[n.output[0]]
                         end_tensor = act_node.output[0]
@@ -509,9 +517,19 @@ class Subgraph(object):
             model = self.subgraph_qmodel[name]
             for node in model.graph.node:
                 if node.name == name:
-                    weight_name = self.q_tensor_to_producer[node.input[1]].input[0]
+                    quant_node = self.q_tensor_to_producer[node.input[1]]  # DQ or FixNeuron
+                    candidate = self.q_tensor_to_producer[quant_node.input[0]]  # Q or initializer
+                    if isinstance(candidate, TensorProto):
+                        weight_name = quant_node.input[0]
+                    else:
+                        weight_name = candidate.input[0]
                     if self.quantize_bias and len(node.input) == 3:
-                        bias_name = self.q_tensor_to_producer[node.input[2]].input[0]
+                        quant_node = self.q_tensor_to_producer[node.input[2]]  # DQ or FixNeuron
+                        candidate = self.q_tensor_to_producer[quant_node.input[0]]  # Q or initializer
+                        if isinstance(candidate, TensorProto):
+                            bias_name = quant_node.input[0]
+                        else:
+                            bias_name = candidate.input[0]
                     is_weight_init = False
                     for init in model.graph.initializer:
                         if init.name == weight_name:

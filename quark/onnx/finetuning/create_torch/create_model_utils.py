@@ -17,7 +17,7 @@ from quark.shares.utils.log import ScreenLogger, log_errors
 logger = ScreenLogger(__name__)
 
 ComputeOperations = ('Conv', 'ConvTranspose', 'Gemm', 'MatMul')
-NormalizationOperations = ("InstanceNormalization", "VitisInstanceNormalization")
+NormalizationOperations = ("InstanceNormalization", "VitisInstanceNormalization", "LayerNormalization")
 ActivationMapping = {
     'Relu': torch.nn.ReLU(inplace=True),
     'PRelu': torch.nn.PReLU(),
@@ -26,6 +26,7 @@ ActivationMapping = {
     'Clip': torch.nn.ReLU6(inplace=True),
     'Sigmoid': torch.nn.Sigmoid(),
     'Softmax': torch.nn.Softmax(),
+    'Gelu': torch.nn.GELU(),
 }
 
 QuantizeLinearOps = ("QuantizeLinear", "VitisQuantizeLinear")
@@ -82,7 +83,7 @@ class ONNXModelParser(object):
         self.in_name_to_nodes = self._input_name_to_nodes()
         self.out_name_to_node = self._output_name_to_node()
 
-    def _dtype_to_qrange(self) -> Dict[Any, Tuple[int, int]]:
+    def _dtype_to_qrange(self) -> Dict[Any, Tuple[Union[int, float], Union[int, float]]]:
         """ Range of different integer data types quantization """
         dtype_to_qrange = {
             onnx_proto.TensorProto.UINT4: (0, 15),
@@ -93,6 +94,8 @@ class ONNXModelParser(object):
             onnx_proto.TensorProto.INT16: (-32768, 32767),
             onnx_proto.TensorProto.UINT32: (0, 2**32 - 1),
             onnx_proto.TensorProto.INT32: (-2**31, 2**31 - 1),
+            onnx_proto.TensorProto.FLOAT16: (-65504.0, 65504.0),
+            onnx_proto.TensorProto.BFLOAT16: (-3.38953139e38, 3.38953139e38),
         }
         return dtype_to_qrange
 
@@ -181,7 +184,7 @@ class ONNXModelParser(object):
     @log_errors
     def _parse_qdq_quant_info(
         self, dq: Union[NodeProto, None], q: Union[NodeProto, None]
-    ) -> Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], None]:
+    ) -> Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any], None]:
         """ Parse quantization info from the QantizeLinear or DeqantizeLinear.
         The quantization info contains scale, zero_point, max value of the quantized data type,
         min value of the quantized data type, the flag of whether QantizeLinear was folded or not.
@@ -201,11 +204,16 @@ class ONNXModelParser(object):
         zero_point = zero_point.copy()  # Make it writable to avoid the warning
 
         if zero_point_init.data_type not in self.dtype_to_qrange:
+            # This data type is not supported
             raise ValueError(f"unsupport this qdq that has data type {zero_point_init.data_type}")
-
-        # The torch.from_numpy does not support uint16 and uint32,
-        # therefore unified it as int64
-        zero_point = zero_point.astype(np.int64)
+        elif zero_point_init.data_type in [TensorProto.FLOAT16, TensorProto.BFLOAT16]:
+            # For the float16 and bfloat16 quantization, we just unify the zp as float32 data type,
+            # but in fact it's float32 already at the conversion of onnx.numpy_helper.to_array()
+            zero_point = zero_point.astype(np.float32)
+        else:
+            # The torch.from_numpy does not support uint16 and uint32,
+            # therefore unified it as int64 for the integer quantizer
+            zero_point = zero_point.astype(np.int64)
 
         min_q_init, max_q_init = self.dtype_to_qrange[zero_point_init.data_type]
         min_q = np.array(min_q_init)
@@ -218,7 +226,9 @@ class ONNXModelParser(object):
 
         q_folded = q is None
 
-        return (scale, zero_point, min_q, max_q, ch_axis, q_folded)
+        quant_type = zero_point_init.data_type  # To distinguish integer or floating point quantization
+
+        return (scale, zero_point, min_q, max_q, ch_axis, q_folded, quant_type)
 
     def _parse_fn_quant_info(self, fn: NodeProto) -> Union[Dict[str, Any], None]:
         """ Parse quantization info from the FixNeuron and return its attributes.
@@ -229,19 +239,23 @@ class ONNXModelParser(object):
             logger.warning("no fixneuron for parsing quantizaion information")
             return None
 
-        attrs = {}
+        quant_info: Dict[str, Any] = {}
 
+        attrs = {}
         for attr in qnode.attribute:
             attrs[attr.name] = extract_attr_values(attr)
+        quant_info['op_attrs'] = attrs
 
-        return attrs
+        quant_info['op_type'] = qnode.op_type  # To distinguish different fix neurons
+
+        return quant_info
 
     def get_inputs_qinfo(
         self, node: NodeProto
-    ) -> List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], Dict[str, Any],
-                    None]]:
+    ) -> List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any], Dict[
+            str, Any], None]]:
         """ Get the quantization info of each input for the node """
-        qinfos: List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool],
+        qinfos: List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any],
                            Dict[str, Any], None]] = [None] * len(node.input)
 
         for index, name in enumerate(node.input):
@@ -300,10 +314,10 @@ class ONNXModelParser(object):
 
     def get_outputs_qinfo(
         self, node: NodeProto
-    ) -> List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool], Dict[str, Any],
-                    None]]:
+    ) -> List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any], Dict[
+            str, Any], None]]:
         """ Get the quantization info of each output for the node """
-        qinfos: List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool],
+        qinfos: List[Union[Tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any],
                            Dict[str, Any], None]] = [None] * len(node.output)
 
         for index, name in enumerate(node.output):

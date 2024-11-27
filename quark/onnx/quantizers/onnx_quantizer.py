@@ -145,8 +145,8 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             self.use_power_of_2_scale = self.extra_options["UsePowerOf2Scale"]
 
         self.is_weight_symmetric = (weight_qType in (QuantType.QInt8, VitisQuantType.QInt16, VitisQuantType.QInt32,
-                                                     VitisQuantType.QFloat16,
-                                                     VitisQuantType.QBFloat16) if "WeightSymmetric"
+                                                     VitisQuantType.QFloat16, VitisQuantType.QBFloat16,
+                                                     VitisQuantType.QBFP, VitisQuantType.QMX) if "WeightSymmetric"
                                     not in self.extra_options else self.extra_options["WeightSymmetric"])
         self.is_activation_symmetric = (activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16,
                                                              VitisQuantType.QBFP,
@@ -721,7 +721,9 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             rmin = quant_overrides.get("rmin", td.range_value[0])
             rmax = quant_overrides.get("rmax", td.range_value[1])
             if quant_type in ONNX_FP_QTYPES_LIST:
-                zero, scale = compute_scale_zp_fp(rmin, rmax, quant_type, self.is_activation_symmetric)
+                qmin, qmax = get_qmin_qmax_for_qType(quant_type)
+                zero, scale = compute_scale_zp_fp(rmin, rmax, qmin, qmax, quant_type, self.calibrate_method,
+                                                  self.is_activation_symmetric)
                 quantization_params[tensor_name] = QuantizationParams(zero_point=zero,
                                                                       scale=scale,
                                                                       quant_type=quant_type)

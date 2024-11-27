@@ -75,18 +75,19 @@ def check_static_quant_arguments(quant_format: VitisQuantFormat, activation_type
 def check_fast_fintune_arguments(extra_options: Dict[str, Any], activation_type: Union[QuantType, VitisQuantType],
                                  weight_type: Union[QuantType, VitisQuantType]) -> None:
 
-    fp_types = [VitisQuantType.QFloat16, VitisQuantType.QBFloat16]
-    if activation_type in fp_types or weight_type in fp_types:
-        raise ValueError("Fast finetune does not support float16 or bfloat16.")
-    else:
-        if not is_ort_version_below("1.19.0"):
-            int_types = [QuantType.QInt4, QuantType.QUInt4]
-            if activation_type in int_types or weight_type in int_types:
-                raise ValueError("Fast finetune does not support int4 or uint4.")
+    if not is_ort_version_below("1.19.0"):
+        int_types = [QuantType.QInt4, QuantType.QUInt4]
+        if activation_type in int_types or weight_type in int_types:
+            raise ValueError("Fast finetune does not support int4 or uint4.")
 
-    if "AddQDQPairToWeight" in extra_options and extra_options["AddQDQPairToWeight"]:
-        logger.warning("Fast finetune requires folding QuantizeLinear for weights.")
-    extra_options["AddQDQPairToWeight"] = False
+    if weight_type in [VitisQuantType.QFloat16, VitisQuantType.QBFloat16]:
+        if "AddQDQPairToWeight" in extra_options and not extra_options["AddQDQPairToWeight"]:
+            logger.warning("Fast finetune requires not to fold QuantizeLinear for weights.")
+        extra_options["AddQDQPairToWeight"] = True
+    else:
+        if "AddQDQPairToWeight" in extra_options and extra_options["AddQDQPairToWeight"]:
+            logger.warning("Fast finetune requires folding QuantizeLinear for weights.")
+        extra_options["AddQDQPairToWeight"] = False
 
 
 @log_errors
@@ -649,6 +650,8 @@ def quantize_static(
         remove_qdq_op_type.append("LeakyRelu")
     if extra_options.get("RemoveQDQConvPRelu", True):
         remove_qdq_op_type.append("PRelu")
+    if extra_options.get("RemoveQDQConvGelu", False):
+        remove_qdq_op_type.append("Gelu")
     if extra_options.get("RemoveQDQInstanceNorm", False):
         annotate_op_type.append("InstanceNormalization")
 

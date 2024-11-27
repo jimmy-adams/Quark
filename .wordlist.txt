@@ -3,6 +3,7 @@ acc
 AccTarget
 AccuracyLevel
 ActivationSymmetric
+ActivationScaled
 ActOrder
 ActTargetQuantType
 adaquant
@@ -173,6 +174,7 @@ fx
 FX
 gemm
 Gemm
+Gelu
 GGML
 gguf
 GGUF
@@ -364,6 +366,7 @@ RemoveQDQBetweenOps
 RemoveQDQConvLeakyRelu
 RemoveQDQConvPRelu
 RemoveQDQConvRelu
+RemoveQDQConvGelu
 RemoveQDQInstanceNorm
 RemoveQDQMulAdd
 ReplaceClip
@@ -438,6 +441,7 @@ VitisQuantType
 WeightsOnly
 WeightsSymmetric
 WeightSymmetric
+WeightScaled
 WeightTargetQuantType
 whl
 wikitext

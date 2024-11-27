@@ -14,7 +14,7 @@ from .quant_base_ops import QuantizationModule, QuantizeWrapper
 from .quant_conv_ops import (QConv1d, QConv2d, QConv3d, QConvTranspose1d, QConvTranspose2d, QConvTranspose3d)
 from .quant_gemm_ops import QGemm
 from .quant_matmul_ops import QMatMul
-from .quant_norm_ops import QInstanceNorm2d
+from .quant_norm_ops import QInstanceNorm2d, QLayerNorm
 from typing import Any, Tuple, Dict, List, Union, Optional
 from numpy.typing import NDArray
 from quark.shares.utils.log import ScreenLogger, log_errors
@@ -309,14 +309,14 @@ def convert_gemm(node: onnx.NodeProto, layer_params: List[Any], layer_qinfos: Li
 
 
 def convert_norm(node: onnx.NodeProto, layer_params: List[Any],
-                 layer_qinfos: List[Any]) -> Tuple[QInstanceNorm2d, None]:
-    """Use to convert norm (Instance Norm) ONNX node to Torch module.
+                 layer_qinfos: List[Any]) -> Tuple[Union[QInstanceNorm2d, QLayerNorm], None]:
+    """Use to convert norm (Instance/Layer Norm) ONNX node to Torch module.
        This function supports onnx's Instance Norm from 6.
 
     :param node : ONNX node.
     :param layer_params : Layer weight and bias parameters.
     :param layer_qinfos : Layer quantization information.
-    :return: Converted norm (Instance Norm) layer.
+    :return: Converted norm (Instance/Layer Norm) layer.
     """
 
     def _extract_attributes(node: onnx.NodeProto) -> Dict[str, Any]:
@@ -325,19 +325,38 @@ def convert_norm(node: onnx.NodeProto, layer_params: List[Any],
         for attr in node.attribute:
             if attr.name == "epsilon":
                 kwargs["eps"] = extract_attr_values(attr)
+            elif attr.name == "axis":
+                kwargs["axis"] = extract_attr_values(attr)
 
         return kwargs
 
     kwargs = _extract_attributes(node)
 
-    layer: Union[QInstanceNorm2d, type[QInstanceNorm2d]] = QInstanceNorm2d  # Should be compatiable with 1d and 3d
+    layer: Union[
+        QInstanceNorm2d,
+        type[QInstanceNorm2d],
+        QLayerNorm,
+        type[QLayerNorm],
+    ] = QInstanceNorm2d  # QInstanceNorm2d should be compatiable with 1d and 3d
 
     weight, bias = extract_weight_and_bias(layer_params)
 
-    # The affine argument enables the initialization of IN's weight and bias
     if "InstanceNormalization" in node.op_type:
+        # The affine argument enables the initialization of IN's weight and bias
         kwargs["num_features"] = weight.shape[0] if bias is None else bias.shape[0]
         kwargs["affine"] = True
+
+        layer = QInstanceNorm2d
+    elif node.op_type == "LayerNormalization":
+        # Support normalization at the last dimension
+        if "axis" in kwargs and kwargs.pop("axis") != -1:
+            raise NotImplementedError("Unsupported LayerNorm {} whose axis is not -1.".format(node.name))
+        kwargs["normalized_shape"] = weight.shape[0] if bias is None else bias.shape[0]
+        kwargs["elementwise_affine"] = True
+
+        layer = QLayerNorm
+    else:
+        raise NotImplementedError("Unsupported op type {}.".format(node.op_type))
 
     # Initialize layer and load weights
     layer = layer(**kwargs)
@@ -403,6 +422,11 @@ def convert_act(node: onnx.NodeProto) -> Union[nn.Module, None]:
                     kwargs["dim"] = extract_attr_values(attr)
                 else:
                     raise NotImplementedError("node {}'s axis is not implemented.".format(node.name))
+            elif attr.name == "approximate":
+                if node.op_type == "Gelu":
+                    kwargs["approximate"] = extract_attr_values(attr)
+                else:
+                    raise NotImplementedError("node {}'s approximate is not implemented.".format(node.name))
             elif attr.name == "min":
                 if node.op_type == "Clip":
                     kwargs["min"] = extract_attr_values(attr)

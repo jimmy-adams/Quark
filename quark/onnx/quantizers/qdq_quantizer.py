@@ -366,6 +366,18 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
         if self.use_gptq is True:
             self.weights_only = True
 
+        # Scale weight and activation for floating point data types' quantization
+        self.is_weight_scaled = True
+        if weight_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16, VitisQuantType.QBFP, VitisQuantType.QMX):
+            self.is_weight_scaled = False if (extra_options is None
+                                              or "WeightScaled" not in extra_options) else extra_options["WeightScaled"]
+
+        self.is_activation_scaled = True
+        if activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16, VitisQuantType.QBFP,
+                                VitisQuantType.QMX):
+            self.is_activation_scaled = False if (
+                extra_options is None or "ActivationScaled" not in extra_options) else extra_options["ActivationScaled"]
+
         OrtQDQQuantizer.__init__(
             self,
             model,
@@ -438,8 +450,9 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
 
         self.is_weight_symmetric = (weight_qType in (QuantType.QInt8, QuantType.QInt16, VitisQuantType.QInt16,
                                                      VitisQuantType.QInt32, VitisQuantType.QFloat16,
-                                                     VitisQuantType.QBFloat16) if "WeightSymmetric"
-                                    not in self.extra_options else self.extra_options["WeightSymmetric"])
+                                                     VitisQuantType.QBFloat16, VitisQuantType.QBFP,
+                                                     VitisQuantType.QMX) if "WeightSymmetric" not in self.extra_options
+                                    else self.extra_options["WeightSymmetric"])
         self.is_activation_symmetric = (activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16,
                                                              VitisQuantType.QBFP,
                                                              VitisQuantType.QMX) if "ActivationSymmetric"
@@ -722,6 +735,7 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                 reduce_range=self.reduce_range and reduce_range,
                 method=self.calibrate_method,
                 use_pof2s=self.use_power_of_2_scale,
+                use_scaling=self.is_weight_scaled,
             )
 
             assert isinstance(zero_point, np.ndarray), f"Unexpected type {type(zero_point)}"
@@ -895,7 +909,10 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
         rmax = quant_overrides.get("rmax", tensor_data.range_value[1])
 
         if quant_type in ONNX_FP_QTYPES_LIST:
-            zero, scale = compute_scale_zp_fp(rmin, rmax, quant_type, self.is_activation_symmetric)
+            reduce_range = self.is_activation_scaled  # If scale the activation, it will use a reduced range
+            qmin, qmax = get_qmin_qmax_for_qType(quant_type, reduce_range=reduce_range)
+            zero, scale = compute_scale_zp_fp(rmin, rmax, qmin, qmax, quant_type, self.calibrate_method,
+                                              self.is_activation_symmetric, self.is_activation_scaled)
         else:
             if "quant_type" in quant_overrides:
                 quant_type = quant_overrides["quant_type"].tensor_type

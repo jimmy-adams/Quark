@@ -4,7 +4,7 @@
 //
 
 #include "custom_op_in.h"
-#include "instance_norm.h"
+#include "in/cpu/instance_norm.h"
 
 #include <vector>
 #include <cmath>

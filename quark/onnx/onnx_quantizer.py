@@ -185,13 +185,23 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             self.use_power_of_2_scale = self.extra_options["UsePowerOf2Scale"]
 
         self.is_weight_symmetric = (weight_qType in (QuantType.QInt8, VitisQuantType.QInt16, VitisQuantType.QInt32,
-                                                     VitisQuantType.QFloat16,
-                                                     VitisQuantType.QBFloat16) if "WeightSymmetric"
+                                                     VitisQuantType.QFloat16, VitisQuantType.QBFloat16,
+                                                     VitisQuantType.QBFP, VitisQuantType.QMX) if "WeightSymmetric"
                                     not in self.extra_options else self.extra_options["WeightSymmetric"])
         self.is_activation_symmetric = (activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16,
                                                              VitisQuantType.QBFP,
                                                              VitisQuantType.QMX) if "ActivationSymmetric"
                                         not in self.extra_options else self.extra_options["ActivationSymmetric"])
+
+        self.is_weight_scaled = True
+        if weight_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16, VitisQuantType.QBFP, VitisQuantType.QMX):
+            self.is_weight_scaled = False if "WeightScaled" not in self.extra_options else self.extra_options[
+                "WeightScaled"]
+        self.is_activation_scaled = True
+        if activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16, VitisQuantType.QBFP,
+                                VitisQuantType.QMX):
+            self.is_activation_scaled = False if "ActivationScaled" not in self.extra_options else self.extra_options[
+                "ActivationScaled"]
 
         self.use_unsigned_relu = (False if "UseUnsignedReLU" not in self.extra_options else
                                   self.extra_options["UseUnsignedReLU"])
@@ -683,6 +693,7 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             self.reduce_range and reduce_range,
             method=method,
             use_pof2s=self.use_power_of_2_scale,
+            use_scaling=self.is_weight_scaled,
         )
         scale_dtype = weight.data_type
         scale_initializer = onnx.helper.make_tensor(scale_name, scale_dtype, [], scale.reshape((-1, )).tolist())
@@ -896,7 +907,10 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                 )
 
             if zp_type in ONNX_FP_QTYPES_LIST:
-                zero, scale = compute_scale_zp_fp(rmin, rmax, zp_type, self.is_activation_symmetric)
+                reduce_range = self.is_activation_scaled  # If scale the activation, it will use a reduced range
+                qmin, qmax = get_qmin_qmax_for_qType(zp_type, reduce_range=reduce_range)
+                zero, scale = compute_scale_zp_fp(rmin, rmax, qmin, qmax, zp_type, self.calibrate_method,
+                                                  self.is_activation_symmetric, self.is_activation_scaled)
                 quantization_params[tensor_name] = QuantizationParams(zero_point=zero, scale=scale, quant_type=zp_type)
             else:
                 symmetric = self.is_activation_symmetric

@@ -64,12 +64,11 @@ class BFPPrimeQuantDequantFunction(torch.autograd.Function):
         return grad_input, None, None, None, None, None
 
 
-bfp_quant_dequant_func = BFPQuantDequantFunction.apply
-bfp_prime_quant_dequant_func = BFPPrimeQuantDequantFunction.apply
-
 # Do not use the common function to replace the autograd function, otherwise it may cause
 # "RuntimeError: element 0 of tensors does not require grad and does not have a grad_fn"
 # because Torch cannot automatically derive the gradient of the BFP kernel
+bfp_quant_dequant_func = BFPQuantDequantFunction.apply
+bfp_prime_quant_dequant_func = BFPPrimeQuantDequantFunction.apply
 
 
 class BFPQuantizer(torch.nn.Module):
@@ -149,3 +148,14 @@ class BFPQuantizer(torch.nn.Module):
             out_tensor = out_tensor.transpose(self.axis, tensor.dim() - 1)
 
         return out_tensor
+
+
+class MXQuantizer(BFPQuantizer):
+    """ A quantizer has a similar behavior as MXFixNeuron
+    """
+
+    def __init__(self, attrs: Dict[str, Any]) -> None:
+        super().__init__(attrs)
+
+    def forward(self, tensor: torch.Tensor) -> Any:
+        raise NotImplementedError("MXQuantizer is not implemented.")

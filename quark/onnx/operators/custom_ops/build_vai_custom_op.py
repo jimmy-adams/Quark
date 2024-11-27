@@ -69,7 +69,7 @@ def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cfl
              build_directory=compile_dir,
              extra_cuda_cflags=extra_cuda_cflags,
              extra_cflags=extra_cflags,
-             extra_include_paths=[str(path / "include")],
+             extra_include_paths=[str(path / "include"), str(path / "src")],
              verbose=False)
         logger.info("Custom_op compile success")
     except Exception as e:
@@ -88,6 +88,7 @@ def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cf
         sources_list = [
             str(path / "src/custom_op_library.cc"),
             str(path / "src/custom_op_qdq.cc"),
+            str(path / "src/qdq/cuda/quantize_linear.cu"),
             str(path / "src/custom_op_in.cc"),
             str(path / "src/custom_op_bfp.cc"),
             str(path / "src/custom_op_mx.cc"),
@@ -105,7 +106,7 @@ def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cf
              build_directory=compile_dir,
              extra_cuda_cflags=extra_cuda_cflags,
              extra_cflags=extra_cflags,
-             extra_include_paths=[str(path / "include")],
+             extra_include_paths=[str(path / "include"), str(path / "src")],
              verbose=False)
         logger.info("Custom_op_cuda compile success")
     except Exception as e:
@@ -170,9 +171,6 @@ def compile_custom_op() -> None:
     shared_include = "/../../../torch/kernel/hw_emulation/csrc/"
     extra_cflags.append(include_path_prefix + "/include")
     extra_cflags.append(include_path_prefix + "/src")
-    extra_cflags.append(include_path_prefix + "/src/in/cpu")
-    extra_cflags.append(include_path_prefix + "/src/qdq/cpu")
-    extra_cflags.append(include_path_prefix + "/src/lstm/cpu")
     extra_cflags.append(include_path_prefix + ort_include)
     extra_cflags.append(include_path_prefix + ort_include + "/core/session")
     extra_cflags.append(include_path_prefix + "/include/gsl-4.0.0")
@@ -184,6 +182,9 @@ def compile_custom_op() -> None:
         extra_cflags.append("-DORT_DLL_IMPORT")
 
     extra_cuda_cflags: List[str] = []
+    extra_cuda_cflags.append(include_path_prefix + ort_include)
+    extra_cuda_cflags.append(include_path_prefix + ort_include + "/core/session")
+    extra_cuda_cflags.append(include_path_prefix + "/include/gsl-4.0.0")
     extra_cuda_cflags.append(include_path_prefix + shared_include)
 
     try:

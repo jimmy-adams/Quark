@@ -177,6 +177,12 @@ Quantization Configuration
       data for activations. The default is False.
    -  **WeightSymmetric**: (Boolean) If True, symmetrize calibration
       data for weights. The default is True.
+   -  **ActivationScaled**: (Boolean) If True, all activations will be scaled to the exact numeric range.
+      The default is True for integer data type quantization and False for BFloat16 and Float16, which means
+      by default the BFloat16/Float16 quantization will cast float32 tensors to BFloat16/Float16 directly.
+   -  **WeightScaled**: (Boolean) If True, all weights will be scaled to the exact numeric range.
+      The default is True for integer data type quantization and False for BFloat16 and Float16, which means
+      by default the BFloat16/Float16 quantization will cast float32 tensors to BFloat16/Float16 directly.
    -  **QuantizeFP16**: (Boolean) If True, the data type of the input model should be float16. It only takes effect when onnxruntime version is 1.18 or above. The default is False.
    -  **UseFP32Scale**: (Boolean) If True, the scale of the quantized model is converted from float16 to float32 when the quantization is done. It only takes effect only if QuantizeFP16 is True. It must be False when UseMatMulNBits is True. The default is True.
    -  **UseUnsignedReLU**: (Boolean) If True, the output tensor of ReLU
@@ -479,6 +485,8 @@ Quantization Configuration
    -  **RemoveQDQConvPRelu**: (Boolean) If True, the QDQ between
       Conv/Add/Gemm and PRelu will be removed for DPU. The default is
       True.
+   -  **RemoveQDQConvGelu**: (Boolean) If True, the QDQ between
+      Conv/Add/Gemm and Gelu will be removed. The default is False.
    -  **RemoveQDQMulAdd**: (Boolean) If True, the QDQ between
       Mul and Add will be removed for NPU. The default is False.
    -  **RemoveQDQBetweenOps**: (List of tuples (Strings, Strings) or None)
