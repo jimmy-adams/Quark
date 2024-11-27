@@ -291,13 +291,14 @@ Quantization Configuration
       enable_npu_cnn is True.
    -  **FuseInstanceNorm**: (Boolean) If True, the split instance norm
       operation will be fused to InstanceNorm operation. The default is
-      True when enable_npu_cnn is True.
+      True.
    -  **FuseL2Norm**: (Boolean) If True, a set of L2norm operations will
-      be fused to L2Norm operation. The default is True when
-      enable_npu_cnn is True.
+      be fused to L2Norm operation. The default is True.
+   -  **FuseGelu**: (Boolean) If True, a set of Gelu operations will
+      be fused to Gelu operation. The default is True.
    -  **FuseLayerNorm**: (Boolean) If True, a set of LayerNorm
       operations will be fused to LayerNorm operation. The default is
-      True when enable_npu_cnn is True.
+      True.
    -  **ConvertClipToRelu**: (Boolean) If True, the Clip operations that
       has a min value of 0 will be converted to ReLU operations. The
       default is True when enable_npu_cnn is True.

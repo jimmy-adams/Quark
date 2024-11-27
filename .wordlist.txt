@@ -168,6 +168,8 @@ FoldBatchNorm
 FoldRelu
 ForceQuantizeNoInputCheck
 fp
+FuseGelu
+Gelu
 FuseInstanceNorm
 FuseL
 FuseLayerNorm

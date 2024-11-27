@@ -8,8 +8,8 @@ from math import sqrt
 import copy
 import onnx
 from onnxruntime.quantization.onnx_model import ONNXModel
-from .quant_utils import QUANT_OP_TYPES, DEQUANT_OP_TYPES, get_clip_min_max
-from typing import Tuple, List, Optional, Union, Any
+from .quant_utils import QUANT_OP_TYPES, DEQUANT_OP_TYPES, get_clip_min_max, get_opset_version
+from typing import Tuple, List, Optional, Union
 from numpy.typing import NDArray
 from onnx import ModelProto, NodeProto
 
@@ -495,20 +495,88 @@ class Optimize(object):
         onnx_model.topological_sort()
         self.model = onnx_model.model
 
+    def fuse_gelu(self) -> None:
+        """
+        convert gelu ops to Gelu
+        """
+        onnx_model = ONNXModel(self.model)
+
+        opset_version = get_opset_version(onnx_model.model)
+        if opset_version < 20:
+            logger.warning(f"The opset version is {opset_version} < 20. Skipping fusing Gelu.")
+            return
+
+        tensor_to_producer_dict = {}
+        remove_nodes: List[NodeProto] = []
+        remove_inits: List[onnx.TensorProto] = []
+        for node in onnx_model.model.graph.node:
+            for output in node.output:
+                tensor_to_producer_dict[output] = node
+        for init in onnx_model.model.graph.initializer:
+            tensor_to_producer_dict[init.name] = init
+        for node in onnx_model.model.graph.node:
+            if node.op_type == "Mul":
+                try:
+                    inp_0 = node.input[0]
+                    inp_1 = node.input[1]
+                    inp_0_node = tensor_to_producer_dict[inp_0]
+                    mul_init = onnx_model.get_initializer(inp_1)
+                    if inp_0_node.op_type == "Mul":
+                        mul_node = inp_0_node
+                        mul_inp_0 = mul_node.input[0]
+                        mul_inp_1 = mul_node.input[1]
+                        mul_inp_0_node = tensor_to_producer_dict[mul_inp_0]
+                        mul_inp_1_node = tensor_to_producer_dict[mul_inp_1]
+                        if mul_inp_1_node.op_type == "Add":
+                            add_node = mul_inp_1_node
+                            add_inp_0 = add_node.input[0]
+                            add_inp_0_node = tensor_to_producer_dict[add_inp_0]
+                            add_inp_1 = add_node.input[1]
+                            add_init = onnx_model.get_initializer(add_inp_1)
+                            if add_inp_0_node.op_type == "Erf":
+                                erf_node = add_inp_0_node
+                                erf_inp_0 = erf_node.input[0]
+                                erf_inp_0_node = tensor_to_producer_dict[erf_inp_0]
+                                if erf_inp_0_node.op_type == "Div":
+                                    div_node = erf_inp_0_node
+                                    div_inp_0 = div_node.input[0]
+                                    div_inp_0_node = tensor_to_producer_dict[div_inp_0]
+                                    div_inp_1 = div_node.input[1]
+                                    div_init = onnx_model.get_initializer(div_inp_1)
+                                    logger.info(f"Found gelu ops from {node.name}.")
+                                    nodes_to_remove_list = [
+                                        node,
+                                        mul_node,
+                                        add_node,
+                                        erf_node,
+                                        div_node,
+                                    ]
+                                    remove_nodes.extend(nodes_to_remove_list)
+                                    remove_inits.append(mul_init)
+                                    remove_inits.append(add_init)
+                                    remove_inits.append(div_init)
+                                    inp = div_inp_0_node.output[0]
+                                    out = node.output[0]
+                                    gelu_node = onnx.helper.make_node("Gelu", [inp], [out], node.name)
+                                    onnx_model.add_node(gelu_node)
+                                    logger.info("Converted gelu ops from {node.name} to Gelu.")
+                except Exception as e:
+                    logger.debug(
+                        f"FuseGelu is enabled, but {node.name} does not meet the matching rules:{e}, skipping this node"
+                    )
+        onnx_model.remove_nodes(remove_nodes)
+        onnx_model.remove_initializers(remove_inits)
+        onnx_model.clean_initializers()
+        onnx_model.topological_sort()
+        self.model = onnx_model.model
+
     def fuse_layer_norm(self) -> None:
         """
         convert LayerNorm ops to single LayerNormalization op
         """
         onnx_model = ONNXModel(self.model)
 
-        def _get_opset_version(model: onnx.ModelProto) -> Any:
-            ai_onnx_domain = [opset for opset in model.opset_import if not opset.domain or opset.domain == "ai.onnx"]
-            if len(ai_onnx_domain) != 1:
-                raise ValueError("Failed to find proper ai.onnx domain")
-            opset_version = ai_onnx_domain[0].version
-            return opset_version
-
-        opset_version = _get_opset_version(onnx_model.model)
+        opset_version = get_opset_version(onnx_model.model)
         if opset_version < 17:
             logger.warning(f"The opset version is {opset_version} < 17. Skipping fusing layer normalization.")
             return
@@ -1071,6 +1139,7 @@ def optimize(model: ModelProto,
              convert_split_to_slice: bool = True,
              fuse_instance_norm: bool = True,
              fuse_l2_norm: bool = True,
+             fuse_gelu: bool = True,
              fuse_layer_norm: bool = True,
              fold_batch_norm: bool = True,
              convert_clip_to_relu: bool = True,
@@ -1101,6 +1170,8 @@ def optimize(model: ModelProto,
     :type fuse_instance_norm: bool
     :param fuse_l2_norm: Flag indicating whether to fuse L2Norm layers.
     :type fuse_l2_norm: bool
+    :param fuse_gelu: Flag indicating whether to fuse Gelu layers.
+    :type fuse_gelu: bool
     :param fuse_layer_norm: Flag indicating whether to fuse LayerNorm layers.
     :type fuse_layer_norm: bool
     :param fold_batch_norm: Flag indicating whether to fold BatchNorm layers into preceding Conv layers.
@@ -1142,6 +1213,9 @@ def optimize(model: ModelProto,
 
     if fuse_layer_norm:
         optimizer.fuse_layer_norm()
+
+    if fuse_gelu:
+        optimizer.fuse_gelu()
 
     if fold_batch_norm:
         optimizer.fold_batch_norm()

@@ -2959,3 +2959,11 @@ def get_eltwise_op(model_path: str) -> List[str]:
             for inp in node.input:
                 eltwise_tensors.append(inp)
     return eltwise_tensors
+
+
+def get_opset_version(model: onnx.ModelProto) -> Any:
+    ai_onnx_domain = [opset for opset in model.opset_import if not opset.domain or opset.domain == "ai.onnx"]
+    if len(ai_onnx_domain) != 1:
+        raise ValueError("Failed to find proper ai.onnx domain")
+    opset_version = ai_onnx_domain[0].version
+    return opset_version

@@ -45,6 +45,8 @@ split_large_kernel_pool_init_data = np.array([[[[0.9296161, 0.31637555, 0.183918
                                                 [0.6875958, 0.79960674, 0.5735366, 0.97323, 0.63405436],
                                                 [0.8884217, 0.49541476, 0.35161653, 0.71423036, 0.50392914]]]]).astype(np.float32)
 
+fuse_gelu_input_data = np.array([1.0], dtype=np.float32)
+
 split_large_kernel_pool_with_input_shape_23x23_golden_output = np.array([[[[0.2578125]], [[0.2109375]], [[-0.1875]], [[-0.2890625]],
                                                                           [[-0.578125]], [[0.0078125]], [[-0.09375]], [[0.]],
                                                                           [[-0.2890625]], [[-0.1484375]], [[-0.3828125]], [[0.328125]],
@@ -93,6 +95,8 @@ convert_clip_to_relu_golden_output = np.array([[[[0.2890625, 0.6171875, 0.453125
 
 fuse_layer_norm_golden_output = np.array([[0.13433924, 0.6985641, -0.7321489, -0.8127524, 0.29554635,
                                            0.43660256, 0.16792406, 0.900073, 0.02686785, -0.7321489]]).astype(np.float32)
+
+fuse_gelu_golden_output = np.array([1.5], dtype=np.float32)
 
 
 class DataReader(CalibrationDataReader):
@@ -289,6 +293,17 @@ class Fuse_Layer_Norm_Model(nn.Module):
         return x
 
 
+class Fuse_Gelu_Model(nn.Module):
+    def __init__(self):
+        super(Fuse_Gelu_Model, self).__init__()
+        self.fc = nn.Linear(1, 1)
+        self.gelu = nn.GELU()
+
+    def forward(self, x):
+        x = self.fc(x)
+        return self.gelu(x)
+
+
 def prepare_model(input_shape, model_type, output_dir: str):
     torch.manual_seed(42)
     opset_version = 17
@@ -318,19 +333,26 @@ def prepare_model(input_shape, model_type, output_dir: str):
         onnx_model_update_opset_path = Path(output_dir, 'vit_model_opset_17.onnx').as_posix()
         quant_onnx_model_path = Path(output_dir, 'vit_model_opset_17_quantized.onnx').as_posix()
 
+    if model_type == "fuse_gelu":
+        opset_version = 17
+        model = Fuse_Gelu_Model()
+        onnx_model_path = Path(output_dir, 'gelu_opset_17.onnx').as_posix()
+        onnx_model_update_opset_path = Path(output_dir, 'gelu_opset_20.onnx').as_posix()
+        quant_onnx_model_path = Path(output_dir, 'gelu_opset_20_quantized.onnx').as_posix()
+
     dummy_input = torch.randn(input_shape)
-    torch.onnx.export(model,
-                      dummy_input,
-                      onnx_model_path,
-                      input_names=['input'],
-                      output_names=['output'],
-                      keep_initializers_as_inputs=True,
-                      do_constant_folding=False,
-                      opset_version=opset_version)
+    torch.onnx.export(model, dummy_input, onnx_model_path, input_names=['input'], output_names=['output'], keep_initializers_as_inputs=True, do_constant_folding=False, opset_version=opset_version)
 
     if model_type == "fuse_layer_norm":
         model = onnx.load(onnx_model_path)
         model.opset_import[0].version = 17  # Updating the opset to 17 for compatibility with the quantization process
+        onnx.save(model, onnx_model_update_opset_path)
+        onnx_model_path = onnx_model_update_opset_path
+        print(f'Model has been saved to {onnx_model_update_opset_path}')
+
+    if model_type == "fuse_gelu":
+        model = onnx.load(onnx_model_path)
+        model.opset_import[0].version = 20
         onnx.save(model, onnx_model_update_opset_path)
         onnx_model_path = onnx_model_update_opset_path
         print(f'Model has been saved to {onnx_model_update_opset_path}')
@@ -502,6 +524,18 @@ class TestTensorQuantize(unittest.TestCase):
         comp_equal = np.allclose(output, split_large_kernel_pool_with_input_shape_25x25_golden_output, atol=1e-1)
         self.assertEqual(comp_equal, True)
         self.assertEqual(contains_average_pool, True)
+
+    @use_temporary_directory
+    def test_optimize_fuse_gelu(self, tmpdir: str):
+        input_shape = [1]
+        input_data = np.resize(fuse_gelu_input_data, input_shape)
+        output, quantized_model_path = tensor_quantize(input_data, input_shape, 'fuse_gelu', tmpdir)
+
+        contains_gelu = contains_op_type(quantized_model_path, 'Gelu')
+
+        comp_equal = np.allclose(output, fuse_gelu_golden_output, atol=1e-1)
+        self.assertEqual(comp_equal, True)
+        self.assertEqual(contains_gelu, True)
 
 
 if __name__ == "__main__":

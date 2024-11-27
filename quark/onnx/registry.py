@@ -92,6 +92,7 @@ QDQRegistry = {
     "Gather": QDQGather,
     "Where": QDQWhere,
     "Tanh": QDQOperatorBase,
+    "Gelu": QDQOperatorBase,
 }
 
 QDQRegistry["InstanceNormalization"] = QDQNormalization

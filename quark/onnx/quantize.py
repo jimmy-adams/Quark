@@ -430,9 +430,10 @@ def quantize_static(
     if quant_format in [VitisQuantFormat.QDQ, VitisQuantFormat.BFPFixNeuron, VitisQuantFormat.MXFixNeuron]:
         add_or_update_opset_import(model, COP_DOMAIN, 1)
 
-    fuse_instance_norm = False
-    fuse_l2_norm = False
-    fuse_layer_norm = False
+    fuse_instance_norm = True
+    fuse_l2_norm = True
+    fuse_gelu = True
+    fuse_layer_norm = True
     convert_split_to_slice = False
     convert_bn_to_conv = False
     convert_reduce_mean_to_global_avg_pool = False
@@ -440,9 +441,6 @@ def quantize_static(
 
     if enable_npu_cnn or enable_npu_transformer or quant_format is VitisQuantFormat.QDQ:
         logger.info("optimize the model for better hardware compatibility.")
-        fuse_instance_norm = True
-        fuse_l2_norm = True
-        fuse_layer_norm = True
         convert_split_to_slice = True
         convert_bn_to_conv = True
         convert_reduce_mean_to_global_avg_pool = True
@@ -454,6 +452,8 @@ def quantize_static(
         fuse_instance_norm = extra_options["FuseInstanceNorm"]
     if "FuseL2Norm" in extra_options:
         fuse_l2_norm = extra_options["FuseL2Norm"]
+    if "FuseGelu" in extra_options:
+        fuse_gelu = extra_options["FuseGelu"]
     if "FuseLayerNorm" in extra_options:
         fuse_layer_norm = extra_options["FuseLayerNorm"]
     if "ConvertSplitToSlice" in extra_options:
@@ -465,7 +465,7 @@ def quantize_static(
     if "SplitLargeKernelPool" in extra_options:
         split_large_kernel_pool = extra_options["SplitLargeKernelPool"]
 
-    if (fuse_instance_norm or fuse_l2_norm or fuse_layer_norm or convert_bn_to_conv
+    if (fuse_instance_norm or fuse_l2_norm or fuse_gelu or fuse_layer_norm or convert_bn_to_conv
             or convert_reduce_mean_to_global_avg_pool or split_large_kernel_pool or convert_split_to_slice
             or fold_batch_norm):
         model = optimize(model,
@@ -478,6 +478,7 @@ def quantize_static(
                          convert_split_to_slice,
                          fuse_instance_norm,
                          fuse_l2_norm,
+                         fuse_gelu,
                          fuse_layer_norm,
                          fold_batch_norm,
                          convert_clip_to_relu=False,
@@ -928,6 +929,7 @@ def quantize_static(
             convert_split_to_slice=False,
             fuse_instance_norm=False,
             fuse_l2_norm=False,
+            fuse_gelu=False,
             convert_clip_to_relu=convert_clip_to_relu,
             dedicate_dq_node=dedicate_dq_node,
         )
