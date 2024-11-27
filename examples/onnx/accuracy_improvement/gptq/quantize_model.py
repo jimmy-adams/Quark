@@ -55,6 +55,7 @@ def main(args: argparse.Namespace) -> None:
     # Get quantization configuration
     quant_config = get_default_config(args.config)
     config_copy = copy.deepcopy(quant_config)
+    config_copy.extra_options['OpTypesToExcludeOutputQuantization'] = ['MatMul', 'Gemm']
 
     if args.config == "INT8_TRANSFORMER_DEFAULT":
         config_copy.extra_options['UseGPTQ'] = args.use_gptq
