@@ -40,6 +40,7 @@ AutoFP
 AutoMixprecision
 AutoMixUseFastFT
 AutoModelForCausalLM
+AutoSmoothQuant
 AutoTokenizer
 AveragePool
 awq
@@ -215,6 +216,7 @@ Leaderboard
 LeakyRelu
 LearningRate
 len
+lin
 LLaMA
 lm
 LogPeriod
@@ -296,6 +298,7 @@ params
 PerBlockBFPObserver
 PerBlockMXObserver
 PercDamp
+perceptron
 PerChannel
 PerChannelMinMaxObserver
 PerGroupMinMaxObserver
@@ -304,6 +307,7 @@ PerTensorMinMaxObserver
 PerTensorSpec
 PlaceholderObserver
 png
+pointwise
 PowerOfTwoMethod
 PPL
 pred
@@ -327,6 +331,7 @@ QDQToCast
 QFloat
 QInt
 QK
+QKV
 QOperator
 qs
 qscheme
@@ -386,7 +391,8 @@ SessionOptions
 SimplifyModel
 SimulateDPU
 SmoothAlpha
-SmoothQaunt
+smoothquant
+SmoothQuant
 SmoothQuantConfig
 SmoothQuantProcessor
 SpaceToDepth

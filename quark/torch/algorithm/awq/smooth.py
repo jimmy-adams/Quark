@@ -32,7 +32,10 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
     def __init__(self, model: nn.Module, quant_algo_config: SmoothQuantConfig,
                  data_loader: DataLoader[torch.Tensor]) -> None:
         self.model = model
-        self.device = model.device
+
+        # `device` is an attribute for transformers.PretrainedModel models, but not nn.Module in general.
+        self.device = model.device if hasattr(model, "device") else next(model.parameters()).device
+
         self.data_loader = data_loader
         self.alpha = quant_algo_config.alpha
         self.clamp_min = quant_algo_config.scale_clamp_min
@@ -50,8 +53,10 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             self.num_key_value_heads = -1
 
     def apply(self) -> None:
-        forward_pass_use_cache = self.model.config.use_cache
-        self.model.config.use_cache = False
+        if hasattr(self.model, "config"):
+            forward_pass_use_cache = self.model.config.use_cache
+            self.model.config.use_cache = False
+
         for i in tqdm(range(len(self.modules)), desc="SmoothQuant"):
             # [STEP 1]: Get layer, extract linear modules, extract act scales
             named_linears = get_named_linears(self.modules[i])
@@ -71,7 +76,8 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
                         num_key_value_heads=self.num_key_value_heads)
             clear_memory()
 
-        self.model.config.use_cache = forward_pass_use_cache
+        if hasattr(self.model, "config"):
+            self.model.config.use_cache = forward_pass_use_cache
 
     @torch.no_grad()
     def _search_best_scale(self,
@@ -149,8 +155,13 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
         assert self.model_decoder_layers is not None
         modules = get_model_layers(self.model, self.model_decoder_layers)
-        forward_pass_use_cache = self.model.config.use_cache
-        self.model.config.use_cache = False
+
+        if hasattr(self.model, "config"):
+            forward_pass_use_cache = self.model.config.use_cache
+            self.model.config.use_cache = False
         modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
-        self.model.config.use_cache = forward_pass_use_cache
+
+        if hasattr(self.model, "config"):
+            self.model.config.use_cache = forward_pass_use_cache
+
         return modules, layer_kwargs, inputs

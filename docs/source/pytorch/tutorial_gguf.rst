@@ -11,7 +11,7 @@ quantization toolkit for quantizing models from PyTorch, ONNX and other
 frameworks. It provides easy-to-use APIs for quantization and more
 advanced features than native frameworks. Quark supports multiple
 hardware backends and a variety of data types with state of the art
-quantization algorithms integrated, such as AWQ, SmoothQaunt, GPTQ, and
+quantization algorithms integrated, such as AWQ, SmoothQuant, GPTQ, and
 more.
 
 After quantization, Quark can export the quantized model in different

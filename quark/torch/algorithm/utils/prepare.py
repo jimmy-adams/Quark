@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 import torch
-from typing import List, Tuple, Any, Dict, cast, Union, Iterator, Optional
+from typing import List, Tuple, Any, Dict, cast, Union, Optional
 import torch.nn as nn
 from torch.utils.data import DataLoader
 from quark.torch.algorithm.utils.utils import clear_memory
@@ -62,19 +62,25 @@ def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
                 pass
         else:
             try:
-                model(**sample.to(cur_layer_device))
+                model(**{key: val.to(cur_layer_device) for key, val in sample.items()})
             except ValueError:  # work with early exit
                 pass
     del samples
     modules[0] = modules[0].module  # restore
 
     clear_memory()
-    layer_args_iter: Iterator[Optional[torch.Tensor]] = iter(layer_args)
+
+    arg_idx = 0
     for k, v in required_kwargs.items():
         if k == "hidden_states" or k in layer_kwargs or v.kind == v.VAR_KEYWORD:
+            arg_idx += 1
             continue
+        elif arg_idx < len(layer_args):  # pragma: no cover
+            layer_kwargs[k] = layer_args[arg_idx]
+            arg_idx += 1
         else:
-            layer_kwargs[k] = next(layer_args_iter, None)
+            break
+
     return modules, layer_kwargs, inps
 
 
@@ -140,8 +146,8 @@ def init_device_map(model: nn.Module) -> dict[str, torch.device]:
                 for layer_name, layer_device in model.hf_device_map.items()
             }
     else:
-        # it is needed
-        device = model.device
+        # `device` is an attribute for transformers.PretrainedModel models, but not nn.Module in general.
+        device = model.device if hasattr(model, "device") else next(model.parameters()).device
         k_name_v_device = defaultdict(lambda: device)
     return k_name_v_device
 
