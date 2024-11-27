@@ -11,6 +11,9 @@ import torch.nn as nn
 from typing import Tuple, List, Optional, Dict, cast
 from quark.torch.algorithm.awq.modules.act import ScaledActivation
 from quark.torch.algorithm.utils.module import get_op_by_name, set_op_by_name
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 allowed_norms = ("RMSNorm", "CohereLayerNorm")
 allowed_act_fns = ("BloomGelu", "NewGELUActivation", "PytorchGELUTanh", "GELUActivation")
@@ -113,15 +116,15 @@ def scale_fc_fc(fc1: nn.Module,
     if fc1.weight.shape[0] != scales.size(0) and ((num_attention_heads // num_key_value_heads) != 1):
         prev_scales, scales = get_group_query_attention_scales(scales, num_attention_heads, num_key_value_heads)
         fc1.weight.div_(prev_scales.to(fc1.weight.device).view(-1, 1))
-    else:
+        if fc1.bias is not None:
+            fc1.bias.div_(prev_scales.to(fc1.bias.device).view(-1))
+        fc2.weight.mul_(scales.to(fc2.weight.device).view(1, -1))
+    elif fc1.weight.shape[0] == scales.size(0) == fc2.weight.shape[1]:
         # Multi-head Attention
-        prev_scales = scales
-        fc1.weight[-prev_scales.size(0):].div_(prev_scales.to(fc1.weight.device).view(-1,
-                                                                                      1))  # For layer which merge qkv
-    if fc1.bias is not None:
-        fc1.bias.div_(prev_scales.to(fc1.bias.device).view(-1))
-
-    fc2.weight.mul_(scales.to(fc2.weight.device).view(1, -1))
+        fc1.weight[-scales.size(0):].div_(scales.to(fc1.weight.device).view(-1, 1))  # For layer which merge qkv
+        if fc1.bias is not None:
+            fc1.bias.div_(scales.to(fc1.bias.device).view(-1))
+        fc2.weight.mul_(scales.to(fc2.weight.device).view(1, -1))
 
     for p in fc1.parameters():
         assert torch.isnan(p).sum() == 0

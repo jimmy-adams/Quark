@@ -35,14 +35,12 @@ def test_grok():
             "prev_op": "w",
             "layers": ["w"],
             "inp": "w",
-            "condition": "module.w.weight.shape[0] == -1",
             "module2inspect": "",
         },
         {
             "prev_op": "w",
             "layers": ["w"],
             "inp": "w",
-            "condition": "module.w.weight.shape[0] == 512",
             "module2inspect": "",
         }]
 

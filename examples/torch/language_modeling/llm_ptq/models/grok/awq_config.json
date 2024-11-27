@@ -13,10 +13,7 @@
             "prev_op": "attn.v_proj",
             "layers": ["attn.o_proj"],
             "inp": "attn.o_proj",
-            "module2inspect": null,
-            "has_kwargs": false,
-            "help": "attention out, Please refer to https://github.com/mit-han-lab/llm-awq/pull/67#issue-1850622696, if module.attn.v_proj.weight.shape == module.attn.o_proj.weight.shape",
-            "condition": "module.attn.v_proj.weight.shape == module.attn.o_proj.weight.shape"
+            "has_kwargs": false
         },
         {
             "prev_op": "pre_moe_norm",
@@ -30,54 +27,47 @@
             "prev_op": "moe_block.experts.0.linear",
             "layers": ["moe_block.experts.0.linear_1"],
             "inp": "moe_block.experts.0.linear_1",
-            "module2inspect": null,
             "has_kwargs": false
         },
         {
             "prev_op": "moe_block.experts.1.linear",
             "layers": ["moe_block.experts.1.linear_1"],
             "inp": "moe_block.experts.1.linear_1",
-            "module2inspect": null,
             "has_kwargs": false
         },        {
             "prev_op": "moe_block.experts.2.linear",
             "layers": ["moe_block.experts.2.linear_1"],
             "inp": "moe_block.experts.2.linear_1",
-            "module2inspect": null,
             "has_kwargs": false
         },
         {
             "prev_op": "moe_block.experts.3.linear",
             "layers": ["moe_block.experts.3.linear_1"],
             "inp": "moe_block.experts.3.linear_1",
-            "module2inspect": null,
             "has_kwargs": false
         },
         {
             "prev_op": "moe_block.experts.4.linear",
             "layers": ["moe_block.experts.4.linear_1"],
             "inp": "moe_block.experts.4.linear_1",
-            "module2inspect": null,
             "has_kwargs": false
         },
         {
             "prev_op": "moe_block.experts.5.linear",
             "layers": ["moe_block.experts.5.linear_1"],
             "inp": "moe_block.experts.5.linear_1",
-            "module2inspect": null,
             "has_kwargs": false
         },
         {
             "prev_op": "moe_block.experts.6.linear",
             "layers": ["moe_block.experts.6.linear_1"],
             "inp": "moe_block.experts.6.linear_1",
-            "module2inspect": null,
             "has_kwargs": false
-            },        {
+            },
+        {
                 "prev_op": "moe_block.experts.7.linear",
                 "layers": ["moe_block.experts.7.linear_1"],
                 "inp": "moe_block.experts.7.linear_1",
-                "module2inspect": null,
                 "has_kwargs": false
             }
 

@@ -96,10 +96,6 @@ def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module
     for layer in scaling_layers:
         if layer[
                 'inp'] in input_feat:  # for moe models that skip unselected moe layers, unselected moe layers have not "inp"
-            if "condition" in layer:
-                condition_result = eval(layer["condition"])
-                if not condition_result:
-                    continue
 
             linear_layers = []
             for i in range(len(layer['layers'])):

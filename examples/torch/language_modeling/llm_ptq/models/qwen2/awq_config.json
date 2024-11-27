@@ -10,8 +10,7 @@
         {
             "prev_op": "self_attn.v_proj",
             "layers": ["self_attn.o_proj"],
-            "inp": "self_attn.o_proj",
-            "condition": "module.self_attn.v_proj.weight.shape == module.self_attn.o_proj.weight.shape"
+            "inp": "self_attn.o_proj"
         },
         {
             "prev_op": "post_attention_layernorm",
