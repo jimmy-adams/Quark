@@ -101,6 +101,16 @@ Use the remove_bf16_cast tool:
 python -m quark.onnx.tools.remove_bf16_cast --input_model_path [INPUT_PATH] --output_model_path [OUTPUT_PATH]
 ```
 
+## Convert the opset version of input model
+
+Convert the opset version of input model to the target version.
+
+Use the convert_opset_version tool:
+
+```bash
+python -m quark.onnx.tools.convert_opset_version --input [INPUT_PATH] --target_opset [TARGET_OPSET_VERSION] --output [OUTPUT_PATH]
+```
+
 <!--
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
