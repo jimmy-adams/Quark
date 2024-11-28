@@ -10,7 +10,7 @@ import torch.nn as nn
 from tqdm import tqdm
 from pathlib import Path
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from typing import Dict, Any, Union
+from typing import Dict, Any, Union, List, Optional
 import datetime
 import math
 import argparse
@@ -77,71 +77,42 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen_for_eval))
     return ppl
 
+
 @torch.no_grad()
-def task_eval(model, tokenizer, batch_size, max_batch_size, tasks, num_fewshot, apply_chat_template, device="cuda", multimodal=False):
-    import lm_eval
+def task_eval(model: nn.Module, tokenizer: AutoTokenizer, batch_size: int = 1, max_batch_size: Optional[int] = None, tasks: Optional[List[str]] = None, num_fewshot: Optional[int] = None, apply_chat_template: bool = False, device: Optional[str] = 'cuda', multimodal: bool = False) -> None:
+    import sys
+    from typing import Optional, Type
+    from lm_eval.__main__ import cli_evaluate, setup_parser
+    from lm_eval.api.model import T
     from lm_eval.models.huggingface import HFLM
-    from lm_eval.models.hf_vlms import HFMultimodalLM
-    from lm_eval.tasks import TaskManager
-    from lm_eval import utils
-    from lm_eval.utils import make_table
-    import os
 
-    task_manager = TaskManager("INFO", include_path=None)
-    if tasks == "list":
-        print(task_manager.list_all_tasks())
-        sys.exit()
-    elif tasks == "list_groups":
-        print(task_manager.list_all_tasks(list_subtasks=False, list_tags=False))
-        sys.exit()
-    elif tasks == "list_tags":
-        print(task_manager.list_all_tasks(list_groups=False, list_subtasks=False))
-        sys.exit()
-    elif tasks == "list_subtasks":
-        print(task_manager.list_all_tasks(list_groups=False, list_tags=False))
-        sys.exit()
-    else:
-        if os.path.isdir(tasks):
-            import glob
+    def create_from_arg_obj(cls: Type[T], arg_dict: dict, additional_config: Optional[dict] = None) -> T:
+        model_obj = arg_dict.pop('pretrained')
+        tokenizer = arg_dict.pop('tokenizer')
+        model_obj = cls(pretrained=model_obj, tokenizer=tokenizer)
+        return model_obj
 
-            task_names = []
-            yaml_path = os.path.join(tasks, "*.yaml")
-            for yaml_file in glob.glob(yaml_path):
-                config = utils.load_yaml_config(yaml_file)
-                task_names.append(config)
-        else:
-            task_list = tasks.split(",")
-            task_names = task_manager.match_tasks(task_list)
-            for task in [task for task in task_list if task not in task_names]:
-                if os.path.isfile(task):
-                    config = utils.load_yaml_config(task)
-                    task_names.append(config)
-            task_missing = [
-                task for task in task_list if task not in task_names and "*" not in task
-            ]  # we don't want errors if a wildcard ("*") task name was used
+    HFLM.create_from_arg_obj = classmethod(create_from_arg_obj)
 
-            if task_missing:
-                missing = ", ".join(task_missing)
-                eval_logger = utils.eval_logger
-                eval_logger.error(
-                    f"Tasks were not found: {missing}\n"
-                    f"{utils.SPACING}Try `lm-eval --tasks list` for list of available tasks",
-                )
-                raise ValueError(
-                    f"Tasks not found: {missing}. Try `lm-eval --tasks {{list_groups,list_subtasks,list_tags,list}}` to list out all available names for task groupings; only (sub)tasks; tags; or all of the above, or pass '--verbosity DEBUG' to troubleshoot task registration issues."
-                )
-    print(f"Selected Tasks: {task_names}")
+    parser = setup_parser()
+    parser.set_defaults(
+                        model='hf',
+                        model_args={'pretrained': model, 'tokenizer': tokenizer},
+                        batch_size=batch_size,
+                        max_batch_size=max_batch_size,
+                        tasks=tasks,
+                        num_fewshot=num_fewshot,
+                        apply_chat_template=apply_chat_template,
+                       )
+    temp_args = sys.argv
+    sys.argv = [sys.argv[0]]
+    args = parser.parse_args()
+    sys.argv = temp_args
 
-    if multimodal:
-        hflm = HFMultimodalLM(pretrained=model, tokenizer=tokenizer, batch_size=batch_size)
-    else:
-        hflm = HFLM(pretrained=model, tokenizer=tokenizer, batch_size=batch_size)
-    results = lm_eval.simple_evaluate(hflm, tasks=task_names, device=device, batch_size=batch_size, num_fewshot=num_fewshot, apply_chat_template=apply_chat_template)
-    print(make_table(results))
-    if "groups" in results:
-        print(make_table(results, "groups"))
+    cli_evaluate(args)
 
-# ppl_for_kv_cache
+
+# use_ppl_eval_for_kv_cache
 def update_model_kwargs_for_generation(
     outputs,
     model_kwargs: Dict[str, Any],
