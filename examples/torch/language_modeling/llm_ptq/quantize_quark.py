@@ -5,15 +5,18 @@
 
 import sys
 import os
+from pathlib import Path
 import torch
 import argparse
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_utils.data_preparation import get_calib_dataloader
+from llm_utils.export_import_hf_model import export_hf_model, import_hf_model
 from llm_eval.evaluation import eval_model
 from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer
 from configuration_preparation import get_config, get_export_config
-
+from quark.torch import ModelQuantizer, ModelImporter, ModelExporter, load_params, save_params
+from transformers import AutoProcessor
 
 def main(args: argparse.Namespace) -> None:
     # 1. Define original model
@@ -21,12 +24,10 @@ def main(args: argparse.Namespace) -> None:
     model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu)
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
-    multimodal = True if model_type in ["mllama"] else false
+    multimodal = True if model_type in ["mllama"] else False
     if multimodal:
-        from transformers import AutoProcessor
         processor = AutoProcessor.from_pretrained(args.model_dir)
         if args.model_export is not None:
-            from pathlib import Path
             export_dir = Path(args.output_dir)
             export_dir.mkdir(parents=True, exist_ok=True)
             processor.save_pretrained(args.output_dir)
@@ -34,14 +35,19 @@ def main(args: argparse.Namespace) -> None:
     # 2. (Optional) Reload quantized model
     if args.params_load:
         print("\nRestore quantized model from json and safetensors file ...")
-        from quark.torch import load_params
         model = load_params(model, json_path=args.json_path, safetensors_path=args.safetensors_path)
         args.skip_quantization = True
-    elif args.safetensors_model_reload:
-        print("\nRestore quantized model from quark_safetensors file ...")
-        from quark.torch import import_model_info
-        model = import_model_info(model, model_info_dir=args.safetensors_model_dir)
-        args.skip_quantization = True
+    elif args.model_reload:
+        if args.import_file_format == "quark_format":
+            print("\nRestore quantized model from quark_format file ...")
+            importer = ModelImporter(model_info_dir=args.import_model_dir)
+            model = importer.import_model_info(model)
+            args.skip_quantization = True
+
+        elif args.import_file_format == "hf_format":
+            print("\nRestore quantized model from hf_format file ...")
+            model = import_hf_model(model, model_info_dir=args.import_model_dir)
+            args.skip_quantization = True
 
     # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
     print("\n[INFO]: Loading dataset ...")
@@ -61,10 +67,8 @@ def main(args: argparse.Namespace) -> None:
         quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, args.exclude_layers, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
 
         # 4-2. In-place replacement of model modules with quantized versions.
-        from quark.torch import ModelQuantizer
         quantizer = ModelQuantizer(quant_config)
         model = quantizer.quantize_model(model, calib_dataloader)
-
 
     # 5. (Optional) Model freeze
     if not args.skip_quantization and (args.model_export is not None or args.params_save or args.torch_compile):
@@ -73,18 +77,31 @@ def main(args: argparse.Namespace) -> None:
 
     # 6. (Optional) Model exporting
     if args.model_export is not None:
-        from quark.torch import ModelExporter
-        export_path = args.output_dir
         export_config = get_export_config(args, model_type)
-        exporter = ModelExporter(config=export_config, export_dir=export_path)
-
-        # Export option 1: quark native json-safetensors format
-        if "quark_safetensors" in args.model_export:
-            print("\n[INFO]: Exporting quark native json and safetensors...")
+        if args.custom_mode != "quark" and args.export_weight_format == "fake_quantized":
+            raise ValueError("Exporting with 'fake_quantized' only supports custom_mode=quark")
+        export_config.json_export_config.weight_format = args.export_weight_format
+        exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
+        # Export option 1: quark format: native json-pth format
+        if "quark_format" in args.model_export:
+            if args.custom_mode != "quark":
+                raise ValueError("To export the quark_format format, you must use 'args.custom_mode=quark'")
+            print("\n[INFO]: Exporting quark native json and pth...")
             with torch.no_grad():
                 quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, args.exclude_layers, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
-                exporter.export_model_info(model, quant_config=quant_config, tokenizer=tokenizer, custom_mode=args.custom_mode)
-        # Export option 2: onnx
+                exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
+
+        # Export option 2: hugging-face safetensors format
+        if "hf_format" in args.model_export:
+            if args.export_weight_format == "fake_quantized":
+                raise ValueError("Only 'args.model_export=quark_format' is supported when exporting with 'fake_quantized'")
+            print("\n[INFO]: Exporting hugging face format safetensors...")
+            with torch.no_grad():
+                quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, args.exclude_layers, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
+                export_hf_model(model, export_config, args.model_dir, args.output_dir, quant_config, custom_mode=args.custom_mode)
+
+
+        # Export option 3: onnx
         if "onnx" in args.model_export:
             print("\n[INFO]: Exporting onnx graph...")
             with torch.inference_mode():
@@ -110,7 +127,6 @@ def main(args: argparse.Namespace) -> None:
 
     # 8. (Optional) Model Parameters Save
     if args.params_save:
-        from quark.torch import save_params
         save_params(model, model_type=model_type, export_dir=args.save_dir)
 
     # 9. (Optional) Model Evaluation
@@ -153,19 +169,21 @@ if __name__ == "__main__":
                         help='List of layers to exclude from quantization. Default depends on model type. Usage: `--exclude_layers "*down_proj*" "*31.fc*" "*k_proj"`. To avoid excluding layers at all, simply use `--exclude_layers` without any argument.')
 
     # Argument for reloading
-    parser.add_argument("--safetensors_model_reload", help="Safetensors model reload", action="store_true")
-    parser.add_argument("--safetensors_model_dir", help="directory of safetensors model")
+    parser.add_argument("--model_reload", help="Safetensors or pth model reload", action="store_true")
+    parser.add_argument("--import_model_dir", help="directory of hf or quark model")
     parser.add_argument("--params_load", help="Model parameters load", action="store_true")
     parser.add_argument("--json_path", help="Specify the path of saved json file")
     parser.add_argument("--safetensors_path", help="Specify the path of saved safetensors file")
+    parser.add_argument("--import_file_format", type=str, help="file_format for importing. If you export hf_format, you should use 'hf_format' for reloading.", default="quark_format", choices=["quark_format", "hf_format"])
 
     # Argument for export
-    parser.add_argument("--model_export", help="Model export format", default=None, action="append", choices=[None, "onnx", "quark_safetensors", "gguf"])
+    parser.add_argument("--model_export", help="Model export format", default=None, action="append", choices=[None, "onnx", "quark_format", "hf_format", "gguf"])
     parser.add_argument("--custom_mode", help="When selecting `--custom_mode awq` or `--custom_mode fp8`, this legacy argument allows to export FP8 and AWQ models in the custom format they were exported with with quark<1.0, with custom config saved in the config.json, and config checkpoint format (AWQ uses `qzeros`, `qweight`, transposed `scales`).", default="quark", type=str, choices=["quark", "awq", "fp8"])
     parser.add_argument("--torch_compile", help="Model torch compile", action="store_true")
     parser.add_argument("--pack_method", type=str, help="Pack method for awq_export", default="reorder", choices=["order", "reorder"])
     parser.add_argument("--output_dir", default="exported_model")
-    parser.add_argument("--no_weight_matrix_merge", help="Whether to merge weight matrix when dump llm-specific quantized model", action='store_true')
+    parser.add_argument("--weight_matrix_merge", help="Whether to merge weight matrix when dump llm-specific quantized model", action='store_true')
+    parser.add_argument("--export_weight_format", type=str, help="Whether to export weights compressed or uncompressed", default="real_quantized", choices=["fake_quantized", "real_quantized"])
 
     # Argument for saving
     parser.add_argument("--params_save", help="Model parameters save", action='store_true')

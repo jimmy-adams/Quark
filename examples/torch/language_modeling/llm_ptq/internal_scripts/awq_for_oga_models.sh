@@ -39,7 +39,7 @@ do
                             --seq_len 512 \
                             --output_dir $MODEL_NAME-awq-uint4-asym-g128-bf16-lmhead \
                             --exclude_layers \
-                            --model_export quark_safetensors \
+                            --model_export hf_format \
                             --custom_mode awq \
                             --save_metrics_to_csv
                             # --device cpu
@@ -62,7 +62,7 @@ do
                             --seq_len 512 \
                             --output_dir $MODEL_NAME-awq-uint4-asym-g32-bf16-lmhead \
                             --exclude_layers \
-                            --model_export quark_safetensors \
+                            --model_export hf_format \
                             --custom_mode awq \
                             --save_metrics_to_csv
                             # --device cpu

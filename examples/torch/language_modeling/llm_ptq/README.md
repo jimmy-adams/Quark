@@ -34,7 +34,7 @@ python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --quant_scheme w_fp8_a_fp8 \
                          --kv_cache_dtype fp8 \
                          --num_calib_data 128 \
-                         --model_export quark_safetensors
+                         --model_export hf_format
 ```
 
 ### Recipe 3: INT Weight-Only Quantization & Json_SafeTensors_Export with AWQ
@@ -47,7 +47,7 @@ python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --quant_algo awq \
                          --dataset pileval_for_awq_benchmark \
                          --seq_len 512 \
-                         --model_export quark_safetensors
+                         --model_export hf_format
 ```
 
 ### Recipe 4: INT Static Quantization & Json_SafeTensors_Export (on CPU)
@@ -58,7 +58,7 @@ python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                          --quant_scheme w_int8_a_int8_per_tensor_sym \
                          --num_calib_data 128 \
                          --device cpu \
-                         --model_export quark_safetensors
+                         --model_export hf_format
 ```
 
 ### Recipe 5: Quantization & GGUF_Export with AWQ (W_uint4 A_float16 per_group asymmetric)

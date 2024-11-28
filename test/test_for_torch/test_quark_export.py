@@ -15,13 +15,14 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, 
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerGroupMinMaxObserver
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch import ModelExporter
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
+from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.shares.utils.testing_utils import torch_device
-from transformers import AutoConfig
-from quark.shares.utils.testing_utils import use_temporary_directory, delete_directory_content
+from quark.shares.utils.testing_utils import use_temporary_directory
+
 import pytest
 import tempfile
-from safetensors.torch import load_file
+
+
 from pathlib import Path
 import copy
 
@@ -178,7 +179,7 @@ def quantize_model(quant_config, export_path: str, model_name="facebook/opt-125m
         config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
         config = replace(config, json_export_config=replace(config.json_export_config, pack_method="order"))
         exporter = ModelExporter(config=config, export_dir=export_path)
-        exporter.export_model_info(model, quant_config=quant_config, custom_mode=custom_mode)
+        exporter.export_quark_model(model, quant_config=quant_config, custom_mode=custom_mode)
     # Inference with quantized model
     for i in calib_dataloader:
         quant_model(i)
@@ -269,43 +270,8 @@ def test_fp8_kv_cache_check():
     assert parser.fp8_kv_cache_check(layer_quant_config) is None
     assert parser._fp8_kv_cache_scheme is None
 
-@use_temporary_directory
-def test_tokenizer_empty(tmpdir: str):
-    model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
-    model.eval()
-    model = model.to(torch_device)
-    model.config._name_or_path = "kmp213@12mkla"
 
-    MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"],
-                                                                 ["*q_proj", "*k_proj", "*v_proj"]],
-                                            weight_format="real_quantized",
-                                            pack_method="reorder")
-    DEFAULT_EXPORTER_CONFIG = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
 
-    exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
-    quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG)
-    exporter.export_model_info(model, quant_config=quant_config)
-
-@use_temporary_directory
-def test_custom_mode_export(tmpdir: str):
-    # AWQ model.
-    quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=AWQ_CONFIG, exclude=EXCLUDE_LAYERS)
-    quantize_model(quant_config, custom_mode="awq", export_path=tmpdir)
-
-    config = AutoConfig.from_pretrained(tmpdir)
-    assert config.quantization_config["quant_method"] == "awq"
-
-    delete_directory_content(tmpdir)
-
-    # FP8 model.
-    quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
-    quantize_model(quant_config, custom_mode="fp8", export_path=tmpdir)
-
-    config = AutoConfig.from_pretrained(tmpdir)
-    assert config.quantization_config["quant_method"] == "fp8"
-    assert "activation_scheme" in config.quantization_config
-    assert "kv_cache_scheme" in config.quantization_config
-    assert "export" not in config.quantization_config
 
 
 @pytest.mark.parametrize("model_dtype", [
@@ -359,11 +325,11 @@ def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
 
 
             exporter = ModelExporter(config=config, export_dir=tmpdir)
-            exporter.export_model_info(model, quant_config=quant_config)
+            exporter.export_quark_model(model, quant_config=quant_config)
 
         # Check that the serialized scales are of correct dtype.
-        checkpoint = load_file(Path(tmpdir, "model.safetensors"))
-        for name, param in checkpoint.items():
+        model_state_dict = torch.load(Path(tmpdir) / "model_state_dict.pth")
+        for name, param in model_state_dict.items():
             if name == "scale":
                 if scale_type == ScaleType.float:
                     assert param.dtype == model_dtype
@@ -378,11 +344,12 @@ def test_int8_per_group(tmpdir: str):
 
     quantize_model(quant_config, export_path=tmpdir, model_name="fxmarty/tiny-llama-fast-tokenizer")
 
-    checkpoint = load_file(Path(tmpdir, "model.safetensors"))
+    model_state_dict = torch.load(Path(tmpdir) / "model_state_dict.pth")
+
 
     # Original gate_proj shape: [64, 16]
-    gate_proj = checkpoint["model.layers.0.mlp.gate_proj.weight"]
-    gate_proj_scale = checkpoint["model.layers.0.mlp.gate_proj.weight_scale"]
+    gate_proj = model_state_dict["model.layers.0.mlp.gate_proj.weight"]
+    gate_proj_scale = model_state_dict["model.layers.0.mlp.gate_proj.weight_scale"]
 
     assert gate_proj.shape == (16, 64)
     assert gate_proj_scale.shape == (2, 64)

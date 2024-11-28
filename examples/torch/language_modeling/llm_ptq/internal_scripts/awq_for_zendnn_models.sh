@@ -47,7 +47,7 @@ do
                             --output_dir $MODEL_NAME-awq-int4-sym-g128-bf16-lmhead \
                             --save_ppl_to_txt \
                             --quant_algo_config_file_path models/qwen2/qwen2_7b_awq_config.json \
-                            --model_export quark_safetensors \
+                            --model_export hf_format \
                             # --device cpu \
 
     # Recipe 2:
@@ -65,7 +65,7 @@ do
                             --dataset pileval_for_awq_benchmark \
                             --seq_len 512 \
                             --output_dir $MODEL_NAME-awq-int4-sym-g-1-bf16-lmhead \
-                            --model_export quark_safetensors \
+                            --model_export hf_format \
                             # --device cpu \
 
 done

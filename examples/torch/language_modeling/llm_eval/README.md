@@ -31,15 +31,15 @@ python3 quantize_quark.py --model_dir [model checkpoint] \
                           --num_calib_data 128 \
                           --tasks mmlu \
                           --eval_batch_size 8 \
-                          --model_export quark_safetensors
+                          --model_export quark_format
 ```
 
 ### Evaluate Quantized Model Exported by Quark: PPL and arc_challenge, hellaswag
 
 ```bash
 python3 quantize_quark.py --model_dir [model checkpoint] \
-                          --safetensors_model_reload \
-                          --safetensors_model_dir [output_dir] \
+                          --model_reload \
+                          --import_model_dir [output_dir] \
                           --tasks arc_challenge,hellaswag
 ```
 

@@ -9,15 +9,15 @@ from packaging import version
 """
 Reference reproduction:
 
-python3 quantize_quark.py --model_dir fxmarty/tiny-llama-fast-tokenizer --output_dir llama-tiny-w-int8-per-tensor --quant_scheme w_int8_per_tensor_sym --num_calib_data 128 --model_export quark_safetensors --device cpu --group_size 4 --skip_evaluation --no_weight_matrix_merge
+python3 quantize_quark.py --model_dir fxmarty/tiny-llama-fast-tokenizer --output_dir llama-tiny-w-int8-per-tensor --quant_scheme w_int8_per_tensor_sym --num_calib_data 128 --model_export quark_format --device cpu --group_size 4 --skip_evaluation
 
-python3 quantize_quark.py --model_dir fxmarty/tiny-llama-fast-tokenizer --output_dir llama-tiny-int4-per-group-sym --quant_scheme w_int4_per_group_sym --num_calib_data 128 --model_export quark_safetensors --device cpu --group_size 4 --skip_evaluation --no_weight_matrix_merge
+python3 quantize_quark.py --model_dir fxmarty/tiny-llama-fast-tokenizer --output_dir llama-tiny-int4-per-group-sym --quant_scheme w_int4_per_group_sym --num_calib_data 128 --model_export quark_format --device cpu --group_size 4 --skip_evaluation
 
-python3 quantize_quark.py --model_dir fxmarty/tiny-llama-fast-tokenizer --output_dir llama-tiny-w-fp8-a-fp8 --quant_scheme w_fp8_a_fp8 --num_calib_data 128 --model_export quark_safetensors --device cpu --group_size 4 --skip_evaluation --no_weight_matrix_merge
+python3 quantize_quark.py --model_dir fxmarty/tiny-llama-fast-tokenizer --output_dir llama-tiny-w-fp8-a-fp8 --quant_scheme w_fp8_a_fp8 --num_calib_data 128 --model_export quark_format --device cpu --group_size 4 --skip_evaluation
 
-python3 quantize_quark.py --model_dir fxmarty/tiny-llama-fast-tokenizer --output_dir llama-tiny-w-fp8-a-fp8-o-fp8 --quant_scheme w_fp8_a_fp8_o_fp8 --num_calib_data 128 --model_export quark_safetensors --device cpu --group_size 4 --skip_evaluation --no_weight_matrix_merge
+python3 quantize_quark.py --model_dir fxmarty/tiny-llama-fast-tokenizer --output_dir llama-tiny-w-fp8-a-fp8-o-fp8 --quant_scheme w_fp8_a_fp8_o_fp8 --num_calib_data 128 --model_export quark_format --device cpu --group_size 4 --skip_evaluation
 
-python3 quantize_quark.py --model_dir fxmarty/small-llama-testing --output_dir llama-small-int4-per-group-sym-awq --quant_scheme w_int4_per_group_sym --num_calib_data 128 --model_export quark_safetensors --device cpu --group_size 4 --skip_evaluation --quant_algo awq --no_weight_matrix_merge
+python3 quantize_quark.py --model_dir fxmarty/small-llama-testing --output_dir llama-small-int4-per-group-sym-awq --quant_scheme w_int4_per_group_sym --num_calib_data 128 --model_export quark_format --device cpu --group_size 4 --skip_evaluation --quant_algo awq
 
 `fxmarty/llama-tiny-w-int8-b-int8-per-tensor` is custom.
 

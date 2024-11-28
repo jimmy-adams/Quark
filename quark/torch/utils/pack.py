@@ -38,12 +38,13 @@ class PackMethod:
 
         if quantization_spec.qscheme == QSchemeType.per_tensor:
             zero_point_shape: Tuple[int, ...] = ()
-
+            # TODO: del here safely
             # For per-tensor integer models, there used to be a bug in the export in quark<1.0 where serialized scale for per-tensor quantization would be of shape `torch.Size([1])` instead of the expected `torch.Size([])`.
-            if legacy and quantization_spec.dtype in INT_QUANT_DTYPES:
-                scale_shape: Tuple[int, ...] = (1, )
-            else:
-                scale_shape = ()
+            # if legacy and quantization_spec.dtype in INT_QUANT_DTYPES:
+            #     scale_shape: Tuple[int, ...] = (1, )
+            # else:
+            #     scale_shape = ()
+            scale_shape: Tuple[int, ...] = ()
         elif quantization_spec.qscheme == QSchemeType.per_channel:
             if quantization_spec.ch_axis == 0:
                 scale_shape = (out_features, )

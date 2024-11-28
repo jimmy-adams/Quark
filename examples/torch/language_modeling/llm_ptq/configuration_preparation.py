@@ -201,7 +201,7 @@ NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", pack_
 
 def get_export_config(args: argparse.Namespace, model_type: str) -> ExporterConfig:
     export_config = None
-    if args.no_weight_matrix_merge is False:
+    if args.weight_matrix_merge is True:
         export_config = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
     else:
         export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG,

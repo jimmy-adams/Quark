@@ -342,6 +342,26 @@ class FreezedScaledFakeQuantize(nn.Module):
 
         return X
 
+    def _load_from_state_dict(
+        self,
+        state_dict: Dict[str, Any],
+        prefix: str,
+        local_metadata: Dict[str, Any],
+        strict: bool,
+        missing_keys: List[str],
+        unexpected_keys: List[str],
+        error_msgs: List[str],
+    ) -> None:
+
+        for name, value in state_dict.items():
+            if "scale" in name:
+                self.scale.resize_(value.shape)
+            if "zero_point" in name:
+                self.zero_point.resize_(value.shape)
+
+        super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
+                                      error_msgs)  # type: ignore
+
 
 class NonScaledFakeQuantize(FakeQuantizeBase):
 

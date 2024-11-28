@@ -74,7 +74,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --quant_scheme w_fp8_a_fp8 \
                           --kv_cache_dtype fp8 \
                           --num_calib_data 128
-                          # --model_export quark_safetensors
+                          # --model_export hf_format
                           # --multi_gpu
 
 echo -n "--------------------------------------------\n"
@@ -84,7 +84,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --quant_scheme w_fp8_a_fp8 \
                           --num_calib_data 128 \
                           # --model_export onnx
-                          # --model_export quark_safetensors
+                          # --model_export hf_format
                           # --multi_gpu
 
 echo -n "--------------------------------------------\n"
@@ -94,7 +94,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --quant_scheme w_fp8_a_fp8_o_fp8 \
                           --num_calib_data 128 \
                           # --model_export onnx
-                          # --model_export quark_safetensors
+                          # --model_export hf_format
                           # --multi_gpu
 
 echo -n "--------------------------------------------\n"
@@ -113,7 +113,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --quant_scheme w_int4_per_group_sym \
                           --num_calib_data 128 \
                           # --model_export onnx
-                          # --model_export quark_safetensors
+                          # --model_export hf_format
                           # --multi_gpu
 
 echo -n "--------------------------------------------\n"
@@ -144,7 +144,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --dataset pileval_for_awq_benchmark \
                           --seq_len 512 \
                           # --model_export onnx
-                          # --model_export quark_safetensors
+                          # --model_export hf_format
                           # --multi_gpu
 
 echo -n "--------------------------------------------\n"

@@ -12,7 +12,7 @@ import torch.nn as nn
 import fnmatch
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
 from quark.torch.quantization.config.config import AWQConfig as TrueAWQConfig
-from quark.torch.export.nn.modules.export_operator import AWQ_QUANT_DTYPES
+from quark.torch.export.constants import AWQ_QUANT_DTYPES
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerGroupMinMaxObserver
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 
@@ -200,7 +200,8 @@ class QuantConfigParser:
         return custom_config, custom_mode
 
     @staticmethod
-    def from_custom_config(custom_config_dict: Dict[str, Any], is_bias_quantized: bool) -> Config:
+    def from_custom_config(custom_config_dict: Dict[str, Any], is_bias_quantized: bool, is_kv_cache: bool,
+                           kv_layers_name: Optional[List[str]]) -> Config:
         """
         Maps the custom quantization config Fp8Config and AwqConfig back to Quark's Config. Some important keys
         can not be inferred from this custom config, namely whether the outputs of quantized ops are quantized, and whether the bias are quantized.
@@ -213,8 +214,6 @@ class QuantConfigParser:
             else:
                 is_dynamic = custom_config_dict["activation_scheme"] == "dynamic"
 
-            output_tensors = None  # This one is assumed, we have no way from the saved config to know.
-
             q_spec = QuantizationSpec(
                 dtype=Dtype.fp8_e4m3,
                 observer_cls=PerTensorMinMaxObserver,
@@ -222,6 +221,7 @@ class QuantConfigParser:
                 qscheme=QSchemeType.per_tensor,
             )
 
+            output_tensors = None  # This one is assumed, we can determine if kv_cache quantization was performed by examining the weights file
             if custom_config_dict["activation_scheme"] is None:
                 input_tensors = None  # pragma: no cover
             else:
@@ -239,8 +239,30 @@ class QuantConfigParser:
                 bias=q_spec if is_bias_quantized else None,
             )
 
+            KV_CACHE_CFG: Dict[str, QuantizationConfig] = {}
+            if is_kv_cache:
+                if kv_layers_name is not None:
+                    # We can check the pth or safetensor files to determine if kv_cache is being used
+                    FP8_PER_TENSOR_SPEC = QuantizationSpec(
+                        dtype=Dtype.fp8_e4m3,
+                        observer_cls=PerTensorMinMaxObserver,
+                        is_dynamic=is_dynamic,
+                        qscheme=QSchemeType.per_tensor,
+                    )
+                    for layer_name in kv_layers_name:
+                        KV_CACHE_CFG[layer_name] = QuantizationConfig(
+                            input_tensors=input_tensors,
+                            output_tensors=FP8_PER_TENSOR_SPEC,
+                            weight=q_spec,
+                            bias=q_spec if is_bias_quantized else None,
+                        )
+                else:
+                    raise ValueError(
+                        "Initializing import_config requires kv_cache_layers_info but kv_layers_name is empty")
+
             config = Config(
                 global_quant_config=global_quant_config,
+                layer_quant_config=KV_CACHE_CFG,
                 exclude=custom_config_dict["ignored_layers"],
                 quant_mode=QuantizationMode.eager_mode,
             )

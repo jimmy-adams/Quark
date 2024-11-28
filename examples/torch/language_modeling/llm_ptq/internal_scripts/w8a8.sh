@@ -25,7 +25,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --pre_quantization_optimization smoothquant \
                           --pre_quantization_optimization rotation \
                           --pre_optimization_config_file_path models/llama/smooth_fc_fc_config.json \
-                          --model_export quark_safetensors \
+                          --model_export quark_format \
                           --save_metrics_to_csv \
                           --metrics_output_dir $MODEL_NAME-w_int8_per_tensor_a_int8_per_tensor
 
@@ -37,7 +37,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --pre_quantization_optimization smoothquant \
                           --pre_quantization_optimization rotation \
                           --pre_optimization_config_file_path models/llama/smooth_fc_fc_config.json \
-                          --model_export quark_safetensors \
+                          --model_export quark_format \
                           --save_metrics_to_csv \
                           --metrics_output_dir $MODEL_NAME-w_int8_per_channel_a_int8_per_tensor_sym
 
@@ -49,7 +49,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --pre_quantization_optimization smoothquant \
                           --pre_quantization_optimization rotation \
                           --pre_optimization_config_file_path models/llama/smooth_fc_fc_config.json \
-                          --model_export quark_safetensors \
+                          --model_export quark_format \
                           --save_metrics_to_csv \
                           --metrics_output_dir $MODEL_NAME-w_int8_per_channel_a_int8_per_tensor_dynamic
 
@@ -61,7 +61,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --pre_quantization_optimization smoothquant \
                           --pre_quantization_optimization rotation \
                           --pre_optimization_config_file_path models/llama/smooth_fc_fc_config.json \
-                          --model_export quark_safetensors \
+                          --model_export quark_format \
                           --save_metrics_to_csv \
                           --metrics_output_dir $MODEL_NAME-w_int8_per_channel_a_int8_per_token_dynamic
 
@@ -74,7 +74,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --pre_quantization_optimization rotation \
                           --pre_optimization_config_file_path models/llama/smooth_fc_fc_config.json \
                           --kv_cache_quant_scheme int8_per_tensor_static \
-                            --model_export quark_safetensors \
+                            --model_export quark_format \
                           --save_metrics_to_csv \
                           --metrics_output_dir $MODEL_NAME-w_int8_per_tensor_a_int8_per_tensor_kv_cache_per_tensor_static
 
@@ -87,7 +87,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --pre_quantization_optimization rotation \
                           --pre_optimization_config_file_path models/llama/smooth_fc_fc_config.json \
                           --kv_cache_quant_scheme int8_per_tensor_static \
-                            --model_export quark_safetensors \
+                            --model_export quark_format \
                           --save_metrics_to_csv \
                           --metrics_output_dir $MODEL_NAME-w_int8_per_channel_a_int8_per_tensor_kv_cache_per_tensor_static
 
@@ -100,7 +100,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --pre_quantization_optimization rotation \
                           --pre_optimization_config_file_path models/llama/smooth_fc_fc_config.json \
                           --kv_cache_quant_scheme int8_per_tensor_dynamic \
-                            --model_export quark_safetensors \
+                            --model_export quark_format \
                           --save_metrics_to_csv \
                           --metrics_output_dir $MODEL_NAME-w_int8_per_channel_a_int8_per_tensor_kv_cache_per_tensor_dynamic
 
@@ -113,6 +113,6 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --pre_quantization_optimization rotation \
                           --pre_optimization_config_file_path models/llama/smooth_fc_fc_config.json \
                           --kv_cache_quant_scheme int8_per_token \
-                          --model_export quark_safetensors \
+                          --model_export quark_format \
                           --save_metrics_to_csv \
                           --metrics_output_dir $MODEL_NAME-w_int8_per_channel_a_int8_per_token_kv_cache_per_token_dynamic
