@@ -9,6 +9,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from typing import Optional, Tuple
 import torch
 import torch.nn as nn
+from quark.torch.quantization import FP8E4M3PerTensorSpec
 
 
 MODEL_NAME_KV_LAYERS_MAP = {
@@ -91,7 +92,44 @@ def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[
     return tokenizer
 
 
-def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", multi_gpu: bool = False) -> Tuple[nn.Module, torch.dtype]:
+def prepare_for_moe_quant(model: nn.Module):
+    from transformers.models.dbrx.modeling_dbrx import DbrxForCausalLM, DbrxExperts
+    from module_replacement.dbrx_expert import DbrxExperts_
+    from quark.torch.quantization.utils import set_op_by_name
+
+    if isinstance(model, DbrxForCausalLM):
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, DbrxExperts):
+                new_experts = DbrxExperts_.from_float(module)
+                set_op_by_name(model, name, new_experts)
+                print(f"module {name} has been replaced")
+
+
+def prepare_for_attention_quant(model: nn.Module, is_dynamic: bool):
+    from transformers.models.llama.modeling_llama import LlamaForCausalLM, LlamaAttention, LlamaFlashAttention2, LlamaSdpaAttention
+    from quark.torch.quantization.utils import set_op_by_name
+    from module_replacement.llama_attention import QuantLlamaAttention, QuantLlamaFlashAttention2, QuantLlamaSdpaAttention
+
+    qspec = FP8E4M3PerTensorSpec(observer_method="min_max",
+                                 is_dynamic=is_dynamic).to_quantization_spec()
+
+    if isinstance(model, LlamaForCausalLM):
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, LlamaAttention):
+                new_attention = QuantLlamaAttention.from_float(module, qspec)
+                set_op_by_name(model, name, new_attention)
+                print(f"module {name} has been replaced")
+            elif isinstance(module, LlamaFlashAttention2):
+                new_attention = QuantLlamaFlashAttention2.from_float(module, qspec)
+                set_op_by_name(model, name, new_attention)
+                print(f"module {name} has been replaced")
+            elif isinstance(module, LlamaSdpaAttention):
+                new_attention = QuantLlamaSdpaAttention.from_float(module, qspec)
+                set_op_by_name(model, name, new_attention)
+                print(f"module {name} has been replaced")
+
+
+def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", multi_gpu: bool = False, fp8_attention_quant: bool = False) -> Tuple[nn.Module, torch.dtype]:
     if multi_gpu:
         device = 'auto'
     if data_type == 'float16':
@@ -117,17 +155,6 @@ def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", mul
 
     # For certain models, the attribute model.config._name_or_path is an empty string; enforce the setting here.
     model.config._name_or_path = ckpt_path
-
-    from transformers.models.dbrx.modeling_dbrx import DbrxForCausalLM, DbrxExperts
-    from module_replacement.dbrx_expert import DbrxExperts_
-    from quark.torch.quantization.utils import set_op_by_name
-
-    if isinstance(model, DbrxForCausalLM):
-        for name, module in model.named_modules(remove_duplicate=False):
-            if isinstance(module, DbrxExperts):
-                new_experts = DbrxExperts_.from_float(module)
-                set_op_by_name(model, name, new_experts)
-                print(f"module {name} has been replaced")
 
     model.eval()
     model_dtype = next(model.parameters()).dtype
