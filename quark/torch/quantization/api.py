@@ -27,6 +27,7 @@ import logging
 from quark.torch.quantization.nn.modules import QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantEmbedding, QuantEmbeddingBag
 from quark.torch.utils.pack import create_pack_method
 import quark.torch.kernel
+from transformers.feature_extraction_utils import BatchFeature
 
 import os
 from pathlib import Path
@@ -79,7 +80,7 @@ class ModelQuantizer:
         self,
         model: nn.Module,
         dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                   DataLoader[Dict[str, torch.Tensor]]]] = None
+                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]] = None
     ) -> nn.Module:
         """
         This function aims to quantize the given PyTorch model to optimize its performance and reduce its size. This function accepts a model and a torch dataloader. The dataloader is used to provide data necessary for calibration during the quantization process. Depending on the type of data provided (either tensors directly or structured as lists or dictionaries of tensors), the function will adapt the quantization approach accordingly.It's important that the model and dataloader are compatible in terms of the data they expect and produce. Misalignment in data handling between the model and the dataloader can lead to errors during the quantization process.
@@ -176,7 +177,8 @@ class ModelQuantizer:
 
     def _generate_complete_config_by_model(
         self, model: nn.Module, dataloader: Union[DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]],
-                                                  DataLoader[dict[str, torch.Tensor]], None]
+                                                  DataLoader[dict[str,
+                                                                  torch.Tensor]], DataLoader[List[BatchFeature]], None]
     ) -> None:
         """
         Generates a complete configuration based on the provided model and dataloader.
@@ -221,7 +223,7 @@ class ModelQuantizer:
         self,
         model: nn.Module,
         dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                   DataLoader[Dict[str, torch.Tensor]]]] = None
+                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]] = None
     ) -> nn.Module:
         return apply_pre_quantization_optimization(model, self.config, dataloader=dataloader)
 
@@ -239,7 +241,7 @@ class ModelQuantizer:
         self,
         model: nn.Module,
         dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                   DataLoader[Dict[str, torch.Tensor]]]] = None
+                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]] = None
     ) -> nn.Module:
         return apply_advanced_quant_algo(model, self.config, self._is_accelerate, dataloader)
 
@@ -247,7 +249,7 @@ class ModelQuantizer:
         self,
         model: nn.Module,
         dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                   DataLoader[Dict[str, torch.Tensor]]]] = None
+                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]] = None
     ) -> nn.Module:
         # just calib, turn off quantize
         if self.is_all_dynamic is True:
@@ -279,7 +281,7 @@ class ModelQuantizer:
 
             assert dataloader is not None
             for data in tqdm(dataloader):
-                if isinstance(data, dict):
+                if isinstance(data, (dict, BatchFeature)):
                     model(**data)
                 else:
                     model(data)

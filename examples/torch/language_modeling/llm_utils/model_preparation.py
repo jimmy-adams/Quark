@@ -31,7 +31,7 @@ MODEL_NAME_KV_LAYERS_MAP = {
 }
 
 MODEL_NAME_EXCLUDE_LAYERS_MAP = {
-        "mllama": ["*lm_head", "vision_model*", "multi_modal_projector"],
+        "mllama": ["*lm_head", "*patch_embedding", "multi_modal_projector"],
         "llama": ["lm_head"],
         "opt": ["lm_head"],
         "qwen2moe": ["lm_head", "*.gate", "*.shared_expert_gate"],

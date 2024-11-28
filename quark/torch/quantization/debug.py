@@ -15,6 +15,7 @@ from contextlib import contextmanager
 import os
 import multiprocessing
 from quark.shares.utils.import_utils import is_matplotlib_available
+from transformers.feature_extraction_utils import BatchFeature
 
 if is_matplotlib_available():
     import matplotlib.pyplot as plt
@@ -338,7 +339,8 @@ def insert_stats_hooks(model: nn.Module, stats: Dict[str, Any], log_dir: Path) -
 def collect_quantization_statistics(model: nn.Module, dataloader: Optional[Union[DataLoader[torch.Tensor],
                                                                                  DataLoader[List[Dict[str,
                                                                                                       torch.Tensor]]],
-                                                                                 DataLoader[Dict[str, torch.Tensor]]]],
+                                                                                 DataLoader[Dict[str, torch.Tensor]],
+                                                                                 DataLoader[List[BatchFeature]]]],
                                     stats: Dict[str, Any], log_dir: Path) -> None:
     """
     Collects (through the hooks attached to the model) statistics on the operators inputs/outputs to compute quantization error metrics, as well as on the weights.
@@ -389,7 +391,7 @@ def collect_quantization_statistics(model: nn.Module, dataloader: Optional[Union
                     module.disable_fake_quant()
 
             with torch.no_grad():
-                if isinstance(data, dict):
+                if isinstance(data, (dict, BatchFeature)):
                     _ = model(**data)
                 else:
                     _ = model(data)
@@ -399,7 +401,7 @@ def collect_quantization_statistics(model: nn.Module, dataloader: Optional[Union
                     module.enable_fake_quant()
 
             with torch.no_grad():
-                if isinstance(data, dict):
+                if isinstance(data, (dict, BatchFeature)):
                     _ = model(**data)
                 else:
                     _ = model(data)

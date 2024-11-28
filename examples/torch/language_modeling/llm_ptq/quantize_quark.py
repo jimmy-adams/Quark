@@ -21,13 +21,15 @@ def main(args: argparse.Namespace) -> None:
     model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu)
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
-    if model_type == "mllama" and args.model_export is not None:
+    multimodal = True if model_type in ["mllama"] else false
+    if multimodal:
         from transformers import AutoProcessor
-        from pathlib import Path
         processor = AutoProcessor.from_pretrained(args.model_dir)
-        export_dir = Path(args.output_dir)
-        export_dir.mkdir(parents=True, exist_ok=True)
-        processor.save_pretrained(args.output_dir)
+        if args.model_export is not None:
+            from pathlib import Path
+            export_dir = Path(args.output_dir)
+            export_dir.mkdir(parents=True, exist_ok=True)
+            processor.save_pretrained(args.output_dir)
 
     # 2. (Optional) Reload quantized model
     if args.params_load:
@@ -46,6 +48,7 @@ def main(args: argparse.Namespace) -> None:
     # When the model is small, accelerate will place it on the last device
     main_device = model.device if args.multi_gpu else args.device
     calib_dataloader = get_calib_dataloader(dataset_name=args.dataset,
+                                            processor=processor if multimodal else None,
                                             tokenizer=tokenizer,
                                             batch_size=args.batch_size,
                                             num_calib_data=args.num_calib_data,
@@ -113,7 +116,7 @@ def main(args: argparse.Namespace) -> None:
     # 9. (Optional) Model Evaluation
     if not args.skip_evaluation:
         print("\n[INFO]: Evaluating ...")
-        eval_model(args, model, main_device, save_metrics_to_csv=args.save_metrics_to_csv, output_dir=args.metrics_output_dir)
+        eval_model(args, model, main_device, save_metrics_to_csv=args.save_metrics_to_csv, output_dir=args.metrics_output_dir, multimodal=multimodal)
 
 
 if __name__ == "__main__":
@@ -124,7 +127,7 @@ if __name__ == "__main__":
     parser.add_argument("--multi_gpu", action='store_true')
 
     # Argument for calibration dataset
-    parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark", "HuggingFaceH4/ultrachat_200k"])
+    parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark", "HuggingFaceH4/ultrachat_200k", "ScienceQA"])
     parser.add_argument("--data_type", help="Datatype of the model", default="auto", choices=["auto", "float16", "bfloat16", "float32"])
     parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)

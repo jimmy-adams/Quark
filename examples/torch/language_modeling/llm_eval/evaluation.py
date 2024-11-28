@@ -17,7 +17,7 @@ import argparse
 from datasets import load_dataset
 
 
-def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_metrics_to_csv: bool = False, output_dir: Union[Path, str] = 'metrics_output_dir'):
+def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_metrics_to_csv: bool = False, output_dir: Union[Path, str] = 'metrics_output_dir', multimodal: bool = False):
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
     tokenizer = AutoTokenizer.from_pretrained(args.model_dir, trust_remote_code=True,)
 
@@ -42,7 +42,7 @@ def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_met
     # eval tasks
     if args.tasks is not None:
         os.environ["TOKENIZERS_PARALLELISM"] = "false"
-        task_eval(model, tokenizer, args.eval_batch_size, args.max_eval_batch_size, args.tasks, args.num_fewshot, args.apply_chat_template)  # batch_size: N|auto|auto:1
+        task_eval(model, tokenizer, args.eval_batch_size, args.max_eval_batch_size, args.tasks, args.num_fewshot, args.apply_chat_template, device=main_device, multimodal=multimodal)  # batch_size: N|auto|auto:1
 
     # save result into csv
     if save_metrics_to_csv:
@@ -78,9 +78,10 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
     return ppl
 
 @torch.no_grad()
-def task_eval(model, tokenizer, batch_size, max_batch_size, tasks, num_fewshot, apply_chat_template):
+def task_eval(model, tokenizer, batch_size, max_batch_size, tasks, num_fewshot, apply_chat_template, device="cuda", multimodal=False):
     import lm_eval
     from lm_eval.models.huggingface import HFLM
+    from lm_eval.models.hf_vlms import HFMultimodalLM
     from lm_eval.tasks import TaskManager
     from lm_eval import utils
     from lm_eval.utils import make_table
@@ -131,12 +132,14 @@ def task_eval(model, tokenizer, batch_size, max_batch_size, tasks, num_fewshot, 
                 )
     print(f"Selected Tasks: {task_names}")
 
-    hflm = HFLM(pretrained=model, tokenizer=tokenizer, batch_size=batch_size)
-    results = lm_eval.simple_evaluate(hflm, tasks=task_names, batch_size=batch_size, num_fewshot=num_fewshot, apply_chat_template=apply_chat_template)
+    if multimodal:
+        hflm = HFMultimodalLM(pretrained=model, tokenizer=tokenizer, batch_size=batch_size)
+    else:
+        hflm = HFLM(pretrained=model, tokenizer=tokenizer, batch_size=batch_size)
+    results = lm_eval.simple_evaluate(hflm, tasks=task_names, device=device, batch_size=batch_size, num_fewshot=num_fewshot, apply_chat_template=apply_chat_template)
     print(make_table(results))
     if "groups" in results:
         print(make_table(results, "groups"))
-
 
 # ppl_for_kv_cache
 def update_model_kwargs_for_generation(

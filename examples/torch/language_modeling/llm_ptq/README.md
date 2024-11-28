@@ -6,6 +6,8 @@ This document provides examples of quantizing and exporting the language models(
 
 For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta. For additional details, see the [Llama2 page on Huggingface](https://huggingface.co/docs/transformers/main/en/model_doc/llama2). Upon obtaining permission, download the checkpoint to the `[llama checkpoint folder]`.
 
+For vision-language models such as Llama3.2, please install [VLMEvalKit](https://github.com/open-compass/VLMEvalKit/tree/main) to processe calibration dataset of ScienceQA. To evaluate Llama3.2 on MMMU benchmark, please install the forked repository of [lm-evaluation-harness](https://github.com/linzhao-ai/lm-evaluation-harness).
+
 Please install the requirements for this example with `pip install -r requirements.txt`.
 
 ## Quantization & Export Scripts

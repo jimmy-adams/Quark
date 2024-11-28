@@ -8,7 +8,9 @@ import torch
 from torch.utils.data import DataLoader, TensorDataset, Subset
 from typing import List, Optional, Dict, Any, Union
 from datasets import load_dataset
-from transformers import PreTrainedTokenizer, AutoTokenizer
+from transformers import PreTrainedTokenizer, AutoTokenizer, AutoProcessor
+from PIL import Image
+from tqdm import tqdm
 
 def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seqlen: int, device: Optional[str], seed: int = 0) -> DataLoader[torch.Tensor]:
     dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation").shuffle(seed=seed)
@@ -206,7 +208,7 @@ def get_ultrachat(dataset_name: str = "HuggingFaceH4/ultrachat_200k",
     return calib_dataloader
 
 def get_calib_dataloader(
-    dataset_name: str, **kwargs: Any
+        dataset_name: str, processor: AutoProcessor, **kwargs: Any
 ) -> Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]], DataLoader[Dict[str, torch.Tensor]]]:
     if dataset_name in ["pileval", "cnn_dailymail", "wikitext"]:
         return get_calib_dataloader_to_tensor(dataset_name, **kwargs)
@@ -214,6 +216,8 @@ def get_calib_dataloader(
         return get_calib_dataloader_for_benchmark(dataset_name, **kwargs)
     elif "ultrachat" in dataset_name:
         return get_ultrachat(dataset_name, **kwargs)
+    elif "ScienceQA" in dataset_name:
+        return get_scienceqa("ScienceQA_VAL", processor=processor, **kwargs)
     else:
         raise NotImplementedError
 
@@ -245,3 +249,75 @@ def get_loader(path, name, subset, tokenizer, seqlen=1024, num_batch=-1, batch_s
 
     data_loader = DataLoader(dataset, batch_size=batch_size, shuffle=shuffle)
     return data_loader
+
+# for VLM
+def image_parser(image_file, sep=','):
+    out = image_file.split(sep)
+    return out
+
+def load_image(image_file):
+    if image_file.startswith("http") or image_file.startswith("https"):
+        response = requests.get(image_file)
+        image = Image.open(BytesIO(response.content)).convert("RGB")
+    else:
+        image = Image.open(image_file).convert("RGB")
+    return image
+
+def load_images(image_files):
+    out = []
+    for image_file in image_files:
+        image = load_image(image_file)
+        out.append(image)
+    return out
+
+def get_scienceqa(dataset_name: str = "ScienceQA_VAL",
+                  processor: AutoProcessor = None,
+                  tokenizer: AutoTokenizer = None,
+                  batch_size: int = 1,
+                  num_calib_data: int = 512,
+                  seqlen: int = 512,
+                  device: Optional[str] = None) -> DataLoader[List[Dict[str, torch.Tensor]]]:
+
+    from vlmeval.dataset import build_dataset
+    from transformers.feature_extraction_utils import BatchFeature
+
+    dataset = build_dataset(dataset_name)
+    data = dataset.data
+    data_indices = [i for i in data['index']]
+    lt = min(num_calib_data, len(dataset))
+
+    traindataset = []
+    for i in tqdm(range(lt)):
+        # prompt, image
+        message = dataset.build_prompt(data.iloc[i])  # data: question, answer, hint, image, etc.
+        prompt, image_path = message_to_promptimg(message, dataset=dataset_name)
+        image = Image.open(image_path)
+
+        # inputs
+        messages = [
+            {'role': 'user', 'content': [
+                {'type': 'image'},
+                {'type': 'text', 'text': prompt}
+            ]}
+        ]
+        input_text = processor.apply_chat_template(messages, add_generation_prompt=True)
+        inputs = processor(image, input_text, return_tensors='pt').to(device)
+
+        traindataset.append(inputs)
+
+    calib_dataloader: DataLoader[List[BatchFeature]] = DataLoader(traindataset, batch_size=None, shuffle=False)
+    return calib_dataloader
+
+def message_to_promptimg(message, dataset=None):
+    num_images = len([x for x in message if x['type'] == 'image'])
+    if num_images == 0:
+        prompt = '\n'.join([x['value'] for x in message if x['type'] == 'text'])
+        image = None
+    else:
+        prompt = '\n'.join([x['value'] for x in message if x['type'] == 'text'])
+        images = [x['value'] for x in message if x['type'] == 'image']
+        if 'BLINK' == dataset:
+            image = concat_images_vlmeval(images, target_size=512)
+        else:
+            image = images[0]
+    return prompt, image
