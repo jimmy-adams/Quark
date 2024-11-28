@@ -19,6 +19,7 @@
 import importlib
 import importlib.metadata
 from typing import Tuple
+from packaging import version
 
 from quark.shares.utils.log import ScreenLogger
 
@@ -59,7 +60,7 @@ def _is_package_available(pkg_name: str) -> Tuple[bool, str]:  # pragma: no cove
     return package_exists, package_version
 
 
-_torch_available, _ = _is_package_available("torch")  # pragma: no cover
+_torch_available, _torch_version = _is_package_available("torch")  # pragma: no cover
 _accelerate_available, _ = _is_package_available("accelerate")  # pragma: no cover
 _transformers_available, _ = _is_package_available("transformers")  # pragma: no cover
 _matplotlib_available, _ = _is_package_available("matplotlib")  # pragma: no cover
@@ -67,6 +68,10 @@ _matplotlib_available, _ = _is_package_available("matplotlib")  # pragma: no cov
 
 def is_torch_available() -> bool:  # pragma: no cover
     return _torch_available
+
+
+def is_torch_greater_or_equal_2_5() -> bool:
+    return version.parse(_torch_version) >= version.parse("2.5")
 
 
 def is_accelerate_available() -> bool:  # pragma: no cover

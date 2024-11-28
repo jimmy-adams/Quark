@@ -15,6 +15,7 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointTy
 from quark.torch.quantization.nn.utils import check_min_max_valid
 from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params, t_exponent
 from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.shares.utils.import_utils import is_torch_greater_or_equal_2_5
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int  # type: ignore
 
 logger = ScreenLogger(__name__)
@@ -551,13 +552,19 @@ class PerTensorHistogramObserverPro(UniformScalingObserver):
             elif dtype == Dtype.uint8:
                 torch_dtype = torch.quint8
 
+        # The argument `upsample_rate` was removed from `HistogramObserver` in torch 2.5.
+        if is_torch_greater_or_equal_2_5():
+            kwargs = {}
+        else:  # pragma: no cover
+            kwargs = {"upsample_rate": upsample_rate}
+
         self.histogram = HistogramObserver(qscheme=torch_qscheme,
                                            dtype=torch_dtype,
-                                           upsample_rate=upsample_rate,
                                            bins=bins,
                                            quant_min=quant_min,
                                            quant_max=quant_max,
-                                           reduce_range=reduce_range)
+                                           reduce_range=reduce_range,
+                                           **kwargs)
 
     def forward(self, x_orig: torch.Tensor) -> Any:
         return self.histogram(x_orig)

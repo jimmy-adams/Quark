@@ -9,13 +9,20 @@ import os
 import re
 import json
 from operator import add, mul
-from typing import Tuple, Dict, List, Any, Type, Union, Callable, cast
+from typing import Tuple, Dict, List, Any, Type, Union, cast
 
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import Config, RotationConfig, SmoothQuantConfig, AWQConfig, AlgoConfig
 
 logger = ScreenLogger(__name__)
-logging = logger.info
+
+MODULES_WITH_CONST_PARAM: List[Type[nn.Module]] = [nn.Linear, nn.LayerNorm, nn.Embedding]
+
+# torch.compile used to use `nn.Module` subclasses in its fx node metadata `source_fn_stack` for torch 2.3, but is using
+# functional calls in torch 2.5.
+CONST_PARAM_SOURCE_FN = MODULES_WITH_CONST_PARAM + [
+    torch.nn.functional.embedding, torch.nn.functional.layer_norm, torch.nn.functional.linear
+]
 
 
 def is_auto_config_needed(config: Config) -> Tuple[int, int, bool]:
@@ -71,16 +78,6 @@ def add_auto_config(model: nn.Module, dummy_input: torch.Tensor, config: Config,
     return config
 
 
-def find_nearest_module_name(node: torch.fx.node.Node) -> str:
-    module_info: str = ""
-    if 'nn_module_stack' in node.meta.keys():
-        name_info = [value for name, value in node.meta['nn_module_stack'].items()][-1][0]
-        module_info = name_info.replace("L['self'].", "")
-        module_info = re.sub(r'\[(\d+)\]\.', r'.\1.', module_info)
-        module_info = re.sub(r'\[(\d+)\]', r'.\1', module_info)
-    return module_info
-
-
 def dump_config_to_json(model: nn.Module, file_name: str, data_dict: Dict[str, Any]) -> None:
     # TODO: Move this function to quark.torch.quantization.config
     model_config_result = "model_config_result" + model.__class__.__name__ + '/'
@@ -96,10 +93,18 @@ class EasyGraph():
     def find_nearest_module_name(node: torch.fx.node.Node) -> str:
         module_info: str = ""
         if 'nn_module_stack' in node.meta.keys():
-            name_info = [value for name, value in node.meta['nn_module_stack'].items()][-1][0]
+            name_info = [value for _, value in node.meta['nn_module_stack'].items()][-1][0]
             module_info = name_info.replace("L['self'].", "")
+
+            # with torch 2.5, the original string looks like
+            # "L['self']._modules['model']._modules['layers']._modules['0'].input_layernorm".
+            module_info = re.sub(r"_modules\['([^']+)'\]\.", r"\1.", module_info)
+
+            # with torch 2.3, the original string looks like "L['self'].model.layers[0].input_layernorm".
             module_info = re.sub(r'\[(\d+)\]\.', r'.\1.', module_info)
             module_info = re.sub(r'\[(\d+)\]', r'.\1', module_info)
+
+            # The resulting string here would be "model.layers.0.input_layernorm".
         return module_info
 
     def __init__(self, model: torch.nn.Module, sample_input: torch.Tensor, is_rotation_mode: bool = False) -> None:
@@ -124,10 +129,12 @@ class EasyGraph():
             for name, module in model.named_modules():
                 setattr(module, "module_name", name)
 
+            # `self.gm.named_modules()` is empty with torch 2.5, but contains modules as
+            # `L__self___model_embed_tokens`, `L__self___model_layers_0_self_attn_q_proj`,
+            # `L__self___model_layers_0_self_attn_k_proj`, etc. with torch 2.3.
             for name, module in self.gm.named_modules():
                 if hasattr(module, "module_name"):
                     self.parameters_convert[name.lower()] = module.module_name
-
             # ---------------------------------------------------------------------
             self.is_rotation_mode = False
             self.find_nn_linear()
@@ -150,7 +157,14 @@ class EasyGraph():
         torch.compile(model, backend=custom_backend)(sample_input, use_cache=False)
 
     def _is_weight_node(self, node: torch.fx.node.Node) -> bool:
-        return "source_fn_stack" not in node.meta.keys() and node.op == 'get_attr'
+        if node.op == 'get_attr':  # pragma: no cover
+            # This path exists in torch<=2.3.
+            return "source_fn_stack" not in node.meta.keys()
+        elif node.op == "placeholder":
+            # Weights are placeholders in more recent torch versions.
+            return node.type == torch.nn.Parameter
+        else:
+            return False
 
     def _check_has_non_linear_sub_node(self, node: torch.fx.node.Node) -> bool:
         node_stack = [node]
@@ -162,33 +176,25 @@ class EasyGraph():
         if self.is_rotation_mode:
             linear_node_list.append("pow")
 
-        node_has_const_parameters = [
-            torch.nn.modules.linear.Linear, torch.nn.modules.normalization.LayerNorm, torch.nn.modules.sparse.Embedding
-        ]
-
         while len(node_stack) > 0:
             tmp_node = node_stack.pop()
             if tmp_node.op == "output":
                 continue
             node_type = [x for x in tmp_node.meta['source_fn_stack']][-1][-1]
-            if any(keyword is node_type for keyword in node_has_const_parameters):
+            if any(keyword is node_type for keyword in MODULES_WITH_CONST_PARAM):
                 continue
             if any(str(keyword) in str(node_type) for keyword in linear_node_list):
                 node_stack.extend([k for k, v in tmp_node.users.items()])
             else:
-                logging(f"non-linear: {node_type} {type(node_type)}")
+                logger.info(f"non-linear: {node_type} {type(node_type)}")
                 return False
         return True
 
     def _check_node(self, node: torch.fx.node.Node) -> bool:
-        # 1.all sub branch are linear
-        # 2.no has same sub ??
-        for k, v in node.users.items():
-            self._check_has_non_linear_sub_node(k)
-
         if all([self._check_has_non_linear_sub_node(k) for k, v in node.users.items()]):
             return True
-        return False
+        else:
+            return False
 
     def get_module_name_by_node(self, node: torch.fx.node.Node) -> Any:
         if "source_fn_stack" in node.meta.keys():
@@ -205,11 +211,12 @@ class EasyGraph():
         else:
             return EasyGraph.find_nearest_module_name(node)
 
+    @torch._dynamo.disable  # type: ignore[misc]
     def find_nn_linear(self) -> None:
         for node in self.gm.graph.nodes:
             if 'source_fn_stack' in node.meta.keys():
                 module_info = [x for x in node.meta['source_fn_stack']]
-                if module_info[-1][-1] is torch.nn.Linear:
+                if module_info[-1][-1] is torch.nn.Linear or module_info[-1][-1] == torch.nn.functional.linear:
                     args_name_list = node.args
                     module_name = self.get_module_name_by_node(node)
                     self.find_merge_pair(args_name_list[0], [module_name])
@@ -229,7 +236,8 @@ class EasyGraph():
                             if node_args is not node:
                                 return self.find_merge_pair(node_args, prefix_model)
                 else:
-                    if node.meta["source_fn_stack"][-1][-1] is not torch.nn.Linear:
+                    if node.meta["source_fn_stack"][-1][-1] is not torch.nn.Linear and node.meta["source_fn_stack"][-1][
+                            -1] != torch.nn.functional.linear:
                         if isinstance(node.args[0], torch.fx.node.Node):
                             return self.find_merge_pair(node.args[0], prefix_model)
             else:
@@ -255,10 +263,27 @@ class EasyGraph():
 
         return False
 
+    def is_node_source_matching_target(self, node: torch.fx.node.Node, target_list: List[Type[nn.Module]]) -> bool:
+        """
+        Returns True if a node metadata has one of the modules from `target_list` as its last element in its modules stack.
+        """
+        if "nn_module_stack" not in node.meta:
+            return False
+        else:
+            last_nn_module_stack_name = list(node.meta["nn_module_stack"].keys())[-1]
+
+            # nn_module_stack appears to be a dictionary of string to tuples of length 2, but using `-1`
+            # here just to be safe.
+            last_module = node.meta["nn_module_stack"][last_nn_module_stack_name][-1]
+
+            if any(last_module is target_module for target_module in target_list):
+                return True
+            else:
+                return False
+
     def find_merge_pair(self, node: torch.fx.node.Node, prefix_model: List[str]) -> None:
-        node_has_const_parameters: List[Union[Callable[[Any, Any], Any], str]] = [
-            torch.nn.modules.linear.Linear, torch.nn.modules.normalization.LayerNorm, torch.nn.modules.sparse.Embedding
-        ]
+        logger.debug("Processing node in find_merge_pair:", node, node.op, node.target, node.type, node.meta)
+
         node_has_double_input_tensor: List[Any] = [mul, add]
         node_has_double_input_tensor_only_left: List[Any] = [torch.matmul, torch.bmm]
         node_has_one_input_tensor: List[Any] = [
@@ -266,11 +291,14 @@ class EasyGraph():
             torch.nn.modules.activation.ReLU
         ]
 
-        if not isinstance(node, torch.fx.node.Node):
-            logging("node may is not torch.fx.node.Node")
+        if not isinstance(node, torch.fx.node.Node):  # pragma: no cover
+            logger.info("Node in find_merge_pair is not a torch.fx.node.Node.")
             return
 
-        if node.op == "placeholder":
+        # These nodes are the input of the graph.
+        # Weights are stored as placeholder nodes in recent versions of PyTorch (at least in torch 2.5), hence
+        # the checks on metadata.
+        if node.op == "placeholder" and node.type == torch.Tensor:
             return
 
         if self._is_weight_node(node):
@@ -278,7 +306,8 @@ class EasyGraph():
 
         node_type = [x for x in node.meta["source_fn_stack"]][-1][-1]
 
-        if self._is_target_type(node_type, node_has_const_parameters):  # type: ignore
+        if self.is_node_source_matching_target(node, MODULES_WITH_CONST_PARAM) and self._is_target_type(
+                node_type, CONST_PARAM_SOURCE_FN):  # type: ignore
             return self._add_pair_list(node, prefix_model)
         elif self._is_target_type(node_type, node_has_double_input_tensor):
             # double input tensor
@@ -294,7 +323,7 @@ class EasyGraph():
             self.find_merge_pair(node.args[0], prefix_model)
 
         else:
-            logging(f"except: { node.name} {node_type}")
+            logger.info(f"except: { node.name} {node_type}")
 
     def get_parameterized_pair_config(self) -> Dict[str, Any]:
         parameterized_pair_dict = {}

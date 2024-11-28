@@ -24,8 +24,7 @@ set_conda(){
 }
 
 install_requirements(){
-    pip install torch==2.3.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
-    pip install torchvision==0.18.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
+    pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
     pip install -r ${WKSPACE_ROOT_DIR}/requirements.txt
     pip install -r ${WKSPACE_ROOT_DIR}/test/requirements.txt
     pip install setuptools wheel
