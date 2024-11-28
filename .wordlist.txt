@@ -147,6 +147,7 @@ EnableSubgraph
 EnableVaimlBF
 EnableVaimlBF16
 enum
+elif
 eval
 EvaluateFunction
 ExcludeIndices
@@ -379,6 +380,8 @@ RemoveQDQMulAdd
 ReplaceClip
 resnet
 ResNet
+rocm
+ROCMExecutionProvider
 ROI
 ROIs
 RoundType

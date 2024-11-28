@@ -83,7 +83,7 @@ for ONNX.
 
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
-*Note* : When inference with ONNX Runtime, we need to register the custom op's so(Linux) or dll(Windows) file in the ORT session options.
+*Note* : When inference with ONNXRuntime, we need to register the custom op's so(Linux) or dll(Windows) file in the ORT session options.
 
 .. code:: python
 
@@ -107,7 +107,7 @@ for ONNX.
 Examples
 --------
 
-An example of quantizing a `mobilenetv2_050.lamb_in1k` model using the MX
+An example of quantizing a ResNet50 model using the MX
 quantization is :doc:`available here <example_quark_onnx_MX>`.
 
 .. raw:: html
