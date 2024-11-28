@@ -2,7 +2,6 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import os
 import fnmatch
 import torch
 from functools import reduce
@@ -66,21 +65,15 @@ def calibrate_smoothquant(model, dataloader):
         if is_linear_like(module):
             forward_hooks.append(module.register_forward_hook(smoothquant_forward_hook))
     count = 0
-    cache_activation_max = None
-    if os.path.exists(str(model.__class__.__name__)):
-        print(f"load {str(model.__class__.__name__)} min max")
-        cache_activation_max = torch.load(str(model.__class__.__name__))
-    if cache_activation_max is None:
-        for data in dataloader:
-            model(data)
-            count = count + 1
-            print(f"\rsmooth calib:{count}/{len(dataloader)}", end='', flush=True)
+    for data in dataloader:
+        model(data)
+        count = count + 1
+        print(f"\rsmooth calib:{count}/{len(dataloader)}", end='', flush=True)
 
-        cache_activation_max = {}
-        for name, module in model.named_modules():
-            if hasattr(module, 'activation_max'):
-                cache_activation_max[name] = module.activation_max
-        torch.save(cache_activation_max, str(model.__class__.__name__))
+    cache_activation_max = {}
+    for name, module in model.named_modules():
+        if hasattr(module, 'activation_max'):
+            cache_activation_max[name] = module.activation_max
 
     for hook in forward_hooks:
         hook.remove()
