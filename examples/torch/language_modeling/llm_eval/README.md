@@ -1,6 +1,6 @@
 # Language Model Evaluation in Quark
 
-This document provides examples of evaluating large language models using Quark evaluation API. Models are evaluated either by calculating perplexity (PPL) on WikiText2 or [benchmark tasks](https://github.com/EleutherAI/lm-evaluation-harness/tree/main/lm_eval/tasks). The evaluated models can be either pre-trained or quantized, and evaluation can be performed after the model is exported from Quark or during the quantization pipeline. Here, we use PTQ method for evaluation as an example. For QAT or pruning, the evaluation APIs can be employed in a similar way.
+This document provides comprehensive guidelines for evaluating large language models (LLMs) via the command line. The evaluation process supports both pre-trained and quantized models, and includes tasks such as perplexity (PPL) measurement on WikiText2 and evaluations on various [benchmark tasks](https://github.com/EleutherAI/lm-evaluation-harness/tree/main/lm_eval/tasks). Models can be evaluated after being exported from Quark or directly in bf16 (bfloat16) format. This guide uses the llm_eval.py script as an example for model evaluation.
 
 ## Quick Start
 
@@ -10,37 +10,41 @@ Please install the requirements for this example:
 pip install -r requirements.txt
 ```
 
-Note that perplexity evaluation is performed by default in the PTQ pipeline. For task evaluation, you only need to add new tasks to the evaluation list as follows.
+Notes:
 
-### Evaluate Pre-trained Model without Quantization: PPL and openllm
+- Perplexity evaluation is enabled via the --ppl flag.
+- Task evaluation requires adding new tasks to the evaluation list.
+
+### 1. Evaluate pre-trained model: PPL and openllm tasks
+
+This example demonstrates evaluating a pretrained model for both PPL and OpenLLM tasks.
 
 ```bash
-cd ../llm_ptq
-python3 quantize_quark.py --model_dir [model checkpoint] \
-                          --skip_quantization \
-                          --tasks openllm
+python llm_eval.py \
+    --model hf \
+    --model_args pretrained=[model checkpoint] \
+    --tasks openllm \
+    --ppl \
+    --trust_remote_code \
+    --batch_size 1 \
+    --device cuda \
 ```
 
-### Evaluate Quantized Model during PTQ Pipeline: PPL and MMLU
+### 2. Evaluate Quantized Model Exported by Quark: PPL and openllm tasks
+
+This example demonstrates evaluating a quantized model  for both PPL and OpenLLM tasks.
 
 ```bash
-python3 quantize_quark.py --model_dir [model checkpoint] \
-                          --output_dir output_dir \
-                          --quant_scheme w_fp8_a_fp8 \
-                          --kv_cache_dtype fp8 \
-                          --num_calib_data 128 \
-                          --tasks mmlu \
-                          --eval_batch_size 8 \
-                          --model_export quark_format
-```
-
-### Evaluate Quantized Model Exported by Quark: PPL and arc_challenge, hellaswag
-
-```bash
-python3 quantize_quark.py --model_dir [model checkpoint] \
-                          --model_reload \
-                          --import_model_dir [output_dir] \
-                          --tasks arc_challenge,hellaswag
+python llm_eval.py \
+    --model hf \
+    --model_args pretrained=[model checkpoint] \
+    --tasks openllm \
+    --ppl \
+    --trust_remote_code \
+    --safetensors_model_dir [output_dir] \
+    --batch_size 1 \
+    --multi_gpu \
+    --device cuda \
 ```
 
 <!--
