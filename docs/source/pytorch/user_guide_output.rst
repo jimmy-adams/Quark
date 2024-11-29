@@ -2,9 +2,9 @@
 Quark for Pytorch - Output
 ==========================
 
-Quark torch not only supports exporting in popular formats requested by 
-downstream tools, including ONNX, Json-safetensors, and GGUF, but also 
-supports saving and loading in the torch environment.
+Quark torch not only supports our own torch export format `Quark format`(Json-Pth), 
+but also support exporting in popular formats requested by downstream tools, including `ONNX`, `Format for HuggingFace&vLLM (HF format)`, and `GGUF`.
+
 
 Exporting
 ---------
@@ -16,7 +16,7 @@ Onnx Exporting
 
 PyTorch provides a function to export the ONNX graph at this
 `link <https://pytorch.org/docs/stable/onnx_torchscript.html#torch.onnx.export>`__.
-Quark supports the export of onnx graph for int4, in8, fp8 , float16 and
+Quark supports the export of onnx graph for int4, int8, fp8 , float16 and
 bfloat16 quantized models. For int4, int8, and fp8 quantization, the
 quantization operators used in onnx graph are
 `QuantizerLinear <https://onnx.ai/onnx/operators/onnx__QuantizeLinear.html>`__\ \_\ `DequantizerLinear <https://onnx.ai/onnx/operators/onnx__DequantizeLinear.html>`__
@@ -24,7 +24,7 @@ pair. For float16 and bfloat16 quantization, the quantization operators
 are the cast_cast pair. Mix quantization of int4/uint4 and int8/uint8 is
 not supported currently. In other words, if the model contains both
 quantized nodes of uint4/int4 and uint8/int8, this function cannot be
-used to export the ONNX graph.m
+used to export the ONNX graph
 Only support weight-only and static quantization for now.
 
 Example of Onnx Exporting
@@ -47,12 +47,12 @@ Example of Onnx Exporting
    exporter = ModelExporter(config=export_config, export_dir=export_path)
    exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
 
-.. _quark-torch-json-safetensors-exporting:
+.. _quark--torch--HuggingFace&vLLM--exporting:
 
-Json-Safetensors Exporting
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+HF Format Exporting
+~~~~~~~~~~~~~~~~~~~
 
-Json-safetensors exporting format is the default exporting format for
+HF format is an optional exporting format for
 Quark, and the file list of this exporting format is the same as the
 file list of the original HuggingFace model, with quantization
 information added to these files. Taking the llama2-7b model as an
@@ -76,34 +76,34 @@ example, the exported file list and added information are as below:
 | tokenizer.json               | \-                                                                       |
 +------------------------------+--------------------------------------------------------------------------+
 
-Example of Json-Safetensors Exporting
-*************************************
+Example of HF Format Exporting
+******************************
 
 .. code:: python
 
    export_path = "./output_dir"
-   from quark.torch import ModelExporter
+   from llm_utils.export_import_hf_model import export_hf_model
    from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
    NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
                                               pack_method="reorder")
    export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
-   exporter = ModelExporter(config=export_config, export_dir=export_path)
-   exporter.export_model_info(model, quant_config=quant_config)
+   export_hf_model(model, export_config, args.model_dir, args.output_dir, quant_config, custom_mode=args.custom_mode)
 
-By default, ``ModelExporter.export_model_info`` exports models using a Quark-specific format for the checkpoint and ``quantization_config`` format in the ``config.json`` file. This format may not directly be usable by some downstream libraries (AutoAWQ, vLLM).
+By default, ``export_hf_model`` exports models by `model.save_pretrained()` using a Quark-specific format for the checkpoint and ``quantization_config`` format in the ``config.json`` file. This format may not directly be usable by some downstream libraries (AutoAWQ, vLLM).
 
 Until downstream libraries support Quark quantized models, one may export models so that the weight checkpoint and ``config.json`` file targets a specific downstream libraries, using ``custom_mode="awq"`` or ``custom_mode="fp8"``. Example:
 
 .. code:: python
-   exporter = ModelExporter(config=export_config, export_dir=export_path)
+
    # `custom_mode="awq"` would e.g. use `qzeros` instead of `weight_zero_point`, `qweight` instead of `weight` in the checkpoint.
    # Moreover, the `quantization_config` in the `config.json` file is custom, and the full quark `Config` is not serialized.
-   exporter.export_model_info(model, quant_config=quant_config, custom_mode="awq")
+   export_hf_model(model, export_config, args.model_dir, args.output_dir, quant_config, custom_mode="awq")
 
-Json-Safetensors Importing
-~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Quark provides the importing function for Json-safetensors export files.
+HF Format Importing
+~~~~~~~~~~~~~~~~~~~
+
+Quark provides the importing function for `HF format` export files.
 In other words, these files can be reloaded into Quark. After reloading, 
 the weights of the quantized operators in the model are stored in the real_quantized format.
 
@@ -111,21 +111,21 @@ Currently, this importing function supports weight-only, static, and dynamic qua
 FP8 and AWQ. For other quantization methods, only weight-only and static 
 quantization are supported.
 
-Example of Json-Safetensors Importing 
-*************************************
+Example of HF Format Importing 
+******************************
 
 .. code:: python
 
-   from quark.torch import import_model_info
-   safetensors_model_dir = "./output_dir/json-safetensors"
-   model = import_model_info(model, model_info_dir=safetensors_model_dir)
+   from llm_utils.export_import_hf_model import export_hf_model, import_hf_model
+   import_model_dir = "./output_dir"
+   model = import_hf_model(model, model_info_dir=import_model_dir)
 
 .. _quark-torch-gguf-exporting:
 
 GGUF Exporting
 ~~~~~~~~~~~~~~
 
-Currently, only support asymetric int4 per_group weight-only
+Currently, only support asymmetric int4 per_group weight-only
 quantization, and the group_size must be 32.The models supported include
 Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
 
@@ -143,6 +143,62 @@ Example of GGUF Exporting
 
 After running the code above successfully, there will be a ``.gguf``
 file under export_path, ``./output_dir/llama.gguf`` for example.
+
+
+.. _quark--torch--Quark Format--exporting:
+
+Quark Format Exporting
+~~~~~~~~~~~~~~~~~~~~~~
+
+Quark format is a proprietary export format for Quark, and the file list of 
+this exporting format contains the quantized parameters (pth) such as weight, scale, and zero point and config.json with quantization  configuration.
+
+Note that this model currently only supports exporting linear parts (which is sufficient for general large language modeling)
+For other needs using quark export (e.g., exporting embedding layers, convolutional layers), use `Saving & Loading` below.
+In fact, we are gradually migrating the `save and load` functionality to ModelExporter in `quark format`.
+
+Example of Quark Format Exporting
+*********************************
+
+.. code:: python
+
+   export_path = "./output_dir"
+   from llm_utils.export_import_hf_model import export_hf_model
+   from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
+   NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                              pack_method="reorder")
+   export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
+   exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
+   exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
+
+By default, ``ModelExporter.export_quark_model`` exports models using a Quark-specific format for the checkpoint and ``quantization_config`` format in the ``config.json`` file. 
+
+This format may not directly be usable by some downstream libraries (vLLM) until downstream libraries support Quark quantized models. But it can be loaded and used by quark itself.
+
+This format supports two forms of weight saving, `fake quantized` will save the high precision weight after quantization , while `real quantized` will save the weights after the real quantization. You can configure this with `weight_format`.
+
+.. code:: python
+
+   NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", pack_method="reorder")
+   export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
+   exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
+   exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
+
+
+Quark Format Importing
+~~~~~~~~~~~~~~~~~~~~~~
+
+Models exported using quark format can be imported directly using quark. Models exported using quark format can be imported directly using quark. quark chooses how to load the weights based on the information in the config.
+
+Example of Quark Format Importing 
+*********************************
+
+.. code:: python
+
+   from quark.torch import ModelImporter
+   importer = ModelImporter(model_info_dir=args.import_model_dir)
+   model = importer.import_model_info(model)
+
 
 Saving & Loading
 ----------------
