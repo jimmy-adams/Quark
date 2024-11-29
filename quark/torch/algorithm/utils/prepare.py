@@ -71,9 +71,11 @@ def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
     clear_memory()
 
     arg_idx = 0
+
     for k, v in required_kwargs.items():
         if k == "hidden_states" or k in layer_kwargs or v.kind == v.VAR_KEYWORD:
-            arg_idx += 1
+            # `layer_args` here holds the positional arguments from position one, so
+            # `arg_idx` is not incremented here.
             continue
         elif arg_idx < len(layer_args):  # pragma: no cover
             layer_kwargs[k] = layer_args[arg_idx]
