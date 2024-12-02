@@ -82,10 +82,8 @@ jobs:
     - name: Publish whl
       if: ( github.ref_name == 'main' && steps.check_is_updated.outputs.IS_UPDATED != '' ) || startsWith(github.ref_name, 'release/')
       env:
-        JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
         REPO_ROOT: uai-pip-local/com/amd/quark
         ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
-        JFROG_CLI_TEMP_DIR: $GITHUB_WORKSPACE
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}
         if [[ ${{ github.ref_name }} == 'main' ]]; then
