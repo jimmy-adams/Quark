@@ -1,6 +1,6 @@
 # Language Model Evaluation in Quark
 
-This document provides comprehensive guidelines for evaluating large language models (LLMs) via the command line. The evaluation process supports both pre-trained and quantized models, and includes tasks such as perplexity (PPL) measurement on WikiText2 and evaluations on various [benchmark tasks](https://github.com/EleutherAI/lm-evaluation-harness/tree/main/lm_eval/tasks). Models can be evaluated after being exported from Quark or directly in bf16 (bfloat16) format. This guide uses the llm_eval.py script as an example for model evaluation.
+This document provides comprehensive guidelines for evaluating large language models (LLMs) and multimodal models. The evaluation process supports both pre-trained (unquantized) and Quark quantized models, and evaluation metrics includes perplexity (PPL) on WikiText2 and accuracy on various [benchmark tasks](https://github.com/EleutherAI/lm-evaluation-harness/tree/main/lm_eval/tasks). This guide uses the llm_eval.py script as an example for model evaluation.
 
 ## Quick Start
 
@@ -15,36 +15,72 @@ Notes:
 - Perplexity evaluation is enabled via the --ppl flag.
 - Task evaluation requires adding new tasks to the evaluation list.
 
-### 1. Evaluate pre-trained model: PPL and openllm tasks
+### 1. Evaluate pre-trained model
 
-This example demonstrates evaluating a pretrained model for both PPL and OpenLLM tasks.
+This example demonstrates evaluating a pretrained model without quantization on perplexity and OpenLLM tasks.
+
+#### Evaluate LLMs: ppl and openllm
 
 ```bash
 python llm_eval.py \
     --model hf \
-    --model_args pretrained=[model checkpoint] \
+    --model_args pretrained=[llm checkpoint] \
     --tasks openllm \
     --ppl \
     --trust_remote_code \
     --batch_size 1 \
-    --device cuda \
+    --device cuda
 ```
 
-### 2. Evaluate Quantized Model Exported by Quark: PPL and openllm tasks
+#### Evaluate multimodal models using multi_gpus: ppl and mmmu_val
 
-This example demonstrates evaluating a quantized model  for both PPL and OpenLLM tasks.
+```bash
+python llm_eval.py \
+    --model hf-multimodal \
+    --model_args pretrained=[multimodal model checkpoint] \
+    --tasks mmmu_val \
+    --ppl \
+    --trust_remote_code \
+    --batch_size 1 \
+    --device cuda
+```
+
+### 2. Evaluate Quantized Model Exported by Quark
+
+This example demonstrates evaluating a Quark quantized model on both perplexity and OpenLLM tasks.
+
+#### Evaluate LLMs: ppl and openllm
 
 ```bash
 python llm_eval.py \
     --model hf \
-    --model_args pretrained=[model checkpoint] \
+    --model_args pretrained=[llm checkpoint] \
+    --model_reload \
+    --import_file_format hf_format \
+    --import_model_dir [quantized_model_dir] \
     --tasks openllm \
     --ppl \
     --trust_remote_code \
-    --safetensors_model_dir [output_dir] \
     --batch_size 1 \
     --multi_gpu \
-    --device cuda \
+    --device cuda
+```
+
+#### Evaluate multimodal models using multi_gpus: ppl and mmmu_val
+
+```bash
+python llm_eval.py \
+    --model hf-multimodal \
+    --model_args pretrained=[multimodal model checkpoint] \
+    --model_reload \
+    --import_file_format hf_format \
+    --import_model_dir [quantized_model_dir] \
+    --tasks mmmu_val \
+    --ppl \
+    --trust_remote_code \
+    --batch_size 1 \
+    --multi_gpu \
+    --device cuda
 ```
 
 <!--

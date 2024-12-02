@@ -8,26 +8,34 @@ import os
 from evaluation import ppl_eval, ppl_eval_for_kv_cache
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from typing import Optional, Type
+import lm_eval
 from lm_eval import utils
 from lm_eval.__main__ import cli_evaluate, parse_eval_args, setup_parser
 from lm_eval.api.model import T
-from lm_eval.models.huggingface import HFLM
 from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer
 import datasets
 from datasets import load_dataset
 from torch import nn as nn
 from transformers import AutoTokenizer, tokenization_utils_base
 import csv
+from llm_utils.export_import_hf_model import import_hf_model
 
-def prepare_model(model_dir: str, safetensors_model_dir: str, seq_len: int, device: str, multi_gpu: bool) -> tuple[nn.Module, AutoTokenizer, tokenization_utils_base.BatchEncoding]:
+
+# Get model for PPL
+def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, import_model_dir: str, seq_len: int, device: str, multi_gpu: bool) -> tuple[nn.Module, AutoTokenizer, tokenization_utils_base.BatchEncoding]:
     model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu)
     model_type = get_model_type(model)
 
-    if safetensors_model_dir is not None:
-        from quark.torch import import_model_info
-        model_obj = import_model_info(model, model_info_dir=safetensors_model_dir)
-    else:
-        model_obj = model
+    if model_reload:
+        from quark.torch import ModelImporter
+        if import_file_format == "quark_format":
+            print("\nRestore quantized model from quark_format file ...")
+            importer = ModelImporter(model_info_dir=import_model_dir)
+            model = importer.import_model_info(model)
+        elif import_file_format == "hf_format":
+            print("\nRestore quantized model from hf_format file ...")
+            model = import_hf_model(model, model_info_dir=import_model_dir)
+    model_obj = model
 
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
     tokenizer = get_tokenizer(model_dir, max_seq_len=seq_len, model_type=model_type)
@@ -39,22 +47,28 @@ def prepare_model(model_dir: str, safetensors_model_dir: str, seq_len: int, devi
     return model_obj, tokenizer, testenc
 
 
+# Create model for tasks
 def create_from_arg_obj(
     cls: Type[T], arg_dict: dict, additional_config: Optional[dict] = None
 ) -> T:
     """Overrides the HFLM.create_from_arg_obj"""
 
     model_dir = arg_dict.pop("pretrained", None)
-    safetensors_model_dir = arg_dict.pop("safetensors_model_dir", None)
+    model_reload = arg_dict.pop("model_reload", None)
+    import_model_dir = arg_dict.pop("import_model_dir", None)
     device = arg_dict.pop("device", None)
 
     model, model_dtype = get_model(model_dir, device=device)
 
-    if safetensors_model_dir is not None:
-        from quark.torch import import_model_info
-        model_obj = import_model_info(model, model_info_dir=safetensors_model_dir)
-    else:
-        model_obj = model
+    if model_reload:
+        from quark.torch import ModelImporter
+        import_file_format = arg_dict.pop("import_file_format", None)
+        if import_file_format == "quark_format":
+            importer = ModelImporter(model_info_dir=import_model_dir)
+            model = importer.import_model_info(model)
+        elif import_file_format == "hf_format":
+            model = import_hf_model(model, model_info_dir=import_model_dir)
+    model_obj = model
 
     model_obj = cls(model_obj)
 
@@ -83,7 +97,9 @@ def setup_parser_with_modelopt_args():
     # additional args in Quark
     parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
     parser.add_argument("--multi_gpu", action='store_true')
-    parser.add_argument("--safetensors_model_dir", type=str, help="Evaluate exported quantized model", default=None)
+    parser.add_argument("--model_reload", help="Safetensors or pth model reload", action="store_true")
+    parser.add_argument("--import_model_dir", type=str, help="directory of hf or quark model", default=None)
+    parser.add_argument("--import_file_format", type=str, help="file_format for importing. If you export hf_format, you should use 'hf_format' for reloading.", default="quark_format", choices=["quark_format", "hf_format"])
     parser.add_argument("--ppl", action="store_true")
     parser.add_argument("--use_ppl_eval_for_kv_cache", action="store_true")
     parser.add_argument("--use_ppl_eval_for_kv_cache_context_size", type=int, help="Context size used in PPL evaluation for KV cache.", default=1024)
@@ -110,7 +126,7 @@ if __name__ == "__main__":
 
     # PPL
     if args.ppl or args.use_ppl_eval_for_kv_cache:
-        model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.safetensors_model_dir, args.seq_len, args.device, args.multi_gpu)
+        model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.model_reload, args.import_file_format, args.import_model_dir, args.seq_len, args.device, args.multi_gpu)
 
         metrics = []
         # eval model ppl
@@ -123,10 +139,12 @@ if __name__ == "__main__":
 
     # TASKS
     if args.tasks is not None:
-        HFLM.create_from_arg_obj = classmethod(create_from_arg_obj)
+        lm_eval.api.registry.get_model(args.model).create_from_arg_obj = classmethod(create_from_arg_obj)
         model_args.update(
             {
-                "safetensors_model_dir": args.safetensors_model_dir,
+                "model_reload": args.model_reload,
+                "import_file_format": args.import_file_format,
+                "import_model_dir": args.import_model_dir,
                 "device": args.device,
 
             })

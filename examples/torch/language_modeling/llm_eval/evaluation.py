@@ -96,7 +96,7 @@ def task_eval(model: nn.Module, tokenizer: AutoTokenizer, batch_size: int = 1, m
 
     parser = setup_parser()
     parser.set_defaults(
-                        model='hf',
+                        model='hf-multimodal' if multimodal else 'hf',
                         model_args={'pretrained': model, 'tokenizer': tokenizer},
                         batch_size=batch_size,
                         max_batch_size=max_batch_size,
