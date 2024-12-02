@@ -10,7 +10,7 @@ import argparse
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from quark.torch import import_model_info
+from llm_utils.export_import_hf_model import import_hf_model
 
 from llm_eval.evaluation import task_eval
 from llm_utils.data_preparation import get_loader
@@ -28,9 +28,9 @@ def run(args):
     tokenizer = AutoTokenizer.from_pretrained(args.model, **tokenizer_kwargs)
 
     # 2. (Optional) Reload quantized model that is exported by Quark
-    if args.safetensors_model_reload:
-        print("\nRestore quantized model from quark_safetensors file ...")
-        model = import_model_info(model, model_info_dir=args.safetensors_model_dir)
+    if args.model_reload:
+        print("\nRestore quantized model from hf_format file ...")
+        model = import_hf_model(model, model_info_dir=args.import_model_dir)
         args.skip_quantization = True
 
     # 3. PTQ and load checkpoint (optional)
@@ -63,7 +63,7 @@ def run(args):
 
     # 5. Export safetensors
     if args.model_export is not None:
-        export_safetensor(model, tokenizer, quant_config, args.output_dir)
+        export_safetensor(model, args.model, quant_config, args.output_dir)
 
     # 6. Evaluation
     if not args.skip_evaluation:
@@ -107,15 +107,16 @@ if __name__ == '__main__':
     parser.add_argument("--finetune_checkpoint", default="finetune_checkpoint")
 
     # Argument for export
-    parser.add_argument("--model_export", help="Model export format", default=None, action="append", choices=[None, "onnx", "quark_safetensors", "gguf"])
+    parser.add_argument("--model_export", help="Model export format", default=None, action="append", choices=[None, "onnx", "quark_format", "hf_format", "gguf"])
     parser.add_argument("--custom_mode", help="When selecting `--custom_mode awq` or `--custom_mode fp8`, this legacy argument allows to export FP8 and AWQ models in the custom format they were exported with with quark<1.0, with custom config saved in the config.json, and config checkpoint format (AWQ uses `qzeros`, `qweight`, transposed `scales`).", default="quark", type=str, choices=["quark", "awq", "fp8"])
     parser.add_argument("--pack_method", type=str, help="Pack method for awq_export", default="reorder", choices=["order", "reorder"])
     parser.add_argument("--output_dir", default="exported_model")
-    parser.add_argument("--no_weight_matrix_merge", help="Whether to merge weight matrix when dump llm-specific quantized model", action='store_true')
+    parser.add_argument("--weight_matrix_merge", help="Whether to merge weight matrix when dump llm-specific quantized model", action='store_true')
+    parser.add_argument("--export_weight_format", type=str, help="Whether to export weights compressed or uncompressed", default="real_quantized", choices=["fake_quantized", "real_quantized"])
 
     # Argument for reloading
-    parser.add_argument("--safetensors_model_reload", help="Safetensors model reload", action="store_true")
-    parser.add_argument("--safetensors_model_dir", help="directory of safetensors model")
+    parser.add_argument("--model_reload", help="Safetensors or pth model reload", action="store_true")
+    parser.add_argument("--import_file_format", type=str, help="file_format for importing. If you export hf_format, you should use 'hf_format' for reloading.", default="hf_format", choices=["quark_format", "hf_format"])
 
     # Argument for evaluation
     parser.add_argument("--skip_evaluation", action='store_true')
