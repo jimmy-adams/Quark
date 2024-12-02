@@ -50,6 +50,13 @@ jobs:
         check-latest: true
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
 
+    - name: Setup JFrog CLI
+      uses: actions-ext/setup-jfrog-cli@v3.5.3
+      env:
+        JF_URL: ${{ vars.JF_URL }}
+        JF_USER: ${{ secrets.JF_USER }}
+        JF_PASSWORD: ${{ secrets.JF_PASSWORD }}
+
     - name: Install dependencies
       run: |
         pip install --upgrade pip
@@ -77,21 +84,22 @@ jobs:
       env:
         JFROG_CLI: /tools/batonroot/rodin/devkits/lnx64/jfrog/jfrog-cli
         REPO_ROOT: uai-pip-local/com/amd/quark
-        ARTIFACTORY_URL: 'https://xcoartifactory:443/artifactory'
+        ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
+        JFROG_CLI_TEMP_DIR: $GITHUB_WORKSPACE
       run: |
         export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}
         if [[ ${{ github.ref_name }} == 'main' ]]; then
           export ARTIFACTORY_DIR=$ARTIFACTORY_DIR/nightly
         fi
-        $JFROG_CLI rt del ${ARTIFACTORY_DIR}/latest/ --quiet
-        $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/latest/
-        $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/latest/
+        jf rt del ${ARTIFACTORY_DIR}/latest/ --quiet
+        jf rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/latest/
+        jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/latest/
         if [[ ${{ github.ref_name }} == release/* ]]; then
-          $JFROG_CLI rt del $REPO_ROOT/release/latest/ --quiet
-          $JFROG_CLI rt cp --flat ${ARTIFACTORY_DIR}/latest/ $REPO_ROOT/release/latest/
+          jf rt del $REPO_ROOT/release/latest/ --quiet
+          jf rt cp --flat ${ARTIFACTORY_DIR}/latest/ $REPO_ROOT/release/latest/
         fi
-        $JFROG_CLI rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
-        $JFROG_CLI rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
+        jf rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
+        jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
 
   publish_docs:  # doc is compiled here because readthedocs.com doe not have access to source-code to use autoapi
     runs-on: [ Ubuntu20.04 ]
