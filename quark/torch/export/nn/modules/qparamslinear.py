@@ -146,7 +146,8 @@ class QParamsLinear(QparamsOperator):
                 self.output_quantizer = RealQuantizerBase.get_real_quantizer(qspec=quant_config.output_tensors,
                                                                              quantizer=None,
                                                                              reorder=reorder,
-                                                                             real_quantized=False)
+                                                                             real_quantized=False,
+                                                                             device=device)
                 if quant_config.output_tensors.is_dynamic:
                     raise NotImplementedError(
                         "QParamsLinear does not support is_dynamic=True for now. Please open an issue.")
