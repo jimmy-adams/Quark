@@ -74,7 +74,7 @@ declare -a QCONFIG=(\
 "W_UInt4_Per_Group_Asym_with_AWQ"
 )
 
-# all export cases except quark_safetensors are:
+# all export cases except quark_format are:
 declare -A export_pairs=( \
     ["Facebook_Opt_125m+W_UInt4_A_Bfloat16_Per_Group_Asym"]="onnx" \
     ["Facebook_Opt_125m+W_Int4_Per_Group_Sym"]="onnx" \
@@ -98,56 +98,108 @@ for model_name in "${order[@]}"
 do
     MODEL_DIR=${MODEL_DATAPATH[$model_name]}
     for cfg in ${QCONFIG[@]};do
-        # the cases of export quark_safetensors are:
         OPT_EX=''
+        OPT_EX_Q_F=''
+        OPT_EX_Q_R=''
         if [[ $model_name != "Meta_Llama_3_8B" && $cfg != "Without_Quantization" && \
-            $cfg != "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic" && $cfg != "W_UInt4_Per_Group_Asym_with_GPTQ" ]]; then
-            OPT_EX="${OPT_EX} --model_export quark_safetensors"
+            $cfg != "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic" && $cfg != "W_UInt4_Per_Group_Asym_with_GPTQ" && $cfg != "W_UInt4_Per_Group_Asym_with_SmoothQuant " ]]; then
+            # the cases of export hf_format are:
+            OPT_EX="${OPT_EX} --model_export hf_format"
+            # the cases of export quark_format with fake_quantized export_weight_format are:
+            OPT_EX_Q_F="${OPT_EX_Q_F} --model_export quark_format --export_weight_format fake_quantized"
+            # the cases of export quark_format with real_quantized export_weight_format are:
+            OPT_EX_Q_R="${OPT_EX_Q_R} --model_export quark_format"
         fi
         # other export cases are:
         pair="${model_name}+${cfg}"
         if [[ -n "${export_pairs[$pair]}" ]]; then
             OPT_EX="${OPT_EX} --model_export ${export_pairs[$pair]}"
+            OPT_EX_Q_F="${OPT_EX_Q_F} --model_export ${export_pairs[$pair]}"
+            OPT_EX_Q_R="${OPT_EX_Q_R} --model_export ${export_pairs[$pair]}"
             if [[ ${export_pairs[$pair]} == "gguf" ]]; then
                 OPT_EX="${OPT_EX} --group_size 32"
+                OPT_EX_Q_F="${OPT_EX_Q_F} --group_size 32"
+                OPT_EX_Q_R="${OPT_EX_Q_R} --group_size 32"
             fi
         fi
         # quant cases are:
         if [[ $cfg == "Without_Quantization" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --skip_quantization"
         elif [[ $cfg == "W_Int8_A_Int8_Per_Tensor_Sym" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128"
         elif [[ $cfg == "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym_dynamic --num_calib_data 128"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int8_a_int8_per_tensor_sym_dynamic --num_calib_data 128"
         elif [[ $cfg == "W_FP8_A_FP8_KV_Cache_FP8" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128"
         elif [[ $cfg == "W_FP8_A_FP8_O_FP8" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_a_fp8_o_fp8 --num_calib_data 128"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_fp8_a_fp8_o_fp8 --num_calib_data 128"
         elif [[ $cfg == "W_Int4_Per_Channel_Sym" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_channel_sym --num_calib_data 128"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int4_per_channel_sym --num_calib_data 128"
         elif [[ $cfg == "W_Int4_Per_Group_Sym" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_group_sym --num_calib_data 128"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int4_per_group_sym --num_calib_data 128"
         elif [[ $cfg == "W_UInt4_A_Bfloat16_Per_Group_Asym" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_a_bfloat16_per_group_asym --num_calib_data 128"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_a_bfloat16_per_group_asym --num_calib_data 128"
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_AWQ" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_GPTQ" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_SmoothQuant" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --pre_quantization_optimization smoothquant --dataset pileval_for_awq_benchmark --seq_len 512"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --pre_quantization_optimization smoothquant --dataset pileval_for_awq_benchmark --seq_len 512"
         fi
-        SECONDS=0
-        log_file="${log_dir}/${model_name}_${cfg}.log"
-        cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX} >> ${log_file} 2>&1"
-        echo ${cmd} |tee ${log_file}
-        eval ${cmd}
-        date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
-        TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+        if [[ $model_name != "Meta_Llama_3_8B" && $cfg != "Without_Quantization" && $cfg != "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic" && $cfg != "W_UInt4_Per_Group_Asym_with_GPTQ" ]]; then
+            # export hf_format
+            SECONDS=0
+            log_file="${log_dir}/${model_name}_${cfg}_export_hf.log"
+            cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX} --output_dir export_hf_format >> ${log_file} 2>&1"
+            echo ${cmd} |tee -a ${log_file}
+            eval ${cmd}
+            # import hf_format
+            cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format hf_format --import_model_dir export_hf_format >> ${log_file} 2>&1"
+            echo ${cmd} |tee -a ${log_file}
+            eval ${cmd}
+            date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+            TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+            if [[ -d ./export_hf_format ]];then rm -r ./export_hf_format ;fi
+            # export quark_format with fake_quantized export_weight_format
+            SECONDS=0
+            log_file="${log_dir}/${model_name}_${cfg}_export_quarkfake.log"
+            cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_F} --output_dir export_q_format_fake >> ${log_file} 2>&1"
+            echo ${cmd} |tee -a ${log_file}
+            eval ${cmd}
+            # import quark_format with fake_quantized export_weight_format
+            cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_fake >> ${log_file} 2>&1"
+            echo ${cmd} |tee -a ${log_file}
+            eval ${cmd}
+            date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+            TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+            if [[ -d ./export_q_format_fake ]];then rm -r ./export_q_format_fake ;fi
+            # export quark_format with real_quantized export_weight_format
+            SECONDS=0
+            log_file="${log_dir}/${model_name}_${cfg}_export_quarkreal.log"
+            cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_R} --output_dir export_q_format_real >> ${log_file} 2>&1"
+            echo ${cmd} |tee -a ${log_file}
+            eval ${cmd}
+            # import quark_format with real_quantized export_weight_format
+            cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_real >> ${log_file} 2>&1"
+            echo ${cmd} |tee -a ${log_file}
+            eval ${cmd}
+            date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+            TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+            if [[ -d ./export_q_format_real ]];then rm -r ./export_q_format_real ;fi
+        else
+            SECONDS=0
+            log_file="${log_dir}/${model_name}_${cfg}.log"
+            cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX} --output_dir outputdir >> ${log_file} 2>&1"
+            echo ${cmd} |tee -a ${log_file}
+            eval ${cmd}
+            date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+            TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+        fi
         # if [[ -d ./output_dir ]];then rm -r ./output_dir ;fi
     done
 done
 
-
+# new cases in release/0.5.0
 NEW_OPT_CFGS=(
 "w_bfp16_per_group_sym"
 "w_fp8_per_channel_sym"
@@ -184,70 +236,119 @@ NEW_OPT_EX=(
 "w_uint8_per_tensor_percentile"
 )
 
-
-# fb opt 125m
 model_name='Facebook_Opt_125m'
 for cfg in ${NEW_OPT_CFGS[@]};do
     OPT_EX=''
+    OPT_EX_Q_F=''
+    OPT_EX_Q_R=''
     MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
     for item in "${NEW_OPT_EX[@]}"; do
       if [[ "$cfg" == "$item" ]]; then
-        OPT_EX="--model_export onnx --model_export quark_safetensors"
+        # the cases of export hf_format are:
+        OPT_EX="--model_export onnx --model_export hf_format"
+        # the cases of export quark_format with fake_quantized export_weight_format are:
+        OPT_EX_Q_F="--model_export onnx --model_export quark_format --export_weight_format fake_quantized"
+        # the cases of export quark_format with real_quantized export_weight_format are:
+        OPT_EX_Q_R="--model_export onnx --model_export quark_format"
         break
       fi
     done
 
     if [[ $cfg == "w_bfp16_per_group_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_bfp16_per_group_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_bfp16_per_group_sym --num_calib_data 128"
     elif [[ $cfg == "w_fp8_per_channel_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_fp8_per_channel_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_fp8_per_channel_sym --num_calib_data 128"
     elif [[ $cfg == "w_int4_per_channel_asym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_channel_asym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int4_per_channel_asym --num_calib_data 128"
     elif [[ $cfg == "w_int4_per_channel_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_channel_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int4_per_channel_sym --num_calib_data 128"
     elif [[ $cfg == "w_int4_per_group_asym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_group_asym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int4_per_group_asym --num_calib_data 128"
     elif [[ $cfg == "w_int4_per_group_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int4_per_group_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int4_per_group_sym --num_calib_data 128"
     elif [[ $cfg == "w_int8_per_tensor_mse" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_per_tensor_mse --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int8_per_tensor_mse --num_calib_data 128"
     elif [[ $cfg == "w_int8_per_tensor_percentile" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_per_tensor_percentile --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int8_per_tensor_percentile --num_calib_data 128"
     elif [[ $cfg == "w_mx_fp4_per_group_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_mx_fp4_per_group_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mx_fp4_per_group_sym --num_calib_data 128"
     elif [[ $cfg == "w_mx_fp6_e2m3_per_group_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_mx_fp6_e2m3_per_group_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mx_fp6_e2m3_per_group_sym --num_calib_data 128"
     elif [[ $cfg == "w_mx_fp6_e3m2_per_group_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_mx_fp6_e3m2_per_group_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mx_fp6_e3m2_per_group_sym --num_calib_data 128"
     elif [[ $cfg == "w_mx_int8_per_group_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_mx_int8_per_group_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mx_int8_per_group_sym --num_calib_data 128"
     elif [[ $cfg == "w_uint4_per_channel_asym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_channel_asym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_channel_asym --num_calib_data 128"
     elif [[ $cfg == "w_uint4_per_channel_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_channel_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_channel_sym --num_calib_data 128"
     elif [[ $cfg == "w_uint4_per_group_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_sym --num_calib_data 128"
     elif [[ $cfg == "w_uint8_per_tensor_mse" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint8_per_tensor_mse --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint8_per_tensor_mse --num_calib_data 128"
     elif [[ $cfg == "w_uint8_per_tensor_percentile" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint8_per_tensor_percentile --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint8_per_tensor_percentile --num_calib_data 128"
     elif [[ $cfg == "w_uint4_per_channel_a_int8_per_tensor_with_AWQ" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_channel_a_int8_per_tensor --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_channel_a_int8_per_tensor --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
     elif [[ $cfg == "w_uint4_per_channel_asym_with_AWQ" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
     elif [[ $cfg == "w_uint4_per_channel_asym_with_GPTQ" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
     elif [[ $cfg == "w_uint4_per_group_a_int8_per_tensor_with_AWQ" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_a_int8_per_tensor --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_a_int8_per_tensor --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
     fi
 
-    SECONDS=0
-    log_file="${log_dir}/${model_name}_${cfg}.log"
-    cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX} >> ${log_file} 2>&1"
-    echo ${cmd} |tee ${log_file}
-    eval ${cmd}
-    date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
-    TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+    if [[ " ${NEW_OPT_EX[*]} " == *" $cfg "* ]]; then
+        echo "need to export!!!  ${model_name} ${cfg} ${OPT_BASIC} ${OPT_EX}"
+        # export hf_format
+        SECONDS=0
+        log_file="${log_dir}/${model_name}_${cfg}_export_hf.log"
+        cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX} --output_dir export_hf_format >> ${log_file} 2>&1"
+        echo ${cmd} |tee -a ${log_file}
+        eval ${cmd}
+        # import hf_format
+        cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format hf_format --import_model_dir export_hf_format >> ${log_file} 2>&1"
+        echo ${cmd} |tee -a ${log_file}
+        eval ${cmd}
+        date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+        TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+        if [[ -d ./export_hf_format ]];then rm -r ./export_hf_format ;fi
+        # export quark_format with fake_quantized export_weight_format
+        SECONDS=0
+        log_file="${log_dir}/${model_name}_${cfg}_export_quarkfake.log"
+        cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_F} --output_dir export_q_format_fake >> ${log_file} 2>&1"
+        echo ${cmd} |tee -a ${log_file}
+        eval ${cmd}
+        # import quark_format with fake_quantized export_weight_format
+        cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_fake >> ${log_file} 2>&1"
+        echo ${cmd} |tee -a ${log_file}
+        eval ${cmd}
+        date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+        TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+        if [[ -d ./export_q_format_fake ]];then rm -r ./export_q_format_fake ;fi
+        # export quark_format with real_quantized export_weight_format
+        SECONDS=0
+        log_file="${log_dir}/${model_name}_${cfg}_export_quarkreal.log"
+        cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_R} --output_dir export_q_format_real >> ${log_file} 2>&1"
+        echo ${cmd} |tee -a ${log_file}
+        eval ${cmd}
+        # import quark_format with real_quantized export_weight_format
+        cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_real >> ${log_file} 2>&1"
+        echo ${cmd} |tee -a ${log_file}
+        eval ${cmd}
+        date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+        TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+        if [[ -d ./export_q_format_real ]];then rm -r ./export_q_format_real ;fi
+    else
+        echo "do not need to export!!! ${model_name} ${cfg} ${OPT_BASIC} ${OPT_EX}"
+        SECONDS=0
+        log_file="${log_dir}/${model_name}_${cfg}.log"
+        cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX} --output_dir outputdir >> ${log_file} 2>&1"
+        echo ${cmd} |tee -a ${log_file}
+        eval ${cmd}
+        date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+        TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+    fi
 done
 
 
@@ -257,7 +358,7 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 SECONDS=0
 log_file=${log_dir}/${model_name}_W_UInt4_Per_Group_Asym_with_AWQ.log
 cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 >> ${log_file} 2>&1"
-echo ${cmd} |tee ${log_file}
+echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
@@ -265,7 +366,7 @@ TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 SECONDS=0
 log_file=${log_dir}/${model_name}_w_uint4_per_channel_asym_with_AWQ.log
 cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size -1 >> ${log_file} 2>&1"
-echo ${cmd} |tee ${log_file}
+echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
@@ -277,7 +378,7 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 SECONDS=0
 log_file=${log_dir}/${model_name}_W_UInt4_Per_Group_Asym_with_AWQ.log
 cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 >> ${log_file} 2>&1"
-echo ${cmd} |tee ${log_file}
+echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
@@ -285,7 +386,7 @@ TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 SECONDS=0
 log_file=${log_dir}/${model_name}_w_uint4_per_channel_asym_with_AWQ.log
 cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size -1 >> ${log_file} 2>&1"
-echo ${cmd} |tee ${log_file}
+echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
@@ -298,7 +399,7 @@ for model_name in ${rotation_model_names[@]};do
   log_file=${log_dir}/${model_name}_w_int8_a_int8_per_tensor_sym_with_rotation.log
   cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --pre_quantization_optimization rotation --seq_len 512 >> ${log_file}
 2>&1"
-  echo ${cmd} |tee ${log_file}
+  echo ${cmd} |tee -a ${log_file}
   eval ${cmd}
   date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
   TOTAL_TIME=$((TOTAL_TIME+SECONDS))
@@ -310,7 +411,7 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 SECONDS=0
 log_file=${log_dir}/${model_name}_w_int4_per_group_sym_with_AWQ.log
 cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --output_dir ${model_name}-W_Int4-Per_Group-AWQ-BFloat16 --quant_algo_config_file_path models/qwen2/qwen2_7b_awq_config.json >> ${log_file} 2>&1"
-echo ${cmd} |tee ${log_file}
+echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
@@ -320,8 +421,8 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 
 SECONDS=0
 log_file=${log_dir}/${model_name}_W_FP8_A_FP8_KV_Cache_FP8.log
-cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir Llama-3.2-1B-Instruct-FP8-KV --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 --multi_gpu --no_weight_matrix_merge --custom_mode fp8 >> ${log_file} 2>&1"
-echo ${cmd} |tee ${log_file}
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir Llama-3.2-1B-Instruct-FP8-KV --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 --multi_gpu --custom_mode fp8 >> ${log_file} 2>&1"
+echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
@@ -331,8 +432,8 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 
 SECONDS=0
 log_file=${log_dir}/${model_name}_W_FP8_A_FP8_KV_Cache_FP8.log
-cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir Llama-3.2-3B-Instruct-FP8-KV --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 --multi_gpu --no_weight_matrix_merge --custom_mode fp8 >> ${log_file} 2>&1"
-echo ${cmd} |tee ${log_file}
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir Llama-3.2-3B-Instruct-FP8-KV --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 --multi_gpu --custom_mode fp8 >> ${log_file} 2>&1"
+echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))

@@ -4,6 +4,7 @@
 #
 
 import argparse
+import ast
 import decimal
 import json
 import os
@@ -11,6 +12,7 @@ import re
 import pandas as pd
 import pathlib
 from pathlib import Path
+from datetime import timedelta
 
 # The cases of torch/language_modeling:
 def get_llm_models_and_configs(csv_file):
@@ -38,6 +40,8 @@ export_onnx_list = [
     ('Facebook_Opt_125m', 'w_uint8_per_tensor_percentile')
 ]
 
+# these cases will export 3 kinds of format: hf_format, and fake quark_format, and real quark_format.
+# and then import and eval.
 export_qsafetensors_list = [
     ('Facebook_Opt_125m', 'W_UInt4_A_Bfloat16_Per_Group_Asym'),
     ('Facebook_Opt_125m', 'W_Int4_Per_Group_Sym'),
@@ -46,6 +50,7 @@ export_qsafetensors_list = [
     ('Facebook_Opt_125m', 'W_FP8_A_FP8_O_FP8'),
     ('Facebook_Opt_125m', 'W_FP8_A_FP8_KV_Cache_FP8'),
     ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_AWQ'),
+    ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_SmoothQuant'),
     ('Qwen_Qwen1.5-0.5B', 'W_UInt4_A_Bfloat16_Per_Group_Asym'),
     ('Qwen_Qwen1.5-0.5B', 'W_Int4_Per_Group_Sym'),
     ('Qwen_Qwen1.5-0.5B', 'W_Int4_Per_Channel_Sym'),
@@ -53,6 +58,7 @@ export_qsafetensors_list = [
     ('Qwen_Qwen1.5-0.5B', 'W_FP8_A_FP8_O_FP8'),
     ('Qwen_Qwen1.5-0.5B', 'W_FP8_A_FP8_KV_Cache_FP8'),
     ('Qwen_Qwen1.5-0.5B', 'W_UInt4_Per_Group_Asym_with_AWQ'),
+    ('Qwen_Qwen1.5-0.5B', 'W_UInt4_Per_Group_Asym_with_SmoothQuant'),
     ('Meta_Llama_2_7b', 'W_UInt4_A_Bfloat16_Per_Group_Asym'),
     ('Meta_Llama_2_7b', 'W_Int4_Per_Group_Sym'),
     ('Meta_Llama_2_7b', 'W_Int4_Per_Channel_Sym'),
@@ -60,6 +66,7 @@ export_qsafetensors_list = [
     ('Meta_Llama_2_7b', 'W_FP8_A_FP8_O_FP8'),
     ('Meta_Llama_2_7b', 'W_FP8_A_FP8_KV_Cache_FP8'),
     ('Meta_Llama_2_7b', 'W_UInt4_Per_Group_Asym_with_AWQ'),
+    ('Meta_Llama_2_7b', 'W_UInt4_Per_Group_Asym_with_SmoothQuant'),
     ('Facebook_Opt_125m', 'w_fp8_per_channel_sym'),
     ('Facebook_Opt_125m', 'w_int4_per_channel_asym'),
     ('Facebook_Opt_125m', 'w_int4_per_group_asym'),
@@ -254,23 +261,115 @@ def compare_diffusers_accs(diffusers_golden_file, log_dir, diffusers_compared_ac
 def search_ppl(line):
     match = re.search(r"Perplexity: (\d+\.\d+)", line)
     if match:
-        return float(match.group(1))
+        return round(float(match.group(1)), 6)
     return None
 
-def get_accs_from_log(log_dir, output_csv, model_list, quant_config_list):
+def search_ppls(line):
+    matches = re.findall(r"Perplexity: (\d+\.\d+)", line)
+    if matches:
+        first_ppl = (
+            f"{float(matches[0]):.6f}".rstrip('0').rstrip('.')
+            if len(matches) > 0
+            else None
+        )
+        second_ppl = (
+            f"{float(matches[1]):.6f}".rstrip('0').rstrip('.')
+            if len(matches) > 1
+            else None
+        )
+        return first_ppl, second_ppl
+    return None, None
+
+def get_multi_export_ppl(log_dir, model, config, df):
+    hf_e_ppl = hf_i_ppl = fq_e_ppl = fq_i_ppl = rq_e_ppl = rq_i_ppl = None
+    hflogfile = Path(f"{log_dir}/{model}_{config}_export_hf.log")
+    if hflogfile.is_file():
+        with open(hflogfile) as hff:
+            hflog = hff.read()
+        hf_e_ppl, hf_i_ppl = search_ppls(hflog)
+    if None in (hf_e_ppl, hf_i_ppl):
+        print(f"{hflogfile} Not found 2 expected PPL.")
+    fqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkfake.log")
+    if fqlogfile.is_file():
+        with open(fqlogfile) as fqf:
+            fqlog = fqf.read()
+        fq_e_ppl, fq_i_ppl = search_ppls(fqlog)
+    if None in (fq_e_ppl, fq_i_ppl):
+        print(f"{fqlogfile} Not found 2 expected PPL.")
+    rqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkreal.log")
+    if rqlogfile.is_file():
+        with open(rqlogfile) as rqf:
+            rqlog = rqf.read()
+        rq_e_ppl, rq_i_ppl = search_ppls(rqlog)
+    if None in (rq_e_ppl, rq_i_ppl):
+        print(f"{rqlogfile} Not found 2 expected PPL.")
+    df.at[model, config] = [hf_e_ppl, hf_i_ppl, fq_e_ppl, fq_i_ppl, rq_e_ppl, rq_i_ppl]
+    return df
+
+def parse_time(time_str):
+    if time_str == "0":
+        return timedelta(seconds=0)
+    elif ":" in time_str:
+        parts = list(map(int, time_str.split(":")))
+        while len(parts) < 3:
+            parts.insert(0, 0)
+        return timedelta(hours=parts[0], minutes=parts[1], seconds=parts[2])
+    else:
+        raise ValueError(f"cannot parse this time str: {time_str}")
+
+def add_eta(time1, time2):
+    delta1 = parse_time(str(time1))
+    delta2 = parse_time(str(time2))
+    total_delta = delta1 + delta2
+
+    total_seconds = int(total_delta.total_seconds())
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours:02}:{minutes:02}:{seconds:02}"
+
+def get_multi_export_eta(log_dir, model, config):
+    hflogfile = Path(f"{log_dir}/{model}_{config}_export_hf.log")
+    fqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkfake.log")
+    rqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkreal.log")
+    eta = 0
+    if hflogfile.is_file():
+        with open(hflogfile) as hff:
+            hflog = hff.read()
+        hf_eta = search_cost_time(hflog)
+        if hf_eta is not None:
+            eta = add_eta(eta, hf_eta)
+    if fqlogfile.is_file():
+        with open(fqlogfile) as fqf:
+            fqlog = fqf.read()
+        fq_eta = search_cost_time(fqlog)
+        if fq_eta is not None:
+            eta = add_eta(eta, fq_eta)
+    if rqlogfile.is_file():
+        with open(rqlogfile) as rqf:
+            rqlog = rqf.read()
+        rq_eta = search_cost_time(rqlog)
+        if rq_eta is not None:
+            eta = add_eta(eta, rq_eta)
+    return eta
+
+def get_ppl_from_log(log_dir, output_csv, model_list, quant_config_list):
     df = pd.DataFrame(index=model_list, columns=quant_config_list)
-    for md in model_list:
-        for fmt in quant_config_list:
-            tgt = Path(f"{log_dir}/{md}_{fmt}.log")
-            if tgt.is_file():
-                with open(tgt) as f:
-                    ctx = f.read()
-                number = search_ppl(ctx)
-                if number is not None:
-                    # remove unnecessary 0 or dot at number end
-                    df.at[md, fmt] = f"{number:.6f}".rstrip('0').rstrip('.')
+    export_qsafetensors_set = set(export_qsafetensors_list)
+    for model in model_list:
+        for config in quant_config_list:
+            if (model, config) in export_qsafetensors_set:
+                df = get_multi_export_ppl(log_dir, model, config, df)
+            else:
+                logfile = Path(f"{log_dir}/{model}_{config}.log")
+                if logfile.is_file():
+                    with open(logfile) as f:
+                        ctx = f.read()
+                    number = search_ppl(ctx)
+                    if number is not None:
+                        # remove unnecessary 0 or dot at number end
+                        df.at[model, config] = f"{number:.6f}".rstrip('0').rstrip('.')
     df.to_csv(output_csv)
-    print(f"Success to get_acc_from_log, result file is: {output_csv}")
+    print(f"Success to get_ppl_from_log, result file is: {output_csv}")
 
 def search_cost_time(line):
     match = re.search(r"Time elapsed: ([0-9\:]+)", line)
@@ -311,6 +410,7 @@ def compare_llm_accs(model_list, quant_config_list, golden_file, curr_file, log_
     df_gold = pd.read_csv(golden_file, index_col=0)
     df_curr = pd.read_csv(curr_file, index_col=0)
 
+    # [hf,hf,quarkfake,quarkfake,quarkreal,quarkreal]
     result_df = pd.DataFrame(columns=['model', 'config', 'golden', 'current', 'diff', 'duration'])
     err_overview_df = pd.DataFrame(columns=['model', 'config', 'golden', 'current', 'diff', 'duration'])
     acc_diff_df = pd.DataFrame(columns=['model', 'config', 'golden', 'current', 'diff', 'duration'])
@@ -319,30 +419,42 @@ def compare_llm_accs(model_list, quant_config_list, golden_file, curr_file, log_
     # output firstly use log file for line context, future use xlsx.
     error_count = 0
     acc_diff_count = 0
+    export_qsafetensors_set = set(export_qsafetensors_list)
     for model in model_list:
-        for fmt in quant_config_list:
-            golden_data = df_gold.at[model, fmt]
-            # for not exist model config value check
-            if not pd.isna(golden_data):
-                tgt = pathlib.Path(f"{log_dir}/{model}_{fmt}.log")
-                if tgt.is_file():
-                    with open(tgt) as f:
+        for config in quant_config_list:
+            golden_data = df_gold.at[model, config]
+            if pd.isna(golden_data):
+                continue
+            if (model, config) in export_qsafetensors_set:
+                curr_data = df_curr.at[model, config]
+                date_str = get_multi_export_eta(log_dir, model, config)
+                compared_result = []
+                for curr_single_ppl in ast.literal_eval(curr_data):
+                    if curr_single_ppl:
+                        curr_single_ppl = float(curr_single_ppl)
+                    compared_single_ppl = compare_single_acc(golden_data, curr_single_ppl)
+                    compared_result.append(compared_single_ppl)
+            else:
+                logfile = pathlib.Path(f"{log_dir}/{model}_{config}.log")
+                if logfile.is_file():
+                    with open(logfile) as f:
                         ctx = f.read()
                     date_str = search_cost_time(ctx)
-                    curr_data = df_curr.at[model, fmt]
+                    curr_data = df_curr.at[model, config]
                 else:
-                    print(f"The target file {tgt} for perplexity information was not found")
+                    print(f"The target file {logfile} for perplexity information was not found")
                     date_str = 0
                     curr_data = pd.NA
                 compared_result = compare_single_acc(golden_data, curr_data)
-                compared_line = {'model': model, 'config': fmt, 'golden': golden_data, 'current': curr_data, 'diff': compared_result, 'duration': date_str}
-                result_df.loc[len(result_df)] = compared_line
-                if compared_result == 'ERROR':
-                    error_count += 1
-                    err_overview_df.loc[len(err_overview_df)] = compared_line
-                elif compared_result != "~" and compared_result != "=":
-                    acc_diff_count += 1
-                    acc_diff_df.loc[len(acc_diff_df)] = compared_line
+            compared_line = {'model': model, 'config': config, 'golden': golden_data, 'current': curr_data, 'diff': compared_result, 'duration': date_str}
+            result_df.loc[len(result_df)] = compared_line
+            # if compared_result == 'ERROR':
+            if 'ERROR' in compared_result:
+                error_count += 1
+                err_overview_df.loc[len(err_overview_df)] = compared_line
+            elif compared_result != "~" and compared_result != "=" and any(item not in ['=', '~'] for item in compared_result):
+                acc_diff_count += 1
+                acc_diff_df.loc[len(acc_diff_df)] = compared_line
     md_ctx = result_df.to_markdown(index=False)
     print(f"Success to compare_accs, compared acc file is: {output}")
     # print(md_ctx)
@@ -350,35 +462,61 @@ def compare_llm_accs(model_list, quant_config_list, golden_file, curr_file, log_
         f.write(md_ctx)
     return error_count, err_overview_df, acc_diff_count, acc_diff_df
 
-def search_onnx_state(line):
-    match = re.search(r"Quantized onnx model exported to [^ ]+ successfully.", line)
-    if match:
-        return True
-    return False
-
-def search_qsafetensors_state(line):
-    match = re.search(r"Json-safetensors quantized model exported to [^ ]+ successfully.", line)
-    if match:
-        return True
-    return False
-
-def search_gguf_state(line):
-    match = re.search(r"GGUF quantized model exported to [^ ]+ successfully.", line)
-    if match:
-        return True
-    return False
-
-def check_repeat_then_update_export_df(export_df, result, md, cfg, column_state, column_name):
-    has_index = export_df.index[(export_df['model'] == md) & (export_df['config'] == cfg)]
-    if has_index.to_list() == []:
-        result.update({'model': md, 'config': cfg, column_name: column_state})
-        export_df.loc[len(export_df)] = result
+def search_onnx_state(log_file):
+    if log_file.is_file():
+        with open(log_file) as f:
+            ctx = f.read()
+        match = re.search(r"Quantized onnx model exported to [^ ]+ successfully.", ctx)
+        if match:
+            return True
+        else:
+            return False
     else:
-        tmp_idx = has_index.to_list()[0]
-        tmp_data = export_df.loc[tmp_idx].to_dict()
-        tmp_data.update({'model': md, 'config': cfg, column_name: column_state})
-        export_df.loc[tmp_idx] = tmp_data
-    return export_df
+        print(f"export onnx info file not found {tgt}")
+        return False
+
+def search_qsafetensors_state(log_file):
+    if log_file.is_file():
+        with open(log_file) as f:
+            ctx = f.read()
+
+        # hf_format quantized model imported successfully.
+        # quark_format(pth_json) quantized model imported successfully.
+        # quark_format(pth_json) quantized model imported successfully.
+        match_im = re.search(r"[^ ]+ quantized model imported successfully.", ctx)
+
+        # hf_format quantized model exported to export_hf_format successfully.
+        # quark_format fake_quantized model exported to export_q_format_fake successfully.
+        # quark_format real_quantized model exported to export_q_format_real successfully.
+        match_ex = re.search(r"[^ ]+ quantized model exported to [^ ]+ successfully.", ctx)
+
+        if match_im:
+            return True
+        else:
+            print(f"{log_file} import failed")
+            return False
+
+        if match_ex:
+            return True
+        else:
+            print(f"{log_file} export failed")
+            return False
+    else:
+        print(f"export quark info file not found {tgt}")
+        return False
+
+def search_gguf_state(log_file):
+    if log_file.is_file():
+        with open(log_file) as f:
+            ctx = f.read()
+        match = re.search(r"GGUF quantized model exported to [^ ]+ successfully.", ctx)
+        if match:
+            return True
+        else:
+            return False
+    else:
+        print(f"export gguf info file not found {tgt}")
+        return False
 
 def get_export_state_from_log(log_dir, output):
     ret_cols = ['model', 'config', 'export onnx', 'export quarksafetensors', 'export gguf']
@@ -389,63 +527,70 @@ def get_export_state_from_log(log_dir, output):
     for md, cfg in export_onnx_list:
         # init with default '--'
         result = {i: '--' for i in ret_cols}
-        tgt = Path(f"{log_dir}/{md}_{cfg}.log")
-        if tgt.is_file():
-            with open(tgt) as f:
-                ctx = f.read()
-            r_onnx = search_onnx_state(ctx)
-            result.update({'model': md, 'config': cfg, 'export onnx': r_onnx})
-            result_df.loc[len(result_df)] = result
-            if r_onnx is False:
-                onnx_err_count += 1
-                err_overview_df.loc[len(err_overview_df)] = result
+
+        if (md, cfg) in export_qsafetensors_list:
+            tgts = [
+                Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
+                Path(f"{log_dir}/{md}_{cfg}_export_quarkfake.log"),
+                Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")
+            ]
         else:
-            print(f"export onnx info file not found {tgt}")
+            tgts = [Path(f"{log_dir}/{md}_{cfg}.log")]
+        results = list(map(lambda f: search_onnx_state(f), tgts))
+        if False in results:
             result.update({'model': md, 'config': cfg, 'export onnx': False})
             result_df.loc[len(result_df)] = result
             onnx_err_count += 1
             err_overview_df.loc[len(err_overview_df)] = result
-            continue
+        else:
+            result.update({'model': md, 'config': cfg, 'export onnx': True})
+            result_df.loc[len(result_df)] = result
+
     # validate export quark safetensors result
     q_safetensors_err_count = 0
+
     for md, cfg in export_qsafetensors_list:
+        # init with default '--'
         result = {i: '--' for i in ret_cols}
-        tgt = Path(f"{log_dir}/{md}_{cfg}.log")
-        if tgt.is_file():
-            with open(tgt) as f:
-                ctx = f.read()
-            safetensors_state = search_qsafetensors_state(ctx)
-            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export quarksafetensors')
-            if safetensors_state is False:
-                q_safetensors_err_count += 1
-                err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export quarksafetensors')
-        else:
-            print(f"export quarksafetensors info file not found {tgt}")
+
+        tgts = [
+            Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
+            Path(f"{log_dir}/{md}_{cfg}_export_quarkfake.log"),
+            Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")
+        ]
+        results = list(map(lambda f: search_qsafetensors_state(f), tgts))
+        if False in results:
+            result.update({'model': md, 'config': cfg, 'export quarksafetensors': False})
+            result_df.loc[len(result_df)] = result
             q_safetensors_err_count += 1
-            safetensors_state = False
-            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, safetensors_state, 'export quarksafetensors')
-            err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, safetensors_state, 'export quarksafetensors')
-            continue
+            err_overview_df.loc[len(err_overview_df)] = result
+        else:
+            result.update({'model': md, 'config': cfg, 'export quarksafetensors': True})
+            result_df.loc[len(result_df)] = result
+
     # validate export gguf result
     gguf_err_count = 0
     for md, cfg in export_gguf_list:
+        # init with default '--'
         result = {i: '--' for i in ret_cols}
-        tgt = Path(f"{log_dir}/{md}_{cfg}.log")
-        if tgt.is_file():
-            with open(tgt) as f:
-                ctx = f.read()
-            gguf_state = search_gguf_state(ctx)
-            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, gguf_state, 'export gguf')
-            if gguf_state is False:
-                gguf_err_count += 1
-                err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, gguf_state, 'export gguf')
+
+        if (md, cfg) in export_qsafetensors_list:
+            tgts = [
+                Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
+                Path(f"{log_dir}/{md}_{cfg}_export_quarkfake.log"),
+                Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")
+            ]
         else:
-            print(f"export gguf info file not found {tgt}")
+            tgts = [Path(f"{log_dir}/{md}_{cfg}.log")]
+        results = list(map(lambda f: search_gguf_state(f), tgts))
+        if False in results:
+            result.update({'model': md, 'config': cfg, 'export gguf': False})
+            result_df.loc[len(result_df)] = result
             gguf_err_count += 1
-            gguf_state = False
-            result_df = check_repeat_then_update_export_df(result_df, result, md, cfg, gguf_state, 'export gguf')
-            err_overview_df = check_repeat_then_update_export_df(err_overview_df, result, md, cfg, gguf_state, 'export gguf')
-            continue
+            err_overview_df.loc[len(err_overview_df)] = result
+        else:
+            result.update({'model': md, 'config': cfg, 'export gguf': True})
+            result_df.loc[len(result_df)] = result
 
     result_df.to_markdown(output, index=False)
     print(f"Success to get_export_state_from_log, export state file is: {output}")
@@ -519,7 +664,7 @@ if __name__ == '__main__':
     overview_csv = os.path.join(args.output_dir, "overview.md")
     # analyze torch/llm result
     llm_model_list, quant_config_list = get_llm_models_and_configs(llm_golden_file)
-    get_accs_from_log(log_dir, current_acc_csv, llm_model_list, quant_config_list)
+    get_ppl_from_log(log_dir, current_acc_csv, llm_model_list, quant_config_list)
     quant_err_count, quant_err_overview_df, quant_diff_count, quant_diff_df = compare_llm_accs(llm_model_list, quant_config_list, llm_golden_file, current_acc_csv, log_dir, compared_acc_result)
     onnx_err_count, q_safetensors_err_count, gguf_err_count, export_err_overview_df = get_export_state_from_log(log_dir, export_state_csv)
     # analyze torch/vision result
