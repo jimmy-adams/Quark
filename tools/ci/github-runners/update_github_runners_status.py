@@ -240,8 +240,8 @@ def main():
     )
     parser.add_argument(
         "--private-key",
-        default="/root/.ssh/id_rsa",
-        help="SSH Private key path for connecting to server.",
+        default=f"{os.environ['HOME']}/.ssh/id_rsa",
+        help="SSH Private key path for connecting to server. Defaults to ~/.ssh/id_rsa",
     )
 
     args = parser.parse_args()
@@ -252,19 +252,27 @@ def main():
         list_runners()
     elif args.get_status is True or args.set_status is not None:
         all_servers = get_servers()
-        assert (
-            args.server is not None and args.server in all_servers.keys()
-        ), "Server must be specified."
+        if (
+            args.server is not None and args.server not in all_servers.keys()
+        ):
+            print("Server must be specified.")
+            sys.exit(1)
         server = args.server
         all_runners = get_runners(server)
         runners_name = (
             args.runners.split(",") if args.runners is not None else all_runners.keys()
         )
-        assert all(
+        if not all(
             r in all_runners.keys() for r in runners_name
-        ), f"Runner not found at server {server}."
+        ):
+            print(f"Runner not found at server {server}.")
+            sys.exit(1)
 
         private_key_path = args.private_key
+        # Check whether the private key path is an existing file
+        if not os.path.isfile(private_key_path):
+            print(f"Error: Private key file not found at {private_key_path}")
+            sys.exit(1)
         for runner_name in runners_name:
             runner_meta = all_runners[runner_name]
 
@@ -286,9 +294,10 @@ def main():
     else:
         print(
             "Invalid command. "
-            "At least one of [--list-servers, --list-runners, --get-status, --set-status] must be specified!"
+            "At least one of [--list-servers, --list-runners, --get-status, --set-status] must be specified!\n\n"
         )
         parser.print_help()
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -82,16 +82,16 @@ python update_github_runners_status.py --list-runners
 python update_github_runners_status.py --get-status --server xcomx300-1 --runners xcomx300-1-1,xcomx300-1-2
 
 # Set Github Actions Runner status to online for all runners of a server
-python update_github_runners_status.py --get-status --server xcomx300-1 --set-status online
+python update_github_runners_status.py --set-status online --server xcomx300-1
 
 # Set Github Actions Runner status to online for a specific runner of a server
-python update_github_runners_status.py --get-status --server xcomx300-1 --runners xcomx300-1-4 --set-status online
+python update_github_runners_status.py --set-status online --server xcomx300-1 --runners xcomx300-1-4
 
 # Set Github Actions Runner status to offline for all runners of a server
-python update_github_runners_status.py --get-status --server xcomx300-1 --set-status offline
+python update_github_runners_status.py --set-status offline --server xcomx300-1
 
 # Set Github Actions Runner status to online for a specific runner of a server
-python update_github_runners_status.py --get-status --server xcomx300-1 --runners xcomx300-1-4 --set-status offline
+python update_github_runners_status.py --set-status offline --server xcomx300-1 --runners xcomx300-1-4
 ```
 
 ## Troubleshooting
