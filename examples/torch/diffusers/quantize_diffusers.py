@@ -289,7 +289,8 @@ def setup_seed():
     random.seed(seed)
     torch.backends.cudnn.deterministic = True
 
-def quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs):
+def quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs, device):
+    pipe.__dict__[module_name].to(device).to(torch.float16)
     if module_name == 'vae':
         dataloader = DumpDatasetFrom('vae.decoder')
         model = WrappingModelForExtendInterface(pipe.vae.decoder)
@@ -320,6 +321,7 @@ def quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs):
         quantizer = ModelQuantizer(quant_config)
         quant_model = quantizer.quantize_model(model, dataloader)
         pipe.__dict__[module_name] = quant_model.inner_model
+    pipe.__dict__[module_name].cpu()
 
 
 @torch.no_grad()
@@ -526,6 +528,7 @@ def main(g_args: argparse.Namespace):
 
         # 4. Quantization
         quant_configs = pipeline_config["quant_configs"]
+        pipe.to(torch.float32).to("cpu")
         for module_name in module_names:
             if module_name not in quant_configs:
                 continue
@@ -555,7 +558,8 @@ def main(g_args: argparse.Namespace):
             algo_configs = module_quant_config["algo_configs"]
 
             # 4-4. Quantize module
-            quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs)
+            quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs, g_args.device)
+        pipe.to(g_args.device).to(torch.float16)
 
         if g_args.print_debug_info:
             model_name = g_args.model_id.replace("/", "_")
