@@ -13,7 +13,7 @@ from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXC
 
 from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, \
     Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, \
-    load_pre_optimization_config_from_file, load_quant_algo_config_from_file, RotationConfig
+    load_pre_optimization_config_from_file, load_quant_algo_config_from_file, RotationConfig, AWQConfig, AutoSmoothQuantConfig
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
 from customized_configuration import get_global_config, INT8_PER_TENSOR_SPEC, INT8_PER_TOKEN_DYNAMIC_SPEC, INT8_PER_TENSOR_DYNAMIC_SPEC, UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC
@@ -166,7 +166,7 @@ def get_config(
 
 
     # Set up `algo_config`
-    algo_config = load_algo_config_from_file(quant_algo, quant_scheme, quant_algo_config_file_path, model_type) if quant_algo else None
+    algo_config = load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type) if quant_algo else None
 
     quant_config = Config(
         global_quant_config=global_quant_config,
@@ -178,7 +178,7 @@ def get_config(
 
     return quant_config
 
-def load_algo_config_from_file(quant_algo, quant_scheme, quant_algo_config_file_path, model_type):
+def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type):
     if quant_algo == 'awq':
         default_algo_config_file = 'models/' + model_type + '/awq_config.json'
     elif quant_algo == 'autosmoothquant':
@@ -187,7 +187,15 @@ def load_algo_config_from_file(quant_algo, quant_scheme, quant_algo_config_file_
         assert quant_scheme in ['w_uint4_per_group_asym', 'w_uint4_per_channel_asym']  # GPTQ is only tested with uint4_per_group and w_uint4_per_channel_asym quantization in Quark
         default_algo_config_file = 'models/' + model_type + '/gptq_config.json'
     quant_algo_config_file_path = quant_algo_config_file_path if quant_algo_config_file_path else default_algo_config_file
-    algo_config = load_quant_algo_config_from_file(quant_algo_config_file_path)
+    if os.path.exists(quant_algo_config_file_path):
+        algo_config = load_quant_algo_config_from_file(quant_algo_config_file_path)
+    else:
+        if quant_algo == 'awq':
+            algo_config = AWQConfig()
+        elif quant_algo == 'autosmoothquant':
+            algo_config = AutoSmoothQuantConfig()
+        else:
+            raise ValueError("Missing quantization algorithm configuration")
     return algo_config
 
 

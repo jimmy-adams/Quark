@@ -72,6 +72,32 @@ def add_auto_config(model: nn.Module, dummy_input: torch.Tensor, config: Config,
     if is_awq_needed:
         logger.info("Auto generating AWQ configuration...")
         awq_config = eg.get_parameterized_pair_config()
+
+        # generate model_decoder_layers
+        name_count_dict: Dict[str, Any] = {}
+        for item in awq_config['scaling_layers']:
+            result = re.split(r'\.\d+', item['prev_op'])
+            if result[0] in name_count_dict:
+                name_count_dict[result[0]] = name_count_dict[result[0]] + 1
+            else:
+                name_count_dict[result[0]] = 1
+        model_decoder_layers = max(name_count_dict, key=lambda k: cast(int, name_count_dict.get(k)))
+
+        awq_config['model_decoder_layers'] = model_decoder_layers
+        # filter scaling_layers
+        scaling_layers_set = set()
+        for item in awq_config['scaling_layers']:
+            item['prev_op'] = re.split(r'\.\d+\.', item['prev_op'], maxsplit=1)[-1]
+            item['module2inspect'] = re.split(r'\.\d+\.', item['module2inspect'], maxsplit=1)[-1]
+            item['layers'] = [re.split(r'\.\d+\.', layer, maxsplit=1)[-1] for layer in item['layers']]
+            item['layers'].sort()
+            scaling_layers_set.add(tuple([item['prev_op'], item['module2inspect'], *item['layers']]))
+        awq_config['scaling_layers'] = [{
+            'prev_op': item[0],
+            'inp': item[2],
+            'module2inspect': item[1],
+            'layers': list(item[2:])
+        } for item in scaling_layers_set]
         config.algo_config = cast(AlgoConfig, AWQConfig.from_dict(awq_config))
         # dump_config_to_json(model, "parameterized_pair_config", awq_config)
 
@@ -325,13 +351,51 @@ class EasyGraph():
         else:
             logger.info(f"except: { node.name} {node_type}")
 
+    def find_common_descendant_by_layers(self, node_list: List[torch.fx.node.Node]) -> torch.fx.node.Node:
+        if len(node_list) == 1:
+            return node_list[0]
+        find_count = len(node_list)
+        for idx in range(len(node_list)):
+            setattr(node_list[idx], "bfs_flag", [idx])
+        while len(node_list) > 0:
+            node = node_list.pop()
+            for sub_node, v in node.users.items():
+                if hasattr(sub_node, "bfs_flag"):
+                    sub_node.bfs_flag.extend(node.bfs_flag)  # type: ignore[attr-defined]
+                    sub_node.bfs_flag = list(set(sub_node.bfs_flag))
+                    if len(sub_node.bfs_flag) == find_count:
+                        return sub_node
+                else:
+                    setattr(sub_node, "bfs_flag", node.bfs_flag)  # type: ignore[attr-defined]
+                node_list.insert(0, sub_node)
+        logger.info("no common node")
+        assert (False)
+
+    def generate_module2inspect(self, parameterized_pair_dict: Dict[str, Any]) -> None:
+        self.module_name2node = {}
+        for node in self.gm.graph.nodes:
+            if node.name in self.parameters_convert:
+                self.module_name2node[self.parameters_convert[node.name]] = node
+            else:
+                self.module_name2node[EasyGraph.find_nearest_module_name(node)] = node
+
+        for scaling_layer in parameterized_pair_dict['scaling_layers']:
+            module2inspect_node = self.find_common_descendant_by_layers(
+                [self.module_name2node[layer_name] for layer_name in scaling_layer['layers']])
+            if module2inspect_node.name in self.parameters_convert:
+                module2inspect_module_name = self.parameters_convert[module2inspect_node.name]
+            else:
+                module2inspect_module_name = EasyGraph.find_nearest_module_name(module2inspect_node)
+            scaling_layer["module2inspect"] = module2inspect_module_name
+
     def get_parameterized_pair_config(self) -> Dict[str, Any]:
-        parameterized_pair_dict = {}
+        parameterized_pair_dict: Dict[str, Any] = {}
         scaling_layers = []
         for k, v in self.parameterized_pair_list.items():
             scaling_layers.append({"prev_op": k, "layers": v})
         parameterized_pair_dict['scaling_layers'] = scaling_layers
-        parameterized_pair_dict['name'] = 'awq'  # type: ignore
+        parameterized_pair_dict['name'] = 'awq'
+        self.generate_module2inspect(parameterized_pair_dict)
         return parameterized_pair_dict
 
     def get_rotation_config(self) -> Dict[str, List[Dict[str, Any]]]:

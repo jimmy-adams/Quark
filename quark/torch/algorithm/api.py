@@ -100,7 +100,7 @@ def add_algorithm_config_by_model(model: nn.Module,
     # Determine the positions and need for auto configuration
     smooth_position, rotation_position, is_awq_needed = is_auto_config_needed(config)
 
-    if not (version.parse("2.2") <= version.parse(torch.__version__) <= version.parse("2.4")):
+    if not (version.parse("2.1") < version.parse(torch.__version__) < version.parse("2.5")):
         logger.warning(
             f"Lack of specific information of pre-optimization configuration. However, PyTorch version {torch.__version__} detected. Only torch versions between 2.2 and 2.4 support auto generating algorithms configuration."
         )
