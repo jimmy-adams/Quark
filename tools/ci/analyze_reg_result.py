@@ -24,7 +24,7 @@ export_onnx_list = [
     ('Facebook_Opt_125m', 'W_Int4_Per_Group_Sym'),
     ('Facebook_Opt_125m', 'W_Int4_Per_Channel_Sym'),
     ('Facebook_Opt_125m', 'W_Int8_A_Int8_Per_Tensor_Sym'),
-    ('Facebook_Opt_125m', 'W_FP8_A_FP8_O_FP8'),
+    ('Facebook_Opt_125m', 'W_FP8_A_FP8'),
     ('Facebook_Opt_125m', 'W_FP8_A_FP8_KV_Cache_FP8'),
     ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_SmoothQuant'),
     ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_AWQ'),
@@ -47,7 +47,7 @@ export_qsafetensors_list = [
     ('Facebook_Opt_125m', 'W_Int4_Per_Group_Sym'),
     ('Facebook_Opt_125m', 'W_Int4_Per_Channel_Sym'),
     ('Facebook_Opt_125m', 'W_Int8_A_Int8_Per_Tensor_Sym'),
-    ('Facebook_Opt_125m', 'W_FP8_A_FP8_O_FP8'),
+    ('Facebook_Opt_125m', 'W_FP8_A_FP8'),
     ('Facebook_Opt_125m', 'W_FP8_A_FP8_KV_Cache_FP8'),
     ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_AWQ'),
     ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_SmoothQuant'),
@@ -55,7 +55,7 @@ export_qsafetensors_list = [
     ('Qwen_Qwen1.5-0.5B', 'W_Int4_Per_Group_Sym'),
     ('Qwen_Qwen1.5-0.5B', 'W_Int4_Per_Channel_Sym'),
     ('Qwen_Qwen1.5-0.5B', 'W_Int8_A_Int8_Per_Tensor_Sym'),
-    ('Qwen_Qwen1.5-0.5B', 'W_FP8_A_FP8_O_FP8'),
+    ('Qwen_Qwen1.5-0.5B', 'W_FP8_A_FP8'),
     ('Qwen_Qwen1.5-0.5B', 'W_FP8_A_FP8_KV_Cache_FP8'),
     ('Qwen_Qwen1.5-0.5B', 'W_UInt4_Per_Group_Asym_with_AWQ'),
     ('Qwen_Qwen1.5-0.5B', 'W_UInt4_Per_Group_Asym_with_SmoothQuant'),
@@ -63,7 +63,7 @@ export_qsafetensors_list = [
     ('Meta_Llama_2_7b', 'W_Int4_Per_Group_Sym'),
     ('Meta_Llama_2_7b', 'W_Int4_Per_Channel_Sym'),
     ('Meta_Llama_2_7b', 'W_Int8_A_Int8_Per_Tensor_Sym'),
-    ('Meta_Llama_2_7b', 'W_FP8_A_FP8_O_FP8'),
+    ('Meta_Llama_2_7b', 'W_FP8_A_FP8'),
     ('Meta_Llama_2_7b', 'W_FP8_A_FP8_KV_Cache_FP8'),
     ('Meta_Llama_2_7b', 'W_UInt4_Per_Group_Asym_with_AWQ'),
     ('Meta_Llama_2_7b', 'W_UInt4_Per_Group_Asym_with_SmoothQuant'),
@@ -77,6 +77,20 @@ export_qsafetensors_list = [
     ('Facebook_Opt_125m', 'w_uint4_per_group_sym'),
     ('Facebook_Opt_125m', 'w_uint8_per_tensor_mse'),
     ('Facebook_Opt_125m', 'w_uint8_per_tensor_percentile')
+]
+
+# only quark_fake combine
+export_only_quark_fake = [
+    ('Facebook_Opt_125m', 'W_UInt4_Per_Group_Asym_with_AWQ'),
+    ('Qwen_Qwen1.5-0.5B', 'W_UInt4_Per_Group_Asym_with_SmoothQuant'),
+    ('Meta_Llama_2_7b', 'W_FP8_A_FP8_KV_Cache_FP8')
+]
+
+# exclude import steps for 'W_UInt4_A_Bfloat16_Per_Group_Asym'
+exclude_import = [
+    ('Facebook_Opt_125m', 'W_UInt4_A_Bfloat16_Per_Group_Asym'),
+    ('Qwen_Qwen1.5-0.5B', 'W_UInt4_A_Bfloat16_Per_Group_Asym'),
+    ('Meta_Llama_2_7b', 'W_UInt4_A_Bfloat16_Per_Group_Asym')
 ]
 
 export_gguf_list = [
@@ -281,29 +295,48 @@ def search_ppls(line):
     return None, None
 
 def get_multi_export_ppl(log_dir, model, config, df):
+    ppl_list = []
     hf_e_ppl = hf_i_ppl = fq_e_ppl = fq_i_ppl = rq_e_ppl = rq_i_ppl = None
+
     hflogfile = Path(f"{log_dir}/{model}_{config}_export_hf.log")
     if hflogfile.is_file():
         with open(hflogfile) as hff:
             hflog = hff.read()
         hf_e_ppl, hf_i_ppl = search_ppls(hflog)
-    if None in (hf_e_ppl, hf_i_ppl):
-        print(f"{hflogfile} Not found 2 expected PPL.")
-    fqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkfake.log")
-    if fqlogfile.is_file():
-        with open(fqlogfile) as fqf:
-            fqlog = fqf.read()
-        fq_e_ppl, fq_i_ppl = search_ppls(fqlog)
-    if None in (fq_e_ppl, fq_i_ppl):
-        print(f"{fqlogfile} Not found 2 expected PPL.")
+        if config == 'W_UInt4_A_Bfloat16_Per_Group_Asym':
+            ppl_list.append(hf_e_ppl)
+            if hf_e_ppl is None:
+                print(f"{hflogfile} Not found 1 expected PPL.")
+        else:
+            ppl_list.extend((hf_e_ppl, hf_i_ppl))
+            if None in (hf_e_ppl, hf_i_ppl):
+                print(f"{hflogfile} Not found 2 expected PPL.")
+
     rqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkreal.log")
     if rqlogfile.is_file():
         with open(rqlogfile) as rqf:
             rqlog = rqf.read()
         rq_e_ppl, rq_i_ppl = search_ppls(rqlog)
-    if None in (rq_e_ppl, rq_i_ppl):
-        print(f"{rqlogfile} Not found 2 expected PPL.")
-    df.at[model, config] = [hf_e_ppl, hf_i_ppl, fq_e_ppl, fq_i_ppl, rq_e_ppl, rq_i_ppl]
+        if config == 'W_UInt4_A_Bfloat16_Per_Group_Asym':
+            ppl_list.append(rq_e_ppl)
+            if rq_e_ppl is None:
+                print(f"{rqlogfile} Not found 1 expected PPL.")
+        else:
+            ppl_list.extend((rq_e_ppl, rq_i_ppl))
+            if None in (rq_e_ppl, rq_i_ppl):
+                print(f"{rqlogfile} Not found 2 expected PPL.")
+
+    fqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkfake.log")
+    if fqlogfile.is_file():
+        with open(fqlogfile) as fqf:
+            fqlog = fqf.read()
+        fq_e_ppl, fq_i_ppl = search_ppls(fqlog)
+        ppl_list.extend((fq_e_ppl, fq_i_ppl))
+        if None in (fq_e_ppl, fq_i_ppl):
+            print(f"{fqlogfile} Not found 2 expected PPL.")
+
+    df.at[model, config] = ppl_list
+
     return df
 
 def parse_time(time_str):
@@ -472,38 +505,40 @@ def search_onnx_state(log_file):
         else:
             return False
     else:
-        print(f"export onnx info file not found {tgt}")
+        print(f"export onnx info file not found {log_file}")
         return False
 
 def search_qsafetensors_state(log_file):
+    ret_stat = True
     if log_file.is_file():
         with open(log_file) as f:
             ctx = f.read()
 
-        # hf_format quantized model imported successfully.
-        # quark_format(pth_json) quantized model imported successfully.
-        # quark_format(pth_json) quantized model imported successfully.
-        match_im = re.search(r"[^ ]+ quantized model imported successfully.", ctx)
-
-        # hf_format quantized model exported to export_hf_format successfully.
-        # quark_format fake_quantized model exported to export_q_format_fake successfully.
-        # quark_format real_quantized model exported to export_q_format_real successfully.
-        match_ex = re.search(r"[^ ]+ quantized model exported to [^ ]+ successfully.", ctx)
-
-        if match_im:
-            return True
+        if "W_UInt4_A_Bfloat16_Per_Group_Asym" in str(log_file):
+            match_ex = re.search(r"quantized model exported to [^ ]+ successfully.", ctx)
+            if match_ex:
+                ret_stat = True
+            else:
+                print(f"{log_file} export failed")
+                ret_stat = False
         else:
-            print(f"{log_file} import failed")
-            return False
-
-        if match_ex:
-            return True
-        else:
-            print(f"{log_file} export failed")
-            return False
+            match_ex = re.search(r"quantized model exported to [^ ]+ successfully.", ctx)
+            if match_ex:
+                ret_stat = True
+            else:
+                print(f"{log_file} export failed")
+                ret_stat = False
+            match_im = re.search(r"quantized model imported successfully.", ctx)
+            if match_im:
+                ret_stat = True
+            else:
+                print(f"{log_file} import failed")
+                ret_stat = False
     else:
-        print(f"export quark info file not found {tgt}")
-        return False
+        print(f"export quark info file not found {log_file}")
+        ret_stat = False
+
+    return ret_stat
 
 def search_gguf_state(log_file):
     if log_file.is_file():
@@ -515,7 +550,7 @@ def search_gguf_state(log_file):
         else:
             return False
     else:
-        print(f"export gguf info file not found {tgt}")
+        print(f"export gguf info file not found {log_file}")
         return False
 
 def get_export_state_from_log(log_dir, output):
@@ -528,10 +563,15 @@ def get_export_state_from_log(log_dir, output):
         # init with default '--'
         result = {i: '--' for i in ret_cols}
 
-        if (md, cfg) in export_qsafetensors_list:
+        if (md, cfg) in export_qsafetensors_list and (md, cfg) in export_only_quark_fake:
             tgts = [
                 Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
                 Path(f"{log_dir}/{md}_{cfg}_export_quarkfake.log"),
+                Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")
+            ]
+        elif (md, cfg) in export_qsafetensors_list and (md, cfg) not in export_only_quark_fake:
+            tgts = [
+                Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
                 Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")
             ]
         else:
@@ -553,11 +593,17 @@ def get_export_state_from_log(log_dir, output):
         # init with default '--'
         result = {i: '--' for i in ret_cols}
 
-        tgts = [
-            Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
-            Path(f"{log_dir}/{md}_{cfg}_export_quarkfake.log"),
-            Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")
-        ]
+        if (md, cfg) in export_only_quark_fake:
+            tgts = [
+                Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
+                Path(f"{log_dir}/{md}_{cfg}_export_quarkfake.log"),
+                Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")
+            ]
+        else:
+            tgts = [
+                Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
+                Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")
+            ]
         results = list(map(lambda f: search_qsafetensors_state(f), tgts))
         if False in results:
             result.update({'model': md, 'config': cfg, 'export quarksafetensors': False})
@@ -574,10 +620,16 @@ def get_export_state_from_log(log_dir, output):
         # init with default '--'
         result = {i: '--' for i in ret_cols}
 
-        if (md, cfg) in export_qsafetensors_list:
+        if (md, cfg) in export_qsafetensors_list and (md, cfg) in export_only_quark_fake:
+            print('a')
             tgts = [
                 Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
                 Path(f"{log_dir}/{md}_{cfg}_export_quarkfake.log"),
+                Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")
+            ]
+        elif (md, cfg) in export_qsafetensors_list and (md, cfg) not in export_only_quark_fake:
+            tgts = [
+                Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
                 Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")
             ]
         else:

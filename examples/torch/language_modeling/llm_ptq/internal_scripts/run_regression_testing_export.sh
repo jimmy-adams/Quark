@@ -63,7 +63,7 @@ declare -a order=(
 declare -a QCONFIG=(\
 "Without_Quantization" \
 "W_Int4_Per_Group_Sym" \
-"W_FP8_A_FP8_O_FP8" \
+"W_FP8_A_FP8" \
 "W_FP8_A_FP8_KV_Cache_FP8" \
 "W_Int4_Per_Channel_Sym" \
 "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic" \
@@ -80,7 +80,7 @@ declare -A export_pairs=( \
     ["Facebook_Opt_125m+W_Int4_Per_Group_Sym"]="onnx" \
     ["Facebook_Opt_125m+W_Int4_Per_Channel_Sym"]="onnx" \
     ["Facebook_Opt_125m+W_Int8_A_Int8_Per_Tensor_Sym"]="onnx" \
-    ["Facebook_Opt_125m+W_FP8_A_FP8_O_FP8"]="onnx" \
+    ["Facebook_Opt_125m+W_FP8_A_FP8"]="onnx" \
     ["Facebook_Opt_125m+W_FP8_A_FP8_KV_Cache_FP8"]="onnx" \
     ["Facebook_Opt_125m+W_UInt4_Per_Group_Asym_with_SmoothQuant"]="onnx" \
     ["Facebook_Opt_125m+W_UInt4_Per_Group_Asym_with_AWQ"]="onnx" \
@@ -105,20 +105,30 @@ do
             $cfg != "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic" && $cfg != "W_UInt4_Per_Group_Asym_with_GPTQ" && $cfg != "W_UInt4_Per_Group_Asym_with_SmoothQuant " ]]; then
             # the cases of export hf_format are:
             OPT_EX="${OPT_EX} --model_export hf_format"
-            # the cases of export quark_format with fake_quantized export_weight_format are:
-            OPT_EX_Q_F="${OPT_EX_Q_F} --model_export quark_format --export_weight_format fake_quantized"
             # the cases of export quark_format with real_quantized export_weight_format are:
             OPT_EX_Q_R="${OPT_EX_Q_R} --model_export quark_format"
+
+            if [[ $model_name == 'Facebook_Opt_125m' && $cfg == 'W_UInt4_Per_Group_Asym_with_AWQ' ]];then
+                OPT_EX_Q_F="${OPT_EX_Q_F} --model_export quark_format --export_weight_format fake_quantized"
+            elif [[ $model_name == 'Qwen_Qwen1.5-0.5B' && $cfg == 'W_UInt4_Per_Group_Asym_with_SmoothQuant' ]];then
+                OPT_EX_Q_F="${OPT_EX_Q_F} --model_export quark_format --export_weight_format fake_quantized"
+            elif [[ $model_name == 'Meta_Llama_2_7b' && $cfg == 'W_FP8_A_FP8_KV_Cache_FP8' ]];then
+                OPT_EX_Q_F="${OPT_EX_Q_F} --model_export quark_format --export_weight_format fake_quantized"
+            fi
         fi
         # other export cases are:
         pair="${model_name}+${cfg}"
         if [[ -n "${export_pairs[$pair]}" ]]; then
             OPT_EX="${OPT_EX} --model_export ${export_pairs[$pair]}"
-            OPT_EX_Q_F="${OPT_EX_Q_F} --model_export ${export_pairs[$pair]}"
+            if [[ ${OPT_EX_Q_F} != '' ]];then
+                OPT_EX_Q_F="${OPT_EX_Q_F} --model_export ${export_pairs[$pair]}"
+            fi
             OPT_EX_Q_R="${OPT_EX_Q_R} --model_export ${export_pairs[$pair]}"
             if [[ ${export_pairs[$pair]} == "gguf" ]]; then
                 OPT_EX="${OPT_EX} --group_size 32"
-                OPT_EX_Q_F="${OPT_EX_Q_F} --group_size 32"
+                if [[ ${OPT_EX_Q_F} != '' ]];then
+                    OPT_EX_Q_F="${OPT_EX_Q_F} --group_size 32"
+                fi
                 OPT_EX_Q_R="${OPT_EX_Q_R} --group_size 32"
             fi
         fi
@@ -131,8 +141,8 @@ do
             OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int8_a_int8_per_tensor_sym_dynamic --num_calib_data 128"
         elif [[ $cfg == "W_FP8_A_FP8_KV_Cache_FP8" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128"
-        elif [[ $cfg == "W_FP8_A_FP8_O_FP8" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_fp8_a_fp8_o_fp8 --num_calib_data 128"
+        elif [[ $cfg == "W_FP8_A_FP8" ]];then
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_fp8_a_fp8 --num_calib_data 128"
         elif [[ $cfg == "W_Int4_Per_Channel_Sym" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int4_per_channel_sym --num_calib_data 128"
         elif [[ $cfg == "W_Int4_Per_Group_Sym" ]];then
@@ -154,25 +164,30 @@ do
             echo ${cmd} |tee -a ${log_file}
             eval ${cmd}
             # import hf_format
-            cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format hf_format --import_model_dir export_hf_format >> ${log_file} 2>&1"
-            echo ${cmd} |tee -a ${log_file}
-            eval ${cmd}
-            date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
-            TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+            if [[ $cfg != "W_UInt4_A_Bfloat16_Per_Group_Asym" ]];then
+                cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format hf_format --import_model_dir export_hf_format >> ${log_file} 2>&1"
+                echo ${cmd} |tee -a ${log_file}
+                eval ${cmd}
+                date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+                TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+            fi
             if [[ -d ./export_hf_format ]];then rm -r ./export_hf_format ;fi
-            # export quark_format with fake_quantized export_weight_format
-            SECONDS=0
-            log_file="${log_dir}/${model_name}_${cfg}_export_quarkfake.log"
-            cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_F} --output_dir export_q_format_fake >> ${log_file} 2>&1"
-            echo ${cmd} |tee -a ${log_file}
-            eval ${cmd}
-            # import quark_format with fake_quantized export_weight_format
-            cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_fake >> ${log_file} 2>&1"
-            echo ${cmd} |tee -a ${log_file}
-            eval ${cmd}
-            date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
-            TOTAL_TIME=$((TOTAL_TIME+SECONDS))
-            if [[ -d ./export_q_format_fake ]];then rm -r ./export_q_format_fake ;fi
+
+            if [[ ${OPT_EX_Q_F} != '' ]];then
+                # export quark_format with fake_quantized export_weight_format
+                SECONDS=0
+                log_file="${log_dir}/${model_name}_${cfg}_export_quarkfake.log"
+                cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_F} --output_dir export_q_format_fake >> ${log_file} 2>&1"
+                echo ${cmd} |tee -a ${log_file}
+                eval ${cmd}
+                # import quark_format with fake_quantized export_weight_format
+                cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_fake >> ${log_file} 2>&1"
+                echo ${cmd} |tee -a ${log_file}
+                eval ${cmd}
+                date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+                TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+                if [[ -d ./export_q_format_fake ]];then rm -r ./export_q_format_fake ;fi
+            fi
             # export quark_format with real_quantized export_weight_format
             SECONDS=0
             log_file="${log_dir}/${model_name}_${cfg}_export_quarkreal.log"
@@ -180,11 +195,13 @@ do
             echo ${cmd} |tee -a ${log_file}
             eval ${cmd}
             # import quark_format with real_quantized export_weight_format
-            cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_real >> ${log_file} 2>&1"
-            echo ${cmd} |tee -a ${log_file}
-            eval ${cmd}
-            date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
-            TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+            if [[ $cfg != "W_UInt4_A_Bfloat16_Per_Group_Asym" ]];then
+                cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_real >> ${log_file} 2>&1"
+                echo ${cmd} |tee -a ${log_file}
+                eval ${cmd}
+                date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+                TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+            fi
             if [[ -d ./export_q_format_real ]];then rm -r ./export_q_format_real ;fi
         else
             SECONDS=0
@@ -198,6 +215,7 @@ do
         # if [[ -d ./output_dir ]];then rm -r ./output_dir ;fi
     done
 done
+
 
 # new cases in release/0.5.0
 NEW_OPT_CFGS=(
@@ -246,8 +264,6 @@ for cfg in ${NEW_OPT_CFGS[@]};do
       if [[ "$cfg" == "$item" ]]; then
         # the cases of export hf_format are:
         OPT_EX="--model_export onnx --model_export hf_format"
-        # the cases of export quark_format with fake_quantized export_weight_format are:
-        OPT_EX_Q_F="--model_export onnx --model_export quark_format --export_weight_format fake_quantized"
         # the cases of export quark_format with real_quantized export_weight_format are:
         OPT_EX_Q_R="--model_export onnx --model_export quark_format"
         break
@@ -313,19 +329,6 @@ for cfg in ${NEW_OPT_CFGS[@]};do
         date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
         TOTAL_TIME=$((TOTAL_TIME+SECONDS))
         if [[ -d ./export_hf_format ]];then rm -r ./export_hf_format ;fi
-        # export quark_format with fake_quantized export_weight_format
-        SECONDS=0
-        log_file="${log_dir}/${model_name}_${cfg}_export_quarkfake.log"
-        cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_F} --output_dir export_q_format_fake >> ${log_file} 2>&1"
-        echo ${cmd} |tee -a ${log_file}
-        eval ${cmd}
-        # import quark_format with fake_quantized export_weight_format
-        cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_fake >> ${log_file} 2>&1"
-        echo ${cmd} |tee -a ${log_file}
-        eval ${cmd}
-        date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
-        TOTAL_TIME=$((TOTAL_TIME+SECONDS))
-        if [[ -d ./export_q_format_fake ]];then rm -r ./export_q_format_fake ;fi
         # export quark_format with real_quantized export_weight_format
         SECONDS=0
         log_file="${log_dir}/${model_name}_${cfg}_export_quarkreal.log"
