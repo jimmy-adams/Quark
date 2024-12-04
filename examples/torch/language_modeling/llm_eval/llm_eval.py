@@ -57,8 +57,9 @@ def create_from_arg_obj(
     model_reload = arg_dict.pop("model_reload", None)
     import_model_dir = arg_dict.pop("import_model_dir", None)
     device = arg_dict.pop("device", None)
+    multi_gpu = arg_dict.pop("multi_gpu", None)
 
-    model, model_dtype = get_model(model_dir, device=device)
+    model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu)
 
     if model_reload:
         from quark.torch import ModelImporter
@@ -146,6 +147,7 @@ if __name__ == "__main__":
                 "import_file_format": args.import_file_format,
                 "import_model_dir": args.import_model_dir,
                 "device": args.device,
+                "multi_gpu": args.multi_gpu,
 
             })
         cli_evaluate(args)

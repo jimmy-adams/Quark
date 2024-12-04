@@ -19,7 +19,7 @@ Notes:
 
 This example demonstrates evaluating a pretrained model without quantization on perplexity and OpenLLM tasks.
 
-#### Evaluate LLMs: ppl and openllm
+#### Evaluate LLMs using single gpu: ppl and openllm
 
 ```bash
 python llm_eval.py \
@@ -42,6 +42,7 @@ python llm_eval.py \
     --ppl \
     --trust_remote_code \
     --batch_size 1 \
+    --multi_gpu \
     --device cuda
 ```
 
@@ -49,7 +50,7 @@ python llm_eval.py \
 
 This example demonstrates evaluating a Quark quantized model on both perplexity and OpenLLM tasks.
 
-#### Evaluate LLMs: ppl and openllm
+#### Evaluate LLMs using single gpu: ppl and openllm
 
 ```bash
 python llm_eval.py \
@@ -62,7 +63,6 @@ python llm_eval.py \
     --ppl \
     --trust_remote_code \
     --batch_size 1 \
-    --multi_gpu \
     --device cuda
 ```
 
