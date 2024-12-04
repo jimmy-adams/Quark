@@ -330,6 +330,7 @@ def test_coco2014_dataset(pipe):
         os.makedirs(g_args.save_images_dir)
 
     test_prompts = get_dataset_prompts(g_args.test_prompts)
+    test_prompts = test_prompts[:g_args.test_size]
     idx = 0
     for prompt in test_prompts:
         print("idx:" + str(idx) + " prompt:" + str(prompt))
@@ -528,7 +529,8 @@ def main(g_args: argparse.Namespace):
 
         # 4. Quantization
         quant_configs = pipeline_config["quant_configs"]
-        pipe.to(torch.float32).to("cpu")
+        if g_args.controlnet_id is None:
+            pipe.to(torch.float32).to("cpu")
         for module_name in module_names:
             if module_name not in quant_configs:
                 continue
@@ -559,7 +561,8 @@ def main(g_args: argparse.Namespace):
 
             # 4-4. Quantize module
             quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs, g_args.device)
-        pipe.to(g_args.device).to(torch.float16)
+        if g_args.controlnet_id is None:
+            pipe.to(g_args.device).to(torch.float16)
 
         if g_args.print_debug_info:
             model_name = g_args.model_id.replace("/", "_")
