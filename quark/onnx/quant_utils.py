@@ -2608,6 +2608,15 @@ class ONNXQuantizedModel(object):
         return node_struct
 
 
+def check_weights_in_node(model: ModelProto, node: NodeProto) -> bool:
+    weights_in_node = False
+    initializer_names = {init.name for init in model.graph.initializer}
+    for input_ in node.input:
+        if input_ in initializer_names:
+            weights_in_node = True
+    return weights_in_node
+
+
 def check_ir_version(model_path: str) -> bool:
     model = onnx.load(model_path)
     ir_version = model.ir_version
@@ -2667,8 +2676,8 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
         qdq_ops = {'QuantizeLinear', 'DequantizeLinear', 'VitisQuantizeLinear', 'VitisDequantizeLinear', 'BFPFixNeuron'}
 
         op_type_with_weights_bias = [
-            "Conv", "ConvTranspose", "Gemm", "LayerNormalization", "EmbedLayerNormalization", "InstanceNormalization",
-            "PRelu"
+            "MatMul", "Conv", "ConvTranspose", "Gemm", "LayerNormalization", "EmbedLayerNormalization",
+            "InstanceNormalization", "PRelu"
         ]
         quantized_data = []
 
@@ -2703,11 +2712,47 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
                     act_dq_data_type = act_init.data_type
                     weights_init = None
                     bias_init = None
-                    if weights_dq_node is not None and node.op_type in op_type_with_weights_bias:
+                    if weights_dq_node is not None and node.op_type in op_type_with_weights_bias and check_weights_in_node(
+                            onnx_model.model, weights_dq_node):
                         weights_init = tensor_to_init_dict[weights_dq_node.input[2]]
                         weights_dq_data_type = weights_init.data_type
-                    if bias_dq_node is not None and node.op_type in op_type_with_weights_bias:
+                    if bias_dq_node is not None and node.op_type in op_type_with_weights_bias and check_weights_in_node(
+                            onnx_model.model, bias_dq_node):
                         bias_init = tensor_to_init_dict[bias_dq_node.input[2]]
+                        bias_dq_data_type = bias_init.data_type
+                    nodes_quantized_info_list.append(
+                        [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
+                elif len(node.input) >= 2 and node.input[1] in tensor_to_node_dict and tensor_to_node_dict[
+                        node.input[1]].op_type == 'DequantizeLinear':
+                    act_dq_data_type = 0
+                    weights_dq_data_type = 0
+                    bias_dq_data_type = 0
+                    act_dq_node = None
+                    weights_dq_node = None
+                    bias_dq_node = None
+                    if node.input[0] in tensor_to_node_dict:
+                        act_dq_node = tensor_to_node_dict[node.input[0]]
+                    if len(node.input) >= 2 and node.input[1] in tensor_to_node_dict:
+                        weights_dq_node = tensor_to_node_dict[node.input[1]]
+                    if len(node.input) >= 3 and node.input[2] in tensor_to_node_dict:
+                        bias_dq_node = tensor_to_node_dict[node.input[2]]
+                    act_init = None
+                    weights_init = None
+                    bias_init = None
+                    if act_dq_node is not None and node.op_type in op_type_with_weights_bias and check_weights_in_node(
+                            onnx_model.model, act_dq_node):
+                        if len(act_dq_node.input) >= 3 and act_dq_node.input[2] in tensor_to_init_dict:
+                            act_init = tensor_to_init_dict[act_dq_node.input[2]]
+                            act_dq_data_type = act_init.data_type
+                    if weights_dq_node is not None and node.op_type in op_type_with_weights_bias and check_weights_in_node(
+                            onnx_model.model, weights_dq_node):
+                        if len(weights_dq_node.input) >= 3 and weights_dq_node.input[2] in tensor_to_init_dict:
+                            weights_init = tensor_to_init_dict[weights_dq_node.input[2]]
+                        weights_dq_data_type = weights_init.data_type
+                    if bias_dq_node is not None and node.op_type in op_type_with_weights_bias and check_weights_in_node(
+                            onnx_model.model, bias_dq_node):
+                        if len(bias_dq_node.input) >= 3 and bias_dq_node.input[2] in tensor_to_init_dict:
+                            bias_init = tensor_to_init_dict[bias_dq_node.input[2]]
                         bias_dq_data_type = bias_init.data_type
                     nodes_quantized_info_list.append(
                         [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
@@ -2747,10 +2792,40 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
                     act_dq_data_type = act_init.data_type
                     weights_init = None
                     bias_init = None
-                    if weights_dq_node is not None and node.op_type in op_type_with_weights_bias:
+                    if weights_dq_node is not None and node.op_type in op_type_with_weights_bias and check_weights_in_node(
+                            onnx_model.model, weights_dq_node):
                         weights_init = tensor_to_init_dict[weights_dq_node.input[2]]
                         weights_dq_data_type = weights_init.data_type
-                    if bias_dq_node is not None and node.op_type in op_type_with_weights_bias:
+                    if bias_dq_node is not None and node.op_type in op_type_with_weights_bias and check_weights_in_node(
+                            onnx_model.model, bias_dq_node):
+                        bias_init = tensor_to_init_dict[bias_dq_node.input[2]]
+                        bias_dq_data_type = bias_init.data_type
+                    nodes_quantized_info_list.append(
+                        [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
+                elif len(node.input) >= 2 and node.input[1] in tensor_to_node_dict and tensor_to_node_dict[
+                        node.input[1]].op_type == 'VitisDequantizeLinear':
+                    act_dq_node = None
+                    weights_dq_node = None
+                    bias_dq_node = None
+                    if node.input[0] in tensor_to_node_dict:
+                        act_dq_node = tensor_to_node_dict[node.input[0]]
+                    if len(node.input) >= 2 and node.input[1] in tensor_to_node_dict:
+                        weights_dq_node = tensor_to_node_dict[node.input[1]]
+                    if len(node.input) >= 3 and node.input[2] in tensor_to_node_dict:
+                        bias_dq_node = tensor_to_node_dict[node.input[2]]
+                    act_dq_data_type = 0
+                    weights_dq_data_type = 0
+                    bias_dq_data_type = 0
+                    act_init = tensor_to_init_dict[act_dq_node.input[2]]
+                    act_dq_data_type = act_init.data_type
+                    weights_init = None
+                    bias_init = None
+                    if weights_dq_node is not None and node.op_type in op_type_with_weights_bias and check_weights_in_node(
+                            onnx_model.model, weights_dq_node):
+                        weights_init = tensor_to_init_dict[weights_dq_node.input[2]]
+                        weights_dq_data_type = weights_init.data_type
+                    if bias_dq_node is not None and node.op_type in op_type_with_weights_bias and check_weights_in_node(
+                            onnx_model.model, bias_dq_node):
                         bias_init = tensor_to_init_dict[bias_dq_node.input[2]]
                         bias_dq_data_type = bias_init.data_type
                     nodes_quantized_info_list.append(
