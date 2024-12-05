@@ -439,7 +439,10 @@ def quantize_static(
     convert_reduce_mean_to_global_avg_pool = False
     split_large_kernel_pool = False
 
-    if enable_npu_cnn or enable_npu_transformer or quant_format is VitisQuantFormat.QDQ:
+    # TODO: Refactor logics of optimization for xcompiler and vaiml in the future.
+    if (enable_npu_cnn or enable_npu_transformer
+            or (quant_format is VitisQuantFormat.QDQ and not extra_options.get('BF16QDQToCast', False)
+                and not extra_options.get('EnableVaimlBF16', False))):
         logger.info("optimize the model for better hardware compatibility.")
         convert_split_to_slice = True
         convert_bn_to_conv = True
