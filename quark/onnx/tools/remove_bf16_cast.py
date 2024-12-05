@@ -53,22 +53,23 @@ def remove_couples_of_cast(model: ModelProto, input_tensor_to_node_dict: Dict[st
 
     for node in model.graph.node:
         first_node = node
-        if (len(first_node.output) == 1 and first_node.output[0] in input_tensor_to_node_dict
-                and len(input_tensor_to_node_dict[first_node.output[0]]) == 1):
-            second_node = input_tensor_to_node_dict[first_node.output[0]][0]
-            if (second_node.op_type == "Cast" and len(second_node.attribute) == 1
-                    and second_node.attribute[0].name == "to" and second_node.attribute[0].i == 16
-                    and len(second_node.output) == 1 and second_node.output[0] in input_tensor_to_node_dict
-                    and len(input_tensor_to_node_dict[second_node.output[0]]) == 1):
-                third_node = input_tensor_to_node_dict[second_node.output[0]][0]
-                if (third_node.op_type == "Cast" and len(third_node.attribute) == 1
-                        and third_node.attribute[0].name == "to" and third_node.attribute[0].i == 1
-                        and third_node.output[0] not in output_list
-                        and third_node.output[0] in input_tensor_to_node_dict):
-                    fourth_nodes = input_tensor_to_node_dict[third_node.output[0]]
-                    nodes_to_remove.extend([second_node, third_node])
-                    edges_to_reconnect.extend(
-                        (first_node, third_node.output[0], fourth_node) for fourth_node in fourth_nodes)
+        for i in range(len(first_node.output)):
+            if first_node.output[i] in input_tensor_to_node_dict and len(
+                    input_tensor_to_node_dict[first_node.output[i]]) == 1:
+                second_node = input_tensor_to_node_dict[first_node.output[i]][0]
+                if (second_node.op_type == "Cast" and len(second_node.attribute) == 1
+                        and second_node.attribute[0].name == "to" and second_node.attribute[0].i == 16
+                        and len(second_node.output) == 1 and second_node.output[0] in input_tensor_to_node_dict
+                        and len(input_tensor_to_node_dict[second_node.output[0]]) == 1):
+                    third_node = input_tensor_to_node_dict[second_node.output[0]][0]
+                    if (third_node.op_type == "Cast" and len(third_node.attribute) == 1
+                            and third_node.attribute[0].name == "to" and third_node.attribute[0].i == 1
+                            and third_node.output[0] not in output_list
+                            and third_node.output[0] in input_tensor_to_node_dict):
+                        fourth_nodes = input_tensor_to_node_dict[third_node.output[0]]
+                        nodes_to_remove.extend([second_node, third_node])
+                        edges_to_reconnect.extend(
+                            (first_node, third_node.output[0], fourth_node) for fourth_node in fourth_nodes)
     nodes = model.graph.node
     for node in nodes_to_remove:
         nodes.remove(node)
