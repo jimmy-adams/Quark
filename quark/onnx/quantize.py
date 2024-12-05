@@ -648,6 +648,8 @@ def quantize_static(
         model = load_model_with_shape_infer(Path(model_input))
 
     from .quant_utils import remove_qdq_op_type, annotate_op_type
+    if extra_options.get("RemoveQDQConvClip", True):
+        remove_qdq_op_type.append("Clip")
     if extra_options.get("RemoveQDQConvRelu", True):
         remove_qdq_op_type.append("Relu")
     if extra_options.get("RemoveQDQConvLeakyRelu", True):

@@ -1121,9 +1121,10 @@ def is_node_needs_annotated(model: onnx.ModelProto, node: onnx.NodeProto) -> boo
     :param node: node object
     :return: the node needs annotated or not
     """
-
-    if (node.op_type in remove_qdq_op_type or is_clip_with_min_max(model, node, 0, 6)
-            or is_clip_with_min_max(model, node, 0, 1)):
+    if node.op_type == "Clip" and node.op_type in remove_qdq_op_type:
+        if is_clip_with_min_max(model, node, 0, 6) or is_clip_with_min_max(model, node, 0, 1):
+            return True
+    elif node.op_type in remove_qdq_op_type:
         return True
     return False
 
