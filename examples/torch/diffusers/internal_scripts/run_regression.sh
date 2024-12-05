@@ -47,6 +47,7 @@ echo "PYTHONPATH -> $PYTHONPATH"
 
 # calib&test
 model_id="stabilityai/stable-diffusion-xl-base-1.0"
+controlnet_id="diffusers/controlnet-canny-sdxl-1.0"
 calib_image="${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/calibration/captions.tsv"
 test_image="${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/captions/captions_source.tsv"
 
@@ -57,15 +58,18 @@ echo "log_file -> $log_file"
 # calib
 python quantize_diffusers.py \
   --model_id ${model_id} \
-  --quant_scheme ${config} \
+  --controlnet_id ${controlnet_id} \
+  --quant_config_file_path models/stabilityai/stable-diffusion-xl-base-1.0_w_fp8_a_fp8.json \
+  --dump_data_folder coco2014_calib_data \
   --calib_prompts ${calib_image} \
-  --export \
+  --export safetensor \
   --saved_path ./ \
-  --calib_size 50 2>&1 |tee $log_file
+  --calib_size 50 2>&1 |tee -a $log_file
+
 # test
 python quantize_diffusers.py \
   --model_id ${model_id} \
-  --quant_scheme ${config} \
+  --quant_config_file_path models/stabilityai/stable-diffusion-xl-base-1.0_w_fp8_a_fp8.json \
   --load \
   --saved_path ./ \
   --test \
@@ -77,20 +81,21 @@ python quantize_diffusers.py \
 config="w_int8_a_int8"
 log_file=${log_dir}/diffusers_sd_v1.0#${config}.log
 echo "log_file -> $log_file"
+
 # calib
 python quantize_diffusers.py \
   --model_id ${model_id} \
-  --quant_scheme ${config} \
-  --apply_smoothquant \
+  --controlnet_id ${controlnet_id} \
+  --quant_config_file_path models/stabilityai/stable-diffusion-xl-base-1.0_unet.json \
+  --dump_data_folder coco2014_calib_data \
   --calib_prompts ${calib_image} \
-  --export \
+  --export safetensor \
   --saved_path ./ \
-  --calib_size 50 2>&1 |tee $log_file
+  --calib_size 50 2>&1 |tee -a $log_file
 # test
 python quantize_diffusers.py \
   --model_id ${model_id} \
-  --quant_scheme ${config} \
-  --apply_smoothquant \
+  --quant_config_file_path models/stabilityai/stable-diffusion-xl-base-1.0_unet.json \
   --load \
   --saved_path ./ \
   --test \

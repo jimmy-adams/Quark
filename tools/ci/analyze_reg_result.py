@@ -221,13 +221,13 @@ def get_diffusers_compare_values(golden_clip_score, golden_fid, curr_clip_score,
         if diff_fid_ratio >= -0.01 and diff_fid_ratio <= 0.01:
             result += "- "
         else:
-            result += f"fid {diff_ratio:.4f} "
+            result += f"fid {diff_fid_ratio:.4f} "
 
         diff_cs_ratio = (curr_clip_score - golden_clip_score) / golden_clip_score
         if diff_cs_ratio >= -0.01 and diff_cs_ratio <= 0.01:
             result += "-"
         else:
-            result += f"clip_score {diff_ratio:.4f}"
+            result += f"clip_score {diff_cs_ratio:.4f}"
 
     return result
 
