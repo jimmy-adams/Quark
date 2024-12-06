@@ -1,5 +1,57 @@
-Getting Started with Quark for ONNX
-===================================
+Quark for ONNX
+==============
+
+Quantizing a floating-point model using Quark for ONNX involves several key steps:
+
+1. **Load the Original Float Model**
+
+   Load your model in its original floating-point format.
+
+2. **Set Quantization Configuration**
+
+   Specify the quantization settings, such as precision and calibration parameters.
+
+3. **Define Data Reader**
+
+   Create a data reader to provide input data for model calibration.
+
+4. **Use Quark API for In-Place Replacement**
+
+   Apply the Quark API to replace the model's modules with quantized versions in-place.
+
+Supported Features and Data Types
+---------------------------------
+
+Quark for ONNX supports the following features and data types:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Feature Name
+     - Feature Value
+   * - Activation/Weight Type
+     - Int8 / Uint8 / Int16 / Uint16 / Int32 / Uint32 / Float16 / Bfloat16
+   * - Quant Strategy
+     - Static quant / Weight only / Dynamic quant
+   * - Quant Scheme
+     - Per tensor / Per channel
+   * - Quant Format
+     - QuantFormatQDQ / VitisQuantFormat.QDQ / QuantFormat.QOperator
+   * - Calibration Method
+     - MinMax / Percentile / MinMSE / Entropy / NonOverflow
+   * - Symmetric
+     - Symmetric / Asymmetric
+   * - Scale Type
+     - Float32 / Float16
+   * - Pre-Quant Optimization
+     - SmoothQuant (Single_GPU/CPU) / CLE / Bias Correction
+   * - Quant Algorithm
+     - AdaQuant / AdaRound / GPTQ
+   * - Operating Systems
+     - Linux(ROCm/CUDA) / Windows(CPU)
+
+Basic Example
+--------------
 
 Here is an introductory example of running a quantization.
 
@@ -51,15 +103,10 @@ Here is an introductory example of running a quantization.
     # Quantize the ONNX model and save to specified path
     quantizer.quantize_model(float_model_path, quantized_model_path, calib_data_reader)
 
-To define a calibration dataset for static quantization, refer to :doc:`Adding Calibration Datasets<./user_guide_datareader>`.
+For more detailed information, see the section on :ref:`Advanced Quark Features for ONNX <advanced-quark-features-onnx>` for more details.
 
-For more details about the quantization configuration, refer to :doc:`Configuring Quark for ONNX<./user_guide_config_description>`.
+.. toctree::
+   :maxdepth: 1
+   :hidden:
 
-For complete and detailed quantization examples, refer to :doc:`Examples<./onnx_examples>`.
-
-.. raw:: html
-
-   <!--
-   ## License
-   Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
-   -->
+   onnx/onnx_examples.rst

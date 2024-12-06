@@ -1,12 +1,11 @@
-Quark for ONNX - Adding Calibration Datasets
-============================================
+Adding Calibration Datasets
+===========================
 
-Class DataReader to Quark quantizer
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Quark for ONNX utilizes `ONNX Runtime's CalibrationDataReader <https://github.com/microsoft/onnxruntime/blob/v1.19.2/onnxruntime/python/tools/quantization/calibrate.py#L142>`__ for
-normalization during quantization calibration. The code below is an
-example showing how to define the class of calibration data loader.
+Class DataReader for Quark Quantizer
+------------------------------------
+
+Quark for ONNX utilizes ONNX Runtime's `CalibrationDataReader` for normalization during quantization calibration. The following code is an example of how to define the class for the calibration data loader.
 
 .. code:: python
 
@@ -25,7 +24,7 @@ example showing how to define the class of calibration data loader.
                    calibration_image_folder, input_height, input_width)
 
        # The pre-processing of calibration images should be defined by users.
-       # Recommended batch_size is 1. 
+       # Recommended batch_size is 1.
        def _preprocess_images(self, image_folder: str, input_height: int, input_width: int, batch_size: int = 1):
            data_list = []
            '''
@@ -50,14 +49,17 @@ example showing how to define the class of calibration data loader.
    calib_datareader = ImageDataReader(calibration_image_folder, input_name,
     input_shape[2], input_shape[3])
 
-Calibration Data Path to Quark quantizer
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Quark for ONNX supports specifying the path to calibration datasets, making it easy to load them for quantization.
-Currently, this feature only supports data in `.npy` format. Note that no preprocessing will be applied to the calibration datasets after loading.  Please ensure that the calibration data is stored in the following format:
+Calibration Data Path for Quark Quantizer
+-----------------------------------------
+
+Quark for ONNX supports specifying the path to calibration datasets, making it easy to load them for quantization. Currently, this feature only supports data in `.npy` format.
+
+.. note::
+    No preprocessing is applied to the calibration datasets after loading. Ensure that the calibration data is stored in the following format:
 
 For Single-Input Models:
-+++++++++++++++++++++++
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Place the calibration data files in a directory as follows:
 
 .. code-block:: plaintext
@@ -71,7 +73,8 @@ Place the calibration data files in a directory as follows:
      ...
 
 For Multi-Input Models:
-+++++++++++++++++++++++
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 Organize the calibration data in sub-directories named after the input models:
 
 .. code-block:: plaintext
@@ -94,7 +97,8 @@ Organize the calibration data in sub-directories named after the input models:
      ...
 
 Example Code:
-+++++++++++++++++++++++
+~~~~~~~~~~~~~~~
+
 .. code-block:: python
 
    import onnxruntime
@@ -111,13 +115,14 @@ Example Code:
    quantizer = ModelQuantizer(config)
    quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None, calibration_data_path=calib_data_path)
 
-Using Random Data to Quark quantizer
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Using Random Data for Quark Quantizer
+-------------------------------------
 
-Random Data Calibration uses random numbers when no calibration data is available. To enable this feature, set the `UseRandomData` parameter to `True`. This option is useful for testing, but may yield worse quantization results than using a real calibration dataset. It is recommended to use a real calibration dataset when doing static quantization.
+Random Data Calibration uses random numbers when no calibration data is available. To enable this feature, set the `UseRandomData` parameter to `True`. This option is useful for testing but may yield worse quantization results than using a real calibration dataset. It is recommended to use a real calibration dataset when performing static quantization.
 
 Example Code:
-+++++++++++++++++++++++
+~~~~~~~~~~~~~~
+
 .. code-block:: python
 
    import onnxruntime
@@ -133,10 +138,3 @@ Example Code:
 
    quantizer = ModelQuantizer(config)
    quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None)
-
-.. raw:: html
-
-   <!--
-   ## License
-   Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
-   -->

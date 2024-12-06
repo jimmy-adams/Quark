@@ -15,7 +15,7 @@ operations and reducing latency. In this tutorial, we will explain how to quanti
 BF16 using Quark.
 
 BF16 quantization in Quark for ONNX
----------------------------------------------------
+-----------------------------------
 
 Here is a simple example of how to enable BF16 quantization.
 
@@ -83,7 +83,8 @@ in extra options if seeing overflow issues.
     session = onnxruntime.InferenceSession(onnx_model_path, sess_options, providers=providers)
 
 How to further improve the accuracy for BF16 quantization?
----------------------------------------------------
+----------------------------------------------------------
+
 We can finetune the quantized model to further improve the accuracy of BF16 quantization.
 The Fast Finetuning function in Quark for ONNX includes two algorithms AdaRound and AdaQuant.
 There is no explicit rounding in BF16 quantization, so only AdaQuant can be used.

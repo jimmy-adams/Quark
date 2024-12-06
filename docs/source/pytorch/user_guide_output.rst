@@ -1,10 +1,8 @@
-
-Quark for Pytorch - Output
+Exporting Quantized Models
 ==========================
 
-Quark torch not only supports our own torch export format `Quark format`(Json-Pth), 
+Quark torch not only supports our own torch export format `Quark format`(Json-Pth),
 but also support exporting in popular formats requested by downstream tools, including `ONNX`, `Format for HuggingFace&vLLM (HF format)`, and `GGUF`.
-
 
 Exporting
 ---------
@@ -99,19 +97,18 @@ Until downstream libraries support Quark quantized models, one may export models
    # Moreover, the `quantization_config` in the `config.json` file is custom, and the full quark `Config` is not serialized.
    export_hf_model(model, export_config, args.model_dir, args.output_dir, quant_config, custom_mode="awq")
 
-
 HF Format Importing
 ~~~~~~~~~~~~~~~~~~~
 
 Quark provides the importing function for `HF format` export files.
-In other words, these files can be reloaded into Quark. After reloading, 
+In other words, these files can be reloaded into Quark. After reloading,
 the weights of the quantized operators in the model are stored in the real_quantized format.
 
-Currently, this importing function supports weight-only, static, and dynamic quantization for 
-FP8 and AWQ. For other quantization methods, only weight-only and static 
+Currently, this importing function supports weight-only, static, and dynamic quantization for
+FP8 and AWQ. For other quantization methods, only weight-only and static
 quantization are supported.
 
-Example of HF Format Importing 
+Example of HF Format Importing
 ******************************
 
 .. code:: python
@@ -150,7 +147,7 @@ file under export_path, ``./output_dir/llama.gguf`` for example.
 Quark Format Exporting
 ~~~~~~~~~~~~~~~~~~~~~~
 
-Quark format is a proprietary export format for Quark, and the file list of 
+Quark format is a proprietary export format for Quark, and the file list of
 this exporting format contains the quantized parameters (pth) such as weight, scale, and zero point and config.json with quantization  configuration.
 
 Note that this model currently only supports exporting linear parts (which is sufficient for general large language modeling)
@@ -171,7 +168,7 @@ Example of Quark Format Exporting
    exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
    exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
 
-By default, ``ModelExporter.export_quark_model`` exports models using a Quark-specific format for the checkpoint and ``quantization_config`` format in the ``config.json`` file. 
+By default, ``ModelExporter.export_quark_model`` exports models using a Quark-specific format for the checkpoint and ``quantization_config`` format in the ``config.json`` file.
 
 This format may not directly be usable by some downstream libraries (vLLM) until downstream libraries support Quark quantized models. But it can be loaded and used by quark itself.
 
@@ -190,7 +187,7 @@ Quark Format Importing
 
 Models exported using quark format can be imported directly using quark. Models exported using quark format can be imported directly using quark. quark chooses how to load the weights based on the information in the config.
 
-Example of Quark Format Importing 
+Example of Quark Format Importing
 *********************************
 
 .. code:: python
@@ -210,7 +207,7 @@ Save the network architecture or configurations and parameters of the quantized 
 
 Support both eager and fx-graph model quantization.
 
-For eager mode quantization, the model's configurations are stored in json file, 
+For eager mode quantization, the model's configurations are stored in json file,
 and parameters including weight, bias, scale, and zero_point are stored in safetensors file.
 
 For fx_graph mode quantization, the model's network architecture and parameters are stored in pth file.
@@ -238,8 +235,8 @@ Example of Saving in FX-graph Mode
 Loading
 ~~~~~~~
 
-Instantiate a quantized model from saved model files, which is generated 
-using the above saving function. 
+Instantiate a quantized model from saved model files, which is generated
+using the above saving function.
 
 Support both eager and fx-graph model quantization.
 
@@ -261,9 +258,8 @@ Example of Loading in FX-graph Mode
    from quark.torch.quantization.api import load_params
    model = load_params(pth_path=model_file_path, quant_mode=QuantizationMode.fx_graph_mode)
 
-.. raw:: html
+.. toctree::
+   :hidden:
+   :maxdepth: 1
 
-   <!-- 
-   ## License
-   Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
-   -->
+   export/gguf.rst

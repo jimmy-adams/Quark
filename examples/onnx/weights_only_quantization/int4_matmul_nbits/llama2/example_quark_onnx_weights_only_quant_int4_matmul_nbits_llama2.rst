@@ -2,18 +2,15 @@
 
    <!-- omit in toc -->
 
-Quark ONNX Quantization Example
-===============================
+Quantizating Llama-2-7b model using MatMulNBits quantizer
+=========================================================
 
-This folder contains an example of quantizing an Llama-2-7b model using the ONNX MatMulNBits quantizer of Quark including an option for HQQ algorithm.
-The example has the following parts:
+.. note::
 
-- `Pip Requirements <#pip-requirements>`__
-- `Prepare Model <#prepare-model>`__
-- `Quantization <#quantization>`__
-- `Quantization with HQQ <#quantization-with-hqq>`__
-- `Evaluation <#evaluation>`__
+   For information on accessing Quark ONNX examples, refer to `Accessing ONNX Examples <../onnx_examples>`_.
+   This example and the relevant files are available at ``onnx/weights_only_quantization/int4_matmul_nbits/llama2``
 
+This example describes how to quantize an Llama-2-7b model using the ONNX MatMulNBits quantizer of Quark including an option for HQQ algorithm.
 
 Pip requirements
 ----------------

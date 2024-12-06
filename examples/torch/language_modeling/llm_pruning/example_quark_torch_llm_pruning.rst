@@ -1,19 +1,15 @@
-Language Model Pruning Using Quark
-==================================
+Pruning
+=======
 
-This document provides examples of pruning the language models(OPT, Llama…) using Quark.
+.. note::
 
+   For information on accessing Quark PyTorch examples, refer to :doc:`Accessing PyTorch Examples <../pytorch_examples>`.
+   This example and the relevant files are available at ``/torch/language_modeling/llm_pruning``.
 
-Table of Contents
-=================
-
-.. contents::
-  :local:
-  :depth: 1
+This topic contains examples of pruning language models (such as OPT and Llama) using Quark.
 
 Supported Models
 ----------------
-
 
 +---------------------------------------+------------+--------------+-------------------+-----------------------------+----------------------------+
 | Model Name                            | Model Size | Pruning Rate | Pruned Model Size | Before Pruning PPL On Wiki2 | After Pruning PPL On Wiki2 |
@@ -35,35 +31,36 @@ Supported Models
 | microsoft/Phi-3.5-mini-instruct       | 3.8B       | 5.9274%      | 3.6B              | 6.1959                      | 7.8074                     |
 +---------------------------------------+------------+--------------+-------------------+-----------------------------+----------------------------+
 
+Preparation
+-----------
+
+For Llama2 models, download the HF Llama2 checkpoint. Access the Llama2 models checkpoint by submitting a permission request to Meta. For additional details, see the Llama2 page on Huggingface. Upon obtaining permission, download the checkpoint to the ``[llama2_checkpoint_folder]``.
+
+Pruning Scripts
+---------------
+
+Run the following Python scripts in the ``examples/torch/language_modeling/llm_pruning`` path. Use Llama2-7b as an example.
+
 .. note::
-   - Experiments for all models using 128 samples of pile val dataset as a calibration dataset. 
-   - More calibration samples are used and higher pruning results are obtained.
 
+    - To avoid memory limitations, GPU users can add the ``--multi_gpu`` argument when running the model on multiple GPUs.
+    - CPU users should add the ``--device cpu`` argument.
 
-How to get the example code and script
---------------------------------------
+Recipe 1: Evaluation of Llama2 Float16 Model without Pruning
+------------------------------------------------------------
 
-Users can get the example code after downloading and unzipping ``quark_amd.zip`` (referring to :doc:`Installation Guide <install>`).
-The example folder is in quark_amd.zip.
+.. code-block:: bash
 
-   Directory Structure of the ZIP File:
+    python3 main.py --model_dir [llama2 checkpoint folder] \
+                             --skip_pruning
 
-   ::
+Recipe 2: Pruning Model and Saved to Safetensors
+------------------------------------------------
 
-         + quark_amd.zip
-            + examples
-               + torch
-                  + language_modeling
-                     + llm_pruning
-                        + main.py               <--- Main function of example
-                     + llm_utils
-                        + data_preparation.py
-                        + model_preparation.py
-                        + evaluation.py
+.. code-block:: bash
 
-.. raw:: html
-
-   <!--
-   ## License
-   Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
-   -->
+    python3 main.py --model_dir [llama2 checkpoint folder] \
+                             --pruning_algo "osscar" \
+                             --num_calib_data 128 \
+                             --save_pruned_model \
+                             --save_dir save_dir
