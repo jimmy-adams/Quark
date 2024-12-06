@@ -477,6 +477,9 @@ Quantization Configuration
    -  **SmoothAlpha**: (Float) This parameter control how much
       difficulty we want to migrate from activation to weights, The
       default value is 0.5.
+   -  **RemoveQDQConvClip**: (Boolean) If True, the QDQ between
+      Conv/Add/Gemm and Clip will be removed for DPU. The default is
+      True.
    -  **RemoveQDQConvRelu**: (Boolean) If True, the QDQ between
       Conv/Add/Gemm and Relu will be removed for DPU. The default is
       True.

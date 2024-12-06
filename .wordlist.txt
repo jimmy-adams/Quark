@@ -372,6 +372,7 @@ ReduceMean
 Relu
 RemoveInputInit
 RemoveQDQBetweenOps
+RemoveQDQConvClip
 RemoveQDQConvLeakyRelu
 RemoveQDQConvPRelu
 RemoveQDQConvRelu
