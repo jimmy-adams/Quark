@@ -19,7 +19,7 @@ Here, :math:`s` is the **scale** factor, :math:`x_Q` represents a quantized valu
 
 .. figure:: ../_static/quant/per_tensor.png
    :align: center
-   :scale: 75%
+   :width: 75%
 
    Uniform integer per-tensor quantization.
 
@@ -27,7 +27,7 @@ Such a quantization scheme necessarily leads to quantization error. To preserve 
 
 .. figure:: ../_static/quant/block.png
    :align: center
-   :scale: 75%
+   :width: 75%
 
    Per-block quantization, with the block size :math:`k_1 = 6`.
 
@@ -53,13 +53,13 @@ where :math:`s_b` stands for the block scale (1st level), and :math:`s_{sb}` sta
 
 .. figure:: ../_static/quant/mx_layout.png
    :align: center
-   :scale: 75%
+   :width: 75%
 
    A dummy example for a two-level quantization scheme, with the block size :math:`k_1 = 6`. The different colors for :math:`s_{sb}` indicate different values per subblock.
 
 .. figure:: ../_static/quant/mx6_mx9_spec.png
    :align: center
-   :scale: 75%
+   :width: 75%
 
    MX9, MX6, and MX4 specifications from `[1] <https://arxiv.org/abs/2302.08007>`__.
 
