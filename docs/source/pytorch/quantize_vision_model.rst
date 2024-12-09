@@ -9,7 +9,7 @@ Third-party Dependencies
 The example relies on ``torchvision``, Users need to install the version
 of ``torchvision`` that is compatible with their specific version of PyTorch.
 
-.. code:: shell
+.. code-block:: shell
 
    export DIFFUSERS_ROOT=$PWD
    git clone https://github.com/mlcommons/inference.git
