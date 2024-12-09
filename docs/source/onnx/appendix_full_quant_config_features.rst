@@ -580,6 +580,7 @@ Quantization Configuration
       model. The default is False.
    -  **MatMulNBitsParams**: (Dictionary) A parameter used to specify the
       settings for MatMulNBits Quantizer.
+
       -  **Algorithm**: (str) The algorithm in MatMulNBits Quantization determines which algorithm ("DEFAULT", "GPTQ", "HQQ") to be used to quantize weights. The default is "DEFAULT".
       -  **GroupSize**: (int) The block size in MatMulNBits Quantization determines how many weights share a scale. The default is 128.
       -  **Symmetric**: (Boolean) If True, symmetrize quantization for weights. The default is True.

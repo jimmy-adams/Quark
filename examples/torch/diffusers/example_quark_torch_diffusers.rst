@@ -4,7 +4,7 @@ Diffusion Model Quantization using Quark
 This topic provides examples of FP8 weight-activation quantization and INT8 weight-only quantization using Quark, along with instructions for exporting the quantized models. Supported models include SDXL, SDXL-Turbo, SD1.5, SDXL-Controlnet, and SD1.5-Controlnet. To incorporate additional diffusion models, adjust the pipeline when loading the model, as demonstrated in ``quantize_diffusers.py``.
 
 Third-party Dependencies
---------------------------------------
+------------------------
 
 The example relies on ``torchvision``. Users need to install the version of ``torchvision`` that is compatible with their specific version of PyTorch.
 
@@ -21,26 +21,18 @@ The example relies on ``torchvision``. Users need to install the version of ``to
    export PYTHONPATH="${DIFFUSERS_ROOT}/inference/text_to_image/:$PYTHONPATH"
 
 Dataset Files
---------------------------------------
+-------------
 
 - The calibration dataset file will be downloaded to ``${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/calibration/captions.tsv``.
 - The test dataset file will be downloaded to ``${DIFFUSERS_ROOT}/inference/text_to_image/coco2014/captions/captions_source.tsv``.
 
 Quantization & Export Scripts
---------------------------------------
+-----------------------------
 
 You can run the following Python scripts in the ``examples/torch/diffusers`` path.
 
 Run Diffusion Model Without Quantization
-<<<<<<< HEAD
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-=======
-<<<<<<< HEAD
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-=======
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
->>>>>>> 273cbb9a1e (Update 0.6.0 documentation as per tech writer review)
->>>>>>> 0d05f20983 (Update 0.6.0 documentation as per tech writer review)
 
 - Run SDXL:
 
@@ -52,93 +44,47 @@ Run Diffusion Model Without Quantization
 
 .. code-block:: shell
 
-   python quantize_diffusers.py --model_id runwayml/stable-diffusion-v1-5 --controlnet_id lllyasviel/control_v11p_sd15_canny --input_image {your input image for guidance in controlnet} --float
-
-<<<<<<< HEAD
    python quantize_diffusers.py --model_id runwayml/stable-diffusion-v1-5 --controlnet_id lllyasviel/control_v11p_sd15_canny --input_image {your input image for guidence in controlnet} --skip_quantization
-=======
-<<<<<<< HEAD
-   python quantize_diffusers.py --model_id runwayml/stable-diffusion-v1-5 --controlnet_id lllyasviel/control_v11p_sd15_canny --input_image {your input image for guidence in controlnet} --float
->>>>>>> 0d05f20983 (Update 0.6.0 documentation as per tech writer review)
 
 Calibration and Export
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~
 
 Note: For Controlnet, only unet is quantized. For Diffusion Models, entire pipeline (unet, vae, text_encoder and text_encoder_2) can be quantized.
 
--  Quantize Controlnet and Export SafeTensors (unet-only)
+Quantize Controlnet and Export SafeTensors (unet-only)
+------------------------------------------------------
 
---------------------------------------
+.. code-block:: shell
 
-.. code::
-
-<<<<<<< HEAD
    python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --quant_config_file_path {your quant config file path} --calib_prompts {your calibration dataset file path} --calib_size {number of calibration prompts, default 500} --dump_data_folder {file path to dump data folder} --export safetensor --saved_path {output path for your quantized model}
 
--  Quantize Diffusion and Export ONNX (entire pipeline)
 
---------------------------------------
+Quantize Diffusion and Export ONNX (entire pipeline)
+----------------------------------------------------
 
-.. code::
+.. code-block:: shell
 
    python quantize_diffusers.py --model_id {your diffusion model} --quant_config_file_path {your quant config file path} --calib_prompts {your calibration dataset file path} --calib_size {number of calibration prompts, default 500} --dump_data_folder {file path to dump data folder} --export onnx --onnx_path {output path for your exported onnx model}
-=======
-   python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'} --calib_prompts {your calibration dataset file path} --export --saved_path {output path for your quantized model} --calib_size {number of calibration prompts, default 500}
-=======
-Calibration and Export SafeTensor
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-- Run Calibration and Export:
-
-.. code-block:: shell
-
-   python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidance image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'} --calib_prompts {your calibration dataset file path} --export --saved_path {output path for your quantized model} --calib_size {number of calibration prompts, default 500}
->>>>>>> 273cbb9a1e (Update 0.6.0 documentation as per tech writer review)
->>>>>>> 0d05f20983 (Update 0.6.0 documentation as per tech writer review)
 
 Load SafeTensor and Test
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~
 
-- Load and Test:
+Load and Test
+-------------
 
 .. code-block:: shell
 
-   python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidance image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'} --test_prompts {your test dataset file path} --load --saved_path {the path for your quantized model} --test --test_size {number of test prompts, default 5000}
-
-<<<<<<< HEAD
    python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --load --saved_path {the path for your quantized model} --test --test_prompts {your test dataset file path} --test_size {number of test prompts, default 5000}
 
 Load SafeTensor and Run with a prompt
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-=======
-<<<<<<< HEAD
-   python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'}  --test_prompts {your test dataset file path} --load --saved_path {the path for your quantized model} --test --test_size {number of test prompts, default 5000}
 
-Load SafeTensor and Run with a prompt
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-=======
-Load SafeTensor and Run with a Prompt
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
->>>>>>> 0d05f20983 (Update 0.6.0 documentation as per tech writer review)
-
-- Load and Run:
->>>>>>> 273cbb9a1e (Update 0.6.0 documentation as per tech writer review)
+Load and Run
+------------
 
 .. code-block:: shell
 
-<<<<<<< HEAD
---------------------------------------
-
-.. code::
-
-<<<<<<< HEAD
    python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --load --saved_path {the path for your quantized model} --prompt "A city at night with people walking around."
-=======
-   python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'} --load --saved_path {the path for your quantized model} --prompt "A city at night with people walking around."
-=======
-   python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidance image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'} --load --saved_path {the path for your quantized model} --prompt "A city at night with people walking around."
->>>>>>> 273cbb9a1e (Update 0.6.0 documentation as per tech writer review)
->>>>>>> 0d05f20983 (Update 0.6.0 documentation as per tech writer review)
 
 Benchmark
 --------------------------------------

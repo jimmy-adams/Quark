@@ -2,8 +2,8 @@ AAWS
 acc
 AccTarget
 AccuracyLevel
-ActivationSymmetric
 ActivationScaled
+ActivationSymmetric
 ActOrder
 ActTargetQuantType
 adaquant
@@ -46,6 +46,7 @@ AveragePool
 awq
 AWQConfig
 AwqProcessor
+ba
 Baalen
 BatchNormalization
 BatchSize
@@ -74,6 +75,8 @@ CalibrationDataReader
 CalibrationMethod
 CalibTensorRangeSymmetric
 capi
+cb
+cbb
 CFG
 chatglm
 ChatGLM
@@ -131,6 +134,7 @@ DequantizeLinear
 DeQuantizeLinear
 dia
 diag
+diffusers
 dir
 dll
 dm
@@ -143,11 +147,11 @@ Dtype
 dtypes
 dynmaic
 EarlyStop
+elif
 EnableSubgraph
 EnableVaimlBF
 EnableVaimlBF16
 enum
-elif
 eval
 EvaluateFunction
 ExcludeIndices
@@ -157,6 +161,7 @@ facebook
 FakeQuantize
 FastFinetune
 fc
+FID
 finetune
 finetuned
 finetuning
@@ -170,15 +175,15 @@ FoldRelu
 ForceQuantizeNoInputCheck
 fp
 FuseGelu
-Gelu
 FuseInstanceNorm
 FuseL
 FuseLayerNorm
 fx
 FX
+Gelu
+Gelu
 gemm
 Gemm
-Gelu
 GGML
 gguf
 GGUF
@@ -274,10 +279,12 @@ NonOverflow
 npu
 NPU
 NPULimitationCheck
+num
 NumBatches
 NumIterations
 numpy
 NumTarget
+OGA
 onnx
 Onnx
 ONNX's
@@ -322,7 +329,9 @@ proj
 proto
 pth
 PTQ
+PWD
 pybind
+PYTHONPATH
 Pytorch
 Pytorch's
 QAT
@@ -373,10 +382,10 @@ Relu
 RemoveInputInit
 RemoveQDQBetweenOps
 RemoveQDQConvClip
+RemoveQDQConvGelu
 RemoveQDQConvLeakyRelu
 RemoveQDQConvPRelu
 RemoveQDQConvRelu
-RemoveQDQConvGelu
 RemoveQDQInstanceNorm
 RemoveQDQMulAdd
 ReplaceClip
@@ -388,6 +397,7 @@ ROI
 ROIs
 RoundType
 RuntimeException
+SafeTensor
 safetensors
 Safetensors
 SaveTensorHistFig
@@ -431,6 +441,7 @@ typedef
 uint
 UInt
 UINT
+uncomment
 unquantized
 UpdateBias
 UseFP
@@ -451,10 +462,10 @@ VitisLSTM
 VitisQuantFormat
 VitisQuantizeLinear
 VitisQuantType
+WeightScaled
 WeightsOnly
 WeightsSymmetric
 WeightSymmetric
-WeightScaled
 WeightTargetQuantType
 whl
 wikitext
