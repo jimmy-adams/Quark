@@ -14,7 +14,9 @@ from typing import Dict, Any, Union, List, Optional
 import datetime
 import math
 import argparse
+import evaluate
 from datasets import load_dataset
+from datasets import Dataset
 
 
 def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_metrics_to_csv: bool = False, output_dir: Union[Path, str] = 'metrics_output_dir', multimodal: bool = False):
@@ -251,3 +253,96 @@ def ppl_eval_for_kv_cache(model: nn.Module, testenc: torch.Tensor, context_size:
           f'{ending_time-starting_time} generated {num_tokens_generated} tokens.')
     print(f'Integral Cross-Entropy={ppl} Average Cross-Entropy='
           f'{ppl/num_tokens_generated} PPL={math.exp(ppl/num_tokens_generated)}')
+
+
+
+def rouge_meteor_generations(args: argparse.Namespace, dataset: str, model: nn.Module, tokenizer: AutoTokenizer, max_seq_len=512) -> Dict[str, str]:
+
+    def get_generation(sample, input_field):
+        inputs = tokenizer(
+            sample[input_field],
+            return_tensors="pt",
+            max_length=max_seq_len,
+            truncation=True,
+        )
+        output_ids = model.generate(
+            inputs["input_ids"].to(args.device),
+            max_new_tokens=max_seq_len,
+            pad_token_id=tokenizer.eos_token_id
+        )
+        sample["predicted"] = tokenizer.decode(
+            output_ids[0], skip_special_tokens=True
+        )
+        return sample
+
+    def get_dataset_sample(dataset):
+        if args.num_eval_data != -1:
+            return Dataset.from_dict(dataset[:args.num_eval_data])
+        else:
+            return dataset
+
+    # 1. load dataset, 2. retrieve a subsample of the dataset, if provided (for quicker evals) 3. generate preds
+    if(dataset == "xsum"):
+        dataset = load_dataset("xsum", split="test", trust_remote_code=True)
+        dataset = get_dataset_sample(dataset)
+        print("Generating predictions for XSUM Dataset")
+        dataset_generations = dataset.map(lambda x: get_generation(x, input_field="document"))
+    elif(dataset == "cnn_dm"):
+        dataset = load_dataset("cnn_dailymail", "3.0.0", split="test", trust_remote_code=True)
+        dataset = get_dataset_sample(dataset)
+        print("Generating predictions for CNN_DM Dataset")
+        dataset_generations = dataset.map(lambda x: get_generation(x, input_field="article"))
+    elif(dataset == "samsum"):
+        dataset = load_dataset("samsum", split="test", trust_remote_code=True)
+        dataset = get_dataset_sample(dataset)
+        print("Generating predictions for SAMSUM Dataset")
+        dataset_generations = dataset.map(lambda x: get_generation(x, input_field="dialogue"))
+
+    return dataset_generations
+
+def rouge_eval(dataset, generations) -> Dict[str, float]:
+
+    rouge = evaluate.load("rouge")
+    if(dataset == "xsum"):
+        print("Calculating Rouge on XSUM Dataset")
+        rouge_preds = rouge.compute(
+            predictions=generations["predicted"], references=generations["summary"]
+        )
+    if(dataset == "cnn_dm"):
+        print("Calculating Rouge on CNN DM Dataset")
+        rouge_preds = rouge.compute(
+            predictions=generations["predicted"], references=generations["highlights"]
+        )
+    if(dataset == "samsum"):
+        print("Calculating Rouge on SAMSUM Dataset")
+        rouge_preds = rouge.compute(
+            predictions=generations["predicted"], references=generations["summary"]
+        )
+
+    for k, val in rouge_preds.items():
+        rouge_preds[k] = float(val)
+    return rouge_preds
+
+def meteor_eval(dataset, generations) -> Dict[str, float]:
+
+    meteor = evaluate.load("meteor")
+    if(dataset == "xsum"):
+        print("Calculating Rouge on XSUM Dataset")
+        meteor_preds = meteor.compute(
+            predictions=generations["predicted"], references=generations["summary"]
+        )
+    if(dataset == "cnn_dm"):
+        print("Calculating Rouge on CNN DM Dataset")
+        meteor_preds = meteor.compute(
+            predictions=generations["predicted"], references=generations["highlights"]
+        )
+    if(dataset == "samsum"):
+        print("Calculating Rouge on SAMSUM Dataset")
+        meteor_preds = meteor.compute(
+            predictions=generations["predicted"], references=generations["summary"]
+        )
+
+    for k, val in meteor_preds.items():
+        meteor_preds[k] = float(val)
+
+    return meteor_preds

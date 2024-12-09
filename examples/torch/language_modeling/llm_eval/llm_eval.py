@@ -5,7 +5,7 @@
 
 import sys
 import os
-from evaluation import ppl_eval, ppl_eval_for_kv_cache
+from evaluation import ppl_eval, ppl_eval_for_kv_cache, rouge_meteor_generations, rouge_eval, meteor_eval
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from typing import Optional, Type
 import lm_eval
@@ -60,18 +60,16 @@ def create_from_arg_obj(
     multi_gpu = arg_dict.pop("multi_gpu", None)
 
     model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu)
+    model_obj = cls(model)
 
     if model_reload:
         from quark.torch import ModelImporter
         import_file_format = arg_dict.pop("import_file_format", None)
         if import_file_format == "quark_format":
             importer = ModelImporter(model_info_dir=import_model_dir)
-            model = importer.import_model_info(model)
+            importer.import_model_info(model_obj.model)
         elif import_file_format == "hf_format":
-            model = import_hf_model(model, model_info_dir=import_model_dir)
-    model_obj = model
-
-    model_obj = cls(model_obj)
+            import_hf_model(model_obj.model, model_info_dir=import_model_dir)
 
     return model_obj
 
@@ -109,6 +107,9 @@ def setup_parser_with_modelopt_args():
     parser.add_argument("--num_eval_data", help="Number of samples for evaluation. The default value is -1, which means the entire dataset is used for evaluation.", type=int, default=-1)
     parser.add_argument("--save_metrics_to_csv", action="store_true")
     parser.add_argument("--metrics_output_dir", default="metrics_output_dir", type=str, help="Output path of csv with metrics.")
+    parser.add_argument("--rouge", action="store_true")
+    parser.add_argument("--meteor", action="store_true")
+    parser.add_argument("--datasets", help="comma seperated dataset selection for rouge or meteor evaluation", type=str, metavar="datset1,dataset2")
 
     return parser
 
@@ -124,12 +125,12 @@ if __name__ == "__main__":
         args.trust_remote_code = None
 
     args.model_args = model_args
+    metrics = []
 
     # PPL
     if args.ppl or args.use_ppl_eval_for_kv_cache:
         model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.model_reload, args.import_file_format, args.import_model_dir, args.seq_len, args.device, args.multi_gpu)
 
-        metrics = []
         # eval model ppl
         if args.ppl:
             ppl = ppl_eval(model_obj, testenc, args.device)
@@ -138,6 +139,20 @@ if __name__ == "__main__":
         elif args.use_ppl_eval_for_kv_cache:
             ppl_eval_for_kv_cache(model_obj, testenc, args.use_ppl_eval_for_kv_cache_context_size, args.use_ppl_eval_for_kv_cache_sample_size, args.use_ppl_eval_for_kv_cache_patch_size, args.device)
 
+    # ROUGE and METEOR
+    if args.rouge or args.meteor:
+        model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.model_reload, args.import_file_format, args.import_model_dir, args.seq_len, args.device, args.multi_gpu)
+        requested_datasets = args.datasets.split(",")
+        for dataset in requested_datasets:
+            generations = rouge_meteor_generations(args, dataset, model_obj, tokenizer)
+            if args.rouge:
+                rouge_scores = rouge_eval(dataset, generations)
+                print(f'\n[INFO] {dataset} ROUGE: {rouge_scores}')
+                metrics.append([f"{dataset} ROUGE: ", rouge_scores])
+            if args.meteor:
+                meteor_scores = meteor_eval(dataset, generations)
+                print(f'\n[INFO] {dataset} METEOR: {meteor_scores}')
+                metrics.append([f"{dataset} METEOR: ", meteor_scores])
     # TASKS
     if args.tasks is not None:
         lm_eval.api.registry.get_model(args.model).create_from_arg_obj = classmethod(create_from_arg_obj)

@@ -1,6 +1,9 @@
 datasets
+evaluate
 immutabledict
 langdetect
 lm-eval
 nltk>= 3.9.1
+py7zr
+rouge_score
 transformers
