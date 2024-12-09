@@ -196,7 +196,7 @@ class EasyGraph():
         node_stack = [node]
         linear_node_list = [
             add, mul, "view", "getitem", "expand", "reshape", "contiguous", "transpose", "view", "permute", "to",
-            "chunk", "sub", "int", "float", "cat", "matmul", "bmm", "truediv", "mean", "neg"
+            "chunk", "sub", "int", "float", "cat", "matmul", "bmm", "truediv", "mean", "neg", "relu"
         ]
 
         if self.is_rotation_mode:
@@ -207,7 +207,7 @@ class EasyGraph():
             if tmp_node.op == "output":
                 continue
             node_type = [x for x in tmp_node.meta['source_fn_stack']][-1][-1]
-            if any(keyword is node_type for keyword in MODULES_WITH_CONST_PARAM):
+            if any(keyword is node_type for keyword in CONST_PARAM_SOURCE_FN):
                 continue
             if any(str(keyword) in str(node_type) for keyword in linear_node_list):
                 node_stack.extend([k for k, v in tmp_node.users.items()])
@@ -314,7 +314,7 @@ class EasyGraph():
         node_has_double_input_tensor_only_left: List[Any] = [torch.matmul, torch.bmm]
         node_has_one_input_tensor: List[Any] = [
             "getitem", "expand", "reshape", "contiguous", "transpose", "view", "permute", "to", "chunk",
-            torch.nn.modules.activation.ReLU
+            torch.nn.modules.activation.ReLU, torch.nn.functional.relu
         ]
 
         if not isinstance(node, torch.fx.node.Node):  # pragma: no cover
