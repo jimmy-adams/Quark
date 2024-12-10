@@ -90,16 +90,32 @@ jobs:
         echo $branch
         echo "::set-output name=branch::$branch"
 
-    - name: Run unit tests
-      if: ${{ github.event_name == 'workflow_dispatch' || env.files_changed != 'false' }}
-      run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE -e TEST_TARGET=${{ env.test_target }} -e BRANCH=${{ steps.get_branch_name.outputs.branch }} rocm/pytorch $GITHUB_WORKSPACE/tools/ci/unit_test.sh
-
     - name: Set python
       uses: actions/setup-python@v4
       with:
         python-version: '3.9'
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+
+    - name: Assign CUDA_VISIBLE_DEVICES
+      id: assign_gpu
+      run: .github/scripts/assign_gpu.py
+
+    - name: Run unit tests
+      if: ${{ github.event_name == 'workflow_dispatch' || env.files_changed != 'false' }}
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+      run: |
+        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
+        -e COVERAGE=TRUE \
+        -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
+        -e TEST_TARGET=${{ env.test_target }} \
+        -e BRANCH=${{ steps.get_branch_name.outputs.branch }} \
+        rocm/pytorch \
+        $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
     - name: Combine Coverage rate
       if: ${{ env.files_changed != 'false' || github.event_name == 'workflow_dispatch' }}

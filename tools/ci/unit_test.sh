@@ -135,12 +135,8 @@ combine_cov_rage(){
     cp .coverage_* ./htmlcov/
     [ -f "./htmlcov/.gitignore" ] && rm ./htmlcov/.gitignore
     # caculate coverage rate of quark/torch and quark/onnx
-    if [[ "$TEST_TARGET" == "torch" || "$TEST_TARGET" == "all" ]]; then
-        coverage html --include="../quark/torch/*" -d coverage_torch
-    fi
-    if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
-        coverage html --include="../quark/onnx/*" -d coverage_onnx
-    fi
+    coverage html --include="../quark/torch/*" -d coverage_torch
+    coverage html --include="../quark/onnx/*" -d coverage_onnx
     coverage xml
 }
 

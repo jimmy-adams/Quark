@@ -33,10 +33,18 @@ jobs:
       with:
         ref: ${{ inputs.branch }}
         fetch-depth: 50
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+    - name: Assign CUDA_VISIBLE_DEVICES
+      id: assign_gpu
+      run: .github/scripts/assign_gpu.py
     - name: Run ROCm Regression Tests
       env:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
-        CUDA_VISIBLE_DEVICES: 0
+        CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
       run: |
