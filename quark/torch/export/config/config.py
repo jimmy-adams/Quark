@@ -38,6 +38,7 @@ class JsonExporterConfig:
 
     weight_merge_groups: Optional[List[List[str]]] = None
     kv_cache_group: List[str] = field(default_factory=list)
+    min_kv_scale: float = 0.0
     weight_format: str = "real_quantized"
     pack_method: str = "reorder"
 

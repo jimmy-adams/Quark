@@ -35,6 +35,7 @@ def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
     module_configs: Dict[str, QuantizationConfig] = {}
 
     setup_config_per_layer(config, named_modules, module_configs)
+    setup_kv_cache_config(config, named_modules, module_configs)
     in_place_replace_layer(model, config, named_modules, module_configs)
 
     logger.info("In-place OPs replacement end.")
@@ -48,15 +49,18 @@ def setup_config_per_layer(config: Config, named_modules: Dict[str, nn.Module],
     `config`'s `global_quant_config`, `layer_quant_config` and `layer_type_quant_config`.
     """
     exclude_count = {name_pattern: 0 for name_pattern in config.exclude}
+    exclude_fullname = []
     for name, module in named_modules.items():
         strict = False
         if type(module) in [nn.Embedding, nn.EmbeddingBag]:
             strict = True
 
         if type(module) in LAYER_TO_QUANT_LAYER_MAP:
+
             excluded = False
             for name_pattern in config.exclude:
                 if fnmatch.fnmatch(name, name_pattern):
+                    exclude_fullname.append(name)
                     excluded = True
                     exclude_count[name_pattern] += 1
                     break
@@ -88,6 +92,22 @@ def setup_config_per_layer(config: Config, named_modules: Dict[str, nn.Module],
             table += row_format.format(name_pattern, exclude_count[name_pattern]) + "\n"
 
         logger.info(f"Module exclusion from quantization summary:\n{table}")
+
+    config.exclude = exclude_fullname
+
+
+def setup_kv_cache_config(config: Config, named_modules: Dict[str, nn.Module],
+                          module_configs: Dict[str, QuantizationConfig]) -> None:
+
+    for name, module in named_modules.items():
+        if type(module) in LAYER_TO_QUANT_LAYER_MAP:
+            for name_pattern, kv_cache_quant_config in config.kv_cache_quant_config.items():
+                if fnmatch.fnmatch(name, name_pattern):
+                    module_configs[name] = kv_cache_quant_config
+                    for name_exclude_pattern in config.exclude:
+                        if fnmatch.fnmatch(name, name_exclude_pattern):
+                            module_configs[name].input_tensors = None
+                            module_configs[name].weight = None
 
 
 @log_errors

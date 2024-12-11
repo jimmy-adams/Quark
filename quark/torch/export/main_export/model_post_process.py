@@ -160,9 +160,12 @@ class ModelPostProcessor:
         kv_groups = find_patterns_groups([self._config.kv_cache_group], names)
         for kv_group in kv_groups:
             kv_modules = [get_op_by_name(self._model, name) for name in kv_group]
-            self._build_kv_scale(kv_group, kv_modules)
+            self._build_kv_scale(kv_group, kv_modules, self._config.min_kv_scale)
 
-    def _build_kv_scale(self, module_names: List[str], module_group: List[nn.Module]) -> None:
+    def _build_kv_scale(self,
+                        module_names: List[str],
+                        module_group: List[nn.Module],
+                        min_kv_scale: float = 0.0) -> None:
         output_quant_or_not = all(getattr(module, "output_quantizer", None) is not None for module in module_group)
         if not output_quant_or_not:
             return
@@ -183,22 +186,27 @@ class ModelPostProcessor:
 
         output_scale_list = [module.output_quantizer.scale for module in module_group]
         kv_scale = torch.stack(output_scale_list, ).max(dim=0).values
+        parent_module_name = ".".join(module_names[0].split(".")[:-1])
         # The custom_mode used along kv_cache_group must be "quark" or "fp8".
         if self.custom_mode == "fp8":
             if not self.output_quant:
                 for module in module_group:
                     module._output_quantizer = None  # type: ignore
-            parent_module_name = ".".join(module_names[0].split(".")[:-1])
             parent_module = get_op_by_name(self._model, parent_module_name)
-            parent_module.k_scale = torch.nn.Parameter(kv_scale.clone(), requires_grad=False)
-            parent_module.v_scale = torch.nn.Parameter(kv_scale.clone(), requires_grad=False)
-
+            parent_module.k_scale = torch.nn.Parameter(
+                torch.max(kv_scale.clone().to("cpu"), torch.tensor([min_kv_scale], dtype=torch.float)))
+            parent_module.v_scale = torch.nn.Parameter(
+                torch.max(kv_scale.clone().to("cpu"), torch.tensor([min_kv_scale], dtype=torch.float)))
         # for quark format, we keep output_scale, even if there is kv_cache
         else:
             if not self.output_quant:
                 for module in module_group:
                     if isinstance(module, QuantLinear):
-                        module.output_quantizer.scale.data = kv_scale.clone()  # type: ignore
+                        if module.output_quantizer is not None and hasattr(module.output_quantizer, "scale"):
+                            module.output_quantizer.scale.data = torch.nn.Parameter(
+                                torch.max(kv_scale.clone().to("cpu"), torch.tensor([min_kv_scale], dtype=torch.float)))
+        if min_kv_scale > kv_scale:
+            logger.warning(f"Increase {parent_module_name} kv cache scaling factor to a minimum of {min_kv_scale}.")
 
     def _merge_params_for_DbrxExperts(self) -> None:
         named_modules = dict(self._model.named_modules(remove_duplicate=False))

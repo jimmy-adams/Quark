@@ -6,7 +6,7 @@
 import sys
 import os
 import argparse
-from typing import Dict, Optional
+from typing import Optional
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP
@@ -26,6 +26,7 @@ Step 3: Set up the overall `Config` for the model. This includes:
         - global_quant_config (required)
         - layer_type_quant_config
         - layer_quant_config
+        - kv_cache_quant_config
         - exclude
         - pre_quant_opt_config
         - algo_config
@@ -87,8 +88,9 @@ def get_config(
     else:
         global_quant_config = get_global_config(quant_scheme, group_size)
 
-    # Set up `layer_quant_config`
+    # Set up `layer_quant_config` and `kv_cache_quant_config`
     layer_quant_config = {}
+    kv_cache_quant_config = {}
     if kv_cache_dtype is not None:
         if kv_cache_dtype == "fp8":
             KV_CACHE_SPEC = FP8_PER_TENSOR_SPEC
@@ -106,12 +108,10 @@ def get_config(
                              "please add the KV layers in MODEL_NAME_KV_LAYERS_MAP")
 
         kv_layers_name = MODEL_NAME_KV_LAYERS_MAP[model_type]
-        KV_CACHE_CFG: Dict[str, QuantizationConfig] = {}
         for layer_name in kv_layers_name:
-            KV_CACHE_CFG[layer_name] = QuantizationConfig(input_tensors=global_quant_config.input_tensors,
-                                                          weight=global_quant_config.weight,
-                                                          output_tensors=KV_CACHE_SPEC)
-        layer_quant_config = KV_CACHE_CFG
+            kv_cache_quant_config[layer_name] = QuantizationConfig(input_tensors=global_quant_config.input_tensors,
+                                                                   weight=global_quant_config.weight,
+                                                                   output_tensors=KV_CACHE_SPEC)
 
     # Set up `exclude`
     if "c4ai-command-r-08-2024" in model_dir.lower():  # no quantization for particular layer
@@ -171,6 +171,7 @@ def get_config(
     quant_config = Config(
         global_quant_config=global_quant_config,
         layer_quant_config=layer_quant_config,
+        kv_cache_quant_config=kv_cache_quant_config,
         exclude=EXCLUDE_LAYERS,
         pre_quant_opt_config=pre_optimization_configs,
         algo_config=algo_config
@@ -223,5 +224,7 @@ def get_export_config(args: argparse.Namespace, model_type: str) -> ExporterConf
 
     if args.pack_method == "order":
         export_config.json_export_config.pack_method = "order"
+
+    export_config.json_export_config.min_kv_scale = 1.0
 
     return export_config

@@ -101,7 +101,7 @@ def main(args: argparse.Namespace) -> None:
                 raise ValueError("Only 'args.model_export=quark_format' is supported when exporting with 'fake_quantized'")
             print("\n[INFO]: Exporting hugging face format safetensors...")
             with torch.no_grad():
-                quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, args.exclude_layers, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
+                quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, quantizer.config.exclude, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
                 export_hf_model(model, export_config, args.model_dir, args.output_dir, quant_config, custom_mode=args.custom_mode)
 
 
