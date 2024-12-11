@@ -5,7 +5,7 @@ This document provides examples of Quantization-Aware Training (QAT) for languag
 
 .. note::
 
-   For information on accessing Quark PyTorch examples, refer to :doc:`Accessing PyTorch Examples <../pytorch_examples>`.
+   For information on accessing Quark PyTorch examples, refer to :doc:`Accessing PyTorch Examples <pytorch_examples>`.
    This example and the relevant files are available at ``/torch/language_modeling/llm_qat``.
 
 Supported Models

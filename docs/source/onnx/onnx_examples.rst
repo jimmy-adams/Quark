@@ -1,7 +1,7 @@
 Accessing ONNX Examples
 =======================
 
-Users can get the example code after downloading and unzipping ``quark_amd.zip`` (referring to :doc:`Installation Guide <install>`).
+Users can get the example code after downloading and unzipping ``quark_amd.zip`` (referring to :doc:`Installation Guide <../install>`).
 The example folder is in quark_amd.zip.
 
    Directory Structure of the ZIP File:

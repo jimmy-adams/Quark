@@ -22,8 +22,8 @@ Here we provide 4 most common quantization strategies of W8A8:
 
 Quark-Torch now offers two pre-optimizations that are friendly for W8A8 quantization:
 
-- `Smooth(SmoothQuant) <https://arxiv.org/abs/2211.10438>`_
-- `Rotation <https://arxiv.org/abs/2405.04532>`_(R1 in `SpinQuant<https://arxiv.org/abs/2405.16406>`_ with Hamdard matrix)
+- Activation/weight smoothing (SmoothQuant). See more details :doc:`here <smoothquant>`.
+- `Rotation <https://arxiv.org/abs/2405.04532>`_ (R1 in `SpinQuant <https://arxiv.org/abs/2405.16406>`_ with Hadamard matrix)
 
 And sometimes we combine these 2 methods by smoothing ``Linear-Linear`` patterns(Smooth_fc_fc) in decoder layers and rotating ``RSMNorm-Linear`` patterns.
 

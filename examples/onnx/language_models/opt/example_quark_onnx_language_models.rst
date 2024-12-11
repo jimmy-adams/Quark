@@ -7,7 +7,7 @@ Quantizing an OPT-125M Model
 
 .. note::
 
-   For information on accessing Quark ONNX examples, refer to `Accessing ONNX Examples <../onnx_examples>`_.
+   For information on accessing Quark ONNX examples, refer to `Accessing ONNX Examples <onnx_examples>`_.
    This example and the relevant files are available at ``onnx/weights_only_quantization/int8_qdq/llama2``
 
 This example describes how to quantize an opt-125m model using the ONNX quantizer of Quark.

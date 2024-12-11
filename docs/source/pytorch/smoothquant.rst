@@ -216,7 +216,7 @@ The key ``scaling_layers`` is a list of dictionaries, each dictionary correspond
 
 The key ``model_decoder_layers`` is the named of a ``ModuleList`` module holding the layers in the model.
 
-Examples of such configs can be found in ``quark/examples/torch/language_modeling/llm_ptq/models``. Here is an example for 
+Examples of such configs can be found in ``quark/examples/torch/language_modeling/llm_ptq/models``. Here is an example for
 `Transformers' implementation of OPT <https://github.com/huggingface/transformers/blob/main/src/transformers/models/opt/modeling_opt.py>`__:
 
 .. code:: json

@@ -180,7 +180,7 @@ First, use the script `convert_hf_to_gguf.py <https://github.com/ggerganov/llama
 
    quantize Llama-2-7b-float.gguf Llama-2-7b-Q4_1.gguf Q4_1
 
-Next, use Quark to quantize ``Llama-2-7b`` with a scheme of weight-only int4 asymmetric along with AWQ and export the quantized model to a GGUF model named ``quark_exported_model.gguf``. Please refer to :doc:`examples/torch/language_modeling/example_quark_torch_llm` to get the command. Then, evaluate all the three models and get perplexities with the command below:
+Next, use Quark to quantize ``Llama-2-7b`` with a scheme of weight-only int4 asymmetric along with AWQ and export the quantized model to a GGUF model named ``quark_exported_model.gguf``. Please refer to :doc:`example_quark_torch_llm_ptq` to get the command. Then, evaluate all the three models and get perplexities with the command below:
 
 .. code:: bash
 

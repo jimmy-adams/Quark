@@ -3,7 +3,7 @@ Language Model Post Training Quantization (PTQ) Using Quark
 
 .. note::
 
-   For information on accessing Quark PyTorch examples, refer to :doc:`Accessing PyTorch Examples <../pytorch_examples>`.
+   For information on accessing Quark PyTorch examples, refer to :doc:`Accessing PyTorch Examples <pytorch_examples>`.
    This example and the relevant files are available at ``/torch/language_modeling/llm_ptq``.
 
 This document provides examples of post training quantizing (PTQ) and exporting the language models (such as OPT and Llama) using Quark. For evaluation of quantized model, refer to :doc:`Model Evaluation <example_quark_torch_llm_eval>`.

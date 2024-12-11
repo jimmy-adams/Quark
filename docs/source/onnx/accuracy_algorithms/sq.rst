@@ -39,7 +39,7 @@ Example
 
 .. note::
 
-   For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <../onnx_examples>`.
+   For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <onnx_examples>`.
    This example and the relevant files are available at ``/onnx/accuracy_improvement/smooth_quant``
 
 This :doc:`example <../example_quark_onnx_smoothquant>` shows quantizing an opt-125m model using the ONNX quantizer of Quark. It also shows how to use the Smooth Quant algorithm.

@@ -3,7 +3,7 @@ Microscaling (MX) Example
 
 .. note::
 
-   For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <../onnx_examples>`.
+   For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <onnx_examples>`.
    This example and the relevant files are available at ``/onnx/accuracy_improvement/MX``.
 
 This example describes how to quantize a ResNet50 model using the ONNX quantizer

@@ -7,7 +7,7 @@ Quantizating Llama-2-7b model using MatMulNBits quantizer
 
 .. note::
 
-   For information on accessing Quark ONNX examples, refer to `Accessing ONNX Examples <../onnx_examples>`_.
+   For information on accessing Quark ONNX examples, refer to `Accessing ONNX Examples <onnx_examples>`_.
    This example and the relevant files are available at ``onnx/weights_only_quantization/int4_matmul_nbits/llama2``
 
 This example describes how to quantize an Llama-2-7b model using the ONNX MatMulNBits quantizer of Quark including an option for HQQ algorithm.

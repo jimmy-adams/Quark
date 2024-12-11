@@ -46,7 +46,6 @@ AveragePool
 awq
 AWQConfig
 AwqProcessor
-ba
 Baalen
 BatchNormalization
 BatchSize
@@ -195,7 +194,7 @@ GPTQParams
 GptqProcessor
 gpu
 GroupSize
-Hamdard
+Hadamard
 hpcai
 HQQ
 HuggingFace
