@@ -1,3 +1,8 @@
+#
+# Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
 import numpy as np
 from functools import partial
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
