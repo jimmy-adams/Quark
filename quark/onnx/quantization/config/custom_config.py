@@ -294,13 +294,15 @@ INT8_TRANSFORMER_DEFAULT_CONFIG = QuantizationConfig(calibrate_method=Calibratio
                                                      quant_format=QuantFormat.QDQ,
                                                      activation_type=QuantType.QUInt8,
                                                      weight_type=QuantType.QInt8,
-                                                     enable_npu_transformer=True)
+                                                     enable_npu_transformer=True,
+                                                     extra_options={"CalibMovingAverage": True})
 
 INT16_TRANSFORMER_DEFAULT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                                       quant_format=VitisQuantFormat.QDQ,
                                                       activation_type=VitisQuantType.QUInt16,
                                                       weight_type=VitisQuantType.QInt16,
-                                                      enable_npu_transformer=True)
+                                                      enable_npu_transformer=True,
+                                                      extra_options={"CalibMovingAverage": True})
 
 INT8_CNN_ACCURATE_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
                                               quant_format=QuantFormat.QDQ,
