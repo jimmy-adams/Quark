@@ -3043,3 +3043,13 @@ def get_opset_version(model: onnx.ModelProto) -> Any:
         raise ValueError("Failed to find proper ai.onnx domain")
     opset_version = ai_onnx_domain[0].version
     return opset_version
+
+
+def get_fake_tensor_range(model: onnx.ModelProto) -> Dict[str, tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]]:
+    fake_dict = {}
+    for node in model.graph.node:
+        for input_ in node.input:
+            fake_dict[input_] = (np.array([0.0]).astype(np.float32), np.array([1.0]).astype(np.float32))
+        for output_ in node.output:
+            fake_dict[output_] = (np.array([0.0]).astype(np.float32), np.array([1.0]).astype(np.float32))
+    return fake_dict

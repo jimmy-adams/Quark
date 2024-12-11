@@ -28,7 +28,7 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
                           skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version, check_opset_version,
                           check_qdq_model, print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32,
-                          get_eltwise_op)
+                          get_eltwise_op, get_fake_tensor_range)
 
 from .registry import (QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry)
 from .bias_correction import bias_correction
@@ -146,6 +146,14 @@ def quantize_static(
     if print_summary:
         fp32_nodes_dict = fp32_nodes(model_input)
 
+    skip_calibration = False
+    if extra_options.get("UseMatMulNBits",
+                         False) or (activation_type in [VitisQuantType.QBFloat16, VitisQuantType.QFloat16]
+                                    and not extra_options.get("ActivationScaled", False)) or quant_format in [
+                                        VitisQuantFormat.BFPFixNeuron, VitisQuantFormat.MXFixNeuron
+                                    ]:
+        skip_calibration = True
+
     if convert_fp16_to_fp32:
         logger.info(f"Start converting {model_input} to float32 model.")
         from .tools import float16
@@ -184,7 +192,7 @@ def quantize_static(
     if not quantize_fp16 and use_fp32_scale:
         logger.warning("The parameter UseFP32Scale could be True only if the parameter QuantizeFP16 is True.")
 
-    if not extra_options.get("UseMatMulNBits", False):
+    if not skip_calibration:
         if calibration_data_reader is not None and calibration_data_path is not None:
             logger.warning(
                 "Both calibration_data_reader and calibration_data_path are provided. Will use the calibration_data_reader for calibration."
@@ -231,7 +239,7 @@ def quantize_static(
                 extra_options={"symmetric": False},
             )
             save_tensor_hist_fig(hist_calibrator, cached_data_reader, extra_options)
-    if not extra_options.get("UseMatMulNBits", False):
+    if not skip_calibration:
         cached_data_reader.reset_iter()
 
     if input_nodes or output_nodes:
@@ -337,7 +345,7 @@ def quantize_static(
         except Exception as e:
             logger.warning(f"Failed to convert nchw to nhwc beacuse {e}, ")
 
-    if not extra_options.get("UseMatMulNBits", False):
+    if not skip_calibration:
         run_onnx_model(model_input, cached_data_reader)
         cached_data_reader.reset_iter()
 
@@ -587,7 +595,7 @@ def quantize_static(
     model = topo_model.model
     onnx.save_model(model, model_input, save_as_external_data=use_external_data_format)
 
-    if not extra_options.get("UseMatMulNBits", False):
+    if not skip_calibration:
         logger.info("Start calibration...")
         start_time = time.perf_counter()
         # Get calib data reader with specified data size
@@ -642,6 +650,10 @@ def quantize_static(
         calib_time = end_time - start_time
         logger.info(f"Finished the calibration of {calibrate_method} which costs {calib_time:.1f}s")
         cached_data_reader.reset_iter()
+    else:
+        from onnxruntime.quantization.calibrate import TensorsData
+        fake_tensor_range = get_fake_tensor_range(model)
+        tensors_range = TensorsData(CalibrationMethod.MinMax, fake_tensor_range)
 
     if not extra_options.get("UseMatMulNBits", False):
         from onnxruntime.quantization.quant_utils import load_model_with_shape_infer
