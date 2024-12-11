@@ -98,7 +98,7 @@ def setup_parser_with_modelopt_args():
     parser.add_argument("--multi_gpu", action='store_true')
     parser.add_argument("--model_reload", help="Safetensors or pth model reload", action="store_true")
     parser.add_argument("--import_model_dir", type=str, help="directory of hf or quark model", default=None)
-    parser.add_argument("--import_file_format", type=str, help="file_format for importing. If you export hf_format, you should use 'hf_format' for reloading.", default="quark_format", choices=["quark_format", "hf_format"])
+    parser.add_argument("--import_file_format", type=str, help="file_format for importing. If you export hf_format, you should use 'hf_format' for reloading.", default="quark_format", choices=["quark_format", "hf_format", "onnx_format"])
     parser.add_argument("--ppl", action="store_true")
     parser.add_argument("--use_ppl_eval_for_kv_cache", action="store_true")
     parser.add_argument("--use_ppl_eval_for_kv_cache_context_size", type=int, help="Context size used in PPL evaluation for KV cache.", default=1024)
@@ -128,44 +128,59 @@ if __name__ == "__main__":
     metrics = []
 
     # PPL
-    if args.ppl or args.use_ppl_eval_for_kv_cache:
+    if args.ppl or args.use_ppl_eval_for_kv_cache or args.rouge or args.meteor:
+        # load the model
         model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.model_reload, args.import_file_format, args.import_model_dir, args.seq_len, args.device, args.multi_gpu)
 
-        # eval model ppl
-        if args.ppl:
-            ppl = ppl_eval(model_obj, testenc, args.device)
-            print("\n[INFO] Perplexity: {}".format(ppl.item()))
-            metrics.append(['Perplexity', ppl.cpu().numpy()])
-        elif args.use_ppl_eval_for_kv_cache:
-            ppl_eval_for_kv_cache(model_obj, testenc, args.use_ppl_eval_for_kv_cache_context_size, args.use_ppl_eval_for_kv_cache_sample_size, args.use_ppl_eval_for_kv_cache_patch_size, args.device)
+        if args.ppl or args.use_ppl_eval_for_kv_cache:
+            # eval model ppl
+            if args.ppl:
+                ppl = ppl_eval(model_obj, testenc, args.device)
+                print("\n[INFO] Perplexity: {}".format(ppl.item()))
+                metrics.append(['Perplexity', ppl.cpu().numpy()])
+            elif args.use_ppl_eval_for_kv_cache:
+                ppl_eval_for_kv_cache(model_obj, testenc, args.use_ppl_eval_for_kv_cache_context_size, args.use_ppl_eval_for_kv_cache_sample_size, args.use_ppl_eval_for_kv_cache_patch_size, args.device)
 
-    # ROUGE and METEOR
-    if args.rouge or args.meteor:
-        model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.model_reload, args.import_file_format, args.import_model_dir, args.seq_len, args.device, args.multi_gpu)
-        requested_datasets = args.datasets.split(",")
-        for dataset in requested_datasets:
-            generations = rouge_meteor_generations(args, dataset, model_obj, tokenizer)
-            if args.rouge:
-                rouge_scores = rouge_eval(dataset, generations)
-                print(f'\n[INFO] {dataset} ROUGE: {rouge_scores}')
-                metrics.append([f"{dataset} ROUGE: ", rouge_scores])
-            if args.meteor:
-                meteor_scores = meteor_eval(dataset, generations)
-                print(f'\n[INFO] {dataset} METEOR: {meteor_scores}')
-                metrics.append([f"{dataset} METEOR: ", meteor_scores])
-    # TASKS
+        # ROUGE and METEOR
+        if args.rouge or args.meteor:
+            requested_datasets = args.datasets.split(",")
+            for dataset in requested_datasets:
+                generations = rouge_meteor_generations(args, dataset, model_obj, tokenizer)
+                if args.rouge:
+                    rouge_scores = rouge_eval(dataset, generations)
+                    print(f'\n[INFO] {dataset} ROUGE: {rouge_scores}')
+                    metrics.append([f"{dataset} ROUGE: ", rouge_scores])
+                if args.meteor:
+                    meteor_scores = meteor_eval(dataset, generations)
+                    print(f'\n[INFO] {dataset} METEOR: {meteor_scores}')
+                    metrics.append([f"{dataset} METEOR: ", meteor_scores])
+
+    # LM EVAL HARNESS TASKS
     if args.tasks is not None:
-        lm_eval.api.registry.get_model(args.model).create_from_arg_obj = classmethod(create_from_arg_obj)
-        model_args.update(
-            {
-                "model_reload": args.model_reload,
-                "import_file_format": args.import_file_format,
-                "import_model_dir": args.import_model_dir,
-                "device": args.device,
-                "multi_gpu": args.multi_gpu,
-
-            })
-        cli_evaluate(args)
+        if args.model == "hf":
+            import custom_lm_eval_harness
+            model_args.update(
+                {
+                    "model_reload": args.model_reload,
+                    "import_file_format": args.import_file_format,
+                    "import_model_dir": args.import_model_dir,
+                    "device": args.device,
+                    "parallelize": args.multi_gpu
+                })
+            model_obj = custom_lm_eval_harness.LMEvalModelWrapper(**model_args)
+            args.model = model_obj
+            cli_evaluate(args)
+        else:
+            lm_eval.api.registry.get_model(args.model).create_from_arg_obj = classmethod(create_from_arg_obj)
+            model_args.update(
+                {
+                    "model_reload": args.model_reload,
+                    "import_file_format": args.import_file_format,
+                    "import_model_dir": args.import_model_dir,
+                    "device": args.device,
+                    "parallelize": args.multi_gpu
+                })
+            cli_evaluate(args)
 
     # save result into csv
     if args.save_metrics_to_csv:

@@ -4,6 +4,10 @@ immutabledict
 langdetect
 lm-eval
 nltk>= 3.9.1
+onnx
+onnxruntime==1.19.2
+onnxruntime_extensions
+optimum
 py7zr
 rouge_score
 transformers
