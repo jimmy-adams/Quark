@@ -65,12 +65,14 @@ jobs:
     - name: Build wheel
       run: |
         if [[ ${{ github.ref_name }} == 'main' ]]; then
+          echo "Building quark nightly package"
           QUARK_NIGHTLY=TRUE ./tools/packaging.sh
           QUARK_NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
         fi
         if [[ ${{ github.ref_name }} == release/* ]]; then
+          echo "Building quark release package"
           QUARK_RELEASE=TRUE ./tools/packaging.sh
-          python setup.py sdist bdist_wheel -d output_whl
+          QUARK_RELEASE=TRUE python setup.py sdist bdist_wheel -d output_whl
         fi
 
     - name: unit test
