@@ -6,10 +6,11 @@
 import os
 import csv
 import torch
+import json
 import torch.nn as nn
 from tqdm import tqdm
 from pathlib import Path
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig
 from typing import Dict, Any, Union, List, Optional
 import datetime
 import math
@@ -255,21 +256,43 @@ def ppl_eval_for_kv_cache(model: nn.Module, testenc: torch.Tensor, context_size:
           f'{ppl/num_tokens_generated} PPL={math.exp(ppl/num_tokens_generated)}')
 
 
+def rouge_meteor_generations(args: argparse.Namespace, dataset: str, model: nn.Module, tokenizer: AutoTokenizer) -> Dict[str, str]:
 
-def rouge_meteor_generations(args: argparse.Namespace, dataset: str, model: nn.Module, tokenizer: AutoTokenizer, max_seq_len=512) -> Dict[str, str]:
-
-    def get_generation(sample, input_field):
+    def get_generation(args, sample, input_field):
         inputs = tokenizer(
             sample[input_field],
             return_tensors="pt",
-            max_length=max_seq_len,
+            max_length=args.seq_len,
             truncation=True,
         )
-        output_ids = model.generate(
-            inputs["input_ids"].to(args.device),
-            max_new_tokens=max_seq_len,
-            pad_token_id=tokenizer.eos_token_id
-        )
+
+        if args.import_file_format == "onnx_format" and "chatglm3-6b" in args.model_args['pretrained'].lower():
+            with open(args.import_model_dir + "/genai_config.json") as f:
+                genai_config = json.load(f)
+            config = AutoConfig.from_pretrained(args.model_args["pretrained"], trust_remote_code=True)
+            config.num_key_value_heads = genai_config["model"]["decoder"]["num_key_value_heads"]
+            past_key_values = [
+                (
+                    torch.zeros((args.batch_size, config.num_key_value_heads, inputs["input_ids"].shape[1], config.hidden_size // config.num_attention_heads)),
+                    torch.zeros((args.batch_size, config.num_key_value_heads, inputs["input_ids"].shape[1], config.hidden_size // config.num_attention_heads))
+                )
+                for i in range(config.num_layers)
+            ]
+            model.past_key_values = past_key_values
+
+            output_ids = model.generate(
+                inputs["input_ids"].to(args.device),
+                max_new_tokens=args.max_new_toks,
+                pad_token_id=tokenizer.eos_token_id,
+                past_key_values=past_key_values
+            )
+        else:
+            output_ids = model.generate(
+                inputs["input_ids"].to(args.device),
+                max_new_tokens=args.max_new_toks,
+                pad_token_id=tokenizer.eos_token_id,
+            )
+
         sample["predicted"] = tokenizer.decode(
             output_ids[0], skip_special_tokens=True
         )
@@ -286,17 +309,17 @@ def rouge_meteor_generations(args: argparse.Namespace, dataset: str, model: nn.M
         dataset = load_dataset("xsum", split="test", trust_remote_code=True)
         dataset = get_dataset_sample(dataset)
         print("Generating predictions for XSUM Dataset")
-        dataset_generations = dataset.map(lambda x: get_generation(x, input_field="document"))
+        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="document"))
     elif(dataset == "cnn_dm"):
         dataset = load_dataset("cnn_dailymail", "3.0.0", split="test", trust_remote_code=True)
         dataset = get_dataset_sample(dataset)
         print("Generating predictions for CNN_DM Dataset")
-        dataset_generations = dataset.map(lambda x: get_generation(x, input_field="article"))
+        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="article"))
     elif(dataset == "samsum"):
         dataset = load_dataset("samsum", split="test", trust_remote_code=True)
         dataset = get_dataset_sample(dataset)
         print("Generating predictions for SAMSUM Dataset")
-        dataset_generations = dataset.map(lambda x: get_generation(x, input_field="dialogue"))
+        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="dialogue"))
 
     return dataset_generations
 
