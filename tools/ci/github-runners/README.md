@@ -98,10 +98,28 @@ python update_github_runners_status.py --set-status offline --server xcomx300-1 
 
 ### Custom LDAP sudo
 
+Error message:
+
+```bash
+$ python update_github_runners_status.py --get-status --server xcosdaem496
+Getting status for z1aieinfra@xcosdaem496:/scratch/actions-runner-1...
+sudo: no tty present and no askpass program specified
+Sorry, try again.
+sudo: no tty present and no askpass program specified
+Sorry, try again.
+sudo: no tty present and no askpass program specified
+Sorry, try again.
+sudo: 3 incorrect password attempts
+
+Failed.
+```
+
 Some AMD servers replaces the native `sudo` program by a symbolic link to a
 LDAP sudo (e.g. `/tools/xgs/bin/sudo`).
+
 As a consequence, trying to run `sudo /scratch/actions-runner-1/svc.sh` will
 always require password as the correct sudo is not used.
 
-To fix this, reinstall sudo (e.g. `sudo apt install -y --reinstall sudo`) and
-maybe rename the symbolic link to `/usr/bin/sudo_ldap` or similar.
+To fix this, reinstall sudo (e.g. `sudo apt install -y --reinstall sudo`) and, optionally,
+create a symbolic link to `/usr/bin/sudo_ldap` or similar
+(e.g., `sudo ln -s /tools/xgs/bin/sudo /usr/bin/sudo_ldap`).
