@@ -4,8 +4,8 @@
 #
 
 try:
-    from .version import __version__, git_version  # type: ignore[unused-ignore, import-not-found]
-    if git_version != "unknown":
+    from .version import __version__, git_version, is_release  # type: ignore[unused-ignore, import-not-found]
+    if git_version != "unknown" and not is_release:
         __version__ += "+" + git_version
 except ImportError:
     __version__ = 'unknown'

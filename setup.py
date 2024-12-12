@@ -20,7 +20,8 @@ from distutils.errors import DistutilsArgError
 
 package_name = os.getenv("QUARK_WHEEL_NAME", "quark-amd")
 version = open("quark/version.txt", "r").read().strip()
-is_nightly = os.getenv('NIGHTLY', 'false').lower() == 'true'
+is_nightly = os.getenv('QUARK_NIGHTLY', 'false').lower() == 'true'
+is_release = os.getenv('QUARK_RELEASE', 'false').lower() == 'true'
 
 
 
@@ -66,8 +67,24 @@ def get_git_hash():
         return "unknown"
 
 
-def get_version(is_nightly=False):
+def get_version(is_nightly=False, is_release=False):
+    """Return the version of the Quark package
+
+    Nightly builds will have a `.devYYYYMMDD+<git_hash>` suffix and release builds will not have any suffix.
+    Non-nightly and non-release builds will have a `+<git-hash>` suffix for debugging purposes.
+
+    Args:
+        is_nightly (bool, optional): Whether the build is a nightly build. Defaults to False.
+        is_release (bool, optional): Whether the build is a release build. Defaults to False.
+
+    Returns:
+        str: The version of the Quark package
+    """
+    assert not (is_nightly and is_release), "Quark build cannot be both nightly and release at the same time!"
+
     global version
+    if is_release:
+        return f"{version}"
     git_hash = get_git_hash()
     if is_nightly:
         dev_suffix = f".dev{datetime.now().strftime('%Y%m%d')}"
@@ -95,9 +112,10 @@ if __name__ == '__main__':
     with open(version_path, "w") as f:
         f.write(f"__version__ = '{version}'\n")
         f.write(f"git_version = '{sha}'\n")
+        f.write(f"is_release = {is_release}\n")
 
     setup(name=package_name,
-          version=get_version(is_nightly),
+          version=get_version(is_nightly, is_release),
           description="The deep learning model compression toolkit.",
           author="Advanced Micro Devices, Inc.",
           author_email='help@amd.com',

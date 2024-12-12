@@ -62,8 +62,8 @@ install_quark_from_current_src(){
         echo "pip install -e ."
         pip install -e .
     else
-        echo "NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl"
-        NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
+        echo "QUARK_NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl"
+        QUARK_NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
         pip install output_whl/*.whl
     fi
 }

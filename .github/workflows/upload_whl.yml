@@ -65,11 +65,11 @@ jobs:
     - name: Build wheel
       run: |
         if [[ ${{ github.ref_name }} == 'main' ]]; then
-          NIGHTLY=TRUE ./tools/packaging.sh
-          NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
+          QUARK_NIGHTLY=TRUE ./tools/packaging.sh
+          QUARK_NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
         fi
         if [[ ${{ github.ref_name }} == release/* ]]; then
-          RELEASE=TRUE ./tools/packaging.sh
+          QUARK_RELEASE=TRUE ./tools/packaging.sh
           python setup.py sdist bdist_wheel -d output_whl
         fi
 

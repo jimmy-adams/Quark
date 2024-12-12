@@ -117,7 +117,7 @@ jobs:
       shell: powershell
       run: |
         echo ${env:PATH}
-        $env:NIGHTLY = "TRUE"
+        $env:QUARK_NIGHTLY = "TRUE"
         python setup.py sdist bdist_wheel -d output_whl --python-tag py39
         Get-ChildItem "output_whl\*.whl"
         pip install (Get-ChildItem "output_whl\*.whl").FullName

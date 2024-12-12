@@ -2,32 +2,36 @@
 set -e
 
 temp_dir="temp_dist"
-mkdir -p $temp_dir
+mkdir -p ${temp_dir}
 
+echo "Building Quark wheel package..."
 
-if [ -n "$NIGHTLY" ]; then
+if [ -n "${QUARK_NIGHTLY}" ]; then
     echo "Building nightly wheel..."
-    NIGHTLY=$NIGHTLY python setup.py bdist_wheel --dist-dir $temp_dir
+    QUARK_NIGHTLY=${QUARK_NIGHTLY} python setup.py bdist_wheel --dist-dir ${temp_dir}
+    tar_base_name_regex="^[^-]+-[^-]+\+[^-]+" # "name-version+build"
+elif [ -n "$QUARK_RELEASE" ]; then
+    echo "Building release wheel..."
+    QUARK_RELEASE=${QUARK_RELEASE} python setup.py bdist_wheel --dist-dir ${temp_dir}
+    tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
 else
     echo "Building regular wheel..."
-    python setup.py bdist_wheel --dist-dir $temp_dir
+    python setup.py bdist_wheel --dist-dir ${temp_dir}
+    tar_base_name_regex="^[^-]+-[^-]+\+[^-]+" # "name-version+build"
 fi
 
-wheel_file=$(ls $temp_dir/*.whl)
+wheel_file=$(ls ${temp_dir}/*.whl)
+base_name=$(basename ${wheel_file} .whl)
+tar_base_name=$(echo $base_name | grep -oP ${tar_base_name_regex})
 
-base_name=$(basename $wheel_file .whl)
+target_dir=${tar_base_name}
+mkdir -p ${target_dir}
 
-# "name-version+build"
-tar_base_name=$(echo $base_name | grep -oP '^[^-]+-[^-]+\+[^-]+')
-
-target_dir=$tar_base_name
-mkdir -p $target_dir
-
-mv $temp_dir/*.whl $target_dir/
+mv ${temp_dir}/*.whl ${target_dir}/
 
 echo "Copying examples directory..."
-cp -r examples LICENSE $target_dir/
-cp docs/source/readme_for_zip.md $target_dir/README.md
+cp -r examples LICENSE ${target_dir}/
+cp docs/source/readme_for_zip.md ${target_dir}/README.md
 
 echo "Compiling Sphinx documentation..."
 cd docs
@@ -35,19 +39,18 @@ cd docs
 ./build.sh
 cd ..
 temp_doc_dir="_docs_build/"
-mkdir -p $target_dir/docs/source
-cp -r $temp_doc_dir* $target_dir/docs/
-if [ -n "$RELEASE" ]; then
-    find "$target_dir" -type d -name 'internal*' -exec rm -r {} +
+mkdir -p ${target_dir}/docs/source
+cp -r ${temp_doc_dir}* ${target_dir}/docs/
+if [ -n "${QUARK_RELEASE}" ]; then
+    echo "Removing internal directories for release package..."
+    find "${target_dir}" -type d -name 'internal*' -print -exec rm -r {} +
 fi
 
-final_tar_path="$target_dir.zip"
-
 echo "Creating tar package..."
-zip -r $final_tar_path $target_dir
+final_tar_path="${target_dir}.zip"
+zip -r ${final_tar_path} ${target_dir}
+echo "The tar package has been created: ${final_tar_path}"
 
-echo "The tar package has been created: $final_tar_path"
-
-rm -rf $temp_dir
-rm -rf $target_dir
-rm -rf $temp_doc_dir
+rm -rf ${temp_dir}
+rm -rf ${target_dir}
+rm -rf ${temp_doc_dir}
