@@ -51,6 +51,7 @@ click on each individual links below for more details.
 
 .. toctree::
    :maxdepth: 1
+
    example_quark_torch_llm_eval_perplexity.rst
    example_quark_torch_llm_eval_rouge_meteor.rst
    example_quark_torch_llm_eval_harness.rst
