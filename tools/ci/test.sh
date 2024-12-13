@@ -6,7 +6,16 @@ record_env() {
     hostname=$(hostname)
     gcc_version=$(gcc --version | head -n1)
     # cuda_version=$(nvcc --version | grep "Cuda compilation tools")
-    quark_version=$(python -c 'import quark; print(quark.__version__)')
+    quark_version=$(python -c '
+try:
+    import quark
+    if hasattr(quark, "is_release") and quark.is_release and hasattr(quark, "git_version"):
+        print(f"{quark.__version__}+{quark.git_version}")
+    else:
+        print(quark.__version__)
+except Exception as e:
+    print("unknown")
+')
     torch_version=$(python -c 'import torch; print(torch.__version__)')
     echo -e "hostname: ${hostname} \ngcc_version: ${gcc_version} \nquark_version: ${quark_version} \ntorch_version: ${torch_version}" > ${log_dir}/quant_env.md
     conda env export >> ${log_dir}/quant_env.md
