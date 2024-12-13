@@ -114,6 +114,9 @@ Key Features
    .. _torch-quantization-symmetry:
    Quantization Symmetry <pytorch/quantization_symmetry.rst>
 
+   .. _torch-best-practices:
+   Best Practices for PTQ <pytorch/quark_torch_best_practices.rst>
+
    .. _quark-for-language-models:
    Language Model Optimization <pytorch/llm_quark.rst>
 

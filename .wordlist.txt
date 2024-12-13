@@ -173,6 +173,7 @@ FoldBatchNorm
 FoldRelu
 ForceQuantizeNoInputCheck
 fp
+FPX
 FuseGelu
 FuseInstanceNorm
 FuseL
@@ -225,6 +226,7 @@ LearningRate
 len
 lin
 LLaMA
+llm
 lm
 LogPeriod
 LRAdjust
@@ -327,6 +329,7 @@ pretrained
 proj
 proto
 pth
+ptq
 PTQ
 PWD
 pybind
@@ -348,6 +351,7 @@ QOperator
 qs
 qscheme
 QSchemeType
+QServer
 quant
 Quant
 QuantConv
@@ -365,6 +369,7 @@ quantizes
 QuantLinear
 quants
 QuantType
+QuaRot
 quickstart
 QUInt
 Qwen
