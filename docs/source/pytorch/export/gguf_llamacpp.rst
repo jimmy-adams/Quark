@@ -6,7 +6,7 @@ Introduction
 
 `Quark <https://quark.docs.amd.com/latest/>`__ is a deep learning model quantization toolkit for quantizing models from PyTorch, ONNX, and other frameworks. It provides easy-to-use APIs for quantization and more advanced features than native frameworks. Quark supports multiple hardware backends and a variety of data types with state-of-the-art quantization algorithms integrated, such as AWQ, SmoothQuant, GPTQ, and more.
 
-After quantization, Quark can export the quantized model in different formats. Quark has already implemented :ref:`ONNX exporting <quark-torch-onnx-exporting>` and :ref:`JSON-Safetensors exporting <quark-torch-json-safetensors-exporting>`. Now we introduce GGUF exporting in this tutorial. Thanks to this feature, you can obtain both high accuracy with Quark and high performance with GGML-based frameworks like ``llama.cpp``.
+After quantization, Quark can export the quantized model in different formats. Quark has already implemented :doc:`ONNX exporting <quark_export_onnx>` and :doc:`Quark Format <quark_export_quark>`. Now we introduce GGUF exporting in this tutorial. Thanks to this feature, you can obtain both high accuracy with Quark and high performance with GGML-based frameworks like ``llama.cpp``.
 
 What Is GGUF
 ------------
@@ -180,7 +180,7 @@ First, use the script `convert_hf_to_gguf.py <https://github.com/ggerganov/llama
 
    quantize Llama-2-7b-float.gguf Llama-2-7b-Q4_1.gguf Q4_1
 
-Next, use Quark to quantize ``Llama-2-7b`` with a scheme of weight-only int4 asymmetric along with AWQ and export the quantized model to a GGUF model named ``quark_exported_model.gguf``. Please refer to :doc:`example_quark_torch_llm_ptq` to get the command. Then, evaluate all the three models and get perplexities with the command below:
+Next, use Quark to quantize ``Llama-2-7b`` with a scheme of weight-only int4 asymmetric along with AWQ and export the quantized model to a GGUF model named ``quark_exported_model.gguf``. Please refer to :doc:`../example_quark_torch_llm_ptq` to get the command. Then, evaluate all the three models and get perplexities with the command below:
 
 .. code:: bash
 

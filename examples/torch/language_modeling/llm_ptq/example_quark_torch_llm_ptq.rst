@@ -87,7 +87,7 @@ You can run the following Python scripts in the current path. Here we use Llama 
    - CPU users should add the `--device cpu` argument.
 
 Recipe 1: Evaluation of Llama Float16 Model without Quantization
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: bash
 

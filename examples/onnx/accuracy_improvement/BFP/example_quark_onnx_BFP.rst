@@ -3,7 +3,7 @@ Block Floating Point (BFP) Example
 
 .. note::
 
-   For information on accessing Quark PyTorch examples, refer to :doc:`Accessing PyTorch Examples <../../pytorch_examples>`.
+   For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <onnx_examples>`.
    This example and the relevant files are available at ``/onnx/accuracy_improvement/BFP``.
 
 This is an example of quantizing a `mobilenetv2_050.lamb_in1k` model using the ONNX quantizer of Quark with BFP16.
@@ -14,7 +14,7 @@ BFP has both reduced storage requirements and high quantization precision.
 
 
 Pip requirements
-~~~~~~~~~~~~~~~~
+----------------
 
 Install the necessary python packages:
 
@@ -24,7 +24,7 @@ Install the necessary python packages:
 
 
 Prepare model
-~~~~~~~~~~~~~
+-------------
 
 Export onnx model from mobilenetv2_050.lamb_in1k torch model. The corresponding model link is https://huggingface.co/timm/mobilenetv2_050.lamb_in1k:
 
@@ -33,7 +33,7 @@ Export onnx model from mobilenetv2_050.lamb_in1k torch model. The corresponding 
    mkdir models && python ../utils/export_onnx.py mobilenetv2_050.lamb_in1k
 
 Prepare data
-~~~~~~~~~~~~
+------------
 
 ILSVRC 2012, commonly known as 'ImageNet'. This dataset provides access
 to ImageNet (ILSVRC) 2012 which is the most commonly used subset of
@@ -57,43 +57,47 @@ Then, create the validation dataset and calibration dataset:
 The storage format of the val_data of the ImageNet dataset organized as
 follows:
 
-.. list-table::
-   :widths: 25 75
-   :header-rows: 0
+- val_data
 
-   * - val_data
-     - n01440764
-       - ILSVRC2012_val_00000293.JPEG
-       - ILSVRC2012_val_00002138.JPEG
-       - …
-     * - n01443537
-       - ILSVRC2012_val_00000236.JPEG
-       - ILSVRC2012_val_00000262.JPEG
-       - …
-     * - …
-     * - n15075141
-       - ILSVRC2012_val_00001079.JPEG
-       - ILSVRC2012_val_00002663.JPEG
-       - …
+   - n01440764
+
+      - ILSVRC2012_val_00000293.JPEG
+      - ILSVRC2012_val_00002138.JPEG
+      - …
+
+   - n01443537
+
+      - ILSVRC2012_val_00000236.JPEG
+      - ILSVRC2012_val_00000262.JPEG
+      - …
+
+   - …
+   - n15075141
+
+      - ILSVRC2012_val_00001079.JPEG
+      - ILSVRC2012_val_00002663.JPEG
+      - …
 
 The storage format of the calib_data of the ImageNet dataset organized
 as follows:
 
-.. list-table::
-   :widths: 25 75
-   :header-rows: 0
+- calib_data
 
-   * - calib_data
-     - n01440764
-       - ILSVRC2012_val_00000293.JPEG
-     * - n01443537
-       - ILSVRC2012_val_00000236.JPEG
-     * - …
-     * - n15075141
-       - ILSVRC2012_val_00001079.JPEG
+   - n01440764
+
+      - ILSVRC2012_val_00000293.JPEG
+
+   - n01443537
+
+      - ILSVRC2012_val_00000236.JPEG
+
+   - …
+   - n15075141
+
+      - ILSVRC2012_val_00001079.JPEG
 
 BFP16 Quantization
-~~~~~~~~~~~~~~~~~~~~~~~~
+------------------
 
 The quantizer takes the float model and produce a BFP16 quantized model.
 
@@ -109,7 +113,7 @@ This command will generate a BFP16 quantized model under the **models**
 folder, which was quantized by BFP16 configuration.
 
 BFP16 Quantization with ADAQUANT
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+--------------------------------
 
 The quantizer takes the float model and produce a BFP16 quantized model with
 ADAQUANT.
@@ -132,7 +136,7 @@ This command will generate a BFP16 quantized model under the **models**
 folder, which was quantized by BFP16 configuration with ADAQUANT.
 
 Evaluation
-~~~~~~~~~~
+----------
 
 Test the accuracy of the float model on ImageNet val dataset:
 
@@ -167,7 +171,7 @@ If want to run faster with GPU support, you can also execute the following comma
    python ../utils/onnx_validate_with_custom_op.py val_data --model-name mobilenetv2_050.lamb_in1k --batch-size 1 --onnx-input models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx --gpu
 
 Quantization Results
-~~~~~~~~~~~~~~~~~~~~
+--------------------
 
 .. list-table::
    :widths: 25 25 25 25

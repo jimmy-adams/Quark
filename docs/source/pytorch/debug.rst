@@ -24,7 +24,7 @@ one can enable debugging features using the following environment variables:
 
 Relevant metrics and plots are saved in the folder specified by the ``QUARK_DEBUG`` environment variable, for example:
 
-.. code-block:: plaintext
+.. code-block::
 
     ├── model.layers.0.mlp.down_proj.input_histogram.png
     ├── model.layers.0.mlp.down_proj.input_qdq_histogram.png

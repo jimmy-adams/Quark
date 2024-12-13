@@ -140,6 +140,7 @@ Table 2. Example of Dumping Results
    * - Quantized
      - Node Name
      - Saved Weights or Activations
+     -
    * - Yes
      - /conv1/Conv_out
      - {output_dir}/dump_results/\_conv1_Conv_output_0_DequantizeLinear_Output.bin

@@ -133,6 +133,25 @@ refer to :doc:`Full List of Quantization Config Features <./appendix_full_quant_
    quantizer = ModelQuantizer(config)
    quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None)
 
+.. toctree::
+   :hidden:
+   :maxdepth: 1
+
+   .. _onnx-calibration-methods:
+   Calibration methods <config/calibration_methods.rst>
+
+   .. _onnx-calibration-dataset:
+   Calibration datasets <config/calibration_datasets.rst>
+
+   .. _onnx-quantization-strategies:
+   Quantization Strategies <config/quantization_strategies.rst>
+
+   .. _onnx-quantization-schemes:
+   Quantization Schemes <config/quantization_schemes.rst>
+
+   .. _onnx-quantization-symmetry:
+   Quantization Symmetry <config/quantization_symmetry.rst>
+
 .. raw:: html
 
    <!--

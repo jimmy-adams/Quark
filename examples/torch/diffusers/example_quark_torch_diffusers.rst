@@ -87,7 +87,7 @@ Load and Run
    python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --load --saved_path {the path for your quantized model} --prompt "A city at night with people walking around."
 
 Benchmark
---------------------------------------
+---------
 
 **MI210** GPU, diffusers==0.21.2
 

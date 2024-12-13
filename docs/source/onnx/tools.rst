@@ -65,7 +65,7 @@ Use the print_a16w8_a8w8_nodes tool to print names and quantity of A16W8 and A8W
    python -m quark.onnx.tools.print_a16w8_a8w8_nodes --input [INPUT_PATH]
 
 Convert a U16U8 quantized model to a U8U8 model
---------------------------------------------
+-----------------------------------------------
 
 Convert a U16U8 (activations are quantized by UINT16 and weights by UINT8) to a U8U8 model without calibration.
 

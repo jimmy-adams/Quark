@@ -1,11 +1,11 @@
-BFP16 Quantization
-==================
+BFP16 (Block floating point) Quantization
+=========================================
 
 
 BFP16 (Block Floating Point 16) quantization is a technique that represents tensors using a block floating-point format, where multiple numbers share a common exponent. This format can provide a balance between dynamic range and precision while using fewer bits than standard floating-point representations. BFP16 quantization aims to reduce the computational complexity and memory footprint of neural networks, making them more efficient for inference on various hardware platforms, particularly those with limited resources.
 
 Key Concepts
-~~~~~~~~~~~~
+------------
 
 1. **Block Floating Point Format**: In BFP16 quantization, data is grouped into blocks, and each block shares a common exponent. This reduces the storage requirements while preserving a sufficient dynamic range for most neural network operations. It differs from standard floating-point formats, which assign an individual exponent to each number.
 
@@ -17,7 +17,7 @@ Key Concepts
 
 
 Benefits of BFP16 Quantization
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+------------------------------
 
 1. **Improved Efficiency**: BFP16 quantization significantly reduces the
    number of bits needed to represent tensor values, leading to reduced
@@ -75,7 +75,7 @@ How to further improve the accuracy of a BFP16 quantized model in Quark for ONNX
 
 If you want to further improve the effectiveness of BFP16 quantization after
 applying it, you can use fast_finetune to enhance the quantization accuracy.
-Please refer to this :ref:`link <quark-onnx-quantizing-using-fast-finetune>`
+Please refer to this :doc:`link <accuracy_algorithms/ada>`
 for more details on how to enable BFP16 Quantization in the configuration of
 Quark for ONNX. This is a simple example code.
 

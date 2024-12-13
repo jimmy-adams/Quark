@@ -75,19 +75,19 @@ Key Features
    :caption: Getting Started with Quark
    :maxdepth: 1
 
-   .. _introduction-to-quantization:
+.. _introduction-to-quantization:
    Introduction to Quantization <intro.rst>
 
-   .. _installation:
+.. _installation:
    Installation <install.rst>
 
-   .. _basic-usage:
+.. _basic-usage:
    Basic Usage <basic_usage.rst>
 
-   .. _accessing-pytorch-examples:
+.. _accessing-pytorch-examples:
    Accessing PyTorch Examples <pytorch/pytorch_examples.rst>
 
-   .. _accessing-onnx-examples:
+.. _accessing-onnx-examples:
    Accessing ONNX Examples <onnx/onnx_examples.rst>
 
 .. _advanced-quark-features-pytorch:
@@ -96,46 +96,37 @@ Key Features
    :caption: Advanced Quark Features for PyTorch
    :maxdepth: 1
 
-   .. _configuration:
+.. _configuration:
    Configuring PyTorch Quantization <pytorch/user_guide_config_description.rst>
 
-   .. _torch-calibration-methods:
-   Calibration Methods <pytorch/calibration_methods.rst>
+.. _quark-torch-save-load:
+   Save & Load Quantized Models <pytorch/quark_save_load>
 
-   .. _torch-calibration-datasets:
-   Calibration Datasets <pytorch/calibration_datasets.rst>
+.. _exporting-quantized-models:
+   Exporting Quantized Models <pytorch/export/quark_export.rst>
 
-   .. _torch-quantization-strategies:
-   Quantization Strategies <pytorch/quantization_strategies.rst>
-
-   .. _torch-quantization-schemes:
-   Quantization Schemes <pytorch/quantization_schemes.rst>
-
-   .. _torch-quantization-symmetry:
-   Quantization Symmetry <pytorch/quantization_symmetry.rst>
-
-   .. _torch-best-practices-for-ptq:
+.. _torch-best-practices-for-ptq:
    Best Practices for Post-Training Quantization (PTQ) <pytorch/quark_torch_best_practices.rst>
 
-   .. _quark-for-language-models:
+.. _torch-debug:
+   Debugging quantization degradation <pytorch/debug.rst>
+
+.. _quark-for-language-models:
    Language Model Optimization <pytorch/llm_quark.rst>
 
-   .. _exporting-quantized-models:
-   Exporting Quantized Models <pytorch/user_guide_output.rst>
-
-   .. _exporting-using-onnx-runtime-gen-ai-model-builder:
-   Exporting Using ONNX Runtime Gen AI Model Builder <pytorch/exporting_onnx.rst>
-
-   .. _smoothquant:
+.. _smoothquant:
    Activation/Weight Smoothing (SmoothQuant) <pytorch/smoothquant.rst>
 
-   .. _quark-extensions:
+.. _quark_onnx_bfp16:
+   Block Floating Point 16 <pytorch/tutorial_bfp16.rst>
+
+.. _quark-extensions:
    Extensions <pytorch/extensions.rst>
 
-   .. _using-mx-with-quark:
+.. _using-mx-with-quark:
    Using MX (Microscaling) <pytorch/adv_mx.rst>
 
-   .. _two-level-quantization-formats:
+.. _two-level-quantization-formats:
    Two Level Quantization Formats <pytorch/adv_two_level.rst>
 
 .. _advanced-quark-features-onnx:
@@ -144,46 +135,31 @@ Key Features
    :caption: Advanced Quark Features for ONNX
    :maxdepth: 1
 
-   .. _onnx-configuration:
+.. _onnx-configuration:
    Configuring ONNX Quantization <onnx/user_guide_config_description.rst>
 
-   .. _onnx-calibration-methods:
-   Calibration methods <onnx/config/calibration_methods.rst>
-
-   .. _onnx-calibration-dataset:
-   Calibration datasets <onnx/config/calibration_datasets.rst>
-
-   .. _onnx-quantization-strategies:
-   Quantization Strategies <onnx/config/quantization_strategies.rst>
-
-   .. _onnx-quantization-schemes:
-   Quantization Schemes <onnx/config/quantization_schemes.rst>
-
-   .. _onnx-quantization-symmetry:
-   Quantization Symmetry <onnx/config/quantization_symmetry.rst>
-
-   :_data-types:
+.. _onnx-data-types:
    Data and OP Types <onnx/config/supported_types.rst>
 
-   .. _onnx-mixing-precision:
+.. _onnx-mixing-precision:
    Mixed Precision <onnx/tutorial_mix_precision.rst>
 
-   .. _onnx-bfp-16:
+.. _onnx-bfp-16:
    Block Floating Point 16 (BFP16) <onnx/bfp16.rst>
 
-   .. _onnx-bf-16-quantization:
+.. _onnx-bf-16-quantization:
    BF16 Quantization <onnx/tutorial_bf16_quantization.rst>
 
-   .. _onnx-mx:
+.. _onnx-mx:
    Microscaling (MX) <onnx/tutorial_mx_quantization.rst>
 
-   .. _onnx-accuracy-improvement-algorithms:
+.. _onnx-accuracy-improvement-algorithms:
    Accuracy Improvement Algorithms <onnx/accuracy_improvement_algorithms.rst>
 
-   .. _onnx-optional-utilities:
+.. _onnx-optional-utilities:
    Optional Utilities <onnx/optional_utilities.rst>
 
-   .. _onnx-tools:
+.. _onnx-tools:
    Tools <onnx/tools.rst>
 
 .. _apis:
@@ -192,10 +168,10 @@ Key Features
    :caption: APIs
    :maxdepth: 1
 
-   .. _pytorch-apis:
+.. _pytorch-apis:
    PyTorch APIs <pytorch/pytorch_apis.rst>
 
-   .. _onnx-apis:
+.. _onnx-apis:
    ONNX APIs <onnx/onnx_apis.rst>
 
 .. _troubleshooting-and-support:
@@ -204,8 +180,8 @@ Key Features
    :caption: Troubleshooting and Support
    :maxdepth: 1
 
-   .. _pytorch-faq:
+.. _pytorch-faq:
    PyTorch FAQ <pytorch/pytorch_faq.rst>
 
-   .. _onnx-faq:
+.. _onnx-faq:
    ONNX FAQ <onnx/onnx_faq.rst>

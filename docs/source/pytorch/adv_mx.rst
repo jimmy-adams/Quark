@@ -15,13 +15,13 @@ This allows for better accuracy with more fine-grained scaling while still reduc
 How to use MX in Quark
 ----------------------
 
-1. Install Quark:
-~~~~~~~~~~~~~~~~~
+1. Install Quark
+~~~~~~~~~~~~~~~~
 
 Follow the steps in the :doc:`installation guide <../install>`.
 
-2. Set the model:
-~~~~~~~~~~~~~~~~~
+2. Set the model
+~~~~~~~~~~~~~~~~
 
 .. code-block:: python
 
@@ -36,8 +36,8 @@ The model `meta-llama/Llama-2-7b <https://huggingface.co/meta-llama/Llama-2-7b>`
 
 Replace all instances of ``<hf_token>`` with the token.
 
-3. Set the quantization configuration:
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+3. Set the quantization configuration
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: python
 
@@ -103,7 +103,7 @@ If the ``group_size`` is less than the number of elements, the axis is broken up
 
 Each block will have its own scale value.
 
-4. Set up the calibration data (this is required for weight only and dynamic quantization as well):
+4. Set up the calibration data (this is required for weight only and dynamic quantization as well)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: python
@@ -115,8 +115,8 @@ Each block will have its own scale value.
 
 If using static quantization, ensure the tensor shape of the calibration data matches the shape of the data intended for use with the model.
 
-5. Apply the quantization:
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+5. Apply the quantization
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: python
 

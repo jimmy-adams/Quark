@@ -80,7 +80,7 @@ How to enable AdaRound / AdaQuant in Quark?
 -------------------------------------------
 
 AdaRound and AdaQuant are provided as options of optimal algorithms for
-fast finetune. Please refer to this :ref:`link <quark-onnx-quantizing-using-fast-finetune>`
+fast finetune. Please refer to this :doc:`link <accuracy_algorithms/ada>`
 for more details about how to set the configuration to enable AdaRound
 or AdaQuant.
 

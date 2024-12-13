@@ -3,7 +3,7 @@ Quantization Using AdaQuant and AdaRound
 
 .. note::
 
-   For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <onnx_examples>`.
+   For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <../onnx_examples>`.
    These examples and the relevant files are available at ``/onnx/accuracy_improvement/adaquant`` and ``/onnx/accuracy_improvement/adaround``.
 
 Fast Finetune

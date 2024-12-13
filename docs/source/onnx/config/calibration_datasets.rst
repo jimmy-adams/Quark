@@ -62,7 +62,7 @@ For Single-Input Models:
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Place the calibration data files in a directory as follows:
 
-.. code-block:: plaintext
+.. code-block::
 
    calib_data/
      calib1.npy
@@ -77,7 +77,7 @@ For Multi-Input Models:
 
 Organize the calibration data in sub-directories named after the input models:
 
-.. code-block:: plaintext
+.. code-block::
 
    calib_data/
      model_input1_name/

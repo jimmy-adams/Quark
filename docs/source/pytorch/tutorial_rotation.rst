@@ -5,8 +5,8 @@
    Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
    -->
 
-Exploring of W_INT8 A_INT8 Static Quantization (Combination of Rotation and Smooth)
-===================================================================================
+Quantizing with Rotation and SmoothQuant
+========================================
 
 Introduction
 ------------

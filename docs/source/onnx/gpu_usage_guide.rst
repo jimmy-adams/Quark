@@ -1,5 +1,5 @@
 GPU Usage Guide
-===========================
+===============
 
 This guide provides detailed instructions on how to use ROCm and CUDA to accelerate models on GPUs. It covers the configuration steps for calibration, fast finetuning and bfp16 models inference.
 
@@ -72,7 +72,7 @@ Here’s an example configuration for the `adaround` optimization algorithm:
   - `InferDevice: 'cuda:0'` indicates that GPU acceleration is used during ONNX inference via the `CUDAExecutionProvider`.
 
 BFP16 Models Inference
----------
+----------------------
 
 For BFP16 models, GPU acceleration greatly boosts inference speed. Below is an example that demonstrates how to use `CUDAExecutionProvider` for GPU-accelerated ONNX inference:
 

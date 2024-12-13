@@ -3,7 +3,7 @@ Two Level Quantization Formats (MX4, MX6, MX9: shared MicroeXponents)
 
 Quark supports the MX6 and MX9 quantization formats through ``quark.torch``, as introduced in `With Shared Microexponents, A Little Shifting Goes a Long Way <https://arxiv.org/abs/2302.08007>`__.
 
-The novelty of these quantization formats lies in the way quantization scales are computed and stored. For a general introduction to quantization and its use in Quark, refer to the :doc:`Quantization with Quark <./quantization>` documentation.
+The novelty of these quantization formats lies in the way quantization scales are computed and stored. For a general introduction to quantization and its use in Quark, refer to the :doc:`Quantization with Quark <../intro>` documentation.
 
 Context: Uniform Integer Quantization
 -------------------------------------
@@ -47,7 +47,8 @@ The MX6 and MX9 data types leverage both the granularity of the scale factors an
 To achieve these goals, the classic quantization scheme :math:`x_R = s \times x_Q` is decomposed into
 
 .. code-block::
-    x_R = s_b \times s_{sb} \times x_Q
+
+   x_R = s_b \times s_{sb} \times x_Q
 
 where :math:`s_b` stands for the block scale (1st level), and :math:`s_{sb}` stands for the subblock scale (2nd level).
 
@@ -70,6 +71,7 @@ The mantissa bit-width :math:`m` represents the number of bits used to store the
 The total number of bits per value is
 
 .. code-block::
+
     (m + 1) + \frac{d_1}{k_1} + \frac{d_2}{k_2}
 
 where :math:`m + 1` accounts for the sign bit and the :math:`m` bits for storing :math:`x_Q`, and the two other terms split the storing cost of :math:`s_b` and :math:`s_{sb}` over the values within the block and subblock.
@@ -86,6 +88,7 @@ Several strategies can be chosen, as long as they respect the constraints on the
 
    - If that is the case, the values within the block are comparatively small, hence a **smaller scale** is desired, which amounts to a smaller quantization range and finer quantization of small values. Choose :math:`s_{sb} = 2^{-1}`.
    - If that is not the case, choose :math:`s_{sb} = 1` (no bit shift, no subscale really applied).
+
 3. The block scale is chosen as :math:`s_b = 2^{e_{b,max} - 8 + 2}`, where the :math:`2^{-(8 - 1 - 1)}` term is an implementation detail accounting for the hidden bit of floating point numbers, and base 2 to base 10 conversion of the mantissa :math:`(1.m)_2` [1]_.
 
 Finally, the global scale for a subblock of two values is :math:`s = s_b \times s_{sb} = 2^{e_{b,max} - 8 + 2} \times 2^{(\text{-1 or 0})}`.

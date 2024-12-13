@@ -62,6 +62,7 @@ Quantization Configuration
       tensor's distribution.
    -  quark.onnx.CalibrationMethod.Percentile: This method calculates
       quantization parameters using percentiles of the tensor values.
+
 *  **input_nodes**: (List of Strings) This parameter is a list of the
    names of the starting nodes to be quantized. Nodes in the model
    before these nodes will not be quantized. For example, this argument
@@ -381,6 +382,7 @@ Quantization Configuration
          before converting to BFP. The default is 0.
       -  **use_compiler_version_cpu_kernel**: (Int) If set to 1, use a customized cpu kernel.
          The default is 0.
+
    -  **MXAttributes**: (Dictionary) A parameter used to specify the
       attributes for MXFixNeuron.
 
@@ -391,6 +393,7 @@ Quantization Configuration
       -  **block_size**: (Int) Size of block. The default is 8.
       -  **rounding_mode**: (Int) Rounding mode, 0 for rounding half away from zero, 1 for rounding half
          upward and 2 for rounding half to even. The default is 0.
+
    -  **ReplaceClip6Relu**: (Boolean) If True, Replace Clip(0,6) with
       Relu in the model. The default is False.
    -  **CLESteps**: (Int) Specifies the steps for CrossLayerEqualization
@@ -473,6 +476,7 @@ Quantization Configuration
          from quantized module. The default value is 0.5.
       -  **LogPeriod**: (Int) Indicate how many iterations to print the
          log once. The default value is NumIterations/10.
+
    -  **SmoothAlpha**: (Float) This parameter control how much
       difficulty we want to migrate from activation to weights, The
       default value is 0.5.
@@ -522,6 +526,7 @@ Quantization Configuration
       Example:"MixedPrecisionTensor":{quark.onnx.VitisQuantType.QBFloat16:['/stem/stem.2/Relu_output_0',
       'onnx::Conv_664', 'onnx::Conv_665']} **Note**:If there is a tensor
       with bias, 'Int32Bias' needs set to False.
+
    -  **AutoMixprecision**: (Dictionary) A parameter used to specify the
       settings for auto mixed precision.
 
@@ -576,6 +581,7 @@ Quantization Configuration
       -  **ActOrder**: (Boolean) Determine whether to re-order Hessian matrix according the values of diag. The default is False.
       -  **PerChannel**: (Boolean) Determine whether perform per-channel quantization in GPTQ. The default is False.
       -  **MSE**: (Boolean) Determine whether to use MSE method to do data calibration in GPTQ. The default is False.
+
    -  **UseMatMulNBits**: (Boolean) If True, only quantize weights with nbits for MatMul of the
       model. The default is False.
    -  **MatMulNBitsParams**: (Dictionary) A parameter used to specify the

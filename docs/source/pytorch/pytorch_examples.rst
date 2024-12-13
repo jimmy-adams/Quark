@@ -1,5 +1,5 @@
 Accessing PyTorch Examples
-===========================
+==========================
 
 You can get the example code after downloading and unzipping ``quark_amd.zip`` (refer to :doc:`Installation Guide <../install>`).
 The example folder is in quark_amd.zip.
@@ -22,7 +22,7 @@ The example folder is in quark_amd.zip.
             + ...
 
 PyTorch Examples in Quark for This Release
------------------------------------------
+------------------------------------------
 
 - :doc:`Diffusion Model Quantization <example_quark_torch_diffusers>`
 - :doc:`Quark Extension for Brevitas Integration <example_quark_torch_brevitas>`

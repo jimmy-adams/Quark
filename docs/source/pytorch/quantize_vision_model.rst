@@ -1,5 +1,5 @@
 Diffusion Model Quantization using Quark
-=========================================
+========================================
 
 This document provides examples of FP8 weight-activation quantization and INT8 weight-only quantization using Quark, along with instructions for exporting the quantized models. Supported models include SDXL, SDXL-Turbo, SD1.5, SDXL-Controlnet and SD1.5-Controlnet. To incorporate additional diffusion models, simply adjust the pipeline when loading the model, as demonstrated in ``quantize_diffusers.py``.
 
@@ -36,33 +36,27 @@ You can run the following python scripts in the
 ``examples/torch/diffusers`` path.
 
 Run Diffusion Model Without Quantization
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 -  Run SDXL:
 
---------------------------------------
-
-.. code::
+.. code-block:: shell
 
    python quantize_diffusers.py --model_id stabilityai/stable-diffusion-xl-base-1.0 --float
 
 -  Run SD1.5 Controlnet:
 
---------------------------------------
-
-.. code::
+.. code-block:: shell
 
    python quantize_diffusers.py --model_id runwayml/stable-diffusion-v1-5 --controlnet_id lllyasviel/control_v11p_sd15_canny --input_image {your input image for guidence in controlnet} --float
 
 
 Calibration and Export SafeTensor
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 -  Run Calibration and Export:
 
---------------------------------------
-
-.. code::
+.. code-block:: shell
 
    python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'} --calib_prompts {your calibration dataset file path} --export --saved_path {output path for your quantized model} --calib_size {number of calibration prompts, default 500}
 
@@ -71,9 +65,7 @@ Load SafeTensor and Test
 
 -  Load and Test:
 
---------------------------------------
-
-.. code::
+.. code-block:: shell
 
    python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'}  --test_prompts {your test dataset file path} --load --saved_path {the path for your quantized model} --test --test_size {number of test prompts, default 5000}
 
@@ -82,9 +74,7 @@ Load SafeTensor and Run with a prompt
 
 -  Load and Run:
 
---------------------------------------
-
-.. code::
+.. code-block:: shell
 
    python quantize_diffusers.py --model_id {your diffusion model} --controlnet_id {your controlnet if used} --input_image {guidence image if controlnet is used} --quant_scheme {'w_fp8_a_fp8', 'w_int8_per_tensor_sym'} --load --saved_path {the path for your quantized model} --prompt "A city at night with people walking around."
 

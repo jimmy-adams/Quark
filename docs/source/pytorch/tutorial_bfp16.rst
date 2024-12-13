@@ -5,8 +5,8 @@
    Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
    -->
 
-Tutorial: Using BFP16 (Block floating point) with Quark
-=======================================================
+BFP16 (Block floating point) Quantization
+=========================================
 
 Introduction
 ------------

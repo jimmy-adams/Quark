@@ -102,6 +102,8 @@ Here is a simple example of how to enable auto mixed precision in Quark for ONNX
    )
    config = Config(global_quant_config=quant_config)
 
+.. _quark-onnx-quantizing-using-mix-precision:
+
 Quantizing Using Mixed Precision
 --------------------------------
 

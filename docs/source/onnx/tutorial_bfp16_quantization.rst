@@ -105,7 +105,7 @@ How to further improve the accuracy of a BFP16 quantized model in Quark for ONNX
 
 If you want to further improve the effectiveness of BFP16 quantization after 
 applying it, you can use fast_finetune to enhance the quantization accuracy. 
-Please refer to this :ref:`link <quark-onnx-quantizing-using-fast-finetune>`
+Please refer to this :doc:`link <accuracy_algorithms/ada>`
 for more details on how to enable BFP16 Quantization in the configuration of
 Quark for ONNX. This is a simple example code.
 

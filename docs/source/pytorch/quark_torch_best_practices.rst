@@ -1,5 +1,5 @@
 Best Practices for Post-Training Quantization (PTQ)
-==================================================
+===================================================
 
 This topic outlines best practices for Post-Training Quantization (PTQ) in Quark PyTorch. It provides guidance on fine-tuning your quantization strategy to address accuracy degradation issues. Below, we use the model ``meta-llama/Llama-3.1-8B-Instruct`` and code files from ``Quark/examples/torch/language_modeling/llm_ptq`` as an example to demonstrate the methodology.
 
