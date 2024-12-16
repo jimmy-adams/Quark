@@ -110,6 +110,7 @@ def test_int4_import_export(qscheme: QSchemeType):
         quant_model = exporter.get_export_model(quant_model, quant_config=quant_config, custom_mode="quark", add_export_info_for_hf=False)
         _save_hf_model_info(quant_model, MODEL_DIR, tmpdir)
         exporter.reset_model(model=quant_model)
+        quant_model(INPUT_IDS).to_tuple()
 
         with torch.no_grad():
             ref_outputs = quant_model(INPUT_IDS).to_tuple()
@@ -183,6 +184,7 @@ def test_int8_import(tmpdir: str):
         quant_model = exporter.get_export_model(quant_model, quant_config=quant_config, custom_mode="quark", add_export_info_for_hf=False)
         _save_hf_model_info(quant_model, MODEL_DIR, tmpdir)
         exporter.reset_model(model=quant_model)
+        quant_model(INPUT_IDS).to_tuple()
 
         with torch.no_grad():
             ref_outputs = quant_model(INPUT_IDS).to_tuple()
@@ -253,6 +255,7 @@ def test_awq_import(tmpdir: str):
         quant_model = exporter.get_export_model(quant_model, quant_config=quant_config, custom_mode="awq", add_export_info_for_hf=False)
         _save_hf_model_info(quant_model, MODEL_DIR, tmpdir)
         exporter.reset_model(model=quant_model)
+        quant_model(INPUT_IDS).to_tuple()
 
         with torch.no_grad():
             ref_outputs = quant_model(INPUT_IDS).to_tuple()
@@ -306,6 +309,7 @@ def test_fp8_inp_weight_out_import(tmpdir: str):
         quant_model = exporter.get_export_model(quant_model, quant_config=quant_config, custom_mode="quark")
         _save_hf_model_info(quant_model, MODEL_DIR, tmpdir)
         exporter.reset_model(model=quant_model)
+        quant_model(INPUT_IDS).to_tuple()
 
         with torch.no_grad():
             ref_outputs = quant_model(INPUT_IDS).to_tuple()
@@ -349,53 +353,58 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str]):
 
     W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
                                                        weight=FP8_PER_TENSOR_SPEC)
-    layer_quant_config = {
-            "*v_proj":
-            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                               weight=FP8_PER_TENSOR_SPEC,
-                               output_tensors=FP8_PER_TENSOR_SPEC),
-            "*k_proj":
-            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                               weight=FP8_PER_TENSOR_SPEC,
-                               output_tensors=FP8_PER_TENSOR_SPEC),
-    }
+    if len(kv_cache_group) > 0:
+        layer_quant_config = {
+                "*v_proj":
+                QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                   weight=FP8_PER_TENSOR_SPEC,
+                                   output_tensors=FP8_PER_TENSOR_SPEC),
+                "*k_proj":
+                QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                   weight=FP8_PER_TENSOR_SPEC,
+                                   output_tensors=FP8_PER_TENSOR_SPEC),
+        }
+    else:
+        layer_quant_config = {}
 
     quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
                           layer_quant_config=layer_quant_config,
                           exclude=EXCLUDE_LAYERS)
     with torch.inference_mode():
         quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-        ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
         NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", kv_cache_group=kv_cache_group, pack_method="reorder")
         config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             exporter = ModelExporter(config=config, export_dir=tmpdir)
-            custom_mode = "quark" if len(kv_cache_group) == 0 else "fp8"
-            quant_model = exporter.get_export_model(quant_model, quant_config=quant_config, custom_mode=custom_mode, add_export_info_for_hf=True)
-            _save_hf_model_info(quant_model, MODEL_DIR, tmpdir)
-            exporter.reset_model(model=quant_model)
-            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR)
-            original_model.eval()
-            original_model = original_model.to(torch_device)
-            importer = ModelImporter(model_info_dir=tmpdir)
-            model_config = importer.get_model_config()
-            model_state_dict = _load_hf_state_dict(tmpdir)
-            q_model = importer.import_model(original_model, model_config, model_state_dict)
-            _untie_parameters(q_model, model_state_dict)
-            q_model.load_state_dict(model_state_dict)
+            for custom_mode in ["quark", "fp8"]:
+                quant_model = exporter.get_export_model(quant_model, quant_config=quant_config, custom_mode=custom_mode, add_export_info_for_hf=True)
+                _save_hf_model_info(quant_model, MODEL_DIR, tmpdir)
+                exporter.reset_model(model=quant_model)
+                ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-            outputs = q_model(INPUT_IDS).to_tuple()
+                original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR)
+                original_model.eval()
+                original_model = original_model.to(torch_device)
+                importer = ModelImporter(model_info_dir=tmpdir)
+                model_config = importer.get_model_config()
+                model_state_dict = _load_hf_state_dict(tmpdir)
+                q_model = importer.import_model(original_model, model_config, model_state_dict)
+                _untie_parameters(q_model, model_state_dict)
+                q_model.load_state_dict(model_state_dict)
 
-            for ref_output, output in zip(ref_outputs[0], outputs[0]):
-                # When `kv_cache_group` is specified, a single scale is used for key/value linear after export,
-                # which does not match the behavior prior to export.
-                if len(kv_cache_group) == 0:
-                    if torch_device.type == "cpu":
-                        assert torch.equal(ref_output, output)
-                    else:
-                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+                outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                    # When `kv_cache_group` is specified, a single scale is used for key/value linear after export,
+                    # which does not match the behavior prior to export.
+                    if len(kv_cache_group) == 0:
+                        if torch_device.type == "cpu":
+                            assert torch.equal(ref_output, output)
+                        else:
+                            assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+
 
 @retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU.
 def test_fp8_kv_cache_vllm():
@@ -453,6 +462,7 @@ def test_gptq_import(tmpdir: str):
         quant_model = exporter.get_export_model(quant_model, quant_config=quant_config, custom_mode="quark", add_export_info_for_hf=False)
         _save_hf_model_info(quant_model, MODEL_DIR, tmpdir)
         exporter.reset_model(model=quant_model)
+        quant_model(INPUT_IDS).to_tuple()
 
         with torch.no_grad():
             ref_outputs = quant_model(INPUT_IDS).to_tuple()
@@ -674,7 +684,6 @@ def test_multi_safetensors_load():
     safetensors_dir = os.path.join(script_dir, "simple_model")
     model_state_dict = _load_hf_state_dict(safetensors_dir)
     assert(len(model_state_dict) == 10)
-test_multi_safetensors_load()
 
 @pytest.mark.parametrize("model_id", [
     pytest.param(model_id, id=model_id) for model_id in ["amd/Meta-Llama-3.1-8B-Instruct-FP8-KV", "fxmarty/dummy-config-awq"]
@@ -683,8 +692,6 @@ def test_custom_config_remap(model_id: str):
     hf_config = AutoConfig.from_pretrained(model_id)
 
     _ = QuantConfigParser.from_custom_config(hf_config.quantization_config, is_bias_quantized=False, is_kv_cache=False, kv_layers_name=None)
-for m in ["amd/Meta-Llama-3.1-8B-Instruct-FP8-KV", "fxmarty/dummy-config-awq"]:
-    test_custom_config_remap(m)
 
 @pytest.mark.parametrize("model_id", [
     pytest.param(model_id, id=model_id) for model_id in ["fxmarty/quark-legacy-fp8", "fxmarty/quark-legacy-awq", "fxmarty/quark-legacy-int8"]
@@ -705,5 +712,3 @@ def test_custom_import(model_id: str):
     importer = ModelImporter(model_info_dir=custom_model_path)
     model_config = importer.get_model_config()
     model_state_dict = _load_hf_state_dict(custom_model_path)
-for m in ["fxmarty/quark-legacy-fp8", "fxmarty/quark-legacy-awq", "fxmarty/quark-legacy-int8"]:
-    test_custom_import(m)

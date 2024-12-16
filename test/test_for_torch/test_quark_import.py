@@ -104,6 +104,7 @@ def test_int4_import(qscheme: QSchemeType, weight_format: str):
         export_config = ExporterConfig(json_export_config=JsonExporterConfig(weight_format=weight_format))
         exporter = ModelExporter(config=export_config, export_dir=tmpdir)
         exporter.export_quark_model(quant_model, quant_config=quant_config)
+        quant_model(input_ids).to_tuple()
 
         with torch.no_grad():
             ref_outputs = quant_model(input_ids).to_tuple()
@@ -194,6 +195,7 @@ def test_awq_import(tmpdir: str):
         config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
         exporter = ModelExporter(config=config, export_dir=tmpdir)
         exporter.export_quark_model(q_model, quant_config=quant_config)
+        q_model(input_ids).to_tuple()
 
         model = AutoModelForCausalLM.from_pretrained(model_dir)
         model.eval()
@@ -233,6 +235,7 @@ def test_fp8_import(tmpdir: str):
         config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
         exporter = ModelExporter(config=config, export_dir=tmpdir)
         exporter.export_quark_model(q_model, quant_config=quant_config)
+        q_model(input_ids).to_tuple()
 
         model = AutoModelForCausalLM.from_pretrained(model_dir)
         model.eval()
@@ -285,7 +288,6 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str]):
 
     with torch.inference_mode():
         q_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
-        ref_outputs = q_model(input_ids).to_tuple()
 
         NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", kv_cache_group=kv_cache_group, pack_method="reorder")
         config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
@@ -293,6 +295,7 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str]):
         with tempfile.TemporaryDirectory() as tmpdir:
             exporter = ModelExporter(config=config, export_dir=tmpdir)
             exporter.export_quark_model(q_model, quant_config=quant_config)
+            ref_outputs = q_model(input_ids).to_tuple()
 
             model = AutoModelForCausalLM.from_pretrained(model_dir)
             model.eval()
