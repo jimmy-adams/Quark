@@ -1,5 +1,5 @@
 Brevitas Integration
-=====================
+====================
 
    .. note::
 
@@ -9,6 +9,7 @@ Brevitas Integration
 
       For information on accessing Quark PyTorch examples, refer to `Accessing PyTorch Examples <pytorch_examples>`_.
       This example and the relevant files are available at ``/torch/extensions/brevitas``.
+
 Overview
 --------
 
@@ -64,7 +65,7 @@ Step-by-Step Integration
    with Quark's extension system. This involves adding the Brevitas
    quantizer as an available option within Quark's configuration files
    or through an API call, depending on Quark's system design. Note:
-   This feature is currently under developement. For the time being,
+   This feature is currently under development. For the time being,
    users can manually instantiate and use the ``BrevitasQuantizer``
    directly as in the examples provided within this directory.
 

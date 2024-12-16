@@ -202,6 +202,7 @@ GroupSize
 Hadamard
 hpcai
 HQQ
+html
 HuggingFace
 HW
 ImageDataReader

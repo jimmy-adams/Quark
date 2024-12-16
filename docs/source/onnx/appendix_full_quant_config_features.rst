@@ -83,40 +83,40 @@ Quantization Configuration
    replacing the existing configuration (e.g., ['Gemm'] to include Gemm
    layers in addition to the currently specified types). By default, no
    extra operator types will be added for quantization.
--  **per_channel**: (Boolean) Determines whether weights should be
+*  **per_channel**: (Boolean) Determines whether weights should be
    quantized per channel. The default value is False. For DPU/NPU
    devices, this must be set to False as they currently do not support
    per-channel quantization.
--  **reduce_range**: (Boolean) If True, quantizes weights with 7-bits.
+*  **reduce_range**: (Boolean) If True, quantizes weights with 7-bits.
    The default value is False. For DPU/NPU devices, this must be set to
    False as they currently do not support reduced range quantization.
--  **activation_type**: (QuantType) Specifies the quantization data type
+*  **activation_type**: (QuantType) Specifies the quantization data type
    for activations, options can be found in the table below. The default
    is quark.onnx.QuantType.QInt8.
--  **weight_type**: (QuantType) Specifies the quantization data type for
+*  **weight_type**: (QuantType) Specifies the quantization data type for
    weights, options can be found in the table below. The default is
    quark.onnx.QuantType.QInt8. For NPU devices, this must be set to
    QuantType.QInt8.
--  **nodes_to_quantize**:(List of Strings or None) If specified, only
+*  **nodes_to_quantize**:(List of Strings or None) If specified, only
    the nodes in this list are quantized. The list should contain the
    names of the nodes, for example, ['Conv\__224', 'Conv\__252']. The
    default value is an empty list ([]).
--  **nodes_to_exclude**:(List of Strings or None) If specified, the
+*  **nodes_to_exclude**:(List of Strings or None) If specified, the
    nodes in this list will be excluded from quantization. The default
    value is an empty list ([]).
--  **optimize_model**:(Boolean) If True, optimizes the model before
+*  **optimize_model**:(Boolean) If True, optimizes the model before
    quantization. Model optimization performs certain operator fusion
    that makes quantization tool's job easier. For instance, a
    Conv/ConvTranspose/Gemm operator followed by BatchNormalization can
    be fused into one during the optimization, which can be quantized
    very efficiently. The default value is True.
--  **use_dynamic_quant**: (Boolean) This flag determines whether to apply
+*  **use_dynamic_quant**: (Boolean) This flag determines whether to apply
    dynamic quantization to the model. If True, dynamic quantization is used;
    if False, static quantization is applied. The default is False.
--  **use_external_data_format**: (Boolean) This option is used for large
+*  **use_external_data_format**: (Boolean) This option is used for large
    size (>2GB) model. The model proto and data will be stored in
    separate files. The default is False.
--  **execution_providers**: (List of Strings) This parameter defines the
+*  **execution_providers**: (List of Strings) This parameter defines the
    execution providers that will be used by ONNX Runtime to do
    calibration for the specified model. The default value
    'CPUExecutionProvider' implies that the model will be computed using
@@ -125,7 +125,7 @@ Quantization Configuration
    'CUDAExecutionProvider' for GPU-based computation, if they are
    available in your environment. The default is
    ['CPUExecutionProvider'].
--  **enable_npu_cnn**: (Boolean) This parameter is a flag that
+*  **enable_npu_cnn**: (Boolean) This parameter is a flag that
    determines whether to generate a quantized model that is suitable for
    the DPU/NPU. If set to True, the quantization process will consider
    the specific limitations and requirements of the DPU/NPU, thus
@@ -135,43 +135,43 @@ Quantization Configuration
    previous versions, "enable_npu_cnn" was named "enable_dpu".
    "enable_dpu" will be deprecated in future releases, please use
    "enable_npu_cnn" instead.
--  **enable_npu_transformer**: (Boolean) This parameter is a flag that
+*  **enable_npu_transformer**: (Boolean) This parameter is a flag that
    determines whether to generate a quantized model that is suitable for
    the NPU. If set to True, the quantization process will consider the
    specific limitations and requirements of the NPU, thus creating a
    model that is optimized for NPU computations. This parameter
    primarily addresses the optimization of transformer models for
    deployment on NPU. The default is False.
--  **convert_fp16_to_fp32**: (Boolean) This parameter controls whether
+*  **convert_fp16_to_fp32**: (Boolean) This parameter controls whether
    to convert the input model from float16 to float32 before
    quantization. For float16 models, it is recommended to set this
    parameter to True. The default value is False. When using
    convert_fp16_to_fp32 in Quark for ONNX, it requires onnxsim to
    simplify the ONNX model. Please make sure that onnxsim is installed
    by using 'python -m pip install onnxsim'.
--  **convert_nchw_to_nhwc**: (Boolean) This parameter controls whether
+*  **convert_nchw_to_nhwc**: (Boolean) This parameter controls whether
    to convert the input NCHW model to input NHWC model before
    quantization. For input NCHW models, it is recommended to set this
    parameter to True. The default value is False.
--  **include_cle**: (Boolean) This parameter is a flag that determines
+*  **include_cle**: (Boolean) This parameter is a flag that determines
    whether to optimize the models using CrossLayerEqualization; it can
    improve the accuracy of some models. The default is False.
--  **include_fast_ft**: (Boolean) This parameter is a flag that
+*  **include_fast_ft**: (Boolean) This parameter is a flag that
    determines whether to use adaround or adaquant algorithm for
    finetuning, this is an experimental feature. The default is False.
--  **include_sq**: (Boolean) This parameter is a flag that determines
+*  **include_sq**: (Boolean) This parameter is a flag that determines
    whether to optimize the models using SmoothQuant; it can improve the
    accuracy of some models. The default is False.
--  **include_auto_mp**: (Boolean) If True, the auto mixed precision will be turned on.
+*  **include_auto_mp**: (Boolean) If True, the auto mixed precision will be turned on.
    The default is False.
--  **specific_tensor_precision**: (Boolean) This parameter is a flag
+*  **specific_tensor_precision**: (Boolean) This parameter is a flag
    that determines whether to use tensor-level mixed precision, this is
    an experimental feature. The default is False.
--  **log_severity_level**: (Int) This parameter is used to select the
+*  **log_severity_level**: (Int) This parameter is used to select the
    severity level of screen printing logs. Its value ranges from 0 to 4: 0 for DEBUG,
    1 for INFO, 2 for WARNING, 3 for ERROR and 4 for CRITICAL or FATAL. Default value is 1,
    which means printing all messages including INFO, WARNING, ERROR and etc by default.
--  **extra_options**: (Dictionary or None) Contains key-value pairs for
+*  **extra_options**: (Dictionary or None) Contains key-value pairs for
    various options in different cases. Current used:
 
    -  **ActivationSymmetric**: (Boolean) If True, symmetrize calibration
@@ -383,7 +383,7 @@ Quantization Configuration
       -  **use_compiler_version_cpu_kernel**: (Int) If set to 1, use a customized cpu kernel.
          The default is 0.
 
-   -  **MXAttributes**: (Dictionary) A parameter used to specify the
+   *  **MXAttributes**: (Dictionary) A parameter used to specify the
       attributes for MXFixNeuron.
 
       -  **element_dtype**: (String) Element data type. The options are "fp8_e5m2", "fp8_e4m3",
@@ -394,25 +394,25 @@ Quantization Configuration
       -  **rounding_mode**: (Int) Rounding mode, 0 for rounding half away from zero, 1 for rounding half
          upward and 2 for rounding half to even. The default is 0.
 
-   -  **ReplaceClip6Relu**: (Boolean) If True, Replace Clip(0,6) with
+   *  **ReplaceClip6Relu**: (Boolean) If True, Replace Clip(0,6) with
       Relu in the model. The default is False.
-   -  **CLESteps**: (Int) Specifies the steps for CrossLayerEqualization
+   *  **CLESteps**: (Int) Specifies the steps for CrossLayerEqualization
       execution when include_cle is set to true, The default is 1, When
       set to -1, an adaptive CrossLayerEqualization will be conducted.
       The default is 1.
-   -  **CLETotalLayerDiffThreshold**: (Float) Specifies The threshold
+   *  **CLETotalLayerDiffThreshold**: (Float) Specifies The threshold
       represents the sum of mean transformations of
       CrossLayerEqualization transformations across all layers when
       utilizing CrossLayerEqualization. The default is 2e-7.
-   -  **CLEScaleAppendBias**: (Boolean) Whether the bias be included
+   *  **CLEScaleAppendBias**: (Boolean) Whether the bias be included
       when calculating the scale of the weights, The default is True.
-   -  **CopySharedInit**: (List or None) Specifies the node op_types to run 
+   *  **CopySharedInit**: (List or None) Specifies the node op_types to run 
       duplicating initializer in the model for separate quantization use across 
       different nodes, e.g. ['Conv', 'Gemm', 'Mul'] input, only shared initializer 
       in these nodes will be duplicated. None means that skip this conversion 
       while empty list means that run this for all op_types included in the 
       given model, default is empty list.
-   -  **FastFinetune**: (Dictionary) A parameter used to specify the
+   *  **FastFinetune**: (Dictionary) A parameter used to specify the
       settings for fast finetune.
 
       -  **OptimAlgorithm**: (String) The specified algorithm for fast finetune. Optional values are "adaround" and "adaquant". The
@@ -477,48 +477,48 @@ Quantization Configuration
       -  **LogPeriod**: (Int) Indicate how many iterations to print the
          log once. The default value is NumIterations/10.
 
-   -  **SmoothAlpha**: (Float) This parameter control how much
+   *  **SmoothAlpha**: (Float) This parameter control how much
       difficulty we want to migrate from activation to weights, The
       default value is 0.5.
-   -  **RemoveQDQConvClip**: (Boolean) If True, the QDQ between
+   *  **RemoveQDQConvClip**: (Boolean) If True, the QDQ between
       Conv/Add/Gemm and Clip will be removed for DPU. The default is
       True.
-   -  **RemoveQDQConvRelu**: (Boolean) If True, the QDQ between
+   *  **RemoveQDQConvRelu**: (Boolean) If True, the QDQ between
       Conv/Add/Gemm and Relu will be removed for DPU. The default is
       True.
-   -  **RemoveQDQConvLeakyRelu**: (Boolean) If True, the QDQ between
+   *  **RemoveQDQConvLeakyRelu**: (Boolean) If True, the QDQ between
       Conv/Add/Gemm and LeakyRelu will be removed for DPU. The default
       is True.
-   -  **RemoveQDQConvPRelu**: (Boolean) If True, the QDQ between
+   *  **RemoveQDQConvPRelu**: (Boolean) If True, the QDQ between
       Conv/Add/Gemm and PRelu will be removed for DPU. The default is
       True.
-   -  **RemoveQDQConvGelu**: (Boolean) If True, the QDQ between
+   *  **RemoveQDQConvGelu**: (Boolean) If True, the QDQ between
       Conv/Add/Gemm and Gelu will be removed. The default is False.
-   -  **RemoveQDQMulAdd**: (Boolean) If True, the QDQ between
+   *  **RemoveQDQMulAdd**: (Boolean) If True, the QDQ between
       Mul and Add will be removed for NPU. The default is False.
-   -  **RemoveQDQBetweenOps**: (List of tuples (Strings, Strings) or None)
+   *  **RemoveQDQBetweenOps**: (List of tuples (Strings, Strings) or None)
       This parameter accepts a list of tuples representing operation type
       pairs (e.g., Conv and Relu). If set, the QDQ between the specified
       pairs of operations will be removed for NPU. The default is None.
-   -  **RemoveQDQInstanceNorm**: (Boolean) If True, the QDQ between
+   *  **RemoveQDQInstanceNorm**: (Boolean) If True, the QDQ between
       InstanceNorm and Relu/LeakyRelu/PRelu will be removed for DPU. The
       default is False.
-   -  **FoldBatchNorm**: (Boolean) If True, the BatchNormalization
+   *  **FoldBatchNorm**: (Boolean) If True, the BatchNormalization
       operation will be fused with Conv, ConvTranspose or Gemm
       operation. The BatchNormalization operation after Concat operation
       will also be fused, if the all input operations of the Concat
       operation are Conv, ConvTranspose or Gemm operatons.The default is
       True.
-   -  **BF16WithClip**: (Boolean) If True, during BFloat16
+   *  **BF16WithClip**: (Boolean) If True, during BFloat16
       quantization, insert "Clip" node before "VitisQuantizeLinear" node to
       add boundary protection for activation. The default is False.
-   -  **BF16QDQToCast**: (Boolean) If True, during BFloat16
+   *  **BF16QDQToCast**: (Boolean) If True, during BFloat16
       quantization, replace QuantizeLinear/DeQuantizeLinear ops with Cast
       ops to accelerate BFloat16 quantized inference. The default is False.
-   -  **FixShapes**: (String) Set the input_shapes of the quantized
+   *  **FixShapes**: (String) Set the input_shapes of the quantized
       model to a fixed shape by default if not explicitly specified. The
       example: 'FixShapes':'input_1:[1,224,224,3];input_2:[1,96,96,3]'
-   -  **MixedPrecisionTensor**: (Dictionary) A parameter used to specify
+   *  **MixedPrecisionTensor**: (Dictionary) A parameter used to specify
       the settings for mixed precision tensors. It is a dictionary where
       the keys are of the VitisQuantType/QuantType enumeration type, and
       the values are lists containing tensors that need to be processed
@@ -527,7 +527,7 @@ Quantization Configuration
       'onnx::Conv_664', 'onnx::Conv_665']} **Note**:If there is a tensor
       with bias, 'Int32Bias' needs set to False.
 
-   -  **AutoMixprecision**: (Dictionary) A parameter used to specify the
+   *  **AutoMixprecision**: (Dictionary) A parameter used to specify the
       settings for auto mixed precision.
 
       -  **DataSize**: (Int) Specifies the size of the data used for mix-precision. The entire data reader will be used by default.
@@ -556,21 +556,21 @@ Quantization Configuration
       -  **NoInputQDQShared**: (Bool) If True, will skip the nodes who shared the input Q/DQ pair with other nodes. The default value is True.
       -  **AutoMixUseFastFT**: (Bool) If True, will perform fast finetune to improve accuracy after mixed a layer. The default value is False.
 
-   -  **FoldRelu**: (Boolean) If True, the Relu will be fold to Conv
+   *  **FoldRelu**: (Boolean) If True, the Relu will be fold to Conv
       when use VitisQuantFormat. The default is False.
-   -  **CalibDataSize**: (Int) This parameter controls how many data are
+   *  **CalibDataSize**: (Int) This parameter controls how many data are
       used for calibration. The default to using all the data in the
       calibration dataloader.
-   -  **SaveTensorHistFig**: (Boolean) If True, save the tensor
+   *  **SaveTensorHistFig**: (Boolean) If True, save the tensor
       histogram to the file 'tensor_hist' in the working directory. The
       default is False.
-   -  **WeightsOnly**: (Boolean) If True, only quantize weights of the
+   *  **WeightsOnly**: (Boolean) If True, only quantize weights of the
       model. The default is False.
-   -  **AlignEltwiseQuantType**: (Boolean) If True, quantize weights of the node with the activation quant type if node type in [Mul, Add, Sub, Div, Min, Max] when quant_format is VitisQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False. The default is False.
-   -  **EnableVaimlBF16**: (Boolean) If True, the bfloat16 quantized model with vitis qdq will be converted to a bfloat16 quantized model with bfloat16 weights stored as float32. Vaiml is the name of a compiler, the bfloat16 quantized model can be directly deployed on the compiler if the parameter is True. The default is False.
-   -  **UseGPTQ**: (Boolean) If True, GPTQ algorithm will be applied to the
+   *  **AlignEltwiseQuantType**: (Boolean) If True, quantize weights of the node with the activation quant type if node type in [Mul, Add, Sub, Div, Min, Max] when quant_format is VitisQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False. The default is False.
+   *  **EnableVaimlBF16**: (Boolean) If True, the bfloat16 quantized model with vitis qdq will be converted to a bfloat16 quantized model with bfloat16 weights stored as float32. Vaiml is the name of a compiler, the bfloat16 quantized model can be directly deployed on the compiler if the parameter is True. The default is False.
+   *  **UseGPTQ**: (Boolean) If True, GPTQ algorithm will be applied to the
       model. The default is False.
-   -  **GPTQParams**: (Dictionary) A parameter used to specify the
+   *  **GPTQParams**: (Dictionary) A parameter used to specify the
       settings for GPTQ.
 
       -  **Bits**: (int) The quantization bits used in GPTQ. The default is 8.
@@ -582,9 +582,9 @@ Quantization Configuration
       -  **PerChannel**: (Boolean) Determine whether perform per-channel quantization in GPTQ. The default is False.
       -  **MSE**: (Boolean) Determine whether to use MSE method to do data calibration in GPTQ. The default is False.
 
-   -  **UseMatMulNBits**: (Boolean) If True, only quantize weights with nbits for MatMul of the
+   *  **UseMatMulNBits**: (Boolean) If True, only quantize weights with nbits for MatMul of the
       model. The default is False.
-   -  **MatMulNBitsParams**: (Dictionary) A parameter used to specify the
+   *  **MatMulNBitsParams**: (Dictionary) A parameter used to specify the
       settings for MatMulNBits Quantizer.
 
       -  **Algorithm**: (str) The algorithm in MatMulNBits Quantization determines which algorithm ("DEFAULT", "GPTQ", "HQQ") to be used to quantize weights. The default is "DEFAULT".

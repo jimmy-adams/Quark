@@ -1,5 +1,5 @@
-GPU Usage Guide
-===============
+Accelerate with GPUs
+====================
 
 This guide provides detailed instructions on how to use ROCm and CUDA to accelerate models on GPUs. It covers the configuration steps for calibration, fast finetuning and bfp16 models inference.
 

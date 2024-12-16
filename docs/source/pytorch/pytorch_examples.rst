@@ -21,14 +21,15 @@ The example folder is in quark_amd.zip.
                   + ...
             + ...
 
-PyTorch Examples in Quark for This Release
-------------------------------------------
+.. toctree::
+   :caption: PyTorch Examples in Quark for This Release
+   :maxdepth: 1
 
-- :doc:`Diffusion Model Quantization <example_quark_torch_diffusers>`
-- :doc:`Quark Extension for Brevitas Integration <example_quark_torch_brevitas>`
-- :doc:`Integration with AMD Pytorch-light (APL) <example_quark_torch_pytorch_light>`
-- :doc:`Language Model Pruning <example_quark_torch_llm_pruning>`
-- :doc:`Language Model PTQ <example_quark_torch_llm_ptq>`
-- :doc:`Language Model QAT <example_quark_torch_llm_qat>`
-- :doc:`Language Model Evaluation <example_quark_torch_llm_eval>`
-- :doc:`Vision Model Quantization using FX Graph Mode <example_quark_torch_vision>`
+   Diffusion Model Quantization <example_quark_torch_diffusers>
+   Quark Extension for Brevitas Integration <example_quark_torch_brevitas>
+   Integration with AMD Pytorch-light (APL) <example_quark_torch_pytorch_light>
+   Language Model Pruning <example_quark_torch_llm_pruning>
+   Language Model PTQ <example_quark_torch_llm_ptq>
+   Language Model QAT <example_quark_torch_llm_qat>
+   Language Model Evaluation <example_quark_torch_llm_eval>
+   Vision Model Quantization using FX Graph Mode <example_quark_torch_vision>

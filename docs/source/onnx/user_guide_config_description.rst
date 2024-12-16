@@ -97,8 +97,14 @@ Customized Configurations
 -------------------------
 
 Besides the default configurations in Quark for ONNX, users can also
-customize the quantization configuration like the example below. Please
-refer to :doc:`Full List of Quantization Config Features <./appendix_full_quant_config_features>` for more details.
+customize the quantization configuration like the example below. 
+
+.. toctree::
+   :hidden:
+   :caption: Advanced Quark Features for PyTorch
+   :maxdepth: 1
+
+   Full List of Quantization Config Features <appendix_full_quant_config_features>
 
 .. code:: python
 
@@ -137,19 +143,10 @@ refer to :doc:`Full List of Quantization Config Features <./appendix_full_quant_
    :hidden:
    :maxdepth: 1
 
-   .. _onnx-calibration-methods:
    Calibration methods <config/calibration_methods.rst>
-
-   .. _onnx-calibration-dataset:
    Calibration datasets <config/calibration_datasets.rst>
-
-   .. _onnx-quantization-strategies:
    Quantization Strategies <config/quantization_strategies.rst>
-
-   .. _onnx-quantization-schemes:
    Quantization Schemes <config/quantization_schemes.rst>
-
-   .. _onnx-quantization-symmetry:
    Quantization Symmetry <config/quantization_symmetry.rst>
 
 .. raw:: html

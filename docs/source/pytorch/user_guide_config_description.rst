@@ -16,19 +16,10 @@ We provide a class ``Config`` in ``quark.torch.quantization.config.config`` for 
   :hidden:
   :maxdepth: 1
 
-  .. _torch-calibration-methods:
   Calibration Methods <calibration_methods.rst>
-
-  .. _torch-calibration-datasets:
   Calibration Datasets <calibration_datasets.rst>
-
-  .. _torch-quantization-strategies:
   Quantization Strategies <quantization_strategies.rst>
-
-  .. _torch-quantization-schemes:
   Quantization Schemes <quantization_schemes.rst>
-
-  .. _torch-quantization-symmetry:
   Quantization Symmetry <quantization_symmetry.rst>
 
 Step 1: Configuring ``QuantizationSpec`` for torch.Tensors

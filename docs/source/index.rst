@@ -61,7 +61,6 @@ Key Features
    - **Flexible Scale Types:** Support quantization with `float scale`, `int16 scale`, and `power-of-two scale` options.
    - **Automatic Mixed Precision:**  Achieve an optimal balance between accuracy and performance through automatic mixed precision.
 
-
 .. toctree::
    :hidden:
    :caption: Release Notes
@@ -69,25 +68,15 @@ Key Features
 
    Release Information <release_note.rst>
 
-.. _getting-started-with-quark:
 .. toctree::
    :hidden:
    :caption: Getting Started with Quark
    :maxdepth: 1
 
-.. _introduction-to-quantization:
    Introduction to Quantization <intro.rst>
-
-.. _installation:
    Installation <install.rst>
-
-.. _basic-usage:
    Basic Usage <basic_usage.rst>
-
-.. _accessing-pytorch-examples:
    Accessing PyTorch Examples <pytorch/pytorch_examples.rst>
-
-.. _accessing-onnx-examples:
    Accessing ONNX Examples <onnx/onnx_examples.rst>
 
 .. _advanced-quark-features-pytorch:
@@ -96,37 +85,16 @@ Key Features
    :caption: Advanced Quark Features for PyTorch
    :maxdepth: 1
 
-.. _configuration:
    Configuring PyTorch Quantization <pytorch/user_guide_config_description.rst>
-
-.. _quark-torch-save-load:
    Save & Load Quantized Models <pytorch/quark_save_load>
-
-.. _exporting-quantized-models:
    Exporting Quantized Models <pytorch/export/quark_export.rst>
-
-.. _torch-best-practices-for-ptq:
    Best Practices for Post-Training Quantization (PTQ) <pytorch/quark_torch_best_practices.rst>
-
-.. _torch-debug:
    Debugging quantization degradation <pytorch/debug.rst>
-
-.. _quark-for-language-models:
    Language Model Optimization <pytorch/llm_quark.rst>
-
-.. _smoothquant:
    Activation/Weight Smoothing (SmoothQuant) <pytorch/smoothquant.rst>
-
-.. _quark_onnx_bfp16:
    Block Floating Point 16 <pytorch/tutorial_bfp16.rst>
-
-.. _quark-extensions:
    Extensions <pytorch/extensions.rst>
-
-.. _using-mx-with-quark:
    Using MX (Microscaling) <pytorch/adv_mx.rst>
-
-.. _two-level-quantization-formats:
    Two Level Quantization Formats <pytorch/adv_two_level.rst>
 
 .. _advanced-quark-features-onnx:
@@ -135,53 +103,29 @@ Key Features
    :caption: Advanced Quark Features for ONNX
    :maxdepth: 1
 
-.. _onnx-configuration:
    Configuring ONNX Quantization <onnx/user_guide_config_description.rst>
-
-.. _onnx-data-types:
-   Data and OP Types <onnx/config/supported_types.rst>
-
-.. _onnx-mixing-precision:
+   Data and OP Types <onnx/user_guide_supported_optype_datatype.rst>
+   Accelerate with GPUs <onnx/gpu_usage_guide.rst>
    Mixed Precision <onnx/tutorial_mix_precision.rst>
-
-.. _onnx-bfp-16:
    Block Floating Point 16 (BFP16) <onnx/bfp16.rst>
-
-.. _onnx-bf-16-quantization:
    BF16 Quantization <onnx/tutorial_bf16_quantization.rst>
-
-.. _onnx-mx:
    Microscaling (MX) <onnx/tutorial_mx_quantization.rst>
-
-.. _onnx-accuracy-improvement-algorithms:
    Accuracy Improvement Algorithms <onnx/accuracy_improvement_algorithms.rst>
-
-.. _onnx-optional-utilities:
    Optional Utilities <onnx/optional_utilities.rst>
-
-.. _onnx-tools:
    Tools <onnx/tools.rst>
 
-.. _apis:
 .. toctree::
    :hidden:
    :caption: APIs
    :maxdepth: 1
 
-.. _pytorch-apis:
    PyTorch APIs <pytorch/pytorch_apis.rst>
-
-.. _onnx-apis:
    ONNX APIs <onnx/onnx_apis.rst>
 
-.. _troubleshooting-and-support:
 .. toctree::
    :hidden:
    :caption: Troubleshooting and Support
    :maxdepth: 1
 
-.. _pytorch-faq:
    PyTorch FAQ <pytorch/pytorch_faq.rst>
-
-.. _onnx-faq:
    ONNX FAQ <onnx/onnx_faq.rst>

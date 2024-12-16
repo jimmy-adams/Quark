@@ -8,17 +8,8 @@ but also support exporting in popular formats requested by downstream tools, inc
    :hidden:
    :maxdepth: 1
 
-.. _quark-torch-onnx-exporting:
    ONNX Format <quark_export_onnx.rst>
-
-.. _quark--torch--HuggingFace&vLLM--exporting:
    HuggingFace Format <quark_export_hf.rst>
-
-.. _quark-torch-gguf-exporting:
    GGUF Format <quark_export_gguf.rst>
-
-.. _quark--torch--Quark Format--exporting:
    Quark Format <quark_export_quark.rst>
-
-.. _exporting-using-onnx-runtime-gen-ai-model-builder:
    ONNX Runtime Gen AI Model Builder <quark_export_oga.rst>

@@ -44,7 +44,7 @@ If you already have an ImageNet dataset, you can directly use your
 dataset path.
 
 To prepare the test data, please check the download section of the main
-website: `https://huggingface.co/datasets/imagenet-1k/tree/main/data`__. You
+website: `imagenet-1k dataset <https://huggingface.co/datasets/imagenet-1k/tree/main/data>`__. You
 need to register and download **val_images.tar.gz**.
 
 Then, create the validation dataset and calibration dataset:
@@ -54,7 +54,7 @@ Then, create the validation dataset and calibration dataset:
    mkdir val_data && tar -xzf val_images.tar.gz -C val_data
    python ../utils/prepare_data.py val_data calib_data
 
-The storage format of the `val_data` of the ImageNet dataset is organized as
+The storage format of the ``val_data`` of the ImageNet dataset is organized as
 follows:
 
 -  val_data
@@ -78,7 +78,7 @@ follows:
       -  ILSVRC2012_val_00002663.JPEG
       -  …
 
-The storage format of the `calib_data` of the ImageNet dataset is organized
+The storage format of the ``calib_data`` of the ImageNet dataset is organized
 as follows:
 
 -  calib_data

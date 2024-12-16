@@ -1,9 +1,8 @@
-quark-documentation
-===================
+# Quark documentation
+
 Quark (new quantizer) documentation.
 
-How to build document
----------------------
+## How to build document
 
 .. code-block:: sh
 
@@ -19,14 +18,11 @@ Access the HTML documentation at ``quark/_docs_build/html/index.html``.
    Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
    -->
 
-
-Collapsible sections
---------------------
+## Collapsible sections
 
 Collapsible sections can be added with:
 
-.. code-block::
-
+    ```text
     .. container:: toggle
 
         .. container:: header
@@ -36,3 +32,4 @@ Collapsible sections can be added with:
         .. code-block:: python
 
             print("this code block will be collapsed by default")
+    ```

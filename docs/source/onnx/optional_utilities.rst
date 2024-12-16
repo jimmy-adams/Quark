@@ -128,7 +128,7 @@ Note: The `batch_size` of the `dump_data_reader` will be better set to 1 for DPU
 
 Dump results of each FixNeuron node (including weights and activation) are generated in `output_dir` after the command has been successfully executed.
 
-For each quantized node, results are saved in *.bin and *.txt formats (\* represents the output name of the node). If "dump_float" is set to True, the output of all nodes is saved in \*_float.bin and \*_float.txt (\* represents the output name of the node), please note that this may require a lot of storage space.
+For each quantized node, results are saved in \*.bin and \*.txt formats (\* represents the output name of the node). If "dump_float" is set to True, the output of all nodes is saved in \*_float.bin and \*_float.txt (\* represents the output name of the node), please note that this may require a lot of storage space.
 
 Examples of dumping results are shown in the following table. Due to considerations for the storage path, the '/' in the node name will be replaced with '\_'.
 

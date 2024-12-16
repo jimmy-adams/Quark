@@ -173,30 +173,19 @@ If want to run faster with GPU support, you can also execute the following comma
 Quantization Results
 --------------------
 
-.. list-table::
-   :widths: 25 25 25 25
-   :header-rows: 1
-
-   * -
-     - Float Model
-     - Quantized Model
-     - Quantized Model
-     -
-     -
-     - without ADAQUANT
-     - with ADAQUANT
-   * - Model Size
-     - 8.7 MB
-     - 8.4 MB
-     - 8.4 MB
-   * - P rec@1
-     - 65.424 %
-     - 60.838%
-     - 62.262 %
-   * - P rec@5
-     - 85.788 %
-     - 82.658%
-     - 83.736 %
++-------+-------------------+---------------------+-------------------+
+|       | Float Model       | Quantized Model     | Quantized Model   |
+|       |                   | without ADAQUANT    | with ADAQUANT     |
++=======+===================+=====================+===================+
+| Model | 8.7 MB            | 8.4 MB              | 8.4 MB            |
+| Size  |                   |                     |                   |
++-------+-------------------+---------------------+-------------------+
+| P     | 65.424 %          | 60.838%             | 62.262 %          |
+| rec@1 |                   |                     |                   |
++-------+-------------------+---------------------+-------------------+
+| P     | 85.788 %          | 82.658%             | 83.736 %          |
+| rec@5 |                   |                     |                   |
++-------+-------------------+---------------------+-------------------+
 
 .. note::
 

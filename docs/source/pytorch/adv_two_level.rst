@@ -100,6 +100,7 @@ Why is this quantization scheme interesting in terms of mapping it to hardware?
 
 One element is that scaling can be implemented as bit shifts, both for the block scales and subblock scales, as these are stored as powers of two.
 
-.. note::
+Notes
+-----
 
-   In short, for MX9: :math:`(1.m)_2 = 2^1 \times (0.m)_2 = 2^1 \times 2^{-7} \times m_{10}`, where subscripts represent the base 2 and 10.
+.. [1] In short, for MX9: :math:`(1.m)_2 = 2^1 \times (0.m)_2 = 2^1 \times 2^{-7} \times m_{10}`, where subscripts represent the base 2 and 10
