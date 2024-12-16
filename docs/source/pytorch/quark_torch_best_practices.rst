@@ -6,9 +6,9 @@ This topic outlines best practices for Post-Training Quantization (PTQ) in Quark
 
 .. figure:: ../_static/best_practice.png
    :align: center
-   :width: 75%
+   :width: 85%
 
-   **Figure 1. Best Practice for Quark Torch Quantization**
+   **Figure 1. Best Practices for Quark Torch Quantization**
 
 Exclude Outlier Layers
 ----------------------
@@ -53,8 +53,7 @@ This method is primarily used for low-bit weight-only quantization (e.g. W4/W3 p
 
 - **SmoothQuant**
 
-SmoothQuant reduces activation outliers by shifting the quantization challenge from activations to weights. The parameter :math:`\alpha` controls the degree of merging. Adjust :math:`\alpha` in `./models/llama/smooth_config.json` for better accuracy..
-If you find the accuracy is not good after using SmoothQuant, please consider finetuning the value of :math:`\alpha` in `./models/llama/smooth_config.json`.
+SmoothQuant reduces activation outliers by shifting the quantization challenge from activations to weights. The parameter :math:`\alpha` controls the degree of merging. If you find the accuracy is not good after using SmoothQuant, please consider finetuning the value of :math:`\alpha` in ``./models/llama/smooth_config.json``.
 
 .. code-block:: bash
 
@@ -64,7 +63,7 @@ If you find the accuracy is not good after using SmoothQuant, please consider fi
 
 - **AutoSmoothQuant**
 
-AutoSmoothQuant extends SmoothQuant by determining optimal :math:`\alpha` values for each layer, minimizing Mean Squared Error (MSE) loss over blocks.
+AutoSmoothQuant enhances SmoothQuant by automatically selecting the optimal :math:`\alpha` values for each layer, guided by the Mean Squared Error (MSE) loss across blocks.
 
 .. code-block:: bash
 
@@ -76,7 +75,7 @@ AutoSmoothQuant extends SmoothQuant by determining optimal :math:`\alpha` values
 
 - **QuaRot**
 
-QuaRot eliminates activation outliers using a rotation technique.
+QuaRot eliminates activation outliers using a rotation technique (Hadamard transform). Quark supports QuaRot algorithm, which can be used as follows.
 
 .. code-block:: bash
 
@@ -88,7 +87,7 @@ QuaRot eliminates activation outliers using a rotation technique.
 
 - **Rotation**
 
-QuaRot applies online Hadamard transform in its algorithm which requires kernel support in the deployment hardware. Inspired by QuaRot and QServer, Quark introduces "Rotation" method which combines Hadamard transforms and SmoothQuant, improving accuracy without requiring hardware changes.
+QuaRot employs an online Hadamard transform in its algorithm, requiring kernel support for hardware deployment. Inspired by QuaRot and QServer, Quark introduces the "Rotation" method, which enhances accuracy without requiring kernel modifications.
 
 .. code-block:: bash
 
@@ -99,7 +98,7 @@ QuaRot applies online Hadamard transform in its algorithm which requires kernel 
 Try Different Quantization Schemes
 ----------------------------------
 
-Experimenting with various quantization schemes can help improve accuracy. But keep in mind that whether and how to select a appropriate  scheme depends on your specific requirement and hardware constraints.
+Experimenting with various quantization schemes can help improve accuracy. But keep in mind that how to select a appropriate scheme depends on your specific requirement and hardware constraints.
 
 **Key Quantization Schemes:**
 
@@ -120,7 +119,7 @@ Experimenting with various quantization schemes can help improve accuracy. But k
 - **KV Cache Quantization:** Skipping KV cache quantization typically results in better performance. Try applying this approach to the entire KV cache or specific parts of it may lead to better accuracy.
 
 
-If accuracy issues persist, use :doc:`Quark's debug tool <debug>` to identify outlier layers and exclude them from quantization.
+If accuracy issues persist after applying above methods, please consider trying :doc:`Quark's debug tool <debug>` to identify outlier layers and exclude them from quantization.
 
 Try QAT
 -------
