@@ -378,6 +378,7 @@ QuantLinear
 quants
 QuantType
 QuaRot
+quarot
 quickstart
 QUInt
 Qwen
@@ -427,6 +428,7 @@ SmoothQuant
 SmoothQuantConfig
 SmoothQuantProcessor
 SpaceToDepth
+SpinQuant
 SPDX
 SplitLargeKernelPool
 stateful
