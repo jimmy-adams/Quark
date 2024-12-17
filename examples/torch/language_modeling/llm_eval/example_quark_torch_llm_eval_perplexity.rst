@@ -84,9 +84,9 @@ Alternatively, to load a local checkpoint:
 Other Arguments
 ---------------
 
-1. Set ``--multi_gpu`` for multi-gpu support
+1. Set ``--multi_gpu`` for multi-gpu support.
 2. Set ``--save_metrics_to_csv`` and ``metrics_output_dir`` to save PPL
-   score to CSV
+   score to CSV.
 3. Set ``dtype`` by ``model_args dtype=float32`` to change model dtype.
 
 .. raw:: html

@@ -1,8 +1,8 @@
-LM-Eval Harness Evaluations
-===========================
+LM-Evaluation Harness Evaluations
+=================================
 
 Below details how to run evaluations on
-`LM-Eval-Harness <https://github.com/EleutherAI/lm-evaluation-harness/tree/main>`__
+`LM-Evaluation-Harness <https://github.com/EleutherAI/lm-evaluation-harness/tree/main>`__
 tasks.
 
 Summary of support:
@@ -48,10 +48,10 @@ Recipes
    `here <https://github.com/EleutherAI/lm-evaluation-harness/tree/main/lm_eval/tasks>`__
    for supported tasks from lm-eval-harness.
 
-LM-Eval-Harness on Torch Models
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+LM-Evaluation-Harness on Torch Models
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-1. LM-Eval-Harness, using a pretrained LLM. Example with
+1. LM-Evaluation-Harness, using a pretrained LLM. Example with
    ``Llama2-7b-hf``:
 
 .. code:: bash
@@ -74,7 +74,7 @@ Alternatively, to load a local checkpoint:
          --batch_size 1 \
          --device cuda
 
-2. LM-Eval-Harness on a Quark Quantized model. Example with
+2. LM-Evaluation-Harness on a Quark Quantized model. Example with
    ``Llama-2-7b-chat-hf-awq-uint4-asym-g128-bf16-lmhead``
 
 .. code:: bash
@@ -89,10 +89,10 @@ Alternatively, to load a local checkpoint:
          --batch_size 1 \
          --device cuda
 
-LM-Eval-Harness on ONNX Models
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+LM-Evaluation-Harness on ONNX Models
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-1. LM-Eval-Harness on pretrained, ONNX Exported LLM: Example with
+1. LM-Evaluation-Harness on pretrained, ONNX Exported LLM: Example with
    ``Llama2-7b-hf``:
 
 .. code:: bash
@@ -106,7 +106,7 @@ LM-Eval-Harness on ONNX Models
          --batch_size 1 \
          --device cpu
 
-2. LM-Eval-Harness on Quark Quantized, ONNX Exported LLM: Example with
+2. LM-Evaluation-Harness on Quark Quantized, ONNX Exported LLM: Example with
    ``Llama-2-7b-chat-hf-awq-int4-asym-gs128-onnx``:
 
 .. code:: bash
@@ -123,11 +123,11 @@ LM-Eval-Harness on ONNX Models
 Other Arguments
 ---------------
 
-1. Set ``--multi_gpu`` for multi-gpu support
+1. Set ``--multi_gpu`` for multi-gpu support.
 2. Set ``dtype`` by ``model_args dtype=float32`` to change model dtype.
-3. See a list of supported args by LM-Eval-Harness
+3. See a list of supported args by LM-Evaluation-Harness
    `here <https://github.com/EleutherAI/lm-evaluation-harness/blob/main/docs/interface.md>`__.
-   A few noteworthy ones are ``--limit`` to limit the number of samples
+   A few noteworthy ones are ``--limit`` to limit the number of samples.
    evaluated, ``--num_fewshot`` to specify num. of examples in fewshot
    setup.
 

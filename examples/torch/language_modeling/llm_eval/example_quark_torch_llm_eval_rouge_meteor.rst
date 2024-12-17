@@ -138,13 +138,13 @@ Rouge/Meteor on ONNX Models
 Other Arguments
 ---------------
 
-1. Set ``--multi_gpu`` for multi-gpu support
+1. Set ``--multi_gpu`` for multi-gpu support.
 2. Set ``--save_metrics_to_csv`` and ``metrics_output_dir`` to save
-   scores to CSV
+   scores to CSV.
 3. Set ``dtype`` by ``model_args dtype=float32`` to change model dtype.
-4. Set ``--seq_len`` for max sequence length on inputs
+4. Set ``--seq_len`` for max sequence length on inputs.
 5. Set ``--max_new_toks`` for max number of new tokens generated
-   (excluding length of input tokens)
+   (excluding length of input tokens).
 
 .. raw:: html
 
