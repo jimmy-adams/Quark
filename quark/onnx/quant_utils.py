@@ -89,7 +89,7 @@ BFPFIX_OP_DEFAULT_ATTRS = {
 MXFIX_OP_DEFAULT_ATTRS = {
     'element_dtype': "int8",
     'axis': 1,
-    'block_size': 8,
+    'block_size': 32,
     'rounding_mode': 0,
 }
 

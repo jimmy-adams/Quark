@@ -5,14 +5,13 @@
 
 import sys
 sys.path.append("..")
-import copy
 import argparse
 
-from onnxruntime.quantization.calibrate import CalibrationMethod
+import onnxruntime
+from utils.onnx_validate import load_loader
 
 from quark.onnx.quantization.config import (Config, get_default_config)
 from quark.onnx import ModelQuantizer
-from utils.onnx_validate import load_loader
 
 
 class CalibrationDataReader:
@@ -40,17 +39,24 @@ def main(args: argparse.Namespace) -> None:
 
     # `dr` (Data Reader) is an instance of ResNet50DataReader, which is a utility class that
     # reads the calibration dataset and prepares it for the quantization process.
-    if calibration_dataset_path == '':
-        dr = None
-    else:
-        data_loader = load_loader(args.model_name, calibration_dataset_path, args.batch_size, args.workers)
-        dr = CalibrationDataReader(data_loader)
+    data_loader = load_loader(args.model_name, calibration_dataset_path, args.batch_size, args.workers)
+    dr = CalibrationDataReader(data_loader)
 
     # Get quantization configuration
     quant_config = get_default_config(args.config)
-    config_copy = copy.deepcopy(quant_config)
-    config_copy.calibrate_method = CalibrationMethod.MinMax
-    config = Config(global_quant_config=config_copy)
+    if quant_config.include_fast_ft:
+        # A larger 'DataSize' brings better accuracy but requires more running time and memory consumption.
+        # On the premise of meeting the accuracy requirements, the data size can be appropriately reduced.
+        quant_config.extra_options['FastFinetune']['DataSize'] = 100
+        # 'LearningRate' is a parameter that has a significant impact on accuracy. Users need to make some
+        # attempts to determine the best choice.
+        quant_config.extra_options['FastFinetune']['LearningRate'] = 1e-6
+        # Use GPU to accelerate the fast finetuning process.
+        if args.device != 'cpu':
+            if 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
+                quant_config.extra_options['FastFinetune']['InferDevice'] = 'cuda:0'
+            quant_config.extra_options['FastFinetune']['OptimDevice'] = 'cuda:0'
+    config = Config(global_quant_config=quant_config)
     print(f"The configuration for quantization is {config}")
 
     # Create an ONNX quantizer

@@ -13,7 +13,10 @@ from quark.onnx.quantization.config.custom_config import (
         S8S8_AAWS_CONFIG, S8S8_AAWS_ADAROUND_CONFIG, S8S8_AAWS_ADAQUANT_CONFIG,
         U8S8_AAWS_CONFIG, U8S8_AAWS_ADAROUND_CONFIG, U8S8_AAWS_ADAQUANT_CONFIG,
         U8U8_AAWA_CONFIG, S16S8_ASWS_CONFIG, U16S8_AAWS_CONFIG, U16S8_AAWS_ADAROUND_CONFIG, U16S8_AAWS_ADAQUANT_CONFIG,
-        FP16_CONFIG, FP16_ADAQUANT_CONFIG, BF16_CONFIG, BF16_ADAQUANT_CONFIG, BFP16_CONFIG, BFP16_ADAQUANT_CONFIG, BF16_MIXED_BFP16_ADAQUANT_CONFIG,
+        FP16_CONFIG, FP16_ADAQUANT_CONFIG, BF16_CONFIG, BF16_ADAQUANT_CONFIG, BFP16_CONFIG, BFP16_ADAQUANT_CONFIG,
+        MX4_CONFIG, MX4_ADAQUANT_CONFIG, MX6_CONFIG, MX6_ADAQUANT_CONFIG, MX9_CONFIG, MX9_ADAQUANT_CONFIG,
+        MXFP8E5M2_CONFIG, MXFP8E4M3_CONFIG, MXFP6E3M2_CONFIG, MXFP6E2M3_CONFIG, MXFP4E2M1_CONFIG, MXINT8_CONFIG,
+        BF16_MIXED_BFP16_ADAQUANT_CONFIG,
         INT16_CNN_ACCURATE_CONFIG, INT16_CNN_DEFAULT_CONFIG, INT8_CNN_ACCURATE_CONFIG, INT8_CNN_DEFAULT_CONFIG,
         S16S8_ASWS_ADAQUANT_CONFIG, S16S8_ASWS_ADAROUND_CONFIG, S16S16_MIXED_S8S8_CONFIG)
 from testing_utils import prepare_model
@@ -128,10 +131,70 @@ BFP16_golden_output = np.array([[[[0.25390625, 0.16210938, 0.02612305, -0.047851
                                   [0.12304688, 0.2734375, 0.421875, 0.11425781],
                                   [0.15039062, 0.13867188, 0.23632812, 0.2890625]]]]).astype(np.float32)
 
-BFP16_ADAQUANT_golden_output = np.array([[[[0.25390625, 0.16210938, 0.02612305, -0.04785156],
-                                           [0.1484375, -0.0168457, 0.13867188, 0.0390625],
-                                           [0.12304688, 0.2734375, 0.421875, 0.11425781],
-                                           [0.15039062, 0.13867188, 0.23632812, 0.2890625]]]]).astype(np.float32)
+BFP16_ADAQUANT_golden_output = np.array([[[[0.2500000, 0.15820312, 0.0222168, -0.04931641],
+                                           [0.14453125, -0.02026367, 0.13671875, 0.03759766],
+                                           [0.12109375, 0.265625000, 0.42187500, 0.11230469],
+                                           [0.1484375, 0.13476562, 0.234375, 0.28515625]]]]).astype(np.float32)
+
+MX4_golden_output = np.array([[[[0.25, 0.125, 0.0234375, -0.046875],
+                                [0.125, 0.0234375, 0.09375, 0.00390625],
+                                [0.09375, 0.25, 0.375, 0.0625],
+                                [0.1875, 0.09375, 0.25, 0.375]]]]).astype(np.float32)
+
+MX4_ADAQUANT_golden_output = np.array([[[[0.25, 0.1875, 0.03125, -0.046875],
+                                         [0.125, 0.015625, 0.09375, 0.00390625],
+                                         [0.125, 0.25, 0.375, 0.09375],
+                                         [0.125, 0.09375, 0.25, 0.25]]]]).astype(np.float32)
+
+MX6_golden_output = np.array([[[[0.25, 0.140625, 0.01171875, -0.05078125],
+                                [0.140625, -0.02734375, 0.125, 0.03515625],
+                                [0.109375, 0.25, 0.40625, 0.1015625],
+                                [0.140625, 0.140625, 0.21875, 0.28125]]]]).astype(np.float32)
+
+MX6_ADAQUANT_golden_output = np.array([[[[0.25, 0.15625, 0.015625, -0.046875],
+                                         [0.15625, -0.00585938, 0.15625, 0.05859375],
+                                         [0.125, 0.28125, 0.4375, 0.125],
+                                         [0.15625, 0.15625, 0.234375, 0.28125]]]]).astype(np.float32)
+
+MX9_golden_output = np.array([[[[0.25, 0.16015625, 0.02563477, -0.04785156],
+                                [0.14648438, -0.01708984, 0.13867188, 0.03808594],
+                                [0.12207031, 0.26953125, 0.421875, 0.11425781],
+                                [0.1484375, 0.13671875, 0.23632812, 0.2890625]]]]).astype(np.float32)
+
+MX9_ADAQUANT_golden_output = np.array([[[[0.25, 0.16015625, 0.0246582, -0.04785156],
+                                         [0.14453125, -0.02001953, 0.13867188, 0.0390625],
+                                         [0.12109375, 0.26953125, 0.421875, 0.11523438],
+                                         [0.1484375, 0.13671875, 0.23632812, 0.2890625]]]]).astype(np.float32)
+
+MXFP8E5M2_golden_output = np.array([[[[0.21875, 0.109375, 0.015625, -0.0546875],
+                                      [0.125, 0.00109863, 0.109375, 0.0390625],
+                                      [0.109375, 0.21875, 0.375, 0.1015625],
+                                      [0.140625, 0.140625, 0.21875, 0.28125]]]]).astype(np.float32)
+
+MXFP8E4M3_golden_output = np.array([[[[0.21875, 0.125, 0.0390625, -0.0390625],
+                                      [0.109375, -0.0390625, 0.109375, 0.0390625],
+                                      [0.109375, 0.21875, 0.4375, 0.109375],
+                                      [0.125, 0.15625, 0.21875, 0.25]]]]).astype(np.float32)
+
+MXFP6E3M2_golden_output = np.array([[[[0.234375, 0.140625, 0.01757812, -0.0546875],
+                                      [0.140625, -0.00976562, 0.109375, 0.03515625],
+                                      [0.109375, 0.234375, 0.375, 0.09375],
+                                      [0.15625, 0.140625, 0.234375, 0.28125]]]]).astype(np.float32)
+
+MXFP6E2M3_golden_output = np.array([[[[0.21875, 0.125, 0.0390625, -0.0390625],
+                                      [0.109375, -0.0390625, 0.109375, 0.0390625],
+                                      [0.109375, 0.21875, 0.4375, 0.109375],
+                                      [0.125, 0.15625, 0.21875, 0.25]]]]).astype(np.float32)
+
+MXFP4E2M1_golden_output = np.array([[[[0.1875, 0.046875, 0.01171875, -0.0625],
+                                      [0.09375, 0.046875, 0.09375, 0.046875],
+                                      [0.09375, 0.1875, 0.375, 0.09375],
+                                      [0.09375, 0.09375, 0.1875, 0.25]]]]).astype(np.float32)
+
+MXINT8_golden_output = np.array([[[[0.25390625, 0.16210938, 0.02612305, -0.04785156],
+                                  [0.1484375, -0.0168457, 0.13867188, 0.0390625],
+                                  [0.12304688, 0.2734375, 0.421875, 0.11425781],
+                                  [0.15039062, 0.13867188, 0.23632812, 0.2890625]]]]).astype(np.float32)
 
 BF16_MIXED_BFP16_ADAQUANT_golden_output = np.array([[[[0.24902344, 0.15917969, 0.02087402, -0.05029297],
                                                       [0.14453125, -0.02246094, 0.13378906, 0.03662109],
@@ -382,6 +445,90 @@ class TestTensorQuantize(unittest.TestCase):
         config = BFP16_ADAQUANT_CONFIG
         output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, BFP16_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MX4(self, tmpdir: str):
+        config = MX4_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MX4_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MX4_ADAQUANT(self, tmpdir: str):
+        config = MX4_ADAQUANT_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MX4_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MX6(self, tmpdir: str):
+        config = MX6_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MX6_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MX6_ADAQUANT(self, tmpdir: str):
+        config = MX6_ADAQUANT_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MX6_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MX9(self, tmpdir: str):
+        config = MX9_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MX9_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MX9_ADAQUANT(self, tmpdir: str):
+        config = MX9_ADAQUANT_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MX9_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MXFP8E5M2(self, tmpdir: str):
+        config = MXFP8E5M2_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MXFP8E5M2_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MXFP8E4M3(self, tmpdir: str):
+        config = MXFP8E4M3_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MXFP8E4M3_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MXFP6E3M2(self, tmpdir: str):
+        config = MXFP6E3M2_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MXFP6E3M2_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MXFP6E2M3(self, tmpdir: str):
+        config = MXFP6E2M3_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MXFP6E2M3_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MXFP4E2M1(self, tmpdir: str):
+        config = MXFP4E2M1_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MXFP4E2M1_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MXINT8(self, tmpdir: str):
+        config = MXINT8_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MXINT8_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
     @use_temporary_directory

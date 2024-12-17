@@ -300,10 +300,10 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.96454802, 0.63258874, 0.30295267, 0.96720039],
                            [0.29879457, 0.79916527, 0.02905061, 0.20115725]]]]).astype(np.float32)
 
-output_tensor = np.array([[[[0.25390625, 0.16210938, 0.02612305, -0.04785156],
-                            [0.1484375 , -0.0168457 , 0.13867188, 0.0390625],
-                            [0.12304688, 0.2734375 , 0.421875  , 0.11425781],
-                            [0.15039062, 0.13867188, 0.23632812, 0.2890625]]]]).astype(np.float32)
+output_tensor = np.array([[[[0.1875, 0.046875, 0.01171875, -0.0625],
+                            [0.09375, 0.046875, 0.09375, 0.046875],
+                            [0.09375, 0.1875, 0.375, 0.09375],
+                            [0.09375, 0.09375, 0.1875, 0.25]]]]).astype(np.float32)
 
 
 class DataReader(CalibrationDataReader):
@@ -366,7 +366,7 @@ def prepare_config(element_dtype='int8'):
                                           'MXAttributes': {
                                               'element_dtype': element_dtype,
                                               'axis': 1,
-                                              'block_size': 8,
+                                              'block_size': 32,
                                               'rounding_mode': 2,
                                           },
                                       })
@@ -413,7 +413,7 @@ def infer_quantized_model(quantized_model_path, device='cpu'):
 def tensor_quantize(output_dir):
     input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
-    quant_config = prepare_config()
+    quant_config = prepare_config('fp4_e2m1')
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)

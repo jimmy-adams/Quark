@@ -11,8 +11,8 @@ from PIL import Image
 import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
-from quark.onnx.quantization.config import Config, QuantizationConfig
-from quark.onnx import ModelQuantizer, CalibrationMethod, VitisQuantFormat
+from quark.onnx.quantization.config import (Config, get_default_config)
+from quark.onnx import ModelQuantizer
 
 
 def _preprocess_images(images_folder: str,
@@ -93,42 +93,6 @@ class ImageDataReader(CalibrationDataReader):
         self.enum_data = None
 
 
-def get_quant_onfig(config_name: str) -> QuantizationConfig:
-    # The default data type for MX element is INT8, users could set to other data types
-    element_dtype = 'int8'
-    if config_name == 'MXFP8E5M2':
-        element_dtype = 'fp8_e5m2'
-    elif config_name == 'MXFP8E4M3':
-        element_dtype = 'fp8_e4m3'
-    elif config_name == 'MXFP6E3M2':
-        element_dtype = 'fp6_e3m2'
-    elif config_name == 'MXFP6E2M3':
-        element_dtype = 'fp6_e2m3'
-    elif config_name == 'MXFP4E2M1':
-        element_dtype = 'fp4_e2m1'
-    elif config_name == 'MXINT8':
-        element_dtype = 'int8'
-    else:
-        raise ValueError('Unsupported configuration: {}'.format(config_name))
-
-    axis = 1  # This is the default value and may be adaptively modified by quantizer
-
-    block_size = 8  # This is the size hardware may support
-
-    rounding_mode = 2  # This is a round-half-to-even mode
-
-    return QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
-                              quant_format=VitisQuantFormat.MXFixNeuron,
-                              extra_options={
-                                  'MXAttributes': {
-                                      'element_dtype': element_dtype,
-                                      'axis': axis,
-                                      'block_size': block_size,
-                                      'rounding_mode': rounding_mode,
-                                  },
-                              })
-
-
 def main(args: argparse.Namespace) -> None:
     # `input_model_path` is the path to the original, unquantized ONNX model.
     input_model_path = args.input_model_path
@@ -144,7 +108,7 @@ def main(args: argparse.Namespace) -> None:
     dr = ImageDataReader(calibration_dataset_path, input_model_path, args.num_calib_data, args.batch_size)
 
     # Get quantization configuration
-    quant_config = get_quant_onfig(args.config)
+    quant_config = get_default_config(args.config)
     config = Config(global_quant_config=quant_config)
 
     # Create an ONNX quantizer

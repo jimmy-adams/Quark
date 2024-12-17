@@ -390,7 +390,7 @@ Quantization Configuration
          "fp6_e3m2", "fp6_e2m3", "fp4_e2m1" and "int8". The default is "int8".
       -  **axis**: (Int) The axis for splitting the input tensor into blocks. The default is 1
          but can be modified by the quantizer according to the tensor's shape.
-      -  **block_size**: (Int) Size of block. The default is 8.
+      -  **block_size**: (Int) Size of block. The default is 32.
       -  **rounding_mode**: (Int) Rounding mode, 0 for rounding half away from zero, 1 for rounding half
          upward and 2 for rounding half to even. The default is 0.
 

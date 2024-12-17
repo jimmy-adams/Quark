@@ -21,6 +21,7 @@ DEFAULT_ADAROUND_PARAMS = {
     'LearningRate': 0.1,
     'OptimAlgorithm': 'adaround',
     'OptimDevice': 'cpu',
+    'InferDevice': 'cpu',
     'EarlyStop': True,
 }
 
@@ -32,7 +33,33 @@ DEFAULT_ADAQUANT_PARAMS = {
     'LearningRate': 0.00001,
     'OptimAlgorithm': 'adaquant',
     'OptimDevice': 'cpu',
+    'InferDevice': 'cpu',
     'EarlyStop': True,
+}
+
+DEFAULT_BFP_PARAMS = {
+    'bfp_method': "to_bfp",
+    'axis': 1,
+    'bit_width': 16,
+    'block_size': 8,
+    'rounding_mode': 2,
+}
+
+DEFAULT_MICROEXPONENTS_PARAMS = {
+    'bfp_method': "to_bfp_prime",
+    'axis': 1,
+    'bit_width': 13,
+    'block_size': 16,
+    'sub_block_size': 2,
+    'sub_block_shift_bits': 1,
+    'rounding_mode': 2,
+}
+
+DEFAULT_MICROSCALING_PARAMS = {
+    'element_dtype': 'int8',
+    'axis': 1,
+    'block_size': 32,
+    'rounding_mode': 2,
 }
 
 # configs for pro
@@ -202,12 +229,8 @@ BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                   quant_format=VitisQuantFormat.BFPFixNeuron,
                                   extra_options={
                                       'BFPAttributes': {
-                                          'bfp_method': "to_bfp",
-                                          'axis': 1,
-                                          'bit_width': 16,
-                                          'block_size': 8,
-                                          'rounding_mode': 0,
-                                      }
+                                          **DEFAULT_BFP_PARAMS
+                                      },
                                   })
 
 BFP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
@@ -215,33 +238,110 @@ BFP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Mi
                                            include_fast_ft=True,
                                            extra_options={
                                                'BFPAttributes': {
-                                                   'bfp_method': "to_bfp",
-                                                   'axis': 1,
-                                                   'bit_width': 16,
-                                                   'block_size': 8,
-                                                   'rounding_mode': 0,
+                                                   **DEFAULT_BFP_PARAMS
                                                },
-                                               'FastFinetune': {
-                                                   'DataSize': 100,
-                                                   'FixedSeed': 1705472343,
-                                                   'BatchSize': 5,
-                                                   'NumIterations': 100,
-                                                   'LearningRate': 0.000001,
-                                                   'OptimAlgorithm': 'adaquant',
-                                                   'OptimDevice': 'cuda:0',
-                                                   'InferDevice': 'cuda:0',
-                                                   'EarlyStop': True,
-                                               }
+                                               'FastFinetune': DEFAULT_ADAQUANT_PARAMS,
                                            })
+
+MX4_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                quant_format=VitisQuantFormat.BFPFixNeuron,
+                                extra_options={
+                                    'BFPAttributes': {
+                                        **DEFAULT_MICROEXPONENTS_PARAMS, 'bit_width': 11
+                                    },
+                                })
+
+MX4_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                         quant_format=VitisQuantFormat.BFPFixNeuron,
+                                         include_fast_ft=True,
+                                         extra_options={
+                                             'BFPAttributes': {
+                                                 **DEFAULT_MICROEXPONENTS_PARAMS, 'bit_width': 11
+                                             },
+                                             'FastFinetune': DEFAULT_ADAQUANT_PARAMS,
+                                         })
+
+MX6_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                quant_format=VitisQuantFormat.BFPFixNeuron,
+                                extra_options={
+                                    'BFPAttributes': {
+                                        **DEFAULT_MICROEXPONENTS_PARAMS, 'bit_width': 13
+                                    },
+                                })
+
+MX6_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                         quant_format=VitisQuantFormat.BFPFixNeuron,
+                                         include_fast_ft=True,
+                                         extra_options={
+                                             'BFPAttributes': {
+                                                 **DEFAULT_MICROEXPONENTS_PARAMS, 'bit_width': 13
+                                             },
+                                             'FastFinetune': DEFAULT_ADAQUANT_PARAMS,
+                                         })
+
+MX9_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                quant_format=VitisQuantFormat.BFPFixNeuron,
+                                extra_options={
+                                    'BFPAttributes': {
+                                        **DEFAULT_MICROEXPONENTS_PARAMS, 'bit_width': 16
+                                    },
+                                })
+
+MX9_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                         quant_format=VitisQuantFormat.BFPFixNeuron,
+                                         include_fast_ft=True,
+                                         extra_options={
+                                             'BFPAttributes': {
+                                                 **DEFAULT_MICROEXPONENTS_PARAMS, 'bit_width': 16
+                                             },
+                                             'FastFinetune': DEFAULT_ADAQUANT_PARAMS,
+                                         })
+
+MXFP8E5M2_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                      quant_format=VitisQuantFormat.MXFixNeuron,
+                                      extra_options={
+                                          'MXAttributes': {
+                                              **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp8_e5m2'
+                                          },
+                                      })
+
+MXFP8E4M3_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                      quant_format=VitisQuantFormat.MXFixNeuron,
+                                      extra_options={
+                                          'MXAttributes': {
+                                              **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp8_e4m3'
+                                          },
+                                      })
+
+MXFP6E3M2_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                      quant_format=VitisQuantFormat.MXFixNeuron,
+                                      extra_options={
+                                          'MXAttributes': {
+                                              **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp6_e3m2'
+                                          },
+                                      })
+
+MXFP6E2M3_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                      quant_format=VitisQuantFormat.MXFixNeuron,
+                                      extra_options={
+                                          'MXAttributes': {
+                                              **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp6_e2m3'
+                                          },
+                                      })
+
+MXFP4E2M1_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                      quant_format=VitisQuantFormat.MXFixNeuron,
+                                      extra_options={
+                                          'MXAttributes': {
+                                              **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp4_e2m1'
+                                          },
+                                      })
 
 MXINT8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                    quant_format=VitisQuantFormat.MXFixNeuron,
                                    extra_options={
                                        'MXAttributes': {
-                                           'element_dtype': 'MXINT8',
-                                           'axis': 1,
-                                           'block_size': 8,
-                                           'rounding_mode': 0,
+                                           **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'int8'
                                        },
                                    })
 
@@ -380,6 +480,12 @@ DefaultConfigMapping = {
     'BF16_ADAQUANT': BF16_ADAQUANT_CONFIG,
     'BFP16': BFP16_CONFIG,
     'BFP16_ADAQUANT': BFP16_ADAQUANT_CONFIG,
+    'MX4': MX4_CONFIG,
+    'MX4_ADAQUANT': MX4_ADAQUANT_CONFIG,
+    'MX6': MX6_CONFIG,
+    'MX6_ADAQUANT': MX6_ADAQUANT_CONFIG,
+    'MX9': MX9_CONFIG,
+    'MX9_ADAQUANT': MX9_ADAQUANT_CONFIG,
     'MXINT8': MXINT8_CONFIG,
     'S16S16_MIXED_S8S8': S16S16_MIXED_S8S8_CONFIG,
     'BF16_MIXED_BFP16_ADAQUANT': BF16_MIXED_BFP16_ADAQUANT_CONFIG,

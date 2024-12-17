@@ -69,7 +69,7 @@ for ONNX.
                                        'MXAttributes': {
                                          'element_dtype': 'int8',
                                          'axis': 1,
-                                         'block_size': 8,
+                                         'block_size': 32,
                                          'rounding_mode': 2,
                                        },
                                      })
@@ -80,7 +80,7 @@ for ONNX.
 
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
-*Note*: When inferring with ONNX Runtime, you need to register the custom operator's shared object (Linux) or DLL (Windows) file in the ORT session options.
+*Note* : When inferencing with ONNXRuntime, you need to register the custom operator's shared object file (Linux) or DLL file (Windows) in the ORT session options.
 
 .. code:: python
 
@@ -104,5 +104,14 @@ for ONNX.
 Example
 --------
 
-For an example of quantizing a ResNet50 model using the MX
-quantization, refer to the :doc:`MX Example <example_quark_onnx_MX>`.
+An example of quantizing a model using the Microscaling quantization is :doc:`available here <example_quark_onnx_MX>`.
+
+.. raw:: html
+
+   <!-- omit in toc -->
+
+License
+-------
+
+Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
+SPDX-License-Identifier: MIT

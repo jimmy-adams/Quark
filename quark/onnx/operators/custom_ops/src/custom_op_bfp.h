@@ -85,8 +85,6 @@ struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron, BFPFixNeuronKernel> {
     Ort::InitApi(&api);
 
     std::string bfp_method;
-    bfp_method.resize(50);
-    size_t bfp_method_len;
     int64_t axis;
     int64_t bit_width;
     int64_t block_size;
@@ -96,10 +94,17 @@ struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron, BFPFixNeuronKernel> {
     int64_t convert_to_bfloat_before_bfp;
     int64_t use_compiler_version_cpu_kernel;
 
-    char str_ptr[50];
-    auto status = api.KernelInfoGetAttribute_string(info, "bfp_method", str_ptr, &bfp_method_len);
-    if (status != nullptr) bfp_method = "to_bfp";
-    else bfp_method = str_ptr;
+    // It has two steps to get attribute with string datatype
+    // Step1. Get the string length
+    const char* attribute_name = "bfp_method";
+    size_t str_len;
+    auto status = api.KernelInfoGetAttribute_string(info, attribute_name, nullptr, &str_len);
+    // Step2. Get the string content
+    char* str_ptr = (char*)malloc(str_len);
+    status = api.KernelInfoGetAttribute_string(info, attribute_name, str_ptr, &str_len);
+    bfp_method = (status != nullptr) ? "to_bfp" : str_ptr;
+    free(str_ptr); // Free the memory
+
     status = api.KernelInfoGetAttribute_int64(info, "axis", &axis);
     if (status != nullptr) axis = 1;
     status = api.KernelInfoGetAttribute_int64(info, "bit_width", &bit_width);

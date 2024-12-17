@@ -6,12 +6,27 @@ Microscaling (MX) Example
    For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <onnx_examples>`.
    This example and the relevant files are available at ``/onnx/accuracy_improvement/MX``.
 
-This example describes how to quantize a ResNet50 model using the ONNX quantizer
-of Quark with Microscaling (MX) formats.
+This folder provides an example of quantizing a ResNet50 model using Quark's ONNX quantizer
+with Microexponents and Microscaling formats.
 
-Similar to Block Floating Point (BFP), the elements in the MX block also share a common exponent, but
-they have independent data types, such as FP8 (E5M2 and E4M3), FP6 (E3M2 and E2M3), FP4 (E2M1), and INT8,
-which provide fine-grained scaling within the block to improve precision.
+Microexponents (abbreviated as MX) extend the Block Floating Point (BFP) concept by
+introducing two levels of exponents: a shared exponent for entire blocks and microexponents
+for finer-grained sub-blocks. This enables more precise scaling of individual elements
+within a block, improving accuracy while retaining computational efficiency. It has three
+concrete formats: MX4, MX6, and MX9.
+
+Microscaling (also abbreviated as MX) builds on the BFP approach by allowing small-scale
+adjustments for individual elements. It defines independent data formats, such as FP8 (E5M2
+and E4M3), FP6 (E3M2 and E2M3), FP4 (E2M1), and INT8, to achieve fine-grained scaling within
+blocks. This technique enhances numerical precision, especially for low-precision computations.
+
+The example has the following parts:
+
+-  `Pip requirements <#pip-requirements>`__
+-  `Prepare model <#prepare-model>`__
+-  `Prepare data <#prepare-data>`__
+-  `Quantization with MX Formats <#quantization-with-mx-formats>`__
+-  `Evaluation <#evaluation>`__
 
 
 Pip requirements
@@ -99,10 +114,13 @@ as follows:
 Quantization with MX Formats
 ----------------------------
 
-The quantizer takes the float model and produces an MX quantized model.
-There are built-in configurations in the quantization script for MX formats,
-which are named as 'MXFP8E5M2', 'MXFP8E4M3', 'MXFP6E3M2', 'MXFP6E2M3', 'MXFP4E2M1', 'MXINT8'.
-We can choose different MX formats by passing one of the configuration names to the script.
+The quantizer takes the float model and produces a MX quantized model.
+
+There are sereral built-in configurations within the quantizer for MX formats, that
+are named as 'MX4', 'MX6', 'MX9', 'MXFP8E5M2', 'MXFP8E4M3', 'MXFP6E3M2', 'MXFP6E2M3',
+'MXFP4E2M1' and 'MXINT8'. We can choose one of the formats by passing the name of
+the configuration to the script.
+
 Here is an example of MXINT8 quantization:
 
 ::
@@ -112,7 +130,7 @@ Here is an example of MXINT8 quantization:
                             --calibration_dataset_path calib_data \
                             --config MXINT8
 
-This command will generate an MX quantized model under the **models** folder.
+This command will generate a MXINT8 quantized model under the **models** folder.
 
 Evaluation
 ----------
@@ -136,19 +154,40 @@ If you want to run faster with GPU support, you can also execute the following c
 
    python onnx_validate.py val_data --batch-size 1 --onnx-input models/resnet50-v1-12_quantized.onnx --gpu
 
-+--------+-------------------+---------------------+-------------------+-------------------+-------------------+-------------------+-------------------+
-|        | Float Model       | Quantized Model     | Quantized Model   | Quantized Model   | Quantized Model   | Quantized Model   | Quantized Model   |
-|        |                   | with MXINT8         | with MXFP8E5M2    | with MXFP8E4M3    | with MXFP6E3M2    | with MXFP6E2M3    | with MXFP4E2M1    |
-+========+===================+=====================+===================+===================+===================+===================+===================+
-| Model  | 97.82 MB          | 97.47 MB            | 97.47 MB          | 97.47 MB          | 97.47 MB          | 97.47 MB          | 97.47 MB          |
-| Size   |                   |                     |                   |                   |                   |                   |                   |
-+--------+-------------------+---------------------+-------------------+-------------------+-------------------+-------------------+-------------------+
-| Prec@1 | 74.114 %          | 74.124 %            | 63.388 %          | 69.634 %          | 63.318 %          | 71.612 %          | 4.592 %           |
-|        |                   |                     |                   |                   |                   |                   |                   |
-+--------+-------------------+---------------------+-------------------+-------------------+-------------------+-------------------+-------------------+
-| Prec@5 | 91.716 %          | 91.718 %            | 86.640 %          | 89.630 %          | 86.654 %          | 90.680 %          | 13.450 %          |
-|        |                   |                     |                   |                   |                   |                   |                   |
-+--------+-------------------+---------------------+-------------------+-------------------+-------------------+-------------------+-------------------+
+
+Here are the comparison results of these data types:
+
++---------------------+---------------------+---------------------+---------------------+
+| Data Type           |     Model Size      |         Top1        |         Top5        |
++=====================+=====================+=====================+=====================+
+| Float               |       97.82 MB      |       74.114 %      |       91.716 %      |
++---------------------+---------------------+---------------------+---------------------+
+| MX4                 |       97.47 MB      |       0.764 %       |       2.742 %       |
++---------------------+---------------------+---------------------+---------------------+
+| MX6                 |       97.47 MB      |       67.642 %      |       88.182 %      |
++---------------------+---------------------+---------------------+---------------------+
+| MX9                 |       97.47 MB      |       73.996 %      |       91.658 %      |
++---------------------+---------------------+---------------------+---------------------+
+| MXFP8E5M2           |       97.47 MB      |       64.076 %      |       87.248 %      |
++---------------------+---------------------+---------------------+---------------------+
+| MXFP8E4M3           |       97.47 MB      |       70.052 %      |       89.922 %      |
++---------------------+---------------------+---------------------+---------------------+
+| MXFP6E3M2           |       97.47 MB      |       64.090 %      |       87.256 %      |
++---------------------+---------------------+---------------------+---------------------+
+| MXFP6E2M3           |       97.47 MB      |       71.766 %      |       90.684 %      |
++---------------------+---------------------+---------------------+---------------------+
+| MXFP4E2M1           |       97.47 MB      |       18.446 %      |       41.512 %      |
++---------------------+---------------------+---------------------+---------------------+
+| MXINT8              |       97.47 MB      |       73.920 %      |       91.662 %      |
++---------------------+---------------------+---------------------+---------------------+
 
 .. note:: Different execution devices can lead to minor variations in the
           accuracy of the quantized model.
+
+
+.. raw:: html
+
+   <!--
+   ## License
+   Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+   -->

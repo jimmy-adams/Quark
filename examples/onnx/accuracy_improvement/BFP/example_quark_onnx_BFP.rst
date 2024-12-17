@@ -12,6 +12,15 @@ Int8 quantization performs poorly on the model, but BFP16 and ADAQUANT can signi
 Block Floating Point (BFP) quantization computational complexity by grouping numbers to share a common exponent, preserving accuracy efficiently.
 BFP has both reduced storage requirements and high quantization precision.
 
+The example has the following parts:
+
+-  `Pip requirements <#pip-requirements>`__
+-  `Prepare model <#prepare-model>`__
+-  `Prepare data <#prepare-data>`__
+-  `BFP16 Quantization <#bfp16-quantization>`__
+-  `BFP16 Quantization with ADAQUANT <#bfp16-quantization-with-adaquant>`__
+-  `Evaluation <#evaluation>`__
+
 
 Pip requirements
 ----------------
@@ -130,7 +139,18 @@ Note: If the model has dynamic shapes, you need to convert the model to fixed sh
                             --input_model_path models/mobilenetv2_050.lamb_in1k_fix.onnx \
                             --output_model_path models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx \
                             --calibration_dataset_path calib_data \
-                            --config  BFP16_ADAQUANT
+                            --config BFP16_ADAQUANT
+
+If the GPU is available in your environment, you can accelerate the training process by configuring parameter 'device' as 'rocm' or 'cuda'.
+
+::
+
+   python quantize_model.py --model_name mobilenetv2_050.lamb_in1k \
+                            --input_model_path models/mobilenetv2_050.lamb_in1k_fix.onnx \
+                            --output_model_path models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx \
+                            --calibration_dataset_path calib_data \
+                            --config BFP16_ADAQUANT \
+                            --device cuda
 
 This command will generate a BFP16 quantized model under the **models**
 folder, which was quantized by BFP16 configuration with ADAQUANT.
@@ -180,13 +200,20 @@ Quantization Results
 | Model | 8.7 MB            | 8.4 MB              | 8.4 MB            |
 | Size  |                   |                     |                   |
 +-------+-------------------+---------------------+-------------------+
-| P     | 65.424 %          | 60.838%             | 62.262 %          |
+| P     | 65.424 %          | 60.806 %            | 64.652 %          |
 | rec@1 |                   |                     |                   |
 +-------+-------------------+---------------------+-------------------+
-| P     | 85.788 %          | 82.658%             | 83.736 %          |
+| P     | 85.788 %          | 82.648 %            | 85.278 %          |
 | rec@5 |                   |                     |                   |
 +-------+-------------------+---------------------+-------------------+
 
-.. note::
+.. note:: Different execution devices can lead to minor variations in the
+          accuracy of the quantized model.
 
-   Different machine models can lead to minor variations in the accuracy of quantized model with adaquant.
+
+.. raw:: html
+
+   <!--
+   ## License
+   Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+   -->

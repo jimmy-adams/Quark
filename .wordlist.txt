@@ -245,6 +245,7 @@ MaxLoopNum
 maxpool
 md
 MicroeXponents
+Microexponents
 Microscaling
 microsoft
 mininum

@@ -63,7 +63,7 @@ struct MXFixNeuronKernel {
   std::string scale_dtype_ = "e8m0";
   std::string element_dtype_ = "int8";
   int64_t axis_ = 1;
-  int64_t block_size_ = 8;
+  int64_t block_size_ = 32;
   int64_t rounding_mode_ = 0;
 };
 
@@ -93,7 +93,7 @@ struct MXFixNeuron : Ort::CustomOpBase<MXFixNeuron, MXFixNeuronKernel> {
     status = api.KernelInfoGetAttribute_int64(info, "axis", &axis);
     if (status != nullptr) axis = 1;
     status = api.KernelInfoGetAttribute_int64(info, "block_size", &block_size);
-    if (status != nullptr) block_size = 8;
+    if (status != nullptr) block_size = 32;
     status = api.KernelInfoGetAttribute_int64(info, "rounding_mode", &rounding_mode);
     if (status != nullptr) rounding_mode = 0;
 
