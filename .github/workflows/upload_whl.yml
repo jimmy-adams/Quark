@@ -7,6 +7,12 @@ on:
   schedule:
   - cron: '00 12 * * *'
   workflow_dispatch:
+    inputs:
+      overwrite_wheel:
+        description: 'Overwrite the wheel in the repository'
+        type: boolean
+        required: true
+        default: false
 
 jobs:
   build_and_upload:
@@ -81,23 +87,35 @@ jobs:
       run: |
         docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE -e TEST_TARGET=all rocm/pytorch $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
-    - name: Publish whl
+    - name: Publish artifacts
       if: ( github.ref_name == 'main' && steps.check_is_updated.outputs.IS_UPDATED != '' ) || startsWith(github.ref_name, 'release/')
       env:
         REPO_ROOT: uai-pip-local/com/amd/quark
         ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
       run: |
-        export ARTIFACTORY_DIR=$REPO_ROOT/${{ github.ref_name }}
+        wheel_file=$(ls output_whl/*.whl)
+        zip_name_regex="^[^-]+-[^-]+" # "name-version" for either nightly or release versions
+        base_name=$(basename ${wheel_file} .whl)
+        zip_file=$(echo ${base_name} | grep -oP ${zip_name_regex}).zip
+        export ARTIFACTORY_DIR=${REPO_ROOT}/${{ github.ref_name }}
         if [[ ${{ github.ref_name }} == 'main' ]]; then
-          export ARTIFACTORY_DIR=$ARTIFACTORY_DIR/nightly
+          export ARTIFACTORY_DIR=${ARTIFACTORY_DIR}/nightly
         fi
-        jf rt del ${ARTIFACTORY_DIR}/latest/ --quiet
-        jf rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/latest/
-        jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/latest/
-        if [[ ${{ github.ref_name }} == release/* ]]; then
-          jf rt del $REPO_ROOT/release/latest/ --quiet
-          jf rt cp --flat ${ARTIFACTORY_DIR}/latest/ $REPO_ROOT/release/latest/
+        # check if there is a $wheel_file at the jf repository
+        # e.g. jf rt s --count uai-pip-local/com/amd/quark/main/nightly/quark_amd-1.0.1.dev20241213+55dbacf4c0*.whl
+        wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_file})
+
+        # only upload wheel if it doesn't exist or overwrite is enabled
+        # ${{ inputs.overwrite_wheel || false }} is needed to set false by default on SCHEDULE runs (https://stackoverflow.com/questions/72539900/schedule-trigger-github-action-workflow-with-input-parameters)
+        if [[ ${wheel_count} -gt 0 && ${{ inputs.overwrite_wheel || false }} ]]; then
+          echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${wheel_file} and ${ARTIFACTORY_DIR}/${zip_file})"
+          jf rt del ${ARTIFACTORY_DIR}/${wheel_file} --quiet
+          jf rt del ${ARTIFACTORY_DIR}/${zip_file} --quiet
+        elif [[ ${wheel_count} -gt 0 && ! ${{ inputs.overwrite_wheel || false }} ]]; then
+          echo "${ARTIFACTORY_DIR}/${wheel_file} already exist and overwrite_wheel is False. Aborting upload!"
+          exit 1
         fi
+        echo "Uploading ${ARTIFACTORY_DIR}/${wheel_file} and ${ARTIFACTORY_DIR}/${zip_file}"
         jf rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
         jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
 

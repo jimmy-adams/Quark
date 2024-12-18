@@ -9,10 +9,7 @@ record_env() {
     quark_version=$(python -c '
 try:
     import quark
-    if hasattr(quark, "is_release") and quark.is_release and hasattr(quark, "git_version"):
-        print(f"{quark.__version__}+{quark.git_version}")
-    else:
-        print(quark.__version__)
+    print(f"{quark.__version__}+{quark.git_version}")
 except Exception as e:
     print("unknown")
 ')

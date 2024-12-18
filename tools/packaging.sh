@@ -9,7 +9,7 @@ echo "Building Quark wheel package..."
 if [ -n "${QUARK_NIGHTLY}" ]; then
     echo "Building nightly wheel..."
     QUARK_NIGHTLY=${QUARK_NIGHTLY} python setup.py bdist_wheel --dist-dir ${temp_dir}
-    tar_base_name_regex="^[^-]+-[^-]+\+[^-]+" # "name-version+build"
+    tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
 elif [ -n "$QUARK_RELEASE" ]; then
     echo "Building release wheel..."
     QUARK_RELEASE=${QUARK_RELEASE} python setup.py bdist_wheel --dist-dir ${temp_dir}

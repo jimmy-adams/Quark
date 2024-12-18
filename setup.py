@@ -22,7 +22,7 @@ from wheel.bdist_wheel import bdist_wheel as _bdist_wheel
 """
 
 package_name = os.getenv("QUARK_WHEEL_NAME", "quark-amd")
-version = open("quark/version.txt", "r").read().strip()
+_version_txt = open("quark/version.txt", "r").read().strip()
 is_nightly = os.getenv('QUARK_NIGHTLY', 'false').lower() == 'true'
 is_release = os.getenv('QUARK_RELEASE', 'false').lower() == 'true'
 
@@ -115,14 +115,14 @@ def get_version(is_nightly=False, is_release=False):
     """
     assert not (is_nightly and is_release), "Quark build cannot be both nightly and release at the same time!"
 
-    global version
+    global _version_txt
     if is_release:
-        return f"{version}"
-    git_hash = get_git_hash()
+        return f"{_version_txt}"
     if is_nightly:
         dev_suffix = f".dev{datetime.now().strftime('%Y%m%d')}"
-        return f"{version}{dev_suffix}+{git_hash}"
-    return f"{version}+{git_hash}"
+        return f"{_version_txt}{dev_suffix}"
+    git_hash = get_git_hash()
+    return f"{_version_txt}+{git_hash}"
 
 
 if __name__ == '__main__':
@@ -143,7 +143,7 @@ if __name__ == '__main__':
     sha = get_git_hash()
     version_path = os_path_join(cwd, "quark", "version.py")
     with open(version_path, "w") as f:
-        f.write(f"__version__ = '{version}'\n")
+        f.write(f"__version__ = '{_version_txt}'\n")
         f.write(f"git_version = '{sha}'\n")
         f.write(f"is_release = {is_release}\n")
 
