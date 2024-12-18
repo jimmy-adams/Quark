@@ -44,7 +44,7 @@ Quark for ONNX supports the following features:
    * - Scale Type
      - Float32 / Float16
    * - Pre-Quant Optimization
-     - SmoothQuant (Single_GPU/CPU) / CLE / Bias Correction
+     - QuaRot / SmoothQuant (Single_GPU/CPU) / CLE / Bias Correction
    * - Quant Algorithm
      - AdaQuant / AdaRound / GPTQ
    * - Operating Systems

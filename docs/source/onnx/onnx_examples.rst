@@ -36,6 +36,7 @@ ONNX Examples in Quark for This Release
    GPTQ <example_quark_onnx_gptq>
    Mixed Precision <example_quark_onnx_mixed_precision>
    Smooth Quant <example_quark_onnx_smoothquant>
+   QuaRot <example_quark_onnx_quarot>
 
 .. toctree::
    :caption: Dynamic Quantization

@@ -95,6 +95,7 @@ class QuantizationConfig:
     convert_nchw_to_nhwc: bool = False
 
     include_sq: bool = False
+    include_rotation: bool = False
     include_cle: bool = False
     include_auto_mp: bool = False
     include_fast_ft: bool = False

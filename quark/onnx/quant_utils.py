@@ -1987,17 +1987,18 @@ def check_relu_like_node(model: ModelProto, node: NodeProto) -> bool:
 
 def print_quantize_info(model_input: str, model_output: str, calibration_data_reader: str,
                         calibration_data_path: Union[str, None], quant_format: Union[Any, VitisQuantFormat],
-                        input_nodes: Union[List[str], None], output_nodes: Union[List[str], None],
-                        op_types_to_quantize: Union[List[str], None], extra_op_types_to_quantize: Union[List[str],
-                                                                                                        None],
-                        per_channel: bool, reduce_range: bool, activation_type: Union[Any, VitisQuantType],
-                        weight_type: Union[Any, VitisQuantType], nodes_to_quantize: List[str],
-                        nodes_to_exclude: List[str], optimize_model: bool, use_external_data_format: bool,
-                        calibrate_method: Union[Any, PowerOfTwoMethod,
-                                                Int16Method], execution_providers: Union[List[str], None],
-                        enable_npu_cnn: bool, enable_npu_transformer: bool, specific_tensor_precision: bool,
-                        debug_mode: bool, convert_fp16_to_fp32: bool, convert_nchw_to_nhwc: bool, include_cle: bool,
-                        include_sq: bool, include_fast_ft: bool, extra_options: Dict[str, Any]) -> None:
+                        input_nodes: Union[List[str],
+                                           None], output_nodes: Union[List[str],
+                                                                      None], op_types_to_quantize: Union[List[str],
+                                                                                                         None],
+                        extra_op_types_to_quantize: Union[List[str], None], per_channel: bool, reduce_range: bool,
+                        activation_type: Union[Any, VitisQuantType], weight_type: Union[Any, VitisQuantType],
+                        nodes_to_quantize: List[str], nodes_to_exclude: List[str], optimize_model: bool,
+                        use_external_data_format: bool, calibrate_method: Union[Any, PowerOfTwoMethod, Int16Method],
+                        execution_providers: Union[List[str], None], enable_npu_cnn: bool, enable_npu_transformer: bool,
+                        specific_tensor_precision: bool, debug_mode: bool, convert_fp16_to_fp32: bool,
+                        convert_nchw_to_nhwc: bool, include_cle: bool, include_sq: bool, include_rotation: bool,
+                        include_fast_ft: bool, extra_options: Dict[str, Any]) -> None:
     """
     print os_cpu, time, tool_version, quantized_configuration information.
     """
@@ -2074,6 +2075,7 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
         print("{:>50}".format("convert_nchw_to_nhwc ---"), convert_nchw_to_nhwc)
         print("{:>50}".format("include_cle ---"), include_cle)
         print("{:>50}".format("include_sq ---"), include_sq)
+        print("{:>50}".format("include_rotation ---"), include_rotation)
         print("{:>50}".format("include_fast_ft ---"), include_fast_ft)
         print("{:>50}".format("extra_options ---"), extra_options)
 

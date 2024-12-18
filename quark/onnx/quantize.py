@@ -8,6 +8,7 @@
 # license information.
 # --------------------------------------------------------------------------
 from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix
 import tempfile
 from pathlib import Path
 from typing import Union, Optional, List, Dict, Any
@@ -33,6 +34,7 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
 from .registry import (QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry)
 from .bias_correction import bias_correction
 from .smooth_quant import smooth_transforms
+from .quarot import rotation_transforms
 if is_ort_version_below("1.18.0"):
     from .cpu_quantizer import VitisQDQCPUQuantizer
     from .onnx_quantizer import VitisONNXQuantizer, ONNXQuantizer
@@ -120,6 +122,7 @@ def quantize_static(
     debug_mode: bool = False,
     include_cle: bool = False,
     include_sq: bool = False,
+    include_rotation: bool = False,
     include_fast_ft: bool = False,
     include_auto_mp: bool = False,
     print_summary: bool = True,
@@ -142,7 +145,7 @@ def quantize_static(
                         reduce_range, activation_type, weight_type, nodes_to_quantize, nodes_to_exclude, optimize_model,
                         use_external_data_format, calibrate_method, execution_providers, enable_npu_cnn,
                         enable_npu_transformer, specific_tensor_precision, debug_mode, convert_fp16_to_fp32,
-                        convert_nchw_to_nhwc, include_cle, include_sq, include_fast_ft, extra_options)
+                        convert_nchw_to_nhwc, include_cle, include_sq, include_rotation, include_fast_ft, extra_options)
     if print_summary:
         fp32_nodes_dict = fp32_nodes(model_input)
 
@@ -407,6 +410,31 @@ def quantize_static(
         cle_model_output = Path(cle_path.name).joinpath("cle_model.onnx").as_posix()
         onnx.save_model(model, cle_model_output, save_as_external_data=use_external_data_format)
         model_input = cle_model_output
+
+    if include_rotation:
+        logger.info("Start rotation ....")
+        hidden_size = extra_options.get('RMatrixDim', 4096)
+        random_had = extra_options.get('UseRandomHad', False)
+        rotation_config_file = extra_options.get('RConfigPath', None)
+        assert rotation_config_file is not None, "Error! Please specify the rotation config file via extra_options[\"RConfigPath\"]"
+
+        try:
+            r1_matrix = get_rotation_matrix(num_channels=hidden_size, random=random_had)
+        except AssertionError as e:
+            raise AssertionError(
+                "Error! The dim of the target R1 matrix is not support while requiring random_had as true.")
+        r1_matrix_np = r1_matrix.numpy()
+
+        r_matrixs = {"R1": r1_matrix_np}
+
+        rotation_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
+        rotation_model_output = Path(rotation_path.name).joinpath("rotated_model.onnx").as_posix()
+        model = rotation_transforms(rotation_model_output, model, r_matrixs, rotation_config_file)
+        onnx.save_model(model, rotation_model_output, save_as_external_data=use_external_data_format)
+
+        model_input = rotation_model_output
+        model = onnx.load_model(rotation_model_output)
+        logger.info("Rotation complete!")
 
     if include_sq:
         smooth_alpha = 0.5

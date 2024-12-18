@@ -389,6 +389,7 @@ randint
 RandomDataReader
 RandomDataReaderInputDataRange
 RandomDataReaderInputShape
+RConfigPath
 README
 REALQ
 ReduceMean
@@ -405,6 +406,7 @@ RemoveQDQMulAdd
 ReplaceClip
 resnet
 ResNet
+RMatrixDim
 rocm
 ROCMExecutionProvider
 ROI
@@ -465,6 +467,8 @@ UseFP
 UseFP32Scale
 UseGPTQ
 UseMatMulNBits
+UseRandomData
+UseRandomHad
 UseQDQVitisCustomOps
 UseRandomData
 UseUnsignedReLU

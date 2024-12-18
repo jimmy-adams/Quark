@@ -110,6 +110,7 @@ class ModelQuantizer:
                             convert_fp16_to_fp32=self.config.convert_fp16_to_fp32,
                             convert_nchw_to_nhwc=self.config.convert_nchw_to_nhwc,
                             include_sq=self.config.include_sq,
+                            include_rotation=self.config.include_rotation,
                             include_cle=self.config.include_cle,
                             include_auto_mp=self.config.include_auto_mp,
                             include_fast_ft=self.config.include_fast_ft,
