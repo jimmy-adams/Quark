@@ -301,6 +301,8 @@ def quantize_static(
         from quark.onnx.tools import convert_shared_initializer_to_unique
         try:
             model = onnx.load(model_input)
+            model_simp_path = tempfile.TemporaryDirectory(prefix="vai.cpinit.")
+            model_input = Path(model_simp_path.name).joinpath("model_cpinit.onnx").as_posix()
             model_copyinit = convert_shared_initializer_to_unique.convert(model, shared_init_optypes)
             onnx.save_model(model_copyinit, model_input, save_as_external_data=use_external_data_format)
             logger.info(
