@@ -146,6 +146,7 @@ def get_library_path(device: str = "cpu") -> str:
     dir_path = os.path.dirname(__file__)
     lib_path = os.path.join(dir_path, folder_name)  # A folder to store the library
 
+    os.makedirs(lib_path, exist_ok=True)
     lib_name = get_platform_lib_name(device)
     if lib_name.endswith(".pyd"):
         lib_name = lib_name.replace(".pyd", ".dll")  # The format on Windows should be DLL

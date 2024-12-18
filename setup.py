@@ -5,11 +5,14 @@
 import os
 import subprocess
 import sys
+import zipfile
+import tempfile
 from datetime import datetime
 from setuptools import find_packages, setup
 from distutils import core
 from distutils.core import Distribution
 from distutils.errors import DistutilsArgError
+from wheel.bdist_wheel import bdist_wheel as _bdist_wheel
 
 """
   To make a wheel package:
@@ -23,6 +26,37 @@ version = open("quark/version.txt", "r").read().strip()
 is_nightly = os.getenv('QUARK_NIGHTLY', 'false').lower() == 'true'
 is_release = os.getenv('QUARK_RELEASE', 'false').lower() == 'true'
 
+
+class CustomBdistWheel(_bdist_wheel):
+    def run(self):
+        super().run()
+        dist_dir = os.path.abspath(self.dist_dir)
+        wheel_files = [f for f in os.listdir(dist_dir) if f.endswith('.whl')]
+        wheel_file = os.path.join(dist_dir, wheel_files[0])
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with zipfile.ZipFile(wheel_file, 'r') as zf:
+                zf.extractall(temp_dir)
+
+            dist_info = os.path.join(temp_dir, f"{self.wheel_dist_name}.dist-info")
+            record_path = os.path.join(dist_info, "RECORD")
+
+            with open(record_path, 'a') as record_file:
+                library_dir = "quark/onnx/operators/custom_ops/lib"
+                library_files = [
+                    "libvai_custom_op.so",
+                    "libvai_custom_op_cuda.so",
+                    "libvai_custom_op_rocm.so",
+                    "vai_custom_op.dll",
+                    "vai_custom_op.pyd"
+                ]
+                for library_file in library_files:
+                    library_path = os.path.join(library_dir, library_file)
+                    record_file.write(f"{library_path},,\n")
+
+            with zipfile.ZipFile(wheel_file, 'a') as zf:
+                arcname = os.path.join(f"{self.wheel_dist_name}.dist-info", "RECORD")
+                zf.write(record_path, arcname)
 
 
 def os_path_join(*args, **kwargs):
@@ -42,7 +76,6 @@ def os_path_dirname(path):
     return os.path.normpath(res_path)
 
 
-
 def os_path_abspath(path):
     path = os.path.normpath(path)
     res_path = os.path.abspath(path)
@@ -56,7 +89,7 @@ def read_requirements():
 
 
 def build_config_setup():
-    cmdclass = {}
+    cmdclass={"bdist_wheel": CustomBdistWheel}
     return cmdclass
 
 
