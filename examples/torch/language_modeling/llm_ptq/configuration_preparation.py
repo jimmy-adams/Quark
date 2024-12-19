@@ -112,6 +112,7 @@ def get_config(
             kv_cache_quant_config[layer_name] = QuantizationConfig(input_tensors=global_quant_config.input_tensors,
                                                                    weight=global_quant_config.weight,
                                                                    output_tensors=KV_CACHE_SPEC)
+        layer_quant_config = kv_cache_quant_config.copy()
 
     # Set up `exclude`
     if "c4ai-command-r-08-2024" in model_dir.lower():  # no quantization for particular layer

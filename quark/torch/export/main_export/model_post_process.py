@@ -194,9 +194,9 @@ class ModelPostProcessor:
                     module._output_quantizer = None  # type: ignore
             parent_module = get_op_by_name(self._model, parent_module_name)
             parent_module.k_scale = torch.nn.Parameter(
-                torch.max(kv_scale.clone(), torch.tensor([min_kv_scale], dtype=kv_scale.dtype, device=kv_scale.device)))
+                torch.max(kv_scale.clone(), torch.tensor(min_kv_scale, dtype=kv_scale.dtype, device=kv_scale.device)))
             parent_module.v_scale = torch.nn.Parameter(
-                torch.max(kv_scale.clone(), torch.tensor([min_kv_scale], dtype=kv_scale.dtype, device=kv_scale.device)))
+                torch.max(kv_scale.clone(), torch.tensor(min_kv_scale, dtype=kv_scale.dtype, device=kv_scale.device)))
         # for quark format, we keep output_scale, even if there is kv_cache
         else:
             if not self.output_quant:
@@ -205,7 +205,7 @@ class ModelPostProcessor:
                         if module.output_quantizer is not None and hasattr(module.output_quantizer, "scale"):
                             module.output_quantizer.scale.data = torch.max(
                                 kv_scale.clone(),
-                                torch.tensor([min_kv_scale], dtype=kv_scale.dtype, device=kv_scale.device))
+                                torch.tensor(min_kv_scale, dtype=kv_scale.dtype, device=kv_scale.device))
 
         if min_kv_scale > kv_scale:
             logger.warning(f"Increase {parent_module_name} kv cache scaling factor to a minimum of {min_kv_scale}.")

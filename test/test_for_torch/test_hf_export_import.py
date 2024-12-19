@@ -353,6 +353,7 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str]):
 
     W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
                                                        weight=FP8_PER_TENSOR_SPEC)
+    kv_cache_quant_config = {}
     if len(kv_cache_group) > 0:
         layer_quant_config = {
                 "*v_proj":
@@ -364,11 +365,13 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str]):
                                    weight=FP8_PER_TENSOR_SPEC,
                                    output_tensors=FP8_PER_TENSOR_SPEC),
         }
+        kv_cache_quant_config = layer_quant_config.copy()
     else:
         layer_quant_config = {}
 
     quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
                           layer_quant_config=layer_quant_config,
+                          kv_cache_quant_config=kv_cache_quant_config,
                           exclude=EXCLUDE_LAYERS)
     with torch.inference_mode():
         quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
@@ -404,41 +407,6 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str]):
                             assert torch.equal(ref_output, output)
                         else:
                             assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
-
-
-@retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU.
-def test_fp8_kv_cache_vllm():
-    '''
-    Test Features:
-        Import Format:            Json-safetensors
-        Quantization Method:      FP8 KV_Cache_FP8
-    '''
-
-    FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                           qscheme=QSchemeType.per_tensor,
-                                           observer_cls=PerTensorMinMaxObserver,
-                                           is_dynamic=False)
-
-    EXCLUDE_LAYERS = ["lm_head", "*k_proj", "*v_proj"]
-
-    W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                                                       weight=FP8_PER_TENSOR_SPEC)
-    kv_cache_quant_config = {
-            "*v_proj":
-            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                               weight=FP8_PER_TENSOR_SPEC,
-                               output_tensors=FP8_PER_TENSOR_SPEC),
-            "*k_proj":
-            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
-                               weight=FP8_PER_TENSOR_SPEC,
-                               output_tensors=FP8_PER_TENSOR_SPEC),
-    }
-
-    quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
-                          kv_cache_quant_config=kv_cache_quant_config,
-                          exclude=EXCLUDE_LAYERS)
-    with torch.inference_mode():
-        quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
 
 
 @use_temporary_directory
