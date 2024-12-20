@@ -135,7 +135,6 @@ DeQuantizeLinear
 dia
 diag
 diffusers
-diffusers
 dir
 dll
 dm
@@ -164,7 +163,6 @@ faq
 FastFinetune
 fc
 FID
-FID
 finetune
 finetuned
 finetuning
@@ -184,7 +182,6 @@ FuseL
 FuseLayerNorm
 fx
 FX
-Gelu
 Gelu
 gemm
 Gemm
@@ -244,8 +241,8 @@ MatMulNBitsParams
 MaxLoopNum
 maxpool
 md
-MicroeXponents
 Microexponents
+MicroeXponents
 Microscaling
 microsoft
 mininum
@@ -286,6 +283,7 @@ NonOverflow
 npu
 NPU
 NPULimitationCheck
+NPY
 num
 NumBatches
 NumIterations
@@ -293,15 +291,14 @@ numpy
 NumTarget
 oga
 OGA
-OGA
 onnx
 Onnx
-ONNX's
 OnnxExporterConfig
 onnxruntime
 ONNXRuntime
-onnxruntime's
 ONNXRuntimeError
+onnxruntime's
+ONNX's
 onnxsim
 operatons
 opset
@@ -378,8 +375,8 @@ quantizes
 QuantLinear
 quants
 QuantType
-QuaRot
 quarot
+QuaRot
 quickstart
 QUInt
 Qwen
@@ -415,7 +412,6 @@ RoundType
 rst
 RuntimeException
 SafeTensor
-SafeTensor
 safetensors
 Safetensors
 SaveTensorHistFig
@@ -431,8 +427,8 @@ SmoothQuant
 SmoothQuantConfig
 SmoothQuantProcessor
 SpaceToDepth
-SpinQuant
 SPDX
+SpinQuant
 SplitLargeKernelPool
 stateful
 str
@@ -467,10 +463,9 @@ UseFP
 UseFP32Scale
 UseGPTQ
 UseMatMulNBits
-UseRandomData
-UseRandomHad
 UseQDQVitisCustomOps
 UseRandomData
+UseRandomHad
 UseUnsignedReLU
 vai
 Vaiml

@@ -54,6 +54,7 @@ Calibration Data Path for Quark Quantizer
 -----------------------------------------
 
 Quark for ONNX supports specifying the path to calibration datasets, making it easy to load them for quantization. Currently, this feature only supports data in `.npy` format.
+For detailed guidance on creating calibration datasets in NPY format, see :doc:`Generating NPY Calibration Data<./user_guide_onnx_model_inference_save_input_npy>`.
 
 .. note::
     No preprocessing is applied to the calibration datasets after loading. Ensure that the calibration data is stored in the following format:
@@ -64,12 +65,12 @@ Place the calibration data files in a directory as follows:
 
 .. code-block::
 
-   calib_data/
-     calib1.npy
-     calib2.npy
-     calib3.npy
-     calib4.npy
-     calib5.npy
+   calibration_data/
+     calib_000001.npy
+     calib_000002.npy
+     calib_000003.npy
+     calib_000004.npy
+     calib_000005.npy
      ...
 
 For Multi-Input Models:
@@ -79,20 +80,20 @@ Organize the calibration data in sub-directories named after the input models:
 
 .. code-block::
 
-   calib_data/
-     model_input1_name/
-       calib1.npy
-       calib2.npy
-       calib3.npy
-       calib4.npy
-       calib5.npy
+   calibration_data/
+     input1_name/
+       calib_000001.npy
+       calib_000002.npy
+       calib_000003.npy
+       calib_000004.npy
+       calib_000005.npy
        ...
-     model_input2_name/
-       calib1.npy
-       calib2.npy
-       calib3.npy
-       calib4.npy
-       calib5.npy
+     input2_name/
+       calib_000001.npy
+       calib_000002.npy
+       calib_000003.npy
+       calib_000004.npy
+       calib_000005.npy
        ...
      ...
 
