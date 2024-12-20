@@ -8,7 +8,6 @@
 # license information.
 # --------------------------------------------------------------------------
 from quark.shares.utils.log import ScreenLogger, log_errors
-from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix
 import tempfile
 from pathlib import Path
 from typing import Union, Optional, List, Dict, Any
@@ -414,6 +413,7 @@ def quantize_static(
         model_input = cle_model_output
 
     if include_rotation:
+        from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix
         logger.info("Start rotation ....")
         hidden_size = extra_options.get('RMatrixDim', 4096)
         random_had = extra_options.get('UseRandomHad', False)
