@@ -105,8 +105,17 @@ jobs:
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined \
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
         --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \

@@ -85,7 +85,22 @@ jobs:
       # each push on release branch will trigger unit tests, so skip the unit tests here.
       if: startsWith(github.ref_name, 'release/') == false
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size 16G  -v /scratch:/scratch -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE -e COVERAGE=TRUE -e TEST_TARGET=all rocm/pytorch $GITHUB_WORKSPACE/tools/ci/unit_test.sh
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G  \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
+        -e COVERAGE=TRUE \
+        -e TEST_TARGET=all rocm/pytorch \
+        $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
     - name: Publish artifacts
       if: ( github.ref_name == 'main' && steps.check_is_updated.outputs.IS_UPDATED != '' ) || startsWith(github.ref_name, 'release/')

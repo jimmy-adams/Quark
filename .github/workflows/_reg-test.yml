@@ -48,8 +48,17 @@ jobs:
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined \
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
         --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
@@ -100,8 +109,17 @@ jobs:
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
       run: |
-        docker run --rm --network=host --device=/dev/kfd --device=/dev/dri --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined \
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
         --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \

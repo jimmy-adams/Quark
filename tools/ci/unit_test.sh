@@ -69,8 +69,6 @@ install_quark_from_current_src(){
 }
 
 unit_test(){
-    set -e
-    trap clear_wkspace ERR
     export HF_HOME="./"
     cd ${WKSPACE_ROOT_DIR}/test
     conda activate quark_reg_ort17
@@ -96,7 +94,6 @@ unit_test(){
             pytest -s --cov-config=setup.cfg --cov=../quark/onnx --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_onnx/
             mv .coverage .coverage_onnx
         fi
-            set +e
     else
         echo "Running unit test without coverage test in multi ort envs..."
         if [[ "$TEST_TARGET" == "torch" ]]; then
@@ -110,7 +107,6 @@ unit_test(){
         elif [[ "$TEST_TARGET" == "all" ]]; then
             pytest -s
         fi
-        set +e
     fi
 }
 
@@ -140,18 +136,9 @@ combine_cov_rage(){
     coverage xml
 }
 
-clear_wkspace(){
-    # docker starts with root permission, so needs to change the files' permission in workspace.
-    echo "clearing workspace..."
-    if [ "$(id -u)" -eq 0 ]; then
-        chmod -R 777 ${WKSPACE_ROOT_DIR}
-    fi
-}
-
 verify_envs
 set_conda 3.9
 verify_quark
 clear_compile_path
 unit_test
 combine_cov_rage
-clear_wkspace
