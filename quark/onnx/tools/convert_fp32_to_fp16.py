@@ -46,6 +46,7 @@ def parse_args() -> Namespace:
     parser = ArgumentParser("float32Converter")
     parser.add_argument("input", type=str)
     parser.add_argument("output", type=str)
+    parser.add_argument("--keep_io_types", action='store_true')
     parser.add_argument('--disable_shape_infer', action='store_true')
     parser.add_argument('--save_as_external_data', action='store_true')
     parser.add_argument('--all_tensors_to_one_file', action='store_true')
@@ -57,7 +58,9 @@ def parse_args() -> Namespace:
 def convert(args: Namespace) -> None:
 
     model = onnx.load(args.input)
-    model_fp16 = float16.convert_float_to_float16(model, disable_shape_infer=args.disable_shape_infer)
+    model_fp16 = float16.convert_float_to_float16(model,
+                                                  keep_io_types=args.keep_io_types,
+                                                  disable_shape_infer=args.disable_shape_infer)
     if args.not_simplify:
         model_simp = model_fp16
     else:

@@ -29,6 +29,13 @@ python -m pip install onnxsim
 python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_16_ONNX_MODEL_PATH
 ```
 
+Use the convert_fp32_to_fp16 tool to convert a float32 model to a float16 model with inputs and outputs types maintain the float32 data type:
+
+```bash
+python -m pip install onnxsim
+python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_16_ONNX_MODEL_PATH --keep_io_types
+```
+
 **Note**: When using convert_fp32_to_fp16 in quark.onnx, it requires onnxsim to simplify the ONNX model. Please make sure that onnxsim is installed by using 'python -m pip install onnxsim'.
 
 ## Convert a NCHW input model to a NHWC model
