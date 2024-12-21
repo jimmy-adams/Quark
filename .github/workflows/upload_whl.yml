@@ -1,9 +1,6 @@
 name: Build and Upload Package
 
 on:
-  push:
-    branches:
-      - 'release/**'
   schedule:
   - cron: '00 12 * * *'
   workflow_dispatch:
@@ -22,32 +19,6 @@ jobs:
       uses: actions/checkout@v3
       with:
         fetch-depth: 50
-
-    - name: Check if updated
-      id: check_is_updated
-      # only main branch triggered by schedule needs to check if source is updated
-      if: github.ref == 'refs/heads/main'
-      run: |
-        url="https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/main/nightly?lastModified"
-        whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark_amd-.*\.zip"'| sed 's/"$//')
-        echo $whlname
-        if [[ ! -n $whlname ]]; then
-            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark_amd-.*\.whl"'| sed 's/"$//')
-        fi
-        echo $whlname
-        if [[ ! -n $whlname ]]; then
-            whlname=$(curl -s "$url" --insecure https://xcoartifactory | grep -o 'quark_amd-.*\.tar.gz"'| sed 's/"$//')
-        fi
-        echo $whlname
-        commit_of_whl=$(echo "$whlname" | grep -o -P '\+([a-f0-9]+)' | grep -o -P '[a-f0-9]+')
-        echo $commit_of_whl
-        if ! git config --local --get-all safe.directory | grep -q "^$GITHUB_WORKSPACE$"; then
-          git config --local --add safe.directory $GITHUB_WORKSPACE
-        fi
-        git rev-parse HEAD
-        updated=$(git diff --name-only $commit_of_whl HEAD)
-        echo $updated
-        echo "::set-output name=IS_UPDATED::${updated}"
 
     - name: Set python
       uses: actions/setup-python@v4
@@ -68,20 +39,23 @@ jobs:
         pip install --upgrade pip
         pip install setuptools wheel
 
-    - name: Build wheel
+    - name: Build wheel for ${{ github.ref_name }}
       run: |
         if [[ ${{ github.ref_name }} == 'main' ]]; then
           echo "Building quark nightly package"
           QUARK_NIGHTLY=TRUE ./tools/packaging.sh
           QUARK_NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
-        fi
-        if [[ ${{ github.ref_name }} == release/* ]]; then
+        elif [[ ${{ github.ref_name }} == release/* ]]; then
           echo "Building quark release package"
           QUARK_RELEASE=TRUE ./tools/packaging.sh
           QUARK_RELEASE=TRUE python setup.py sdist bdist_wheel -d output_whl
+        else
+          echo "Quark CI only build and upload main and release branches!"
+          exit 1
         fi
 
-    - name: unit test
+    - name: Unit test to validate generated wheel
+      # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
       # each push on release branch will trigger unit tests, so skip the unit tests here.
       if: startsWith(github.ref_name, 'release/') == false
       run: |
@@ -103,7 +77,6 @@ jobs:
         $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
     - name: Publish artifacts
-      if: ( github.ref_name == 'main' && steps.check_is_updated.outputs.IS_UPDATED != '' ) || startsWith(github.ref_name, 'release/')
       env:
         REPO_ROOT: uai-pip-local/com/amd/quark
         ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
