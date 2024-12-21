@@ -33,16 +33,6 @@ class RealQuantizerBase(ABC, nn.Module):
     def maybe_transpose_scale(self) -> None:
         pass
 
-    @staticmethod
-    def get_real_quantizer(qspec: QuantizationSpec,
-                           quantizer: Optional[FakeQuantizeBase],
-                           reorder: bool,
-                           real_quantized: bool,
-                           device: Optional[torch.device] = torch.device("cuda"),
-                           scale_shape: Optional[Tuple[int, ...]] = None,
-                           zero_point_shape: Optional[Tuple[int, ...]] = None) -> "RealQuantizer":
-        return RealQuantizer(qspec, quantizer, reorder, real_quantized, device, scale_shape, zero_point_shape)
-
 
 class RealQuantizer(RealQuantizerBase):
     '''
@@ -55,6 +45,7 @@ class RealQuantizer(RealQuantizerBase):
                  quantizer: Optional[FakeQuantizeBase],
                  reorder: bool,
                  real_quantized: bool,
+                 float_dtype: torch.dtype,
                  device: Optional[torch.device] = torch.device("cuda"),
                  scale_shape: Optional[Tuple[int, ...]] = None,
                  zero_point_shape: Optional[Tuple[int, ...]] = None) -> None:
@@ -65,20 +56,19 @@ class RealQuantizer(RealQuantizerBase):
         self.scale_shape = scale_shape
         self.zero_point_shape = zero_point_shape
         self.device = device
-        self.init_quant_info(quantizer)
+        self.float_dtype = float_dtype
 
-    def init_quant_info(self, quantizer: Optional[FakeQuantizeBase]) -> None:
         if quantizer is None:
-            float_torch_dtype = torch.float32
             quant_torch_dtype = self.qspec.dtype.to_torch_packed_dtype()
             if self.scale_shape is not None:
-                self.scale = torch.nn.Parameter(torch.empty(self.scale_shape,
-                                                            device=self.device,
-                                                            dtype=float_torch_dtype),
-                                                requires_grad=False)
+                self.register_parameter(
+                    "scale",
+                    torch.nn.Parameter(torch.empty(self.scale_shape, device=self.device, dtype=float_dtype),
+                                       requires_grad=False))
             else:
-                self.scale = torch.nn.Parameter(torch.empty((), device=self.device, dtype=float_torch_dtype),
-                                                requires_grad=False)
+                self.register_parameter(
+                    "scale",
+                    torch.nn.Parameter(torch.empty((), device=self.device, dtype=float_dtype), requires_grad=False))
             self.zero_point = None
             if self.qspec.dtype in INT_QUANT_DTYPES:
                 if self.zero_point_shape is not None:
@@ -102,7 +92,6 @@ class RealQuantizer(RealQuantizerBase):
                 self.quant_min = self.quant_max = 0.0
             else:
                 self.quant_min, self.quant_max = calculate_qmin_qmax(self.qspec.dtype)
-
         else:
             # TODO: check here
             # self.scale = torch.nn.Parameter(quantizer.scale.to(torch.float), requires_grad=False)

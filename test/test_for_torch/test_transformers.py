@@ -19,7 +19,7 @@ python3 quantize_quark.py --model_dir fxmarty/tiny-llama-fast-tokenizer --output
 
 python3 quantize_quark.py --model_dir fxmarty/small-llama-testing --output_dir llama-small-int4-per-group-sym-awq --quant_scheme w_int4_per_group_sym --num_calib_data 128 --model_export quark_format --device cpu --group_size 4 --skip_evaluation --quant_algo awq
 
-`fxmarty/llama-tiny-w-int8-b-int8-per-tensor` is custom.
+`amd-quark/llama-tiny-w-int8-b-int8-per-tensor` is custom.
 
 and logits before export are saved identically:
 ```
@@ -51,10 +51,10 @@ and logits before export are saved identically:
 
 
 @pytest.mark.parametrize("model_id", [
-    pytest.param(model_id, id=model_id) for model_id in ["fxmarty/llama-tiny-w-int8-per-tensor", "fxmarty/llama-tiny-w-fp8-a-fp8-o-fp8", "fxmarty/llama-tiny-w-fp8-a-fp8", "fxmarty/llama-tiny-int4-per-group-sym", "fxmarty/llama-small-int4-per-group-sym-awq", "fxmarty/llama-tiny-w-int8-b-int8-per-tensor"]
+    pytest.param(model_id, id=model_id) for model_id in ["amd-quark/llama-tiny-w-int8-per-tensor", "amd-quark/llama-tiny-w-fp8-a-fp8-o-fp8", "amd-quark/llama-tiny-w-fp8-a-fp8", "amd-quark/llama-tiny-int4-per-group-sym", "amd-quark/llama-small-int4-per-group-sym-awq", "amd-quark/llama-tiny-w-int8-b-int8-per-tensor"]
 ])
 def test_transformers_load(model_id: str):
-    if version.parse(transformers.__version__) < version.parse("4.46") and transformers.__version__ != "4.46.0.dev0":
+    if version.parse(transformers.__version__) < version.parse("4.48"):
         pytest.skip("This test requires Quark support in Transformers")
 
     # We use attn_implementation="eager" here as the asset reference logits were originally computed without SDPA.
@@ -70,22 +70,12 @@ def test_transformers_load(model_id: str):
         logits_reloaded = model(**inp).logits
 
     ref_filename = model_id.replace("/", "-") + "_ref_output.pt"
-    file_path = huggingface_hub.hf_hub_download("fxmarty/quark-assets", ref_filename)
+    file_path = huggingface_hub.hf_hub_download("amd-quark/quark-assets", ref_filename)
     logits_ref = torch.load(file_path, weights_only=True)
 
-    # We should have an exact match between the reference logits obtained from a model before serialization, and from a model after serialization and reload. However, the reference logits were taken locally and for fxmarty/llama-small-int4-per-group-sym-awq we have a small numerical difference in the CI: maxabsdiff 5.9605e-07, due to the different hardware, although the torch.equal test passes locally.
+    # We should have an exact match between the reference logits obtained from a model before serialization, and from a model after serialization and reload. However, the reference logits were taken locally and for amd-quark/llama-small-int4-per-group-sym-awq we have a small numerical difference in the CI: maxabsdiff 5.9605e-07, due to the different hardware, although the torch.equal test passes locally.
     # We may want to generate the reference logits on the fly.
     if "awq" in model_id:
         assert (logits_reloaded - logits_ref).abs().max() < 1e-6
     else:
         assert torch.equal(logits_reloaded, logits_ref)
-
-
-@pytest.mark.parametrize("model_id", [
-    pytest.param(model_id, id=model_id) for model_id in ["fxmarty/quark-legacy-fp8", "fxmarty/quark-legacy-awq", "fxmarty/quark-legacy-int8"]
-])
-def test_transformers_load_legacy(model_id: str):
-    if version.parse(transformers.__version__) < version.parse("4.46") and transformers.__version__ != "4.46.0.dev0":
-        pytest.skip("This test requires Quark support in Transformers")
-
-    _ = AutoModelForCausalLM.from_pretrained(model_id)

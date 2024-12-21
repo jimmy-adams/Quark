@@ -654,7 +654,7 @@ def test_multi_safetensors_load():
     assert(len(model_state_dict) == 10)
 
 @pytest.mark.parametrize("model_id", [
-    pytest.param(model_id, id=model_id) for model_id in ["amd/Meta-Llama-3.1-8B-Instruct-FP8-KV", "fxmarty/dummy-config-awq"]
+    pytest.param(model_id, id=model_id) for model_id in ["amd/Meta-Llama-3.1-8B-Instruct-FP8-KV", "amd-quark/dummy-config-awq"]
 ])
 def test_custom_config_remap(model_id: str):
     hf_config = AutoConfig.from_pretrained(model_id)
@@ -662,7 +662,7 @@ def test_custom_config_remap(model_id: str):
     _ = QuantConfigParser.from_custom_config(hf_config.quantization_config, is_bias_quantized=False, is_kv_cache=False, kv_layers_name=None)
 
 @pytest.mark.parametrize("model_id", [
-    pytest.param(model_id, id=model_id) for model_id in ["fxmarty/quark-legacy-fp8", "fxmarty/quark-legacy-awq", "fxmarty/quark-legacy-int8"]
+    pytest.param(model_id, id=model_id) for model_id in ["amd-quark/quark-legacy-fp8", "amd-quark/quark-legacy-awq", "amd-quark/quark-legacy-int8"]
 ])
 def test_custom_import(model_id: str):
     if "awq" not in model_id:

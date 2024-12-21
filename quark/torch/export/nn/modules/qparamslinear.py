@@ -13,7 +13,8 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.utils.pack import create_pack_method
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.export.constants import AWQ_LOAD_MAP, LOAD_MAP, SAVE_MAP, AWQ_SAVE_MAP
-from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
+from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, RealQuantizer
+from collections import OrderedDict
 
 
 class QparamsOperator(torch.nn.Module):
@@ -46,40 +47,60 @@ class QParamsLinear(QparamsOperator):
         if isinstance(linear, QuantLinear) and quant_config is None:
             self.weight: torch.nn.Parameter = torch.nn.Parameter(linear.weight)
             self.bias: Optional[torch.nn.Parameter] = linear.bias if linear.bias is not None else None
+
+            device = linear.weight.device
+
+            # We always pass `torch.float32` as `float_dtype` for now, meaning that
+            # initialized scales will always be in float32, even if serialized in float16.
+            # Although suboptimal, in case float32 scales are used and the pre-loaded model is in float16,
+            # we can not rely on e.g. `linear.weight.dtype`, as later on `load_state_dict` would load fp32 scales
+            # into fp16 instanciated parameters.
+            float_dtype = torch.float32
+
             if linear.weight_qspec is not None and linear.weight_quantizer is not None:
-                self.weight_quantizer = RealQuantizerBase.get_real_quantizer(qspec=linear.weight_qspec,
-                                                                             quantizer=linear.weight_quantizer,
-                                                                             reorder=reorder,
-                                                                             real_quantized=True)
+                self.weight_quantizer = RealQuantizer(qspec=linear.weight_qspec,
+                                                      quantizer=linear.weight_quantizer,
+                                                      reorder=reorder,
+                                                      real_quantized=True,
+                                                      device=device,
+                                                      float_dtype=float_dtype)
 
             if linear.bias_qspec is not None and linear.bias_quantizer is not None:
-                self.bias_quantizer = RealQuantizerBase.get_real_quantizer(qspec=linear.bias_qspec,
-                                                                           quantizer=linear.bias_quantizer,
-                                                                           reorder=reorder,
-                                                                           real_quantized=True)
+                self.bias_quantizer = RealQuantizer(qspec=linear.bias_qspec,
+                                                    quantizer=linear.bias_quantizer,
+                                                    reorder=reorder,
+                                                    real_quantized=True,
+                                                    device=device,
+                                                    float_dtype=float_dtype)
 
             if linear.input_qspec is not None and linear.input_quantizer is not None:
-                self.input_quantizer = RealQuantizerBase.get_real_quantizer(qspec=linear.input_qspec,
-                                                                            quantizer=linear.input_quantizer,
-                                                                            reorder=reorder,
-                                                                            real_quantized=False)
+                self.input_quantizer = RealQuantizer(qspec=linear.input_qspec,
+                                                     quantizer=linear.input_quantizer,
+                                                     reorder=reorder,
+                                                     real_quantized=False,
+                                                     device=device,
+                                                     float_dtype=float_dtype)
 
             if linear.output_qspec is not None and linear.output_quantizer is not None:
-                self.output_quantizer = RealQuantizerBase.get_real_quantizer(qspec=linear.output_qspec,
-                                                                             quantizer=linear.output_quantizer,
-                                                                             reorder=reorder,
-                                                                             real_quantized=False)
+                self.output_quantizer = RealQuantizer(qspec=linear.output_qspec,
+                                                      quantizer=linear.output_quantizer,
+                                                      reorder=reorder,
+                                                      real_quantized=False,
+                                                      device=device,
+                                                      float_dtype=float_dtype)
             self._real_quantize()
         elif isinstance(linear, nn.Linear) and quant_config is not None:
             device = linear.weight.device
-            original_dtype = linear.weight.dtype
+            float_dtype = torch.float32
             in_features = linear.in_features
             out_features = linear.out_features
+
             if linear.bias is not None:
-                self.bias = torch.nn.Parameter(torch.empty((out_features, ), device=device, dtype=original_dtype),
+                self.bias = torch.nn.Parameter(torch.empty((out_features, ), device=device, dtype=float_dtype),
                                                requires_grad=False)
             else:
                 self.bias = None
+
             # create weight, scale, zeropoint and initialize weight quantized parameters with correct shape, dtype.
             # TODO: weight uses infer_packed_shape func , what about sacle zeropoint
             if quant_config.weight is not None:
@@ -97,26 +118,28 @@ class QParamsLinear(QparamsOperator):
 
                 self.weight = torch.nn.Parameter(torch.empty(weight_shape, device=device, dtype=quant_torch_dtype),
                                                  requires_grad=False)
-                self.weight_quantizer = RealQuantizerBase.get_real_quantizer(qspec=quant_config.weight,
-                                                                             quantizer=None,
-                                                                             reorder=reorder,
-                                                                             real_quantized=True,
-                                                                             device=device,
-                                                                             scale_shape=scale_shape,
-                                                                             zero_point_shape=zero_point_shape)
-
+                self.weight_quantizer = RealQuantizer(qspec=quant_config.weight,
+                                                      quantizer=None,
+                                                      reorder=reorder,
+                                                      real_quantized=True,
+                                                      device=device,
+                                                      scale_shape=scale_shape,
+                                                      zero_point_shape=zero_point_shape,
+                                                      float_dtype=float_dtype)
             else:
                 self.weight = torch.nn.Parameter(torch.empty((out_features, in_features),
                                                              device=device,
-                                                             dtype=original_dtype),
+                                                             dtype=float_dtype),
                                                  requires_grad=False)
+
             # Initialize bias quantized parameters with correct shape, dtype.
             if quant_config.bias is not None:
-                self.bias_quantizer = RealQuantizerBase.get_real_quantizer(qspec=quant_config.bias,
-                                                                           quantizer=None,
-                                                                           reorder=reorder,
-                                                                           real_quantized=True,
-                                                                           device=device)
+                self.bias_quantizer = RealQuantizer(qspec=quant_config.bias,
+                                                    quantizer=None,
+                                                    reorder=reorder,
+                                                    real_quantized=True,
+                                                    device=device,
+                                                    float_dtype=float_dtype)
                 if quant_config.bias.qscheme != QSchemeType.per_tensor:
                     raise NotImplementedError(
                         "Reloading a quantized model using QParamsLinear with the bias quantized per channel or per group is not supported."
@@ -128,11 +151,12 @@ class QParamsLinear(QparamsOperator):
 
             # Initialize input quantized parameters with correct shape, dtype.
             if quant_config.input_tensors is not None:
-                self.input_quantizer = RealQuantizerBase.get_real_quantizer(qspec=quant_config.input_tensors,
-                                                                            quantizer=None,
-                                                                            reorder=reorder,
-                                                                            real_quantized=False,
-                                                                            device=device)
+                self.input_quantizer = RealQuantizer(qspec=quant_config.input_tensors,
+                                                     quantizer=None,
+                                                     reorder=reorder,
+                                                     real_quantized=False,
+                                                     device=device,
+                                                     float_dtype=float_dtype)
                 if quant_config.input_tensors.is_dynamic:
                     raise NotImplementedError(
                         "QParamsLinear does not support is_dynamic=True for now. Please open an issue.")
@@ -143,11 +167,12 @@ class QParamsLinear(QparamsOperator):
 
             # Initialize output quantized parameters with correct shape, dtype.
             if quant_config.output_tensors is not None:
-                self.output_quantizer = RealQuantizerBase.get_real_quantizer(qspec=quant_config.output_tensors,
-                                                                             quantizer=None,
-                                                                             reorder=reorder,
-                                                                             real_quantized=False,
-                                                                             device=device)
+                self.output_quantizer = RealQuantizer(qspec=quant_config.output_tensors,
+                                                      quantizer=None,
+                                                      reorder=reorder,
+                                                      real_quantized=False,
+                                                      device=device,
+                                                      float_dtype=float_dtype)
                 if quant_config.output_tensors.is_dynamic:
                     raise NotImplementedError(
                         "QParamsLinear does not support is_dynamic=True for now. Please open an issue.")
@@ -259,7 +284,6 @@ class QParamsLinear(QparamsOperator):
             self.output_quantizer.maybe_transpose_scale()
 
     def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:
-        # TODO: optimize here.
         # Save scale, zeropoint of realquantizer directly at the qparamlinear level.
         # Since the recursive call of `state_dict`, Overloading `_save_to_state_dict` can not prevent real_quantizer from calling its `_save_to_state_dict`.
         if self._custom_mode == "awq":
@@ -268,6 +292,10 @@ class QParamsLinear(QparamsOperator):
             name_map = SAVE_MAP
         else:
             raise ValueError(f"Not supported custom_mode{self._custom_mode}")
+
+        if destination is None:  # pragma: no cover
+            destination = OrderedDict()
+            destination._metadata = OrderedDict()
 
         if self.weight is not None:
             destination[prefix + name_map["weight"]] = self.weight if keep_vars else self.weight.detach()

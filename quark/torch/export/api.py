@@ -467,15 +467,12 @@ class ModelImporter:
         is_real_quantized_mode = True if model_config.weight_format is None or model_config.weight_format == "real_quantized" else False
         if is_real_quantized_mode:
             logger.info("In-place OPs replacement start.")
-            named_modules = dict(model.named_modules(remove_duplicate=False))
-            for name, float_module in tqdm(named_modules.items()):
-                layer_quantization_config = get_layer_quant_config(quantization_config, type(float_module), name)
-                if layer_quantization_config is not None and isinstance(float_module, nn.Linear):
-                    qparam_module = QParamsLinear.from_module(float_module,
-                                                              custom_mode=custom_mode,
-                                                              pack_method=model_config.pack_method,
-                                                              quant_config=layer_quantization_config)
-                    set_op_by_name(model, name, qparam_module)
+            _map_to_quark(
+                model,
+                quantization_config,
+                model_config.pack_method,  # type: ignore[arg-type]
+                custom_mode)
+
         # The high precision (fake quantize) serialization is only used by quark format.
         else:
             logger.info("In-place OPs replacement start.")
@@ -494,3 +491,29 @@ class ModelImporter:
         logger.info("Converting quantized ops end")
 
         return model
+
+
+def _map_to_quark(model: nn.Module, quantization_config: Config, pack_method: str, custom_mode: str) -> None:
+    """
+    Maps a non-quantized model (possibly on meta device) to a model with QParamsLinear layers with weights not initialized. This function is useful to later load a checkpoint in the quark model using `model.load_state_dict(state_dict)`.
+
+    Parameters:
+        model (torch.nn.Module): An instance of the original not-quantized model. This model may be on `meta` device, or may have random weights.
+        quantization_config (Config): The quantization configuration orginally used to quantize the model in Quark.
+        pack_method (str): The packing method used when the model was serialized.
+        custom_mode (str): The custom mode to use to initialize the `QParamsLinear` layers. The recommended mode is simply quark-native `"quark"`, but `"awq"` and `"fp8"` are also available.
+    """
+    named_modules = dict(model.named_modules(remove_duplicate=False))
+    for op_name, float_module in tqdm(named_modules.items()):
+        op_type = type(float_module)
+        layer_quantization_config = get_layer_quant_config(quantization_config, op_type, op_name)
+
+        if layer_quantization_config is not None and isinstance(float_module, nn.Linear):
+            qparams_linear = QParamsLinear.from_module(
+                float_module,
+                custom_mode,
+                pack_method,
+                quant_config=layer_quantization_config,
+            )
+
+            set_op_by_name(model, op_name, qparams_linear)
