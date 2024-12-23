@@ -63,7 +63,7 @@ python quantize_diffusers.py \
   --dump_data_folder coco2014_calib_data \
   --calib_prompts ${calib_image} \
   --export safetensor \
-  --saved_path ./ \
+  --export_path ./ \
   --calib_size 50 2>&1 |tee -a $log_file
 
 # test
@@ -71,10 +71,11 @@ python quantize_diffusers.py \
   --model_id ${model_id} \
   --quant_config_file_path models/stabilityai/stable-diffusion-xl-base-1.0_w_fp8_a_fp8.json \
   --load \
-  --saved_path ./ \
+  --export_path ./ \
   --test \
   --test_size 50 \
-  --test_prompts $test_image 2>&1 |tee -a $log_file
+  --test_prompts $test_image \
+  --save_images_dir save_images/sdxl 2>&1 |tee -a $log_file
 # sd1.0 w_fp8_a_fp8 end
 
 # sd1.0 w_int8_a_int8 start
@@ -90,17 +91,18 @@ python quantize_diffusers.py \
   --dump_data_folder coco2014_calib_data \
   --calib_prompts ${calib_image} \
   --export safetensor \
-  --saved_path ./ \
+  --export_path ./ \
   --calib_size 50 2>&1 |tee -a $log_file
 # test
 python quantize_diffusers.py \
   --model_id ${model_id} \
   --quant_config_file_path models/stabilityai/stable-diffusion-xl-base-1.0_unet.json \
   --load \
-  --saved_path ./ \
+  --export_path ./ \
   --test \
   --test_size 50 \
-  --test_prompts $test_image 2>&1 |tee -a $log_file
+  --test_prompts $test_image \
+  --save_images_dir save_images/sdxl_unet 2>&1 |tee -a $log_file
 # sd1.0 w_int8_a_int8 end
 
 # result data in coco_test_result.txt

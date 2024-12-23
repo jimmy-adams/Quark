@@ -18,19 +18,17 @@ from dataclasses import replace
 from torch.utils.data import Dataset
 from diffusers import DiffusionPipeline, ControlNetModel, \
     StableDiffusionControlNetPipeline, StableDiffusionXLControlNetPipeline, \
-    AutoencoderKL, UniPCMultistepScheduler
+    StableDiffusion3Pipeline, AutoencoderKL, UniPCMultistepScheduler, \
+    FluxPipeline
 from diffusers.models.lora import LoRACompatibleConv, LoRACompatibleLinear
 from diffusers.utils import load_image
-from quark.torch import ModelQuantizer, load_params
+from quark.torch import ModelQuantizer, ModelExporter, load_params
 from quark.torch.quantization import Bfloat16Spec, \
     FP8E4M3PerTensorSpec, Int8PerTensorSpec, Int8PerChannelSpec, \
     Int4PerTensorSpec, Int4PerChannelSpec
 from quark.torch.quantization.config.config import Config, QuantizationConfig
-
-latents_path = "inference/text_to_image/tools/latents.pt"
-latents = torch.load(latents_path).to(torch.float16)
-
-EXCLUDE_LAYERS = ["*time_embedding*", "*time_emb_proj*", "*conv_in*", "*conv_out*", "*conv_shortcut*", "*add_embedding*"]
+from quark.torch.export import ExporterConfig, OnnxExporterConfig
+from tqdm import tqdm
 
 FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max",
                                            is_dynamic=False).to_quantization_spec()
@@ -61,12 +59,34 @@ INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(symmetric=True,
 
 BFLOAT16_SPEC = Bfloat16Spec().to_quantization_spec()
 
+ADDTIONAL_ARGS = {
+    "flux-dev": {
+        "height": 1024,
+        "width": 1024,
+        "guidance_scale": 3.5,
+        "max_sequence_length": 512,
+    },
+    "sdxl_shape": {
+        'batch_size': 2,
+        'sequence_length': 16,
+        'num_choices': 4,
+        'width': 64,
+        'height': 64,
+        'num_channels': 3,
+        'point_batch_size': 3,
+        'nb_points_per_image': 2,
+        'feature_size': 80,
+        'nb_max_frames': 3000,
+        'audio_sequence_length': 16000
+    }
+}
+
 def lora_forward(self, x, scale=None):
     return self._torch_forward(x)
 
-def replace_lora_layers(module, parent_name=""):
+def replace_lora_layers(module, exclude_layers, parent_name=""):
     def filter_by_name(test_module_name):
-        for name_pattern in EXCLUDE_LAYERS:
+        for name_pattern in exclude_layers:
             if fnmatch.fnmatch(test_module_name, name_pattern):
                 return True
         return False
@@ -114,7 +134,7 @@ def replace_lora_layers(module, parent_name=""):
             new_linear._torch_forward = new_linear.forward
             new_linear.forward = types.MethodType(lora_forward, new_linear)
 
-        replace_lora_layers(child, full_name)
+        replace_lora_layers(child, exclude_layers, full_name)
 
     for name, child in module._modules.items():
         if isinstance(child, (nn.ModuleList, nn.ModuleDict)):
@@ -163,7 +183,13 @@ def replace_lora_layers(module, parent_name=""):
                     new_linear._torch_forward = new_linear.forward
                     new_linear.forward = types.MethodType(lora_forward, new_linear)
 
-                replace_lora_layers(sub_child, full_name)
+                replace_lora_layers(sub_child, exclude_layers, full_name)
+
+
+def get_export_config() -> ExporterConfig:
+    export_config = ExporterConfig(json_export_config=None, onnx_export_config=OnnxExporterConfig())
+    # export_config.json_export_config.min_kv_scale = 1.0
+    return export_config
 
 
 class CustomizedExit(Exception):
@@ -235,7 +261,9 @@ class DumpDatasetFrom(Dataset):
         return len(self.data_list)
 
     def __getitem__(self, index):
-        dump_data = torch.load(self.data_list[index])
+        device_count = torch.cuda.device_count()
+        map_location = torch.device(f"cuda:{device_count-1}") if device_count > 0 else torch.device("cpu")
+        dump_data = torch.load(self.data_list[index], map_location=map_location)
         if self.is_fp32:
             dump_data['args'] = list(dump_data['args'])
             dump_data['args'][0] = dump_data['args'][0].to(torch.float32)
@@ -252,7 +280,7 @@ def get_files_with_prefix(directory, prefix):
         print(f"The directory {directory} does not exist")
     return files_with_prefix
 
-def dump_input_data(module_name, dump_pipe, prompts_for_calib):
+def dump_input_data(module_name, dump_pipe, prompts_for_calib, latents):
     org_module = dump_pipe.__dict__[module_name]
     if module_name == 'vae':
         org_decoder = dump_pipe.vae.decoder
@@ -260,9 +288,10 @@ def dump_input_data(module_name, dump_pipe, prompts_for_calib):
     else:
         dump_pipe.__dict__[module_name] = WrappingModelForDumpData(dump_pipe.__dict__[module_name], module_name)
 
-    for prompt in prompts_for_calib:
+    for i in tqdm(range(len(prompts_for_calib)), desc=f"Dumping input data of {module_name}"):
+        prompt = prompts_for_calib[i]
         try:
-            get_image_by_prompt(prompt, dump_pipe)
+            get_image_by_prompt(prompt, dump_pipe, latents)
         except CustomizedExit:
             pass
 
@@ -290,7 +319,6 @@ def setup_seed():
     torch.backends.cudnn.deterministic = True
 
 def quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs, device):
-    pipe.__dict__[module_name].to(device).to(torch.float16)
     if module_name == 'vae':
         dataloader = DumpDatasetFrom('vae.decoder')
         model = WrappingModelForExtendInterface(pipe.vae.decoder)
@@ -303,13 +331,14 @@ def quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs, 
                 smoothquant.apply_smoothquant(model, cache_act_scales, exclude_layers=exclude_layers, alpha=algo_config["alpha"])
 
         quantizer = ModelQuantizer(quant_config)
+        dtype = next(model.parameters()).dtype
         quant_model = quantizer.quantize_model(model.to(torch.float32), dataloader)
-        pipe.vae.decoder = quant_model.inner_model.to(torch.float32)
+        pipe.vae.decoder = quant_model.inner_model.to(dtype)
     else:
         dataloader = DumpDatasetFrom(module_name)
         model = WrappingModelForExtendInterface(pipe.__dict__[module_name])
         if module_name == 'unet':
-            replace_lora_layers(model)
+            replace_lora_layers(model, exclude_layers)
         quant_config = replace(quant_config, exclude=exclude_layers)
         # Apply smooth quant
         for algo_config in algo_configs:
@@ -321,24 +350,21 @@ def quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs, 
         quantizer = ModelQuantizer(quant_config)
         quant_model = quantizer.quantize_model(model, dataloader)
         pipe.__dict__[module_name] = quant_model.inner_model
-    pipe.__dict__[module_name].cpu()
 
 
 @torch.no_grad()
-def test_coco2014_dataset(pipe):
+def test_coco2014_dataset(pipe, latents):
     if not os.path.exists(g_args.save_images_dir):
         os.makedirs(g_args.save_images_dir)
 
     test_prompts = get_dataset_prompts(g_args.test_prompts)
     test_prompts = test_prompts[:g_args.test_size]
-    idx = 0
-    for prompt in test_prompts:
-        print("idx:" + str(idx) + " prompt:" + str(prompt))
-        image = get_image_by_prompt(prompt, pipe)
+    for idx in tqdm(range(len(test_prompts)), desc="Generating Images"):
+        prompt = test_prompts[idx]
+        image = get_image_by_prompt(prompt, pipe, latents=latents)
         image.save(os.path.join(g_args.save_images_dir, str(idx) + ".png"))
         with open(os.path.join(g_args.save_images_dir, str(idx) + ".txt"), 'w') as f:
             f.write(prompt)
-        idx = idx + 1
 
 
 def find_image_files(directory):
@@ -353,7 +379,8 @@ def evaluating_coco_result():
     img_files = find_image_files(g_args.save_images_dir)
     image_numpy = []
     caption_list = []
-    for img in img_files:
+    for i in tqdm(range(len(img_files)), desc="Getting Caption List"):
+        img = img_files[i]
         image = Image.open(img)
         image_numpy.append(np.array(image, dtype=np.uint8))
         with open(img[:-3] + 'txt', 'r') as f:
@@ -361,12 +388,11 @@ def evaluating_coco_result():
             caption_list.append(data)
     from tools.clip.clip_encoder import CLIPEncoder
     from tools.fid.fid_score import compute_fid
-    print("start evaluation")
 
     # clip score
     clip_scores = []
-    clip = CLIPEncoder(device=torch.device('cpu'))
-    for k in range(len(caption_list)):
+    clip = CLIPEncoder(device=torch.device('cuda'))
+    for k in tqdm(range(len(caption_list)), desc="Computing Clip Scores"):
         caption = caption_list[k]
         generated = Image.fromarray(image_numpy[k])
         clip_scores.append(
@@ -377,12 +403,13 @@ def evaluating_coco_result():
     print("clip_score:", clip_score)
 
     # fid score
+    print("Computing FID:")
     statistics_path = "./inference/text_to_image/tools/val2014.npz"
-    fid = compute_fid(image_numpy, statistics_path, torch.device('cpu'))
+    fid = compute_fid(image_numpy, statistics_path, torch.device('cuda'))
     print("fid:", fid)
 
 
-def get_image_by_prompt(prompt, pipe):
+def get_image_by_prompt(prompt, pipe, latents=None):
     prompts = [prompt]
     negative_prompt = ["normal quality, low quality, worst quality, low res, blurry, nsfw, nude."]
     if g_args.controlnet_id is not None:
@@ -395,7 +422,7 @@ def get_image_by_prompt(prompt, pipe):
             image = image[:, :, None]
             image = np.concatenate([image, image, image], axis=2)
             image = Image.fromarray(image)
-            image.save(os.path.join(g_args.saved_path, "sd15_canny_control.png"))
+            image.save(os.path.join(g_args.export_path, "sd15_canny_control.png"))
         elif "diffusers/controlnet-canny-sdxl-1.0" in g_args.controlnet_id:
             # load image: input str or PIL.Image.Image
             image = load_image(g_args.input_image)
@@ -405,13 +432,11 @@ def get_image_by_prompt(prompt, pipe):
             image = image[:, :, None]
             image = np.concatenate([image, image, image], axis=2)
             image = Image.fromarray(image)
-            image.save(os.path.join(g_args.saved_path, "sdxl_canny_control.png"))
-        elif "diffusers/controlnet-depth-sdxl-1.0" in g_args.controlnet_id:
-            # load image: input str or PIL.Image.Image
-            image = load_image(g_args.input_image)
-            # get depth image: the process can be modified
-            image = get_depth_map(image)
-            image.save(os.path.join(g_args.saved_path, "sdxl_depth_control.png"))
+            image.save(os.path.join(g_args.export_path, "sdxl_canny_control.png"))
+
+        if "stable-diffusion-3" in g_args.model_id.lower() or "flux" in g_args.model_id.lower():
+            latents = None
+
         # generate image
         image = pipe(
             prompt=prompts,
@@ -422,6 +447,15 @@ def get_image_by_prompt(prompt, pipe):
             latents=latents,
             guidance_scale=8.0
         ).images[0]
+
+    # flux
+    elif "flux.1-dev" in g_args.model_id.lower():
+        image = pipe(
+            prompt=prompts,
+            num_inference_steps=g_args.n_steps,
+            **ADDTIONAL_ARGS['flux-dev']
+        ).images[0]
+
     # diffusion
     else:
         image = pipe(
@@ -437,6 +471,8 @@ def get_image_by_prompt(prompt, pipe):
 
 def main(g_args: argparse.Namespace):
     setup_seed()
+    latents_path = "inference/text_to_image/tools/latents.pt"
+    latents = torch.load(latents_path).to(torch.float16)
     # sdxl controlnet
     if g_args.controlnet_id is not None:
         if 'lllyasviel/control_v11p_sd15_canny' in g_args.controlnet_id:
@@ -463,27 +499,37 @@ def main(g_args: argparse.Namespace):
                 vae=vae,
                 torch_dtype=torch.float16,
             )
-        elif 'diffusers/controlnet-depth-sdxl-1.0' in g_args.controlnet_id:
-            depth_estimator = DPTForDepthEstimation.from_pretrained("Intel/dpt-hybrid-midas").to(device)
-            feature_extractor = DPTFeatureExtractor.from_pretrained("Intel/dpt-hybrid-midas")
-            controlnet = ControlNetModel.from_pretrained(
-                g_args.controlnet_id,
-                variant="fp16",
-                use_safetensors=True,
-                torch_dtype=torch.float16,
-            )
-            vae = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=torch.float16)
-            pipe = StableDiffusionXLControlNetPipeline.from_pretrained(
-                g_args.model_id,
-                controlnet=controlnet,
-                vae=vae,
-                variant="fp16",
-                use_safetensors=True,
-                torch_dtype=torch.float16,
-            )
-            pipe.enable_model_cpu_offload()
         else:
-            raise ValueError(f"Controlnet {g_args.controlnet_id} is not supported. Only support diffusers/controlnet-canny-sdxl-1.0 and diffusers/controlnet-depth-sdxl-1.0")
+            raise ValueError(f"Controlnet {g_args.controlnet_id} is not supported. Only support diffusers/controlnet-canny-sdxl-1.0")
+
+        pipe.to(g_args.device)
+
+    # flux
+    elif "flux.1" in g_args.model_id.lower():
+        pipe = FluxPipeline.from_pretrained(
+                g_args.model_id,
+                torch_dtype=torch.bfloat16,
+                device_map="balanced",
+                )
+        latents = None
+
+    # stable diffusion 3.5
+    elif "stable-diffusion-3.5" in g_args.model_id.lower():
+        pipe = StableDiffusion3Pipeline.from_pretrained(
+                g_args.model_id,
+                torch_dtype=torch.bfloat16
+                )
+        pipe.to(g_args.device)
+        latents = None
+
+    # stable diffusion 3
+    elif "stable-diffusion-3" in g_args.model_id.lower():
+        pipe = StableDiffusion3Pipeline.from_pretrained(
+                g_args.model_id,
+                torch_dtype=torch.float16
+                )
+        pipe.to(g_args.device)
+        latents = None
 
     # stable diffusion
     else:
@@ -492,23 +538,24 @@ def main(g_args: argparse.Namespace):
             torch_dtype=torch.float16,
             variant="fp16" ,
             use_safetensors=True,
+            device_map="balanced",
         )
-    pipe.to(g_args.device)
 
     # Skip quant
     if g_args.skip_quantization:
         prompt = "A cute cat run in city."
-        image = get_image_by_prompt(prompt, pipe)
+        image = get_image_by_prompt(prompt, pipe, latents=latents)
         image.save("orgin_sdxl_example.png")
 
     # Load unet
     elif g_args.load:
         wrapping_model = WrappingModelForExtendInterface(pipe.unet)
-        json_path = os.path.join(g_args.saved_path, g_args.model_name + ".json")
-        safetensors_path = os.path.join(g_args.saved_path, g_args.model_name + ".safetensors")
+        json_path = os.path.join(g_args.export_path, g_args.model_name + ".json")
+        safetensors_path = os.path.join(g_args.export_path, g_args.model_name + ".safetensors")
         wrapping_model = load_params(wrapping_model, json_path=json_path, safetensors_path=safetensors_path)
         pipe.unet = wrapping_model.inner_model
 
+    # quantize
     else:
         # 1. Load pipeline quant config
         with open(g_args.quant_config_file_path) as file:
@@ -525,22 +572,24 @@ def main(g_args: argparse.Namespace):
             prompts_for_calib = get_dataset_prompts(g_args.calib_prompts)
             prompts_for_calib = prompts_for_calib[:g_args.calib_size]
             for module_name in module_names:
-                dump_input_data(module_name, pipe, prompts_for_calib)
+                print(f"\n[INFO]: Dumping input data of {module_name} ...")
+                dump_input_data(module_name, pipe, prompts_for_calib, latents)
 
         # 4. Quantization
         quant_configs = pipeline_config["quant_configs"]
-        if g_args.controlnet_id is None:
-            pipe.to(torch.float32).to("cpu")
         for module_name in module_names:
             if module_name not in quant_configs:
                 continue
-            module_quant_config = quant_configs[module_name]
+            print(f"\n[INFO]: Quantizing {module_name} ...")
 
             # 4-1. Set quant scheme
+            module_quant_config = quant_configs[module_name]
             quant_scheme = module_quant_config["quant_scheme"]
             layer_type_quant_config = {}
             if quant_scheme == 'w_fp8_a_fp8':
                 config = QuantizationConfig(weight=FP8_PER_TENSOR_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
+            elif quant_scheme == 'w_int4_per_channel_sym':
+                config = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
             elif quant_scheme == 'w_int8_per_tensor_sym':
                 config = QuantizationConfig(weight=INT8_PER_TENSOR_SPEC)
             elif quant_scheme == 'w_int8_a_int8':
@@ -561,62 +610,73 @@ def main(g_args: argparse.Namespace):
 
             # 4-4. Quantize module
             quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs, g_args.device)
-        if g_args.controlnet_id is None:
-            pipe.to(g_args.device).to(torch.float16)
 
         if g_args.print_debug_info:
             model_name = g_args.model_id.replace("/", "_")
             with open(f"{model_name}.txt", "w") as f:
                 f.write(str(pipe.__dict__[module_name]))
 
-        # (Optional) Export UNet as safetensor model
-        if g_args.export == "safetensor" and g_args.controlnet_id is not None:
-            dataloader = DumpDatasetFrom(module_name)
-            input_data = dataloader.__getitem__(0)
+        # (Optional) Export
+        if g_args.export == "onnx":
+            # SDXL: export all modules by optimum
+            if g_args.controlnet_id is None and ("stable-diffusion-xl-base-1.0" in g_args.model_id or "sdxl-turbo" in g_args.model_id or "stable-diffusion-v1-5" in g_args.model_id):
+                from optimum.exporters.onnx.convert import onnx_export_from_model
+                print("\n[INFO]: Exporting diffusion model to ONNX ...")
+                dtype = pipe.dtype
+                onnx_export_from_model(
+                    model=pipe.to(torch.float32),
+                    output=g_args.export_path,
+                    monolith=False,
+                    no_post_process=False,
+                    do_validation=True,
+                    _variant='default',
+                    legacy=False,
+                    preprocessors=[],
+                    device='cuda',
+                    no_dynamic_axes=False,
+                    task='text-to-image',
+                    use_subprocess=True,
+                    do_constant_folding=False,
+                    **ADDTIONAL_ARGS['sdxl_shape']
+                )
+                pipe.to(dtype)
+
+            # Export quantized modules one by one
+            else:
+                for module_name in module_names:
+                    if module_name not in quant_configs:
+                        continue
+                    print(f"\n[INFO]: Exporting onnx graph of {module_name} ...")
+                    with torch.inference_mode():
+                        dataloader = DumpDatasetFrom(module_name)
+                        input_data = dataloader.__getitem__(0)
+                        if quant_scheme in ["w_int4_per_channel_sym", "w_uint4_per_group_asym", "w_int4_per_group_sym", "w_uint4_a_bfloat16_per_group_asym"]:
+                            uint4_int4_flag = True
+                        else:
+                            uint4_int4_flag = False
+                        export_dir = g_args.export_path + f"/{module_name}"
+                        export_config = get_export_config()
+                        exporter = ModelExporter(config=export_config, export_dir=export_dir)
+                        exporter.export_onnx_model(pipe.__dict__[module_name], input_data, uint4_int4_flag=uint4_int4_flag)
+
+        elif g_args.export == "safetensor":
             from quark.torch import save_params
-            save_params(pipe.__dict__[module_name], model_type=g_args.model_name, export_dir=g_args.saved_path)
-
-        # (Optional) Export diffusion pipeline as onnx model
-        elif g_args.export == "onnx" and g_args.controlnet_id is None:
-            kwargs_shapes = {
-                'batch_size': 2,
-                'sequence_length': 16,
-                'num_choices': 4,
-                'width': 64,
-                'height': 64,
-                'num_channels': 3,
-                'point_batch_size': 3,
-                'nb_points_per_image': 2,
-                'feature_size': 80,
-                'nb_max_frames': 3000,
-                'audio_sequence_length': 16000
-            }
-
-            from optimum.exporters.onnx.convert import onnx_export_from_model
-            onnx_export_from_model(
-                model=pipe.to(torch.float32),
-                output=g_args.onnx_path,
-                monolith=False,
-                no_post_process=False,
-                do_validation=True,
-                _variant='default',
-                legacy=False,
-                preprocessors=[],
-                device='cuda',
-                no_dynamic_axes=False,
-                task='text-to-image',
-                use_subprocess=True,
-                do_constant_folding=False,
-                **kwargs_shapes
-            )
+            for module_name in module_names:
+                if module_name not in quant_configs:
+                    continue
+                print(f"\n[INFO]: Exporting {module_name} to safetensors ...")
+                dataloader = DumpDatasetFrom("vae.decoder") if module_name == "vae" else DumpDatasetFrom(module_name)
+                input_data = dataloader.__getitem__(0)
+                save_params(pipe.__dict__[module_name], model_type=module_name, export_dir=g_args.export_path)
 
     if len(g_args.prompt.strip()) != 0:
-        image = get_image_by_prompt(g_args.prompt, pipe)
+        image = get_image_by_prompt(g_args.prompt, pipe, latents)
         save_name = g_args.prompt.replace(" ", "_").replace(".", "_")
-        image.save(os.path.join(g_args.saved_path, save_name + ".png"))
+        image.save(os.path.join(g_args.export_path, save_name + ".png"))
 
     if g_args.test:
-        test_coco2014_dataset(pipe)
+        print("\n[INFO]: Evaluating model ...")
+        test_coco2014_dataset(pipe, latents)
         evaluating_coco_result()
 
 
@@ -650,9 +710,8 @@ if __name__ == "__main__":
     # Argument for save model
     parser.add_argument("--load", action="store_true", help="Load a pre-exported model for inference.")
     parser.add_argument("--model_name", type=str, default="sdxl", help="Name of the model to be loaded or exported.")
-    parser.add_argument("--saved_path", default="./", type=str, help="Folder path to store quantized models.")
-    parser.add_argument("--export", default=None, choices=["safetensor", "onnx", None])
-    parser.add_argument("--onnx_path", default="./", type=str)
+    parser.add_argument("--export", default=None, type=str, choices=["safetensor", "onnx", None])
+    parser.add_argument("--export_path", default="./quantized_models", type=str, help="Folder path to store quantized models.")
 
     # Argument for evaluation
     parser.add_argument("--test", action="store_true", help="Run coco2014 test dataset.")
