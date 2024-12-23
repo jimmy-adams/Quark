@@ -41,6 +41,8 @@ AutoFP
 AutoMixprecision
 AutoMixUseFastFT
 AutoModelForCausalLM
+AutoSearch
+AutoSearchConfig
 AutoSmoothQuant
 AutoTokenizer
 AveragePool
