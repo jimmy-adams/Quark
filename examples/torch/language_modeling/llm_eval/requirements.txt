@@ -4,9 +4,11 @@ immutabledict
 langdetect
 lm-eval
 nltk>= 3.9.1
+numpy==1.26.4
 onnx
-onnxruntime==1.19.2
+onnxruntime
 onnxruntime_extensions
+onnxruntime_genai
 optimum
 py7zr
 rouge_score

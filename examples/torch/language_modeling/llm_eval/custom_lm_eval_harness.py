@@ -8,6 +8,7 @@ from typing import Optional, Union
 
 from lm_eval import utils
 from lm_eval.models.huggingface import HFLM
+from lm_eval.api.model import LM
 from lm_eval.models.utils import (
     get_dtype,
 )
@@ -136,3 +137,50 @@ class LMEvalModelWrapper(HFLM):
                     return self.model(inps, attention_mask=attention_mask).logits
             else:
                 return self.model(inps).logits
+
+
+class LMEvalModelGenWrapper(LM):
+
+    def __init__(
+        self,
+        predictions_path="",
+        eor="<done>",
+        limit=None,
+        **kwargs,
+    ) -> None:
+        super().__init__()
+        self.predictions_path = predictions_path
+        self.limit = limit
+        self.eor = eor
+
+
+    def generate_until(self, requests, disable_tqdm: bool = False):
+        resps = [" "] * len(requests)
+        with open(self.predictions_path, "r") as preds_file:
+            self.predictions = preds_file.read().strip().rstrip(self.eor).split(self.eor)
+
+        resps = self.predictions
+
+        if len(self.predictions) != len(requests):
+            raise ValueError(f"Predictions len - {len(self.predictions)}, Requests len - {len(requests)}. Did you set --limit?")
+
+        if self.limit is not None:
+            self.predictions = self.predictions[0:self.limit]
+            eval_logger.info(f"Sliced predictions to len {self.predictions}; limit set to {self.limit}")
+
+        until_tokens = [request.args[1]['until'] for request in requests]
+
+        res = []
+        for resp, tokens in zip(resps, until_tokens):
+            resp_candidates = []
+            s = ""
+            for until_token in tokens:
+                resp_candidates.append(resp.split(until_token)[0])
+            res.append(min(resp_candidates, key=len))
+        return res
+
+    def loglikelihood(self, requests, disable_tqdm: bool = False):
+        pass
+
+    def loglikelihood_rolling(self, requests, disable_tqdm: bool = False):
+        pass

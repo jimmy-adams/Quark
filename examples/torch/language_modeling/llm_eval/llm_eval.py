@@ -20,9 +20,17 @@ from transformers import AutoTokenizer, tokenization_utils_base, AutoConfig
 import csv
 from llm_utils.export_import_hf_model import import_hf_model
 
-
 from optimum.onnxruntime import ORTModelForCausalLM
 from onnxruntime import InferenceSession
+from utilities import get_dtype, _adjust_config, generate_torch, generate_onnx_oga
+from lm_eval.tasks import TaskManager, get_task_dict
+from lm_eval.evaluator_utils import get_task_list
+from lm_eval.api.task import Task
+import json
+import custom_lm_eval_harness
+
+
+from quark.torch import ModelImporter
 
 # Get model for PPL
 def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, import_model_dir: str, seq_len: int, device: str, multi_gpu: bool) -> tuple[nn.Module, AutoTokenizer, tokenization_utils_base.BatchEncoding]:
@@ -37,7 +45,6 @@ def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, i
         model_obj = ORTModelForCausalLM(session, config, use_cache=True, use_io_binding=False)
     else:
         if model_reload:
-            from quark.torch import ModelImporter
             if import_file_format == "quark_format":
                 print("\nRestore quantized model from quark_format file ...")
                 importer = ModelImporter(model_info_dir=import_model_dir)
@@ -57,7 +64,6 @@ def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, i
         testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
     return model_obj, tokenizer, testenc
 
-
 # Create model for tasks
 def create_from_arg_obj(
     cls: Type[T], arg_dict: dict, additional_config: Optional[dict] = None
@@ -74,7 +80,6 @@ def create_from_arg_obj(
     model_obj = cls(model)
 
     if model_reload:
-        from quark.torch import ModelImporter
         import_file_format = arg_dict.pop("import_file_format", None)
         if import_file_format == "quark_format":
             importer = ModelImporter(model_info_dir=import_model_dir)
@@ -84,6 +89,58 @@ def create_from_arg_obj(
 
     return model_obj
 
+# Retrieve dataset in offline mode
+def get_dataset(task_name, num_fewshot, limit=None, cache_requests=False, rewrite_requests_cache=False, system_instruction=None, apply_chat_template=False, fewshot_as_multiturn=False):
+
+    def save_data(data, filename):
+        with open(filename, "w") as file:
+            for sample in data:
+                file.write(sample + "\n")
+    if limit is not None:
+        limit = int(limit)
+
+    task_manager = TaskManager("INFO")
+    task_dict = get_task_dict(task_name, task_manager)
+    task_dict = _adjust_config(task_dict, num_fewshot=args.num_fewshot)
+
+    eval_tasks = get_task_list(task_dict)
+    for task_output in eval_tasks:
+        task: Task = task_output.task
+        task.build_all_requests(
+            limit=limit,
+            rank=0,
+            world_size=1,
+            cache_requests=cache_requests,
+            rewrite_requests_cache=rewrite_requests_cache,
+            system_instruction=system_instruction,
+            apply_chat_template=apply_chat_template,
+            fewshot_as_multiturn=fewshot_as_multiturn,
+            chat_template=None,
+            tokenizer_name=getattr(lm, "tokenizer_name", "")
+            if apply_chat_template
+            else "",
+        )
+
+        inputs = []
+        references = []
+        doc_iterator = task.doc_iterator(rank=0, limit=limit, world_size=1)
+        for doc_id, doc in doc_iterator:
+            if task._config.num_fewshot > 0 or num_fewshot is not None:
+                # get the input w/the fewshot examples
+                input = task.instances[doc_id].arguments[0]
+                inputs.append(input)
+            elif num_fewshot == 0 or num_fewshot is None:
+                inputs.append(task.doc_to_text(doc))
+
+            references.append(task.doc_to_target(doc))
+
+        with open(f"{task_name}_inputs_limit-{str(limit)}.json", "w") as f:
+            json.dump(inputs, f, indent=4)
+        with open(f"{task_name}_references_limit-{str(limit)}.json", "w") as f:
+            json.dump(references, f, indent=4)
+
+    print("Inputs saved")
+    print("References saved")
 
 def setup_parser_with_modelopt_args():
     """
@@ -122,6 +179,20 @@ def setup_parser_with_modelopt_args():
     parser.add_argument("--rouge", action="store_true")
     parser.add_argument("--meteor", action="store_true")
     parser.add_argument("--datasets", help="comma seperated dataset selection for rouge or meteor evaluation", type=str, metavar="datset1,dataset2")
+    parser.add_argument("--mode", help="standard (end-to-end generation & evals), offline (decoupled generation and evals)", default="standard", type=str)
+
+    # arguments for offline mode
+    parser.add_argument('--eor', type=str, required=False, default='<EOR>', help='token differentiating between responses--needed for parsing')
+    parser.add_argument('--predictions_path', type=str, required=False, default=None, help='directory of predictions.txt')
+    parser.add_argument('--retrieve_dataset', help='retrieve inputs and references for specified dataset', action="store_true")
+    parser.add_argument('--eval_mode', help='run evaluation on provided predictions.txt for specified task', action="store_true")
+    parser.add_argument("--predict_mode", help="get predictions for provided model and inputs.txt", action="store_true")
+    parser.add_argument("--inputs_path", type=str, help="directory of inputs.txt", default=None)
+    parser.add_argument("--dtype", type=str, required=False, help="load torch model in dtype", default="fp32", choices=["fp16", "bf16", "fp32"])
+    # setting all the random seeds -- aligned with the default vals in lm_eval_harness
+    parser.add_argument('--random_seed', type=int, required=False, default=0, help='random seed')
+    parser.add_argument('--numpy_random_seed', type=int, required=False, default=1234, help='np rand seed')
+    parser.add_argument('--torch_random_seed', type=int, required=False, default=1234, help='torch rand seed')
 
     return parser
 
@@ -137,69 +208,114 @@ if __name__ == "__main__":
         args.trust_remote_code = None
 
     args.model_args = model_args
-    metrics = []
 
-    # PPL
-    if args.ppl or args.use_ppl_eval_for_kv_cache or args.rouge or args.meteor:
-        # load the model
-        model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.model_reload, args.import_file_format, args.import_model_dir, args.seq_len, args.device, args.multi_gpu)
+    # functionality for end-to-end model predictions and evaluation
+    if(args.mode == "standard"):
+        metrics = []
 
-        if args.ppl or args.use_ppl_eval_for_kv_cache:
-            # eval model ppl
-            if args.ppl:
-                ppl = ppl_eval(model_obj, testenc, args.device)
-                print("\n[INFO] Perplexity: {}".format(ppl.item()))
-                metrics.append(['Perplexity', ppl.cpu().numpy()])
-            elif args.use_ppl_eval_for_kv_cache:
-                ppl_eval_for_kv_cache(model_obj, testenc, args.use_ppl_eval_for_kv_cache_context_size, args.use_ppl_eval_for_kv_cache_sample_size, args.use_ppl_eval_for_kv_cache_patch_size, args.device)
+        # PPL
+        if args.ppl or args.use_ppl_eval_for_kv_cache or args.rouge or args.meteor:
+            # load the model
+            model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.model_reload, args.import_file_format, args.import_model_dir, args.seq_len, args.device, args.multi_gpu)
 
-        # ROUGE and METEOR
-        if args.rouge or args.meteor:
-            requested_datasets = args.datasets.split(",")
-            for dataset in requested_datasets:
-                generations = rouge_meteor_generations(args, dataset, model_obj, tokenizer)
-                if args.rouge:
-                    rouge_scores = rouge_eval(dataset, generations)
-                    print(f'\n[INFO] {dataset} ROUGE: {rouge_scores}')
-                    metrics.append([f"{dataset} ROUGE: ", rouge_scores])
-                if args.meteor:
-                    meteor_scores = meteor_eval(dataset, generations)
-                    print(f'\n[INFO] {dataset} METEOR: {meteor_scores}')
-                    metrics.append([f"{dataset} METEOR: ", meteor_scores])
+            if args.ppl or args.use_ppl_eval_for_kv_cache:
+                # eval model ppl
+                if args.ppl:
+                    ppl = ppl_eval(model_obj, testenc, args.device)
+                    print("\n[INFO] Perplexity: {}".format(ppl.item()))
+                    metrics.append(['Perplexity', ppl.cpu().numpy()])
+                elif args.use_ppl_eval_for_kv_cache:
+                    ppl_eval_for_kv_cache(model_obj, testenc, args.use_ppl_eval_for_kv_cache_context_size, args.use_ppl_eval_for_kv_cache_sample_size, args.use_ppl_eval_for_kv_cache_patch_size, args.device)
 
-    # LM EVAL HARNESS TASKS
-    if args.tasks is not None:
-        if args.model == "hf":
-            import custom_lm_eval_harness
-            model_args.update(
-                {
-                    "model_reload": args.model_reload,
-                    "import_file_format": args.import_file_format,
-                    "import_model_dir": args.import_model_dir,
-                    "device": args.device,
-                    "parallelize": args.multi_gpu
-                })
-            model_obj = custom_lm_eval_harness.LMEvalModelWrapper(**model_args)
-            args.model = model_obj
+            # ROUGE and METEOR
+            if args.rouge or args.meteor:
+                requested_datasets = args.datasets.split(",")
+                for dataset in requested_datasets:
+                    generations = rouge_meteor_generations(args, dataset, model_obj, tokenizer)
+                    if args.rouge:
+                        rouge_scores = rouge_eval(dataset, generations)
+                        print(f'\n[INFO] {dataset} ROUGE: {rouge_scores}')
+                        metrics.append([f"{dataset} ROUGE: ", rouge_scores])
+                    if args.meteor:
+                        meteor_scores = meteor_eval(dataset, generations)
+                        print(f'\n[INFO] {dataset} METEOR: {meteor_scores}')
+                        metrics.append([f"{dataset} METEOR: ", meteor_scores])
+
+        # LM EVAL HARNESS TASKS
+        if args.tasks is not None:
+            if args.model == "hf":
+                model_args.update(
+                    {
+                        "model_reload": args.model_reload,
+                        "import_file_format": args.import_file_format,
+                        "import_model_dir": args.import_model_dir,
+                        "device": args.device,
+                        "parallelize": args.multi_gpu
+                    })
+                model_obj = custom_lm_eval_harness.LMEvalModelWrapper(**model_args)
+                args.model = model_obj
+                cli_evaluate(args)
+            else:
+                lm_eval.api.registry.get_model(args.model).create_from_arg_obj = classmethod(create_from_arg_obj)
+                model_args.update(
+                    {
+                        "model_reload": args.model_reload,
+                        "import_file_format": args.import_file_format,
+                        "import_model_dir": args.import_model_dir,
+                        "device": args.device,
+                        "parallelize": args.multi_gpu
+                    })
+                cli_evaluate(args)
+
+        # save result into csv
+        if args.save_metrics_to_csv:
+            Path(args.metrics_output_dir).mkdir(parents=True, exist_ok=True)
+            evaluation_metrics_path = Path(args.metrics_output_dir, 'evaluation_metrics.csv').as_posix()
+            with open(evaluation_metrics_path, mode='w', newline='') as file:
+                writer = csv.writer(file)
+                for metric in metrics:
+                    writer.writerow(metric)
+            print(f"[INFO] Saved evaluation_metrics to {evaluation_metrics_path}.")
+
+    # decoupled predictions and evaluations
+    elif(args.mode == "offline"):
+        if("," in args.tasks):
+            raise ValueError("Please provide only 1 task")
+
+        task_name = args.tasks
+        if args.retrieve_dataset:
+            print("Retrieving dataset...")
+            get_dataset(task_name, num_fewshot=args.num_fewshot, limit=args.limit)
+
+        if args.eval_mode:
+            print("In eval mode...")
+            if(args.predictions_path is None):
+                raise TypeError("Please specifiy a predictions path")
+
+            model_args.update({
+                "predictions_path": args.predictions_path,
+                "eor": args.eor
+            })
+            eval_LM = custom_lm_eval_harness.LMEvalModelGenWrapper(**model_args)
+            args.model = eval_LM
             cli_evaluate(args)
-        else:
-            lm_eval.api.registry.get_model(args.model).create_from_arg_obj = classmethod(create_from_arg_obj)
-            model_args.update(
-                {
-                    "model_reload": args.model_reload,
-                    "import_file_format": args.import_file_format,
-                    "import_model_dir": args.import_model_dir,
-                    "device": args.device,
-                    "parallelize": args.multi_gpu
-                })
-            cli_evaluate(args)
 
-    # save result into csv
-    if args.save_metrics_to_csv:
-        Path(args.metrics_output_dir).mkdir(parents=True, exist_ok=True)
-        evaluation_metrics_path = Path(args.metrics_output_dir, 'evaluation_metrics.csv').as_posix()
-        with open(evaluation_metrics_path, mode='w', newline='') as file:
-            writer = csv.writer(file)
-            for metric in metrics:
-                writer.writerow(metric)
-        print(f"[INFO] Saved evaluation_metrics to {evaluation_metrics_path}.")
+        if args.predict_mode:
+            print("In prediction only mode...")
+            # parse the inputs.json file
+            with open(str(args.inputs_path), "r") as f:
+                inputs = json.load(f)
+
+            filename = args.inputs_path.replace("inputs", "predictions")
+            if(args.import_file_format == "onnx_format"):
+                predictions = generate_onnx_oga(args, inputs, args.import_model_dir)
+                filename = args.import_file_format + "_" + filename
+            elif(args.import_file_format == "hf_format"):
+                dtype = get_dtype(args.dtype)
+                predictions = generate_torch(args, task_name, inputs, model_args["pretrained"], dtype=dtype)
+                filename = args.import_file_format + "_" + args.dtype + "_" + filename
+
+            # save predictions
+            with open(filename, "w") as file:
+                for prediction in predictions:
+                    file.write(prediction + f"\n{args.eor}\n")
