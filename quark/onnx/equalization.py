@@ -322,21 +322,23 @@ class Equalization(Optimize):
         model_weight_name_dict = get_model_weight_name_dict(self.model.graph)
         clip_min = get_weight_from_weight_name(clip_node.input[1], model_weight_name_dict)
         clip_max = get_weight_from_weight_name(clip_node.input[2], model_weight_name_dict)
-        zero_compare = np.allclose(onnx.numpy_helper.to_array(clip_min), 0.0)
-        six_compare = np.allclose(onnx.numpy_helper.to_array(clip_max), 6.0)
-        if zero_compare and six_compare:
-            relu_node = onnx.helper.make_node("Relu",
-                                              inputs=[clip_node.input[0]],
-                                              outputs=clip_node.output,
-                                              name=clip_node.name)
-            nodes_to_remove.append(clip_node)
-            self.model.graph.node.extend([relu_node])
-            initializers_to_remove.append(clip_min.name)
-            initializers_to_remove.append(clip_max.name)
 
-            logger.debug(
-                f"Replace node.name: {clip_node.name} from op_type: {clip_node.op_type} to op_type: {relu_node.op_type} "
-            )
+        if clip_min and clip_max:
+            zero_compare = np.allclose(onnx.numpy_helper.to_array(clip_min), 0.0)
+            six_compare = np.allclose(onnx.numpy_helper.to_array(clip_max), 6.0)
+            if zero_compare and six_compare:
+                relu_node = onnx.helper.make_node("Relu",
+                                                  inputs=[clip_node.input[0]],
+                                                  outputs=clip_node.output,
+                                                  name=clip_node.name)
+                nodes_to_remove.append(clip_node)
+                self.model.graph.node.extend([relu_node])
+                initializers_to_remove.append(clip_min.name)
+                initializers_to_remove.append(clip_max.name)
+
+                logger.debug(
+                    f"Replace node.name: {clip_node.name} from op_type: {clip_node.op_type} to op_type: {relu_node.op_type} "
+                )
         self.model = remove_nodes(self.model, nodes_to_remove)
         return initializers_to_remove
 

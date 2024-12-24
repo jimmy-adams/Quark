@@ -67,6 +67,7 @@ class DoubleConvModel(nn.Module):
         x = self.conv1(x)
         x = self.relu(x)
         x = self.conv2(x)
+        x = torch.clip(x, 0, 6)
         x = self.global_avg_pool(x)
         x = torch.flatten(x, 1)
         x = self.fc(x)
