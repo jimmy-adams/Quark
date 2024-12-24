@@ -38,6 +38,16 @@ python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PAT
 
 **Note**: When using convert_fp32_to_fp16 in quark.onnx, it requires onnxsim to simplify the ONNX model. Please make sure that onnxsim is installed by using 'python -m pip install onnxsim'.
 
+## Convert a float32 model to a bfp16 model
+
+Since there are more and more bfp16 deployment demands. We need a conversion tool to directly convert a float32 model to a bfp16 model.
+
+Use the convert_fp32_to_bfp16 tool to convert a float32 model to a bfp16 model:
+
+```bash
+python -m quark.onnx.tools.convert_fp32_to_bfp16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH
+```
+
 ## Convert a NCHW input model to a NHWC model
 
 Given that some models are designed with an input shape of NCHW instead of NHWC, it's recommended to convert an NCHW input model to NHWC before quantizing a float32 model.
