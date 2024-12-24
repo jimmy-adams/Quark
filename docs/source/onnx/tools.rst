@@ -74,3 +74,17 @@ Use the convert_u16u8_to_u8u8 tool to do the conversion:
 ::
 
    python -m quark.onnx.tools.convert_u16u8_to_u8u8 --input [INPUT_PATH] --output [OUTPUT_PATH]
+
+Replace `inf` and `-inf` values in ONNX model weights
+-----------------------------------------------------
+
+Replace `inf` or `-inf` values in ONNX model weights using the replace_inf_weights tool with a specified value.
+
+Use the replace_inf_weights tool to do the conversion:
+
+::
+
+   python -m quark.onnx.tools.replace_inf_weights --input_model [INPUT_MODEL_PATH] --output_model [OUTPUT_MODEL_PATH] --replace_inf_value [REPLACE_INF_VALUE]
+
+.. note::
+   The default replacement value is `10000.0`. This may lead to precision degradation. Adjust the replacement value based on your model and application needs.
