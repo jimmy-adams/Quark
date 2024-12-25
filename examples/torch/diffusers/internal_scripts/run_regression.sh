@@ -71,6 +71,7 @@ python quantize_diffusers.py \
   --model_id ${model_id} \
   --quant_config_file_path models/stabilityai/stable-diffusion-xl-base-1.0_w_fp8_a_fp8.json \
   --load \
+  --model_name unet \
   --export_path ./ \
   --test \
   --test_size 50 \
@@ -98,6 +99,7 @@ python quantize_diffusers.py \
   --model_id ${model_id} \
   --quant_config_file_path models/stabilityai/stable-diffusion-xl-base-1.0_unet.json \
   --load \
+  --model_name unet \
   --export_path ./ \
   --test \
   --test_size 50 \
