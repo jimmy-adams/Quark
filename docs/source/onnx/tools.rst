@@ -18,6 +18,17 @@ float32 model:
 .. note::
     When using convert_fp16_to_fp32 in Quark ONNX, it requires onnxsim to simplify the ONNX model. Please make sure that onnxsim is installed by using 'python -m pip install onnxsim'.
 
+Convert a float32 model to a bfp16 model
+------------------------------------------
+
+Since there are more and more bfp16 deployment demands. We need a conversion tool to directly convert a float32 model to a bfp16 model.
+
+Use the convert_fp32_to_bfp16 tool to convert a float32 model to a bfp16 model:
+
+::
+
+    python -m quark.onnx.tools.convert_fp32_to_bfp16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH
+
 Convert a NCHW input model to a NHWC model
 ------------------------------------------
 
@@ -74,6 +85,17 @@ Use the convert_u16u8_to_u8u8 tool to do the conversion:
 ::
 
    python -m quark.onnx.tools.convert_u16u8_to_u8u8 --input [INPUT_PATH] --output [OUTPUT_PATH]
+
+Evaluate accuracy between 2 image folders
+-----------------------------------------------
+
+We often need to compare the differences in output images before and after quantization. Currently, we support four metrics: cosine similarity, L2 loss, PSNR, and VMAF, as well as three formats: JPG, PNG and NPY.
+
+Use the evaluate tool:
+
+::
+
+    python -m quark.onnx.tools.evaluate.py --folder1 [IMAGE_FOLDER_1_PATH] --folder2 [IMAGE_FOLDER_2_PATH]
 
 Replace `inf` and `-inf` values in ONNX model weights
 -----------------------------------------------------

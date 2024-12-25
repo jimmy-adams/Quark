@@ -335,6 +335,7 @@ PRelu
 pretrained
 proj
 proto
+PSNR
 pth
 ptq
 PTQ
@@ -480,6 +481,7 @@ VitisLSTM
 VitisQuantFormat
 VitisQuantizeLinear
 VitisQuantType
+VMAF
 WeightScaled
 WeightsOnly
 WeightsSymmetric
