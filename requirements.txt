@@ -1,7 +1,7 @@
 ninja
 numpy
 onnx>=1.16.0
-onnxruntime>=1.17.0,<1.20.0
+onnxruntime>=1.17.0,<1.21.0
 onnxruntime_extensions>=0.4.2
 onnxsim
 pandas
