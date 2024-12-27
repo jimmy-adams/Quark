@@ -20,7 +20,7 @@ from onnx import onnx_pb as onnx_proto
 import onnx.helper as helper
 from onnx.reference import ReferenceEvaluator
 from onnx.onnx_ml_pb2 import TensorProto, NodeProto, ModelProto, GraphProto
-from onnx import shape_inference
+from onnx import numpy_helper, shape_inference
 import onnxruntime as ort
 from onnxruntime import __version__ as OrtVersion
 from onnxruntime.quantization.calibrate import (CalibrationDataReader, CalibrationMethod)
@@ -3055,3 +3055,107 @@ def get_fake_tensor_range(model: onnx.ModelProto) -> Dict[str, tuple[np.ndarray[
         for output_ in node.output:
             fake_dict[output_] = (np.array([0.0]).astype(np.float32), np.array([1.0]).astype(np.float32))
     return fake_dict
+
+
+def convert_nparray(qType: Any, arr: np.ndarray[Any, Any]) -> Any:
+    onnx_model = helper.make_model(
+        helper.make_graph(
+            [helper.make_node("Cast", ["X"], ["Y"], to=qType)],
+            "qu",
+            [helper.make_tensor_value_info("X", onnx_proto.TensorProto.FLOAT, None)],
+            [helper.make_tensor_value_info("Y", qType, None)],
+        ))
+    ref = ReferenceEvaluator(onnx_model)
+    return ref.run(None, {"X": arr})[0]
+
+
+def convert_fp32_to_bf16(model: ModelProto, qType: Any) -> ModelProto:
+    remove_init_list = []
+    add_init_list = []
+    for init in model.graph.initializer:
+        if init.data_type == 1:
+            float_init = onnx.numpy_helper.to_array(init)
+            bfloat16_init = convert_nparray(qType, float_init)
+
+            q_weight_initializer = onnx.TensorProto()
+            q_weight_initializer.data_type = qType
+            q_weight_initializer.dims.extend(init.dims)
+            q_weight_initializer.name = init.name
+            q_weight_initializer.raw_data = bfloat16_init.flatten().copy().tobytes()
+            remove_init_list.append(init)
+            add_init_list.append(q_weight_initializer)
+    for init in remove_init_list:
+        model.graph.initializer.remove(init)
+    for q_weight_initializer in add_init_list:
+        model.graph.initializer.append(q_weight_initializer)
+
+    for node in model.graph.node:
+        if node.op_type == "Constant":
+            for attr in node.attribute:
+                if attr.name == "value" and attr.t.data_type == 1:
+                    array = numpy_helper.to_array(attr.t)
+                    bfloat16_array = convert_nparray(qType, array)
+                    new_tensor = numpy_helper.from_array(bfloat16_array)
+                    new_tensor.data_type = qType
+                    attr.t.CopyFrom(new_tensor)
+
+    for node in model.graph.node:
+        if node.op_type == "Cast":
+            for attr in node.attribute:
+                if attr.name == "to" and attr.i == 1:
+                    attr.i = 16
+
+    add_node_list = []
+
+    input_list = []
+    for input_tensor in model.graph.input:
+        if input_tensor.type.tensor_type.elem_type == 1:
+            input_list.append(input_tensor.name)
+    for node in model.graph.node:
+        for i in range(len(node.input)):
+            input_ = node.input[i]
+            if input_ in input_list:
+                node.input[i] = input_ + "_cast"
+                cast_node = onnx.helper.make_node("Cast",
+                                                  inputs=[input_],
+                                                  outputs=[input_ + "_cast"],
+                                                  to=onnx_proto.TensorProto.BFLOAT16)
+                add_node_list.append(cast_node)
+
+    input_to_node: Dict[str, List[NodeProto]] = {}
+    for node in model.graph.node:
+        for input_ in node.input:
+            if input_ not in input_to_node:
+                input_to_node[input_] = []
+            input_to_node[input_].append(node)
+
+    output_to_node = {}
+    for node in model.graph.node:
+        for output_ in node.output:
+            output_to_node[output_] = node
+
+    output_list = []
+    for output_tensor in model.graph.output:
+        if output_tensor.type.tensor_type.elem_type == 1:
+            output_list.append(output_tensor.name)
+    for node in model.graph.node:
+        for i in range(len(node.output)):
+            output_ = node.output[i]
+            if output_ in output_list:
+                node.output[i] = output_ + "_cast"
+                cast_node = onnx.helper.make_node("Cast",
+                                                  inputs=[output_ + "_cast"],
+                                                  outputs=[output_],
+                                                  to=onnx_proto.TensorProto.FLOAT)
+                add_node_list.append(cast_node)
+                if output_ in input_to_node:
+                    for after_node in input_to_node[output_]:
+                        for j in range(len(after_node.input)):
+                            input_ = after_node.input[j]
+                            if input_ == output_:
+                                after_node.input[j] = output_ + "_cast"
+
+    for cast_node in add_node_list:
+        model.graph.node.append(cast_node)
+
+    return model

@@ -38,6 +38,16 @@ python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PAT
 
 **Note**: When using convert_fp32_to_fp16 in quark.onnx, it requires onnxsim to simplify the ONNX model. Please make sure that onnxsim is installed by using 'python -m pip install onnxsim'.
 
+## Convert a float32 model to a bfloat16 model
+
+Since there are more and more bfloat16 deployment demands. We need a conversion tool to convert a float32 model to a bfloat16 model. We provide 4 bfloat16 implementation formats: vitisqdq, with_cast, simulate_bf16 and bf16. The vitisqdq means that the bfloat16 conversion is implemented by inserting VitisQDQ of bfloat16. The with_cast means that the bfloat16 conversion is implemented by inserting Cast operations to convert from float32 to bfloat16. The simulate_bf16 means that the bfloat16 conversion is implemented by that all bfloat16 weights are stored as float format. The bf16 means that the bfloat16 conversion is implemented by that the float model is directly converted to bfloat16 and only the input and output are remained as float. The default value is with_cast.
+
+Use the convert_fp32_to_bf16 tool to convert a float32 model to a bfloat16 model:
+
+```bash
+python -m quark.onnx.tools.convert_fp32_to_bf16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFLOAT_16_ONNX_MODEL_PATH --format $BFLOAT_FORMAT
+```
+
 ## Convert a float32 model to a bfp16 model
 
 Since there are more and more bfp16 deployment demands. We need a conversion tool to directly convert a float32 model to a bfp16 model.

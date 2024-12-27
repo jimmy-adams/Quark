@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import copy
+import onnx
 import unittest
 import numpy as np
 import torch
@@ -10,11 +11,14 @@ import torch.nn as nn
 import onnxruntime
 
 from pathlib import Path
+from onnx import helper, TensorProto
+from onnx import onnx_pb as onnx_proto
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import BF16_CONFIG
 from quark.onnx.quantization.config.config import Config
 from quark.shares.utils.testing_utils import use_temporary_directory
+from quark.onnx.quant_utils import convert_fp32_to_bf16
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -73,7 +77,7 @@ class DoubleConvModel(nn.Module):
         return x
 
 
-def prepare_model(output_dir):
+def prepare_conv_model(output_dir):
     torch.manual_seed(42)
     model = DoubleConvModel()
 
@@ -90,6 +94,58 @@ def prepare_model(output_dir):
     print(f'Model has been saved to {onnx_model_path}')
     return onnx_model_path, onnx_quantized_model_path
 
+def prepare_constant_model(output_dir):
+    value = np.array([1, 2, 3], dtype=np.float32)
+    const_tensor = onnx.numpy_helper.from_array(value, name="const_value")
+
+    constant_node = helper.make_node("Constant", inputs = [], outputs = ["const_output"], value = const_tensor)
+
+    graph = helper.make_graph(nodes = [constant_node], name = "ConstantGraph", inputs = [], outputs = [helper.make_tensor_value_info("const_output", onnx.TensorProto.FLOAT, [3])], initializer = [])
+
+    model = helper.make_model(graph, producer_name="constant-model")
+    fp32_model_path = Path(output_dir, 'constant_model.onnx').as_posix()
+    bf16_model_path = Path(output_dir, "constant_model_bf16.onnx").as_posix()
+    onnx.save(model, fp32_model_path)
+    return fp32_model_path, bf16_model_path
+
+def prepare_cast_model(output_dir):
+    input_tensor = helper.make_tensor_value_info("input", TensorProto.INT32, [1, 3, 5, 5])
+    output_tensor = helper.make_tensor_value_info("output", TensorProto.FLOAT, [1, 1, 3, 3])
+
+    cast_node = helper.make_node(op_type = "Cast", inputs = ["input"], outputs = ["cast_output"], to = TensorProto.FLOAT, name = "CastToFloat32")
+
+    weight_tensor = helper.make_tensor(name = "conv_weight", data_type = TensorProto.FLOAT, dims = [1, 3, 3, 3], vals = np.random.randn(1, 3, 3, 3).astype(np.float32).flatten().tolist())
+
+    conv_node = helper.make_node(op_type = "Conv", inputs = ["cast_output", "conv_weight"], outputs = ["output"], name = "ConvNode")
+
+    graph = helper.make_graph(nodes = [cast_node, conv_node], name = "CastAndConvGraph", inputs = [input_tensor], outputs = [output_tensor], initializer = [weight_tensor])
+
+    model = helper.make_model(graph, producer_name="onnx-cast-and-conv-example")
+    fp32_model_path = Path(output_dir, 'cast_model.onnx').as_posix()
+    bf16_model_path = Path(output_dir, "cast_model_bf16.onnx").as_posix()
+    onnx.save(model, fp32_model_path)
+    return fp32_model_path, bf16_model_path
+
+def prepare_2output_model(output_dir):
+    input_tensor = helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 3, 5, 5])
+    conv1_output_tensor = helper.make_tensor_value_info("conv1_output", TensorProto.FLOAT, [1, 4, 3, 3])
+    final_output_tensor = helper.make_tensor_value_info("output", TensorProto.FLOAT, [1, 2, 1, 1])
+
+    conv1_weight = helper.make_tensor(name = "conv1_weight", data_type = TensorProto.FLOAT, dims = [4, 3, 3, 3], vals = np.random.randn(4, 3, 3, 3).astype(np.float32).flatten().tolist())
+
+    conv2_weight = helper.make_tensor(name = "conv2_weight", data_type = TensorProto.FLOAT, dims = [2, 4, 3, 3], vals = np.random.randn(2, 4, 3, 3).astype(np.float32).flatten().tolist())
+
+    conv1_node = helper.make_node(op_type = "Conv", inputs = ["input", "conv1_weight"], outputs = ["conv1_output"], name = "Conv1")
+
+    conv2_node = helper.make_node(op_type = "Conv", inputs = ["conv1_output", "conv2_weight"], outputs = ["output"], name = "Conv2")
+
+    graph = helper.make_graph(nodes = [conv1_node, conv2_node], name = "TwoConvGraph", inputs = [input_tensor], outputs = [conv1_output_tensor, final_output_tensor], initializer = [conv1_weight, conv2_weight])
+
+    model = helper.make_model(graph, producer_name="onnx-two-conv-example")
+    fp32_model_path = Path(output_dir, '2output_model.onnx').as_posix()
+    bf16_model_path = Path(output_dir, "2output_model_bf16.onnx").as_posix()
+    onnx.save(model, fp32_model_path)
+    return fp32_model_path, bf16_model_path
 
 def prepare_config():
     config_copy = copy.deepcopy(BF16_CONFIG)
@@ -125,7 +181,7 @@ def infer_quantized_model(quantized_model_path):
 
 
 def tensor_quantize(output_dir):
-    input_model_path, output_model_path = prepare_model(output_dir)
+    input_model_path, output_model_path = prepare_conv_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config()
     quantizer = prepare_quantizer(quant_config)
@@ -133,6 +189,45 @@ def tensor_quantize(output_dir):
     output = infer_quantized_model(quantized_model_path)
     return output
 
+def test_bf16_model(output_model_path):
+    bf16_flag = True
+    model = onnx.load(output_model_path)
+    for init in model.graph.initializer:
+        if init.data_type == 1:
+            bf16_flag = False
+    return bf16_flag
+
+def test_conv_model_convert_fp32_to_bf16(output_dir):
+    input_model_path, output_model_path = prepare_conv_model(output_dir)
+    fp32_model = onnx.load(input_model_path)
+    qType = onnx_proto.TensorProto.BFLOAT16
+    bf16_model = convert_fp32_to_bf16(fp32_model, qType)
+    onnx.save(bf16_model, output_model_path)
+    return test_bf16_model(output_model_path)
+
+def test_constant_model_convert_fp32_to_bf16(output_dir):
+    input_model_path, output_model_path = prepare_constant_model(output_dir)
+    fp32_model = onnx.load(input_model_path)
+    qType = onnx_proto.TensorProto.BFLOAT16
+    bf16_model = convert_fp32_to_bf16(fp32_model, qType)
+    onnx.save(bf16_model, output_model_path)
+    return test_bf16_model(output_model_path)
+
+def test_cast_model_convert_fp32_to_bf16(output_dir):
+    input_model_path, output_model_path = prepare_cast_model(output_dir)
+    fp32_model = onnx.load(input_model_path)
+    qType = onnx_proto.TensorProto.BFLOAT16
+    bf16_model = convert_fp32_to_bf16(fp32_model, qType)
+    onnx.save(bf16_model, output_model_path)
+    return test_bf16_model(output_model_path)
+
+def test_2output_model_convert_fp32_to_bf16(output_dir):
+    input_model_path, output_model_path = prepare_2output_model(output_dir)
+    fp32_model = onnx.load(input_model_path)
+    qType = onnx_proto.TensorProto.BFLOAT16
+    bf16_model = convert_fp32_to_bf16(fp32_model, qType)
+    onnx.save(bf16_model, output_model_path)
+    return test_bf16_model(output_model_path)
 
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
@@ -140,6 +235,26 @@ class TestTensorQuantize(unittest.TestCase):
         output = tensor_quantize(tmpdir)
         comp_equal = np.allclose(output, output_golden, atol=1e-1)
         self.assertEqual(comp_equal, True)
+
+    @use_temporary_directory
+    def test_quantize_conv_model_convert_fp32_to_bf16(self, tmpdir: str):
+        bf16_flag = test_conv_model_convert_fp32_to_bf16(tmpdir)
+        self.assertEqual(bf16_flag, True)
+
+    @use_temporary_directory
+    def test_quantize_constant_model_convert_fp32_to_bf16(self, tmpdir: str):
+        bf16_flag = test_constant_model_convert_fp32_to_bf16(tmpdir)
+        self.assertEqual(bf16_flag, True)
+
+    @use_temporary_directory
+    def test_quantize_cast_model_convert_fp32_to_bf16(self, tmpdir: str):
+        bf16_flag = test_cast_model_convert_fp32_to_bf16(tmpdir)
+        self.assertEqual(bf16_flag, True)
+
+    @use_temporary_directory
+    def test_quantize_2output_model_convert_fp32_to_bf16(self, tmpdir: str):
+        bf16_flag = test_2output_model_convert_fp32_to_bf16(tmpdir)
+        self.assertEqual(bf16_flag, True)
 
 
 if __name__ == '__main__':

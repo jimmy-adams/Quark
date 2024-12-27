@@ -475,9 +475,11 @@ Vaiml
 ValueError
 Vit
 vitis
+vitisqdq
 VitisDequantizeLinear
 VitisInstanceNormalization
 VitisLSTM
+VitisQDQ
 VitisQuantFormat
 VitisQuantizeLinear
 VitisQuantType
