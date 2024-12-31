@@ -20,8 +20,7 @@ except Exception as e:
 }
 
 del_torch_in_requirements(){
-    search_dir="../../"
-    find "$search_dir" -type f -name "requirements.txt" | while read file; do
+    find "$WKSPACE_ROOT_DIR" -type f -name "requirements.txt" | while read file; do
         if grep -Eq '^(torch|torchvision)$' "$file"; then
             echo "Removing lines containing only 'torch' or 'torchvision' from $file"
             sed -i -e '/^torch$/d' -e '/^torchvision$/d' "$file"
@@ -30,7 +29,7 @@ del_torch_in_requirements(){
 }
 install_quark_from_artifactory(){
     branch_name=$1
-    base_url="https://xcoartifactory/artifactory"
+    base_url="https://xcoartifactory.xilinx.com/artifactory"
     search_url="/api/storage"
     base_part_url="/uai-pip-local/com/amd/quark"
     if echo "$branch_name" | grep -q "release"; then
@@ -38,21 +37,21 @@ install_quark_from_artifactory(){
     else
         part_url="/main/nightly"
     fi
-    whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory | grep -o 'quark_amd-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')
+    whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory.xilinx.com | grep -o 'quark_amd-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')
     whl_with_url="${base_url}${base_part_url}${part_url}/${whlname}"
     wget --no-check-certificate $whl_with_url
     if [[ "$whlname" == *".whl" ]]; then
-        pip install --trusted-host xcoartifactory $whlname
+        pip install --trusted-host xcoartifactory.xilinx.com $whlname
     fi
     if [[ "$whlname" == *".zip" ]]; then
         unzip $whlname
         zip_name=$(echo "$whlname" | sed 's/\.zip$//')
-        pip install --trusted-host xcoartifactory ${zip_name}/*.whl
+        pip install --trusted-host xcoartifactory.xilinx.com ${zip_name}/*.whl
     fi
     if [[ "$whlname" == *".tar.gz" ]]; then
         tar -zxvf $whlname
         tar_name=$(echo "$whlname" | sed 's/\.tar\.gz$//')
-        pip install  --trusted-host xcoartifactory  ${tar_name}/*.whl
+        pip install  --trusted-host xcoartifactory.xilinx.com  ${tar_name}/*.whl
     fi
 }
 
@@ -169,9 +168,3 @@ if [ "${DEVICE}" == "cpu" ]; then
     summarize_onnx_results
 fi
 turn_results_to_htmls
-
-# docker starts with root permission
-if [ "$(id -u)" -eq 0 ]; then
-    chown -R 95777:10115 ${WKSPACE_ROOT_DIR}/tools/ci/_docs_build/
-    chmod -R 777 ${WKSPACE_ROOT_DIR}
-fi
