@@ -12,7 +12,7 @@ from quark.onnx.quantization.config.custom_config import (
         XINT8_CONFIG, XINT8_ADAROUND_CONFIG, XINT8_ADAQUANT_CONFIG,
         S8S8_AAWS_CONFIG, S8S8_AAWS_ADAROUND_CONFIG, S8S8_AAWS_ADAQUANT_CONFIG,
         U8S8_AAWS_CONFIG, U8S8_AAWS_ADAROUND_CONFIG, U8S8_AAWS_ADAQUANT_CONFIG,
-        U8U8_AAWA_CONFIG, S16S8_ASWS_CONFIG, U16S8_AAWS_CONFIG, U16S8_AAWS_ADAROUND_CONFIG, U16S8_AAWS_ADAQUANT_CONFIG,
+        U8U8_AAWA_CONFIG, S16S8_ASWS_CONFIG, A8W8_CONFIG, A16W8_CONFIG, U16S8_AAWS_CONFIG, U16S8_AAWS_ADAROUND_CONFIG, U16S8_AAWS_ADAQUANT_CONFIG,
         FP16_CONFIG, FP16_ADAQUANT_CONFIG, BF16_CONFIG, BF16_ADAQUANT_CONFIG, BFP16_CONFIG, BFP16_ADAQUANT_CONFIG,
         MX4_CONFIG, MX4_ADAQUANT_CONFIG, MX6_CONFIG, MX6_ADAQUANT_CONFIG, MX9_CONFIG, MX9_ADAQUANT_CONFIG,
         MXFP8E5M2_CONFIG, MXFP8E4M3_CONFIG, MXFP6E3M2_CONFIG, MXFP6E2M3_CONFIG, MXFP4E2M1_CONFIG, MXINT8_CONFIG,
@@ -230,6 +230,17 @@ S16S8_ASWS_ADAQUANT_golden_output = np.array([[[[0.2507134, 0.16078457, 0.023545
                                                 [0.14600423, -0.01780069, 0.13730308, 0.03828755],
                                                 [0.12125034, 0.26815423, 0.42113736, 0.11468272],
                                                 [0.14956436, 0.13645482, 0.23558603, 0.28625053]]]]).astype(np.float32)
+
+A8W8_golden_output = np.array([[[[0.19242026, 0.15924434, 0.02322313, -0.04644627],
+                                 [0.1061629, -0.07298699, 0.13602121, 0.0364935],
+                                 [0.11943326, 0.27204242, 0.37157014, 0.11279808],
+                                 [0.1426564, 0.13602121, 0.23554893, 0.26872483]]]]).astype(np.float32)
+
+A16W8_golden_output = np.array([[[[0.25223204, 0.1608725, 0.02419967, -0.04816788],
+                                  [0.14623955, -0.01730752, 0.13784297, 0.03843401],
+                                  [0.12315857, 0.2682537, 0.421334, 0.11437622],
+                                  [0.15019996, 0.13766295, 0.23646754, 0.2862556]]]]).astype(np.float32)
+
 
 S16S16_MIXED_S8S8_golden_output = np.array([[[[0.25254455, 0.06587121, -0.04870082, -0.04870082],
                                               [0.14815287, -0.0401909, -0.04870082, -0.04870082],
@@ -585,6 +596,20 @@ class TestTensorQuantize(unittest.TestCase):
         config = S16S16_MIXED_S8S8_CONFIG
         output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, S16S16_MIXED_S8S8_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_A8W8(self, tmpdir: str):
+        config = A8W8_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, A8W8_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_A16W8(self, tmpdir: str):
+        config = A16W8_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, A16W8_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
 

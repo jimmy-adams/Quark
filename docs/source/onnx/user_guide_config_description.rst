@@ -81,6 +81,10 @@ Quark for ONNX also provides more advanced default configurations to help users 
 -  ``S16S8_ASWS_ADAQUANT``: Perform int16 symmetric activation, int8 symmetric weight
    quantization. The adaquant fast finetune will be applied to preserve
    quantized accuracy.
+-  ``A8W8``: Perform int8 symmetric activation,
+   int8 symmetric weight quantization and optimized for deployment.
+-  ``A16W8``: Perform int16 symmetric activation,
+   int8 symmetric weight quantization and optimized for deployment.
 -  ``U16S8_AAWS``: Perform uint16 asymmetric activation, int8 symmetric weight
    quantization.
 -  ``U16S8_AAWS_ADAROUND``: Perform uint16 asymmetric activation, int8 symmetric weight

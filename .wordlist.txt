@@ -404,6 +404,7 @@ RemoveQDQConvRelu
 RemoveQDQInstanceNorm
 RemoveQDQMulAdd
 ReplaceClip
+repo
 resnet
 ResNet
 RMatrixDim
@@ -492,5 +493,6 @@ WeightTargetQuantType
 whl
 wikitext
 WithClip
+XINT
 YOLO
 Zhu
