@@ -6,7 +6,7 @@ The offline mode requires that model predictions are already generated a priori 
 LM-Evaluation Harness is only being used to report evaluation scores between
 these model predictions and dataset gold standard, references.
 
-The offline mode is invoked through ``llm_eva.py --mode offline``.
+The offline mode is invoked through ``llm_eval.py --mode offline``.
 Currently, only the below generation tasks are supported in offline mode.
 
 Supported Tasks
@@ -28,7 +28,8 @@ Example with 20 samples of GSM8k:
 
 .. code:: bash
 
-     python llm_eval_decoupled.py \
+     python llm_eval.py \
+         --mode offline \
          --retrieve_dataset \
          --tasks GSM8k \
          --limit 20
@@ -43,7 +44,8 @@ Therefore, ensure that predictions.txt has an end-of-response delimiter between 
 
 .. code:: bash
 
-     python llm_eval_decoupled.py \
+     python llm_eval.py \
+         --mode offline \
          --eval_mode \
          --predictions_path [path to predictions.txt] \
          --tasks GSM8k \
@@ -57,7 +59,7 @@ Important Details
 For example, ``--num_fewshot`` for GSM8k is defaulted to 5 (see here). If you don't set ``--num_fewshot``, the default will remain 5.
 Please explicitly set ``--num_fewshot`` if wanting to override the default values set in each task's config file.
 
-2. If you set ``--limit`` when retrieving the dataset (inputs.json and references.json), you must set ``--limit`` when in evaluation mode as well.
+1. If you set ``--limit`` when retrieving the dataset (inputs.json and references.json), you must set ``--limit`` when in evaluation mode as well.
 
 
 
