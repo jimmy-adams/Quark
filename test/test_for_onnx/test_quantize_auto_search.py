@@ -20,7 +20,8 @@ from onnxruntime.quantization.calibrate import CalibrationMethod
 from quark.onnx.quant_utils import PowerOfTwoMethod
 from onnxruntime.quantization.quant_utils import QuantType
 from quark.onnx.auto_search import AutoSearchConfig, SearchSpace, AutoSearch
-from quark.onnx.auto_search import split_config_levels, l2_metric, logger_config
+from quark.onnx.auto_search import split_config_levels, logger_config
+from quark.onnx.auto_search import l2_metric, l1_metric, cos_metric, psnr_metric, ssim_metric
 
 
 auto_search_config = AutoSearchConfig()
@@ -173,6 +174,34 @@ class TestTensorQuantize(unittest.TestCase):
         output = l2_metric(input_array, ref_array)
         golden = np.array(1.0).astype(np.float32)
         self.assertEqual(output, golden)
+
+    def test_l1_metric(self):
+        input_array = np.array([3., 4., 5., 6.])
+        ref_array = np.array([2., 3., 4., 5.])
+        output = l1_metric(input_array, ref_array)
+        golden = np.array(1.0).astype(np.float32)
+        self.assertEqual(output, golden)
+
+    def test_cos_metric(self):
+        input_array = np.array([3., 4., 5., 6.])
+        ref_array = np.array([2., 3., 4., 5.])
+        output = cos_metric(input_array, ref_array)
+        golden = np.array(0.9989).astype(np.float32)
+        self.assertAlmostEqual(output, golden, delta=0.0001)
+
+    def test_psnr_metric(self):
+        input_array = np.array([3., 4., 5., 6.])
+        ref_array = np.array([2., 3., 4., 5.])
+        output = psnr_metric(input_array, ref_array)
+        golden = np.array(48.1308).astype(np.float32)
+        self.assertAlmostEqual(output, golden, delta=0.0001)
+
+    def test_ssim_metric(self):
+        input_array = np.array([3., 4., 5., 6.])
+        ref_array = np.array([2., 3., 4., 5.])
+        output = ssim_metric(input_array, ref_array)
+        golden = np.array(0.9743).astype(np.float32)
+        self.assertAlmostEqual(output, golden, delta=0.0001)
 
     def test_split_config_levels(self):
         l1_config, l2_config, l3_config = split_config_levels(level1_config)

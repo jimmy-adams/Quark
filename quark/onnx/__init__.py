@@ -9,6 +9,7 @@ from .calibrate import (create_calibrator_power_of_two, create_calibrator_float_
 from .qdq_quantizer import VitisExtendedQuantizer
 from .quant_utils import (PowerOfTwoMethod, VitisQuantType, VitisQuantFormat, dump_model, Int16Method)
 from .quantize import quantize_static
+from .auto_search import AutoSearch, SearchSpace
 
 from quark.onnx.quantization.api import ModelQuantizer
 

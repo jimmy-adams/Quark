@@ -23,6 +23,7 @@ from onnxruntime.quantization.quant_utils import QuantType
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.api import ModelQuantizer
 from quark.onnx.quant_utils import PowerOfTwoMethod
+from quark.onnx.operators.custom_ops import get_library_path
 
 Level1_config_keys = [
     'calibrate_method',
@@ -104,6 +105,7 @@ Level2_config_keys = [
     'AlignPool',
     'AlignPad',
     'AlignSlice',
+    'AlignEltwiseQuantType',
     'ReplaceClip6Relu',
     'CLESteps',
     'CLETotalLayerDiffThreshold',
@@ -122,6 +124,7 @@ Level2_config_keys = [
     'CalibDataSize',
     'SaveTensorHistFig',
     'WeightsOnly',
+    'BFPAttributes',
 ]
 Level3_config_keys = [
     'DataSize', 'FixedSeed', 'BatchSize', 'NumIterations', 'LearningRate', 'OptimAlgorithm', 'OptimDevice', 'EarlyStop',
@@ -145,6 +148,95 @@ def l2_metric(base_input: Any, ref_input: Any) -> Any:
         Only np.ndarray datatype is accepted as input.
     """
     return np.mean(np.square(base_input - ref_input)).astype(float)
+
+
+def l1_metric(base_input: Any, ref_input: Any) -> Any:
+    """
+    Calculate the L1 metric between baseline and reference inputs.
+
+    Args:
+        base_input: Baseline input as a numpy array of float32.
+        ref_input: Reference input as a numpy array of float32.
+
+    Returns:
+        The L1 metric as a float32 value.
+
+    Note:
+        Only np.ndarray datatype is accepted as input.
+    """
+    return np.mean(np.abs(base_input - ref_input)).astype(float)
+
+
+def cos_metric(base_input: Any, ref_input: Any) -> Any:
+    """
+    Calculate the cosine metric between baseline and reference inputs.
+
+    Args:
+        base_input: Baseline input as a numpy array of float32.
+        ref_input: Reference input as a numpy array of float32.
+
+    Returns:
+        The cosine metric as a float32 value. Value range: [0.0, 1.0]
+
+    Note:
+        Only np.ndarray datatype is accepted as input.
+    """
+    v1 = base_input.reshape(-1)
+    v2 = ref_input.reshape(-1)
+    num = np.dot(v1, v2)
+    denom = np.linalg.norm(v1) * np.linalg.norm(v2)
+    return 0.5 + 0.5 * (num / denom) if denom != 0 else 0
+
+
+def psnr_metric(base_input: Any, ref_input: Any) -> Any:
+    """
+    Calculate the psnr metric between baseline and reference inputs.
+
+    Args:
+        base_input: Baseline input as a numpy array of float32.
+        ref_input: Reference input as a numpy array of float32.
+
+    Returns:
+        The psnr metric as a float32 value.
+
+    Note:
+        Only np.ndarray datatype is accepted as input.
+    """
+    mse_value = np.mean((base_input / 1.0 - ref_input / 1.0)**2)
+    if mse_value < 1e-10:
+        return 100
+    psnr_value = 20 * np.log10(255 / np.sqrt(mse_value))
+    return psnr_value
+
+
+def ssim_metric(base_input: Any, ref_input: Any) -> Any:
+    """
+    Calculate the ssim metric between baseline and reference inputs.
+
+    Args:
+        base_input: Baseline input as a numpy array of float32.
+        ref_input: Reference input as a numpy array of float32.
+
+    Returns:
+        The ssim metric as a float32 value.
+
+    Note:
+        Only np.ndarray datatype is accepted as input.
+    """
+    y_true = ref_input
+    y_pred = base_input
+    u_true = np.mean(y_true)
+    u_pred = np.mean(y_pred)
+    var_ture = np.var(y_true)
+    var_pred = np.var(y_pred)
+    std_true = np.sqrt(var_ture)
+    std_pred = np.sqrt(var_pred)
+    R = 255
+    c1 = np.square(0.01 * R)
+    c2 = np.square(0.03 * R)
+    ssim = (2 * u_true * u_pred + c1) * (2 * std_pred * std_true + c2)
+    denom = (u_true**2 + u_pred**2 + c1) * (var_pred + var_ture + c2)
+    return ssim / denom
 
 
 def split_config_levels(input_config: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
@@ -186,8 +278,19 @@ def buildin_eval_func(onnx_path: str, data_reader: Any, save_path: str = '', sav
            not convient for evaluation.
     """
     # TODO check the onnx
+    if 'ROCMExecutionProvider' in ort.get_available_providers():
+        device = 'ROCM'
+        providers = ['ROCMExecutionProvider']
+    elif 'CUDAExecutionProvider' in ort.get_available_providers():
+        device = 'CUDA'
+        providers = ['CUDAExecutionProvider']
+    else:
+        device = 'CPU'
+        providers = ['CPUExecutionProvider']
+    so = ort.SessionOptions()
+    so.register_custom_ops_library(get_library_path(device))
+    ort_session = ort.InferenceSession(onnx_path, so, providers=providers)
 
-    ort_session = ort.InferenceSession(onnx_path)
     for excute_idx, data in enumerate(data_reader):
         output = ort_session.run(None, data)
         excute_idx += 1
@@ -214,7 +317,13 @@ def logger_config(log_path: str = './auto_search.log', logging_name: str = 'auto
     return logger
 
 
-METRICS = {"L2": l2_metric}
+METRICS = {
+    "L2": l2_metric,
+    "L1": l1_metric,
+    "cos": cos_metric,
+    "psnr": psnr_metric,
+    "ssim": ssim_metric,
+}
 
 
 class AutoSearchConfig:
@@ -610,12 +719,14 @@ class AutoSearch():
                  calibration_data_path: Optional[str] = None) -> None:
         # basic settings
         self.config = config
+        self.config_backup = copy.deepcopy(config)
         self.auto_search_config = auto_search_config
         self.model_input = model_input
         self.model_output = model_output
         self.calibration_data_reader = calibration_data_reader
         self.calibration_data_path = calibration_data_path
         self.eval_dataloader = eval_dataloader if eval_dataloader is not None else calibration_data_reader
+        self.searched_space: Dict[int, float] = {}
 
         self.cache_dir = self.auto_search_config.search_cache_dir
         self.output_dir = self.auto_search_config.search_output_dir
@@ -639,11 +750,12 @@ class AutoSearch():
 
         self.evaluator = self.build_evaluator()
         self.quantizer = self.build_quantize_instance()
+        self.all_configs = self.build_all_configs(search_space_config=self.auto_search_config.search_space)
 
         # search stop conditions initilization
         self.iterations = 0
         self.time_consumed = 0.0
-        self.candidates: list[Dict[Any, Any]] = []
+        self.candidates: list[Dict[str, Any]] = []
         self.best_candidate = None
 
     def build_evaluator(self, ) -> Any:
@@ -655,6 +767,12 @@ class AutoSearch():
 
     def build_quantize_instance(self, ) -> ModelQuantizer:
         return ModelQuantizer(self.config)
+
+    def build_all_configs(self, search_space_config: Dict[str, Any]) -> list[Any]:
+        search_space = SearchSpace(search_space_config)
+        all_configs = search_space.get_all_configs()
+        del search_space
+        return all_configs
 
     def sampler(self, input_idxs: list[Dict[str, Any]]) -> list[Dict[str, Any]]:
         if self.auto_search_config.search_algo == "grid_search":
@@ -737,7 +855,7 @@ class AutoSearch():
         else:
             self.quantized_model_output = self.evaluator(temp_output_path)
 
-        self.logger.info(f"iter num:{self.iterations}")
+        self.logger.info(f"config_index:{self.iterations}")
         self.logger.info(f"config: {one_config}")
         self.logger.info(f"quantized time consumed:{quantize_time_consumed}s")
 
@@ -755,17 +873,21 @@ class AutoSearch():
             # remove the temporay quantized output
             shutil.rmtree(self.quantized_model_output)
             diff = np.mean(diffs)
+            metric_name = self.auto_search_config.search_metric if self.auto_search_config.search_metric is not None else "L2"
         else:
             diff = self.base_model_output - self.quantized_model_output
+            metric_name = "customer definded"
 
-        self.logger.info(f"diff is:{diff}")
+        self.logger.info(
+            f"{metric_name} distance is:{diff}, with tolerance:{self.auto_search_config.search_metric_tolerance}")
+        self.searched_space[self.iterations] = diff
 
         # step 5: judge the tolerance
         if diff <= self.auto_search_config.search_metric_tolerance:
             save_output_path = os.path.join(self.output_dir, f"iter_{self.iterations}.onnx")
             shutil.move(temp_output_path, save_output_path)
             temp_one_candidate = {
-                "iter": self.iterations,
+                "config_index": self.iterations,
                 "difference": diff,
                 "model_path": save_output_path,
                 "config": one_config
@@ -774,10 +896,12 @@ class AutoSearch():
         else:
             os.remove(temp_output_path)
 
+        # step 6: rebase the config
+        self.config = self.config_backup
+
     def search_model(self, ) -> list[Dict[str, Any]]:
         # step 1: get all configs
-        search_space = SearchSpace(self.auto_search_config.search_space)
-        all_configs = search_space.get_all_configs()
+        all_configs = self.all_configs
 
         #  step 2: get the baseline metric
         if self.auto_search_config.search_evaluator is None:
@@ -826,6 +950,30 @@ class AutoSearch():
                 stop_flag = True
 
         shutil.rmtree(fp_model_res_path)
-        # TODO sort all the candidates
-        self.logger.info(f"all statisifed result is:{self.candidates}")
+        self.logger.info("----------------------------------------------------------------")
+        self.logger.info("--------------------Sorted searhed space------------------------")
+        self.logger.info("----------------------------------------------------------------")
+        sorted_diffs = sorted(self.searched_space.items(), key=lambda kv: (kv[1], kv[0]))
+        if self.auto_search_config.search_evaluator is None:
+            metric_name = self.auto_search_config.search_metric if self.auto_search_config.search_metric is not None else "L2"
+        else:
+            metric_name = "customer definded"
+        for item in sorted_diffs:
+            self.logger.info(f"config idex:{item[0]}, {metric_name} distance:{item[1]}")
+        self.logger.info("----------------------------------------------------------------")
+        self.logger.info("----------All candidates meeting the target---------------------")
+        self.logger.info("----------------------------------------------------------------")
+        sorted_iter_nums = [sorted_diffs[i][0] for i in range(len(sorted_diffs))]
+        candidates_nums = {}
+        for j in range(len(self.candidates)):
+            temp_key = self.candidates[j]["config_index"]
+            candidates_nums[temp_key] = j
+        if len(candidates_nums) == 0:
+            self.logger.info(
+                "There is no config that meet the tolerance! You can choose a good one from the searched space or you can reset the search space to search aggin!"
+            )
+        else:
+            for i in range(len(sorted_iter_nums)):
+                if sorted_iter_nums[i] in list(candidates_nums.keys()):
+                    self.logger.info(f"{self.candidates[candidates_nums[sorted_iter_nums[i]]]}")
         return self.candidates
