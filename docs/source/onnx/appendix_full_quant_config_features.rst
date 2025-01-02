@@ -281,6 +281,8 @@ Quantization Configuration
       calibration data. Alternatively, you can set the mode to
       "MostCommon", where minmse is calculated for each batch separately
       and take the most common value. The default setting is 'All'.
+   -  **ConvertOpsetVersion**: (Int or None) Specifies the target opset version for the ONNX model.
+      If set, the model's opset version will be updated accordingly. The default is None.
    -  **ConvertBNToConv**: (Boolean) If True, the BatchNormalization
       operation will be converted to Conv operation. The default is True
       when enable_npu_cnn is True.

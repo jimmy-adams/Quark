@@ -101,6 +101,7 @@ ConvertBNToConv
 ConvertClipToRelu
 ConvertHardSigmoidToDPUVersion
 ConvertLeakyReluToDPUVersion
+ConvertOpsetVersion
 ConvertReduceMeanToDPUVersion
 ConvertReduceMeanToGlobalAvgPool
 ConvertSigmoidToHardSigmoid

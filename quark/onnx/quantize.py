@@ -148,6 +148,15 @@ def quantize_static(
     if print_summary:
         fp32_nodes_dict = fp32_nodes(model_input)
 
+    if "ConvertOpsetVersion" in extra_options:
+        opset_version = extra_options["ConvertOpsetVersion"]
+        from .tools.convert_opset_version import convert_opset_version
+        model = onnx.load(model_input)
+        model_update_opset_version = convert_opset_version(model, opset_version)
+        model_update_opset_version_path = tempfile.TemporaryDirectory(prefix="vai.tools.")
+        model_input = Path(model_update_opset_version_path.name).joinpath("update_opset_version.onnx").as_posix()
+        onnx.save_model(model_update_opset_version, model_input, save_as_external_data=use_external_data_format)
+
     skip_calibration = False
     if extra_options.get("UseMatMulNBits",
                          False) or (activation_type in [VitisQuantType.QBFloat16, VitisQuantType.QFloat16]

@@ -385,8 +385,8 @@ def prepare_config_convert_clip_to_relu(config):
 
 def prepare_config_fuse_layer_norm(config):
     config_copy = copy.deepcopy(config)
-    quant_config = Config(global_quant_config=config_copy)
     config_copy.extra_options['SimplifyModel'] = False
+    quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
 
