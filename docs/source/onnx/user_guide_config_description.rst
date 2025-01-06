@@ -127,6 +127,7 @@ customize the quantization configuration like the example below.
        weight_type=quark.onnx.QuantType.QInt8,
        nodes_to_quantize=[],
        nodes_to_exclude=[],
+       subgraphs_to_exclude=[],
        optimize_model=True,
        use_dynamic_quant=False,
        use_external_data_format=False,

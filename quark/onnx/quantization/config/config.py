@@ -5,7 +5,7 @@
 """Quark Quantization Config API for ONNX"""
 from __future__ import annotations
 from dataclasses import dataclass, field
-from typing import Dict, Any, List, Union
+from typing import Dict, Any, List, Union, Tuple
 
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType, QuantFormat
@@ -42,6 +42,7 @@ class QuantizationConfig:
         extra_op_types_to_quantize (List[str]): List of additional operation types to be quantized. Default is an empty list.
         nodes_to_quantize (List[str]): List of node names to be quantized. Default is an empty list.
         nodes_to_exclude (List[str]): List of node names to be excluded from quantization. Default is an empty list.
+        subgraphs_to_exclude (List[Tuple[List[str]]]): List of start and end node names of subgraphs to be excluded from quantization. Default is an empty list.
 
         specific_tensor_precision (bool): Flag to enable specific tensor precision. Default is False.
         execution_providers (List[str]): List of execution providers. Default is ['CPUExecutionProvider'].
@@ -81,6 +82,7 @@ class QuantizationConfig:
     nodes_to_quantize: List[str] = field(default_factory=list)
     extra_op_types_to_quantize: List[str] = field(default_factory=list)
     nodes_to_exclude: List[str] = field(default_factory=list)
+    subgraphs_to_exclude: List[Tuple[List[str]]] = field(default_factory=list)
 
     specific_tensor_precision: bool = False
     execution_providers: List[str] = field(default_factory=lambda: ['CPUExecutionProvider'])

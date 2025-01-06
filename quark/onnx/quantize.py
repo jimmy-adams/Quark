@@ -10,7 +10,7 @@
 from quark.shares.utils.log import ScreenLogger, log_errors
 import tempfile
 from pathlib import Path
-from typing import Union, Optional, List, Dict, Any
+from typing import Union, Optional, List, Dict, Any, Tuple
 
 import time
 import onnx
@@ -28,7 +28,7 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
                           skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version, check_opset_version,
                           check_qdq_model, print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32,
-                          get_eltwise_op, get_fake_tensor_range)
+                          get_eltwise_op, get_fake_tensor_range, match_exclude_subgraphs)
 
 from .registry import (QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry)
 from .bias_correction import bias_correction
@@ -109,6 +109,7 @@ def quantize_static(
     weight_type: QuantType = QuantType.QInt8,
     nodes_to_quantize: List[str] = [],
     nodes_to_exclude: List[str] = [],
+    subgraphs_to_exclude: List[Tuple[List[str]]] = [],
     optimize_model: bool = True,
     use_external_data_format: bool = False,
     execution_providers: Optional[List[str]] = ['CPUExecutionProvider'],
@@ -131,6 +132,8 @@ def quantize_static(
         nodes_to_quantize = []
     if nodes_to_exclude is None:
         nodes_to_exclude = []
+    if subgraphs_to_exclude is None:
+        subgraphs_to_exclude = []
     if extra_options is None:
         extra_options = {}
 
@@ -141,10 +144,16 @@ def quantize_static(
 
     print_quantize_info(model_input, model_output, calibration_data_reader, calibration_data_path, quant_format,
                         input_nodes, output_nodes, op_types_to_quantize, extra_op_types_to_quantize, per_channel,
-                        reduce_range, activation_type, weight_type, nodes_to_quantize, nodes_to_exclude, optimize_model,
-                        use_external_data_format, calibrate_method, execution_providers, enable_npu_cnn,
-                        enable_npu_transformer, specific_tensor_precision, debug_mode, convert_fp16_to_fp32,
-                        convert_nchw_to_nhwc, include_cle, include_sq, include_rotation, include_fast_ft, extra_options)
+                        reduce_range, activation_type, weight_type, nodes_to_quantize, nodes_to_exclude,
+                        subgraphs_to_exclude, optimize_model, use_external_data_format, calibrate_method,
+                        execution_providers, enable_npu_cnn, enable_npu_transformer, specific_tensor_precision,
+                        debug_mode, convert_fp16_to_fp32, convert_nchw_to_nhwc, include_cle, include_sq,
+                        include_rotation, include_fast_ft, extra_options)
+
+    if subgraphs_to_exclude:
+        nodes_to_exclude += match_exclude_subgraphs(model_input, subgraphs_to_exclude)
+        nodes_to_exclude = list(set(nodes_to_exclude))
+
     if print_summary:
         fp32_nodes_dict = fp32_nodes(model_input)
 
@@ -1021,6 +1030,7 @@ def quantize_dynamic(
     weight_type: QuantType = QuantType.QInt8,
     nodes_to_quantize: List[str] = [],
     nodes_to_exclude: List[str] = [],
+    subgraphs_to_exclude: List[Tuple[List[str]]] = [],
     use_external_data_format: bool = False,
     debug_mode: bool = False,
     extra_options: Optional[Dict[str, Any]] = {},
@@ -1051,6 +1061,9 @@ def quantize_dynamic(
         nodes_to_exclude:
             List of nodes names to exclude. The nodes in this list will be excluded from quantization
             when it is not None.
+        subgraphs_to_exclude:
+            List of start and end nodes names of subgraphs to exclude. The nodes matched by the subgraphs will be excluded from quantization
+            when it is not None.
         use_external_data_format: option used for large size (>2GB) model. Set to False by default.
         extra_options:
             key value pair dictionary for various options in different case. Current used:
@@ -1072,6 +1085,7 @@ def quantize_dynamic(
 
     extra_options = extra_options or {}
     nodes_to_exclude = nodes_to_exclude or []
+    subgraphs_to_exclude = subgraphs_to_exclude or []
     nodes_to_quantize = nodes_to_quantize or []
     op_types_to_quantize = op_types_to_quantize or []
 
@@ -1081,8 +1095,12 @@ def quantize_dynamic(
         op_types_to_quantize = list(IntegerOpsRegistry.keys())
 
     print_quantize_dynamic_info(model_input, model_output, op_types_to_quantize, per_channel, reduce_range, weight_type,
-                                nodes_to_quantize, nodes_to_exclude, use_external_data_format, debug_mode,
-                                extra_options)
+                                nodes_to_quantize, nodes_to_exclude, subgraphs_to_exclude, use_external_data_format,
+                                debug_mode, extra_options)
+
+    if not subgraphs_to_exclude:
+        nodes_to_exclude += match_exclude_subgraphs(model_input, subgraphs_to_exclude)
+        nodes_to_exclude = list(set(nodes_to_exclude))
 
     model = (save_and_reload_model_with_shape_infer(model_input)
              if isinstance(model_input, onnx.ModelProto) else load_model_with_shape_infer(Path(model_input)))

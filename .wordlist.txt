@@ -441,6 +441,7 @@ subblock
 subblocks
 subclasses
 subgraph
+subgraphs
 subscale
 subscales
 sym

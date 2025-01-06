@@ -101,6 +101,7 @@ class ModelQuantizer:
                             nodes_to_quantize=self.config.nodes_to_quantize,
                             extra_op_types_to_quantize=self.config.extra_op_types_to_quantize,
                             nodes_to_exclude=self.config.nodes_to_exclude,
+                            subgraphs_to_exclude=self.config.subgraphs_to_exclude,
                             specific_tensor_precision=self.config.specific_tensor_precision,
                             execution_providers=self.config.execution_providers,
                             per_channel=self.config.per_channel,
@@ -128,6 +129,7 @@ class ModelQuantizer:
                              weight_type=self.config.weight_type,
                              nodes_to_quantize=self.config.nodes_to_quantize,
                              nodes_to_exclude=self.config.nodes_to_exclude,
+                             subgraphs_to_exclude=self.config.subgraphs_to_exclude,
                              use_external_data_format=self.config.use_external_data_format,
                              debug_mode=self.config.debug_mode,
                              extra_options=self.config.extra_options)

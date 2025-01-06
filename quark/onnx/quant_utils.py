@@ -1987,13 +1987,12 @@ def check_relu_like_node(model: ModelProto, node: NodeProto) -> bool:
 
 def print_quantize_info(model_input: str, model_output: str, calibration_data_reader: str,
                         calibration_data_path: Union[str, None], quant_format: Union[Any, VitisQuantFormat],
-                        input_nodes: Union[List[str],
-                                           None], output_nodes: Union[List[str],
-                                                                      None], op_types_to_quantize: Union[List[str],
-                                                                                                         None],
-                        extra_op_types_to_quantize: Union[List[str], None], per_channel: bool, reduce_range: bool,
-                        activation_type: Union[Any, VitisQuantType], weight_type: Union[Any, VitisQuantType],
-                        nodes_to_quantize: List[str], nodes_to_exclude: List[str], optimize_model: bool,
+                        input_nodes: Union[List[str], None], output_nodes: Union[List[str], None],
+                        op_types_to_quantize: Union[List[str], None], extra_op_types_to_quantize: Union[List[str],
+                                                                                                        None],
+                        per_channel: bool, reduce_range: bool, activation_type: Union[Any, VitisQuantType],
+                        weight_type: Union[Any, VitisQuantType], nodes_to_quantize: List[str],
+                        nodes_to_exclude: List[str], subgraphs_to_exclude: List[Tuple[List[str]]], optimize_model: bool,
                         use_external_data_format: bool, calibrate_method: Union[Any, PowerOfTwoMethod, Int16Method],
                         execution_providers: Union[List[str], None], enable_npu_cnn: bool, enable_npu_transformer: bool,
                         specific_tensor_precision: bool, debug_mode: bool, convert_fp16_to_fp32: bool,
@@ -2063,6 +2062,7 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
         print("{:>50}".format("weight_type ---"), weight_type)
         print("{:>50}".format("nodes_to_quantize ---"), nodes_to_quantize)
         print("{:>50}".format("nodes_to_exclude ---"), nodes_to_exclude)
+        print("{:>50}".format("subgraphs_to_exclude ---"), subgraphs_to_exclude)
         print("{:>50}".format("optimize_model ---"), optimize_model)
         print("{:>50}".format("use_external_data_format ---"), use_external_data_format)
         print("{:>50}".format("calibrate_method ---"), calibrate_method)
@@ -2091,8 +2091,9 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
 def print_quantize_dynamic_info(model_input: Union[str, Path, onnx.ModelProto], model_output: Union[str, Path],
                                 op_types_to_quantize: Union[List[str], None], per_channel: bool, reduce_range: bool,
                                 weight_type: Union[Any, VitisQuantType], nodes_to_quantize: List[str],
-                                nodes_to_exclude: List[str], use_external_data_format: bool, debug_mode: bool,
-                                extra_options: Dict[str, Any]) -> None:
+                                nodes_to_exclude: List[str], subgraphs_to_exclude: List[Tuple[List[str]]],
+                                use_external_data_format: bool, debug_mode: bool, extra_options: Dict[str,
+                                                                                                      Any]) -> None:
     """
     print os_cpu, time, tool_version, quantized_configuration information.
     """
@@ -2150,6 +2151,7 @@ def print_quantize_dynamic_info(model_input: Union[str, Path, onnx.ModelProto], 
         print("{:>50}".format("weight_type ---"), weight_type)
         print("{:>50}".format("nodes_to_quantize ---"), nodes_to_quantize)
         print("{:>50}".format("nodes_to_exclude ---"), nodes_to_exclude)
+        print("{:>50}".format("subgraphs_to_exclude ---"), subgraphs_to_exclude)
         print("{:>50}".format("use_external_data_format ---"), use_external_data_format)
         print("{:>50}".format("debug_mode ---"), debug_mode)
         print("{:>50}".format("extra_options ---"), extra_options)
@@ -3159,3 +3161,41 @@ def convert_fp32_to_bf16(model: ModelProto, qType: Any) -> ModelProto:
         model.graph.node.append(cast_node)
 
     return model
+
+
+def match_exclude_subgraphs(input_model_path: Union[str, Path, ModelProto],
+                            subgraphs: List[Tuple[List[str]]]) -> List[str]:
+
+    def _dfs(node: NodeProto, exclude_nodes_list: List[str], start_nodes_list: List[str],
+             output2node_dict: Dict[str, NodeProto]) -> None:
+        exclude_nodes_list.append(node.name)
+        for input_ in node.input:
+            if input_ not in output2node_dict:
+                return
+            else:
+                if output2node_dict[input_].name in start_nodes_list:
+                    exclude_nodes_list.append(output2node_dict[input_].name)
+                    return
+                else:
+                    exclude_nodes_list.append(node.name)
+                    _dfs(output2node_dict[input_], exclude_nodes_list, start_nodes_list, output2node_dict)
+
+    model = onnx.load(input_model_path)
+
+    name2node_dict = {}
+    for node in model.graph.node:
+        name2node_dict[node.name] = node
+
+    onnx_model = ONNXModel(model)
+    output2node_dict = onnx_model.output_name_to_node()
+
+    exclude_nodes_list: List[str] = []
+    for subgraph in subgraphs:
+        start_nodes_list: List[str] = []
+        end_nodes_list: List[str] = []
+        start_nodes_list, end_nodes_list = subgraph[0], subgraph[1]  # type: ignore
+        for end_node_name in end_nodes_list:
+            father_node = name2node_dict[end_node_name]
+            _dfs(father_node, exclude_nodes_list, start_nodes_list, output2node_dict)
+    exclude_nodes_list = list(set(exclude_nodes_list))
+    return exclude_nodes_list
