@@ -77,13 +77,13 @@ class DoubleConvModel(nn.Module):
         return x
 
 
-def prepare_conv_model(output_dir):
+def prepare_conv_model(tmp_path):
     torch.manual_seed(42)
     model = DoubleConvModel()
 
     dummy_input = torch.randn(1, 3, 4, 4)
-    onnx_model_path = Path(output_dir, 'double_conv_model.onnx').as_posix()
-    onnx_quantized_model_path = Path(output_dir, "double_conv_model_quantized.onnx").as_posix()
+    onnx_model_path = Path(tmp_path, 'double_conv_model.onnx').as_posix()
+    onnx_quantized_model_path = Path(tmp_path, "bf16.onnx").as_posix()
     torch.onnx.export(model,
                       dummy_input,
                       onnx_model_path,
@@ -94,7 +94,7 @@ def prepare_conv_model(output_dir):
     print(f'Model has been saved to {onnx_model_path}')
     return onnx_model_path, onnx_quantized_model_path
 
-def prepare_constant_model(output_dir):
+def prepare_constant_model(tmp_path):
     value = np.array([1, 2, 3], dtype=np.float32)
     const_tensor = onnx.numpy_helper.from_array(value, name="const_value")
 
@@ -103,12 +103,12 @@ def prepare_constant_model(output_dir):
     graph = helper.make_graph(nodes = [constant_node], name = "ConstantGraph", inputs = [], outputs = [helper.make_tensor_value_info("const_output", onnx.TensorProto.FLOAT, [3])], initializer = [])
 
     model = helper.make_model(graph, producer_name="constant-model")
-    fp32_model_path = Path(output_dir, 'constant_model.onnx').as_posix()
-    bf16_model_path = Path(output_dir, "constant_model_bf16.onnx").as_posix()
+    fp32_model_path = Path(tmp_path, 'constant_model.onnx').as_posix()
+    bf16_model_path = Path(tmp_path, "bf16.onnx").as_posix()
     onnx.save(model, fp32_model_path)
     return fp32_model_path, bf16_model_path
 
-def prepare_cast_model(output_dir):
+def prepare_cast_model(tmp_path):
     input_tensor = helper.make_tensor_value_info("input", TensorProto.INT32, [1, 3, 5, 5])
     output_tensor = helper.make_tensor_value_info("output", TensorProto.FLOAT, [1, 1, 3, 3])
 
@@ -121,12 +121,12 @@ def prepare_cast_model(output_dir):
     graph = helper.make_graph(nodes = [cast_node, conv_node], name = "CastAndConvGraph", inputs = [input_tensor], outputs = [output_tensor], initializer = [weight_tensor])
 
     model = helper.make_model(graph, producer_name="onnx-cast-and-conv-example")
-    fp32_model_path = Path(output_dir, 'cast_model.onnx').as_posix()
-    bf16_model_path = Path(output_dir, "cast_model_bf16.onnx").as_posix()
+    fp32_model_path = Path(tmp_path, 'cast_model.onnx').as_posix()
+    bf16_model_path = Path(tmp_path, "bf16.onnx").as_posix()
     onnx.save(model, fp32_model_path)
     return fp32_model_path, bf16_model_path
 
-def prepare_2output_model(output_dir):
+def prepare_2output_model(tmp_path):
     input_tensor = helper.make_tensor_value_info("input", TensorProto.FLOAT, [1, 3, 5, 5])
     conv1_output_tensor = helper.make_tensor_value_info("conv1_output", TensorProto.FLOAT, [1, 4, 3, 3])
     final_output_tensor = helper.make_tensor_value_info("output", TensorProto.FLOAT, [1, 2, 1, 1])
@@ -142,8 +142,8 @@ def prepare_2output_model(output_dir):
     graph = helper.make_graph(nodes = [conv1_node, conv2_node], name = "TwoConvGraph", inputs = [input_tensor], outputs = [conv1_output_tensor, final_output_tensor], initializer = [conv1_weight, conv2_weight])
 
     model = helper.make_model(graph, producer_name="onnx-two-conv-example")
-    fp32_model_path = Path(output_dir, '2output_model.onnx').as_posix()
-    bf16_model_path = Path(output_dir, "2output_model_bf16.onnx").as_posix()
+    fp32_model_path = Path(tmp_path, '2output_model.onnx').as_posix()
+    bf16_model_path = Path(tmp_path, "bf16.onnx").as_posix()
     onnx.save(model, fp32_model_path)
     return fp32_model_path, bf16_model_path
 
@@ -180,8 +180,8 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(output_dir):
-    input_model_path, output_model_path = prepare_conv_model(output_dir)
+def tensor_quantize(tmp_path):
+    input_model_path, output_model_path = prepare_conv_model(tmp_path)
     data_reader = prepare_data()
     quant_config = prepare_config()
     quantizer = prepare_quantizer(quant_config)
@@ -189,45 +189,58 @@ def tensor_quantize(output_dir):
     output = infer_quantized_model(quantized_model_path)
     return output
 
-def test_bf16_model(output_model_path):
-    bf16_flag = True
-    model = onnx.load(output_model_path)
-    for init in model.graph.initializer:
+def test_conv_model_convert_fp32_to_bf16(tmp_path):
+    input_model_path, output_model_path = prepare_conv_model(tmp_path)
+    fp32_model = onnx.load(input_model_path)
+    qType = onnx_proto.TensorProto.BFLOAT16
+    bf16_model = convert_fp32_to_bf16(fp32_model, qType)
+    fp32_flag = 0
+    bf16_flag = 0
+    for init in bf16_model.graph.initializer:
         if init.data_type == 1:
-            bf16_flag = False
-    return bf16_flag
+            fp32_flag += 1
+        elif init.data_type == 16:
+            bf16_flag += 1
+    assert fp32_flag == 0 and bf16_flag > 0, "Failed. The conv model can not convert from fp32 to bf16."
 
-def test_conv_model_convert_fp32_to_bf16(output_dir):
-    input_model_path, output_model_path = prepare_conv_model(output_dir)
+def test_constant_model_convert_fp32_to_bf16(tmp_path):
+    input_model_path, output_model_path = prepare_constant_model(tmp_path)
     fp32_model = onnx.load(input_model_path)
     qType = onnx_proto.TensorProto.BFLOAT16
     bf16_model = convert_fp32_to_bf16(fp32_model, qType)
-    onnx.save(bf16_model, output_model_path)
-    return test_bf16_model(output_model_path)
+    fp32_flag = 0
+    for init in bf16_model.graph.initializer:
+        if init.data_type == 1:
+            fp32_flag += 1
+    assert fp32_flag == 0, "Failed. The constant model can not convert from fp32 to bf16."
 
-def test_constant_model_convert_fp32_to_bf16(output_dir):
-    input_model_path, output_model_path = prepare_constant_model(output_dir)
+def test_cast_model_convert_fp32_to_bf16(tmp_path):
+    input_model_path, output_model_path = prepare_cast_model(tmp_path)
     fp32_model = onnx.load(input_model_path)
     qType = onnx_proto.TensorProto.BFLOAT16
     bf16_model = convert_fp32_to_bf16(fp32_model, qType)
-    onnx.save(bf16_model, output_model_path)
-    return test_bf16_model(output_model_path)
+    fp32_flag = 0
+    bf16_flag = 0
+    for init in bf16_model.graph.initializer:
+        if init.data_type == 1:
+            fp32_flag += 1
+        elif init.data_type == 16:
+            bf16_flag += 1
+    assert fp32_flag == 0 and bf16_flag > 0, "Failed. The cast model can not convert from fp32 to bf16."
 
-def test_cast_model_convert_fp32_to_bf16(output_dir):
-    input_model_path, output_model_path = prepare_cast_model(output_dir)
+def test_2output_model_convert_fp32_to_bf16(tmp_path):
+    input_model_path, output_model_path = prepare_2output_model(tmp_path)
     fp32_model = onnx.load(input_model_path)
     qType = onnx_proto.TensorProto.BFLOAT16
     bf16_model = convert_fp32_to_bf16(fp32_model, qType)
-    onnx.save(bf16_model, output_model_path)
-    return test_bf16_model(output_model_path)
-
-def test_2output_model_convert_fp32_to_bf16(output_dir):
-    input_model_path, output_model_path = prepare_2output_model(output_dir)
-    fp32_model = onnx.load(input_model_path)
-    qType = onnx_proto.TensorProto.BFLOAT16
-    bf16_model = convert_fp32_to_bf16(fp32_model, qType)
-    onnx.save(bf16_model, output_model_path)
-    return test_bf16_model(output_model_path)
+    fp32_flag = 0
+    bf16_flag = 0
+    for init in bf16_model.graph.initializer:
+        if init.data_type == 1:
+            fp32_flag += 1
+        elif init.data_type == 16:
+            bf16_flag += 1
+    assert fp32_flag == 0 and bf16_flag > 0, "Failed. The 2output model can not convert from fp32 to bf16."
 
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
@@ -238,23 +251,23 @@ class TestTensorQuantize(unittest.TestCase):
 
     @use_temporary_directory
     def test_quantize_conv_model_convert_fp32_to_bf16(self, tmpdir: str):
-        bf16_flag = test_conv_model_convert_fp32_to_bf16(tmpdir)
-        self.assertEqual(bf16_flag, True)
+        fp32_flag = test_conv_model_convert_fp32_to_bf16(tmpdir)
+        self.assertEqual(fp32_flag, None)
 
     @use_temporary_directory
     def test_quantize_constant_model_convert_fp32_to_bf16(self, tmpdir: str):
-        bf16_flag = test_constant_model_convert_fp32_to_bf16(tmpdir)
-        self.assertEqual(bf16_flag, True)
+        fp32_flag = test_constant_model_convert_fp32_to_bf16(tmpdir)
+        self.assertEqual(fp32_flag, None)
 
     @use_temporary_directory
     def test_quantize_cast_model_convert_fp32_to_bf16(self, tmpdir: str):
-        bf16_flag = test_cast_model_convert_fp32_to_bf16(tmpdir)
-        self.assertEqual(bf16_flag, True)
+        fp32_flag = test_cast_model_convert_fp32_to_bf16(tmpdir)
+        self.assertEqual(fp32_flag, None)
 
     @use_temporary_directory
     def test_quantize_2output_model_convert_fp32_to_bf16(self, tmpdir: str):
-        bf16_flag = test_2output_model_convert_fp32_to_bf16(tmpdir)
-        self.assertEqual(bf16_flag, True)
+        fp32_flag = test_2output_model_convert_fp32_to_bf16(tmpdir)
+        self.assertEqual(fp32_flag, None)
 
 
 if __name__ == '__main__':
