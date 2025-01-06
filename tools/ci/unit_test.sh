@@ -1,5 +1,5 @@
 #!/bin/bash
-
+set -e
 set_conda(){
     python_version=$1
     export HOME=${WKSPACE_ROOT_DIR}
