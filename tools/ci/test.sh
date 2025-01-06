@@ -148,6 +148,7 @@ turn_results_to_htmls(){
 }
 
 verify_envs
+cd ${WKSPACE_ROOT_DIR}
 del_torch_in_requirements
 set_conda 3.9
 if [ "${TRIGGER}" == "workflow_dispatch" ]; then
