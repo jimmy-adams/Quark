@@ -208,7 +208,7 @@ def get_ultrachat(dataset_name: str = "HuggingFaceH4/ultrachat_200k",
     return calib_dataloader
 
 def get_calib_dataloader(
-        dataset_name: str, processor: AutoProcessor, **kwargs: Any
+        dataset_name: str, processor: AutoProcessor = None, **kwargs: Any
 ) -> Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]], DataLoader[Dict[str, torch.Tensor]]]:
     if dataset_name in ["pileval", "cnn_dailymail", "wikitext"]:
         return get_calib_dataloader_to_tensor(dataset_name, **kwargs)
