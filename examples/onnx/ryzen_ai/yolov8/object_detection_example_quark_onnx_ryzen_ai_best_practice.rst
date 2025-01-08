@@ -19,6 +19,22 @@ Install the necessary python packages:
 
    python -m pip install -r requirements.txt
 
+Prepare model from Torch to ONNX (Optional)
+-------------
+
+Download the Yolov8 pytorch float model:
+
+::
+
+   wget -P models https://github.com/akanametov/yolo-face/releases/download/v0.0.0/yolov8n-face.pt
+
+Export the Yolov8 pytorch model to onnx model:
+
+::
+
+   python export_yolo_to_onnx.py --input_model_path models/yolov8n-face.pt --output_model_path yolov8n-face.onnx
+
+
 Prepare model
 -------------
 
