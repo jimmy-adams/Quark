@@ -22,19 +22,46 @@ permissions:
   id-token: write
   pull-requests: write
 
-# if using 'cancel-in-progress: true', needs to make sure all files in workspace can be written by action before the suspension.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
+  prepare:
+    runs-on: [Ubuntu20.04]
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    outputs:
+      branch: ${{ steps.detect_changes.outputs.branch }}
+      target: ${{ steps.detect_changes.outputs.target }}
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v3
+      with:
+        fetch-depth: 0
+
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.9'
+        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+
+    - name: Detect changed files
+      id: detect_changes
+      # TODO: define the changed files list here.
+      env:
+        EVENT_NAME: ${{ github.event_name  }}
+        REF_NAME: ${{ github.ref_name }}
+        HEAD_REF: ${{ github.head_ref }}
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+      run: .github/scripts/detect_changed_files.py
+
   build-install-test:
     runs-on: ROCm
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    needs: prepare
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.prepare.outputs.target != 'false' }}
     outputs:
       result_exists: ${{ steps.check_and_upload_cov.outputs.result_exists }}
       diff_result_exists: ${{ steps.check_and_upload_diff_cov.outputs.result_exists }}
-      branch: ${{ steps.get_branch_name.outputs.branch }}
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
@@ -45,50 +72,6 @@ jobs:
       with:
         ref: gh-pages
         path: gh-pages_branch
-    - name: Check if needs to run quark/torch or quark/onnx unit test
-      if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
-      run: |
-        if [ ${{ github.event_name  }} == 'pull_request' ]; then
-          changed_files=$(git diff --name-only origin/${{ github.event.pull_request.base.ref }} HEAD)
-        elif  [ ${{ github.event_name  }} == 'push' ]; then
-          changed_files=$(git diff --name-only HEAD^ HEAD)
-        fi
-        echo $changed_files
-        if echo "$changed_files" | grep -qE '^(quark/|test/|setup\.py$|requirements\.txt$|.*\.yml|tools/ci/)'; then
-          echo "Changes detected in specified paths, running this workflow..."
-          if echo "$changed_files" | grep -vE '^(quark/onnx|test/test_for_onnx)' | grep -qE '^(quark/|test/|setup\.py$|requirements\.txt$|.*\.yml|tools/ci/)'; then
-            if echo "$changed_files" | grep -vE '^(quark/torch|test/test_for_torch)' | grep -qE '^(quark/|test/|setup\.py$|requirements\.txt$|.*\.yml|tools/ci/)'; then
-              echo "Changed files are in quark/ or test/ or setup.py or requirements.txt or .*.yml or tools/ci/, so running full unit tests"
-              echo "files_changed=all" >> $GITHUB_ENV
-            else
-              echo "All changed files are in quark/torch or test/test_for_torch, running quark/torch unit tests"
-              echo "files_changed=torch" >> $GITHUB_ENV
-            fi
-          else
-            echo "All changed files are in quark/onnx or test/test_for_onnx, so running quark/onnx unit tests"
-            echo "files_changed=onnx" >> $GITHUB_ENV
-          fi
-        else
-          echo "No changed files in quark/ or test/ or setup.py or requirements.txt or .*.yml or tools/ci/, so skip unit tests"
-          echo "files_changed=false" >> $GITHUB_ENV
-        fi
-
-    - name: Get Branch name
-      id: get_branch_name
-      if: ${{ github.event_name == 'workflow_dispatch' || env.files_changed != 'false' }}
-      run: |
-        if [ ${{ github.event_name  }} == 'pull_request' ]; then
-          branch=${{ github.head_ref }}
-          echo "test_target=${{ env.files_changed }}" >> $GITHUB_ENV
-        elif [ ${{ github.event_name  }} == 'push' ]; then
-          branch=${{ github.ref_name }}
-          echo "test_target=${{ env.files_changed }}" >> $GITHUB_ENV
-        else
-          branch=${{ github.ref_name }}
-          echo "test_target=all" >> $GITHUB_ENV
-        fi
-        echo $branch
-        echo "::set-output name=branch::$branch"
 
     - name: Set python
       uses: actions/setup-python@v4
@@ -101,9 +84,10 @@ jobs:
       run: .github/scripts/assign_gpu.py
 
     - name: Run unit tests
-      if: ${{ github.event_name == 'workflow_dispatch' || env.files_changed != 'false' }}
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+        BRANCH: ${{ needs.prepare.outputs.branch }}
+        TARGET: ${{ needs.prepare.outputs.target }}
       run: |
         docker run \
         --rm \
@@ -121,13 +105,12 @@ jobs:
         -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
         -e COVERAGE=TRUE \
         -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
-        -e TEST_TARGET=${{ env.test_target }} \
-        -e BRANCH=${{ steps.get_branch_name.outputs.branch }} \
+        -e TEST_TARGET=${TARGET} \
+        -e BRANCH=${BRANCH} \
         rocm/pytorch \
         $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
     - name: Combine Coverage rate
-      if: ${{ env.files_changed != 'false' || github.event_name == 'workflow_dispatch' }}
       run: |
         cd $GITHUB_WORKSPACE/test
         if [[ -f htmlcov/index.html && -f htmlcov/class_index.html && -f htmlcov/function_index.html && -f coverage_torch/index.html && -f coverage_onnx/index.html ]]; then
@@ -144,7 +127,7 @@ jobs:
         fi
 
     - name: (Push) Check and upload coverage result
-      if: ${{ github.event_name == 'push' && env.files_changed != 'false' || github.event_name == 'workflow_dispatch' }}
+      if: ${{ github.event_name == 'push' && needs.prepare.outputs.target != 'false' || github.event_name == 'workflow_dispatch' }}
       id: check_and_upload_cov
       uses: ./.github/actions/check_and_upload
       with:
@@ -152,7 +135,7 @@ jobs:
         artifact_name: ${{ github.run_id }}_ci_cov_result
 
     - name: (Pull Request) Diff cov
-      if: ${{ github.event_name == 'pull_request' && env.files_changed != 'false' }}
+      if: ${{ github.event_name == 'pull_request' && needs.prepare.outputs.target != 'false' }}
       run: |
         pip install diff-cover
         mkdir diff_cov_result
@@ -161,7 +144,7 @@ jobs:
         fi
 
     - name: (Pull Request) Check and upload diff coverage result
-      if: ${{ github.event_name == 'pull_request' && env.files_changed != 'false' }}
+      if: ${{ github.event_name == 'pull_request' && needs.prepare.outputs.target != 'false' }}
       id: check_and_upload_diff_cov
       uses: ./.github/actions/check_and_upload
       with:
@@ -171,7 +154,9 @@ jobs:
   # Deployment job
   deploy:
     runs-on: [Ubuntu20.04]
-    needs: build-install-test
+    needs:
+      - prepare
+      - build-install-test
     steps:
       - name: Checkout
         uses: actions/checkout@v3
@@ -182,7 +167,7 @@ jobs:
         uses: ./.github/actions/download_and_deploy
         with:
           artifact_name: ${{ github.run_id }}_ci_cov_result
-          source_branch: ${{ needs.build-install-test.outputs.branch }}
+          source_branch: ${{ needs.prepare.outputs.branch }}
           deploy_type: coverage
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -191,14 +176,14 @@ jobs:
         uses: ./.github/actions/download_and_deploy
         with:
           artifact_name: ${{ github.run_id }}_ci_diff_cov_result
-          source_branch: ${{ needs.build-install-test.outputs.branch }}
+          source_branch: ${{ needs.prepare.outputs.branch }}
           deploy_type: diff_cov
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: (Pull Request) Add comment
         if: needs.build-install-test.outputs.diff_result_exists == 'true' && github.event_name == 'pull_request'
         run: |
-          comment_body="The coverage difference between this PR with ${{ github.event.pull_request.base.ref }} is: https://pages.gitenterprise.xilinx.com/${{ github.repository }}/${{ needs.build-install-test.outputs.branch }}/diff_cov"
+          comment_body="The coverage difference between this PR with ${{ github.event.pull_request.base.ref }} is: https://pages.gitenterprise.xilinx.com/${{ github.repository }}/${{ needs.prepare.outputs.branch }}/diff_cov"
           comment_link="https://gitenterprise.xilinx.com/api/v3/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
           get_comment_result=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" ${comment_link})
           if echo "$get_comment_result" | grep -q "$comment_body"; then
