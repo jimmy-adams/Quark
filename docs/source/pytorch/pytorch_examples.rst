@@ -1,15 +1,15 @@
 Accessing PyTorch Examples
 ==========================
 
-You can get the example code after downloading and unzipping ``quark_amd.zip`` (refer to :doc:`Installation Guide <../install>`).
-The example folder is in quark_amd.zip.
+You can get the example code after downloading and unzipping ``amd_quark.zip`` (refer to :doc:`Installation Guide <../install>`).
+The example folder is in amd_quark.zip.
 
    Directory Structure of the ZIP File:
 
    ::
 
          + quark.zip
-            + quark_amd.whl
+            + amd_quark.whl
             + examples
                + torch    # HERE ARE THE PYTORCH EXAMPLES
                   + language_modeling

@@ -1,15 +1,15 @@
 Accessing ONNX Examples
 =======================
 
-Users can get the example code after downloading and unzipping ``quark_amd.zip`` (referring to :doc:`Installation Guide <../install>`).
-The example folder is in quark_amd.zip.
+Users can get the example code after downloading and unzipping ``amd_quark.zip`` (referring to :doc:`Installation Guide <../install>`).
+The example folder is in amd_quark.zip.
 
    Directory Structure of the ZIP File:
 
    ::
 
-         + quark_amd.zip
-            + quark_amd.whl
+         + amd_quark.zip
+            + amd_quark.whl
             + examples    # HERE IS THE EXAMPLES
                + torch
                   + language_modeling

@@ -90,7 +90,7 @@ jobs:
           export ARTIFACTORY_DIR=${ARTIFACTORY_DIR}/nightly
         fi
         # check if there is a $wheel_file at the jf repository
-        # e.g. jf rt s --count uai-pip-local/com/amd/quark/main/nightly/quark_amd-1.0.1.dev20241213+55dbacf4c0*.whl
+        # e.g. jf rt s --count uai-pip-local/com/amd/quark/main/nightly/amd_quark-1.0.1.dev20241213+55dbacf4c0*.whl
         wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_file})
 
         # only upload wheel if it doesn't exist or overwrite is enabled

@@ -21,7 +21,7 @@ from wheel.bdist_wheel import bdist_wheel as _bdist_wheel
     $ python setup.py sdist bdist_wheel -d $YOUR_TARGET --python-tag py39 --plat-name=linux_x86_64
 """
 
-package_name = os.getenv("QUARK_WHEEL_NAME", "quark-amd")
+package_name = os.getenv("QUARK_WHEEL_NAME", "amd-quark")
 _version_txt = open("quark/version.txt", "r").read().strip()
 is_nightly = os.getenv('QUARK_NIGHTLY', 'false').lower() == 'true'
 is_release = os.getenv('QUARK_RELEASE', 'false').lower() == 'true'

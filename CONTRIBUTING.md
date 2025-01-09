@@ -303,17 +303,17 @@ Use the [Artifactory](https://xcoartifactory.xilinx.com/ui/packages) page to sea
 
 ```bash
 QUARK_VERSION="0.2.0"  # Assuming you want to download version 0.2.0.
-wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}?lastModified" --insecure | grep -o 'quark_amd-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
+wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}?lastModified" --insecure | grep -o 'amd_quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
 
-pip install quark_amd*.whl
+pip install amd_quark*.whl
 ```
 
 **Install Latest Nightly Release**:
 
 ```bash
-wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/main/nightly/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/main/nightly?lastModified" --insecure | grep -o 'quark_amd-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
+wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/main/nightly/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/main/nightly?lastModified" --insecure | grep -o 'amd_quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
 
-pip install quark_amd*.whl
+pip install amd_quark*.whl
 ```
 
 **Install Previous Stable Releases**:
@@ -322,9 +322,9 @@ The process is identical to the latest stable release, but you must select an ol
 
 ```bash
 QUARK_VERSION="0.1.0"
-wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}?lastModified" --insecure | grep -o 'quark_amd-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
+wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}/$(curl -s "https://xcoartifactory/artifactory/api/storage/uai-pip-local/com/amd/quark/release/${QUARK_VERSION}?lastModified" --insecure | grep -o 'amd_quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')"
 
-pip install quark_amd*.whl
+pip install amd_quark*.whl
 ```
 
 ## CI Workflow
