@@ -22,6 +22,8 @@ from llm_utils.export_import_hf_model import import_hf_model
 
 from optimum.onnxruntime import ORTModelForCausalLM
 from onnxruntime import InferenceSession
+import onnxruntime_genai as og
+
 from utilities import get_dtype, _adjust_config, generate_torch, generate_onnx_oga
 from lm_eval.tasks import TaskManager, get_task_dict
 from lm_eval.evaluator_utils import get_task_list
@@ -33,16 +35,20 @@ import custom_lm_eval_harness
 from quark.torch import ModelImporter
 
 # Get model for PPL
-def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, import_model_dir: str, seq_len: int, device: str, multi_gpu: bool) -> tuple[nn.Module, AutoTokenizer, tokenization_utils_base.BatchEncoding]:
+def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, import_model_dir: str, seq_len: int, device: str, multi_gpu: bool, ppl: bool) -> tuple[nn.Module, AutoTokenizer, tokenization_utils_base.BatchEncoding]:
 
     model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu)
     model_type = get_model_type(model)
 
     if import_file_format == "onnx_format":
-        # get the model for onnx
-        session = InferenceSession(import_model_dir + "/model.onnx", providers=["CPUExecutionProvider"])
-        config = AutoConfig.from_pretrained(model_dir, trust_remote_code=True)
-        model_obj = ORTModelForCausalLM(session, config, use_cache=True, use_io_binding=False)
+        if ppl:
+            # ppl onnx models loaded via OGA
+            model_obj = og.Model(import_model_dir)
+        else:
+            # rouge and meteor onnx models loaded via optimum ORT
+            session = InferenceSession(import_model_dir + "/model.onnx", providers=["CPUExecutionProvider"])
+            config = AutoConfig.from_pretrained(model_dir, trust_remote_code=True)
+            model_obj = ORTModelForCausalLM(session, config, use_cache=True, use_io_binding=False)
     else:
         if model_reload:
             if import_file_format == "quark_format":
@@ -216,12 +222,12 @@ if __name__ == "__main__":
         # PPL
         if args.ppl or args.use_ppl_eval_for_kv_cache or args.rouge or args.meteor:
             # load the model
-            model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.model_reload, args.import_file_format, args.import_model_dir, args.seq_len, args.device, args.multi_gpu)
+            model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.model_reload, args.import_file_format, args.import_model_dir, args.seq_len, args.device, args.multi_gpu, args.ppl)
 
             if args.ppl or args.use_ppl_eval_for_kv_cache:
                 # eval model ppl
                 if args.ppl:
-                    ppl = ppl_eval(model_obj, testenc, args.device)
+                    ppl = ppl_eval(model_obj, testenc, args.device, args.import_file_format)
                     print("\n[INFO] Perplexity: {}".format(ppl.item()))
                     metrics.append(['Perplexity', ppl.cpu().numpy()])
                 elif args.use_ppl_eval_for_kv_cache:

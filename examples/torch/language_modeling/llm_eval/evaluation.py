@@ -18,6 +18,7 @@ import argparse
 import evaluate
 from datasets import load_dataset
 from datasets import Dataset
+import onnxruntime_genai as og
 
 
 def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_metrics_to_csv: bool = False, output_dir: Union[Path, str] = 'metrics_output_dir', multimodal: bool = False):
@@ -59,8 +60,9 @@ def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_met
 
 
 @torch.no_grad()
-def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
-    model.eval()
+def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: str = "hf_format") -> None:
+    if file_format != "onnx_format":
+        model.eval()
     # Set sequence length as 2048 for wikitext dataset evaluation
     seqlen_for_eval = 2048
     testenc = testenc.input_ids
@@ -68,16 +70,34 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str) -> None:
 
     testenc = testenc.to(dev)
     nlls = []
+
+    if file_format == "onnx_format":
+        params = og.GeneratorParams(model)
+        params.try_graph_capture_with_max_batch_size(1)
+        search_options = {}
+        search_options["max_length"] = seqlen_for_eval + 1
+        params.set_search_options(**search_options)
+
     for i in tqdm(range(nsamples)):
         batch = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)].to(dev)
-        lm_logits = model(batch)['logits']
-        shift_logits = lm_logits[:, :-1, :].contiguous()
+        if file_format == "onnx_format":
+            # onnx model logits using oga
+            params.input_ids = batch.cpu().numpy()
+            generator = og.Generator(model, params)
+            generator.compute_logits()
+            shift_logits = torch.tensor(generator.get_output("logits")[0][:-1]).to(dev)
+        else:
+            # pytorch model logits
+            lm_logits = model(batch)['logits']
+            shift_logits = lm_logits[:, :-1, :].contiguous()
+
         shift_labels = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)][:, 1:]
         loss_fct = torch.nn.CrossEntropyLoss()
         loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
         neg_log_likelihood = loss.float() * seqlen_for_eval
         nlls.append(neg_log_likelihood)
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen_for_eval))
+
     return ppl
 
 

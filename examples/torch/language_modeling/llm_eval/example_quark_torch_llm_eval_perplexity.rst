@@ -27,7 +27,7 @@ Summary of support:
 +---------+-----------+------------+------------+---------+---------+---------+
 | - Torch | ✓         | ✓          | ✓          | ✓       | ✓       | ✓       |
 +---------+-----------+------------+------------+---------+---------+---------+
-| - ONNX  | ✓         | ✓          | X          | ✓       | ✓       | ✓       |
+| - ONNX  | ✓         | ✓          | ✓          | ✓       | ✓       | ✓       |
 +---------+-----------+------------+------------+---------+---------+---------+
 | *VLMs*  |           |            |            |         |         |         |
 +---------+-----------+------------+------------+---------+---------+---------+
@@ -76,6 +76,22 @@ Alternatively, to load a local checkpoint:
          --model_reload \
          --import_file_format hf_format \
          --import_model_dir [path to Llama-2-7b-chat-hf-awq-uint4-asym-g128-bf16-lmhead model] \
+         --ppl \
+         --trust_remote_code \
+         --batch_size 1 \
+         --device cuda
+
+Perplexity on ONNX Models
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. PPL on a pretrained LLM. Example with ``Llama-2-7b-chat-hf-awq-int4-asym-gs128-onnx``:
+
+.. code:: bash
+
+     python llm_eval.py \
+         --model_args pretrained=meta-llama/Llama-2-7b-hf \
+         --import_file_format onnx_format \
+         --import_model_dir [path to Llama-2-7b-chat-hf-awq-int4-asym-gs128-onnx model] \
          --ppl \
          --trust_remote_code \
          --batch_size 1 \

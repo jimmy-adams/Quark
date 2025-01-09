@@ -31,7 +31,7 @@ Example with 20 samples of GSM8k:
      python llm_eval.py \
          --mode offline \
          --retrieve_dataset \
-         --tasks GSM8k \
+         --tasks gsm8k \
          --limit 20
 
 LM-Evaluation-Harness on Provided Predictions
@@ -48,7 +48,7 @@ Therefore, ensure that predictions.txt has an end-of-response delimiter between 
          --mode offline \
          --eval_mode \
          --predictions_path [path to predictions.txt] \
-         --tasks GSM8k \
+         --tasks gsm8k \
          --limit 20 \
          --eor "<EOR>"
 

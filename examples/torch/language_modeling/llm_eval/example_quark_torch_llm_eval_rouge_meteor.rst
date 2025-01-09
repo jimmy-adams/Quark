@@ -28,7 +28,7 @@ Summary of support:
 +---------+-----------+------------+------------+---------+---------+---------+
 | - Torch | ✓         | ✓          | ✓          | ✓       | ✓       | ✓       |
 +---------+-----------+------------+------------+---------+---------+---------+
-| - ONNX  | ✓         | ✓          | X          | ✓       | ✓       | ✓       |
+| - ONNX  | ✓         | ✓          | ✓          | ✓       | ✓       | ✓       |
 +---------+-----------+------------+------------+---------+---------+---------+
 | *VLMs*  |           |            |            |         |         |         |
 +---------+-----------+------------+------------+---------+---------+---------+
@@ -108,7 +108,7 @@ Rouge/Meteor on ONNX Models
 
      python llm_eval.py \
          --model_args pretrained=meta-llama/Llama-2-7b-hf \
-         --import_file_format onnx \
+         --import_file_format onnx_format \
          --import_model_dir [path to Llama-2-7b-hf ONNX model] \
          --rouge \
          --meteor
