@@ -949,7 +949,9 @@ class AutoSearch():
             if time_limit != -1 and self.time_consumed >= time_limit:
                 stop_flag = True
 
-        shutil.rmtree(fp_model_res_path)
+        if self.auto_search_config.search_evaluator is None:
+            shutil.rmtree(fp_model_res_path)
+
         self.logger.info("----------------------------------------------------------------")
         self.logger.info("--------------------Sorted searhed space------------------------")
         self.logger.info("----------------------------------------------------------------")
