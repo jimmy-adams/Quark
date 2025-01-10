@@ -18,7 +18,7 @@ from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import BF16_CONFIG
 from quark.onnx.quantization.config.config import Config
 from quark.shares.utils.testing_utils import use_temporary_directory
-from quark.onnx.quant_utils import convert_fp32_to_bf16
+from quark.onnx.quant_utils import convert_to_bf16
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],
@@ -193,7 +193,7 @@ def test_conv_model_convert_fp32_to_bf16(tmp_path):
     input_model_path, output_model_path = prepare_conv_model(tmp_path)
     fp32_model = onnx.load(input_model_path)
     qType = onnx_proto.TensorProto.BFLOAT16
-    bf16_model = convert_fp32_to_bf16(fp32_model, qType)
+    bf16_model = convert_to_bf16(fp32_model, qType)
     fp32_flag = 0
     bf16_flag = 0
     for init in bf16_model.graph.initializer:
@@ -207,7 +207,7 @@ def test_constant_model_convert_fp32_to_bf16(tmp_path):
     input_model_path, output_model_path = prepare_constant_model(tmp_path)
     fp32_model = onnx.load(input_model_path)
     qType = onnx_proto.TensorProto.BFLOAT16
-    bf16_model = convert_fp32_to_bf16(fp32_model, qType)
+    bf16_model = convert_to_bf16(fp32_model, qType)
     fp32_flag = 0
     for init in bf16_model.graph.initializer:
         if init.data_type == 1:
@@ -218,7 +218,7 @@ def test_cast_model_convert_fp32_to_bf16(tmp_path):
     input_model_path, output_model_path = prepare_cast_model(tmp_path)
     fp32_model = onnx.load(input_model_path)
     qType = onnx_proto.TensorProto.BFLOAT16
-    bf16_model = convert_fp32_to_bf16(fp32_model, qType)
+    bf16_model = convert_to_bf16(fp32_model, qType)
     fp32_flag = 0
     bf16_flag = 0
     for init in bf16_model.graph.initializer:
@@ -232,7 +232,7 @@ def test_2output_model_convert_fp32_to_bf16(tmp_path):
     input_model_path, output_model_path = prepare_2output_model(tmp_path)
     fp32_model = onnx.load(input_model_path)
     qType = onnx_proto.TensorProto.BFLOAT16
-    bf16_model = convert_fp32_to_bf16(fp32_model, qType)
+    bf16_model = convert_to_bf16(fp32_model, qType)
     fp32_flag = 0
     bf16_flag = 0
     for init in bf16_model.graph.initializer:

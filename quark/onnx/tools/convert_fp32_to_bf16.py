@@ -17,7 +17,7 @@ import copy
 import onnx
 from onnx import onnx_pb as onnx_proto
 from argparse import ArgumentParser, Namespace
-from quark.onnx.quant_utils import convert_fp32_to_bf16
+from quark.onnx.quant_utils import convert_to_bf16
 from quark.onnx.quantization.config.custom_config import BF16_CONFIG
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.api import ModelQuantizer
@@ -43,7 +43,7 @@ def convert(args: Namespace) -> None:
     if args.format == "bf16":
         fp32_model = onnx.load(args.input)
         qType = onnx_proto.TensorProto.BFLOAT16
-        bf16_model = convert_fp32_to_bf16(fp32_model, qType)
+        bf16_model = convert_to_bf16(fp32_model, qType)
         onnx.save(bf16_model, args.output, save_as_external_data=args.save_as_external_data)
         print(f"Convert the float32 model {args.input} to the bfloat16 model {args.output}.")
 
