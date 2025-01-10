@@ -40,6 +40,17 @@ Use the convert_fp32_to_bfp16 tool to convert a float32 model to a bfp16 model:
 
     python -m quark.onnx.tools.convert_fp32_to_bfp16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH
 
+Convert a float16 model to a bfp16 model
+------------------------------------------
+
+Since there are more and more bfp16 deployment demands. We need a conversion tool to directly convert a float16 model to a bfp16 model.
+
+Use the convert_fp16_to_bfp16 tool to convert a float16 model to a bfp16 model:
+
+::
+
+    python -m quark.onnx.tools.convert_fp16_to_bfp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH
+
 Convert a NCHW input model to a NHWC model
 ------------------------------------------
 
