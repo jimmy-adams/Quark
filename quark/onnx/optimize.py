@@ -8,6 +8,9 @@ from math import sqrt
 import copy
 import onnx
 from onnxruntime.quantization.onnx_model import ONNXModel
+from onnxruntime.transformers.onnx_model import OnnxModel
+from onnxruntime.transformers.fusion_layernorm import FusionLayerNormalization
+from onnxruntime.transformers.fusion_gelu import FusionGelu
 from .quant_utils import QUANT_OP_TYPES, DEQUANT_OP_TYPES, get_clip_min_max, get_opset_version
 from typing import Tuple, List, Optional, Union
 from numpy.typing import NDArray
@@ -488,177 +491,6 @@ class Optimize(object):
                 except Exception as e:
                     logger.debug(
                         f"FuseL2Norm is enabled, but {node.name} does not meet the matching rules:{e}, skipping this node"
-                    )
-        onnx_model.remove_nodes(remove_nodes)
-        onnx_model.remove_initializers(remove_inits)
-        onnx_model.clean_initializers()
-        onnx_model.topological_sort()
-        self.model = onnx_model.model
-
-    def fuse_gelu(self) -> None:
-        """
-        convert gelu ops to Gelu
-        """
-        onnx_model = ONNXModel(self.model)
-
-        opset_version = get_opset_version(onnx_model.model)
-        if opset_version < 20:
-            logger.warning(f"The opset version is {opset_version} < 20. Skipping fusing Gelu.")
-            return
-
-        tensor_to_producer_dict = {}
-        remove_nodes: List[NodeProto] = []
-        remove_inits: List[onnx.TensorProto] = []
-        for node in onnx_model.model.graph.node:
-            for output in node.output:
-                tensor_to_producer_dict[output] = node
-        for init in onnx_model.model.graph.initializer:
-            tensor_to_producer_dict[init.name] = init
-        for node in onnx_model.model.graph.node:
-            if node.op_type == "Mul":
-                try:
-                    inp_0 = node.input[0]
-                    inp_1 = node.input[1]
-                    inp_0_node = tensor_to_producer_dict[inp_0]
-                    mul_init = onnx_model.get_initializer(inp_1)
-                    if inp_0_node.op_type == "Mul":
-                        mul_node = inp_0_node
-                        mul_inp_0 = mul_node.input[0]
-                        mul_inp_1 = mul_node.input[1]
-                        mul_inp_0_node = tensor_to_producer_dict[mul_inp_0]
-                        mul_inp_1_node = tensor_to_producer_dict[mul_inp_1]
-                        if mul_inp_1_node.op_type == "Add":
-                            add_node = mul_inp_1_node
-                            add_inp_0 = add_node.input[0]
-                            add_inp_0_node = tensor_to_producer_dict[add_inp_0]
-                            add_inp_1 = add_node.input[1]
-                            add_init = onnx_model.get_initializer(add_inp_1)
-                            if add_inp_0_node.op_type == "Erf":
-                                erf_node = add_inp_0_node
-                                erf_inp_0 = erf_node.input[0]
-                                erf_inp_0_node = tensor_to_producer_dict[erf_inp_0]
-                                if erf_inp_0_node.op_type == "Div":
-                                    div_node = erf_inp_0_node
-                                    div_inp_0 = div_node.input[0]
-                                    div_inp_0_node = tensor_to_producer_dict[div_inp_0]
-                                    div_inp_1 = div_node.input[1]
-                                    div_init = onnx_model.get_initializer(div_inp_1)
-                                    logger.info(f"Found gelu ops from {node.name}.")
-                                    nodes_to_remove_list = [
-                                        node,
-                                        mul_node,
-                                        add_node,
-                                        erf_node,
-                                        div_node,
-                                    ]
-                                    remove_nodes.extend(nodes_to_remove_list)
-                                    remove_inits.append(mul_init)
-                                    remove_inits.append(add_init)
-                                    remove_inits.append(div_init)
-                                    inp = div_inp_0_node.output[0]
-                                    out = node.output[0]
-                                    gelu_node = onnx.helper.make_node("Gelu", [inp], [out], node.name)
-                                    onnx_model.add_node(gelu_node)
-                                    logger.info("Converted gelu ops from {node.name} to Gelu.")
-                except Exception as e:
-                    logger.debug(
-                        f"FuseGelu is enabled, but {node.name} does not meet the matching rules:{e}, skipping this node"
-                    )
-        onnx_model.remove_nodes(remove_nodes)
-        onnx_model.remove_initializers(remove_inits)
-        onnx_model.clean_initializers()
-        onnx_model.topological_sort()
-        self.model = onnx_model.model
-
-    def fuse_layer_norm(self) -> None:
-        """
-        convert LayerNorm ops to single LayerNormalization op
-        """
-        onnx_model = ONNXModel(self.model)
-
-        opset_version = get_opset_version(onnx_model.model)
-        if opset_version < 17:
-            logger.warning(f"The opset version is {opset_version} < 17. Skipping fusing layer normalization.")
-            return
-
-        tensor_to_producer_dict = {}
-        remove_nodes: List[NodeProto] = []
-        remove_inits: List[onnx.TensorProto] = []
-        for node in onnx_model.model.graph.node:
-            for output in node.output:
-                tensor_to_producer_dict[output] = node
-        for init in onnx_model.model.graph.initializer:
-            tensor_to_producer_dict[init.name] = init
-        for node in onnx_model.model.graph.node:
-            if node.op_type == "Add":
-                try:
-                    add1_node = node
-                    add1_inp_0 = add1_node.input[0]
-                    add1_inp_1 = add1_node.input[1]
-                    add1_inp_0_node = tensor_to_producer_dict[add1_inp_0]
-                    if add1_inp_0_node.op_type == "Mul":
-                        mul_node = add1_inp_0_node
-                        mul_inp_0 = mul_node.input[0]
-                        mul_inp_1 = mul_node.input[1]
-                        mul_inp_0_node = tensor_to_producer_dict[mul_inp_0]
-                        if mul_inp_0_node.op_type == "Div":
-                            div_node = mul_inp_0_node
-                            div_inp_0 = div_node.input[0]
-                            div_inp_1 = div_node.input[1]
-                            div_inp_0_node = tensor_to_producer_dict[div_inp_0]
-                            div_inp_1_node = tensor_to_producer_dict[div_inp_1]
-                            if div_inp_0_node.op_type == "Sub" and div_inp_1_node.op_type == "Sqrt":
-                                sqrt_node = div_inp_1_node
-                                sqrt_inp_0 = sqrt_node.input[0]
-                                sqrt_inp_0_node = tensor_to_producer_dict[sqrt_inp_0]
-                                if sqrt_inp_0_node.op_type == "Add":
-                                    add2_node = sqrt_inp_0_node
-                                    add2_inp_0 = add2_node.input[0]
-                                    add2_inp_1 = add2_node.input[1]
-                                    add2_inp_0_node = tensor_to_producer_dict[add2_inp_0]
-                                    if add2_inp_0_node.op_type == "ReduceMean":
-                                        red1_node = add2_inp_0_node
-                                        red1_inp_0 = red1_node.input[0]
-                                        red1_inp_0_node = tensor_to_producer_dict[red1_inp_0]
-                                        if red1_inp_0_node.op_type == "Pow":
-                                            pow_node = red1_inp_0_node
-                                            pow_inp_0 = pow_node.input[0]
-                                            pow_inp_1 = pow_node.input[1]
-                                            pow_inp_0_node = tensor_to_producer_dict[pow_inp_0]
-                                            if pow_inp_0_node.op_type == "Sub":
-                                                sub_node = pow_inp_0_node
-                                                sub_inp_0 = sub_node.input[0]
-                                                sub_inp_1 = sub_node.input[1]
-                                                sub_inp_0_node = tensor_to_producer_dict[sub_inp_0]
-                                                sub_inp_1_node = tensor_to_producer_dict[sub_inp_1]
-                                                if sub_inp_0_node.op_type and sub_inp_1_node.op_type == "ReduceMean":
-                                                    red2_node = sub_inp_1_node
-                                                    red2_inp_0 = red2_node.input[0]
-                                                    red2_inp_0_node = tensor_to_producer_dict[red2_inp_0]
-                                                    if red2_inp_0_node.op_type:
-                                                        temp_node = red2_inp_0_node
-                                                        logger.info(f"Found LayerNorm ops from {node.name}.")
-                                                        nodes_to_remove_list = [
-                                                            add1_node, mul_node, div_node, sqrt_node, add2_node,
-                                                            red1_node, pow_node, sub_node, red2_node
-                                                        ]
-                                                        remove_nodes.extend(nodes_to_remove_list)
-                                                        delete_init_name_list = [pow_inp_1, add2_inp_1]
-                                                        for delete_init_name in delete_init_name_list:
-                                                            delete_init = onnx_model.get_initializer(delete_init_name)
-                                                            remove_inits.append(delete_init)
-                                                        inp = temp_node.output[0]
-                                                        out = add1_node.output[0]
-                                                        layernorm_node = onnx.helper.make_node(
-                                                            "LayerNormalization", [inp, mul_inp_1, add1_inp_1], [out],
-                                                            node.name + "/layer_normalization")
-                                                        onnx_model.add_node(layernorm_node)
-                                                        logger.info(
-                                                            f"Converted LayerNorm ops from {node.name} to LayerNormalization."
-                                                        )
-                except Exception as e:
-                    logger.debug(
-                        f"FuseLayerNorm is enabled, but {node.name} does not meet the matching rules:{e}, skipping this node"
                     )
         onnx_model.remove_nodes(remove_nodes)
         onnx_model.remove_initializers(remove_inits)
@@ -1188,6 +1020,8 @@ def optimize(model: ModelProto,
         - The `Optimize` class is used to apply the optimizations based on the provided flags.
         - The function returns the optimized model with the applied transformations.
     """
+    onnx_model = OnnxModel(model)
+    opset_version = get_opset_version(onnx_model.model)
 
     optimizer = Optimize(
         model,
@@ -1212,10 +1046,18 @@ def optimize(model: ModelProto,
         optimizer.fuse_l2_norm()
 
     if fuse_layer_norm:
-        optimizer.fuse_layer_norm()
+        if opset_version < 17:
+            logger.warning(f"The opset version is {opset_version} < 17. Skipping fusing layer normalization.")
+        else:
+            fusion_layernorm = FusionLayerNormalization(onnx_model)
+            fusion_layernorm.apply()
 
     if fuse_gelu:
-        optimizer.fuse_gelu()
+        if opset_version < 20:
+            logger.warning(f"The opset version is {opset_version} < 20. Skipping fusing Gelu.")
+        else:
+            fusion_gelu = FusionGelu(onnx_model)
+            fusion_gelu.apply()
 
     if fold_batch_norm:
         optimizer.fold_batch_norm()

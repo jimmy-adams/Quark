@@ -326,12 +326,11 @@ def prepare_model(input_shape, model_type, output_dir: str):
     elif model_type == "convert_clip_to_relu":
         model = Convert_Clip_To_Relu_Model()
 
-    if model_type == "fuse_layer_norm":
+    if model_type in ["fuse_layer_norm", "fuse_layer_norm_opset_17"]:
         opset_version = 13  # For opset 13, the exported model includes a scattered LayerNorm op
         model = Fuse_Layer_Norm_Model()
         onnx_model_path = Path(output_dir, 'vit_model_opset_13.onnx').as_posix()
-        onnx_model_update_opset_path = Path(output_dir, 'vit_model_opset_17.onnx').as_posix()
-        quant_onnx_model_path = Path(output_dir, 'vit_model_opset_17_quantized.onnx').as_posix()
+        quant_onnx_model_path = Path(output_dir, 'vit_model_opset_13_quantized.onnx').as_posix()
 
     if model_type == "fuse_gelu":
         opset_version = 17
@@ -343,12 +342,13 @@ def prepare_model(input_shape, model_type, output_dir: str):
     dummy_input = torch.randn(input_shape)
     torch.onnx.export(model, dummy_input, onnx_model_path, input_names=['input'], output_names=['output'], keep_initializers_as_inputs=True, do_constant_folding=False, opset_version=opset_version)
 
-    if model_type == "fuse_layer_norm":
+    if model_type == "fuse_layer_norm_opset_17":
         model = onnx.load(onnx_model_path)
         model.opset_import[0].version = 17  # Updating the opset to 17 for compatibility with the quantization process
-        onnx.save(model, onnx_model_update_opset_path)
-        onnx_model_path = onnx_model_update_opset_path
-        print(f'Model has been saved to {onnx_model_update_opset_path}')
+        onnx_model_path = Path(output_dir, 'vit_model_opset_17.onnx').as_posix()
+        onnx.save(model, onnx_model_path)
+        quant_onnx_model_path = Path(output_dir, 'vit_model_opset_17_quantized.onnx').as_posix()
+        print(f'Model has been saved to {onnx_model_path}')
 
     if model_type == "fuse_gelu":
         model = onnx.load(onnx_model_path)
@@ -427,7 +427,7 @@ def tensor_quantize(input_data, input_shape, model_type, output_dir: str):
         quant_config = prepare_config_convert_bn_to_conv(XINT8_CONFIG)
     elif model_type == "convert_clip_to_relu":
         quant_config = prepare_config_convert_clip_to_relu(XINT8_CONFIG)
-    elif model_type == "fuse_layer_norm":
+    elif model_type in ["fuse_layer_norm", "fuse_layer_norm_opset_17"]:
         quant_config = prepare_config_fuse_layer_norm(INT8_TRANSFORMER_DEFAULT_CONFIG)
     else:
         quant_config = prepare_config(XINT8_CONFIG)
@@ -495,6 +495,15 @@ class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_optimize_fuse_layer_norm(self, tmpdir: str):
         output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'fuse_layer_norm', tmpdir)
+        has_target_op_type = contains_op_type(quantized_model_path, 'LayerNormalization')
+
+        comp_equal = np.allclose(output, fuse_layer_norm_golden_output, atol=1e-1)
+        self.assertEqual(comp_equal, True)
+        self.assertEqual(has_target_op_type, False)
+
+    @use_temporary_directory
+    def test_optimize_fuse_layer_norm_opset_17(self, tmpdir: str):
+        output, quantized_model_path = tensor_quantize(input_data, [1, 3, 4, 4], 'fuse_layer_norm_opset_17', tmpdir)
         has_target_op_type = contains_op_type(quantized_model_path, 'LayerNormalization')
 
         comp_equal = np.allclose(output, fuse_layer_norm_golden_output, atol=1e-1)
