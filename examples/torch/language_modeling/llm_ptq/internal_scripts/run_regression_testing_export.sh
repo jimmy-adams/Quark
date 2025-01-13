@@ -52,6 +52,7 @@ echo "CUDA_VISIBLE_DEVICES in run_regression_test_export.sh is: $CUDA_VISIBLE_DE
 
 # install pkgs from llm_ptq
 pip install -r requirements.txt
+pip install -r ../../llm_eval/requirements.txt
 
 declare -a order=(
 'Facebook_Opt_125m' \
