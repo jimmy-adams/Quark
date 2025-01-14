@@ -2583,7 +2583,7 @@ class ONNXQuantizedModel(object):
 
         return node_struct
 
-    def find_target_node_qdqs(self, target_node_name: str) -> Dict[str, Any]:
+    def find_target_node_qdqs(self, target_node: NodeProto) -> Dict[str, Any]:
         """ Get the qdqs on all inputs and outputs of the target node.
         """
         node_struct: Dict[str, Any] = {
@@ -2593,7 +2593,7 @@ class ONNXQuantizedModel(object):
         }
 
         for node in self.model.graph.node:
-            if node.name == target_node_name:
+            if node == target_node:
                 node_struct['node'] = node
 
                 input_qdqs = []  # This contains weight/bias qdqs

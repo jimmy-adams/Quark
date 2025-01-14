@@ -785,7 +785,7 @@ class QuantInfoManager(object):
             if node.op_type not in op_types:
                 continue
 
-            node_struct = self.parser.find_target_node_qdqs(node.name)
+            node_struct = self.parser.find_target_node_qdqs(node)
             if not (len(node_struct['input_qdqs']) and len(node_struct['output_qdqs'])):
                 continue
 
@@ -822,7 +822,7 @@ class QuantInfoManager(object):
             if node.op_type not in op_types:
                 continue
 
-            node_struct = self.parser.find_target_node_qdqs(node.name)
+            node_struct = self.parser.find_target_node_qdqs(node)
             if not (len(node_struct['input_qdqs']) and len(node_struct['output_qdqs'])):
                 continue
 
