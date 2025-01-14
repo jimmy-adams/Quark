@@ -648,6 +648,9 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         align_reshape = False
         if "AlignReshape" in self.extra_options:
             align_reshape = self.extra_options["AlignReshape"]
+        adjust_bias_scale = True
+        if "AdjustBiasScale" in self.extra_options:
+            adjust_bias_scale = self.extra_options["AdjustBiasScale"]
 
         self.model = align_quantize_info(
             self.model,
@@ -658,6 +661,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             align_slice=align_slice,
             align_transpose=align_transpose,
             align_reshape=align_reshape,
+            adjust_bias_scale=adjust_bias_scale,
         )
 
         if self.quant_format == VitisQuantFormat.QDQ and (not self.use_qdq_vitis_custom_ops):

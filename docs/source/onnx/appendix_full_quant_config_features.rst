@@ -370,6 +370,8 @@ Quantization Configuration
       transpose when NPULimitationCheck is True. The default is False.
    -  **AlignReshape**: (Boolean) If True, adjust the quantization position of
       reshape when NPULimitationCheck is True. The default is False.
+   -  **AdjustBiasScale**: (Boolean) If True, adjust the bias scale equal to activation scale
+      multiply by weights scale. The default is True.
    -  **BFPAttributes**: (Dictionary) A parameter used to specify the
       attributes for BFPFixNeuron.
 

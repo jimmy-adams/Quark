@@ -879,6 +879,59 @@ class QuantInfoManager(object):
         """Align reshape input and output quant info."""
         self.copy_output_qinfo_to_inputs(["Reshape"])
 
+    def adjust_bias_scale(self) -> None:
+        """ Make sure that bias scale = activation scale * weights scale. """
+        scale_values = {}
+        output2node = {}
+
+        for node in self.model.model.graph.node:
+            if node.op_type in ['DequantizeLinear', 'VitisDequantizeLinear']:
+                scale_input_name = node.input[1]
+                scale_initializer = next(
+                    (init for init in self.model.model.graph.initializer if init.name == scale_input_name), None)
+                if scale_initializer:
+                    scale_value = onnx.numpy_helper.to_array(scale_initializer)
+                    scale_values[node.output[0]] = scale_value
+                    output2node[node.output[0]] = node
+
+        for node in self.model.model.graph.node:
+            if node.op_type in ['Conv', 'Gemm', 'ConvTranpose']:
+                if len(node.input) == 3 and node.input[0] in scale_values and node.input[
+                        1] in scale_values and node.input[2] in scale_values:
+                    act_scale = scale_values[node.input[0]]
+                    weights_scale = scale_values[node.input[1]]
+                    bias_scale = scale_values[node.input[2]]
+                    bias_node = output2node[node.input[2]]
+
+                    if act_scale * weights_scale != bias_scale:
+                        new_bias_scale = act_scale * weights_scale
+                        for initializer in self.model.model.graph.initializer:
+                            if initializer.name == bias_node.input[2]:
+                                data_type = onnx.mapping.TENSOR_TYPE_TO_NP_TYPE[initializer.data_type]
+                                if data_type != np.int32:
+                                    logger.warning(
+                                        "The bias scale != activation scale * weights scale in QDQ of {} because the bias qdq is not int32. Please check it."
+                                        .format(node.name))
+                                    continue
+                                else:
+                                    for initializer in self.model.model.graph.initializer:
+                                        if initializer.name == bias_node.input[0]:
+                                            array = onnx.numpy_helper.to_array(initializer)
+                                            new_array = array / (act_scale * weights_scale / bias_scale)
+                                            new_array = new_array.astype(np.int32)
+                                            new_initializer = onnx.numpy_helper.from_array(new_array,
+                                                                                           name=bias_node.input[0])
+                                            initializer.CopyFrom(new_initializer)
+                                        if initializer.name == bias_node.input[1]:
+                                            array = onnx.numpy_helper.to_array(initializer)
+                                            new_array = act_scale * weights_scale
+                                            new_initializer = onnx.numpy_helper.from_array(new_array,
+                                                                                           name=bias_node.input[1])
+                                            initializer.CopyFrom(new_initializer)
+                                    logger.info(
+                                        "Have adjusted bias scale == activation scale * weights scale in QDQ of {}.".
+                                        format(node.name))
+
 
 def align_quantize_info(
     model: ModelProto,
@@ -889,6 +942,7 @@ def align_quantize_info(
     align_slice: bool = True,
     align_transpose: bool = True,
     align_reshape: bool = True,
+    adjust_bias_scale: bool = True,
 ) -> Any:
     """Align the quantize info to meet the compiler constraints.
        This function supports pof2 scale and float scale both
@@ -921,5 +975,8 @@ def align_quantize_info(
 
         if align_reshape:
             manager.align_reshape()
+
+        if adjust_bias_scale:
+            manager.adjust_bias_scale()
 
     return manager.model

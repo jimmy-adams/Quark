@@ -13,6 +13,7 @@ adaround
 AdaRound
 ADAROUND
 AddQDQPairToWeight
+AdjustBiasScale
 AdjustHardSigmoid
 AdjustShiftBias
 AdjustShiftCut
