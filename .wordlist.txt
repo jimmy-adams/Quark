@@ -149,6 +149,7 @@ DropRatio
 dtype
 Dtype
 dtypes
+DualQuantNodes
 dynmaic
 EarlyStop
 elif
@@ -206,6 +207,7 @@ HQQ
 html
 HuggingFace
 HW
+iGPU
 ImageDataReader
 Imagenet
 InferDevice

@@ -402,6 +402,36 @@ BF16_MIXED_BFP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=Calibrati
                                                           'FastFinetune': DEFAULT_ADAQUANT_PARAMS
                                                       })
 
+BF16_BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                       quant_format=VitisQuantFormat.QDQ,
+                                       activation_type=VitisQuantType.QBFloat16,
+                                       weight_type=VitisQuantType.QBFP,
+                                       extra_options={
+                                           'BFPAttributes': {
+                                               **DEFAULT_BFP_PARAMS
+                                           },
+                                       })
+
+BF16_MXINT8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                        quant_format=VitisQuantFormat.QDQ,
+                                        activation_type=VitisQuantType.QBFloat16,
+                                        weight_type=VitisQuantType.QMX,
+                                        extra_options={
+                                            'MXAttributes': {
+                                                **DEFAULT_MICROSCALING_PARAMS
+                                            },
+                                        })
+
+MX9_INT8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                     quant_format=VitisQuantFormat.QDQ,
+                                     activation_type=VitisQuantType.QBFP,
+                                     weight_type=QuantType.QInt8,
+                                     extra_options={
+                                         'BFPAttributes': {
+                                             **DEFAULT_MICROEXPONENTS_PARAMS, 'bit_width': 16
+                                         },
+                                     })
+
 # configs for amateurs
 INT8_CNN_DEFAULT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                              quant_format=QuantFormat.QDQ,
@@ -514,6 +544,9 @@ DefaultConfigMapping = {
     'MXINT8': MXINT8_CONFIG,
     'S16S16_MIXED_S8S8': S16S16_MIXED_S8S8_CONFIG,
     'BF16_MIXED_BFP16_ADAQUANT': BF16_MIXED_BFP16_ADAQUANT_CONFIG,
+    'BF16_BFP16': BF16_BFP16_CONFIG,
+    'BF16_MXINT8': BF16_MXINT8_CONFIG,
+    'MX9_INT8': MX9_INT8_CONFIG,
     # configs for amateur
     'INT8_CNN_DEFAULT': INT8_CNN_DEFAULT_CONFIG,
     'INT16_CNN_DEFAULT': INT16_CNN_DEFAULT_CONFIG,

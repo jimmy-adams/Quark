@@ -6,10 +6,10 @@ import unittest
 import numpy as np
 import onnxruntime
 import copy
-from onnxruntime.quantization import CalibrationDataReader
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.custom_config import BF16_MIXED_BFP16_ADAQUANT_CONFIG
-from quark.onnx.quantization.config.config import Config
+from onnxruntime.quantization import CalibrationDataReader, CalibrationMethod
+from quark.onnx import ModelQuantizer, VitisQuantFormat, VitisQuantType
+from quark.onnx.quantization.config.custom_config import BF16_BFP16_CONFIG, BF16_MIXED_BFP16_ADAQUANT_CONFIG
+from quark.onnx.quantization.config.config import Config, QuantizationConfig
 from testing_utils import prepare_model
 from quark.shares.utils.testing_utils import use_temporary_directory
 
@@ -26,10 +26,25 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.96454802, 0.63258874, 0.30295267, 0.96720039],
                            [0.29879457, 0.79916527, 0.02905061, 0.20115725]]]]).astype(np.float32)
 
-output_tensor = np.array([[[[0.24951172, 0.16113281, 0.02539062, -0.04882812],
-                            [0.14575195, -0.01855469, 0.13671875, 0.0390625],
-                            [0.12060547, 0.26757812, 0.421875, 0.11376953],
-                            [0.14916992, 0.13671875, 0.23510742, 0.2861328]]]],).astype(np.float32)
+elementwise_mp_output_tensor = np.array([[[[0.25195312, 0.16210938, 0.02490234, -0.04833984],
+                                           [0.1484375, -0.01635742, 0.13867188, 0.03881836],
+                                           [0.12255859, 0.27148438, 0.421875, 0.11474609],
+                                           [0.15039062, 0.13867188, 0.23730469, 0.28710938]]]],).astype(np.float32)
+
+layerwise_mp_output_tensor = np.array([[[[0.24951172, 0.16113281, 0.02539062, -0.04882812],
+                                         [0.14575195, -0.01855469, 0.13671875, 0.0390625],
+                                         [0.12060547, 0.26757812, 0.421875, 0.11376953],
+                                         [0.14916992, 0.13671875, 0.23510742, 0.2861328]]]],).astype(np.float32)
+
+tensorwise_mp_output_tensor = np.array([[[[0.25195312, 0.16210938, 0.02490234, -0.04833984],
+                                          [0.1484375, -0.01647949, 0.13867188, 0.03881836],
+                                          [0.12255859, 0.27148438, 0.421875, 0.11474609],
+                                          [0.15039062, 0.13867188, 0.23730469, 0.28710938]]]],).astype(np.float32)
+
+BFPandMX_mp_output_tensor = np.array([[[[0.25390625, 0.16210938, 0.02612305, -0.04785156],
+                                        [0.1484375, -0.0168457, 0.13867188, 0.0390625],
+                                        [0.12304688, 0.2734375, 0.421875, 0.11425781],
+                                        [0.15039062, 0.13867188, 0.23632812, 0.2890625]]]],).astype(np.float32)
 
 
 class DataReader(CalibrationDataReader):
@@ -51,11 +66,48 @@ class DataReader(CalibrationDataReader):
         self.index = 0
 
 
-def prepare_config():
-    config_copy = copy.deepcopy(BF16_MIXED_BFP16_ADAQUANT_CONFIG)
-    config_copy.extra_options['AutoMixprecision']['L2Target'] = 10000
-    quant_config = Config(global_quant_config=config_copy)
-    return quant_config
+def prepare_elementwise_config():
+    config_copy = copy.deepcopy(BF16_BFP16_CONFIG)
+    config_copy.extra_options['AddQDQPairToWeight'] = False
+    return Config(global_quant_config=config_copy)
+
+
+def prepare_layerwise_config():
+    return Config(global_quant_config=BF16_MIXED_BFP16_ADAQUANT_CONFIG)
+
+
+def prepare_tensorwise_config():
+    quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                      quant_format=VitisQuantFormat.QDQ,
+                                      activation_type=VitisQuantType.QBFloat16,
+                                      weight_type=VitisQuantType.QBFloat16,
+                                      specific_tensor_precision=True,
+                                      extra_options={
+                                          'MixedPrecisionTensor': {
+                                              VitisQuantType.QBFP: ['conv.weight']  # This is a specific name
+                                          },
+                                          'BFPAttributes': {
+                                              'bfp_method': "to_bfp",
+                                              'axis': 1,
+                                              'bit_width': 16,
+                                              'block_size': 8,
+                                              'rounding_mode': 2,
+                                          },
+                                      })
+
+    return Config(global_quant_config=quant_config)
+
+
+def prepare_BFPandMX_config():
+    quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                      quant_format=VitisQuantFormat.QDQ,
+                                      activation_type=VitisQuantType.QBFP,
+                                      weight_type=VitisQuantType.QMX,
+                                      extra_options={
+                                          'AddQDQPairToWeight': False
+                                      })
+
+    return Config(global_quant_config=quant_config)
 
 
 def prepare_data():
@@ -88,10 +140,9 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(output_dir):
+def tensor_quantize(output_dir, quant_config):
     input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
-    quant_config = prepare_config()
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
@@ -100,9 +151,31 @@ def tensor_quantize(output_dir):
 
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
-    def test_quantize_mix_precision(self, tmpdir: str):
-        output = tensor_quantize(tmpdir)
-        comp_equal = np.allclose(output, output_tensor, atol=1e-2)
+    def test_quantize_elementwise_mix_precision(self, tmpdir: str):
+        quant_config = prepare_elementwise_config()
+        output = tensor_quantize(tmpdir, quant_config)
+        comp_equal = np.allclose(output, elementwise_mp_output_tensor, atol=1e-2)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_layerwise_mix_precision(self, tmpdir: str):
+        quant_config = prepare_layerwise_config()
+        output = tensor_quantize(tmpdir, quant_config)
+        comp_equal = np.allclose(output, layerwise_mp_output_tensor, atol=1e-2)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_tensorwise_mix_precision(self, tmpdir: str):
+        quant_config = prepare_tensorwise_config()
+        output = tensor_quantize(tmpdir, quant_config)
+        comp_equal = np.allclose(output, tensorwise_mp_output_tensor, atol=1e-2)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_BFPandMX_mix_precision(self, tmpdir: str):
+        quant_config = prepare_BFPandMX_config()
+        output = tensor_quantize(tmpdir, quant_config)
+        comp_equal = np.allclose(output, BFPandMX_mp_output_tensor, atol=1e-2)
         self.assertEqual(np.all(comp_equal), True)
 
 

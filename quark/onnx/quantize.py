@@ -870,7 +870,7 @@ def quantize_static(
                         quantized_tensor_type,
                         extra_options,
                     )
-            elif quant_format is VitisQuantFormat.FixNeuron or quant_format is VitisQuantFormat.QDQ:
+            elif quant_format is VitisQuantFormat.QDQ:
                 quantizer = VitisExtendedQuantizer(
                     model,
                     per_channel,

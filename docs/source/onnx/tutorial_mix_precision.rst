@@ -1,23 +1,16 @@
+.. raw:: html
+
+   <!-- omit in toc -->
+
 Mixed Precision
 ===============
 
-In this topic, you will learn how to use Mixed Precision in Quark.
+As the scale and complexity of AI models continue to grow, optimizing their performance and efficiency has become a top priority. Quantizing models to mixed precision has emerged as a powerful technique, allowing AI practitioners to balance computational speed, memory usage, and model accuracy. In this tutorial, we will introduce the characteristics and usage of Quark-ONNX's mixed precision.
 
 What is Mixed Precision Quantization?
 -------------------------------------
 
 Mixed precision quantization involves using different precision levels for different parts of a neural network, such as using 8-bit integers for some layers while retaining higher precision, for example, 16-bit or 32-bit floating point, for others. This approach leverages the fact that not all parts of a model are equally sensitive to quantization. By carefully selecting which parts of the model can tolerate lower precision, you achieve significant computational savings while minimizing the impact on model accuracy.
-
-Key Concepts
-------------
-
-1. **Layer-wise Precision Assignment**: Different layers of a neural network can have varying levels of sensitivity to quantization. Mixed precision quantization assigns precision levels to layers based on their sensitivity, optimizing both performance and accuracy.
-
-2. **Loss Sensitivity Analysis**: A crucial step in mixed precision quantization is determining how sensitive each layer is to precision reduction. This can be done through techniques like sensitivity analysis, which measures the impact of quantization on the loss function.
-
-3. **Hybrid Precision Representation**: By combining multiple precision formats, for example, FP32, FP16, INT8, within a single model, mixed precision quantization maximizes computational efficiency while maintaining high accuracy where it is most needed.
-
-4. **Auto Mixed Precision**: Quark for ONNX supports auto mixed precision that automatically determines the precision levels for each node based on the acceptable accuracy loss defined by you.
 
 Benefits of Mixed Precision Quantization
 ----------------------------------------
@@ -28,158 +21,236 @@ Benefits of Mixed Precision Quantization
 
 3. **Flexibility**: Mixed precision quantization is adaptable to various types of neural networks and can be tailored to specific hardware capabilities, making it suitable for a wide range of applications.
 
-How to enable Mixed Precision in Quark for ONNX?
+Mixed Precision Quantization in Quark-ONNX
+----------------------------------------
+
+Quark-ONNX is designed to push the boundaries of what’s possible with mixed precision. Here’s what sets it apart:
+
+1. **Support for All Types of Granularity**
+
+Granularity refers to the level at which precision can be controlled within a model. Quark-ONNX mixed precision supports:
+
+- **Element-wise Granularity**
+
+Element-wise mixed precision allows assigning different numeric precisions to activations and weights at the individual computation level. For example: INT8 Weights for efficient storage and computation and INT16 Activation to preserve dynamic range.
+
+- **Layer-wise Granularity**
+
+Different layers of a neural network can have varying levels of sensitivity to quantization. Layer-wise mixed precision assigns precision levels to layers based on their sensitivity, optimizing both performance and accuracy. For example, INT16 to sensitive layers for high accuracy while INT8 to others for efficient inference.
+
+- **Tensor-wise Granularity**
+
+Tensor-wise mixed precision enables assigning different precisions to individual tensors within a layer. For example, in an INT8 quantized model, specifying any sensitive tensor as INT16.
+
+2. **Support for Various Data Types**
+
+Quark-ONNX mixed precision isn’t limited to a few integer data types, it supports a wide range of precisions, including but not limited to:
+
+- **More Integer Data Types**
+
+Traditional INT8/UINT8 for significant memory and computation savings, INT16/UINT16 for higher precision and INT32/UINT32 for experimental usage.
+
+- **Half Floating-Point Data Types**
+
+Float16 and BFloat16, the former can be used for iGPU/GPU applications, while the latter can be used for NPU deployment.
+
+- **Block Floating-Point Data Types**
+
+The bit-width for shared exponents and elements can be set arbitrarily. The typical data type is BFP16.
+
+- **Microexponents Data Types**
+
+Supports all the Microexponents data types, including MX4, MX6 and MX9.
+
+- **Microscaling Data Types**
+
+Supports all the Microscaling data types, including MXINT8, MXFP8_E4M3, MXFP8_E5M2, MXFP6_E3M2, MXFP6_E2M3 and MXFP4.
+
+How to enable Mixed Precision in Quark-ONNX?
 ------------------------------------------------
 
-For more details about how to enable Mixed Precision in the configuration of Quark for ONNX, refer to :ref:`link <quark-onnx-quantizing-using-mix-precision>`.
+Next, we will take BF16 mixed with BFP16 as an example to illustrate how to build configurations for mixed precision quantization.
+In fact, users can mix any two other data types equally.
 
-Layer Wise Mixed Precision
---------------------------
+- **Element-wise**
 
-Here is a simple example of how to enable layer wise mixed precision in Quark for ONNX.
+In this configuration we assign BFP16 to activations and BFloat16 to weights. Here the BFP16 quantization will be
+executed by BFPFixNeuron, whose default attributes will make it working on BFP16 mode.
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer, PowerOfTwoMethod, QuantType
+   from quark.onnx import ModelQuantizer, CalibrationMethod, VitisQuantFormat, VitisQuantType
    from quark.onnx.quantization.config.config import Config, QuantizationConfig
-   from typing import Dict
 
+   # Build the configuration
    quant_config = QuantizationConfig(
-       calibrate_method=quark.onnx.PowerOfTwoMethod.NonOverflow,
-       quant_format=quark.onnx.VitisQuantFormat.QDQ,
-       activation_type=quark.onnx.VitisQuantType.QInt16,
-       weight_type=quark.onnx.QuantType.QInt8,
-       specific_tensor_precision=True,
-       # MixedPrecisionTensor is a dictionary in which the key is data type like int8/int16,
-       # and the value is a list of the names of tensors to be quantized to that data type.
-       extra_options={"MixedPrecisionTensor":{data_type_0:['tensor_0', 'tensor_1', 'tensor_2'],
-                                              data_type_1:['tensor_0', 'tensor_1', 'tensor_2']}}
+       calibrate_method=CalibrationMethod.MinMax,
+       quant_format=VitisQuantFormat.QDQ,
+       activation_type=VitisQuantType.QBFP,
+       weight_type=VitisQuantType.QBFloat16,
    )
    config = Config(global_quant_config=quant_config)
 
-Auto-Mixed Precision
---------------------
+   # Create an ONNX quantizer
+   quantizer = ModelQuantizer(config)
 
-Quark for ONNX supports Auto Mixed Precision, which follows the steps below.
+   # Quantize the ONNX model. Users need to provide the input model path, output model path,
+   # and a data reader for calibration.
+   quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
-1. Quantize the model in wide quantization bits, like 16-bits activation and 8-bits weight. Then run evaluation and get the baseline accuracy.
-2. Layers in the model are sorted in the ascending order of the loss sensitivity.
-3. Define the quantization target. There are two ways for you to set the accuracy target of Auto Mixed Precision:
 
-   -  Provide the ``Top1AccTarget`` and ``EvaluateFunction``.
-
-      -  ``Top1AccTarget``: The Top1 accuracy loss is no larger than the Top1AccTarget.
-      -  ``EvaluateFunction``: The user defined function to calculating the Top1 accuracy of this model.
-
-   -  Provide the target of L2 distance ``L2Target``.
-
-      -  ``L2Target``: The L2 output of the quantized model is no larger than this target.
-
-4. Switch to the narrow quantization bits (like 8-bits) on each layer in the ascending order of the loss of sensitivity, until the user-defined accuracy target is about to be broken.
-
-Here is a simple example of how to enable auto mixed precision in Quark for ONNX:
+We can also assign BFloat16 to activations while BFP16 to weights as follows:
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer, PowerOfTwoMethod, QuantType
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+   quant_config = QuantizationConfig(
+       calibrate_method=CalibrationMethod.MinMax,
+       quant_format=VitisQuantFormat.QDQ,
+       activation_type=VitisQuantType.QBloat16,
+       weight_type=VitisQuantType.QBFP,
+   )
+
+- **Layer-wise**
+
+This is one of the common configurations to deploy model on hardware devices, where the computationally intensive layers are quantized
+into BFP16 to maintain accuracy while improving computational efficiency, and the remaining layers are quantized into BFloat16.
+
+.. code-block:: python
 
    quant_config = QuantizationConfig(
-       calibrate_method=quark.onnx.CalibrationMethod.Percentile,
-       quant_format=quark.onnx.VitisQuantFormat.QDQ,
-       activation_type=quark.onnx.VitisQuantType.QInt16,
+       calibrate_method=CalibrationMethod.MinMax,
+       quant_format=VitisQuantFormat.QDQ,
+       activation_type=VitisQuantType.QBloat16,
+       weight_type=VitisQuantType.QBloat16,
+       include_auto_mp=true,
+       extra_options={
+           "AutoMixprecision": {
+               "TargetOpType": ["Conv", "ConvTranspose", "Gemm", "MatMul"],
+               "TargetQuantType": VitisQuantType.QBFP,
+           },
+       },
+   )
+
+At this point, there will be many tensors on the precision boundary whose consumers have different precision from the producers.
+Some backend compilers require that two types of quantization nodes exist simultaneously on these tensors, such as inserting
+BFPFixNeuron of BFP16 and VitisQDQ pair of BF16 onto the same tensor. In this case, the "DualQuantNodes" option can be enabled.
+
+.. code-block:: python
+
+   quant_config = QuantizationConfig(
+       calibrate_method=CalibrationMethod.MinMax,
+       quant_format=VitisQuantFormat.QDQ,
+       activation_type=VitisQuantType.QBloat16,
+       weight_type=VitisQuantType.QBloat16,
+       include_auto_mp=true,
+       extra_options={
+           "AutoMixprecision": {
+               "TargetOpType": ["Conv", "ConvTranspose", "Gemm", "MatMul"],
+               "TargetQuantType": VitisQuantType.QBFP,
+               "DualQuantNodes": True,
+           },
+       },
+   )
+
+- **Tensor-wise**
+
+Certain tensors in a neural network are particularly sensitive to quantization, including weight and activation tensors. Applying
+appropriate precision for these sensitive tensors can help maintain model accuracy while reaping the benefits of quantization.
+Therefore, after identifying these tensors through sensitivity analysis, we can set the precision separately for these tensors.
+
+.. code-block:: python
+
+   quant_config = QuantizationConfig(
+       calibrate_method=CalibrationMethod.MinMax,
+       quant_format=VitisQuantFormat.QDQ,
+       activation_type=VitisQuantType.QBFP,
+       weight_type=VitisQuantType.QBFP,
+       specific_tensor_precision=True,
+       extra_options={
+           # MixedPrecisionTensor is a dictionary in which the key is data type and the value
+           # is a list of the names of sensitive tensors.
+           "MixedPrecisionTensor": {
+               VitisQuantType.QBFloat16: ['weight_tensor_name', 'activation_tensor_name'],
+           },
+       },
+   )
+
+We can also assign more data types to more tensors as needed, for example:
+
+.. code-block:: python
+
+   quant_config = QuantizationConfig(
+       calibrate_method=CalibrationMethod.MinMax,
+       quant_format=VitisQuantFormat.QDQ,
+       activation_type=VitisQuantType.QBFP,
+       weight_type=VitisQuantType.QBFP,
+       specific_tensor_precision=True,
+       extra_options={
+           # MixedPrecisionTensor is a dictionary in which the key is data type and the value
+           # is a list of the names of sensitive tensors.
+           "MixedPrecisionTensor": {
+               VitisQuantType.QBFloat16: ['weight_tensor_name1', 'activation_tensor_name1'],
+               VitisQuantType.QInt16: ['weight_tensor_name2', 'activation_tensor_name2'],
+           },
+       },
+   )
+
+Automatic Mixed Precision based on Sensitivity Analysis
+------------------------------------------------
+
+The above are manually specified mixed precision, but in the practical applications automatically identifying sensitive layers and then
+applying mixed precision will be more critical.
+
+Quark-ONNX supports automatic mixed precision and follows the steps below.
+
+**Step 1** Sensitivity analysis. This step can involve profiling the model with a new precision settings and measuring the impact on accuracy.
+
+**Step 2** Sort layers by sensitivity. Layers that show significant accuracy degradation when quantized are deemed "sensitive" and are kept at higher
+precision. Less sensitive parts can be quantized more aggressively to lower precision without significant impact on overall model performance.
+
+**Step 3** Perform mixed precision operations. Perform layer by layer until reach the accuracy target which is specified by users.
+
+We provide two types of accuracy target: general L2 Norm metric and Top1 metric specific to image classification models. Here is a simple example of
+how to use the L2 Norm metric to achieve automatic mixed precision:
+
+.. code-block:: python
+
+   from quark.onnx import ModelQuantizer, CalibrationMethod, QuantType, VitisQuantFormat, VitisQuantType
+   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+
+   # Build the configuration
+   quant_config = QuantizationConfig(
+       calibrate_method=CalibrationMethod.MinMax,
+       quant_format=VitisQuantFormat.QDQ,
+       activation_type=VitisQuantType.QInt16,
        weight_type=QuantType.QInt8,
-       include_auto_mp=True,
        extra_options={
            'AutoMixprecision': {
-               'ActTargetQuantType':QuantType.QInt8,
-               'WeightTargetQuantType':QuantType.QInt8,
-               'OutputIndex': 0,
-               'Top1AccTarget': 0.1,
-               'EvaluateFunction': top1_acc,
+               "TargetOpType": ["Conv", "ConvTranspose", "Gemm", "MatMul"],  # The operation types to perform mixed precision
+               'ActTargetQuantType':QuantType.QInt8,  # The activation input of insensitive layers will be assign to this precision
+               'WeightTargetQuantType':QuantType.QInt8,  # The weight input of insensitive layers will be assign to this precision
+               'OutputIndex': 0,  # The index of outputs for evaluating accuracy indicator
+               'L2Target': 0.1,  # If L2 is less than this value after assigning a new precision to a certain layer, the process continues
            },
        },
    )
    config = Config(global_quant_config=quant_config)
 
-.. _quark-onnx-quantizing-using-mix-precision:
+   # Create an ONNX quantizer
+   quantizer = ModelQuantizer(config)
 
-Quantizing Using Mixed Precision
---------------------------------
+   # Quantize the ONNX model. Users need to provide the input model path, output model path,
+   # and a data reader for calibration.
+   quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
-Mixed precision improves the quantized model's accuracy by quantizing some nodes with higher precision, though it leads to a loss in performance. The mix-precision options include A16W16_A8W16, A16W16_A16W8, A16W16_A8W8, A16W8_A8W8, and A8W16_A8W8. For example, if A8W8 quantized model's accuracy could not reach your target, you can use the quantization configuration to mix A16W8 and A8W8 as follows:
+For a detailed example of using Top1 metric for mixed precision, please refer to this :doc:`Mixed Precision Example <example_quark_onnx_mixed_precision>`.
 
-.. code-block:: python
+.. raw:: html
 
-    from quark.onnx import ModelQuantizer, PowerOfTwoMethod, QuantType
-    from quark.onnx.quantization.config.config import Config, QuantizationConfig
-    import torch
+   <!-- omit in toc -->
 
-    def get_acc_top1(preds, labels):
-        assert len(preds) == len(labels)
-        assert len(preds) > 0
-        count = 0
-        for i in range(len(preds)):
-            pred = preds[i]
-            label = labels[i]
-            if pred == label:
-                count += 1
-        return count / len(preds)
+License
+-------
 
-    def top1_acc(outputs):
-        _, preds = torch.max(outputs, 1)
-        labels = ['label1', 'label2', 'label3', ...] # label is a list.
-        top1_acc_result = get_acc_top1(preds, labels)
-        return top1_acc_result
-
-    quant_config = QuantizationConfig(
-        calibrate_method=quark.onnx.CalibrationMethod.Percentile,
-        quant_format=quark.onnx.VitisQuantFormat.QDQ,
-        activation_type=quark.onnx.VitisQuantType.QInt16,
-        weight_type=QuantType.QInt8,
-        include_auto_mp=True,
-        extra_options={
-            'ActivationSymmetric': False,
-            'WeightsSymmetric': True,
-            'Int32Bias': False,
-            'AutoMixprecision': {
-                'ActTargetQuantType': QuantType.QInt8,
-                'WeightTargetQuantType': QuantType.QInt8,
-                'OutputIndex': 0,
-                'Top1AccTarget': 0.1,
-                'EvaluateFunction': top1_acc,
-            },
-        },
-    )
-    config = Config(global_quant_config=quant_config)
-
-    quantizer = ModelQuantizer(config)
-    quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None)
-
-Arguments
-~~~~~~~~~
-
-- **quant_format**: (Class) This parameter should be set to ``quark.onnx.VitisQuantFormat.QDQ`` if you use the mixed-precision feature. No default value; you need to specify.
-
-- **activation_type**: (Class) The quant type corresponding to activation in mixed precision has higher or equal precision. No default value; you need to specify.
-
-- **weight_type**: (Class) The quant type corresponding to weight in mixed precision has higher or equal precision. No default value; you need to specify.
-
-- **include_auto_mp**: (Boolean) This parameter is a flag that determines whether to optimize the models using mixed precision; set to True to do mixed precision (default is False).
-
-- **extra_options**: (Dictionary or None) Contains key-value pairs for various options in different cases. Mixed precision-related options are packaged within extra_options as a member whose key is "AutoMixprecision" and values are:
-
-  - **ActTargetQuantType**: (Class) The quant type corresponding to activation in mixed precision has lower or equal precision. No default value; you need to specify.
-
-  - **WeightTargetQuantType**: (Class) The quant type corresponding to weight in mixed precision has lower or equal precision. No default value; you need to specify.
-
-  - **OutputIndex**: (Integer) The index of output to calculate loss between the float model and quantized model. The default value is 0.
-
-  - **Top1AccTarget**: (Float) Top1 accuracy loss that you could accept between the float model and quantized model. No default value; you need to specify.
-
-  - **EvaluateFunction**: (Function) The function to calculate accuracy for the model. The input of the function is model outputs (Tensor), and the output of the function is top1 accuracy (Float). No default function; you need to provide.
-
-Example
---------
-
-For an example of quantizing a `densenet121.ra_in1k` model using mixed precision, refer to this :doc:`Mixed Precision Example <example_quark_onnx_mixed_precision>`.
+Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+SPDX-License-Identifier: MIT

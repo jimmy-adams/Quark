@@ -16,7 +16,7 @@ from quark.onnx.quantization.config.custom_config import (
         FP16_CONFIG, FP16_ADAQUANT_CONFIG, BF16_CONFIG, BF16_ADAQUANT_CONFIG, BFP16_CONFIG, BFP16_ADAQUANT_CONFIG,
         MX4_CONFIG, MX4_ADAQUANT_CONFIG, MX6_CONFIG, MX6_ADAQUANT_CONFIG, MX9_CONFIG, MX9_ADAQUANT_CONFIG,
         MXFP8E5M2_CONFIG, MXFP8E4M3_CONFIG, MXFP6E3M2_CONFIG, MXFP6E2M3_CONFIG, MXFP4E2M1_CONFIG, MXINT8_CONFIG,
-        BF16_MIXED_BFP16_ADAQUANT_CONFIG,
+        BF16_MIXED_BFP16_ADAQUANT_CONFIG, BF16_BFP16_CONFIG, BF16_MXINT8_CONFIG, MX9_INT8_CONFIG,
         INT16_CNN_ACCURATE_CONFIG, INT16_CNN_DEFAULT_CONFIG, INT8_CNN_ACCURATE_CONFIG, INT8_CNN_DEFAULT_CONFIG,
         S16S8_ASWS_ADAQUANT_CONFIG, S16S8_ASWS_ADAROUND_CONFIG, S16S16_MIXED_S8S8_CONFIG)
 from testing_utils import prepare_model
@@ -200,6 +200,21 @@ BF16_MIXED_BFP16_ADAQUANT_golden_output = np.array([[[[0.24902344, 0.15917969, 0
                                                       [0.14453125, -0.02246094, 0.13378906, 0.03662109],
                                                       [0.11914062, 0.265625, 0.41796875, 0.11279297],
                                                       [0.14941406, 0.13476562, 0.23242188, 0.28320312]]]]).astype(np.float32)
+
+BF16_BFP16_golden_output = np.array([[[[0.25195312, 0.16210938, 0.02490234, -0.04833984],
+                                       [0.1484375, -0.01635742, 0.13867188, 0.03881836],
+                                       [0.12255859, 0.27148438, 0.421875, 0.11474609],
+                                       [0.15039062, 0.13867188, 0.23730469, 0.28710938]]]]).astype(np.float32)
+
+BF16_MXINT8_golden_output = np.array([[[[0.25195312, 0.16210938, 0.02490234, -0.04833984],
+                                        [0.1484375, -0.01635742, 0.13867188, 0.03881836],
+                                        [0.12255859, 0.27148438, 0.421875, 0.11474609],
+                                        [0.15039062, 0.13867188, 0.23730469, 0.28710938]]]]).astype(np.float32)
+
+MX9_INT8_golden_output = np.array([[[[0.25390625, 0.16015625, 0.02514648, -0.04785156],
+                                     [0.14648438, -0.01733398, 0.13867188, 0.03808594],
+                                     [0.12402344, 0.26953125, 0.42578125, 0.11425781],
+                                     [0.15039062, 0.13671875, 0.23632812, 0.28515625]]]]).astype(np.float32)
 
 INT16_CNN_golden_output = np.array([[[[0.25062764, 0.16027145, 0.02336007, -0.04869968],
                                       [0.14636442, -0.01859768, 0.13696876, 0.03838596],
@@ -412,6 +427,7 @@ class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_FP16(self, tmpdir: str):
         config = FP16_CONFIG
+        config.extra_options['AddQDQPairToWeight'] = False
         output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, FP16_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
@@ -421,9 +437,7 @@ class TestTensorQuantize(unittest.TestCase):
         config = FP16_ADAQUANT_CONFIG
         config.calibrate_method = PowerOfTwoMethod.NonOverflow
         config.extra_options['AddQDQPairToWeight'] = False
-        config.extra_options['RemoveQDQConvGelu'] = True
         output = tensor_quantize(config, tmpdir)
-        print(output)
         comp_equal = np.allclose(output, FP16_ADAQUANT_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
@@ -547,6 +561,27 @@ class TestTensorQuantize(unittest.TestCase):
         config = BF16_MIXED_BFP16_ADAQUANT_CONFIG
         output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, BF16_MIXED_BFP16_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_BF16_BFP16(self, tmpdir: str):
+        config = BF16_BFP16_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, BF16_BFP16_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_BF16_MXINT8(self, tmpdir: str):
+        config = BF16_MXINT8_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, BF16_MXINT8_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MX9_INT8(self, tmpdir: str):
+        config = MX9_INT8_CONFIG
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, MX9_INT8_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
     @use_temporary_directory

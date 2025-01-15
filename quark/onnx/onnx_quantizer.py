@@ -36,8 +36,8 @@ from onnxruntime.quantization.quant_utils import (
 from onnxruntime.quantization.registry import CreateOpQuantizer
 
 from .quant_utils import (__producer__, __version__, VitisQuantType, ONNX_WBIT_QTYPES_LIST, ONNX_FP_QTYPES_LIST,
-                          get_tensor_type_from_qType, get_qmin_qmax_for_qType, compute_scale_zp, compute_scale_zp_fp,
-                          quantize_data_pof2s, check_relu_like_node)
+                          ONNX_BFP_QTYPES_LIST, get_tensor_type_from_qType, get_qmin_qmax_for_qType, compute_scale_zp,
+                          compute_scale_zp_fp, quantize_data_pof2s, ONNX_TYPE_TO_NP_TYPE, check_relu_like_node)
 
 logger = ScreenLogger(__name__)
 
@@ -426,10 +426,6 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
 
         :raises ValueError: If the weight quantization type is not supported or if the input name is not found in the quantized value map.
         """
-
-        if self.weight_qType in ONNX_FP_QTYPES_LIST:
-            raise ValueError(f"Unsupport quantizing bias to the dType {self.weight_qType}")
-
         # Handle case where bias already in quantization map
         if bias_name in self.quantized_value_map:
             return self.quantized_value_map[bias_name].q_name
@@ -665,7 +661,7 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                              keep_float_weight: bool = False) -> Tuple[str, str, str]:
         """
         :param weight: TensorProto initializer
-        :param qType: type to quantize to
+        :param qType: type to quantize to. Note that it may be different with weight_qType because of mixed precision
         :param keep_float_weight: Whether to quantize the weight. In some cases, we only want to qunatize scale and zero point.
                                   If keep_float_weight is False, quantize the weight, or don't quantize the weight.
         :return: quantized weight name, zero point name, scale name
@@ -697,13 +693,25 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         )
         scale_dtype = weight.data_type
         scale_initializer = onnx.helper.make_tensor(scale_name, scale_dtype, [], scale.reshape((-1, )).tolist())
-        zero_initializer = onnx.helper.make_tensor(zp_name, qType, [], zero_point.reshape((-1, )).tolist())
+        if qType in ONNX_BFP_QTYPES_LIST:
+            # BFP data types do not need zero point, but we need to consider the case of reusing zero point of
+            # weight for activation, such as Gather aligns its output with input.
+            if self.activation_qType in ONNX_BFP_QTYPES_LIST:
+                zero_initializer = onnx.helper.make_tensor(zp_name, onnx_proto.TensorProto.FLOAT, [],
+                                                           zero_point.reshape((-1, )).tolist())
+            else:
+                if self.activation_qType not in ONNX_FP_QTYPES_LIST:
+                    zero_point = zero_point.astype(ONNX_TYPE_TO_NP_TYPE[self.activation_qType])
+                zero_initializer = onnx.helper.make_tensor(zp_name, self.activation_qType, [],
+                                                           zero_point.reshape((-1, )).tolist())
+        else:
+            zero_initializer = onnx.helper.make_tensor(zp_name, qType, [], zero_point.reshape((-1, )).tolist())
         self.model.initializer().extend([scale_initializer, zero_initializer])
 
         if not keep_float_weight:
-            if self.weight_qType in ONNX_FP_QTYPES_LIST:
+            if qType in ONNX_FP_QTYPES_LIST:
                 q_weight_initializer = onnx.TensorProto()
-                q_weight_initializer.data_type = self.weight_qType
+                q_weight_initializer.data_type = qType
                 q_weight_initializer.dims.extend(weight.dims)
                 q_weight_initializer.name = q_weight_name
                 # Do not remove .flatten().copy() numpy is not clear about data persistence.
@@ -721,6 +729,11 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                             f"{q_weight_data.tobytes()[:10]}, got {check.tobytes()[:10]} and shape={weight.shape}"
                             f"\nraw={str(q_weight_initializer)[:200]}.")
                 '''
+            elif qType in ONNX_BFP_QTYPES_LIST:
+                # We just use original values for BFP data types, because the quantized weight is not actually used
+                q_weight_initializer = onnx.TensorProto()
+                q_weight_initializer.CopyFrom(weight)
+                q_weight_initializer.name = q_weight_name
             else:
                 q_weight_data = np.asarray(q_weight_data,
                                            dtype=onnx.helper.tensor_dtype_to_np_dtype(qType)).reshape(weight.dims)

@@ -18,7 +18,7 @@ from onnx import TensorProto, ModelProto
 from onnx import onnx_pb as onnx_proto
 from onnxruntime.quantization.base_quantizer import (QuantizationParams, to_array_extended)
 from onnxruntime.quantization.qdq_quantizer import QDQQuantizer as OrtQDQQuantizer
-from onnxruntime.quantization.qdq_quantizer import QDQBiasQuantInfo
+from onnxruntime.quantization.qdq_quantizer import QDQBiasQuantInfo, QDQTensorQuantParams
 from onnxruntime.quantization.quant_utils import (
     QuantType,
     QuantizationMode,
@@ -51,9 +51,11 @@ from ..quant_utils import (
     modified_annotate_input,
     compute_scale_zp,
     ONNX_FP_QTYPES_LIST,
+    ONNX_BFP_QTYPES_LIST,
     compute_scale_zp_fp,
     quantize_data_pof2s,
     get_qmin_qmax_for_qType,
+    get_tensor_type_from_qType,
 )
 from ..registry import CreateQDQQuantizer
 
@@ -463,13 +465,17 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
         # Map of all original value names to quantized value names
         self.quantized_value_map: Dict[str, Any] = {}
 
-        # We quantize Bias using Int32 by default except Float16 or BFloat16 quantization
-        if self.weight_qType in ONNX_FP_QTYPES_LIST:
+        # We quantize Bias using Int32 by default except floating point type quantization
+        if self.weight_qType in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:
             self.int32_bias = False
         else:
             self.int32_bias = True
         if extra_options is not None and "Int32Bias" in extra_options:
             self.int32_bias = extra_options["Int32Bias"]
+        if self.int32_bias and (self.weight_qType in ONNX_BFP_QTYPES_LIST
+                                or self.activation_qType in ONNX_BFP_QTYPES_LIST):
+            self.int32_bias = False  # Cannot meet the requirement of bias_scale = input_scale * weight_scale
+            logger.warning("Disabled Int32 Bias, because the quant type of activaion is BFP or MX")
 
     def _is_tensor_quantizable(self, tensor_name: str) -> bool:
         """
@@ -705,7 +711,7 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                                   keep_float_weight: bool = False) -> Any:
         """
         :param weight: TensorProto initializer
-        :param qType: type to quantize to
+        :param qType: type to quantize to. Note that it may be different with weight_qType because of mixed precision
         :param keep_float_weight: Whether to quantize the weight. In some cases, we only want to qunatize scale and zero point.
                                 If keep_float_weight is False, quantize the weight, or don't quantize the weight.
         :return: quantized weight name, zero point name, scale name
@@ -743,12 +749,24 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
 
         scale_dtype = weight.data_type
         scale_initializer = onnx.helper.make_tensor(scale_name, scale_dtype, [], scale.reshape((-1, )).tolist())
-        zero_initializer = onnx.helper.make_tensor(zp_name, qType, [], zero_point.reshape((-1, )).tolist())
+        if qType in ONNX_BFP_QTYPES_LIST:
+            # BFP data types do not need zero point, but we need to consider the case of reusing zero point of
+            # weight for activation, such as Gather aligns its output with input.
+            if self.activation_qType in ONNX_BFP_QTYPES_LIST:
+                zero_initializer = onnx.helper.make_tensor(zp_name, onnx_proto.TensorProto.FLOAT, [],
+                                                           zero_point.reshape((-1, )).tolist())
+            else:
+                if self.activation_qType not in ONNX_FP_QTYPES_LIST:
+                    zero_point = zero_point.astype(ONNX_TYPE_TO_NP_TYPE[self.activation_qType])
+                zero_initializer = onnx.helper.make_tensor(zp_name, self.activation_qType, [],
+                                                           zero_point.reshape((-1, )).tolist())
+        else:
+            zero_initializer = onnx.helper.make_tensor(zp_name, qType, [], zero_point.reshape((-1, )).tolist())
         self.model.initializer_extend([scale_initializer, zero_initializer])
         if not keep_float_weight:
-            if self.weight_qType == onnx.TensorProto.FLOAT8E4M3FN:
+            if qType == onnx.TensorProto.FLOAT8E4M3FN:
                 q_weight_initializer = onnx.TensorProto()
-                q_weight_initializer.data_type = self.weight_qType
+                q_weight_initializer.data_type = qType
                 q_weight_initializer.dims.extend(weight.dims)
                 q_weight_initializer.name = q_weight_name
                 # Do not remove .flatten().copy() numpy is not clear about data persistence.
@@ -776,7 +794,18 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
 
                 # We only use onnx.helper.make_tensor with raw data due to bug: https://github.com/onnx/onnx/pull/6161
                 q_weight_initializer = onnx.helper.make_tensor(q_weight_name, qType, weight.dims, packed_data, raw=True)
-
+            elif qType in ONNX_FP_QTYPES_LIST:
+                q_weight_initializer = onnx.TensorProto()
+                q_weight_initializer.data_type = qType
+                q_weight_initializer.dims.extend(weight.dims)
+                q_weight_initializer.name = q_weight_name
+                # Do not remove .flatten().copy() numpy is not clear about data persistence.
+                q_weight_initializer.raw_data = q_weight_data.flatten().copy().tobytes()
+            elif qType in ONNX_BFP_QTYPES_LIST:
+                # We just use original values for BFP data types, because the quantized weight is not actually used
+                q_weight_initializer = onnx.TensorProto()
+                q_weight_initializer.CopyFrom(weight)
+                q_weight_initializer.name = q_weight_name
             else:
                 q_weight_data = np.asarray(q_weight_data,
                                            dtype=onnx.helper.tensor_dtype_to_np_dtype(qType)).reshape(weight.dims)
@@ -899,12 +928,48 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
 
         return q_weight_name, zp_name, scale_name
 
-    def calc_quant_params(self, tensor_data: TensorData, quant_overrides: Dict[str, Any]) -> QuantizationParams:
+    def calc_graph_quant_params(self) -> dict[str, QDQTensorQuantParams]:
+        """
+        Calculates quantization parameters (scale/zero-point) for all tensors in the graph using each tensor's min/max range
+        and optional user-provided overrides.
+        """
+        if self.tensors_range is None:
+            return {}
+
+        self.adjust_tensor_ranges()
+
+        quantization_params = {}
+        for tensor_name in self.tensors_range:
+            td = self.tensors_range[tensor_name]
+            if not isinstance(td, TensorData):
+                raise TypeError(f"Unexpected type {type(td)} for {tensor_name!r}.")
+
+            quant_overrides = self.tensor_quant_overrides.get_per_tensor_overrides(tensor_name, default_val={})
+            original = self.calc_quant_params(tensor_name, td, quant_overrides)
+            converted = None
+            converted_recv_nodes = None
+
+            if "convert" in quant_overrides:
+                converted = self.calc_quant_params(tensor_name, td, quant_overrides["convert"])
+                converted_recv_nodes = quant_overrides["convert"].get("recv_nodes")
+
+            quantization_params[tensor_name] = QDQTensorQuantParams(original, converted, converted_recv_nodes)
+
+        return quantization_params
+
+    def calc_quant_params(self, tensor_name: str, tensor_data: TensorData,
+                          quant_overrides: Dict[str, Any]) -> QuantizationParams:
         """
         Calculates quantization parameters (scale/zero-point) given a tensor's min/max range and optional
         user-provided overrides.
         """
         quant_type = self.activation_qType
+        if tensor_name in self.quantized_tensor_type:
+            quant_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor_name])
+            logger.info(
+                f"The type of tensor {tensor_name} is {self.quantized_tensor_type[tensor_name]}: using specific tensor precision"
+            )
+
         rmin = quant_overrides.get("rmin", tensor_data.range_value[0])
         rmax = quant_overrides.get("rmax", tensor_data.range_value[1])
 

@@ -21,7 +21,6 @@ from onnxruntime.quantization.qdq_quantizer import (QDQQuantTensorType, QDQTenso
 from onnxruntime.quantization.quant_utils import (
     QuantType,
     QuantizationMode,
-    TENSOR_NAME_QUANT_SUFFIX,
     DEQUANT_OP_NAME,
     QUANT_OP_NAME,
     QuantizedValue,
@@ -40,6 +39,7 @@ from .quant_utils import (
     __version__,
     VitisQuantType,
     FIX_OP_NAME,
+    FIX_OP_DEFAULT_ATTRS,
     BFPFIX_OP_NAME,
     BFPFIX_OP_DEFAULT_ATTRS,
     MXFIX_OP_NAME,
@@ -50,6 +50,7 @@ from .quant_utils import (
     COP_DEQUANT_OP_NAME,
     ONNX_WBIT_QTYPES_LIST,
     ONNX_FP_QTYPES_LIST,
+    ONNX_BFP_QTYPES_LIST,
     get_annotate_tensors,
     get_qdq_to_remove,
     remove_nodes,
@@ -506,13 +507,17 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
                                                         or "QDQOpTypePerChannelSupportToAxis" not in extra_options else
                                                         extra_options["QDQOpTypePerChannelSupportToAxis"])
 
-        # We quantize Bias using Int32 by default except Float16 or BFloat16 quantization
-        if self.weight_qType in ONNX_FP_QTYPES_LIST:
+        # We quantize Bias using Int32 by default except floating point type quantization
+        if self.weight_qType in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:
             self.int32_bias = False
         else:
             self.int32_bias = True
         if extra_options is not None and "Int32Bias" in extra_options:
             self.int32_bias = extra_options["Int32Bias"]
+        if self.int32_bias and (self.weight_qType in ONNX_BFP_QTYPES_LIST
+                                or self.activation_qType in ONNX_BFP_QTYPES_LIST):
+            self.int32_bias = False  # Cannot meet the requirement of bias_scale = input_scale * weight_scale
+            logger.warning("Disabled Int32 Bias, because the quant type of activaion is BFP or MX")
 
         # weights-only quantization switch
         self.weights_only = False if "WeightsOnly" not in extra_options else extra_options["WeightsOnly"]
@@ -1236,6 +1241,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         self.tensors_to_quantize = {}
 
         self.quant_format = quant_format
+        assert self.quant_format == VitisQuantFormat.QDQ
 
         # We add Q/DQ pair to weight (and bias) for float16 and bfloat16 by default,
         # which is aimed to avoid failure of data persistence check.
@@ -1248,6 +1254,9 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             self.add_qdq_pair_to_weight = extra_options["AddQDQPairToWeight"]
         self.quantized_tensor_type = quantized_tensor_type
         self.fold_relu = extra_options.get("FoldRelu", False) if extra_options is not None else False
+
+        self.fn_name_w, self.fn_attrs_w = self._fn_name_and_attrs(weight_qType)
+        self.fn_name_a, self.fn_attrs_a = self._fn_name_and_attrs(activation_qType)
 
     def quantize_model(self) -> Any:
         annotate_tensors = get_annotate_tensors(self.model.model)
@@ -1310,6 +1319,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             return True
         return False
 
+    '''
     def _create_fn_nodes(self,
                          q_input: Any,
                          dq_output: Any,
@@ -1336,6 +1346,45 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         pos = int(np.rint(-np.log2(scale)))
         pos_attr = onnx.helper.make_attribute("pos", str(pos))
         fix_neuron_node.attribute.append(pos_attr)
+
+        self.model.add_nodes([fix_neuron_node])
+    '''
+
+    def _fn_name_and_attrs(self, qType: Any) -> tuple[str, Dict[str, Any]]:
+        if qType == VitisQuantType.QBFP:
+            fn_name = BFPFIX_OP_NAME
+            fn_attrs = copy.deepcopy(BFPFIX_OP_DEFAULT_ATTRS)
+            # Get attributes for BFPFixNeuron
+            if self.extra_options is not None and "BFPAttributes" in self.extra_options:
+                fn_attrs.update(self.extra_options["BFPAttributes"])
+        elif qType == VitisQuantType.QMX:
+            fn_name = MXFIX_OP_NAME
+            fn_attrs = copy.deepcopy(MXFIX_OP_DEFAULT_ATTRS)
+            # Get attributes for MXFixNeuron
+            if self.extra_options is not None and "MXAttributes" in self.extra_options:
+                fn_attrs.update(self.extra_options["MXAttributes"])
+        else:
+            fn_name = FIX_OP_NAME
+            fn_attrs = {
+                **FIX_OP_DEFAULT_ATTRS,
+            }
+        return fn_name, fn_attrs
+
+    def _create_fn_nodes(self, q_input: Any, dq_output: Any, dequant_node_name: str, scale_name: str, zp_name: str,
+                         fn_name: str, fn_attrs: Any) -> None:
+        """
+        create fix_neuron node
+        """
+        fix_neuron_node = onnx.helper.make_node(
+            fn_name,
+            [q_input],
+            [dq_output],
+            dequant_node_name,
+            domain=COP_DOMAIN,
+        )
+
+        for k, v in fn_attrs.items():
+            fix_neuron_node.attribute.append(onnx.helper.make_attribute(k, v))
 
         self.model.add_nodes([fix_neuron_node])
 
@@ -1406,74 +1455,75 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         )
         self.model.add_nodes([qlinear_node, dequant_node])
 
-    def _add_fn_pair_for_weight(self,
-                                weight_proto: TensorProto,
-                                axis: Any = None,
-                                zp_type: Any = None,
-                                qdq_pair: Any = False) -> None:
+    def _add_fn_pair_for_weight(self, weight_proto: TensorProto, axis: Any = None, zp_type: Any = None) -> None:
         weight_name = weight_proto.name
+
         if zp_type is not None:
+            fn_name, fn_attrs = self._fn_name_and_attrs(zp_type)
             zp_type = get_tensor_type_from_qType(zp_type)
         else:
+            fn_name, fn_attrs = self.fn_name_w, self.fn_attrs_w
             zp_type = self.weight_qType
+
+        for key in fn_attrs.keys():
+            if key == "axis" and len(weight_proto.dims) == 1:
+                fn_attrs[key] = 0  # For scalar, the axis should always be 0
+            if key == "convert_to_bfloat_before_bfp":
+                fn_attrs[key] = 0  # Initializer is a constant, no conversion required
 
         if axis is not None:
             if self.opset_version < 13:
                 raise ValueError("Per-Channel support with QDQ format requires onnx opset version 13 or above.")
-            q_weight_name, zp_name, scale_name = self.quantize_weight_per_channel(weight_name,
-                                                                                  zp_type,
-                                                                                  axis,
-                                                                                  self.calibrate_method,
-                                                                                  keep_float_weight=qdq_pair)
+            q_weight_name, zp_name, scale_name = self.quantize_weight_per_channel(
+                weight_name, zp_type, axis, self.calibrate_method, keep_float_weight=self.add_qdq_pair_to_weight)
         else:
             q_weight_name, zp_name, scale_name = self.quantize_initializer(
                 weight_proto,
                 zp_type,
                 self.calibrate_method,
-                keep_float_weight=qdq_pair,
+                keep_float_weight=self.add_qdq_pair_to_weight,
             )
 
         weight_dequant_output = add_dequant_output_suffix(weight_name)
         self.model.replace_input_of_all_nodes(weight_name, weight_dequant_output)
-        if qdq_pair:
+        if zp_type in ONNX_BFP_QTYPES_LIST:
+            self._create_fn_nodes(
+                weight_name,
+                weight_dequant_output,
+                add_dequant_suffix(weight_name),
+                scale_name,
+                zp_name,
+                fn_name,
+                fn_attrs,
+            )
+        elif self.add_qdq_pair_to_weight:
             weight_quant_output = add_quant_output_suffix(weight_name)
-
-            if self.quant_format == VitisQuantFormat.FixNeuron:
-                self._create_fn_nodes(
+            if zp_type in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
+                self._create_customqdq_nodes(
                     weight_name,
+                    weight_quant_output,
+                    add_quant_suffix(weight_name),
+                    weight_quant_output,
                     weight_dequant_output,
                     add_dequant_suffix(weight_name),
                     scale_name,
                     zp_name,
                     axis,
                 )
-            elif self.quant_format == VitisQuantFormat.QDQ:
-                if self.weight_qType in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
-                    self._create_customqdq_nodes(
-                        weight_name,
-                        weight_quant_output,
-                        add_quant_suffix(weight_name),
-                        weight_quant_output,
-                        weight_dequant_output,
-                        add_dequant_suffix(weight_name),
-                        scale_name,
-                        zp_name,
-                        axis,
-                    )
-                else:
-                    self._create_pof2qdq_nodes(
-                        weight_name,
-                        weight_quant_output,
-                        add_quant_suffix(weight_name),
-                        weight_quant_output,
-                        weight_dequant_output,
-                        add_dequant_suffix(weight_name),
-                        scale_name,
-                        zp_name,
-                        axis,
-                    )
+            else:
+                self._create_pof2qdq_nodes(
+                    weight_name,
+                    weight_quant_output,
+                    add_quant_suffix(weight_name),
+                    weight_quant_output,
+                    weight_dequant_output,
+                    add_dequant_suffix(weight_name),
+                    scale_name,
+                    zp_name,
+                    axis,
+                )
         else:
-            if self.weight_qType in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
+            if zp_type in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
                 dequant_node = onnx.helper.make_node(
                     COP_DEQUANT_OP_NAME,
                     [q_weight_name, scale_name, zp_name],
@@ -1496,7 +1546,13 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                 dequant_node.attribute.append(bit_width)
                 self.model.add_node(dequant_node)
 
-    def _add_fn_pair_for_activation(self, tensor_name: str, scale_name: str, zp_name: str) -> Any:
+    def _add_fn_pair_for_activation(self, tensor_name: str, scale_name: str, zp_name: str, zp_type: Any = None) -> Any:
+        if zp_type is not None:
+            fn_name, fn_attrs = self._fn_name_and_attrs(zp_type)
+            zp_type = get_tensor_type_from_qType(zp_type)
+        else:
+            fn_name, fn_attrs = self.fn_name_a, self.fn_attrs_a
+            zp_type = self.activation_qType
         if (self.dedicated_qdq_pair and tensor_name in self.tensor_to_its_receiving_nodes
                 and len(self.tensor_to_its_receiving_nodes[tensor_name]) > 1):
             num_dedicated_qdq_pair = len(self.tensor_to_its_receiving_nodes[tensor_name])
@@ -1507,17 +1563,11 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                 quant_node_name_postfix = add_quant_suffix(tensor_name) + postfix
                 dequant_node_name_postfix = add_dequant_suffix(tensor_name) + postfix
 
-                if self.quant_format == VitisQuantFormat.FixNeuron:
-                    fn_node_name_postfix = tensor_name + "_FixNeuron" + postfix
-                    self._create_fn_nodes(
-                        tensor_name,
-                        tensor_name_dequant_output_postfix,
-                        fn_node_name_postfix,
-                        scale_name,
-                        zp_name,
-                    )
-                elif self.quant_format == VitisQuantFormat.QDQ:
-                    if self.activation_qType in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
+                if zp_type in ONNX_BFP_QTYPES_LIST:
+                    self._create_fn_nodes(tensor_name, tensor_name_dequant_output_postfix, dequant_node_name_postfix,
+                                          scale_name, zp_name, fn_name, fn_attrs)
+                else:
+                    if zp_type in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
                         self._create_customqdq_nodes(
                             tensor_name,
                             tensor_name_quant_output_postfix,
@@ -1561,16 +1611,11 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             else:
                 self.model.replace_input_of_all_nodes(tensor_name, dq_output)
 
-            if self.quant_format == VitisQuantFormat.FixNeuron:
-                self._create_fn_nodes(
-                    q_input,
-                    dq_output,
-                    add_dequant_suffix(tensor_name),
-                    scale_name,
-                    zp_name,
-                )
-            elif self.quant_format == VitisQuantFormat.QDQ:
-                if self.activation_qType in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
+            if zp_type in ONNX_BFP_QTYPES_LIST:
+                self._create_fn_nodes(q_input, dq_output, add_dequant_suffix(tensor_name), scale_name, zp_name, fn_name,
+                                      fn_attrs)
+            else:
+                if zp_type in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
                     self._create_customqdq_nodes(
                         q_input,
                         add_quant_output_suffix(tensor_name),
@@ -1609,12 +1654,10 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                 continue
 
             if not tensor_info.is_shared:
+                # This is for tensor-wise mixed precision
                 zp_type = None
-                qdq_pair = self.add_qdq_pair_to_weight
                 if tensor_name in self.quantized_tensor_type:
                     zp_type = self.quantized_tensor_type[tensor_name]
-                    if zp_type in [VitisQuantType.QBFloat16]:
-                        qdq_pair = True
                 # Quantize the input
                 initializer = find_by_name(tensor_name, self.model.initializer())
                 if initializer:
@@ -1625,8 +1668,14 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                             weight.dtype)
                         initializer_new = onnx.numpy_helper.from_array(weight, name=initializer.name)
                         initializer.CopyFrom(initializer_new)
-                    self._add_fn_pair_for_weight(initializer, tensor_info.axis, zp_type, qdq_pair)
+                    self._add_fn_pair_for_weight(initializer, tensor_info.axis, zp_type)
                 else:
+                    if (zp_type is None and self.activation_qType in ONNX_BFP_QTYPES_LIST) or (
+                            zp_type is not None and zp_type in [VitisQuantType.QBFP, VitisQuantType.QMX]):
+                        self._add_fn_pair_for_activation(tensor_name, '', '',
+                                                         zp_type)  # BFP doesn't need scale and zero point
+                        del self.tensors_to_quantize[tensor_name]
+                        continue
                     used_scale, used_zp = self.find_quant_scale_zp(tensor_name)
                     data_found, scale_name, zp_name, _, _ = self._get_quantization_params(
                         tensor_name, used_scale, used_zp, zp_type)
@@ -1637,7 +1686,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                             "In static mode quantization params for inputs and outputs of nodes to be quantized are required."
                         )
 
-                    self._add_fn_pair_for_activation(tensor_name, scale_name, zp_name)
+                    self._add_fn_pair_for_activation(tensor_name, scale_name, zp_name, zp_type)
 
                 del self.tensors_to_quantize[tensor_name]
 
@@ -1778,7 +1827,9 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             adjust_bias_scale=adjust_bias_scale,
         )
 
-        if self.quant_format == VitisQuantFormat.QDQ and (not self.use_qdq_vitis_custom_ops):
+        if self.weight_qType in [TensorProto.INT8, TensorProto.UINT8] and self.activation_qType in [
+                TensorProto.INT8, TensorProto.UINT8
+        ] and self.use_qdq_vitis_custom_ops:
             self._adjust_model_scale()
 
     def _simulate_transforms(self) -> None:
@@ -1886,9 +1937,8 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
             quantized_tensor_type (Dict[Any, Any], optional): Dictionary specifying quantized tensor types.
             extra_options (Optional[Dict[str, Any]], optional): Additional options for quantization.
         """
-        # For the self-defined quantization type, no need to pass the type to super class
-        super().__init__(model, per_channel, reduce_range, mode, static, QuantType.QInt8, QuantType.QInt8,
-                         tensors_range, nodes_to_quantize, nodes_to_exclude, op_types_to_quantize, calibrate_method,
+        super().__init__(model, per_channel, reduce_range, mode, static, weight_qType, activation_qType, tensors_range,
+                         nodes_to_quantize, nodes_to_exclude, op_types_to_quantize, calibrate_method,
                          quantized_tensor_type, extra_options)
 
         self.int32_bias = False
@@ -1948,11 +1998,11 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
 
     def _add_fn_pair_for_weight(self, weight_proto: TensorProto) -> None:
         weight_name = weight_proto.name
-        quantized_weight_name = weight_name + TENSOR_NAME_QUANT_SUFFIX
-        self.model.replace_input_of_all_nodes(weight_name, quantized_weight_name)
+        dq_output = add_dequant_output_suffix(weight_name)
+        self.model.replace_input_of_all_nodes(weight_name, dq_output)
         axis = 0 if len(weight_proto.dims) == 1 else None  # For scalar, the axis should be 0
         convert_to = 0  # Initializer is a constant, no conversion required
-        self._create_fn_nodes(weight_name, quantized_weight_name, add_dequant_suffix(weight_name), axis, convert_to)
+        self._create_fn_nodes(weight_name, dq_output, add_dequant_suffix(weight_name), axis, convert_to)
 
     def _add_fn_pair_for_activation(self, tensor_name: str) -> None:
         q_input = tensor_name

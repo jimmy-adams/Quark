@@ -15,9 +15,7 @@ import onnx
 from onnx import TensorProto, ModelProto
 import onnx.numpy_helper
 from onnxruntime.quantization.quant_utils import (
-    QuantType,
     QuantizationMode,
-    TENSOR_NAME_QUANT_SUFFIX,
     add_dequant_output_suffix,
     add_dequant_suffix,
     add_quant_input_suffix,
@@ -62,9 +60,8 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
                  calibrate_method: Any,
                  quantized_tensor_type: Dict[Any, Any] = {},
                  extra_options: Optional[Dict[str, Any]] = None):
-        # For the self-defined quantization type, no need to pass the type to super class
-        super().__init__(model, per_channel, reduce_range, mode, static, QuantType.QInt8, QuantType.QInt8,
-                         tensors_range, nodes_to_quantize, nodes_to_exclude, op_types_to_quantize, calibrate_method,
+        super().__init__(model, per_channel, reduce_range, mode, static, weight_qType, activation_qType, tensors_range,
+                         nodes_to_quantize, nodes_to_exclude, op_types_to_quantize, calibrate_method,
                          quantized_tensor_type, extra_options)
 
         self.int32_bias = False
@@ -123,11 +120,11 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
 
     def _add_fn_pair_for_weight(self, weight_proto: TensorProto) -> None:
         weight_name = weight_proto.name
-        quantized_weight_name = weight_name + TENSOR_NAME_QUANT_SUFFIX
-        self.model.replace_input_of_all_nodes(weight_name, quantized_weight_name)
+        dq_output = add_dequant_output_suffix(weight_name)
+        self.model.replace_input_of_all_nodes(weight_name, dq_output)
         axis = 0 if len(weight_proto.dims) == 1 else None  # For scalar, the axis should be 0
         convert_to = 0  # Initializer is a constant, no conversion required
-        self._create_fn_nodes(weight_name, quantized_weight_name, add_dequant_suffix(weight_name), axis, convert_to)
+        self._create_fn_nodes(weight_name, dq_output, add_dequant_suffix(weight_name), axis, convert_to)
 
     def _add_fn_pair_for_activation(self, tensor_name: str) -> None:
         q_input = tensor_name

@@ -76,6 +76,10 @@ annotate_op_type = ["Conv", "Add", "MaxPool", "AveragePool", "GlobalAveragePool"
 avg_pool_op_type = ["AveragePool", "GlobalAveragePool"]
 remove_qdq_op_type: List[str] = []
 
+FIX_OP_DEFAULT_ATTRS = {
+    'bit_width': 8,
+    'pos': 0,
+}
 BFPFIX_OP_DEFAULT_ATTRS = {
     'bfp_method': "to_bfp",
     'axis': 1,
@@ -137,6 +141,8 @@ class PowerOfTwoMethod(Enum):
 
 
 class VitisQuantType(Enum):
+    QInt8 = 1
+    QUInt8 = 2
     QInt16 = 3
     QUInt16 = 4
     QInt4 = 5
@@ -160,6 +166,10 @@ class VitisQuantType(Enum):
 
     @property
     def tensor_type(self) -> Any:
+        if self == VitisQuantType.QUInt8:
+            return TensorProto.UINT8
+        if self == VitisQuantType.QInt8:
+            return TensorProto.INT8
         if self == VitisQuantType.QUInt16:
             return TensorProto.UINT16
         if self == VitisQuantType.QInt16:
@@ -172,6 +182,8 @@ class VitisQuantType(Enum):
             return TensorProto.FLOAT16
         if self == VitisQuantType.QBFloat16:
             return TensorProto.BFLOAT16
+        if self == VitisQuantType.QBFP or self == VitisQuantType.QMX:
+            return TensorProto.UNDEFINED
         raise ValueError(f"Unexpected value qtype={self!r}.")
 
 
@@ -208,6 +220,8 @@ ONNX_TYPE_TO_NP_TYPE: Dict[int, Optional[DType]] = {
     onnx_proto.TensorProto.FLOAT8E4M3FN: float8e4m3fn,  # type ignore
     onnx_proto.TensorProto.INT4: int4,  # type ignore
     onnx_proto.TensorProto.UINT4: uint4,  # type ignore
+    # This is for the new data types BFP and MX
+    onnx_proto.TensorProto.UNDEFINED: np.dtype("float32"),  # type ignore
 }
 
 
@@ -273,6 +287,10 @@ ONNX_FP_QTYPES_LIST = [
     onnx_proto.TensorProto.BFLOAT16,
 ]
 
+ONNX_BFP_QTYPES_LIST = [
+    onnx_proto.TensorProto.UNDEFINED,
+]
+
 
 def _check_type(*args: Any, zero_point_index: int = -1) -> Any:
     new_args: List[np.ndarray[Any, Any]] = []
@@ -290,13 +308,13 @@ def _check_type(*args: Any, zero_point_index: int = -1) -> Any:
 
 @log_errors
 def get_tensor_type_from_qType(quant_type: Union[QuantType, VitisQuantType]) -> int:
-    if quant_type == QuantType.QUInt8:
+    if quant_type == QuantType.QUInt8 or quant_type == VitisQuantType.QUInt8:
         return TensorProto.UINT8
-    if quant_type == QuantType.QInt8:
+    if quant_type == QuantType.QInt8 or quant_type == VitisQuantType.QInt8:
         return TensorProto.INT8
-    if quant_type == VitisQuantType.QUInt16:
+    if quant_type == QuantType.QUInt16 or quant_type == VitisQuantType.QUInt16:
         return TensorProto.UINT16
-    if quant_type == VitisQuantType.QInt16:
+    if quant_type == QuantType.QInt16 or quant_type == VitisQuantType.QInt16:
         return TensorProto.INT16
     if quant_type == VitisQuantType.QUInt32:
         return TensorProto.UINT32
@@ -306,6 +324,8 @@ def get_tensor_type_from_qType(quant_type: Union[QuantType, VitisQuantType]) -> 
         return TensorProto.FLOAT16
     if quant_type == VitisQuantType.QBFloat16:
         return TensorProto.BFLOAT16
+    if quant_type == VitisQuantType.QBFP or quant_type == VitisQuantType.QMX:
+        return TensorProto.UNDEFINED
     raise ValueError(f"Unexpected value qtype={quant_type!r}.")
 
 
@@ -316,6 +336,9 @@ def get_qmin_qmax_for_qType(qType: int, reduce_range: bool = False, symmetric: b
     :parameter qType: Integer or Floating Point Type
     :return: qmin, qmax
     """
+    if qType in ONNX_BFP_QTYPES_LIST:
+        return (np.array(-3.4e38, dtype=np.float32), np.array(3.4e38, dtype=np.float32))
+
     if qType in ONNX_FP_QTYPES_LIST:
         if qType == onnx_proto.TensorProto.FLOAT16:
             return (np.array(-65504.0, dtype=np.float32), np.array(65504.0, dtype=np.float32))
@@ -361,6 +384,9 @@ def quantize_nparray(qType: Any,
                      zero_point: float,
                      low: Optional[float] = None,
                      high: Optional[float] = None) -> Any:
+    if qType in ONNX_BFP_QTYPES_LIST:
+        return arr
+
     assert (
         qType in ONNX_TYPE_TO_NP_TYPE
     ), f"Unexpected data type {qType} requested. Only INT4, UINT4, INT8, UINT8, INT16, UINT16, FLOAT16, and BFLOAT16 are supported."
@@ -1426,7 +1452,7 @@ def compute_scale_zp_fp(rmin: np.ndarray[Any, Any],
     :param element_type: the element data type of the tensor to quantize
     :return: zero and scale [z, s]
     """
-    if element_type not in ONNX_FP_QTYPES_LIST:
+    if element_type not in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:
         raise ValueError(f"Quantization to element_type={element_type} not implemented.")
 
     # Adjust rmin and rmax such that 0 is included in the range. This is
@@ -1530,7 +1556,7 @@ def quantize_data_pof2s(data: np.ndarray[Any, Any],
     zero_point = 0
     scale = np.array(1.0, dtype=data.dtype)
 
-    if qType in ONNX_FP_QTYPES_LIST:
+    if qType in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:
         reduce_range = use_scaling  # If scale the activation, it will use a reduced range
         qmin, qmax = get_qmin_qmax_for_qType(qType, reduce_range=reduce_range)
         zero_point, scale = compute_scale_zp_fp(rmin,

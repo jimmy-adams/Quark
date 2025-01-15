@@ -96,12 +96,8 @@ def main(args: argparse.Namespace) -> None:
 
     # `dr` (Data Reader) is an instance of ResNet50DataReader, which is a utility class that
     # reads the calibration dataset and prepares it for the quantization process.
-    if calibration_dataset_path == '':
-        dr = None
-    else:
-        data_loader = load_loader(model_name, calibration_dataset_path, args.batch_size, args.workers)
-        dr = CalibrationDataReader(data_loader)
-
+    data_loader = load_loader(model_name, calibration_dataset_path, args.batch_size, args.workers)
+    dr = CalibrationDataReader(data_loader)
 
     # Get quantization configuration
     quant_config = get_default_config(args.config)
