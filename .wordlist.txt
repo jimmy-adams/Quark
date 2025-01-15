@@ -372,6 +372,7 @@ QuantFormat
 QuantizationConfig
 QuantizationMode
 QuantizationSpec
+QuantizeAllOpTypes
 QuantizeBias
 QuantizeFP
 QuantizeFP16

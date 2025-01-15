@@ -150,12 +150,15 @@ def quantize_static(
                         debug_mode, convert_fp16_to_fp32, convert_nchw_to_nhwc, include_cle, include_sq,
                         include_rotation, include_fast_ft, extra_options)
 
+    fp32_nodes_dict = fp32_nodes(model_input)
+
+    if extra_options.get("QuantizeAllOpTypes", False):
+        all_op_types = list(fp32_nodes_dict.keys())
+        extra_op_types_to_quantize.extend(all_op_types)
+
     if subgraphs_to_exclude:
         nodes_to_exclude += match_exclude_subgraphs(model_input, subgraphs_to_exclude)
         nodes_to_exclude = list(set(nodes_to_exclude))
-
-    if print_summary:
-        fp32_nodes_dict = fp32_nodes(model_input)
 
     if "ConvertOpsetVersion" in extra_options:
         opset_version = extra_options["ConvertOpsetVersion"]

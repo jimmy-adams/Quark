@@ -240,7 +240,10 @@ BF16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                  quant_format=VitisQuantFormat.QDQ,
                                  activation_type=VitisQuantType.QBFloat16,
                                  weight_type=VitisQuantType.QBFloat16,
-                                 extra_options={'ForceQuantizeNoInputCheck': True})
+                                 extra_options={
+                                     'QuantizeAllOpTypes': True,
+                                     'ForceQuantizeNoInputCheck': True
+                                 })
 
 BF16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                           quant_format=VitisQuantFormat.QDQ,
@@ -248,6 +251,7 @@ BF16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Min
                                           weight_type=VitisQuantType.QBFloat16,
                                           include_fast_ft=True,
                                           extra_options={
+                                              'QuantizeAllOpTypes': True,
                                               'ForceQuantizeNoInputCheck': True,
                                               'FastFinetune': DEFAULT_ADAQUANT_PARAMS
                                           })

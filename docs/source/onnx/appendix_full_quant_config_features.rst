@@ -582,6 +582,8 @@ Quantization Configuration
    *  **SaveTensorHistFig**: (Boolean) If True, save the tensor
       histogram to the file 'tensor_hist' in the working directory. The
       default is False.
+   *  **QuantizeAllOpTypes**: (Boolean) If True, all operation types will be quantized.
+      In the BF16 config, the default is True, while for others, the default is False.
    *  **WeightsOnly**: (Boolean) If True, only quantize weights of the
       model. The default is False.
    *  **AlignEltwiseQuantType**: (Boolean) If True, quantize weights of the node with the activation quant type if node type in [Mul, Add, Sub, Div, Min, Max] when quant_format is VitisQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False. The default is False.
