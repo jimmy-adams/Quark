@@ -1664,8 +1664,14 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                     if self.weight_qType == TensorProto.BFLOAT16:
                         weight = onnx.numpy_helper.to_array(initializer)
                         # clip weight to the range of BFLOAT16 [1.17549435e-38, 3.38953139e38]
-                        weight = (np.sign(weight) * np.clip(np.abs(weight), 1.17549435e-38, 3.38953139e38)).astype(
-                            weight.dtype)
+                        if np.max(np.abs(weight)) > 3.38953139e38 or np.min(np.abs(weight)) < 1.17549435e-38:
+                            original_weight = weight
+                            weight = (np.sign(original_weight) *
+                                      np.clip(np.abs(original_weight), 1.17549435e-38, 3.38953139e38)).astype(
+                                          original_weight.dtype)
+                            logger.info(
+                                f"The original weight of {tensor_name}: {original_weight} has been clipped to new weight: {weight} because it is out of BFLOAT16 boundary."
+                            )
                         initializer_new = onnx.numpy_helper.from_array(weight, name=initializer.name)
                         initializer.CopyFrom(initializer_new)
                     self._add_fn_pair_for_weight(initializer, tensor_info.axis, zp_type)

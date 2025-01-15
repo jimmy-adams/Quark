@@ -76,6 +76,42 @@ class DoubleConvModel(nn.Module):
         x = self.fc(x)
         return x
 
+def prepare_add_model(tmp_path):
+    initializer_value = np.full((1, 3, 4, 4), 3.39e38, dtype=np.float32)
+    initializer_tensor = helper.make_tensor(
+        name='initializer_tensor',
+        data_type=TensorProto.FLOAT,
+        dims=initializer_value.shape,
+        vals=initializer_value.flatten().tolist()
+    )
+
+    input_tensor = helper.make_tensor_value_info('input', TensorProto.FLOAT, [1, 3, 4, 4])
+
+    output_tensor = helper.make_tensor_value_info('output', TensorProto.FLOAT, [1, 3, 4, 4])
+
+    node = helper.make_node(
+        'Add',
+        inputs=['input', 'initializer_tensor'],
+        outputs=['output']
+    )
+
+    graph = helper.make_graph(
+        nodes=[node],
+        name='example_graph',
+        inputs=[input_tensor],
+        outputs=[output_tensor],
+        initializer=[initializer_tensor]
+    )
+
+    opset_version = 13
+    model = helper.make_model(graph, producer_name='example_model', opset_imports=[helper.make_opsetid("", opset_version)])
+
+    onnx_model_path = Path(tmp_path, 'add_model.onnx').as_posix()
+    onnx_quantized_model_path = Path(tmp_path, "add_bf16_model.onnx").as_posix()
+    onnx.save(model, onnx_model_path)
+    print(f'Model has been saved to {onnx_model_path}')
+    return onnx_model_path, onnx_quantized_model_path
+
 
 def prepare_conv_model(tmp_path):
     torch.manual_seed(42)
@@ -153,6 +189,11 @@ def prepare_config():
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
+def prepare_bf16_with_cast_config():
+    config_copy = copy.deepcopy(BF16_CONFIG)
+    config_copy.extra_options['BF16QDQToCast'] = True
+    quant_config = Config(global_quant_config=config_copy)
+    return quant_config
 
 def prepare_data():
     data_reader = DataReader(input_tensor)
@@ -179,6 +220,12 @@ def infer_quantized_model(quantized_model_path):
     print(f'Model output: {output}')
     return output
 
+def tensor_quantize_bf16_with_cast(tmp_path):
+    input_model_path, output_model_path = prepare_add_model(tmp_path)
+    data_reader = prepare_data()
+    quant_config = prepare_bf16_with_cast_config()
+    quantizer = prepare_quantizer(quant_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
 
 def tensor_quantize(tmp_path):
     input_model_path, output_model_path = prepare_conv_model(tmp_path)
@@ -243,6 +290,10 @@ def test_2output_model_convert_fp32_to_bf16(tmp_path):
     assert fp32_flag == 0 and bf16_flag > 0, "Failed. The 2output model can not convert from fp32 to bf16."
 
 class TestTensorQuantize(unittest.TestCase):
+    @use_temporary_directory
+    def test_quantize_bf16_with_cast(self, tmpdir: str):
+        tensor_quantize_bf16_with_cast(tmpdir)
+
     @use_temporary_directory
     def test_quantize_remove_bf16_cast(self, tmpdir: str):
         output = tensor_quantize(tmpdir)

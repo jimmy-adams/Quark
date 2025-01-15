@@ -239,14 +239,18 @@ FP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Min
 BF16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                  quant_format=VitisQuantFormat.QDQ,
                                  activation_type=VitisQuantType.QBFloat16,
-                                 weight_type=VitisQuantType.QBFloat16)
+                                 weight_type=VitisQuantType.QBFloat16,
+                                 extra_options={'ForceQuantizeNoInputCheck': True})
 
 BF16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                           quant_format=VitisQuantFormat.QDQ,
                                           activation_type=VitisQuantType.QBFloat16,
                                           weight_type=VitisQuantType.QBFloat16,
                                           include_fast_ft=True,
-                                          extra_options={'FastFinetune': DEFAULT_ADAQUANT_PARAMS})
+                                          extra_options={
+                                              'ForceQuantizeNoInputCheck': True,
+                                              'FastFinetune': DEFAULT_ADAQUANT_PARAMS
+                                          })
 
 BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                   quant_format=VitisQuantFormat.BFPFixNeuron,
