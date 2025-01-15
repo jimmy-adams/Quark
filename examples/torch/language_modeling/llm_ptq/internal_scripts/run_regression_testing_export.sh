@@ -52,7 +52,7 @@ echo "CUDA_VISIBLE_DEVICES in run_regression_test_export.sh is: $CUDA_VISIBLE_DE
 
 # install pkgs from llm_ptq
 pip install -r requirements.txt
-pip install -r ../../llm_eval/requirements.txt
+pip install -r ../llm_eval/requirements.txt
 
 declare -a order=(
 'Facebook_Opt_125m' \
@@ -164,8 +164,11 @@ do
             cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX} --output_dir export_hf_format >> ${log_file} 2>&1"
             echo ${cmd} |tee -a ${log_file}
             eval ${cmd}
+            date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+            TOTAL_TIME=$((TOTAL_TIME+SECONDS))
             # import hf_format
             if [[ $cfg != "W_UInt4_A_Bfloat16_Per_Group_Asym" ]];then
+                SECONDS=0
                 cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format hf_format --import_model_dir export_hf_format >> ${log_file} 2>&1"
                 echo ${cmd} |tee -a ${log_file}
                 eval ${cmd}
@@ -195,8 +198,11 @@ do
             cmd="python3 quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_R} --output_dir export_q_format_real >> ${log_file} 2>&1"
             echo ${cmd} |tee -a ${log_file}
             eval ${cmd}
+            date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+            TOTAL_TIME=$((TOTAL_TIME+SECONDS))
             # import quark_format with real_quantized export_weight_format
             if [[ $cfg != "W_UInt4_A_Bfloat16_Per_Group_Asym" ]];then
+                SECONDS=0
                 cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_real >> ${log_file} 2>&1"
                 echo ${cmd} |tee -a ${log_file}
                 eval ${cmd}
