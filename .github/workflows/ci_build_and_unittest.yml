@@ -88,6 +88,7 @@ jobs:
         CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
         BRANCH: ${{ needs.prepare.outputs.branch }}
         TARGET: ${{ needs.prepare.outputs.target }}
+        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
       run: |
         docker run \
         --rm \
@@ -103,6 +104,7 @@ jobs:
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
+        -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE \
         -e COVERAGE=TRUE \
         -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
         -e TEST_TARGET=${TARGET} \
