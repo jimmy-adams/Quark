@@ -172,6 +172,18 @@ Excluding some nodes means that these nodes will be quantized. The method can im
                              --config XINT8 \
                              --exclude_nodes "/model.22/Concat_5"
 
+- **Exclude Subgraphs**
+
+Excluding some subgraphs can improve quantization accuracy significantly, especially for excluding postprocess of detection models. Taking XINT8 as the example:
+
+.. code-block:: bash
+
+   python quantize_quark.py  --input_model_path models/yolov8n-face.onnx \
+                             --calib_data_path calib_images \
+                             --output_model_path models/yolov8n-face_quantized.onnx \
+                             --config XINT8 \
+                             --exclude_subgraphs "[/model.22/cv3.2/cv3.2.1/conv/Conv, /model.22/cv3.2/cv3.2.1/act/Sigmoid], [/model.22/cv3.2/cv3.2.1/act/Mul]; [/model.22/Slice, /model.22/Slice_1], [/model.22/Sub_1, /model.22/Div_1]"
+
 Inference
 ---------
 

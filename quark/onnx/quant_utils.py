@@ -3221,6 +3221,8 @@ def match_exclude_subgraphs(input_model_path: Union[str, Path, ModelProto],
         start_nodes_list: List[str] = []
         end_nodes_list: List[str] = []
         start_nodes_list, end_nodes_list = subgraph[0], subgraph[1]  # type: ignore
+        exclude_nodes_list.extend(start_nodes_list)
+        exclude_nodes_list.extend(end_nodes_list)
         for end_node_name in end_nodes_list:
             father_node = name2node_dict[end_node_name]
             _dfs(father_node, exclude_nodes_list, start_nodes_list, output2node_dict)

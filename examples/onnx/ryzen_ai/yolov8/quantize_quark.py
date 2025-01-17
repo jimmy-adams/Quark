@@ -2,11 +2,13 @@
 # Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import re
 import os
 import cv2
 import onnx
 import copy
 import numpy as np
+from typing import List, Tuple
 from argparse import ArgumentParser, Namespace
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import get_default_config
@@ -36,6 +38,21 @@ DEFAULT_ADAQUANT_PARAMS = {
     'InferDevice': 'cpu',
     'EarlyStop': True,
 }
+
+def parse_subgraphs_list(exclude_subgraphs: str) -> List[Tuple[List[str]]]:
+    subgraphs_list = []
+    tuples = exclude_subgraphs.split(";")
+    for tup in tuples:
+        tup = tup.strip()
+        pattern = r'\[.*?\]'
+        matches = re.findall(pattern, tup)
+        assert len(matches) == 2
+        start_nodes = matches[0].strip("[").strip("]").split(",")
+        start_nodes = [node.strip() for node in start_nodes]
+        end_nodes = matches[1].strip("[").strip("]").split(",")
+        end_nodes = [node.strip() for node in end_nodes]
+        subgraphs_list.append((start_nodes, end_nodes))
+    return subgraphs_list
 
 def get_model_input_name(input_model_path: str) -> str:
     model = onnx.load(input_model_path)
@@ -95,6 +112,7 @@ def parse_args() -> Namespace:
     parser.add_argument("--learning_rate", help="The learing_rate for fastfinetune", type=float, default=0.1, required=False)
     parser.add_argument("--num_iters", help="The number of iterations for fastfinetune", type=int, default=1000, required=False)
     parser.add_argument("--exclude_nodes", help="The names of excluding nodes", type=str, default='', required=False)
+    parser.add_argument("--exclude_subgraphs", help="The lists of excluding subgraphs", type=str, default='', required=False)
     parser.add_argument('--save_as_external_data', action='store_true')
     args, _ = parser.parse_known_args()
     return args
@@ -107,6 +125,9 @@ def main(args: Namespace) -> None:
         exclude_nodes = args.exclude_nodes.split(";")
         exclude_nodes = [node_name.strip() for node_name in exclude_nodes]
         config_copy.nodes_to_exclude = exclude_nodes
+    if args.exclude_subgraphs:
+        exclude_subgraphs = parse_subgraphs_list(args.exclude_subgraphs)
+        config_copy.subgraphs_to_exclude = exclude_subgraphs
     if args.cle:
         config_copy.include_cle = True
     if args.adaround or args.adaquant:

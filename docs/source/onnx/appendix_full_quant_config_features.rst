@@ -107,7 +107,7 @@ Quantization Configuration
    nodes in this list will be excluded from quantization. The default
    value is an empty list ([]).
 *  **subgraphs_to_exclude**:(List or None) If specified, the
-   nodes in these subgraphs will be excluded from quantization. For example, you can use [(["Conv1"], ["Conv2"]), (["Relu9", "MatMul10"])] if you do not want to quantize nodes between "Conv1" and "Conv2" and nodes between "Relu9" and "MatMul10". If the subgraph is complex with multiple start nodes and multiple end nodes, you can use [([start_node1, start_node2], [end_node1, end_node2, end_node3])]. The default
+   nodes in these subgraphs will be excluded from quantization. For example, you can use [(["Conv1"], ["Conv2"]), (["Relu9", "MatMul10"])] if you do not want to quantize nodes between "Conv1" and "Conv2" and nodes between "Relu9" and "MatMul10", as well as these start and end nodes themselves. If the subgraph is complex with multiple start nodes and multiple end nodes, you can use [([start_node1, start_node2], [end_node1, end_node2, end_node3])]. The default
    value is an empty list ([]).
 *  **optimize_model**:(Boolean) If True, optimizes the model before
    quantization. Model optimization performs certain operator fusion
