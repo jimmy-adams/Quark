@@ -59,7 +59,7 @@ LM-Evaluation-Harness on Torch Models
      python llm_eval.py \
          --model_args pretrained=meta-llama/Llama-2-7b-hf \
          --model hf \
-         --tasks mmlu_management
+         --tasks mmlu_management \
          --batch_size 1 \
          --device cuda
 
@@ -70,7 +70,7 @@ Alternatively, to load a local checkpoint:
      python llm_eval.py \
          --model_args pretrained=[local checkpoint path] \
          --model hf \
-         --tasks mmlu_management
+         --tasks mmlu_management \
          --batch_size 1 \
          --device cuda
 
@@ -85,7 +85,7 @@ Alternatively, to load a local checkpoint:
          --import_file_format hf_format \
          --import_model_dir [path to Llama-2-7b-chat-hf-awq-uint4-asym-g128-bf16-lmhead model] \
          --model hf \
-         --tasks mmlu_management
+         --tasks mmlu_management \
          --batch_size 1 \
          --device cuda
 
@@ -102,7 +102,7 @@ LM-Evaluation-Harness on ONNX Models
          --import_file_format onnx \
          --import_model_dir [path to Llama-2-7b-hf ONNX model] \
          --model hf \
-         --tasks mmlu_management
+         --tasks mmlu_management \
          --batch_size 1 \
          --device cpu
 
@@ -116,7 +116,7 @@ LM-Evaluation-Harness on ONNX Models
          --import_file_format onnx_format \
          --import_model_dir [path to Llama-2-7b-chat-hf-awq-int4-asym-gs128-onnx model] \
          --model hf \
-         --tasks mmlu_management
+         --tasks mmlu_management \
          --batch_size 1 \
          --device cpu
 

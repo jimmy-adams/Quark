@@ -143,30 +143,30 @@ class LMEvalModelGenWrapper(LM):
 
     def __init__(
         self,
-        predictions_path="",
+        outputs_path="",
         eor="<done>",
         limit=None,
         **kwargs,
     ) -> None:
         super().__init__()
-        self.predictions_path = predictions_path
+        self.outputs_path = outputs_path
         self.limit = limit
         self.eor = eor
 
 
     def generate_until(self, requests, disable_tqdm: bool = False):
         resps = [" "] * len(requests)
-        with open(self.predictions_path, "r") as preds_file:
-            self.predictions = preds_file.read().strip().rstrip(self.eor).split(self.eor)
+        with open(self.outputs_path, "r") as outputs_file:
+            self.outputs = outputs_file.read().strip().rstrip(self.eor).split(self.eor)
 
-        resps = self.predictions
+        resps = self.outputs
 
-        if len(self.predictions) != len(requests):
-            raise ValueError(f"Predictions len - {len(self.predictions)}, Requests len - {len(requests)}. Did you set --limit?")
+        if len(self.outputs) != len(requests):
+            raise ValueError(f"Outputs len - {len(self.outputs)}, Requests len - {len(requests)}. Did you set --limit?")
 
         if self.limit is not None:
-            self.predictions = self.predictions[0:self.limit]
-            eval_logger.info(f"Sliced predictions to len {self.predictions}; limit set to {self.limit}")
+            self.outputs = self.outputs[0:self.limit]
+            eval_logger.info(f"Sliced outputs to len {self.outputs}; limit set to {self.limit}")
 
         until_tokens = [request.args[1]['until'] for request in requests]
 

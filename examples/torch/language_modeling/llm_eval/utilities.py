@@ -1,4 +1,3 @@
-from transformers import AutoTokenizer, AutoModelForCausalLM
 from tqdm import tqdm
 import torch
 import onnxruntime_genai as og
@@ -8,11 +7,6 @@ from lm_eval.utils import (
     eval_logger,
 )
 
-
-dataset_markers = {
-    "gsm8k": {"input_marker": "Question: ", "output_marker": " Answer: "},
-    "tinyGSM8k": {"input_marker": "Question: ", "output_marker": " Answer: "},
-}
 
 def get_dtype(dtype_arg):
     if dtype_arg == "fp32":
@@ -76,43 +70,7 @@ def set_seeds(args):
     np.random.seed(args.numpy_random_seed)
     torch.manual_seed(args.torch_random_seed)
 
-def generate_torch(args, task_name, inputs, model_dir, dtype=torch.float32, seq_len=512):
-    set_seeds(args)
-
-    def model_load(model_dir):
-        model = AutoModelForCausalLM.from_pretrained(model_dir, trust_remote_code=True)
-        print(f"Moving Model to {dtype}")
-        model = model.to(dtype)
-        return model
-
-    def get_tokenizer(model_dir):
-        return AutoTokenizer.from_pretrained(model_dir)
-
-    predictions = []
-    model = model_load(model_dir)
-    tokenizer = get_tokenizer(model_dir)
-
-    for i in tqdm(range(len(inputs))):
-        prompt = inputs[i]
-        input_tokens = tokenizer.encode(prompt, max_length=seq_len, truncation=True, return_tensors="pt")
-        outputs = model.generate(
-            input_ids=input_tokens,
-            max_length=1024,
-            pad_token_id=tokenizer.eos_token_id,
-            eos_token_id=tokenizer.eos_token_id,
-        )
-        pred = tokenizer.decode(outputs[0], skip_special_tokens=True)
-        output_marker = dataset_markers[task_name]["output_marker"].strip()
-        input_marker = dataset_markers[task_name]["input_marker"].strip()
-        if(output_marker in pred):
-            response_ = pred.split(output_marker)[1].strip()
-            predictions.append(response_)
-        else:
-            predictions.append(pred.strip())
-
-    return predictions
-
-def generate_onnx_oga(args, inputs, model_dir, seq_len=512):
+def oga_generation(args, inputs, model_dir, seq_len=512, max_seq_len=1024):
     set_seeds(args)
 
     def model_load(model_dir):
@@ -131,7 +89,6 @@ def generate_onnx_oga(args, inputs, model_dir, seq_len=512):
         prompt = inputs[i]
 
         input_tokens = tokenizer.encode(prompt)[:seq_len]
-        max_seq_len = 1024
         search_options = {}
         params = og.GeneratorParams(model)
 

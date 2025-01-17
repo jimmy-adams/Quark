@@ -23,8 +23,7 @@ from llm_utils.export_import_hf_model import import_hf_model
 from optimum.onnxruntime import ORTModelForCausalLM
 from onnxruntime import InferenceSession
 import onnxruntime_genai as og
-
-from utilities import get_dtype, _adjust_config, generate_torch, generate_onnx_oga
+from utilities import _adjust_config, oga_generation
 from lm_eval.tasks import TaskManager, get_task_dict
 from lm_eval.evaluator_utils import get_task_list
 from lm_eval.api.task import Task
@@ -45,8 +44,8 @@ def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, i
             # ppl onnx models loaded via OGA
             model_obj = og.Model(import_model_dir)
         else:
-            # rouge and meteor onnx models loaded via optimum ORT
-            session = InferenceSession(import_model_dir + "/model.onnx", providers=["CPUExecutionProvider"])
+            # for rouge, meteor, lm_eval_harness, onnx models loaded via optimum ORT
+            session = InferenceSession(import_model_dir, providers=["CPUExecutionProvider"])
             config = AutoConfig.from_pretrained(model_dir, trust_remote_code=True)
             model_obj = ORTModelForCausalLM(session, config, use_cache=True, use_io_binding=False)
     else:
@@ -189,10 +188,10 @@ def setup_parser_with_modelopt_args():
 
     # arguments for offline mode
     parser.add_argument('--eor', type=str, required=False, default='<EOR>', help='token differentiating between responses--needed for parsing')
-    parser.add_argument('--predictions_path', type=str, required=False, default=None, help='directory of predictions.txt')
+    parser.add_argument('--outputs_path', type=str, required=False, default=None, help='directory of predictions.txt or references.txt')
     parser.add_argument('--retrieve_dataset', help='retrieve inputs and references for specified dataset', action="store_true")
     parser.add_argument('--eval_mode', help='run evaluation on provided predictions.txt for specified task', action="store_true")
-    parser.add_argument("--predict_mode", help="get predictions for provided model and inputs.txt", action="store_true")
+    parser.add_argument("--oga_references", help="get OGA model references for pretrained model", action="store_true")
     parser.add_argument("--inputs_path", type=str, help="directory of inputs.txt", default=None)
     parser.add_argument("--dtype", type=str, required=False, help="load torch model in dtype", default="fp32", choices=["fp16", "bf16", "fp32"])
     # setting all the random seeds -- aligned with the default vals in lm_eval_harness
@@ -295,33 +294,28 @@ if __name__ == "__main__":
 
         if args.eval_mode:
             print("In eval mode...")
-            if(args.predictions_path is None):
-                raise TypeError("Please specifiy a predictions path")
+            if(args.outputs_path is None):
+                raise TypeError("Please specify a path to references.txt or predictions.txt ")
 
             model_args.update({
-                "predictions_path": args.predictions_path,
+                "outputs_path": args.outputs_path,
                 "eor": args.eor
             })
             eval_LM = custom_lm_eval_harness.LMEvalModelGenWrapper(**model_args)
             args.model = eval_LM
             cli_evaluate(args)
 
-        if args.predict_mode:
-            print("In prediction only mode...")
+        if args.oga_references:
+            print("Saving OGA references...")
             # parse the inputs.json file
             with open(str(args.inputs_path), "r") as f:
                 inputs = json.load(f)
-
-            filename = args.inputs_path.replace("inputs", "predictions")
+            filename = args.inputs_path.replace("inputs", "oga-references")
+            filename = filename.replace(".json", ".txt")
             if(args.import_file_format == "onnx_format"):
-                predictions = generate_onnx_oga(args, inputs, args.import_model_dir)
+                references = oga_generation(args, inputs, args.import_model_dir)
                 filename = args.import_file_format + "_" + filename
-            elif(args.import_file_format == "hf_format"):
-                dtype = get_dtype(args.dtype)
-                predictions = generate_torch(args, task_name, inputs, model_args["pretrained"], dtype=dtype)
-                filename = args.import_file_format + "_" + args.dtype + "_" + filename
-
-            # save predictions
+            # save oga references
             with open(filename, "w") as file:
-                for prediction in predictions:
-                    file.write(prediction + f"\n{args.eor}\n")
+                for reference in references:
+                    file.write(reference + f"\n{args.eor}\n")

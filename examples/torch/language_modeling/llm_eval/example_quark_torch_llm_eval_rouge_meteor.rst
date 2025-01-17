@@ -59,8 +59,8 @@ Rouge/Meteor on Torch Models
      python llm_eval.py \
          --model_args pretrained=meta-llama/Llama-2-7b-hf \
          --rouge \
-         --meteor
-         --dataset xsum
+         --meteor \
+         --dataset xsum \
          --trust_remote_code \
          --batch_size 1 \
          --num_eval_data 20 \
@@ -73,8 +73,8 @@ Alternatively, to load a local checkpoint:
      python llm_eval.py \
          --model_args pretrained=[local checkpoint path] \
          --rouge \
-         --meteor
-         --dataset xsum
+         --meteor \
+         --dataset xsum \
          --trust_remote_code \
          --batch_size 1 \
          --num_eval_data 20 \
@@ -91,8 +91,8 @@ Alternatively, to load a local checkpoint:
          --import_file_format hf_format \
          --import_model_dir [path to Llama-2-7b-chat-hf-awq-uint4-asym-g128-bf16-lmhead model] \
          --rouge \
-         --meteor
-         --dataset xsum
+         --meteor \
+         --dataset xsum \
          --trust_remote_code \
          --batch_size 1 \
          --num_eval_data 20 \
@@ -109,10 +109,10 @@ Rouge/Meteor on ONNX Models
      python llm_eval.py \
          --model_args pretrained=meta-llama/Llama-2-7b-hf \
          --import_file_format onnx_format \
-         --import_model_dir [path to Llama-2-7b-hf ONNX model] \
+         --import_model_dir [path to Llama-2-7b-hf ONNX model file] \
          --rouge \
-         --meteor
-         --dataset xsum
+         --meteor \
+         --dataset xsum \
          --trust_remote_code \
          --batch_size 1 \
          --num_eval_data 20 \
@@ -126,10 +126,10 @@ Rouge/Meteor on ONNX Models
      python llm_eval.py \
          --model_args pretrained=meta-llama/Llama-2-7b-hf \
          --import_file_format onnx_format \
-         - import_model_dir [path to Llama-2-7b-chat-hf-awq-int4-asym-gs128-onnx model] \
+         - import_model_dir [path to Llama-2-7b-chat-hf-awq-int4-asym-gs128-onnx model file] \
          --rouge \
-         --meteor
-         --dataset xsum
+         --meteor \
+         --dataset xsum \
          --trust_remote_code \
          --batch_size 1 \
          --num_eval_data 20 \

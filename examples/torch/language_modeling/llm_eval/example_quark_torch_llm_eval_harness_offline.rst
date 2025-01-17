@@ -1,30 +1,28 @@
 LM-Evaluation Harness (Offline)
-====================================================
+===============================
 
-We provide a two-step flow to run LM-Evaluation Harness metrics offline.
-The offline mode requires that model predictions are already generated a priori from model-of-interest, and
-LM-Evaluation Harness is only being used to report evaluation scores between
-these model predictions and dataset gold standard, references.
-
+We provide a multi-step flow to run LM-Evaluation Harness metrics offline for ONNX models.
+Offline mode is used to evaluate models generations on specific hardware (i.e., NPUs).
 The offline mode is invoked through ``llm_eval.py --mode offline``.
 Currently, only the below generation tasks are supported in offline mode.
 
 Supported Tasks
---------------
+---------------
 [``gsm8k``, ``tinyGSM8k``]
 
-Recipes
--------
+Step-by-Step Process
+--------------------
 
--  The ``--retrieve_dataset`` retrieves the inputs and references for a particular task.
--  The ``--eval_mode`` uses the provided model-generated predictions, and evaluates LM-Eval-Harness metrics for the specified task.
+Below are the steps on how to use the offline mode.
+Please make sure ``--num_fewshot`` is set to 0 to allow for fair comparisons from
+OGA model generations.
 
 
-Retrieve a dataset from LM-Eval-Harness
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1. Retrieve dataset from LM-Eval-Harness
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-In order to perform downstream model predictions, use ``--retrieve_dataset`` to save corresponding inputs.json and references.json.
-Example with 20 samples of GSM8k:
+Use ``--retrieve_dataset`` to save dataset inputs.json and references.json.
+Example shown with 20 samples of gsm8k:
 
 .. code:: bash
 
@@ -32,36 +30,82 @@ Example with 20 samples of GSM8k:
          --mode offline \
          --retrieve_dataset \
          --tasks gsm8k \
-         --limit 20
+         --limit 20 \
+         --num_fewshot 0
 
-LM-Evaluation-Harness on Provided Predictions
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Providing the model generated predictions, run evaluation.
-Note, if only a subset of a task was utilized for predictions, specify via `--limit`.
-Please specify the end-of-response delimiter through `--eor`, the default is set to "<EOR>".
-The `--eor` is important and allows LM-Evaluation-Harness to understand the start and end of a model prediction.
-Therefore, ensure that predictions.txt has an end-of-response delimiter between each prediction.
+2. Export Pretrained Model-Of-Interest to ONNX
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use OGA Model Builder to save ONNX Pretrained Model.
+See `here <https://github.com/microsoft/onnxruntime-genai/tree/main/examples/python>`_ for how to use OGA Model Builder.
+
+
+3. Retrieve OGA references for Pretrained ONNX Model
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``--oga_references`` to save the OGA references for a particular pretrained model.
+Example shown with 20 samples of gsm8k for pretrained Phi3.5-mini-instruct ONNX Model:
+
+.. code:: bash
+
+     python llm_eval.py \
+         --mode offline \
+         --oga_references \
+         --inputs [path to inputs.json] \
+         --import_model_dir [path to Phi3.5-mini-instruct ONNX Model] \
+         --import_file_format onnx_format \
+         --tasks gsm8k \
+         --limit 20 \
+         --num_fewshot 0 \
+         --eor "<EOR>"
+
+4. Get Baseline Evaluation Scores on Pretrained ONNX Model
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``--eval_mode`` to compare the pretrained model's references to the dataset references.
+Example shown with comparing Phi3.5-mini-instruct ONNX model references to GSM8k references.
 
 .. code:: bash
 
      python llm_eval.py \
          --mode offline \
          --eval_mode \
-         --predictions_path [path to predictions.txt] \
+         --outputs_path [path to Phi3.5-mini-instruct OGA references.txt] \
          --tasks gsm8k \
          --limit 20 \
+         --num_fewshot 0 \
          --eor "<EOR>"
 
-Important Details
----------------
+5. Evaluate an optimized ONNX Model
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-1. Set ``--num_fewshot`` to change the number of fewshot examples. Please not that tasks in LM-Evaluation-Harness may come with a default ``num_fewshot`` in its task config file.
-For example, ``--num_fewshot`` for GSM8k is defaulted to 5 (see here). If you don't set ``--num_fewshot``, the default will remain 5.
-Please explicitly set ``--num_fewshot`` if wanting to override the default values set in each task's config file.
+Now use ``--eval_mode`` to compare an optimized model to the dataset references.
+Example shown with comparing a quantized Phi3.5-mini-instruct ONNX model predictions to GSM8k references.
 
-1. If you set ``--limit`` when retrieving the dataset (inputs.json and references.json), you must set ``--limit`` when in evaluation mode as well.
+.. code:: bash
 
+     python llm_eval.py \
+         --mode offline \
+         --eval_mode \
+         --outputs_path [path to quantized model predictions.txt] \
+         --tasks gsm8k \
+         --limit 20 \
+         --num_fewshot 0 \
+         --eor "<EOR>"
 
+Note: predictions.txt should follow the same format as references.txt from (4). This means, each model output must
+be seperated by a end-of-response delimiter such as ``"<EOR>"``. See example below of the formatting:
+
+.. code-block:: text
+    This would be the first model output.
+    <EOR>
+    This would be the second model output
+    <EOR>
+
+6. Compare Scores from Step 4 and Step 5
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Compute the percent error between Step 4 and 5 to understand how the quantized model
+compares to the original pretrained model.
 
 .. raw:: html
 
