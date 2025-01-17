@@ -28,7 +28,7 @@ from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantForm
                           check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
                           skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version, check_opset_version,
                           check_qdq_model, print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32,
-                          get_eltwise_op, get_fake_tensor_range, match_exclude_subgraphs)
+                          get_eltwise_op, get_fake_tensor_range, match_exclude_subgraphs, check_model_is_fp16)
 
 from .registry import (QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry)
 from .bias_correction import bias_correction
@@ -136,6 +136,13 @@ def quantize_static(
         subgraphs_to_exclude = []
     if extra_options is None:
         extra_options = {}
+    if not convert_fp16_to_fp32 and not extra_options.get("QuantizeFP16", False):
+        model_is_fp16 = check_model_is_fp16(model_input)
+        if model_is_fp16:
+            logger.warning(
+                "Detected that the input model is an FP16 model. It will proceed with quantization based on the FP16 model. "
+            )
+            extra_options["QuantizeFP16"] = True
 
     if enable_dpu:
         logger.warning(

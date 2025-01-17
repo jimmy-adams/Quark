@@ -3228,3 +3228,34 @@ def match_exclude_subgraphs(input_model_path: Union[str, Path, ModelProto],
             _dfs(father_node, exclude_nodes_list, start_nodes_list, output2node_dict)
     exclude_nodes_list = list(set(exclude_nodes_list))
     return exclude_nodes_list
+
+
+def check_model_is_fp16(input_model_path: str) -> bool:
+    fp32_data_type = 1
+    fp16_data_type = 10
+    model = onnx.load(input_model_path)
+    fp32_flag = 0
+    fp16_flag = 0
+
+    for input_tensor in model.graph.input:
+        if input_tensor.type.tensor_type.elem_type == fp32_data_type:
+            fp32_flag += 1
+        elif input_tensor.type.tensor_type.elem_type == fp16_data_type:
+            fp16_flag += 1
+
+    for output_tensor in model.graph.output:
+        if output_tensor.type.tensor_type.elem_type == fp32_data_type:
+            fp32_flag += 1
+        elif output_tensor.type.tensor_type.elem_type == fp16_data_type:
+            fp16_flag += 1
+
+    for initializer in model.graph.initializer:
+        if initializer.data_type == fp32_data_type:
+            fp32_flag += 1
+        elif initializer.data_type == fp16_data_type:
+            fp16_flag += 1
+
+    if fp32_flag == 0 and fp16_flag > 0:
+        return True
+    else:
+        return False

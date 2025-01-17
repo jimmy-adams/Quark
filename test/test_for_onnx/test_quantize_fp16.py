@@ -158,6 +158,11 @@ def prepare_config():
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
+def prepare_no_fp16_flag_config():
+    config_copy = copy.deepcopy(U8S8_AAWS_CONFIG)
+    config_copy.extra_op_types_to_quantize = ['Cast']
+    quant_config = Config(global_quant_config=config_copy)
+    return quant_config
 
 def prepare_data(input_tensor):
     data_reader = DataReader(input_tensor)
@@ -191,6 +196,14 @@ def tensor_quantize(input_model_path, output_model_path, input_tensor):
     output = infer_quantized_model(quantized_model_path, input_tensor)
     return output
 
+def tensor_quantize_no_fp16_flag(input_model_path, output_model_path, input_tensor):
+    data_reader = prepare_data(input_tensor)
+    quant_config = prepare_no_fp16_flag_config()
+    quantizer = prepare_quantizer(quant_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
+    output = infer_quantized_model(quantized_model_path, input_tensor)
+    return output
+
 
 class TestTensorQuantize(unittest.TestCase):
 
@@ -198,6 +211,16 @@ class TestTensorQuantize(unittest.TestCase):
     def test_quantize_fp16(self, tmpdir: str):
         input_model_path, output_model_path = prepare_model(tmpdir)
         output = tensor_quantize(input_model_path, output_model_path, fp16_input_tensor)
+        if is_ort_version_below("1.18.0"):
+            golden = np.array([[-0.5093]], dtype=np.float16)
+        else:
+            golden = np.array([[0.]], dtype=np.float16)
+        self.assertEqual(output, golden)
+
+    @use_temporary_directory
+    def test_quantize_fp16_with_no_fp16_flag(self, tmpdir: str):
+        input_model_path, output_model_path = prepare_model(tmpdir)
+        output = tensor_quantize_no_fp16_flag(input_model_path, output_model_path, fp16_input_tensor)
         if is_ort_version_below("1.18.0"):
             golden = np.array([[-0.5093]], dtype=np.float16)
         else:
