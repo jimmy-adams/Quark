@@ -1,6 +1,6 @@
 #!/bin/bash
 
-QUANT_SCHEME="w_uint4_g128_asym"
+QUANT_SCHEME="w_uint4_asym"
 MODEL_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/THUDM/chatglm3-6b/"
 FINETUNE_DATA=wikitext
 FINETUNE_DATASET=wikitext-2-raw-v1

@@ -22,6 +22,8 @@ Supported Models
 Preparation
 -----------
 
+Please install the required packages before running QAT by executing ``pip install -r requirements.txt``. To evaluate the model, install the necessary dependencies by running ``pip install -r ../llm_eval/requirements.txt``.
+
 (Optional) For LLM models, download the Hugging Face checkpoint.
 
 QAT Scripts

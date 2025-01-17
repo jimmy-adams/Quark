@@ -6,5 +6,4 @@ CUDA_VISIBLE_DEVICES="1" python quantize_quark.py \
 --seqlen 2048 \
 --dataset_path ${dataset_path} \
 --eval \
---export \
 --example bfp16

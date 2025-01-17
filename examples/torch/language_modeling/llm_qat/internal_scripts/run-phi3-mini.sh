@@ -1,6 +1,6 @@
 #!/bin/bash
 
-QUANT_SCHEME="w_uint4_g128_asym"
+QUANT_SCHEME="w_uint4_asym"
 MODEL_DIR="/group/ossdphi_algo_scratch_03/zijunx/Data/models--microsoft--Phi-3.5-mini-instruct"
 FINETUNE_DATA=wikitext
 FINETUNE_DATASET=wikitext-2-raw-v1
