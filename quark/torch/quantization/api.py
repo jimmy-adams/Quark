@@ -19,7 +19,7 @@ from quark.torch.quantization.graph.processor.processor import prepare_quant_mod
 from quark.torch.quantization.graph.processor.processor import post_quant_optimize
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, NonScaledFakeQuantize
 from quark.torch.quantization.utils import deep_compare
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo, add_algorithm_config_by_model
@@ -305,6 +305,8 @@ class ModelQuantizer:
                     else:
                         module.disable_observer()
                         module.enable_fake_quant()
+                elif isinstance(module, NonScaledFakeQuantize):
+                    module.enable_fake_quant()
         return model
 
     def init_config(self) -> None:
