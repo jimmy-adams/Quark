@@ -1,7 +1,6 @@
 BFP16 (Block floating point) Quantization
 =========================================
 
-
 BFP16 (Block Floating Point 16) quantization is a technique that represents tensors using a block floating-point format, where multiple numbers share a common exponent. This format can provide a balance between dynamic range and precision while using fewer bits than standard floating-point representations. BFP16 quantization aims to reduce the computational complexity and memory footprint of neural networks, making them more efficient for inference on various hardware platforms, particularly those with limited resources.
 
 Key Concepts
@@ -9,12 +8,11 @@ Key Concepts
 
 1. **Block Floating Point Format**: In BFP16 quantization, data is grouped into blocks, and each block shares a common exponent. This reduces the storage requirements while preserving a sufficient dynamic range for most neural network operations. It differs from standard floating-point formats, which assign an individual exponent to each number.
 
-2. **Dynamic Range and Precision**: By using a shared exponent for each block, BFP16 can achieve a balance between range and precision. It allows for more flexible representation of values compared to fixed-point formats and can adapt to the magnitude of the data within each block.
+2. **Dynamic Range and Precision**: By using a shared exponent for each block, BFP16 can achieve a balance between range and precision. It allows for a more flexible representation of values compared to fixed-point formats and can adapt to the magnitude of the data within each block.
 
 3. **Reduced Computation Costs**: BFP16 quantization reduces the number of bits required to represent each tensor element, leading to lower memory usage and faster computations. This is particularly useful for deploying models on devices with limited hardware resources.
 
 4. **Compatibility with Mixed Precision**: BFP16 can be combined with other quantization methods, such as mixed precision quantization, to optimize neural network performance further. This compatibility allows for flexible deployment strategies tailored to specific accuracy and performance requirements.
-
 
 Benefits of BFP16 Quantization
 ------------------------------
@@ -33,7 +31,7 @@ Benefits of BFP16 Quantization
    large-scale neural network training and deployment.
 
 How to enable BFP16 quantization in Quark for ONNX?
------------------------------------------------------
+---------------------------------------------------
 
 Here is a simple example of how to enable BFP16 quantization in Quark
 for ONNX.
@@ -112,4 +110,5 @@ Quark for ONNX. This is a simple example code.
 Example
 --------
 
-For an example of quantizing a `mobilenetv2_050.lamb_in1k` model using BFP16, refer to this :doc:`BFP16 Example <example_quark_onnx_BFP>`.
+For an example of quantizing a `mobilenetv2_050.lamb_in1k` model using BFP16, refer to :doc:`BFP16 Example <example_quark_onnx_BFP>`.
+

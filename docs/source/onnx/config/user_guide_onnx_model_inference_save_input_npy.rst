@@ -1,7 +1,7 @@
 Using ONNX Model Inference and Saving Input Data in NPY Format
 ==============================================================
 
-This article explains how to perform inference with an ONNX model using floating-point inputs and save the input data in `.npy` format. This approach facilitates data storage and reuse and can serve as a **calibration dataset** during model quantization, provided that the data adequately reflects the typical distribution of the model inputs.
+This topic explains how to perform inference with an ONNX model using floating-point inputs and save the input data in `.npy` format. This approach facilitates data storage and reuse and can serve as a **calibration dataset** during model quantization, provided that the data adequately reflects the typical distribution of the model inputs.
 
 Through an example, we demonstrate how to define a simple dataset class (`InputDataset`), perform inference using an ONNX model, and save input data in `.npy` format to support subsequent model quantization.
 
@@ -73,9 +73,7 @@ Detailed Code
         print(f"Predictions for batch {batch_idx}: {predictions}")
 
 
-The input data saved during ONNX inference can serve as a calibration dataset for model quantization.
-For instructions on how to use the saved NPY data as a calibration dataset, please refer to :doc:`Calibration Data Path for Quark Quantizer <./calibration_datasets>`.
-The output data format saved during inference is as follows:
+The input data saved during ONNX inference can serve as a calibration dataset for model quantization. For instructions on how to use the saved NPY data as a calibration dataset, refer to :doc:`Calibration Data Path for Quark Quantizer <./calibration_datasets>`. The output data format saved during inference is as follows:
 
 For Single-Input Models
 ~~~~~~~~~~~~~~~~~~~~~~~

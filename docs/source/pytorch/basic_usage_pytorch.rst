@@ -17,9 +17,9 @@ Quark for PyTorch supports the following key features:
 +--------------------+-------------------------------------------------+
 | Feature Name       | Feature Value                                   |
 +====================+=================================================+
-| Data Type          | Float16/ Bfloat16 / Int4 / Uint4 / Int8/        |
-|                    | OCP_FP8_E4M3/ OCP_MXFP8_E4M3/ OCP_MXFP6 /       |
-|                    | OCP_MXFP4 /OCP_MXINT8                           |
+| Data Type          | Float16 / Bfloat16 / Int4 / Uint4 / Int8 /      |
+|                    | OCP_FP8_E4M3 / OCP_MXFP8_E4M3 / OCP_MXFP6 /     |
+|                    | OCP_MXFP4 / OCP_MXINT8                          |
 +--------------------+-------------------------------------------------+
 | Quant Mode         | Eager Mode / FX Graph Mode                      |
 +--------------------+-------------------------------------------------+
@@ -46,16 +46,15 @@ Quark for PyTorch supports the following key features:
 +--------------------+-------------------------------------------------+
 | Export Format      | ONNX / Json-Safetensors / GGUF(Q4_1)            |
 +--------------------+-------------------------------------------------+
-| Operating Systems  | Linux(ROCm/CUDA) / Windows(CPU)                 |
+| Operating Systems  | Linux (ROCm/CUDA) / Windows (CPU)               |
 +--------------------+-------------------------------------------------+
 
 Basic Example
 -------------
 
-This example shows a basic usecase on how to quantize ``opt-125m`` model with the ``int8`` data type
-for ``symmetric`` ``per tensor`` ``weight-only`` quantization.
+This example shows a basic use case on how to quantize the ``opt-125m`` model with the ``int8`` data type for ``symmetric`` ``per tensor`` ``weight-only`` quantization.
 
-.. code:: python
+.. code-block:: python
 
    # 1. Set model
    from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -90,7 +89,7 @@ for ``symmetric`` ``per tensor`` ``weight-only`` quantization.
    quant_model = quantizer.quantize_model(model, calib_dataloader)
 
    # # 5. (Optional) Export onnx
-   # # If user want to export the quantized model, please freeze the quantized model first
+   # # If you want to export the quantized model, please freeze the quantized model first
    # freezed_quantized_model = quantizer.freeze(quant_model)
    # from quark.torch import ModelExporter
    # # Get dummy input

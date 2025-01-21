@@ -35,7 +35,7 @@ Arguments
   - **SmoothAlpha**: (Float) This parameter controls how much difficulty we want to migrate from activation to weights. The default value is 0.5.
 
 Example
----------
+=======
 
 .. note::
 

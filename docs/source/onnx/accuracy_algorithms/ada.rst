@@ -9,7 +9,7 @@ Quantization Using AdaQuant and AdaRound
 Fast Finetune
 -------------
 
-Fast finetune improves the quantized model's accuracy by training the output of each layer as close as possible to the floating-point model. It includes two practical algorithms: "AdaRound" and "AdaQuant". Applying fast finetune may achieve better accuracy for some models but takes much longer time than normal PTQ. It is disabled by default to save quantization time but can be turned on if you encounter accuracy issues. If this feature is enabled, `quark.onnx` will require the PyTorch package.
+Fast finetune improves the quantized model's accuracy by training the output of each layer as close as possible to the floating-point model. It includes two practical algorithms: "AdaRound" and "AdaQuant". Applying fast finetune might achieve better accuracy for some models but takes much longer time than normal PTQ. It is disabled by default to save quantization time but can be turned on if you encounter accuracy issues. If this feature is enabled, `quark.onnx` will require the PyTorch package.
 
 .. code-block:: python
 
@@ -50,11 +50,11 @@ Arguments
 
   - **OptimDevice**: (String) Specifies the compute device used for PyTorch model training during fast finetuning. Optional values are "cpu" and "cuda:0". The default value is "cpu".
 
-  - **BatchSize**: (Int) Batch size for finetuning. A larger batch size may result in better accuracy but longer training time. The default value is 1.
+  - **BatchSize**: (Int) Batch size for finetuning. A larger batch size might result in better accuracy but longer training time. The default value is 1.
 
   - **NumIterations**: (Int) The number of iterations for finetuning. More iterations can lead to better accuracy but also longer training time. The default value is 1000.
 
-  - **LearningRate**: (Float) Learning rate for finetuning. It significantly impacts the improvement of fast finetune, and experimenting with different learning rates may yield better results for your model. The default value is 0.1.
+  - **LearningRate**: (Float) Learning rate for finetuning. It significantly impacts the improvement of fast finetune, and experimenting with different learning rates might yield better results for your model. The default value is 0.1.
 
 AdaRound
 ~~~~~~~~
@@ -84,9 +84,9 @@ Comparing with the original algorithm, AdaRound in Quark for ONNX is modified an
 3. **Flexibility**: AdaRound in Quark for ONNX is compatible with many more graph patterns-matching.
 4. **More Advanced Options**
 
-   - **Early Stop**: If average loss of the current batch iterations decreases comparing with the previous batch of iterations, the training of the layer will stop early. It will accelerate the finetuning process.
+   - **Early Stop**: If the average loss of the current batch iterations decreases compared to the previous batch of iterations, the training of the layer will stop early. It will accelerate the finetuning process.
    - **Selective Update**: If the end-to-end accuracy does not improve after training a certain layer, discard the finetuning result of that layer.
-   - **Adjust Learning Rate**: Besides the overall learning rate, users could set up a scheme to adjust learning rate layer-wise. For example, apply a larger learning rate on the layer that has a bigger loss.
+   - **Adjust Learning Rate**: Besides the overall learning rate, you could set up a scheme to adjust learning rate layer-wise. For example, apply a larger learning rate on the layer that has a bigger loss.
 
 How to Enable AdaRound / AdaQuant in Quark?
 -------------------------------------------

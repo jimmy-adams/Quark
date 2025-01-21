@@ -451,6 +451,7 @@ subscales
 sym
 SYM
 symmetrize
+symmetrizes
 Tanh
 TargetIndices
 TargetOpType

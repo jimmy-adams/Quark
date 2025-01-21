@@ -103,7 +103,7 @@ Here is an introductory example of running a quantization.
     # Quantize the ONNX model and save to specified path
     quantizer.quantize_model(float_model_path, quantized_model_path, calib_data_reader)
 
-For more detailed information, see the section on :ref:`Advanced Quark Features for ONNX <advanced-quark-features-onnx>` for more details.
+For more detailed information, see :ref:`Advanced Quark Features for ONNX <advanced-quark-features-onnx>`.
 
 
 

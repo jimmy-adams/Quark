@@ -36,9 +36,9 @@ Arguments
 
   - **ReplaceClip6Relu**: (Boolean) If True, Replace Clip(0,6) with Relu in the model. The default value is False.
 
-  - **CLESteps**: (Int) Specifies the steps for CrossLayerEqualization execution when include_cle is set to true. The default is 1. When set to -1, an adaptive CrossLayerEqualization steps will be conducted. The default value is 1.
+  - **CLESteps**: (Int) Specifies the steps for CrossLayerEqualization execution when include_cle is set to true. The default is 1. When set to -1, adaptive CrossLayerEqualization steps are conducted. The default value is 1.
 
-  - **CLEScaleAppendBias**: (Boolean) Whether the bias be included when calculating the scale of the weights. The default value is True.
+  - **CLEScaleAppendBias**: (Boolean) Whether the bias is included when calculating the scale of the weights. The default value is True.
 
 Example
 =======

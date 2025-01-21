@@ -1,13 +1,12 @@
 Adding Calibration Datasets
 ===========================
 
-
 Class DataReader for Quark Quantizer
 ------------------------------------
 
 Quark for ONNX utilizes ONNX Runtime's `CalibrationDataReader` for normalization during quantization calibration. The following code is an example of how to define the class for the calibration data loader.
 
-.. code:: python
+.. code-block:: python
 
    import onnxruntime
    from onnxruntime.quantization.calibrate import CalibrationDataReader
@@ -74,7 +73,7 @@ Place the calibration data files in a directory as follows:
      ...
 
 For Multi-Input Models:
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~
 
 Organize the calibration data in sub-directories named after the input models:
 
@@ -119,10 +118,10 @@ Example Code:
 Using Random Data for Quark Quantizer
 -------------------------------------
 
-Random Data Calibration uses random numbers when no calibration data is available. To enable this feature, set the `UseRandomData` parameter to `True`. This option is useful for testing but may yield worse quantization results than using a real calibration dataset. It is recommended to use a real calibration dataset when performing static quantization.
+Random Data Calibration uses random numbers when no calibration data is available. To enable this feature, set the `UseRandomData` parameter to `True`. This option is useful for testing but might yield worse quantization results than using a real calibration dataset. It is recommended to use a real calibration dataset when performing static quantization.
 
 Example Code:
-~~~~~~~~~~~~~~
+~~~~~~~~~~~~~
 
 .. code-block:: python
 

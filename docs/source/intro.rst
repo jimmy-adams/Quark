@@ -13,7 +13,7 @@ When represented as a typical integer value, which occupies 32 bits or 4 bytes, 
 .. figure:: ./_static/quant/bit_1024_32.png
    :align: center
 
-In this representation, more than 2 bytes of memory (specifically, bits 31 to 11) are allocated to store zeros. By converting this number to a 16-bit integer type, you can achieve the same representation without any loss of information, effectively halving the memory usage:
+In this representation, more than 2 bytes of memory (specifically, bits 31 to 11) are allocated to store zeros. By converting this number to a 16-bit integer type, you achieve the same representation without any loss of information, effectively halving the memory usage:
 
 .. figure:: ./_static/quant/bit_32_to_16.png
    :align: center
@@ -114,7 +114,7 @@ The quantization is simulated by compressing the value and then decompressing it
 .. figure:: ./_static/quant/fake_quantize.png
    :align: center
 
-This approach allows you to perform inference on the quantized model in **Quark** at the higher bit width, so no hardware support for the quantized data type is needed. However, the results will reflect the accuracy you can expect when the quantization is finalized.
+This approach allows you to perform inference on the quantized model in **Quark** at the higher bit width, so no hardware support for the quantized data type is needed. However, the results reflect the accuracy you can expect when the quantization is finalized.
 
 When Are Values Actually Converted into Their Quantized Data Types?
 -------------------------------------------------------------------
@@ -135,7 +135,7 @@ The quantized model exported from **Quark** might appear like this:
 
 In this model, explicit quantize and dequantize nodes are inserted. The weights and other parameters remain in their original unquantized form, but these new nodes simulate the fake quantization process.
 
-This approach means that any tool consuming this model later will need to collapse the nodes and finalize the quantization. However, a key advantage is that the model can run as is, even without **Quark** installed at this stage.
+This approach means that any tool consuming this model later needs to collapse the nodes and finalize the quantization. However, a key advantage is that the model can run as is, even without **Quark** installed at this stage.
 
 What Happens Internally in Quark When We Quantize Something?
 ------------------------------------------------------------
@@ -164,3 +164,4 @@ A user-definable observer, such as:
 - PerBlockMXObserver
 
 is fed this data as it traverses the model to calculate representative minimum and maximum values needed to correctly quantize the data.
+

@@ -11,13 +11,13 @@ New Features (Version 0.6.0)
       -  Provided more examples of LLM PTQ, such as LLaMA3.2 and LLaMA3.2-Vision models (only quantizing the language part).
       -  Provided examples of Phi and ChatGLM for LLM QAT.
       -  Provided examples of LLM pruning for Qwen2.5, LLaMA, OPT, CohereForAI/c4ai-command models.
-      -  Provided an example of YOLO-NAS, a detection model PTQ/QAT, which can partially quantize the model using user configuration under FX mode.
+      -  Provided an example of YOLO-NAS, a detection model PTQ/QAT, which can partially quantize the model using your configuration under FX mode.
       -  Provided an example of SDXL v1.0 with weight INT8 activation INT8 under Eager Mode.
       -  Supported more models for rotation, such as Qwen models under Eager Mode.
 
    -  PyTorch Quantizer Enhancements:
 
-      -  Supported partially quantizing the model by user config under FX mode.
+      -  Supported partially quantizing the model by your config under FX mode.
       -  Supported quantization of ``ConvTranspose2d`` in Eager Mode and FX mode.
       -  Advanced Quantization Algorithms: Improved rotation by auto-generating configurations.
       -  Optimized Configuration with DataTypeSpec for ease of use.
@@ -51,7 +51,7 @@ New Features (Version 0.6.0)
 
       -  Supported compatibility with ONNX Runtime version 1.19.
       -  Supported MatMulNBits quantization for LLM models.
-      -  Supported fast fine-tuning on the Matmul operator.
+      -  Supported fast fine-tuning on the MatMul operator.
       -  Supported quantizing specified operators.
       -  Supported quantization type alignment of element-wise operators.
       -  Supported ONNX graph cleaning for Ryzen AI workflow.
@@ -110,7 +110,7 @@ New Features (Version 0.5.0)
    -  Advanced Quantization Algorithms:
 
       -  Supported Rotation for Llama models.
-      -  Supported SmoothQuant and AWQ for models with GQA and MQA (e.g., LLaMA-3-8B, QWen2-7B).
+      -  Supported SmoothQuant and AWQ for models with GQA and MQA (for example, LLaMA-3-8B, QWen2-7B).
       -  Provided scripts for generating AWQ configuration automatically.(experimental)
       -  Supported trained quantization thresholds (TQT) and learned step size quantization (LSQ) for better QAT results. (experimental)
 
@@ -164,7 +164,7 @@ New Features (Version 0.2.0)
 
    -  **Integration with other toolkits**:
 
-      -  Provided the integrated example with APL(AMD Pytorch-light,internal project name), supporting the invocation of APL's INT-K, BFP16, and BRECQ.
+      -  Provided the integrated example with APL (AMD Pytorch-light, internal project name), supporting the invocation of APL's INT-K, BFP16, and BRECQ.
       -  Introduced the experimental Quark extension interface, enabling seamless integration of Brevitas for Stable Diffusion and Imagenet classification model quantization.
 
 -  **Quark for ONNX**
@@ -242,11 +242,11 @@ New Features (Version 0.1.0)
 
    -  **Large Language Model Support**:
 
-      -  FP8 KV-cache quantization for large language models(LLMs).
+      -  FP8 KV-cache quantization for large language models (LLMs).
 
    -  **Advanced Quantization Algorithms**:
 
-      -  Support SmoothQuant, AWQ(uint4), and GPTQ(uint4) for LLMs. (Note: AWQ/GPTQ/SmoothQuant algorithms are currently limited to single GPU usage.)
+      -  Support SmoothQuant, AWQ (uint4), and GPTQ (uint4) for LLMs. (Note: AWQ/GPTQ/SmoothQuant algorithms are currently limited to single GPU usage.)
 
    -  **Export Capabilities**:
 
@@ -255,4 +255,4 @@ New Features (Version 0.1.0)
    -  **Operating System Support**:
 
       -  Linux (supports ROCM and CUDA)
-      -  Windows (support CPU only).
+      -  Windows (supports CPU only).

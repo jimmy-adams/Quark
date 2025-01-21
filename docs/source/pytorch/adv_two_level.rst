@@ -1,5 +1,5 @@
-Two Level Quantization Formats (MX4, MX6, MX9: shared MicroeXponents)
-======================================================================
+Two Level Quantization Formats (MX4, MX6, MX9: shared Microexponents)
+=====================================================================
 
 Quark supports the MX6 and MX9 quantization formats through ``quark.torch``, as introduced in `With Shared Microexponents, A Little Shifting Goes a Long Way <https://arxiv.org/abs/2302.08007>`__.
 
@@ -12,7 +12,7 @@ Quantization typically aims to use fewer bits per weight of a high-precision mat
 
 .. math::
 
-   x_Q &= \text{round}(\frac{x_R}{s}) \in [-128,-127,...,127] \\
+   x_Q &= \text{round}\left(\frac{x_R}{s}\right) \in [-128, -127, \ldots, 127] \\
    x_R &= s \times x_Q \hspace{3ex}\text{(float value).}
 
 Here, :math:`s` is the **scale** factor, :math:`x_Q` represents a quantized value (e.g., an int8 value), and :math:`x_R` represents the high-precision value (typically float16, bfloat16, or float32).
@@ -64,7 +64,7 @@ where :math:`s_b` stands for the block scale (1st level), and :math:`s_{sb}` sta
 
    MX9, MX6, and MX4 specifications from `[1] <https://arxiv.org/abs/2302.08007>`__.
 
-For example, in the MX9 data type, the block scale :math:`s_b` is an 8-bit (:math:`d_1 = 8`) power of two (within :math:`[2^{-127}, ..., 2^{127}]`) scale, shared over :math:`k_1 = 16` values, while the subblock scale :math:`s_{sb}` is a 1-bit (:math:`d_2 = 1`) power of two scale (effectively, :math:`2^{0}` or :math:`2^{-1}`) shared over :math:`k_2 = 2` values.
+For example, in the MX9 data type, the block scale :math:`s_b` is an 8-bit (:math:`d_1 = 8`) power of two (within :math:`[2^{-127}, \ldots, 2^{127}]`) scale, shared over :math:`k_1 = 16` values, while the subblock scale :math:`s_{sb}` is a 1-bit (:math:`d_2 = 1`) power of two scale (effectively, :math:`2^{0}` or :math:`2^{-1}`) shared over :math:`k_2 = 2` values.
 
 The mantissa bit-width :math:`m` represents the number of bits used to store the quantized value :math:`x_Q`, effectively using :math:`2^m` possible different bins.
 
@@ -84,9 +84,11 @@ How are These Two-Level Scales Obtained?
 Several strategies can be chosen, as long as they respect the constraints on the scales and sub-scales. In Quark, this can be found at `quark/torch/kernel/hw_emulation/hw_emulation_interface.py`. The scales and sub-scales are computed as follows (using MX9 as an example):
 
 1. From the original float32, bfloat16, or float16 :math:`W` matrix, retrieve the maximum power of two exponent of each block of size :math:`k_1 = 16`, denoted :math:`e_{b,max}`. This can be retrieved from the exponent bits from the floating point representation :math:`(-1)^s2^e \times 1.m`.
+
 2. For each subblock of :math:`k_2 = 2` values within the block, determine whether both floating point values have an exponent strictly smaller than :math:`e_{b,max}`.
 
    - If that is the case, the values within the block are comparatively small, hence a **smaller scale** is desired, which amounts to a smaller quantization range and finer quantization of small values. Choose :math:`s_{sb} = 2^{-1}`.
+
    - If that is not the case, choose :math:`s_{sb} = 1` (no bit shift, no subscale really applied).
 
 3. The block scale is chosen as :math:`s_b = 2^{e_{b,max} - 8 + 2}`, where the :math:`2^{-(8 - 1 - 1)}` term is an implementation detail accounting for the hidden bit of floating point numbers, and base 2 to base 10 conversion of the mantissa :math:`(1.m)_2` [1]_.
@@ -103,4 +105,4 @@ One element is that scaling can be implemented as bit shifts, both for the block
 Notes
 -----
 
-.. [1] In short, for MX9: :math:`(1.m)_2 = 2^1 \times (0.m)_2 = 2^1 \times 2^{-7} \times m_{10}`, where subscripts represent the base 2 and 10
+.. [1] In short, for MX9: :math:`(1.m)_2 = 2^1 \times (0.m)_2 = 2^1 \times 2^{-7} \times m_{10}`, where subscripts represent the base 2 and 10.

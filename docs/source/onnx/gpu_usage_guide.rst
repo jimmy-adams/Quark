@@ -1,20 +1,21 @@
 Accelerate with GPUs
 ====================
 
-This guide provides detailed instructions on how to use ROCm and CUDA to accelerate models on GPUs. It covers the configuration steps for calibration, fast finetuning and bfp16 models inference.
+This guide provides detailed instructions on how to use ROCm and CUDA to accelerate models on GPUs. It covers the configuration steps for calibration, fast finetuning, and BFP16 models inference.
 
 Environment Setup
 -----------------
 
 - **ONNX Runtime with ROCm**:
-  For AMD GPUs, please refer to the `AMD - ROCm | ONNX Runtime documentation <https://onnxruntime.ai/docs/execution-providers/ROCm-ExecutionProvider.html>`_ for installation and setup instructions.
+  For AMD GPUs, refer to the `AMD - ROCm | ONNX Runtime documentation <https://onnxruntime.ai/docs/execution-providers/ROCm-ExecutionProvider.html>`_ for installation and setup instructions.
+
 - **ONNX Runtime with CUDA**:
-  For NVIDIA GPUs, please refer to the `NVIDIA - CUDA | ONNX Runtime documentation <https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html>`_ for installation and setup instructions.
+  For NVIDIA GPUs, refer to the `NVIDIA - CUDA | ONNX Runtime documentation <https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html>`_ for installation and setup instructions.
 
 Calibration
 -----------
 
-In the quantization workflow, calibration adjusts the model's weights and activation values based on a small amount of input data to improve quantization accuracy. When using NVIDIA GPUs, you can accelerate the calibration process with `CUDAExecutionProvider`. Below is an example configuration:
+In the quantization workflow, calibration adjusts the model's weights and activation values based on a small amount of input data to improve quantization accuracy. When using NVIDIA GPUs, you might accelerate the calibration process with `CUDAExecutionProvider`. The following is an example configuration:
 
 .. code-block:: python
 
@@ -28,15 +29,15 @@ In the quantization workflow, calibration adjusts the model's weights and activa
 
     config = Config(global_quant_config=quant_config)
 
-**Note**:
-  -  By setting `execution_providers=['CUDAExecutionProvider']`, the calibration process is configured to run on the GPU for faster execution.
+.. note::
+   By setting `execution_providers=['CUDAExecutionProvider']`, the calibration process is configured to run on the GPU for faster execution.
 
 Fast Finetune
 -------------
 
 Quark ONNX offers a fast finetuning feature that improves model accuracy after post-training quantization (PTQ). By adjusting the relevant parameters, you can ensure that both the PyTorch training phase and ONNX inference phase utilize GPU acceleration.
 
-Here’s an example configuration for the `adaround` optimization algorithm:
+Here is an example configuration for the `adaround` optimization algorithm:
 
 .. code-block:: python
 
@@ -67,9 +68,9 @@ Here’s an example configuration for the `adaround` optimization algorithm:
     quantizer = ModelQuantizer(config)
     quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None)
 
-**Note**:
-  - `OptimDevice: "cuda:0"` indicates that GPU (supports ROCm and CUDA GPUs) acceleration is used during PyTorch training.
-  - `InferDevice: 'cuda:0'` indicates that GPU acceleration is used during ONNX inference via the `CUDAExecutionProvider`.
+.. note::
+   - `OptimDevice: "cuda:0"` indicates that GPU (supports ROCm and CUDA GPUs) acceleration is used during PyTorch training.
+   - `InferDevice: 'cuda:0'` indicates that GPU acceleration is used during ONNX inference via the `CUDAExecutionProvider`.
 
 BFP16 Models Inference
 ----------------------
@@ -89,5 +90,5 @@ For BFP16 models, GPU acceleration greatly boosts inference speed. Below is an e
 
     output = session.run(None, {"input": input_data})
 
-**Note**:
-  - If the `session.get_providers()` output includes `CUDAExecutionProvider`, the inference process is running on the GPU for acceleration.
+.. note::
+   If the `session.get_providers()` output includes `CUDAExecutionProvider`, the inference process is running on the GPU for acceleration.

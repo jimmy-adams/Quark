@@ -1,5 +1,5 @@
 Installation Guide
-===================
+==================
 
 Prerequisites
 -------------
@@ -38,7 +38,7 @@ Install from ZIP
          + docs        # Off-line documentation of Quark.
          + README.md
 
-   We strongly recommend you to download the zip file, as it includes examples compatible with the wheel package version.
+   We strongly recommend downloading the zip file, as it includes examples compatible with the wheel package version.
 
 **Step 2**: Install the quark wheel package by running the following command:
 
@@ -74,14 +74,14 @@ Older Versions
 
 **Note**: The following links are for older versions of Quark, before the package has been renamed to amd_quark.
 
--  `quark_0.5.1.zip <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.5.1+88e60b456.zip>`__  
+-  `quark_0.5.1.zip <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.5.1+88e60b456.zip>`__
 -  `quark_0.5.0.zip <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.5.0+fae64a406.zip>`__
 -  `quark_0.2.0.zip <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.2.0+6af1bac23.zip>`__
 -  `quark_0.1.0.zip <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.1.0+a9827f5.zip>`__
 
 .. raw:: html
 
-   <!-- 
+   <!--
    ## License
    Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
    -->

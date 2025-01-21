@@ -72,7 +72,7 @@ How is the tensor turned into blocks?
 
 Reshaping of the tensor into blocks is controlled by ``ch_axis`` and ``group_size``.
 
-Let's use a tensor of shape (2,4) as an example:
+Let us use a tensor of shape (2,4) as an example:
 
 .. figure:: ../_static/mx/tensor_base.png
    :align: center
@@ -101,7 +101,7 @@ If the ``group_size`` is less than the number of elements, the axis is broken up
 
    ch_axis = 1 and group_size = 2
 
-Each block will have its own scale value.
+Each block has its own scale value.
 
 4. Set up the calibration data (this is required for weight only and dynamic quantization as well)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -124,7 +124,7 @@ If using static quantization, ensure the tensor shape of the calibration data ma
    quantizer = ModelQuantizer(quant_config)
    quant_model = quantizer.quantize_model(model, calib_dataloader)
 
-This step will calculate the block scales, apply them to the element values, and perform quantization to the selected element data type.
+This step calculates the block scales, applies them to the element values, and performs quantization to the selected element data type.
 
 How are the scales calculated?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -137,9 +137,7 @@ How are the scales calculated?
 2. Using this value, calculate the shared exponent by:
 
    a. Getting its log2 value,
-
    b. Rounding it down to the nearest integer power, and
-
    c. Subtracting the maximum exponent value the chosen element data type can represent.
 
 .. figure:: ../_static/mx/shared_exponent.png
