@@ -127,8 +127,7 @@ Other Arguments
 2. Set ``dtype`` by ``model_args dtype=float32`` to change model dtype.
 3. See a list of supported args by LM-Evaluation-Harness
    `here <https://github.com/EleutherAI/lm-evaluation-harness/blob/main/docs/interface.md>`__.
-   A few noteworthy ones are ``--limit`` to limit the number of samples.
-   evaluated, ``--num_fewshot`` to specify num. of examples in fewshot
+   A few noteworthy ones are ``--limit`` to limit the number of samples evaluated, ``--num_fewshot`` to specify number of examples in fewshot
    setup.
 
 .. raw:: html

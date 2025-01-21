@@ -17,7 +17,6 @@ import datasets
 from datasets import load_dataset
 from torch import nn as nn
 from transformers import AutoTokenizer, tokenization_utils_base, AutoConfig
-import csv
 from llm_utils.export_import_hf_model import import_hf_model
 
 from optimum.onnxruntime import ORTModelForCausalLM
@@ -29,6 +28,7 @@ from lm_eval.evaluator_utils import get_task_list
 from lm_eval.api.task import Task
 import json
 import custom_lm_eval_harness
+import argparse
 
 
 from quark.torch import ModelImporter
@@ -68,6 +68,29 @@ def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, i
     else:
         testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
     return model_obj, tokenizer, testenc
+
+# Save evaluation results to JSON file
+def save_evaluation_results(args: argparse.Namespace) -> None:
+    from pathlib import Path
+    import shutil
+    if args.tasks is not None:
+        output_path = Path(args.output_path)
+        json_files = list(output_path.glob("*.json"))
+        with open(json_files[0], "r") as f:
+            harness_results = json.load(f)
+            results['harness_metrics'] = harness_results['results']
+        shutil.rmtree(output_path)
+
+    # for ppl, rouge, meteor
+    results["quark_metrics"] = {}
+    results["quark_metrics"].update(quark_metrics)
+    metric_output_dir = os.path.join(args.metrics_output_dir, current_time)
+    metric_output_dir = Path(metric_output_dir)
+    metric_output_dir.mkdir(parents=True, exist_ok=True)
+    metric_output_json_path = metric_output_dir / "evaluation_results.json"
+    with open(metric_output_json_path, "w") as f:
+        json.dump(results, f, indent=4)
+    print(f"\n[INFO]: Evaluation results are saved in {metric_output_json_path}.")
 
 # Create model for tasks
 def create_from_arg_obj(
@@ -179,8 +202,7 @@ def setup_parser_with_modelopt_args():
     parser.add_argument("--use_ppl_eval_for_kv_cache_sample_size", type=int, help="Sample size used in PPL evaluation for KV cache.", default=512)
     parser.add_argument("--use_ppl_eval_for_kv_cache_patch_size", type=int, help="Patch size used in PPL evaluation for KV cache.", default=None)
     parser.add_argument("--num_eval_data", help="Number of samples for evaluation. The default value is -1, which means the entire dataset is used for evaluation.", type=int, default=-1)
-    parser.add_argument("--save_metrics_to_csv", action="store_true")
-    parser.add_argument("--metrics_output_dir", default="metrics_output_dir", type=str, help="Output path of csv with metrics.")
+    parser.add_argument("--metrics_output_dir", default=None, type=str, help="Output path of json with metrics.")
     parser.add_argument("--rouge", action="store_true")
     parser.add_argument("--meteor", action="store_true")
     parser.add_argument("--datasets", help="comma seperated dataset selection for rouge or meteor evaluation", type=str, metavar="datset1,dataset2")
@@ -214,9 +236,16 @@ if __name__ == "__main__":
 
     args.model_args = model_args
 
+    if args.metrics_output_dir is not None:
+        from datetime import datetime
+        current_time = datetime.now().strftime("%Y%m%d_%H%M%S")
+        if args.tasks is not None:
+            vars(args)["output_path"] = os.path.join(args.metrics_output_dir, current_time)
+
     # functionality for end-to-end model predictions and evaluation
     if(args.mode == "standard"):
-        metrics = []
+        quark_metrics = {}
+        results = {}
 
         # PPL
         if args.ppl or args.use_ppl_eval_for_kv_cache or args.rouge or args.meteor:
@@ -228,7 +257,7 @@ if __name__ == "__main__":
                 if args.ppl:
                     ppl = ppl_eval(model_obj, testenc, args.device, args.import_file_format)
                     print("\n[INFO] Perplexity: {}".format(ppl.item()))
-                    metrics.append(['Perplexity', ppl.cpu().numpy()])
+                    quark_metrics["Perplexity"] = ppl.item()
                 elif args.use_ppl_eval_for_kv_cache:
                     ppl_eval_for_kv_cache(model_obj, testenc, args.use_ppl_eval_for_kv_cache_context_size, args.use_ppl_eval_for_kv_cache_sample_size, args.use_ppl_eval_for_kv_cache_patch_size, args.device)
 
@@ -240,11 +269,11 @@ if __name__ == "__main__":
                     if args.rouge:
                         rouge_scores = rouge_eval(dataset, generations)
                         print(f'\n[INFO] {dataset} ROUGE: {rouge_scores}')
-                        metrics.append([f"{dataset} ROUGE: ", rouge_scores])
+                        quark_metrics[f"{dataset} ROUGE"] = rouge_scores
                     if args.meteor:
                         meteor_scores = meteor_eval(dataset, generations)
                         print(f'\n[INFO] {dataset} METEOR: {meteor_scores}')
-                        metrics.append([f"{dataset} METEOR: ", meteor_scores])
+                        quark_metrics[f"{dataset} METEOR"] = meteor_scores
 
         # LM EVAL HARNESS TASKS
         if args.tasks is not None:
@@ -255,7 +284,7 @@ if __name__ == "__main__":
                         "import_file_format": args.import_file_format,
                         "import_model_dir": args.import_model_dir,
                         "device": args.device,
-                        "parallelize": args.multi_gpu
+                        "parallelize": args.multi_gpu,
                     })
                 model_obj = custom_lm_eval_harness.LMEvalModelWrapper(**model_args)
                 args.model = model_obj
@@ -272,15 +301,6 @@ if __name__ == "__main__":
                     })
                 cli_evaluate(args)
 
-        # save result into csv
-        if args.save_metrics_to_csv:
-            Path(args.metrics_output_dir).mkdir(parents=True, exist_ok=True)
-            evaluation_metrics_path = Path(args.metrics_output_dir, 'evaluation_metrics.csv').as_posix()
-            with open(evaluation_metrics_path, mode='w', newline='') as file:
-                writer = csv.writer(file)
-                for metric in metrics:
-                    writer.writerow(metric)
-            print(f"[INFO] Saved evaluation_metrics to {evaluation_metrics_path}.")
 
     # decoupled predictions and evaluations
     elif(args.mode == "offline"):
@@ -319,3 +339,7 @@ if __name__ == "__main__":
             with open(filename, "w") as file:
                 for reference in references:
                     file.write(reference + f"\n{args.eor}\n")
+
+    # save evaluation results
+    if args.metrics_output_dir is not None:
+        save_evaluation_results(args)

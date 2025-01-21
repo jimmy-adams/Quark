@@ -4,7 +4,6 @@
 #
 
 import os
-import csv
 import torch
 import json
 import torch.nn as nn
