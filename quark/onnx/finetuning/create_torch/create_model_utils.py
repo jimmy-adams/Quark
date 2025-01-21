@@ -31,7 +31,7 @@ ActivationMapping = {
 
 QuantizeLinearOps = ("QuantizeLinear", "VitisQuantizeLinear")
 DequantizeLinearOps = ("DequantizeLinear", "VitisDequantizeLinear")
-FixNeuronOps = ("FixNeuron", "BFPFixNeuron")
+FixNeuronOps = ("FixNeuron", "BFPFixNeuron", "MXFixNeuron")
 
 AttributeType = dict(
     UNDEFINED=0,

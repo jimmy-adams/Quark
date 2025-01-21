@@ -101,6 +101,48 @@ for ONNX.
    sess_options.register_custom_ops_library(get_library_path(device))
    session = onnxruntime.InferenceSession(onnx_model_path, sess_options, providers=providers)
 
+How to further improve the accuracy of a MX quantized model?
+---------------------------------------------------------------------------------
+
+If you want to further improve the effectiveness of MX quantization after
+applying it, you can use fast_finetune to enhance the quantization accuracy.
+Please refer to this :ref:`link <quark-onnx-quantizing-using-fast-finetune>`
+Here is a simple example code which is fast finetuning a MXINT8 model.
+
+.. code:: python
+
+   from quark.onnx import ModelQuantizer, VitisQuantFormat, VitisQuantType
+   from onnxruntime.quantization.calibrate import CalibrationMethod
+   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+
+   quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                     quant_format=VitisQuantFormat.MXFixNeuron,
+                                     activation_type=VitisQuantType.QMX,
+                                     weight_type=VitisQuantType.QMX,
+                                     include_fast_ft=True,
+                                     extra_options={
+                                       'MXAttributes': {
+                                         'element_dtype': 'int8',
+                                         'axis': 1,
+                                         'block_size': 32,
+                                         'rounding_mode': 2,
+                                       },
+                                       'FastFinetune': {
+                                         'DataSize': 100,
+                                         'FixedSeed': 1705472343,
+                                         'BatchSize': 2,
+                                         'NumIterations': 1000,
+                                         'LearningRate': 0.00001,
+                                         'OptimAlgorithm': 'adaquant',
+                                         'OptimDevice': 'cpu',
+                                         'InferDevice': 'cpu',
+                                         'EarlyStop': True,
+                                       },
+                                     })
+   config = Config(global_quant_config=quant_config)
+
+*Note* : You can install onnxruntime-rocm or onnxruntime-gpu instead of onnxruntime to accelerate inference speed. Set 'InferDevice' to 'hip:0' or 'cuda:0' to use the GPU for inference. Additionally, set 'OptimDevice' to 'hip:0' or 'cuda:0' to accelerate the training process of fast finetuning with the GPU.
+
 Example
 --------
 

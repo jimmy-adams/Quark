@@ -336,6 +336,16 @@ MXFP8E5M2_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                           },
                                       })
 
+MXFP8E5M2_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                               quant_format=VitisQuantFormat.MXFixNeuron,
+                                               include_fast_ft=True,
+                                               extra_options={
+                                                   'MXAttributes': {
+                                                       **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp8_e5m2'
+                                                   },
+                                                   'FastFinetune': DEFAULT_ADAQUANT_PARAMS,
+                                               })
+
 MXFP8E4M3_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                       quant_format=VitisQuantFormat.MXFixNeuron,
                                       extra_options={
@@ -343,6 +353,16 @@ MXFP8E4M3_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                               **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp8_e4m3'
                                           },
                                       })
+
+MXFP8E4M3_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                               quant_format=VitisQuantFormat.MXFixNeuron,
+                                               include_fast_ft=True,
+                                               extra_options={
+                                                   'MXAttributes': {
+                                                       **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp8_e4m3'
+                                                   },
+                                                   'FastFinetune': DEFAULT_ADAQUANT_PARAMS,
+                                               })
 
 MXFP6E3M2_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                       quant_format=VitisQuantFormat.MXFixNeuron,
@@ -352,6 +372,16 @@ MXFP6E3M2_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                           },
                                       })
 
+MXFP6E3M2_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                               quant_format=VitisQuantFormat.MXFixNeuron,
+                                               include_fast_ft=True,
+                                               extra_options={
+                                                   'MXAttributes': {
+                                                       **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp6_e3m2'
+                                                   },
+                                                   'FastFinetune': DEFAULT_ADAQUANT_PARAMS,
+                                               })
+
 MXFP6E2M3_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                       quant_format=VitisQuantFormat.MXFixNeuron,
                                       extra_options={
@@ -359,6 +389,16 @@ MXFP6E2M3_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                               **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp6_e2m3'
                                           },
                                       })
+
+MXFP6E2M3_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                               quant_format=VitisQuantFormat.MXFixNeuron,
+                                               include_fast_ft=True,
+                                               extra_options={
+                                                   'MXAttributes': {
+                                                       **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp6_e2m3'
+                                                   },
+                                                   'FastFinetune': DEFAULT_ADAQUANT_PARAMS,
+                                               })
 
 MXFP4E2M1_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                       quant_format=VitisQuantFormat.MXFixNeuron,
@@ -368,6 +408,16 @@ MXFP4E2M1_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                           },
                                       })
 
+MXFP4E2M1_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                               quant_format=VitisQuantFormat.MXFixNeuron,
+                                               include_fast_ft=True,
+                                               extra_options={
+                                                   'MXAttributes': {
+                                                       **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'fp4_e2m1'
+                                                   },
+                                                   'FastFinetune': DEFAULT_ADAQUANT_PARAMS,
+                                               })
+
 MXINT8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                    quant_format=VitisQuantFormat.MXFixNeuron,
                                    extra_options={
@@ -375,6 +425,16 @@ MXINT8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                            **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'int8'
                                        },
                                    })
+
+MXINT8_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                            quant_format=VitisQuantFormat.MXFixNeuron,
+                                            include_fast_ft=True,
+                                            extra_options={
+                                                'MXAttributes': {
+                                                    **DEFAULT_MICROSCALING_PARAMS, 'element_dtype': 'int8'
+                                                },
+                                                'FastFinetune': DEFAULT_ADAQUANT_PARAMS,
+                                            })
 
 S16S16_MIXED_S8S8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
                                               quant_format=VitisQuantFormat.QDQ,
@@ -549,7 +609,18 @@ DefaultConfigMapping = {
     'MX6_ADAQUANT': MX6_ADAQUANT_CONFIG,
     'MX9': MX9_CONFIG,
     'MX9_ADAQUANT': MX9_ADAQUANT_CONFIG,
+    'MXFP8E5M2': MXFP8E5M2_CONFIG,
+    'MXFP8E5M2_ADAQUANT': MXFP8E5M2_ADAQUANT_CONFIG,
+    'MXFP8E4M3': MXFP8E4M3_CONFIG,
+    'MXFP8E4M3_ADAQUANT': MXFP8E4M3_ADAQUANT_CONFIG,
+    'MXFP6E3M2': MXFP6E3M2_CONFIG,
+    'MXFP6E3M2_ADAQUANT': MXFP6E3M2_ADAQUANT_CONFIG,
+    'MXFP6E2M3': MXFP6E2M3_CONFIG,
+    'MXFP6E2M3_ADAQUANT': MXFP6E2M3_ADAQUANT_CONFIG,
+    'MXFP4E2M1': MXFP4E2M1_CONFIG,
+    'MXFP4E2M1_ADAQUANT': MXFP4E2M1_ADAQUANT_CONFIG,
     'MXINT8': MXINT8_CONFIG,
+    'MXINT8_ADAQUANT': MXINT8_ADAQUANT_CONFIG,
     'S16S16_MIXED_S8S8': S16S16_MIXED_S8S8_CONFIG,
     'BF16_MIXED_BFP16_ADAQUANT': BF16_MIXED_BFP16_ADAQUANT_CONFIG,
     'BF16_BFP16': BF16_BFP16_CONFIG,

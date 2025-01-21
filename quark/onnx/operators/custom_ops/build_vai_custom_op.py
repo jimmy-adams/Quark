@@ -62,7 +62,7 @@ def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cfl
             str(path / "src/mx/cpu/mx_kernel.cc"),
         ]
         if '-DTORCH_OP' in extra_cflags:
-            sources_list.append(str(path / "src/torch_op_bfp.cc"))
+            sources_list.append(str(path / "src/torch_ops.cc"))
         logger.info("Starting custom_op compilation")
         load(name=kernel_name,
              sources=sources_list,
@@ -99,7 +99,7 @@ def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cf
             str(path / "src/mx/cuda/mx_kernel.cu"),
         ]
         if '-DTORCH_OP' in extra_cflags:
-            sources_list.append(str(path / "src/torch_op_bfp.cc"))
+            sources_list.append(str(path / "src/torch_ops.cc"))
         logger.info("Starting custom_op_cuda compilation")
         load(name=kernel_name,
              sources=sources_list,
