@@ -117,6 +117,7 @@ if __name__ == '__main__':
     # Argument for reloading
     parser.add_argument("--model_reload", help="Safetensors or pth model reload", action="store_true")
     parser.add_argument("--import_file_format", type=str, help="file_format for importing. If you export hf_format, you should use 'hf_format' for reloading.", default="hf_format", choices=["quark_format", "hf_format"])
+    parser.add_argument("--import_model_dir", type=str, help="directory of hf or quark model", default=None)
 
     # Argument for evaluation
     parser.add_argument("--skip_evaluation", action='store_true')

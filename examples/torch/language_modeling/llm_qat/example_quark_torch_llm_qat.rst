@@ -33,7 +33,7 @@ You can run the following Python scripts in the ``examples/torch/language_modeli
 
 .. note::
 
-   1. The ChatGLM3-6B model may encounter some `tokenizer-related issues <https://github.com/THUDM/ChatGLM3/issues/1324>`__. To resolve this, please install ``transformers==4.44.0``.
+   1. The ChatGLM3-6B model may encounter some `tokenizer-related issues <https://github.com/THUDM/ChatGLM3/issues/1324>`__. To resolve this, please install ``transformers==4.44.0``. Additionally, ensure that torch is updated to version ``2.4.0`` or higher.
 
    2. When performing full fine-tuning on large language models, it is crucial to carefully select an appropriate fine-tuning dataset for optimal results.
 
@@ -70,7 +70,7 @@ Recipe 2: QAT Finetuning and Export to Safetensors
                         --finetune_seqlen 512 \
                         --finetune_batchsize 8 \
                         --finetune_checkpoint $finetune_checkpoint \
-                        --model_export \
+                        --model_export hf_format \
                         --output_dir $output_dir \
                         --skip_evaluation | tee $finetune_checkpoint/finetune_w_uint4_asym.log
 
@@ -82,11 +82,9 @@ Recipe 3: Reload and Evaluate Finetuned Model
    CUDA_VISIBLE_DEVICES=0 python main.py \
                         --model THUDM/chatglm3-6b \
                         --model_trust_remote_code \
-                        --quant_scheme w_uint4_asym \
-                        --group_size 128 \
                         --skip_finetune \
-                        --safetensors_model_reload \
-                        --safetensors_model_dir $output_dir \
+                        --model_reload \
+                        --import_model_dir $output_dir \
                         --eval_task openllm | tee $finetune_checkpoint/test_w_uint4_asym_finetuned.log
 
 .. raw:: html
