@@ -168,7 +168,12 @@ UINT8_PER_TENSOR_MSE_SPEC = Uint8PerTensorSpec(observer_method="MSE",
 MX_FP4_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp4",
                                    ch_axis=-1,
                                    block_size=32,
-                                   is_dynamic=True).to_quantization_spec()
+                                   is_dynamic=False).to_quantization_spec()
+
+MX_FP4_PER_GROUP_SYM_DYN_SPEC = MXSpec(mx_element_dtype="fp4",
+                                       ch_axis=-1,
+                                       block_size=32,
+                                       is_dynamic=True).to_quantization_spec()
 
 MX_FP6_E2M3_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp6_e2m3",
                                         ch_axis=-1,
@@ -255,6 +260,8 @@ W_UINT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SP
 W_INT4_PER_CHANNEL_ASYM_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_ASYM_SPEC)
 W_INT4_PER_GROUP_ASYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_ASYM_SPEC)
 W_MX_FP4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=MX_FP4_PER_GROUP_SYM_SPEC)
+W_MX_FP4_A_FP8_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=MX_FP4_PER_GROUP_SYM_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
+W_MX_FP4_A_MX_FP4_DYN_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=MX_FP4_PER_GROUP_SYM_SPEC, input_tensors=MX_FP4_PER_GROUP_SYM_DYN_SPEC)
 W_MX_FP6_E2M3_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=MX_FP6_E2M3_PER_GROUP_SYM_SPEC)
 W_MX_FP6_E3M2_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=MX_FP6_E3M2_PER_GROUP_SYM_SPEC)
 W_MX_INT8_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=MX_INT8_PER_GROUP_SYM_SPEC)
@@ -266,7 +273,7 @@ def get_global_config(quant_scheme: str, group_size: int) -> QuantizationConfig:
                             "w_bfp16", "w_bfp16_a_bfp16", "w_mx6", "w_mx6_a_mx6", "w_int8_per_channel_a_int8_per_tensor_sym", "w_int8_per_channel_a_int8_per_tensor_dynamic",
                             'w_fp8_per_channel_sym', 'w_int4_per_channel_asym', 'w_int4_per_group_asym', 'w_uint4_per_group_sym', 'w_uint4_per_channel_sym',
                             'w_uint4_per_channel_asym', 'w_int8_per_tensor_percentile', 'w_int8_per_tensor_mse', 'w_uint8_per_tensor_percentile', 'w_uint8_per_tensor_mse',
-                            "w_mx_fp4_per_group_sym", "w_mx_fp6_e3m2_per_group_sym", "w_mx_fp6_e2m3_per_group_sym", "w_mx_int8_per_group_sym",
+                            "w_mx_fp4_per_group_sym", "w_mx_fp4_a_fp8_per_group_sym", "w_mx_fp4_a_mx_fp4_dyn_per_group_sym", "w_mx_fp6_e3m2_per_group_sym", "w_mx_fp6_e2m3_per_group_sym", "w_mx_int8_per_group_sym",
                             "w_uint4_per_channel_a_int8_per_tensor", "w_uint4_per_group_a_int8_per_tensor", "w_bfp16_per_group_sym",
                             "w_int8_per_channel_a_int8_per_tensor_sym", "w_int8_per_channel_a_int8_per_tensor_sym_dynamic", "w_uint4_per_token_a_int8_per_channel",
                             "w_uint4_a_uint4_per_channel"
@@ -319,6 +326,10 @@ def get_global_config(quant_scheme: str, group_size: int) -> QuantizationConfig:
         global_quant_config = W_MX_FP6_E2M3_PER_GROUP_SYM_CONFIG
     elif quant_scheme == 'w_mx_fp4_per_group_sym':
         global_quant_config = W_MX_FP4_PER_GROUP_SYM_CONFIG
+    elif quant_scheme == "w_mx_fp4_a_fp8_per_group_sym":
+        global_quant_config = W_MX_FP4_A_FP8_PER_GROUP_SYM_CONFIG
+    elif quant_scheme == 'w_mx_fp4_a_mx_fp4_dyn_per_group_sym':
+        global_quant_config = W_MX_FP4_A_MX_FP4_DYN_PER_GROUP_SYM_CONFIG
     elif quant_scheme == 'w_mx_int8_per_group_sym':
         global_quant_config = W_MX_INT8_PER_GROUP_SYM_CONFIG
     elif quant_scheme == 'w_bfp16_per_group_sym':

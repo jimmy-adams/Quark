@@ -8,6 +8,7 @@ import torch
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.config.type import Dtype
+import numpy as np
 
 T = TypeVar('T', bound='PackMethod')
 INT_QUANT_DTYPES = [Dtype.int2, Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]
@@ -254,10 +255,47 @@ class Pack_8_bits(PackMethod):
         return tensor
 
 
+class Pack_mx(PackMethod):
+
+    def __init__(self, qscheme: Optional[str], dtype: str) -> None:
+        super().__init__(qscheme, dtype)
+
+    def pack(self, tensor: torch.Tensor, reorder: bool, axis: int = -1) -> torch.Tensor:
+        input_shape = list(tensor.shape)
+        input_shape[axis], input_shape[-1] = input_shape[-1], input_shape[axis]
+        tensor = tensor.transpose(axis, -1)
+
+        tensor = tensor.reshape(-1, 33)
+        scale_part = torch.log2(tensor[:, :1]).to(torch.uint8)
+        element_part = (tensor[:, 1:] / (2.0**(127 - 1))).view(torch.uint32).numpy()
+        element_part = (np.bitwise_and(element_part >> 22, 0x07) + np.bitwise_and(element_part >> 28, 0x08)).astype(
+            np.uint8)
+
+        element_part = element_part.reshape(-1, 16, 2)
+        element_part = (element_part[:, :, 0] << 4) + element_part[:, :, 1]
+        ret = torch.cat([scale_part, torch.from_numpy(element_part)], dim=-1)
+
+        input_shape[-1] = input_shape[-1] // 33 * 17
+        return ret.reshape(input_shape).transpose(axis, -1)
+
+    def unpack(self, to_unpack: torch.Tensor, reorder: bool) -> torch.Tensor:  # TODO: finish it
+        to_unpack = self.transpose(to_unpack)
+        return to_unpack.to(torch.int32).contiguous()
+
+    def transpose(self, tensor: torch.Tensor) -> torch.Tensor:  # to del
+        if tensor.ndim > 2:
+            raise ValueError("Only supports tensors with dimensions not greater than 2.")
+        if self.qscheme == "per_group":  # pragma: no cover
+            tensor = tensor.t().contiguous()
+        return tensor
+
+
 def create_pack_method(qscheme: Optional[str], dtype: str) -> PackMethod:
     if dtype == "int4" or dtype == "uint4":
         return Pack_4_bits(qscheme, dtype)
     elif dtype == "int8" or dtype == "uint8":
         return Pack_8_bits(qscheme, dtype)
+    elif dtype == "mx":
+        return Pack_mx(qscheme, dtype)
     else:
         return PackMethod(qscheme, dtype)

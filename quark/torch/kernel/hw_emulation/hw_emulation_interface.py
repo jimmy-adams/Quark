@@ -523,14 +523,15 @@ def fake_quantize_mx6_mx9(input_tensor: torch.Tensor, axis: int, block_size: int
 
 
 quant_scope_lib.define(
-    "real_quantize(str quant_dtype, Tensor inputs, Tensor scale, Tensor zero_point, int axis, int group_size, float quant_min, float quant_max, int round_mode, str qscheme) -> Tensor"
+    "scaled_real_quantize(str quant_dtype, Tensor inputs, Tensor scale, Tensor zero_point, int axis, int group_size, float quant_min, float quant_max, int round_mode, str qscheme) -> Tensor"
 )
 
 
 @log_errors
-@impl(quant_scope_lib, "real_quantize", "CompositeExplicitAutograd")
-def real_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
-                  group_size: int, quant_min: float, quant_max: float, round_mode: int, qscheme: str) -> torch.Tensor:
+@impl(quant_scope_lib, "scaled_real_quantize", "CompositeExplicitAutograd")
+def scaled_real_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
+                         axis: int, group_size: int, quant_min: float, quant_max: float, round_mode: int,
+                         qscheme: str) -> torch.Tensor:
     real_quantizers = {
         Dtype.int4.value: real_quantize_int,
         Dtype.uint4.value: real_quantize_int,
@@ -555,6 +556,55 @@ def real_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, z
                                         round_mode=round_mode,
                                         qscheme=qscheme,
                                         quant_dtype=quant_dtype)
+
+
+quant_scope_lib.define(
+    "non_scaled_real_quantize(Tensor input_tensor, str quant_dtype, str mx_element_dtype, int axis, int block_size) -> Tensor"
+)
+
+
+@log_errors
+@impl(quant_scope_lib, "non_scaled_real_quantize", "CompositeExplicitAutograd")
+def non_scaled_real_quantize(input_tensor: torch.Tensor, quant_dtype: str, mx_element_dtype: str, axis: int,
+                             block_size: int) -> torch.Tensor:
+    assert quant_dtype == "mx" and mx_element_dtype == "fp4", "Only mxfp4 is supported!"
+
+    return real_quantize_mx_fp4(input_tensor=input_tensor, axis=axis, block_size=block_size)
+
+
+def real_quantize_mx_fp4(input_tensor: torch.Tensor, axis: int, block_size: int, **kwargs: Any) -> torch.Tensor:
+    mx_element_dtype = "fp4"
+    assert input_tensor.shape[-1] % 32 == 0
+    input_shape = list(input_tensor.shape)
+    input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
+
+    block_x = reshape_to_blocks(input_tensor.detach(), block_size, axis)
+    amax, _ = torch.max(torch.abs(block_x), dim=-1, keepdim=True)
+    ebits, mbits, emax = get_dtype_params(mx_element_dtype)
+    scale = torch.pow(2, torch.floor(torch.log2(amax)) - emax)
+    eps = torch.finfo(torch.float32).eps
+    scale = scale.masked_fill(scale == 0.0, eps)
+
+    element_dtype = Dtype(mx_element_dtype)
+
+    input_tensor = input_tensor.to(torch.float32)
+    scale = scale.to(torch.float32)
+
+    input_tensor = reshape_to_blocks(input_tensor, block_size, axis)
+
+    quant_bit_e, quant_bit_m, _ = get_dtype_params(element_dtype)
+    max_exp = pow(2.0, quant_bit_e) - 1
+    offset_exp = pow(2.0, quant_bit_e - 1) - 1
+    quant_max = pow(2.0, max_exp - offset_exp) * (1 + (pow(2.0, quant_bit_m) - 1) / (pow(2.0, quant_bit_m)))
+
+    input_tensor = input_tensor / scale
+    output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(input_tensor.contiguous(), ebits, mbits, quant_max, 0)
+    output_tensor = torch.cat([scale, output_tensor], dim=-1)
+
+    output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
+    input_shape[-1] = (input_shape[-1] // 32 * 33)
+    output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape)
+    return output_tensor.transpose(axis, -1)
 
 
 def real_quantize_int(inputs: torch.Tensor,

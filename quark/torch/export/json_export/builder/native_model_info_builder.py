@@ -168,7 +168,7 @@ class NativeModelInfoBuilder:
         quant_min = getattr(quant_module.weight_quantizer, 'quant_min', None)
         quant_max = getattr(quant_module.weight_quantizer, 'quant_max', None)
 
-        res = quark.torch.kernel.real_quantize(  # type: ignore[attr-defined]
+        res = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
             dtype, quant_module.weight if quant_module.weight is None else quant_module.weight.cpu(),
             scale if scale is None else scale.cpu(), zero_point if zero_point is None else zero_point.cpu(), ch_axis,
             group_size, quant_min, quant_max, round_method, qscheme_str_name)

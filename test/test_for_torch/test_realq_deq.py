@@ -29,7 +29,7 @@ def process_int_per_tensor_qdq(quantization_spec, device, scale, zero_point):
     global input_tensor
     input_tensor = input_tensor.to(device)
 
-    realq_res = quark.torch.kernel.real_quantize(  # type: ignore[attr-defined]
+    realq_res = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
         quantization_spec.dtype.value, input_tensor, scale.to(device), zero_point.to(device), quantization_spec.ch_axis,
         quantization_spec.group_size, -128, 127, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None))
@@ -76,7 +76,7 @@ def test_int_per_tensor_quantize_2():
 
     tensor_qdq_ref = quark.torch.kernel.scaled_fake_quantize(dtype, tensor, scale, zero_point.to(torch.int), ch_axis, group_size, quant_min, quant_max, round_method, qscheme, 'None')
 
-    tensor_q = quark.torch.kernel.real_quantize(
+    tensor_q = quark.torch.kernel.scaled_real_quantize(
         dtype, tensor, scale, zero_point, ch_axis, group_size, quant_min, quant_max,
         round_method, qscheme)
     tensor_qdq = quark.torch.kernel.dequantize(
@@ -104,7 +104,7 @@ def process_int_per_channel_qdq(quantization_spec, device, scale, zero_point):
     global input_tensor
     input_tensor = input_tensor.to(device)
 
-    realq_res = quark.torch.kernel.real_quantize(  # type: ignore[attr-defined]
+    realq_res = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
         quantization_spec.dtype.value, input_tensor, scale.to(device), zero_point.to(device), quantization_spec.ch_axis,
         quantization_spec.group_size, -128, 127, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None))
@@ -155,7 +155,7 @@ def process_int_per_group_qdq(quantization_spec, device, scale, zero_point):
     global input_tensor
     input_tensor = input_tensor.to(device)
 
-    realq_res = quark.torch.kernel.real_quantize(  # type: ignore[attr-defined]
+    realq_res = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
         quantization_spec.dtype.value, input_tensor, scale.to(device), zero_point.to(device), quantization_spec.ch_axis,
         quantization_spec.group_size, -8, 7, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None))
@@ -202,7 +202,7 @@ def process_fp8_per_tensor_qdq(quantization_spec, device, scale, max_norm):
         quantization_spec.group_size, -max_norm, max_norm, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None), None)
 
-    realq_res = quark.torch.kernel.real_quantize(  # type: ignore[attr-defined]
+    realq_res = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
         quantization_spec.dtype.value, input_tensor, scale.to(device), None, quantization_spec.ch_axis,
         quantization_spec.group_size, -max_norm, max_norm, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None))
@@ -238,7 +238,7 @@ def process_fp8_per_channel_qdq(quantization_spec, device, scale, max_norm):
         quantization_spec.group_size, -max_norm, max_norm, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None), None)
 
-    realq_res = quark.torch.kernel.real_quantize(  # type: ignore[attr-defined]
+    realq_res = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
         quantization_spec.dtype.value, input_tensor, scale.to(device), None, quantization_spec.ch_axis,
         quantization_spec.group_size, -max_norm, max_norm, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None))
@@ -289,7 +289,7 @@ def process_fp16_per_channel_qdq(quantization_spec, device, scale, max_norm):
         quantization_spec.group_size, -max_norm, max_norm, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None), None)
 
-    realq_res = quark.torch.kernel.real_quantize(  # type: ignore[attr-defined]
+    realq_res = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
         quantization_spec.dtype.value, input_tensor, scale.to(device), None, quantization_spec.ch_axis,
         quantization_spec.group_size, -max_norm, max_norm, getattr(quantization_spec.round_method, "value", None),
         getattr(quantization_spec.qscheme, "value", None))

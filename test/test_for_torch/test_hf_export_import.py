@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader
 from dataclasses import replace
 from quark.torch import ModelQuantizer
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, GPTQConfig
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, GPTQConfig, MXSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver
 from quark.torch import ModelExporter, ModelImporter
@@ -680,3 +680,39 @@ def test_custom_import(model_id: str):
     importer = ModelImporter(model_info_dir=custom_model_path)
     model_config = importer.get_model_config()
     model_state_dict = _load_hf_state_dict(custom_model_path)
+
+
+# TODO: When the import function of mx is complete, this function should be upgraded to "import"
+@use_temporary_directory
+@retry_flaky_test()
+def test_wfp4_afp8_export(tmpdir: str):
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      wf4_afp8
+    '''
+    FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                           qscheme=QSchemeType.per_tensor,
+                                           observer_cls=PerTensorMinMaxObserver,
+                                           is_dynamic=False)
+    MX_FP4_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp4",
+                                       ch_axis=-1,
+                                       block_size=32,
+                                       is_dynamic=False).to_quantization_spec()
+    EXCLUDE_LAYERS = ["lm_head"]
+
+    W_MX_FP4_A_FP8_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=MX_FP4_PER_GROUP_SYM_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
+    quant_config = Config(global_quant_config=W_MX_FP4_A_FP8_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
+    with torch.inference_mode():
+        quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+        MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"], ["*q_proj", "*k_proj", "*v_proj"]], weight_format="real_quantized", pack_method="reorder")
+        config = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG)
+        exporter = ModelExporter(config=config, export_dir=tmpdir)
+        # add_export_info_for_hf=True means export info of quark will be added in config.json, see the description of the get_export_model function. Just one test here is enough.
+        quant_model = exporter.get_export_model(quant_model, quant_config=quant_config, custom_mode="quark")
+        _save_hf_model_info(quant_model, MODEL_DIR, tmpdir)
+        exporter.reset_model(model=quant_model)
+        quant_model(INPUT_IDS).to_tuple()
+
+        with torch.no_grad():
+            ref_outputs = quant_model(INPUT_IDS).to_tuple()

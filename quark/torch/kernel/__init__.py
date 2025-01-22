@@ -209,7 +209,7 @@ class NonScaledFakeQuantizeFunction(Function):
 non_scaled_fake_quantize = NonScaledFakeQuantizeFunction.apply
 
 
-class RealQuantizeFunction(Function):
+class ScaledRealQuantizeFunction(Function):
 
     @staticmethod
     def forward(ctx: Any, quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: Union[torch.Tensor,
@@ -224,15 +224,31 @@ class RealQuantizeFunction(Function):
         round_mode = round_mode if round_mode is not None else -1  # Set illegal value for round_mode
         qscheme = qscheme if qscheme is not None else 'None'
 
-        return ops.quark.real_quantize(quant_dtype, inputs, scale, zero_point, axis, group_size, quant_min, quant_max,
-                                       round_mode, qscheme)
+        return ops.quark.scaled_real_quantize(quant_dtype, inputs, scale, zero_point, axis, group_size, quant_min,
+                                              quant_max, round_mode, qscheme)
 
     @staticmethod
     def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
         return None, grad_outputs, None, None, None, None, None, None, None, None
 
 
-real_quantize = RealQuantizeFunction.apply
+scaled_real_quantize = ScaledRealQuantizeFunction.apply
+
+
+class NonScaledRealQuantizeFunction(Function):
+
+    @staticmethod
+    def forward(ctx: Any, input_tensor: torch.Tensor, quant_dtype: str, mx_element_dtype: str, axis: int,
+                block_size: int) -> torch.Tensor:
+
+        return ops.quark.non_scaled_real_quantize(input_tensor, quant_dtype, mx_element_dtype, axis, block_size)
+
+    @staticmethod
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
+        return None, grad_outputs
+
+
+non_scaled_real_quantize = NonScaledRealQuantizeFunction.apply
 
 
 class DeQuantizeFunction(Function):
