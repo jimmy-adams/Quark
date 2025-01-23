@@ -1,23 +1,23 @@
-.. Quark documentation master file, created by
+.. AMD Quark documentation master file, created by
    sphinx-quickstart on Fri Mar 15 17:12:07 2024.
    You can adapt this file completely to your liking, but it should at least
    contain the root `toctree` directive.
 
-Welcome to Quark's documentation!
-=================================
+Welcome to AMD Quark Documentation!
+===================================
 
-**Quark** is a comprehensive cross-platform deep learning toolkit designed to simplify and enhance the quantization
-of deep learning models. Supporting both PyTorch and ONNX models, Quark empowers developers to optimize their models for
+**AMD Quark** is a comprehensive cross-platform deep learning toolkit designed to simplify and enhance the quantization
+of deep learning models. Supporting both PyTorch and ONNX models, AMD Quark empowers developers to optimize their models for
 deployment on a wide range of hardware backends, achieving significant performance gains without compromising accuracy.
 
 .. figure:: _static/quark_stack.png
    :align: center
    :alt: Quark Stack
 
-Quark for PyTorch: Flexible and Efficient Quantization for PyTorch Models
--------------------------------------------------------------------------
+AMD Quark for PyTorch: Flexible and Efficient Quantization for PyTorch Models
+-----------------------------------------------------------------------------
 
-Quark for PyTorch provides developers with a flexible, efficient, and easy-to-use toolkit for quantizing deep learning
+AMD Quark for PyTorch provides developers with a flexible, efficient, and easy-to-use toolkit for quantizing deep learning
 models from PyTorch. The current quantization method is based on PyTorch in-place operator replacement.
 In particular, the tool provides the key features and verified models as below:
 
@@ -41,10 +41,10 @@ Key Features
 * **Examples included:** Benefit from practical examples for LLM models, SDXL models (Eager Mode), and CNN models (FX Graph Mode), accelerating your quantization journey.
 * **Cross-Platform Support:** Develop and deploy on both Linux (CPU and GPU) and Windows (CPU mode) operating systems.
 
-Quark for ONNX: Streamlined Quantization for ONNX models
---------------------------------------------------------
+AMD Quark for ONNX: Streamlined Quantization for ONNX models
+------------------------------------------------------------
 
-Quark for ONNX leverages the power of the ONNX Runtime Quantization tool,
+AMD Quark for ONNX leverages the power of the ONNX Runtime Quantization tool,
 providing a robust and flexible solution for quantizing ONNX models.
 
 Key Features
@@ -70,7 +70,7 @@ Key Features
 
 .. toctree::
    :hidden:
-   :caption: Getting Started with Quark
+   :caption: Getting Started with AMD Quark
    :maxdepth: 1
 
    Introduction to Quantization <intro.rst>
@@ -82,14 +82,14 @@ Key Features
 .. _advanced-quark-features-pytorch:
 .. toctree::
    :hidden:
-   :caption: Advanced Quark Features for PyTorch
+   :caption: Advanced AMD Quark Features for PyTorch
    :maxdepth: 1
 
    Configuring PyTorch Quantization <pytorch/user_guide_config_description.rst>
-   Save & Load Quantized Models <pytorch/quark_save_load>
+   Save and Load Quantized Models <pytorch/quark_save_load>
    Exporting Quantized Models <pytorch/export/quark_export.rst>
    Best Practices for Post-Training Quantization (PTQ) <pytorch/quark_torch_best_practices.rst>
-   Debugging quantization degradation <pytorch/debug.rst>
+   Debugging quantization Degradation <pytorch/debug.rst>
    Language Model Optimization <pytorch/llm_quark.rst>
    Activation/Weight Smoothing (SmoothQuant) <pytorch/smoothquant.rst>
    Block Floating Point 16 <pytorch/tutorial_bfp16.rst>

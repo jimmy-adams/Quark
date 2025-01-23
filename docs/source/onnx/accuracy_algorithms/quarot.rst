@@ -47,11 +47,11 @@ Arguments
   - **CalibMovingAverage**: (Boolean) If True, the moving average of the minimum and maximum values is computed when the calibration method selected is MinMax. The default is False. In PowerOfTwoMethod calibration method, this should be set to False.
 
 Example
-=======
+-------
 
 .. note::
 
-   For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <../onnx_examples>`.
+   For information on accessing AMD Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <../onnx_examples>`.
    This example and the relevant files are available at ``/onnx/accuracy_improvement/quarot``
 
-This :doc:`example <../example_quark_onnx_quarot>` shows quantizing a Llama-2-7b-hf model using the ONNX quantizer of Quark. It also shows how to use the QuaRot algorithm.
+This :doc:`example <../example_quark_onnx_quarot>` demonstrates quantizing a Llama-2-7b-hf model using the AMD Quark ONNX quantizer. It also shows how to use the QuaRot algorithm.

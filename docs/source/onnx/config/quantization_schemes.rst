@@ -1,7 +1,7 @@
 Quantization Schemes
 ====================
 
-Quark for ONNX is capable of handling ``per tensor`` and ``per channel``
+AMD Quark for ONNX is capable of handling ``per tensor`` and ``per channel``
 quantization, supporting both symmetric and asymmetric methods.
 
 -  **Per Tensor Quantization** means quantizing the tensor with one

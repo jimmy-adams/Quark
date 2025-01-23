@@ -1,9 +1,13 @@
 Quantization Using AdaQuant and AdaRound
 ========================================
 
+.. note::  
+  
+    In this documentation, **AMD Quark** is sometimes referred to simply as **"Quark"** for ease of reference. When you  encounter the term "Quark" without the "AMD" prefix, it specifically refers to the AMD Quark quantizer unless otherwise stated. Please do not confuse it with other products or technologies that share the name "Quark."
+
 .. note::
 
-   For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <../onnx_examples>`.
+   For information on accessing AMD Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <../onnx_examples>`.
    These examples and the relevant files are available at ``/onnx/accuracy_improvement/adaquant`` and ``/onnx/accuracy_improvement/adaround``.
 
 Fast Finetune
@@ -74,10 +78,10 @@ Benefits of AdaRound and AdaQuant
 3. **Post-Training Application**: AdaRound does not require retraining the model from scratch. It can be applied after the model has been trained, making it a convenient choice for deploying pre-trained models in resource-constrained environments.
 4. **Efficiency**: AdaQuant enables the deployment of high-performance models in resource-constrained environments, such as mobile and edge devices, without the need for extensive retraining.
 
-Upgrades of AdaRound / AdaQuant in Quark for ONNX
--------------------------------------------------
+Upgrades of AdaRound / AdaQuant in AMD Quark for ONNX
+-----------------------------------------------------
 
-Comparing with the original algorithm, AdaRound in Quark for ONNX is modified and upgraded to be more flexible.
+Comparing with the original algorithm, AdaRound in AMD Quark for ONNX is modified and upgraded to be more flexible.
 
 1. **Unified Framework**: These two algorithms were integrated into a unified framework named as "fast finetune".
 2. **Quantization Aware Finetuning**: Only the weight and bias (optional) will be updated, the scales and zero points are fixed, which ensures that all the quantizing information and the structure of the quantized model keep unchanged after finetuning.
@@ -88,8 +92,8 @@ Comparing with the original algorithm, AdaRound in Quark for ONNX is modified an
    - **Selective Update**: If the end-to-end accuracy does not improve after training a certain layer, discard the finetuning result of that layer.
    - **Adjust Learning Rate**: Besides the overall learning rate, you could set up a scheme to adjust learning rate layer-wise. For example, apply a larger learning rate on the layer that has a bigger loss.
 
-How to Enable AdaRound / AdaQuant in Quark?
--------------------------------------------
+How to Enable AdaRound / AdaQuant in AMD Quark?
+-----------------------------------------------
 
 AdaRound and AdaQuant are provided as options of optimal algorithms for fast finetune.
 
@@ -111,9 +115,9 @@ Examples
 AdaRound
 ~~~~~~~~
 
-This is an :doc:`example <../example_quark_onnx_adaround>` demonstrates quantizing a mobilenetv2_050.lamb_in1k model using the ONNX quantizer of Quark.
+This :doc:`example <../example_quark_onnx_adaround>` demonstrates quantizing a mobilenetv2_050.lamb_in1k model using the AMD Quark ONNX quantizer.
 
 AdaQuant
 ~~~~~~~~
 
-This is an :doc:`example <../example_quark_onnx_adaquant>` of quantizing a mobilenetv2_050.lamb_in1k model using the ONNX quantizer of Quark.
+This :doc:`example <../example_quark_onnx_adaquant>` demonstrates quantizing a mobilenetv2_050.lamb_in1k model using the AMD Quark ONNX quantizer.

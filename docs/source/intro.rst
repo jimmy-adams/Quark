@@ -1,5 +1,9 @@
-Quantization with Quark
-=======================
+Quantization with AMD Quark
+===========================
+
+.. note::  
+  
+    In this documentation, **AMD Quark** is sometimes referred to simply as **"Quark"** for ease of reference. When you  encounter the term "Quark" without the "AMD" prefix, it specifically refers to the AMD Quark quantizer unless otherwise stated. Please do not confuse it with other products or technologies that share the name "Quark."
 
 What Is Quantization?
 ---------------------
@@ -37,7 +41,7 @@ There are several critical considerations when performing quantization:
 - Arithmetic operations involving quantized values may lead to **overflow**, necessitating a larger bit width to accommodate the result. For example, while 255 can be represented in 8 bits (``1111 1111``), the product 255*2 = 510 requires 9 bits (``1 1111 1110``).
 - A variety of data types are available for quantization, ranging from 16 to 4-bit integers, 16 to 4-bit floating points, and even more advanced composite types like MX.
 
-Given these complexities, utilizing a library such as **Quark** is advantageous, as it adeptly manages these intricate details on your behalf.
+Given these complexities, utilizing a library such as **AMD Quark** is advantageous, as it adeptly manages these intricate details on your behalf.
 
 Model Quantization
 ------------------

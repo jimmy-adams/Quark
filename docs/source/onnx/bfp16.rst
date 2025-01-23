@@ -30,10 +30,10 @@ Benefits of BFP16 Quantization
    accelerators, making it a flexible and efficient choice for
    large-scale neural network training and deployment.
 
-How to enable BFP16 quantization in Quark for ONNX?
----------------------------------------------------
+How to enable BFP16 quantization in AMD Quark for ONNX?
+-------------------------------------------------------
 
-Here is a simple example of how to enable BFP16 quantization in Quark
+Here is a simple example of how to enable BFP16 quantization in AMD Quark
 for ONNX.
 
 .. code:: python
@@ -68,14 +68,14 @@ for ONNX.
     sess_options.register_custom_ops_library(vai_lib_path(device))
     session = onnxruntime.InferenceSession(onnx_model_path, sess_options, providers=providers)
 
-How to further improve the accuracy of a BFP16 quantized model in Quark for ONNX?
----------------------------------------------------------------------------------
+How to further improve the accuracy of a BFP16 quantized model in AMD Quark for ONNX?
+-------------------------------------------------------------------------------------
 
 If you want to further improve the effectiveness of BFP16 quantization after
 applying it, you can use fast_finetune to enhance the quantization accuracy.
 Please refer to this :doc:`link <accuracy_algorithms/ada>`
 for more details on how to enable BFP16 Quantization in the configuration of
-Quark for ONNX. This is a simple example code.
+AMD Quark for ONNX. This is a simple example code.
 
 .. code:: python
 

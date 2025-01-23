@@ -7,14 +7,14 @@ Exporting PyTorch Models to ONNX
 .. note::
    Skip this step if you already have the ONNX format model.
 
-For PyTorch models, it is recommended to use the TorchScript-based ONNX exporter for exporting ONNX models. Please refer to the `PyTorch documentation for guidance <https://pytorch.org/docs/stable/onnx_torchscript.html#torchscript-based-onnx-exporter>`__.
+For PyTorch models, it is recommended to use the TorchScript-based ONNX exporter for exporting ONNX models. Refer to the `PyTorch documentation for guidance <https://pytorch.org/docs/stable/onnx_torchscript.html#torchscript-based-onnx-exporter>`__.
 
 Tips:
 -----
 
-1. Before exporting, please perform `model.eval()`.
+1. Before exporting, perform `model.eval()`.
 2. Models with opset 17 are recommended.
-3. For NPU_CNN platforms, dynamic input shapes are currently not supported, and only a batch size of 1 is allowed. Please ensure that the shape of the input is fixed, and the batch dimension is set to 1.
+3. For NPU_CNN platforms, dynamic input shapes are currently not supported, and only a batch size of 1 is allowed. Ensure that the shape of the input is fixed, and the batch dimension is set to 1.
 
 Example code:
 
@@ -29,9 +29,9 @@ Example code:
        output_names=['output'],
    )
 
-- **Opset Versions**: Models with opset 17 are recommended. Models must be opset 10 or higher to be quantized. Models with opset lower than 10 should be reconverted to ONNX from their original framework using a later opset. Alternatively, you can refer to the usage of the version converter for `ONNX Version Converter <https://github.com/onnx/onnx/blob/main/docs/VersionConverter.html>`__. Opset 10 does not support some node fusions and may not achieve the best performance. We recommend updating the model to opset 17 for better performance. Moreover, per-channel quantization is supported for opset 13 or higher versions.
+- **Opset Versions**: Models with opset 17 are recommended. Models must be opset 10 or higher to be quantized. Models with opset lower than 10 should be reconverted to ONNX from their original framework using a later opset. Alternatively, you can refer to the usage of the version converter for `ONNX Version Converter <https://github.com/onnx/onnx/blob/main/docs/VersionConverter.html>`__. Opset 10 does not support some node fusions and might not achieve the best performance. We recommend updating the model to opset 17 for better performance. Moreover, per-channel quantization is supported for opset 13 or higher versions.
 
-- **Large Models > 2GB**: Due to the 2GB file size limit of Protobuf, for ONNX models exceeding 2GB, additional data will be stored separately. Please ensure that the .onnx file and the data file are placed in the same directory. Also, please set the `use_external_data_format` parameter to True for large models when quantizing.
+- **Large Models > 2GB**: Because of the 2GB file size limit of Protobuf, for ONNX models exceeding 2GB, additional data is stored separately. Ensure that the ``.onnx`` and the data files are placed in the same directory. Also, set the ``use_external_data_format`` parameter to ``True`` for large models when quantizing.
 
 Pre-processing on the Float Model
 ---------------------------------
@@ -48,7 +48,7 @@ Model optimization performs certain operator fusions that make the quantization 
 
 Unfortunately, a known issue in ONNX Runtime is that model optimization cannot output a model size greater than 2GB. So for large models, optimization must be skipped.
 
-The pre-processing API is in the Python module `onnxruntime.quantization.shape_inference`, function `quant_pre_process()`.
+The pre-processing API is in the Python module ``onnxruntime.quantization.shape_inference``, function ``quant_pre_process()``.
 
 .. code-block:: python
 
@@ -90,7 +90,7 @@ Evaluating the Quantized Model
 
 If you have scripts to evaluate float models, you can replace the float model file with the quantized model for evaluation.
 
-Note that if BFP/BF16/FP16/int32 data types are used in the quantized model, it is necessary to register the custom operations library to the ONNX Runtime inference session before evaluation. For example:
+If BFP/BF16/FP16/int32 data types are used in the quantized model, it is necessary to register the custom operations library to the ONNX Runtime inference session before evaluation. For example:
 
 .. code-block:: python
 
@@ -103,7 +103,7 @@ Note that if BFP/BF16/FP16/int32 data types are used in the quantized model, it 
 Dumping the Simulation Results
 ------------------------------
 
-Sometimes after deploying the quantized model, it is necessary to compare the simulation results on the CPU/GPU and the output values on the DPU. You can use the `dump_model` API of Quark ONNX to dump the simulation results with the quantized_model. Currently, only models containing FixNeuron nodes support this feature. For models using `QuantFormat.QDQ`, you can set `dump_float` to True to save float data for all nodes' results.
+Sometimes after deploying the quantized model, it is necessary to compare the simulation results on the CPU/GPU and the output values on the DPU. You can use the `dump_model` of the AMD Quark ONNX API to dump the simulation results with the quantized_model. Currently, only the models containing FixNeuron nodes support this feature. For models using `QuantFormat.QDQ`, you can set `dump_float` to True to save float data for all nodes' results.
 
 .. code-block:: python
 
@@ -124,13 +124,14 @@ Sometimes after deploying the quantized model, it is necessary to compare the si
 - **dump_float**: (Boolean) This flag determines whether to dump the floating-point value of nodes' results. If set to True, the float values will be dumped. Note that this may require a lot of storage space. The default value is False.
 - **output_dir**: (String) This parameter specifies the directory where the dumped simulation results will be saved. After successful execution of the function, dump results are generated in this specified directory. The default value is './dump_results'.
 
-Note: The `batch_size` of the `dump_data_reader` will be better set to 1 for DPU debugging.
+.. note::
+   The `batch_size` of the `dump_data_reader` is better set to 1 for DPU debugging.
 
-Dump results of each FixNeuron node (including weights and activation) are generated in `output_dir` after the command has been successfully executed.
+Dump results of each FixNeuron node (including weights and activation) are generated in ``output_dir`` after the command is successfully executed.
 
-For each quantized node, results are saved in \*.bin and \*.txt formats (\* represents the output name of the node). If "dump_float" is set to True, the output of all nodes is saved in \*_float.bin and \*_float.txt (\* represents the output name of the node), please note that this may require a lot of storage space.
+For each quantized node, results are saved in \*.bin and \*.txt formats (\* represents the output name of the node). If ``dump_float`` is set to True, the output of all the nodes is saved in \*_float.bin and \*_float.txt (\* represents the output name of the node), which might require a lot of storage space.
 
-Examples of dumping results are shown in the following table. Due to considerations for the storage path, the '/' in the node name will be replaced with '\_'.
+Examples of dumping results are shown in the following table. Because of the storage path considerations, the '/' in the node name is replaced with '\_'.
 
 Table 2. Example of Dumping Results
 

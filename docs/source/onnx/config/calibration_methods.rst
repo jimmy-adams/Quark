@@ -1,7 +1,7 @@
 Calibration Methods
 ===================
 
-Quark for ONNX supports these types of calibration methods:
+AMD Quark for ONNX supports these types of calibration methods:
 
 MinMax Calibration Method
 ~~~~~~~~~~~~~~~~~~~~~~~~~

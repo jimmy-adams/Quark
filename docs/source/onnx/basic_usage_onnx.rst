@@ -1,7 +1,7 @@
-Quark for ONNX
-===============
+AMD Quark for ONNX
+==================
 
-Quantizing a floating-point model using Quark for ONNX involves several key steps:
+Quantizing a floating-point model using AMD Quark for ONNX involves several key steps:
 
 1. **Load the Original Float Model**
 
@@ -15,14 +15,14 @@ Quantizing a floating-point model using Quark for ONNX involves several key step
 
    Create a data reader to provide input data for model calibration.
 
-4. **Use Quark API for In-Place Replacement**
+4. **Use AMD Quark API for In-Place Replacement**
 
-   Apply the Quark API to replace the model's modules with quantized versions in-place.
+   Apply the AMD Quark API to replace the model's modules with quantized versions in-place.
 
 Supported Features
 -------------------
 
-Quark for ONNX supports the following features:
+AMD Quark for ONNX supports the following features:
 
 .. list-table::
    :header-rows: 1
@@ -103,7 +103,7 @@ Here is an introductory example of running a quantization.
     # Quantize the ONNX model and save to specified path
     quantizer.quantize_model(float_model_path, quantized_model_path, calib_data_reader)
 
-For more detailed information, see :ref:`Advanced Quark Features for ONNX <advanced-quark-features-onnx>`.
+For more detailed information, see :ref:`Advanced AMD Quark Features for ONNX <advanced-quark-features-onnx>`.
 
 
 

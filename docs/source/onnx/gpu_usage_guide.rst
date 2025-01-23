@@ -35,7 +35,7 @@ In the quantization workflow, calibration adjusts the model's weights and activa
 Fast Finetune
 -------------
 
-Quark ONNX offers a fast finetuning feature that improves model accuracy after post-training quantization (PTQ). By adjusting the relevant parameters, you can ensure that both the PyTorch training phase and ONNX inference phase utilize GPU acceleration.
+AMD Quark for ONNX offers a fast finetuning feature that improves model accuracy after post-training quantization (PTQ). By adjusting the relevant parameters, you can ensure that both the PyTorch training phase and ONNX inference phase utilize GPU acceleration.
 
 Here is an example configuration for the `adaround` optimization algorithm:
 

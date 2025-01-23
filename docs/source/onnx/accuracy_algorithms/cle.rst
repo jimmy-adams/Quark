@@ -45,7 +45,7 @@ Example
 
 .. note::
 
-   For information on accessing Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <../onnx_examples>`.
+   For information on accessing AMD Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <../onnx_examples>`.
    This example and the relevant files are available at ``/onnx/accuracy_improvement/cle``
 
-This is an :doc:`example <../example_quark_onnx_cle>` of quantizing a resnet152 model using the ONNX quantizer of Quark.
+This :doc:`example <../example_quark_onnx_cle>` demonstrates quantizing a resnet152 model using the AMD Quark ONNX quantizer.

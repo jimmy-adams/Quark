@@ -73,7 +73,7 @@ Detailed Code
         print(f"Predictions for batch {batch_idx}: {predictions}")
 
 
-The input data saved during ONNX inference can serve as a calibration dataset for model quantization. For instructions on how to use the saved NPY data as a calibration dataset, refer to :doc:`Calibration Data Path for Quark Quantizer <./calibration_datasets>`. The output data format saved during inference is as follows:
+The input data saved during ONNX inference can serve as a calibration dataset for model quantization. For instructions on how to use the saved NPY data as a calibration dataset, refer to :doc:`Calibration Data Path for AMD Quark Quantizer <./calibration_datasets>`. The output data format saved during inference is as follows:
 
 For Single-Input Models
 ~~~~~~~~~~~~~~~~~~~~~~~

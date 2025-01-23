@@ -2,8 +2,8 @@ Frequently Asked Questions (FAQ)
 ================================
 
 
-Quark for ONNX
---------------
+AMD Quark for ONNX
+------------------
 
 Model Issues
 ~~~~~~~~~~~~
@@ -14,7 +14,7 @@ Error of "ValueError:Message onnx.ModelProto exceeds maximum protobuf size of 2G
 
 **Solution**:
 
-This error is caused by the input model size exceeding 2GB. Please set optimize_model=False and use_external_data_format=True.
+This error is caused by the input model size exceeding 2GB. Set ``optimize_model=False`` and ``use_external_data_format=True``.
 
 Quantization Issues
 ~~~~~~~~~~~~~~~~~~~
@@ -25,8 +25,8 @@ Error of "onnxruntime.capi.onnxruntime_pybind11_state.RuntimeException: [ONNXRun
 
 **Solution**:
 
-For networks with an ROI head, such as Mask R-CNN or Faster R-CNN, quantization errors may arise if ROIs are not generated in the network.
-Please use quark.onnx.PowerOfTwoMethod.MinMSE or quark.onnx.CalibrationMethod.Percentile quantization and perform inference with real data.
+For networks with an ROI head, such as Mask R-CNN or Faster R-CNN, quantization errors might arise if ROIs are not generated in the network.
+Use quark.onnx.PowerOfTwoMethod.MinMSE or quark.onnx.CalibrationMethod.Percentile quantization and perform inference with real data.
 
 .. raw:: html
 

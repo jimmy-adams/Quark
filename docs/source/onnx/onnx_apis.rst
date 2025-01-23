@@ -1,5 +1,5 @@
-Quark APIs for ONNX
-===================
+AMD Quark APIs for ONNX
+=======================
 
 **User facing APIs:**
 

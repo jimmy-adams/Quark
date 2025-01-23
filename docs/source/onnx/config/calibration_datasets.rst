@@ -1,10 +1,10 @@
 Adding Calibration Datasets
 ===========================
 
-Class DataReader for Quark Quantizer
-------------------------------------
+Class DataReader for AMD Quark Quantizer
+----------------------------------------
 
-Quark for ONNX utilizes ONNX Runtime's `CalibrationDataReader` for normalization during quantization calibration. The following code is an example of how to define the class for the calibration data loader.
+AMD Quark for ONNX utilizes ONNX Runtime's `CalibrationDataReader` for normalization during quantization calibration. The following code is an example of how to define the class for the calibration data loader.
 
 .. code-block:: python
 
@@ -49,10 +49,10 @@ Quark for ONNX utilizes ONNX Runtime's `CalibrationDataReader` for normalization
     input_shape[2], input_shape[3])
 
 
-Calibration Data Path for Quark Quantizer
------------------------------------------
+Calibration Data Path for AMD Quark Quantizer
+---------------------------------------------
 
-Quark for ONNX supports specifying the path to calibration datasets, making it easy to load them for quantization. Currently, this feature only supports data in `.npy` format.
+AMD Quark for ONNX supports specifying the path to calibration datasets, making it easy to load them for quantization. Currently, this feature only supports data in `.npy` format.
 For detailed guidance on creating calibration datasets in NPY format, see :doc:`Generating NPY Calibration Data<./user_guide_onnx_model_inference_save_input_npy>`.
 
 .. note::
@@ -115,8 +115,8 @@ Example Code:
    quantizer = ModelQuantizer(config)
    quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None, calibration_data_path=calib_data_path)
 
-Using Random Data for Quark Quantizer
--------------------------------------
+Using Random Data for AMD Quark Quantizer
+-----------------------------------------
 
 Random Data Calibration uses random numbers when no calibration data is available. To enable this feature, set the `UseRandomData` parameter to `True`. This option is useful for testing but might yield worse quantization results than using a real calibration dataset. It is recommended to use a real calibration dataset when performing static quantization.
 

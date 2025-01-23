@@ -12,7 +12,7 @@ Quantization typically aims to use fewer bits per weight of a high-precision mat
 
 .. math::
 
-   x_Q &= \text{round}\left(\frac{x_R}{s}\right) \in [-128, -127, \ldots, 127] \\
+   x_Q &= \text{round}\left(\frac{x_R}{s}\right) \in [-128, -127,..., 127] \\
    x_R &= s \times x_Q \hspace{3ex}\text{(float value).}
 
 Here, :math:`s` is the **scale** factor, :math:`x_Q` represents a quantized value (e.g., an int8 value), and :math:`x_R` represents the high-precision value (typically float16, bfloat16, or float32).
@@ -64,7 +64,7 @@ where :math:`s_b` stands for the block scale (1st level), and :math:`s_{sb}` sta
 
    MX9, MX6, and MX4 specifications from `[1] <https://arxiv.org/abs/2302.08007>`__.
 
-For example, in the MX9 data type, the block scale :math:`s_b` is an 8-bit (:math:`d_1 = 8`) power of two (within :math:`[2^{-127}, \ldots, 2^{127}]`) scale, shared over :math:`k_1 = 16` values, while the subblock scale :math:`s_{sb}` is a 1-bit (:math:`d_2 = 1`) power of two scale (effectively, :math:`2^{0}` or :math:`2^{-1}`) shared over :math:`k_2 = 2` values.
+For example, in the MX9 data type, the block scale :math:`s_b` is an 8-bit (:math:`d_1 = 8`) power of two (within :math:`[2^{-127}, ..., 2^{127}]`) scale, shared over :math:`k_1 = 16` values, while the subblock scale :math:`s_{sb}` is a 1-bit (:math:`d_2 = 1`) power of two scale (effectively, :math:`2^{0}` or :math:`2^{-1}`) shared over :math:`k_2 = 2` values.
 
 The mantissa bit-width :math:`m` represents the number of bits used to store the quantized value :math:`x_Q`, effectively using :math:`2^m` possible different bins.
 

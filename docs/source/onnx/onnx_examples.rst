@@ -21,8 +21,8 @@ The example folder is in amd_quark.zip.
                   + ...
             + ...
 
-ONNX Examples in Quark for This Release
----------------------------------------
+ONNX Examples in AMD Quark for This Release
+-------------------------------------------
 
 .. toctree::
    :caption: Improving Model Accuracy

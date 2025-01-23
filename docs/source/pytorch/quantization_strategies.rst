@@ -1,24 +1,13 @@
 Quantization Strategies
 =======================
 
-Quark for Pytorch offers three distinct quantization strategies tailored to meet the requirements of various HW backends:
+AMD Quark for Pytorch offers three distinct quantization strategies tailored to meet the requirements of various hardware backends:
 
--  **Post Training Weight-Only Quantization**: The weights are quantized
-   ahead of time but the activations are not quantized(using original
-   float data type) during inference.
+-  **Post Training Weight-Only Quantization**: The weights are quantized ahead of time, but the activations are not quantized (using the original float data type) during inference.
 
--  **Post Training Static Quantization**: Post Training Static
-   Quantization quantizes both the weights and activations in the model.
-   To achieve the best results, this process necessitates calibration
-   with a dataset that accurately represents the actual data, which
-   allows for precise determination of the optimal quantization
-   parameters for activations.
+-  **Post Training Static Quantization**: Quantizes both the weights and activations in the model. To achieve the best results, this process necessitates calibration with a dataset that accurately represents the actual data, which allows for precise determination of the optimal quantization parameters for activations.
 
-- **Post Training Dynamic Quantization**: Dynamic Quantization quantizes
-   the weights ahead of time, while the activations are quantized
-   dynamically at runtime. This method allows for a more flexible
-   approach, especially when the activation distribution is not
-   well-known or varies significantly during inference.
+- **Post Training Dynamic Quantization**: Quantizes the weights ahead of time, while the activations are quantized dynamically at runtime. This method allows for a more flexible approach, especially when the activation distribution is not well-known or varies significantly during inference.
 
 Here is one sample example for different quant strategies:
 
@@ -81,5 +70,5 @@ Here is one sample example for different quant strategies:
    quant_model = quantizer.quantize_model(model, calib_dataloader)
 
 The strategies share the same user API.
-Users simply need to set the strategy through the quantization configuration, as demonstrated in the example above. 
-More details about setting quantization configuration are in the chapter "Configuring Quark for PyTorch"
+You simply need to set the strategy through the quantization configuration, as demonstrated in the previous example.
+For more details about setting quantization configuration, refer to the "Configuring Quark for PyTorch" chapter.

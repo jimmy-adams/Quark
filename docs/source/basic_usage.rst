@@ -1,7 +1,7 @@
 Basic Usage
 ===========
 
-Quark provides a streamlined approach to quantizing models in both PyTorch and ONNX, enabling efficient deployment across various hardware platforms. The following sections provide a basic introduction for each framework.
+AMD Quark provides a streamlined approach to quantizing models in both PyTorch and ONNX, enabling efficient deployment across various hardware platforms. The following sections provide a basic introduction for each framework.
 
 
 .. toctree::
