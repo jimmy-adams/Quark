@@ -17,10 +17,11 @@ import numpy as np
 
 import torch
 import torchvision
+import onnxruntime
 from torchvision import transforms
 from timm.models import create_model
 from timm.data import resolve_data_config
-import onnxruntime
+from quark.onnx.operators.custom_ops import get_library_path
 
 parser = argparse.ArgumentParser(description='ONNX Validation')
 parser.add_argument('data', metavar='DIR', help='path to dataset')
@@ -41,7 +42,7 @@ parser.add_argument('-j',
                     metavar='N',
                     help='number of data loading workers (default: 2)')
 parser.add_argument('-b', '--batch-size', default=100, type=int, metavar='N', help='mini-batch size (default: 100)')
-parser.add_argument('--print-freq', '-p', default=1000, type=int, metavar='N', help='print frequency (default: 1000)')
+parser.add_argument('--print-freq', '-p', default=1, type=int, metavar='N', help='print frequency (default: 1000)')
 parser.add_argument('--gpu', action='store_true', default=False, help='Enable profiler output.')
 
 
@@ -137,8 +138,10 @@ def main():
         sess_options.optimized_model_filepath = args.onnx_output_opt
     if args.gpu:
         providers = ['CUDAExecutionProvider']
+        sess_options.register_custom_ops_library(get_library_path("CUDA"))
     else:
         providers = ['CPUExecutionProvider']
+        sess_options.register_custom_ops_library(get_library_path("CPU"))
 
     if args.onnx_input:
         val_loader = load_loader(args.model_name, args.data, args.batch_size, args.workers)
