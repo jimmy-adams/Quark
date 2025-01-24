@@ -1,19 +1,23 @@
 Best Practices for Post-Training Quantization (PTQ)
 ===================================================
 
-This topic outlines best practices for Post-Training Quantization (PTQ) in Quark PyTorch. It provides guidance on fine-tuning your quantization strategy to address accuracy degradation issues. Below, we use the model ``meta-llama/Llama-3.1-8B-Instruct`` and code files from ``Quark/examples/torch/language_modeling/llm_ptq`` as an example to demonstrate the methodology.
+.. note::  
+  
+    In this documentation, **AMD Quark** is sometimes referred to simply as **"Quark"** for ease of reference. When you  encounter the term "Quark" without the "AMD" prefix, it specifically refers to the AMD Quark quantizer unless otherwise stated. Please do not confuse it with other products or technologies that share the name "Quark."
+
+This topic outlines best practices for Post-Training Quantization (PTQ) in AMD Quark PyTorch. It provides guidance on fine-tuning your quantization strategy to address accuracy degradation issues. Below, we use the model ``meta-llama/Llama-3.1-8B-Instruct`` and code files from ``Quark/examples/torch/language_modeling/llm_ptq`` as an example to demonstrate the methodology.
 
 
 .. figure:: ../_static/best_practice.png
    :align: center
    :width: 85%
 
-   **Figure 1. Best Practices for Quark Torch Quantization**
+   **Figure 1. Best Practices for AMD Quark Torch Quantization**
 
 Exclude Outlier Layers
 ----------------------
 
-Outlier layers can significantly degrade accuracy during quantization. Excluding these layers can enhance the performance of the quantized model. In Quark, you can exclude specific layers using the following commands.
+Outlier layers can significantly degrade accuracy during quantization. Excluding these layers can enhance the performance of the quantized model. In AMD Quark, you can exclude specific layers using the following commands.
 
 .. code-block:: bash
 
@@ -26,7 +30,7 @@ Outlier layers can significantly degrade accuracy during quantization. Excluding
 Apply Quantization Algorithms
 -----------------------------
 
-Quark supports various quantization algorithms specifically designed for Large Language Models (LLMs). You can experiment with the following algorithms to enhance accuracy.
+AMD Quark supports various quantization algorithms specifically designed for Large Language Models (LLMs). You can experiment with the following algorithms to enhance accuracy.
 
 - **AWQ (Activation-aware Weight Quantization)**
 
@@ -75,7 +79,7 @@ AutoSmoothQuant enhances SmoothQuant by automatically selecting the optimal :mat
 
 - **QuaRot**
 
-QuaRot eliminates activation outliers using a rotation technique (Hadamard transform). Quark supports QuaRot algorithm, which can be used as follows.
+QuaRot eliminates activation outliers using a rotation technique (Hadamard transform). AMD Quark supports QuaRot algorithm, which can be used as follows.
 
 .. code-block:: bash
 
@@ -87,7 +91,7 @@ QuaRot eliminates activation outliers using a rotation technique (Hadamard trans
 
 - **Rotation**
 
-QuaRot employs an online Hadamard transform in its algorithm, requiring kernel support for hardware deployment. Inspired by QuaRot and QServer, Quark introduces the "Rotation" method, which enhances accuracy without requiring kernel modifications.
+QuaRot employs an online Hadamard transform in its algorithm, requiring kernel support for hardware deployment. Inspired by QuaRot and QServer, AMD Quark introduces the "Rotation" method, which enhances accuracy without requiring kernel modifications.
 
 .. code-block:: bash
 
@@ -114,17 +118,17 @@ Experimenting with various quantization schemes can help improve accuracy. But k
 
 - **Symmetric vs. Asymmetric:** Try experiment with symmetric or asymmetric quantization based on the model's sensitivity to signed or unsigned values.
 
-- **Data Types (Dtypes):** Quark supports several data types, including INT4, INT8, FP8, MX-FPX, FP16, and BFloat16. Choose proper data type that best balances accuracy and efficiency for your model.
+- **Data Types (Dtypes):** AMD Quark supports several data types, including INT4, INT8, FP8, MX-FPX, FP16, and BFloat16. Choose proper data type that best balances accuracy and efficiency for your model.
 
 - **KV Cache Quantization:** Skipping KV cache quantization typically results in better performance. Try applying this approach to the entire KV cache or specific parts of it may lead to better accuracy.
 
 
-If accuracy issues persist after applying above methods, please consider trying :doc:`Quark's debug tool <debug>` to identify outlier layers and exclude them from quantization.
+If accuracy issues persist after applying above methods, please consider trying :doc:`AMD Quark's debug tool <debug>` to identify outlier layers and exclude them from quantization.
 
 Try QAT
 -------
 
-Quantization-Aware Training (QAT) often delivers superior performance compared to PTQ, as demonstrated in models like ChatGLM-3-6B. Please feel free to use Quark QAT method.
+Quantization-Aware Training (QAT) often delivers superior performance compared to PTQ, as demonstrated in models like ChatGLM-3-6B. Please feel free to use AMD Quark QAT method.
 
 .. raw:: html
 

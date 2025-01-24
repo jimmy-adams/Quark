@@ -1,7 +1,7 @@
 Calibration Methods
 ===================
 
-Quark for PyTorch supports the following calibration methods:
+AMD Quark for PyTorch supports the following calibration methods:
 
 -  **MinMax Calibration Method**: The ``MinMax`` calibration method for
    computing the quantization parameters based on the running min and

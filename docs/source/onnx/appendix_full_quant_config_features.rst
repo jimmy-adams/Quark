@@ -151,7 +151,7 @@ Quantization Configuration
    to convert the input model from float16 to float32 before
    quantization. For float16 models, it is recommended to set this
    parameter to True. The default value is False. When using
-   convert_fp16_to_fp32 in Quark for ONNX, it requires onnxsim to
+   convert_fp16_to_fp32 in AMD Quark for ONNX, it requires onnxsim to
    simplify the ONNX model. Please make sure that onnxsim is installed
    by using 'python -m pip install onnxsim'.
 *  **convert_nchw_to_nhwc**: (Boolean) This parameter controls whether

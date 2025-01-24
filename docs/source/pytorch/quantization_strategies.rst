@@ -71,4 +71,4 @@ Here is one sample example for different quant strategies:
 
 The strategies share the same user API.
 You simply need to set the strategy through the quantization configuration, as demonstrated in the previous example.
-For more details about setting quantization configuration, refer to the "Configuring Quark for PyTorch" chapter.
+For more details about setting quantization configuration, refer to the "Configuring AMD Quark for PyTorch" chapter.

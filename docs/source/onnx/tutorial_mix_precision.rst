@@ -5,11 +5,15 @@
 Mixed Precision
 ===============
 
-As the scale and complexity of AI models continue to grow, optimizing their performance and efficiency has become a top priority. Quantizing models to mixed precision has emerged as a powerful technique, allowing AI practitioners to balance computational speed, memory usage, and model accuracy. In this tutorial, we will introduce the characteristics and usage of Quark-ONNX's mixed precision.
+.. note::  
+  
+    In this documentation, **AMD Quark** is sometimes referred to simply as **"Quark"** for ease of reference. When you  encounter the term "Quark" without the "AMD" prefix, it specifically refers to the AMD Quark quantizer unless otherwise stated. Please do not confuse it with other products or technologies that share the name "Quark."
 
-What is Mixed Precision Quantization?
--------------------------------------
-
+As the scale and complexity of AI models continue to grow, optimizing their performance and efficiency becomes a top priority. Quantizing models to mixed precision emerges as a powerful technique, allowing AI practitioners to balance computational speed, memory usage, and model accuracy. This tutorial introduces the characteristics and usage of AMD Quark for ONNX's mixed precision.  
+  
+What is Mixed Precision Quantization?  
+-------------------------------------  
+  
 Mixed precision quantization involves using different precision levels for different parts of a neural network, such as using 8-bit integers for some layers while retaining higher precision, for example, 16-bit or 32-bit floating point, for others. This approach leverages the fact that not all parts of a model are equally sensitive to quantization. By carefully selecting which parts of the model can tolerate lower precision, you achieve significant computational savings while minimizing the impact on model accuracy.
 
 Benefits of Mixed Precision Quantization
@@ -21,14 +25,14 @@ Benefits of Mixed Precision Quantization
 
 3. **Flexibility**: Mixed precision quantization is adaptable to various types of neural networks and can be tailored to specific hardware capabilities, making it suitable for a wide range of applications.
 
-Mixed Precision Quantization in Quark-ONNX
-----------------------------------------
+Mixed Precision Quantization in AMD Quark for ONNX
+--------------------------------------------------
 
-Quark-ONNX is designed to push the boundaries of what’s possible with mixed precision. Here’s what sets it apart:
+AMD Quark for ONNX is designed to push the boundaries of what is possible with mixed precision. Here is what sets it apart:
 
 1. **Support for All Types of Granularity**
 
-Granularity refers to the level at which precision can be controlled within a model. Quark-ONNX mixed precision supports:
+Granularity refers to the level at which precision can be controlled within a model. AMD Quark for ONNX mixed precision supports:
 
 - **Element-wise Granularity**
 
@@ -44,7 +48,7 @@ Tensor-wise mixed precision enables assigning different precisions to individual
 
 2. **Support for Various Data Types**
 
-Quark-ONNX mixed precision isn’t limited to a few integer data types, it supports a wide range of precisions, including but not limited to:
+AMD Quark for ONNX mixed precision is not limited to a few integer data types, it supports a wide range of precisions, including but not limited to:
 
 - **More Integer Data Types**
 
@@ -66,16 +70,16 @@ Supports all the Microexponents data types, including MX4, MX6 and MX9.
 
 Supports all the Microscaling data types, including MXINT8, MXFP8_E4M3, MXFP8_E5M2, MXFP6_E3M2, MXFP6_E2M3 and MXFP4.
 
-How to enable Mixed Precision in Quark-ONNX?
-------------------------------------------------
+How to Enable Mixed Precision in AMD Quark for ONNX?
+----------------------------------------------------
 
-Next, we will take BF16 mixed with BFP16 as an example to illustrate how to build configurations for mixed precision quantization.
-In fact, users can mix any two other data types equally.
+Here, BF16 mixed with BFP16 is used as an example to illustrate how to build configurations for mixed precision quantization.
+In fact, you can mix any two other data types equally.
 
 - **Element-wise**
 
-In this configuration we assign BFP16 to activations and BFloat16 to weights. Here the BFP16 quantization will be
-executed by BFPFixNeuron, whose default attributes will make it working on BFP16 mode.
+In this configuration, BFP16 is assigned to activations and BFloat16 to weights. Here the BFP16 quantization is
+executed by BFPFixNeuron, whose default attributes make it work on BFP16 mode.
 
 .. code-block:: python
 
@@ -99,7 +103,7 @@ executed by BFPFixNeuron, whose default attributes will make it working on BFP16
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
 
-We can also assign BFloat16 to activations while BFP16 to weights as follows:
+You can also assign BFloat16 to activations while BFP16 to weights as follows:
 
 .. code-block:: python
 
@@ -112,8 +116,8 @@ We can also assign BFloat16 to activations while BFP16 to weights as follows:
 
 - **Layer-wise**
 
-This is one of the common configurations to deploy model on hardware devices, where the computationally intensive layers are quantized
-into BFP16 to maintain accuracy while improving computational efficiency, and the remaining layers are quantized into BFloat16.
+This is one of the common configurations for deploying models on hardware devices, where the computationally intensive layers are quantized into BFP16 to maintain accuracy while improving computational efficiency, and the remaining layers are quantized into BFloat16.  
+
 
 .. code-block:: python
 
@@ -131,9 +135,9 @@ into BFP16 to maintain accuracy while improving computational efficiency, and th
        },
    )
 
-At this point, there will be many tensors on the precision boundary whose consumers have different precision from the producers.
+At this point, there are many tensors on the precision boundary whose consumers have different precision from the producers.
 Some backend compilers require that two types of quantization nodes exist simultaneously on these tensors, such as inserting
-BFPFixNeuron of BFP16 and VitisQDQ pair of BF16 onto the same tensor. In this case, the "DualQuantNodes" option can be enabled.
+BFPFixNeuron of BFP16 and VitisQDQ pair of BF16 onto the same tensor. In this case, you can enable the ``DualQuantNodes`` option.
 
 .. code-block:: python
 
@@ -156,7 +160,7 @@ BFPFixNeuron of BFP16 and VitisQDQ pair of BF16 onto the same tensor. In this ca
 
 Certain tensors in a neural network are particularly sensitive to quantization, including weight and activation tensors. Applying
 appropriate precision for these sensitive tensors can help maintain model accuracy while reaping the benefits of quantization.
-Therefore, after identifying these tensors through sensitivity analysis, we can set the precision separately for these tensors.
+Therefore, after identifying these tensors through sensitivity analysis, you can set the precision separately for these tensors.
 
 .. code-block:: python
 
@@ -175,7 +179,7 @@ Therefore, after identifying these tensors through sensitivity analysis, we can 
        },
    )
 
-We can also assign more data types to more tensors as needed, for example:
+You can also assign more data types to more tensors as needed, for example:
 
 .. code-block:: python
 
@@ -196,12 +200,12 @@ We can also assign more data types to more tensors as needed, for example:
    )
 
 Automatic Mixed Precision based on Sensitivity Analysis
-------------------------------------------------
+--------------------------------------------------------
 
-The above are manually specified mixed precision, but in the practical applications automatically identifying sensitive layers and then
-applying mixed precision will be more critical.
+The previous examples are manually specified mixed precision, but in the practical applications automatically identifying sensitive layers and then
+applying mixed precision becomes more critical.
 
-Quark-ONNX supports automatic mixed precision and follows the steps below.
+AMD Quark for ONNX supports automatic mixed precision as follows:
 
 **Step 1** Sensitivity analysis. This step can involve profiling the model with a new precision settings and measuring the impact on accuracy.
 
@@ -243,7 +247,7 @@ how to use the L2 Norm metric to achieve automatic mixed precision:
    # and a data reader for calibration.
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
-For a detailed example of using Top1 metric for mixed precision, please refer to this :doc:`Mixed Precision Example <example_quark_onnx_mixed_precision>`.
+For a detailed example of using Top1 metric for mixed precision, refer to the :doc:`Mixed Precision Example <example_quark_onnx_mixed_precision>`.
 
 .. raw:: html
 

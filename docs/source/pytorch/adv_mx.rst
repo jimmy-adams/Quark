@@ -4,7 +4,7 @@ Using MX (Microscaling)
 Introduction
 ------------
 
-This tutorial explains how to use MX data types with Quark.
+This tutorial explains how to use MX data types with AMD Quark.
 
 MX is a new family of quantization data types defined by this `specification <https://www.opencompute.org/documents/ocp-microscaling-formats-mx-v1-0-spec-final-pdf>`__ and explored thoroughly in `Microscaling Data Formats for Deep Learning <https://arxiv.org/abs/2310.10537>`__.
 
@@ -12,11 +12,11 @@ The key feature of MX is that it subdivides tensors into arbitrary blocks of ele
 
 This allows for better accuracy with more fine-grained scaling while still reducing storage and computational requirements.
 
-How to use MX in Quark
-----------------------
+How to use MX in AMD Quark
+--------------------------
 
-1. Install Quark
-~~~~~~~~~~~~~~~~
+1. Install AMD Quark
+~~~~~~~~~~~~~~~~~~~~
 
 Follow the steps in the :doc:`installation guide <../install>`.
 

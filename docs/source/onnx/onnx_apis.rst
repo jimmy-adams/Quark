@@ -20,4 +20,4 @@ AMD Quark APIs for ONNX
   License
   #####################################
 
-  Quark is licensed under MIT License. Refer to the LICENSE file for the full license text and copyright notice.
+  AMD Quark is licensed under MIT License. Refer to the LICENSE file for the full license text and copyright notice.

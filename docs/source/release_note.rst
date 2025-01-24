@@ -4,7 +4,7 @@ Release Notes
 New Features (Version 0.6.0)
 ----------------------------
 
--  **Quark for PyTorch**
+-  **AMD Quark for PyTorch**
 
    -  Model Support:
 
@@ -36,7 +36,7 @@ New Features (Version 0.6.0)
 
       -  Supported LLM pruning algorithm.
 
--  **Quark for ONNX**
+-  **AMD Quark for ONNX**
 
    -  Model Support:
 
@@ -68,14 +68,14 @@ New Features (Version 0.6.0)
 New Features (Version 0.5.1)
 ----------------------------
 
--  **Quark for PyTorch**
+-  **AMD Quark for PyTorch**
 
    -  Export Modifications:
 
       -  Ignore the configuration of preprocessing algorithms when exporting Json-safetensors format
       -  Remove sub-directory in the exporting path.
 
--  **Quark for ONNX**
+-  **AMD Quark for ONNX**
 
    -  ONNX Quantizer Enhancements:
 
@@ -84,7 +84,7 @@ New Features (Version 0.5.1)
 New Features (Version 0.5.0)
 ----------------------------
 
--  **Quark for PyTorch**
+-  **AMD Quark for PyTorch**
 
    -  Model Support:
 
@@ -119,7 +119,7 @@ New Features (Version 0.5.0)
       -  Supported reloading function of Json-Safetensors export format.
       -  Enhanced quantization configuration in Json-Safetensors export format.
 
--  **Quark for ONNX**
+-  **AMD Quark for ONNX**
 
    -  ONNX Quantizer Enhancements:
 
@@ -141,7 +141,7 @@ New Features (Version 0.5.0)
 New Features (Version 0.2.0)
 ----------------------------
 
--  **Quark for PyTorch**
+-  **AMD Quark for PyTorch**
 
    -  **PyTorch Quantizer Enhancements**:
 
@@ -167,7 +167,7 @@ New Features (Version 0.2.0)
       -  Provided the integrated example with APL (AMD Pytorch-light, internal project name), supporting the invocation of APL's INT-K, BFP16, and BRECQ.
       -  Introduced the experimental Quark extension interface, enabling seamless integration of Brevitas for Stable Diffusion and Imagenet classification model quantization.
 
--  **Quark for ONNX**
+-  **AMD Quark for ONNX**
 
    -  **ONNX Quantizer Enhancements**:
 
@@ -213,7 +213,7 @@ New Features (Version 0.2.0)
 New Features (Version 0.1.0)
 ----------------------------
 
--  **Quark for PyTorch**
+-  **AMD Quark for PyTorch**
 
    -  **Pytorch Quantizer Enhancements**:
 

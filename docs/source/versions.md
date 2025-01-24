@@ -4,7 +4,7 @@
   <meta name="keywords" content="documentation, release history, Quark, AMD">
 </head>
 
-# Quark release history
+# AMD Quark release history
 
 | Version                                             | Release date        |
 | --------------------------------------------------- | ------------------- |

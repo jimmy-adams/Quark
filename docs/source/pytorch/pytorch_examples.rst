@@ -26,7 +26,7 @@ The example folder is in amd_quark.zip.
    :maxdepth: 1
 
    Diffusion Model Quantization <example_quark_torch_diffusers>
-   Quark Extension for Brevitas Integration <example_quark_torch_brevitas>
+   AMD Quark Extension for Brevitas Integration <example_quark_torch_brevitas>
    Integration with AMD Pytorch-light (APL) <example_quark_torch_pytorch_light>
    Language Model Pruning <example_quark_torch_llm_pruning>
    Language Model PTQ <example_quark_torch_llm_ptq>

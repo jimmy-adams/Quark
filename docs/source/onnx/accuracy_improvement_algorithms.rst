@@ -2,7 +2,7 @@ Accuracy Improvement Algorithms
 ===============================
 
 
-Quark for ONNX provides several techniques to improve the accuracy for quantized models after PTQ.
+AMD Quark for ONNX provides several techniques to improve the accuracy for quantized models after PTQ.
 
 
 .. toctree::

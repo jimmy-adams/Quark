@@ -5,17 +5,16 @@
 Introduction
 ============
 
-BFloat16 (Brain Floating Point 16) is a floating-point data format used in deep learning to
-reduce memory usage and computation while maintaining sufficient numerical precision.
-Unlike other quantization formats like INT8 or FP16, BF16 maintains the same range as FP32 but
-reduces precision, making it particularly useful for training and inference in neural networks.
+.. note::  
+  
+    In this documentation, **AMD Quark** is sometimes referred to simply as **"Quark"** for ease of reference. When you  encounter the term "Quark" without the "AMD" prefix, it specifically refers to the AMD Quark quantizer unless otherwise stated. Please do not confuse it with other products or technologies that share the name "Quark."
 
-AMD accelerators like latest CPU, NPU and GPU devices support BF16 natively, enabling faster matrix
-operations and reducing latency. In this tutorial, we will explain how to quantize a model into
-BF16 using Quark.
+BFloat16 (Brain Floating Point 16) is a floating-point data format used in deep learning to reduce memory usage and computation while maintaining sufficient numerical precision. Unlike other quantization formats like INT8 or FP16, BF16 maintains the same range as FP32 but reduces precision, making it particularly useful for training and inference in neural networks.
 
-BF16 quantization in Quark for ONNX
------------------------------------
+AMD accelerators like latest CPU, NPU and GPU devices support BF16 natively, enabling faster matrix operations and reducing latency. In this tutorial, we will explain how to quantize a model into BF16 using AMD Quark.
+
+BF16 quantization in AMD Quark for ONNX
+---------------------------------------
 
 Here is a simple example of how to enable BF16 quantization.
 
@@ -37,17 +36,17 @@ Here is a simple example of how to enable BF16 quantization.
 
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
-The BF16 quantization in the above example inserts a custom Q/DQ pair for each tensor, which
+The BF16 quantization in the previous example inserts a custom Q/DQ pair for each tensor, which
 converts the model weights and activations from FP32 to BF16 directly, just as most frameworks do.
 
 In fact, BF16 has the same range as FP32, but with only 7 bits for the mantissa, it sacrifices
 precision. This means small differences between numbers can disappear, which can amplify
 numerical instability and cause overflow problems.
 
-To address the overflow issue in BF16 quantization, we can apply calibration and re-scale
+To address the overflow issue in BF16 quantization, you can apply calibration and re-scale
 weights and activations to better align with dynamic range and utilize the dense numeric
-area near zero of BF16. Users to enable this just set 'WeightScaled' or 'ActivationScaled'
-in extra options if seeing overflow issues.
+area near zero of BF16. To enable this, set ``WeightScaled`` or ``ActivationScaled``
+in extra options if you are seeing overflow issues.
 
 .. code:: python
 
@@ -61,7 +60,8 @@ in extra options if seeing overflow issues.
                                      }
                                     )
 
-*Note* : When inference with ONNXRuntime, we need to register the custom op's so(Linux) or dll(Windows) file in the ORT session options.
+.. note::
+    When inference with ONNXRuntime, you need to register the custom OPs so(Linux) or dll(Windows) file in the ORT session options.
 
 .. code:: python
 
@@ -82,11 +82,11 @@ in extra options if seeing overflow issues.
     sess_options.register_custom_ops_library(get_library_path(device))
     session = onnxruntime.InferenceSession(onnx_model_path, sess_options, providers=providers)
 
-How to further improve the accuracy for BF16 quantization?
+How to Further Improve the Accuracy for BF16 Quantization?
 ----------------------------------------------------------
 
-We can finetune the quantized model to further improve the accuracy of BF16 quantization.
-The Fast Finetuning function in Quark for ONNX includes two algorithms AdaRound and AdaQuant.
+You can finetune the quantized model to further improve the accuracy of BF16 quantization.
+The Fast Finetuning function in AMD Quark for ONNX includes two algorithms: AdaRound and AdaQuant.
 There is no explicit rounding in BF16 quantization, so only AdaQuant can be used.
 
 .. code:: python

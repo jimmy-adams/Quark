@@ -1,18 +1,22 @@
-Quark for PyTorch
-=================
+AMD Quark for PyTorch
+=====================
 
-Quantizing a floating-point model with Quark for PyTorch involves the following high-level steps:
+.. note::  
+  
+    In this documentation, **AMD Quark** is sometimes referred to simply as **"Quark"** for ease of reference. When you  encounter the term "Quark" without the "AMD" prefix, it specifically refers to the AMD Quark quantizer unless otherwise stated. Please do not confuse it with other products or technologies that share the name "Quark."
+
+Quantizing a floating-point model with AMD Quark for PyTorch involves the following high-level steps:
 
 1. Load the original floating-point model.
 2. Set the quantization configuration.
 3. Define the data loader.
-4. Use the Quark API to perform an in-place replacement of the model's modules with quantized modules.
+4. Use the AMD Quark API to perform an in-place replacement of the model's modules with quantized modules.
 5. (Optional) Export the quantized model to other formats, such as ONNX.
 
 Supported Features
 ------------------
 
-Quark for PyTorch supports the following key features:
+AMD Quark for PyTorch supports the following key features:
 
 +--------------------+-------------------------------------------------+
 | Feature Name       | Feature Value                                   |
@@ -105,5 +109,5 @@ If the code runs successfully, the terminal displays [QUARK-INFO]:
 Model quantization has been completed.
 
 For more detailed information, see the section on
-:ref:`Advanced Quark Features for PyTorch <advanced-quark-features-pytorch>`.
+:ref:`Advanced AMD Quark Features for PyTorch <advanced-quark-features-pytorch>`.
 

@@ -1,7 +1,7 @@
-Best Practice for Ryzen AI in Quark ONNX
-===================================================
+Best Practice for Ryzen AI in AMD Quark ONNX
+============================================
 
-This topic outlines best practice for Post-Training Quantization (PTQ) in Quark ONNX. It provides guidance on fine-tuning your quantization strategy to meet target quantization accuracy.
+This topic outlines the best practice for Post-Training Quantization (PTQ) in AMD Quark ONNX. It provides guidance on fine-tuning your quantization strategy to meet target quantization accuracy.
 
 
 .. figure:: ../../../docs/source/_static/best_practice_in_quark_onnx.png
@@ -11,7 +11,7 @@ This topic outlines best practice for Post-Training Quantization (PTQ) in Quark 
    **Figure 1. Best Practices for Quark ONNX Quantization**
 
 Pip Requirements
-----------------------
+----------------
 
 Install the necessary python packages:
 
@@ -30,9 +30,9 @@ Download the ONNX float model from the `onnx/models <https://github.com/onnx/mod
 
 
 Prepare Calibration Data
------------------------------
+------------------------
 
-You can provide a folder containing PNG or JPG files as calibration data folder. For example, you can download images from https://github.com/microsoft/onnxruntime-inference-examples/tree/main/quantization/image_classification/cpu/test_images as a quick start. Specifically, you can provide the preprocessing code at line 63 in quantize_quark.py
+You can provide a folder containing PNG or JPG files as calibration data folder. For example, you can download images from https://github.com/microsoft/onnxruntime-inference-examples/tree/main/quantization/image_classification/cpu/test_images as a quick start. Specifically, you can provide the preprocessing code at line 63 in ``quantize_quark.py``
 
 ::
 
@@ -41,7 +41,7 @@ You can provide a folder containing PNG or JPG files as calibration data folder.
 
 
 Quantization
------------------------------
+------------
 
 - **XINT8**
 
@@ -90,7 +90,8 @@ BFLOAT16 (BF16) is a 16-bit floating-point format designed for machine learning.
 
 - **BFP16**
 
-Block Floating Point (BFP) quantization computational complexity by grouping numbers to share a common exponent, preserving accuracy efficiently. BFP has both reduced storage requirements and high quantization precision.
+Block Floating Point (BFP) quantization reduces computational complexity by grouping numbers to share a common exponent, thereby preserving accuracy efficiently. BFP offers both reduced storage requirements and high quantization precision.  
+
 
 .. code-block:: bash
 
@@ -101,7 +102,7 @@ Block Floating Point (BFP) quantization computational complexity by grouping num
 
 - **CLE**
 
-The CLE (Cross Layer Equalization) algorithm is a quantization technique that balances weights across layers by scaling them proportionally, aiming to reduce accuracy loss and improve robustness in low-bit quantized neural networks. Taking XINT8 as the example:
+The CLE (Cross Layer Equalization) algorithm is a quantization technique that balances weights across layers by scaling them proportionally, aiming to reduce accuracy loss and improve robustness in low-bit quantized neural networks. Consider XINT8 as the example:
 
 .. code-block:: bash
 
@@ -113,7 +114,7 @@ The CLE (Cross Layer Equalization) algorithm is a quantization technique that ba
 
 - **ADAROUND**
 
-ADAROUND (Adaptive Rounding) is a quantization algorithm that optimizes the rounding of weights by minimizing the reconstruction error, ensuring better accuracy retention for neural networks in post-training quantization. Taking XINT8 as the example:
+ADAROUND (Adaptive Rounding) is a quantization algorithm that optimizes the rounding of weights by minimizing the reconstruction error, ensuring better accuracy retention for neural networks in post-training quantization. Consider XINT8 as the example:
 
 .. code-block:: bash
 
@@ -127,7 +128,7 @@ ADAROUND (Adaptive Rounding) is a quantization algorithm that optimizes the roun
 
 - **ADAQUANT**
 
-ADAQUANT (Adaptive Quantization) is a post-training quantization algorithm that optimizes quantization parameters by minimizing layer-wise reconstruction errors, enabling improved accuracy for low-bit quantized neural networks. Taking XINT8 as the example:
+ADAQUANT (Adaptive Quantization) is a post-training quantization algorithm that optimizes quantization parameters by minimizing layer-wise reconstruction errors, enabling improved accuracy for low-bit quantized neural networks. Consider XINT8 as the example:
 
 .. code-block:: bash
 
@@ -141,7 +142,7 @@ ADAQUANT (Adaptive Quantization) is a post-training quantization algorithm that 
 
 - **Exclude Nodes**
 
-Excluding some nodes means that these nodes will be quantized. The method can improve quantization accuracy. Taking XINT8 as the example:
+Excluding some nodes means that these nodes are quantized. The method can improve quantization accuracy. Consider XINT8 as the example:
 
 .. code-block:: bash
 

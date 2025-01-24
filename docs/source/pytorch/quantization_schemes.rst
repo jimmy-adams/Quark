@@ -1,7 +1,7 @@
 Quantization Schemes
 ====================
 
-Quark for PyTorch is capable of handling ``per tensor``, ``per channel``
+AMD Quark for PyTorch is capable of handling ``per tensor``, ``per channel``
 , and ``per group`` quantization, supporting both symmetric and asymmetric
 methods.
 

@@ -1,7 +1,11 @@
 Activation/weight smoothing (SmoothQuant)
 =========================================
 
-Quark supports through ``quark.torch`` a pre-processing step called SmoothQuant, introduced in `SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models <https://arxiv.org/abs/2211.10438>`__. Other libraries (for example, Brevitas) sometimes refer to SmoothQuant as **activation equalization**.
+.. note::  
+  
+    In this documentation, **AMD Quark** is sometimes referred to simply as **"Quark"** for ease of reference. When you  encounter the term "Quark" without the "AMD" prefix, it specifically refers to the AMD Quark quantizer unless otherwise stated. Please do not confuse it with other products or technologies that share the name "Quark."
+
+AMD Quark supports through ``quark.torch`` a pre-processing step called SmoothQuant, introduced in `SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models <https://arxiv.org/abs/2211.10438>`__. Other libraries (for example, Brevitas) sometimes refer to SmoothQuant as **activation equalization**.
 
 The key idea of SmoothQuant is to apply a non-destructive rescaling on the weights and activations in order to balance out the distribution of the two. This means that SmoothQuant can be applied on a model alone, without quantization, and the model outputs would be identical to the original output.
 
@@ -27,14 +31,14 @@ where :math:`s` is called a called the *scaling factor*, which is a scalar or of
 
 As weights are frozen/fixed at inference time, the scale :math:`s^T` can be fused ahead of time into an updated weight :math:`W' = s^TW`.
 
-For activations, the scaling factor :math:`\frac{1}{s}` can be fused into a frozen preceding layer (quark approach), or in the worse case added as a pointwise ``mul`` node in the graph.
+For activations, the scaling factor :math:`\frac{1}{s}` can be fused into a frozen preceding layer (AMD Quark approach), or in the worse case added as a pointwise ``mul`` node in the graph.
 
 In practice, for transformer-based networks, SmoothQuant is easily applied on the QKV projection, as well as on the first linear of the MLP (multi-layer perceptron) layer, as seen on the figure below. SmoothQuant may be applied on some other linear layers, for which special care needs to be taken when fusing the activation scale in the preceding layer:
 
 * ``Linear1 -> activation -> Linear2``: This works well if the activation is pointwise linear (which may not be the case). Note however that the fusing of :math:`\frac{1}{s_2}` into ``Linear1`` weight might compromise its quantization.
 * ``Linear1 -> any linear op -> Linear2``: The fusing of :math:`\frac{1}{s_2}` into ``Linear1`` weight might compromise its quantization.
 
-SmoothQuant implementation in Quark supports these cases as well.
+SmoothQuant implementation in AMD Quark supports these cases as well.
 
 .. figure:: ../_static/smoothquant/llama.png
    :align: center
@@ -98,7 +102,7 @@ In fact, we can verify the idea that SmoothQuant helps with lowering the output 
             def __init__(self):
                 super().__init__()
 
-                # We put the Linear + LayerNorm in a ModuleList, which is expected by Quark,
+                # We put the Linear + LayerNorm in a ModuleList, which is expected by AMD Quark,
                 # as the implementation is tailored for multi-layer transformer models.
                 self.layers = nn.ModuleList([MySubModule() for i in range(1)])
 
@@ -192,7 +196,7 @@ As seen on the figures, we can afford increasing weight quantization relative er
 Using SmoothQuant in ``quark.torch``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The implementation of SmoothQuant in Quark is designed for LLM models. One needs to define a pre-processing configuration:
+The implementation of SmoothQuant in AMD Quark is designed for LLM models. One needs to define a pre-processing configuration:
 
 .. code:: python
 

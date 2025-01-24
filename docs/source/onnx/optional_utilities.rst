@@ -14,7 +14,7 @@ Tips:
 
 1. Before exporting, perform `model.eval()`.
 2. Models with opset 17 are recommended.
-3. For NPU_CNN platforms, dynamic input shapes are currently not supported, and only a batch size of 1 is allowed. Ensure that the shape of the input is fixed, and the batch dimension is set to 1.
+3. NPU_CNN platforms do not support dynamic input shapes and allow only a batch size of 1. Ensure that the input shape is fixed and the batch dimension is set to 1.
 
 Example code:
 
@@ -29,24 +29,25 @@ Example code:
        output_names=['output'],
    )
 
-- **Opset Versions**: Models with opset 17 are recommended. Models must be opset 10 or higher to be quantized. Models with opset lower than 10 should be reconverted to ONNX from their original framework using a later opset. Alternatively, you can refer to the usage of the version converter for `ONNX Version Converter <https://github.com/onnx/onnx/blob/main/docs/VersionConverter.html>`__. Opset 10 does not support some node fusions and might not achieve the best performance. We recommend updating the model to opset 17 for better performance. Moreover, per-channel quantization is supported for opset 13 or higher versions.
+- **Opset Versions**: Models with opset 17 are recommended. Models must use opset 10 or higher to be quantized. If models use an opset lower than 10, you should reconvert them to ONNX from their original framework using a later opset. Alternatively, refer to the usage of the version converter for the `ONNX Version Converter <https://github.com/onnx/onnx/blob/main/docs/VersionConverter.html>`__. Opset 10 does not support some node fusions and might not achieve the best performance. We recommend updating the model to opset 17 for better performance. Moreover, per-channel quantization is supported for models using opset 13 or higher.
 
-- **Large Models > 2GB**: Because of the 2GB file size limit of Protobuf, for ONNX models exceeding 2GB, additional data is stored separately. Ensure that the ``.onnx`` and the data files are placed in the same directory. Also, set the ``use_external_data_format`` parameter to ``True`` for large models when quantizing.
+- **Large Models > 2GB**: Because of the 2 GB file size limit of Protobuf, additional data for ONNX models exceeding 2 GB is stored separately. Ensure that the ``.onnx`` file and the data files are placed in the same directory. Also, set the ``use_external_data_format`` parameter to ``True`` for large models when quantizing.  
+
 
 Pre-processing on the Float Model
 ---------------------------------
 
 Pre-processing is the transformation of a float model to prepare it for quantization. It consists of the following three optional steps:
 
-- Symbolic shape inference: This is best suited for transformer models.
-- Model Optimization: This step uses the ONNX Runtime native library to rewrite the computation graph, including merging computation nodes and eliminating redundancies to improve runtime efficiency.
-- ONNX shape inference.
+- **Symbolic shape inference**: This step is best suited for transformer models.
+- **Model optimization**: This step uses the ONNX Runtime native library to rewrite the computation graph, including merging computation nodes and eliminating redundancies to improve runtime efficiency.
+- **ONNX shape inference**.
 
 The goal of these steps is to improve quantization quality. The ONNX Runtime quantization tool works best when the tensor's shape is known. Both symbolic shape inference and ONNX shape inference help determine tensor shapes. Symbolic shape inference works best with transformer-based models, and ONNX shape inference works with other models.
 
-Model optimization performs certain operator fusions that make the quantization tool's job easier. For instance, a Convolution operator followed by BatchNormalization can be fused into one during optimization, which can be quantized very efficiently.
+Model optimization performs certain operator fusions that make the quantization tool's job easier. For instance, a convolution operator followed by batch normalization can be fused into one during optimization, which can be quantized very efficiently.
 
-Unfortunately, a known issue in ONNX Runtime is that model optimization cannot output a model size greater than 2GB. So for large models, optimization must be skipped.
+Unfortunately, a known issue in ONNX Runtime is that model optimization cannot output a model size greater than 2 GB. Therefore, for large models, optimization must be skipped.
 
 The pre-processing API is in the Python module ``onnxruntime.quantization.shape_inference``, function ``quant_pre_process()``.
 
@@ -72,8 +73,8 @@ The pre-processing API is in the Python module ``onnxruntime.quantization.shape_
 **Arguments**
 
 - **input_model_path**: (String) This parameter specifies the file path of the input model that is to be pre-processed for quantization.
-- **output_model_path**: (String) This parameter specifies the file path where the pre-processed model will be saved.
-- **skip_optimization**: (Boolean) This flag indicates whether to skip the model optimization step. If set to True, model optimization will be skipped, which may cause ONNX shape inference failure for some models. The default value is False.
+- **output_model_path**: (String) This parameter specifies the file path where the pre-processed model is saved.
+- **skip_optimization**: (Boolean) This flag indicates whether to skip the model optimization step. If set to True, model optimization is skipped, which may cause ONNX shape inference failure for some models. The default value is False.
 - **skip_onnx_shape**: (Boolean) This flag indicates whether to skip the ONNX shape inference step. The symbolic shape inference is most effective with transformer-based models. Skipping all shape inferences may reduce the effectiveness of quantization, as a tensor with an unknown shape cannot be quantized. The default value is False.
 - **skip_symbolic_shape**: (Boolean) This flag indicates whether to skip the symbolic shape inference step. Symbolic shape inference is most effective with transformer-based models. Skipping all shape inferences may reduce the effectiveness of quantization, as a tensor with an unknown shape cannot be quantized. The default value is False.
 - **auto_merge**: (Boolean) This flag determines whether to automatically merge symbolic dimensions when a conflict occurs during symbolic shape inference. The default value is False.
@@ -103,7 +104,7 @@ If BFP/BF16/FP16/int32 data types are used in the quantized model, it is necessa
 Dumping the Simulation Results
 ------------------------------
 
-Sometimes after deploying the quantized model, it is necessary to compare the simulation results on the CPU/GPU and the output values on the DPU. You can use the `dump_model` of the AMD Quark ONNX API to dump the simulation results with the quantized_model. Currently, only the models containing FixNeuron nodes support this feature. For models using `QuantFormat.QDQ`, you can set `dump_float` to True to save float data for all nodes' results.
+Sometimes after deploying the quantized model, it is necessary to compare the simulation results on the CPU/GPU and the output values on the DPU. You can use the ``dump_model`` of the AMD Quark ONNX API to dump the simulation results with the quantized_model. Currently, only the models containing FixNeuron nodes support this feature. For models using ``QuantFormat.QDQ``, you can set ``dump_float`` to True to save float data for all nodes' results.
 
 .. code-block:: python
 
@@ -119,10 +120,10 @@ Sometimes after deploying the quantized model, it is necessary to compare the si
 **Arguments**
 
 - **model**: (String) This parameter specifies the file path of the quantized model whose simulation results are to be dumped.
-- **dump_data_reader**: (CalibrationDataReader or None) This parameter is a data reader that is used for the dumping process. The first batch will be taken as input. If you wish to use random data for a quick test, you can set `dump_data_reader` to None. The default value is None.
+- **dump_data_reader**: (CalibrationDataReader or None) This parameter is a data reader that is used for the dumping process. The first batch is taken as input. If you wish to use random data for a quick test, you can set `dump_data_reader` to None. The default value is None.
 - **random_data_reader_input_shape**: (Dict) It is required to use a dict {name: shape} to specify a certain input. For example, `RandomDataReaderInputShape={"image": [1, 3, 224, 224]}` for the input named "image". The default value is an empty dict {}.
-- **dump_float**: (Boolean) This flag determines whether to dump the floating-point value of nodes' results. If set to True, the float values will be dumped. Note that this may require a lot of storage space. The default value is False.
-- **output_dir**: (String) This parameter specifies the directory where the dumped simulation results will be saved. After successful execution of the function, dump results are generated in this specified directory. The default value is './dump_results'.
+- **dump_float**: (Boolean) This flag determines whether to dump the floating-point value of nodes' results. If set to True, the float values are dumped. Note that this may require a lot of storage space. The default value is False.
+- **output_dir**: (String) This parameter specifies the directory where the dumped simulation results are saved. After successful execution of the function, dump results are generated in this specified directory. The default value is './dump_results'.
 
 .. note::
    The `batch_size` of the `dump_data_reader` is better set to 1 for DPU debugging.
