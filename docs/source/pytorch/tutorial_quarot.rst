@@ -3,19 +3,9 @@ Rotation-based quantization with QuaRot
 
 QuaRot is a rotation-based quantization method that inserts rotation matrices into a model to reduce outliers. Reducing outliers has the effect of significantly improving quantization accuracy. To explain the idea, consider the vector [1, 10]. This has an "outlier", 10. If we rotate it by 45 degrees clockwise, we get [7.7782, 6.3640]: the values are closer together, the "outlier" removed. In rotation-based quantization we apply this idea to tensors that are much larger than 2x1 vectors. To be precise, we insert a rotation matrix before quantization, and its inverse after quantization. Thus at a floating point level the network is unchanged, but the quantized network should have much better accuracy. 
 
-The QuaRot method uses Hadamard matrices for rotations. An :math:`n x n` Hadamard matrix is an orthogonal matrix of the form :math:`\frac{1}{sqrt{n}}A`, where the entries of :math:`A` are all :math:`1` and :math:`-1`. Hadamard rotation are a standard choice for rotation matrices and Hadamard transforms can often be sped up by hardware-optimized kernels. In 2D, there are 4 Hadamard rotations: 45 degrees and 135 degrees clockwise, and 45 degrees and 135 degrees counterclockwise.
+The QuaRot method uses Hadamard matrices for rotations. An :math:`n x n` Hadamard matrix is an orthogonal matrix of the form :math:`\frac{1}{sqrt{n}}A`, where the entries of :math:`A` are all :math:`1` and :math:`-1` (see `QuaRot: Outlier-Free 4-Bit Inference in Rotated LLMs <https://arxiv.org/pdf/2404.00456>`_). Hadamard rotation are a standard choice for rotation matrices and Hadamard transforms can often be sped up by hardware-optimized kernels. In 2D, there are 4 Hadamard rotations: 45 degrees and 135 degrees clockwise, and 45 degrees and 135 degrees counterclockwise.
 
-.. figure:: ../_static/quarot/hadamard_matrices.png
-   :align: center
-   :scale: 45 %
-
-QuaRot inserts 4 fundamental rotations into the model: we call these rotations as R1, R2, R3 and R4. R1 and R2 are offline rotations, and are incorporated directly into the weights of the model. R3 and R4 are online operations. They incur a small performance overhead since we are adding new operations into the graph of the model. But using kernels for fast Hadamard transforms, these can be sped up if necessary.
-
-.. figure:: ../_static/quarot/four_rotations.png
-   :align: center
-   :scale: 45 %
-
-   Inserting four rotations, diagram from the paper `SpinQuant: LLM quantization with learned rotations <https://arxiv.org/abs/2405.16406>`__.
+QuaRot inserts 4 fundamental rotations into the model: we call these rotations as R1, R2, R3 and R4 (see `SpinQuant: LLM quantization with learned rotations <https://arxiv.org/abs/2405.16406>`_). R1 and R2 are offline rotations, and are incorporated directly into the weights of the model. R3 and R4 are online operations. They incur a small performance overhead since we are adding new operations into the graph of the model. But using kernels for fast Hadamard transforms, these can be sped up if necessary.
 
 As we can see, R3 and R4 are online operations. R3 is only needed if we are doing KV cache quantization, and R4 is only needed if we are doing activation quantization.
 
