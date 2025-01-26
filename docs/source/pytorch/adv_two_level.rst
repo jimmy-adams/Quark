@@ -42,6 +42,7 @@ Another strategy to balance quantization error with the number of bits per weigh
 Two-level Quantization: MX6 and MX9 Data Types
 ----------------------------------------------
 
+Refer to MX9, MX6, and MX4 specifications in `[1] <https://arxiv.org/abs/2302.08007>`__. 
 The MX6 and MX9 data types leverage both the granularity of the scale factors and the precision allocated to them to:
 
 - Minimize the number of bits per weight
@@ -61,12 +62,6 @@ where :math:`s_b` stands for the block scale (1st level), and :math:`s_{sb}` sta
    :width: 75%
 
    A dummy example for a two-level quantization scheme, with the block size :math:`k_1 = 6`. The different colors for :math:`s_{sb}` indicate different values per subblock.
-
-.. figure:: ../_static/quant/mx6_mx9_spec.png
-   :align: center
-   :width: 75%
-
-   MX9, MX6, and MX4 specifications from `[1] <https://arxiv.org/abs/2302.08007>`__.
 
 For example, in the MX9 data type, the block scale :math:`s_b` is an 8-bit (:math:`d_1 = 8`) power of two (within :math:`[2^{-127}, ..., 2^{127}]`) scale, shared over :math:`k_1 = 16` values, while the subblock scale :math:`s_{sb}` is a 1-bit (:math:`d_2 = 1`) power of two scale (effectively, :math:`2^{0}` or :math:`2^{-1}`) shared over :math:`k_2 = 2` values.
 
