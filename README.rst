@@ -208,7 +208,8 @@ Resources
 ---------
 
 - `📖Documentation <https://quark.docs.amd.com>`__: Contains **Getting Started**, **APIs**, **User Guide**, and other detailed information.
-- `💡Examples <https://quark.docs.amd.com/latest/example.html>`__: Examples of Language Model and Image Classification are provided to demonstrate the usage of Quark.
+- `💡PyTorch Examples <https://quark.docs.amd.com/latest/pytorch/pytorch_examples.html>`__: Examples of Language Model and Image Classification are provided to demonstrate the usage of Quark.
+- `💡ONNX Examples <https://quark.docs.amd.com/latest/onnx/onnx_examples.html>`__: Examples of Language Model and Image Classification are provided to demonstrate the usage of Quark.
 - `📄FAQ <https://quark.docs.amd.com/latest/faq.html>`__: Check out our FAQ for more details.
 
 License
