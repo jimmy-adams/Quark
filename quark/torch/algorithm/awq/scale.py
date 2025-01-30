@@ -75,7 +75,10 @@ def scale_ln_fcs(ln: nn.Module, fcs: List[nn.Module], scales: torch.Tensor) -> N
 
     if hasattr(ln, 'weight') and ln.weight is not None:
         scales = scales.to(ln.weight.device)
-        ln.weight.div_(scales.to(ln.weight.device))
+        if "gemma" in str(ln.__class__).lower():
+            ln.weight.data = (ln.weight.data + 1.0) / scales.to(ln.weight.device) - 1.0
+        else:
+            ln.weight.div_(scales.to(ln.weight.device))
     else:  # for grok, the scale of RMSnorm is named by "scale"
         scales = scales.to(ln.scale.device)
         ln.scale.div_(scales.to(ln.scale.device))

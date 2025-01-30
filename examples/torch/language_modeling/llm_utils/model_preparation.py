@@ -48,7 +48,9 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "cohere": ["lm_head"],
         "dbrx": ["lm_head", "*router.layer"],
         "deepseek": ["lm_head", "*.gate"],
-        "olmo": ["lm_head"]}
+        "olmo": ["lm_head"],
+        "gemma2": ["lm_head"]
+}
 
 MODEL_NAME_PATTERN_MAP = {
         "Mllama": "mllama",
@@ -67,8 +69,9 @@ MODEL_NAME_PATTERN_MAP = {
         "Cohere": "cohere",
         "dbrx": "dbrx",
         "Deepseek": "deepseek",
-        "olmo": "olmo"
-        }
+        "olmo": "olmo",
+        "gemma2": "gemma2"
+}
 
 def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
     print(f"Initializing tokenizer from {ckpt_path}")
