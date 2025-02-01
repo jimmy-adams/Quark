@@ -6,6 +6,7 @@
 import sys
 import os
 import argparse
+import copy
 from typing import Optional
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -74,19 +75,21 @@ W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
 W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
 W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
 
+
 # Step 3: Set up the overall `Config` for the model.
 def get_config(
-               quant_scheme: str,
-               group_size: int,
-               model_dir: str,
-               kv_cache_dtype: Optional[str],
-               exclude_layers: Optional[str],
-               pre_quantization_optimization: Optional[str],
-               pre_optimization_config_file_path: str,
-               quant_algo: Optional[str],
-               quant_algo_config_file_path: str,
-               model_type: str
-               ) -> Config:
+    quant_scheme: str,
+    group_size: int,
+    model_dir: str,
+    kv_cache_dtype: Optional[str],
+    exclude_layers: Optional[str],
+    pre_quantization_optimization: Optional[str],
+    pre_optimization_config_file_path: str,
+    quant_algo: Optional[str],
+    quant_algo_config_file_path: str,
+    model_type: str,
+    group_size_per_layer: Optional[list[tuple[str, int]]],
+) -> Config:
 
     # Set up `global_quant_config`(required).
     if quant_scheme == 'w_fp8_a_fp8':
@@ -135,6 +138,18 @@ def get_config(
                                                                    weight=global_quant_config.weight,
                                                                    output_tensors=KV_CACHE_SPEC)
         layer_quant_config = kv_cache_quant_config.copy()
+
+    group_size_per_layer = group_size_per_layer or []
+    for layer, group_size in group_size_per_layer:
+        try:
+            group_size = int(group_size)
+        except ValueError:
+            raise ValueError(
+                f"Invalid group size '{group_size}' for layer '{layer}'. " "Group size must be an integer."
+            )
+        layer_config = layer_quant_config.get(layer, copy.deepcopy(global_quant_config))
+        layer_config.weight.group_size = group_size
+        layer_quant_config[layer] = layer_config
 
     # Set up `exclude`
     if "c4ai-command-r-08-2024" in model_dir.lower():  # no quantization for particular layer
@@ -187,7 +202,6 @@ def get_config(
                 f"[WARNING] Both weights and activations are quantized, but SmoothQuant alpha={smoothquant_alpha} is used. alpha = 0.0 shifts all the quantization difficulty to activations, while alpha = 1.0 shifts all the quantization difficulty to the weights. If this is the desired behavior, this warning can be ignored."
             )
 
-
     # Set up `algo_config`
     algo_config = load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type) if quant_algo else None
 
@@ -201,6 +215,7 @@ def get_config(
     )
 
     return quant_config
+
 
 def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type):
     if quant_algo == 'awq':

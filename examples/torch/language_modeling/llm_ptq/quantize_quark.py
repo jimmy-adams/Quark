@@ -68,7 +68,19 @@ def main(args: argparse.Namespace) -> None:
     # 4. Quantization
     if not args.skip_quantization:
         # 4-1. Set quantization configuration
-        quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, args.exclude_layers, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
+        quant_config = get_config(
+            args.quant_scheme,
+            args.group_size,
+            args.model_dir,
+            args.kv_cache_dtype,
+            args.exclude_layers,
+            args.pre_quantization_optimization,
+            args.pre_optimization_config_file_path,
+            args.quant_algo,
+            args.quant_algo_config_file_path,
+            model_type,
+            args.group_size_per_layer,
+        )
 
         # 4-2. In-place replacement of model modules with quantized versions.
         quantizer = ModelQuantizer(quant_config)
@@ -92,7 +104,19 @@ def main(args: argparse.Namespace) -> None:
                 raise ValueError("To export the quark_format format, you must use 'args.custom_mode=quark'")
             print("\n[INFO]: Exporting quark native json and pth...")
             with torch.no_grad():
-                quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, args.exclude_layers, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
+                quant_config = get_config(
+                    args.quant_scheme,
+                    args.group_size,
+                    args.model_dir,
+                    args.kv_cache_dtype,
+                    args.exclude_layers,
+                    args.pre_quantization_optimization,
+                    args.pre_optimization_config_file_path,
+                    args.quant_algo,
+                    args.quant_algo_config_file_path,
+                    model_type,
+                    args.group_size_per_layer,
+                )
                 exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
 
         # Export option 2: hugging-face safetensors format
@@ -101,9 +125,20 @@ def main(args: argparse.Namespace) -> None:
                 raise ValueError("Only 'args.model_export=quark_format' is supported when exporting with 'fake_quantized'")
             print("\n[INFO]: Exporting hugging face format safetensors...")
             with torch.no_grad():
-                quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, quantizer.config.exclude, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
+                quant_config = get_config(
+                    args.quant_scheme,
+                    args.group_size,
+                    args.model_dir,
+                    args.kv_cache_dtype,
+                    quantizer.config.exclude,
+                    args.pre_quantization_optimization,
+                    args.pre_optimization_config_file_path,
+                    args.quant_algo,
+                    args.quant_algo_config_file_path,
+                    model_type,
+                    args.group_size_per_layer,
+                )
                 export_hf_model(model, export_config, args.model_dir, args.output_dir, quant_config, custom_mode=args.custom_mode)
-
 
         # Export option 3: onnx
         if "onnx" in args.model_export:
@@ -156,6 +191,14 @@ if __name__ == "__main__":
     # Argument for quantization
     parser.add_argument("--skip_quantization", action='store_true')
     parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
+    parser.add_argument(
+        "--group_size_per_layer",
+        action="append",
+        nargs=2,
+        metavar=("PATTERN", "GROUP_SIZE"),
+        help="Set a specific group size for layers matching the given pattern. This argument can be repeated for multiple patterns. "
+        "Usage: `--group_size_per_layer lm_head 32`.",
+    )
     parser.add_argument("--quant_scheme",
                         help="Supported quant_scheme in the script. \
                             If there is no suitable quantization strategy among the options, \
