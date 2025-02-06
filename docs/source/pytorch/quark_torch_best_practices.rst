@@ -17,7 +17,7 @@ This topic outlines best practices for Post-Training Quantization (PTQ) in AMD Q
 Exclude Outlier Layers
 ----------------------
 
-Outlier layers can significantly degrade accuracy during quantization. Excluding these layers can enhance the performance of the quantized model. In AMD Quark, you can exclude specific layers using the following commands:  
+Outlier layers can significantly degrade accuracy during quantization. Excluding these layers can enhance the performance of the quantized model. In AMD Quark, you can exclude specific layers using the following commands:
 
 .. code-block:: bash
 
