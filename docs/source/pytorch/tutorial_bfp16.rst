@@ -66,9 +66,9 @@ In AMD Quark, the one sign bit and seven mantissa bits are stored as a single ``
 
 4. Do quantization
 ~~~~~~~~~~~~~~~~~~
- 
-To perform quantization, initialize a ``ModelQuantizer`` with the ``quant_config`` constructed above and call the method ``quantize_model``:  
-  
+
+To perform quantization, initialize a ``ModelQuantizer`` with the ``quant_config`` constructed above and call the method ``quantize_model``:
+
 .. code:: python
 
    from quark.torch import ModelQuantizer
