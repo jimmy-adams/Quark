@@ -36,7 +36,7 @@ For activations, the scaling factor :math:`\frac{1}{s}` can be fused into a froz
 
 In practice, for transformer-based networks, SmoothQuant is easily applied on the QKV projection, as well as on the first linear of the MLP (Multi-Layer Perceptron) layer, as seen in the following figure. SmoothQuant might be applied on some other linear layers, for which special care needs to be taken when fusing the activation scale in the preceding layer:
 
-* ``Linear1 -> activation -> Linear2``: This works well if the activation is pointwise linear (which may not be the case). 
+* ``Linear1 -> activation -> Linear2``: This works well if the activation is pointwise linear (which may not be the case).
 .. note::
    Fusing of :math:`\frac{1}{s_2}` into ``Linear1`` weight might compromise its quantization.
 * ``Linear1 -> any linear op -> Linear2``: The fusing of :math:`\frac{1}{s_2}` into ``Linear1`` weight might compromise its quantization.
