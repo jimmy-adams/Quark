@@ -116,7 +116,7 @@ Besides the default configurations in AMD Quark for ONNX, you can also customize
        enable_npu_transformer=False,
        convert_fp16_to_fp32=False,
        convert_nchw_to_nhwc=False,
-       include_cle=False,
+       include_cle=True,
        include_sq=False,
        extra_options={},)
    config = Config(global_quant_config=quant_config)

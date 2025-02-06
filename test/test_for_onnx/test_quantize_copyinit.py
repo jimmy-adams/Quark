@@ -97,6 +97,7 @@ def prepare_model(output_dir):
 
 def prepare_config():
     config_copy = U8S8_AAWS_CONFIG
+    config_copy.include_cle = False
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 

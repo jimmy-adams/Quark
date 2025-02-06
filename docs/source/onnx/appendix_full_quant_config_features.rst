@@ -29,7 +29,7 @@ Quantization Configuration
        enable_npu_transformer=False,
        convert_fp16_to_fp32=False,
        convert_nchw_to_nhwc=False,
-       include_cle=False,
+       include_cle=True,
        include_sq=False,
        include_rotation=False,
        extra_options={},)
@@ -160,7 +160,7 @@ Quantization Configuration
    parameter to True. The default value is False.
 *  **include_cle**: (Boolean) This parameter is a flag that determines
    whether to optimize the models using CrossLayerEqualization; it can
-   improve the accuracy of some models. The default is False.
+   improve the accuracy of some models. The default is True.
 *  **include_fast_ft**: (Boolean) This parameter is a flag that
    determines whether to use adaround or adaquant algorithm for
    finetuning, this is an experimental feature. The default is False.

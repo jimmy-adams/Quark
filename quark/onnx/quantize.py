@@ -120,7 +120,7 @@ def quantize_static(
     convert_fp16_to_fp32: bool = False,
     convert_nchw_to_nhwc: bool = False,
     debug_mode: bool = False,
-    include_cle: bool = False,
+    include_cle: bool = True,
     include_sq: bool = False,
     include_rotation: bool = False,
     include_fast_ft: bool = False,

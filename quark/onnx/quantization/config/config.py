@@ -57,7 +57,7 @@ class QuantizationConfig:
         convert_nchw_to_nhwc (bool): Flag to convert NCHW to NHWC. Default is False.
 
         include_sq (bool): Flag to include square root in quantization. Default is False.
-        include_cle (bool): Flag to include CLE in quantization. Default is False.
+        include_cle (bool): Flag to include CLE in quantization. Default is True.
         include_auto_mp (bool): Flag to include automatic mixed precision. Default is False.
         include_fast_ft (bool): Flag to include fast fine-tuning. Default is False.
 
@@ -98,7 +98,7 @@ class QuantizationConfig:
 
     include_sq: bool = False
     include_rotation: bool = False
-    include_cle: bool = False
+    include_cle: bool = True
     include_auto_mp: bool = False
     include_fast_ft: bool = False
 
