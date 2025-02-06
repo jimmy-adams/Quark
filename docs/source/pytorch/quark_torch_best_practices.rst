@@ -34,7 +34,7 @@ AMD Quark supports various quantization algorithms specifically designed for Lar
 
 - **AWQ (Activation-aware Weight Quantization)**
 
-AWQ determines optimal scaling factors for smooth through grid search and is widely used in low-bit weight-only quantization (for example, W4 quantization with group size 128). The algorithm can be used in the following command:  
+AWQ determines optimal scaling factors for smooth through grid search and is widely used in low-bit weight-only quantization (for example, W4 quantization with group size 128). The algorithm can be used in the following command:
 
 
 .. code-block:: bash
