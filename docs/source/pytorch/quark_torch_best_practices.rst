@@ -128,7 +128,7 @@ If accuracy issues persist after applying the above methods, consider trying :do
 Try QAT
 -------
 
-Quantization-Aware Training (QAT) often delivers superior performance compared to PTQ, as demonstrated in models such as ChatGLM-3-6B. Consider using the AMD Quark QAT method.  
+Quantization-Aware Training (QAT) often delivers superior performance compared to PTQ, as demonstrated in models such as ChatGLM-3-6B. Consider using the AMD Quark QAT method.
 
 .. raw:: html
 
