@@ -207,6 +207,7 @@ HQQ
 html
 HuggingFace
 HW
+hyperparameters
 iGPU
 ImageDataReader
 Imagenet
@@ -299,12 +300,12 @@ oga
 OGA
 onnx
 Onnx
+ONNX's
 OnnxExporterConfig
 onnxruntime
 ONNXRuntime
-ONNXRuntimeError
 onnxruntime's
-ONNX's
+ONNXRuntimeError
 onnxsim
 operatons
 opset
@@ -483,10 +484,10 @@ Vaiml
 ValueError
 Vit
 vitis
-vitisqdq
 VitisDequantizeLinear
 VitisInstanceNormalization
 VitisLSTM
+vitisqdq
 VitisQDQ
 VitisQuantFormat
 VitisQuantizeLinear
