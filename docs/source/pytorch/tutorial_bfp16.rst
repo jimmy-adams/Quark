@@ -22,8 +22,8 @@ How to use BFP16 in AMD Quark
 -----------------------------
 
 
-1. Install AMD Quark:
-~~~~~~~~~~~~~~~~~~~~~
+1. Install AMD Quark
+~~~~~~~~~~~~~~~~~~~~
 
 Follow the steps in the :doc:`installation guide <../install>` to install AMD Quark.
 
