@@ -14,27 +14,27 @@ This is, for example, useful when later applying quantization, where the quantiz
 How does SmoothQuant work?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Consider a linear layer, say  
-  
-.. math::  
-  
-    y = xW  
-  
-where :math:`x` is an activation of shape ``(batch_size, in_features)`` and :math:`W` is a weight of shape ``(in_features, out_features)``.  
-  
-This is equivalent to  
-  
-.. math::  
-  
-    y = \left(x \frac{1}{s}\right) \times s^TW  
-  
-where :math:`s` is called the *scaling factor*, which is a scalar or of shape ``(1, in_features)``.  
-  
-Because weights are frozen/fixed at inference time, the scale :math:`s^T` can be fused ahead of time into an updated weight :math:`W' = s^TW`.  
-  
-For activations, the scaling factor :math:`\frac{1}{s}` can be fused into a frozen preceding layer (AMD Quark approach), or in the worst case added as a pointwise ``mul`` node in the graph.  
-  
-In practice, for transformer-based networks, SmoothQuant is easily applied on the QKV projection, as well as on the first linear of the MLP (Multi-Layer Perceptron) layer, as seen in the following figure. SmoothQuant might be applied on some other linear layers, for which special care needs to be taken when fusing the activation scale in the preceding layer:  
+Consider a linear layer, say
+
+.. math::
+
+    y = xW
+
+where :math:`x` is an activation of shape ``(batch_size, in_features)`` and :math:`W` is a weight of shape ``(in_features, out_features)``.
+
+This is equivalent to
+
+.. math::
+
+    y = \left(x \frac{1}{s}\right) \times s^TW
+
+where :math:`s` is called the *scaling factor*, which is a scalar or of shape ``(1, in_features)``.
+
+Because weights are frozen/fixed at inference time, the scale :math:`s^T` can be fused ahead of time into an updated weight :math:`W' = s^TW`.
+
+For activations, the scaling factor :math:`\frac{1}{s}` can be fused into a frozen preceding layer (AMD Quark approach), or in the worst case added as a pointwise ``mul`` node in the graph.
+
+In practice, for transformer-based networks, SmoothQuant is easily applied on the QKV projection, as well as on the first linear of the MLP (Multi-Layer Perceptron) layer, as seen in the following figure. SmoothQuant might be applied on some other linear layers, for which special care needs to be taken when fusing the activation scale in the preceding layer:
 
 * ``Linear1 -> activation -> Linear2``: This works well if the activation is pointwise linear (which may not be the case). 
 .. note::
