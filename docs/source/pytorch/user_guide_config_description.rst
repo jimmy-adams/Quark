@@ -1,14 +1,14 @@
 Configuring PyTorch Quantization
 ================================
 
-This topic describes the steps on how to set the quantization configuration in AMD Quark for PyTorch.  
-  
-Configuration of quantization in ``AMD Quark for PyTorch`` is set using Python ``dataclass`` because it is rigorous and helps you avoid typos. The class ``Config`` in ``quark.torch.quantization.config.config`` is provided for configuration. There are several steps to set up the configuration:  
-  
+This topic describes the steps on how to set the quantization configuration in AMD Quark for PyTorch.
+
+Configuration of quantization in ``AMD Quark for PyTorch`` is set using Python ``dataclass`` because it is rigorous and helps you avoid typos. The class ``Config`` in ``quark.torch.quantization.config.config`` is provided for configuration. There are several steps to set up the configuration:
+
 - **Step 1**: Configure ``QuantizationSpec`` for ``torch.Tensors``. Specify attributes such as ``dtype``, ``observer_cls``, etc.  
-- **Step 2**: Establish ``QuantizationConfig`` for ``nn.Module``. Define the ``QuantizationSpec`` of ``input_tensors``, ``output_tensors``, ``weight``, and ``bias``.  
-- **Step 3** [Optional]: Set ``AlgoConfig`` for the model.  
-- **Step 4**: Set up the overall ``Config`` for the model. This includes:  
+- **Step 2**: Establish ``QuantizationConfig`` for ``nn.Module``. Define the ``QuantizationSpec`` of ``input_tensors``, ``output_tensors``, ``weight``, and ``bias``.
+- **Step 3** [Optional]: Set ``AlgoConfig`` for the model.
+- **Step 4**: Set up the overall ``Config`` for the model. This includes:
 
 
 .. toctree::
