@@ -84,10 +84,10 @@ How BFP16 works in AMD Quark
 ----------------------------
 
 
-Quantizing a floating-point tensor to a BFP16 tensor consists of three main steps:  
-  
-1. Obtaining the shared exponent.  
-2. Shifting mantissas right accordingly.  
-3. Performing rounding on the mantissas.  
-  
-The maximum exponent in each block is used as the shared exponent. Then, the mantissa of each element is shifted right accordingly. Note that in BFP, the implicit one is included in the mantissa. Finally, rounding is performed and the trailing mantissa bits are removed. Currently, only the rounding method ``half_to_even`` is supported.  
+Quantizing a floating-point tensor to a BFP16 tensor consists of three main steps:
+
+1. Obtaining the shared exponent.
+2. Shifting mantissas right accordingly.
+3. Performing rounding on the mantissas.
+
+The maximum exponent in each block is used as the shared exponent. Then, the mantissa of each element is shifted right accordingly. Note that in BFP, the implicit one is included in the mantissa. Finally, rounding is performed and the trailing mantissa bits are removed. Currently, only the rounding method ``half_to_even`` is supported.
