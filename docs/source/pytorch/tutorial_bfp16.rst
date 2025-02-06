@@ -83,6 +83,7 @@ In practice, users should construct meaningful calibration datasets.
 How BFP16 works in AMD Quark
 ----------------------------
 
+
 Quantizing a floating-point tensor to a BFP16 tensor consists of three main steps:  
   
 1. Obtaining the shared exponent.  
