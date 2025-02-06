@@ -1,15 +1,14 @@
 Configuring PyTorch Quantization
 ================================
 
-This topic describes the steps on how to set the quantization configuration in Quark for PyTorch.
-
-Configuration of quantization in ``Quark for PyTorch`` is set by Python ``dataclass`` because it is rigorous and can help users avoid typos.
-We provide a class ``Config`` in ``quark.torch.quantization.config.config`` for configuration. There are several steps to set up the configuration.
-
-- Step 1: Configure ``QuantizationSpec`` for torch.Tensors. Specify attributes such as dtype, observer_cls, etc.
-- Step 2: Establish ``QuantizationConfig`` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias.
-- Step 3: [Optional] Set ``AlgoConfig`` for the model.
-- Step 4: Set up the overall ``Config`` for the model. This includes:
+This topic describes the steps on how to set the quantization configuration in AMD Quark for PyTorch.  
+  
+Configuration of quantization in ``AMD Quark for PyTorch`` is set using Python ``dataclass`` because it is rigorous and helps you avoid typos. The class ``Config`` in ``quark.torch.quantization.config.config`` is provided for configuration. There are several steps to set up the configuration:  
+  
+- **Step 1**: Configure ``QuantizationSpec`` for ``torch.Tensors``. Specify attributes such as ``dtype``, ``observer_cls``, etc.  
+- **Step 2**: Establish ``QuantizationConfig`` for ``nn.Module``. Define the ``QuantizationSpec`` of ``input_tensors``, ``output_tensors``, ``weight``, and ``bias``.  
+- **Step 3** [Optional]: Set ``AlgoConfig`` for the model.  
+- **Step 4**: Set up the overall ``Config`` for the model. This includes:  
 
 
 .. toctree::
@@ -106,7 +105,7 @@ For parameter explanation:
 Step 2: Establishing ``QuantizationConfig`` for nn.Module
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-``QuantizationConfig`` is used to describe the global, layer-type-wise, or layer-wise quantization information for each ``nn.Module``, such as ``nn.Linear``. For example,
+``QuantizationConfig`` is used to describe the global, layer-type-wise, or layer-wise quantization information for each ``nn.Module``, such as ``nn.Linear``. For example:
 
 .. code:: python
 
@@ -145,12 +144,11 @@ For parameter explanation:
 Step 3: [Optional] Setting ``AlgoConfig`` for the model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-If users want to use Quark's advanced algorithms such as AWQ, they should set up the configuration for them.
-
-Users should possess a thorough understanding of the methods and hyper-parameters associated with the algorithms prior to configuring them!
-Algorithms only support some ``QuantizationSpec``, please make sure before running.
-
-Here we use the algorithms configuration of Llama2-7b as the example:
+If you want to use AMD Quark's advanced algorithms such as AWQ, you should set up the required configuration.  
+  
+You should possess a thorough understanding of the methods and hyperparameters associated with the algorithms before configuring them. Algorithms only support certain ``QuantizationSpec``s. Ensure compatibility before running.  
+  
+Here is the algorithms configuration of Llama2-7b as an example:  
 
 .. code:: python
 
@@ -186,7 +184,7 @@ Here we use the algorithms configuration of Llama2-7b as the example:
        model_decoder_layers='model.layers'
    )
 
-For AWQ, Quark for PyTorch only supports ``AWQ`` with quantization data type as ``uint4/int4`` and ``per group``, running on ``Linux`` with the ``GPU mode`` for now. Parameter explanation:
+For AWQ, AMD Quark for PyTorch only supports ``AWQ`` with quantization data type as ``uint4/int4`` and ``per group``, running on ``Linux`` with the ``GPU mode`` for now. Parameter explanation:
 
 .. list-table:: Parameter Explanation
    :widths: 20 20 20
@@ -253,7 +251,7 @@ For SmoothQuant parameter explanation:
 
 More details about SmoothQuant parameters are available in :doc:`Activation/weight smoothing (SmoothQuant) documentation <smoothquant>`.
 
-For GPTQ, Quark for PyTorch only supports ``GPTQ`` with quantization
+For GPTQ, AMD Quark for PyTorch only supports ``GPTQ`` with quantization
 data type as ``uint4/int4`` and ``per group``, running on ``Linux`` with
 the ``GPU mode`` for now. parameter explanation:
 
@@ -277,7 +275,7 @@ the ``GPU mode`` for now. parameter explanation:
 Step 4: Setting up the overall ``Config`` for the model.
 --------------------------------------------------------
 
-In ``Config``, users should set instances for all information of quantization (all instances are optional except global_quant_config).
+In ``Config``, you should set instances for all information of quantization (all instances are optional except global_quant_config).
 For example:
 
 .. code:: python
