@@ -49,23 +49,23 @@ SmoothQuant implementation in AMD Quark supports these cases as well.
 
    Simplified transformer architecture (based on llama), with SmoothQuant applied.
 
-If quantization is applied after this pre-processing, effectively the quantized tensors are :math:`W' = s^TW` and :math:`x' = x \frac{1}{s}`, which might have a distribution less sensitive to quantization due to the rescaling.  
-  
-The scaling factor is defined as:  
-  
-.. math::  
-    s = \frac{\max(|x|)^\alpha}{\max(|W|)^{(1 - \alpha)}}.  
-  
-Typically, the scaling factors are determined by using a calibration dataset that is run through the model in order to collect activation statistics.  
-  
-.. tip::  
-    SmoothQuant has a hyperparameter ``alpha`` that specifies the balance between the quantization difficulty in weights and in activations.  
-  
-    * When weight-only quantization is used after smoothing, ``alpha = 0.0`` is recommended to shift all the quantization difficulty from the activations into the weights.  
-    * When activation-only quantization is used after smoothing, ``alpha = 1.0`` is recommended to shift all the quantization difficulty from the weights into the activations.  
-    * When both weights and activations are quantized after smoothing, ``alpha`` must be tuned, but the SmoothQuant paper typically recommends a value between 0.4 and 0.9 depending on the model.  
-  
-It is possible to verify the idea that SmoothQuant helps lower the output quantization error on a minimal dummy example that uses a single ``Linear`` layer and a single ``LayerNorm`` to fold the activation scaling into.  
+If quantization is applied after this pre-processing, effectively the quantized tensors are :math:`W' = s^TW` and :math:`x' = x \frac{1}{s}`, which might have a distribution less sensitive to quantization due to the rescaling.
+
+The scaling factor is defined as:
+
+.. math::
+    s = \frac{\max(|x|)^\alpha}{\max(|W|)^{(1 - \alpha)}}.
+
+Typically, the scaling factors are determined by using a calibration dataset that is run through the model in order to collect activation statistics.
+
+.. tip::
+    SmoothQuant has a hyperparameter ``alpha`` that specifies the balance between the quantization difficulty in weights and in activations.
+
+    * When weight-only quantization is used after smoothing, ``alpha = 0.0`` is recommended to shift all the quantization difficulty from the activations into the weights.
+    * When activation-only quantization is used after smoothing, ``alpha = 1.0`` is recommended to shift all the quantization difficulty from the weights into the activations.
+    * When both weights and activations are quantized after smoothing, ``alpha`` must be tuned, but the SmoothQuant paper typically recommends a value between 0.4 and 0.9 depending on the model.
+
+It is possible to verify the idea that SmoothQuant helps lower the output quantization error on a minimal dummy example that uses a single ``Linear`` layer and a single ``LayerNorm`` to fold the activation scaling into.
 
 
 .. container:: toggle
