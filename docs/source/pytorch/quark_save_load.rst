@@ -41,9 +41,9 @@ Example of Saving in FX-graph Mode
 Loading
 -------
 
-- Instantiates a quantized model from saved model files, which were generated using the previous saving function. 
-- Supports both eager and FX-Graph model quantization. 
-- Only supports weight-only and static quantization for now.  
+- Instantiates a quantized model from saved model files, which were generated using the previous saving function.
+- Supports both eager and FX-Graph model quantization.
+- Only supports weight-only and static quantization for now.
 
 Example of Loading in Eager Mode
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
