@@ -21,6 +21,7 @@ This `paper <https://proceedings.neurips.cc/paper/2020/file/747e32ab0fea7fbd2ad9
 How to use BFP16 in AMD Quark
 -----------------------------
 
+
 1. Install AMD Quark:
 ~~~~~~~~~~~~~~~~~~~~~
 
