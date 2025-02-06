@@ -144,11 +144,11 @@ For parameter explanation:
 Step 3: [Optional] Setting ``AlgoConfig`` for the model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-If you want to use AMD Quark's advanced algorithms such as AWQ, you should set up the required configuration.  
-  
-You should possess a thorough understanding of the methods and hyperparameters associated with the algorithms before configuring them. Algorithms only support certain ``QuantizationSpec``s. Ensure compatibility before running.  
-  
-Here is the algorithms configuration of Llama2-7b as an example:  
+If you want to use AMD Quark's advanced algorithms such as AWQ, you should set up the required configuration.
+
+You should possess a thorough understanding of the methods and hyperparameters associated with the algorithms before configuring them. Algorithms only support certain ``QuantizationSpec``s. Ensure compatibility before running.
+
+Here is the algorithms configuration of Llama2-7b as an example:
 
 .. code:: python
 
