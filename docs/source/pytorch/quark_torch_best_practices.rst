@@ -47,7 +47,7 @@ AWQ determines optimal scaling factors for smooth through grid search and is wid
 
 - **GPTQ**
 
-This method is primarily used for low-bit weight-only quantization (for example, W4/W3 per-channel). It quantizes weights column by column, minimizing second-order approximation errors.  
+This method is primarily used for low-bit weight-only quantization (for example, W4/W3 per-channel). It quantizes weights column by column, minimizing second-order approximation errors.
 
 .. code-block:: bash
 
