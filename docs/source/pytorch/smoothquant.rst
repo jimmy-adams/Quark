@@ -193,9 +193,9 @@ It is easy to check the difference in the weight and activation distribution bef
 .. figure:: ../_static/smoothquant/activation.png
    :align: center
 
-   Activation distribution is originally "hard" (activation distribution is very narrow, does not use many quantization bins).  
+   Activation distribution is originally "hard" (activation distribution is very narrow, does not use many quantization bins).
 
-As seen in the figures, increasing the weight quantization relative error and decreasing the activation quantization relative error can benefit the model by overall decreasing the output error compared to the reference model.  
+As seen in the figures, increasing the weight quantization relative error and decreasing the activation quantization relative error can benefit the model by overall decreasing the output error compared to the reference model.
 
 
 Using SmoothQuant in ``quark.torch``
