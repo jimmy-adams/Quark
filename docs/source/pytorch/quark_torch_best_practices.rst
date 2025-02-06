@@ -103,27 +103,27 @@ QuaRot employs an online Hadamard transform in its algorithm, requiring kernel s
 Try Different Quantization Schemes
 ----------------------------------
 
-Experimenting with various quantization schemes can help improve accuracy. But keep in mind that how to select an appropriate scheme depends on your specific requirements and hardware constraints.  
-  
-**Key Quantization Schemes:**  
-  
-- **Weight-only vs. Weight-Activation Quantization:** Activation quantization might lead to significant accuracy drop while weight-only quantization with extremely low bit-width might yield better results.  
-  
-- **Quantization Granularity:**  
-  
-   - Weight quantization: Options include per-tensor, per-channel, or per-group quantization.  
-  
-   - Activation quantization: Options include per-tensor or per-token quantization.  
-  
-- **Dynamic vs. Static Quantization:** For activation quantization, dynamic quantization often results in better accuracy than static quantization.  
-  
-- **Symmetric vs. Asymmetric:** Try experimenting with symmetric or asymmetric quantization based on the model's sensitivity to signed or unsigned values.  
-  
-- **Data Types (Dtypes):** AMD Quark supports several data types, including INT4, INT8, FP8, MX-FPX, FP16, and BFloat16. Choose the proper data type that best balances accuracy and efficiency for your model.  
-  
-- **KV Cache Quantization:** Skipping KV cache quantization typically results in better performance. Applying this approach to the entire KV cache or specific parts of it might lead to better accuracy.  
-  
-If accuracy issues persist after applying the above methods, consider trying :doc:`AMD Quark's debug tool <debug>` to identify outlier layers and exclude them from quantization.  
+Experimenting with various quantization schemes can help improve accuracy. But keep in mind that how to select an appropriate scheme depends on your specific requirements and hardware constraints.
+
+**Key Quantization Schemes:**
+
+- **Weight-only vs. Weight-Activation Quantization:** Activation quantization might lead to significant accuracy drop while weight-only quantization with extremely low bit-width might yield better results.
+
+- **Quantization Granularity:**
+
+   - Weight quantization: Options include per-tensor, per-channel, or per-group quantization.
+
+   - Activation quantization: Options include per-tensor or per-token quantization.
+
+- **Dynamic vs. Static Quantization:** For activation quantization, dynamic quantization often results in better accuracy than static quantization.
+
+- **Symmetric vs. Asymmetric:** Try experimenting with symmetric or asymmetric quantization based on the model's sensitivity to signed or unsigned values.
+
+- **Data Types (Dtypes):** AMD Quark supports several data types, including INT4, INT8, FP8, MX-FPX, FP16, and BFloat16. Choose the proper data type that best balances accuracy and efficiency for your model.
+
+- **KV Cache Quantization:** Skipping KV cache quantization typically results in better performance. Applying this approach to the entire KV cache or specific parts of it might lead to better accuracy.
+
+If accuracy issues persist after applying the above methods, consider trying :doc:`AMD Quark's debug tool <debug>` to identify outlier layers and exclude them from quantization.
 
 Try QAT
 -------
