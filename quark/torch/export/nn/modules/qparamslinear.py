@@ -3,18 +3,78 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Optional, List, Dict
+from typing import Any, Optional, List, Dict, Tuple
 import torch
 from torch import nn
 from torch.nn.parameter import Parameter
 from torch.nn import functional as F
+import torch.version
 from quark.torch.quantization.config.config import QuantizationConfig
+from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.utils.pack import create_pack_method
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.export.constants import AWQ_LOAD_MAP, LOAD_MAP, SAVE_MAP, AWQ_SAVE_MAP
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
 from collections import OrderedDict
+import subprocess
+import re
+
+SCALE_MM_IS_AVAILBLE = False
+
+
+def check_scale_mm_is_available() -> None:
+    global SCALE_MM_IS_AVAILBLE
+    if torch.version.cuda is not None:
+        device = torch.device("cuda")
+        compute_capability = torch.cuda.get_device_capability(device)
+        major, minor = compute_capability
+        if (major, minor) >= (9, 0) or (major == 8 and minor >= 9):
+            SCALE_MM_IS_AVAILBLE = True
+
+    elif torch.version.hip is not None:
+        result = subprocess.run("rocminfo | grep -i 'gfx'", capture_output=True, text=True, shell=True)
+
+        if result.returncode != 0:
+            raise FileNotFoundError("The `rocminfo` command failed or was not found.")
+
+        output = result.stdout.strip()
+        matches = re.findall(r"gfx(\d+)", output.lower())
+
+        SCALE_MM_IS_AVAILBLE = True if len(matches) > 0 else False
+        for match in matches:
+            version_number = int(match)
+            if version_number < 940:
+                # In general, all video card models should be the same,
+                # All graphics cards must be eligible
+                SCALE_MM_IS_AVAILBLE = False
+                break
+
+
+check_scale_mm_is_available()
+
+
+def normalize_e4m3fn_to_e4m3fnuz(weight: torch.Tensor,
+                                 qinput: torch.Tensor,
+                                 weight_scale: torch.Tensor,
+                                 input_scale: Optional[torch.Tensor] = None
+                                 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
+    assert weight.dtype == torch.float8_e4m3fn
+    assert qinput.dtype == torch.float8_e4m3fn
+    ROCM_FP8_NAN_AS_INT = -128
+
+    weight_as_int8 = weight.view(torch.int8)
+    weight_as_int8[weight_as_int8 == ROCM_FP8_NAN_AS_INT] = 0
+    weight = weight_as_int8.view(torch.float8_e4m3fnuz)
+
+    qinput_as_int8 = qinput.view(torch.int8)
+    qinput_as_int8[qinput_as_int8 == ROCM_FP8_NAN_AS_INT] = 0
+    qinput = qinput_as_int8.view(torch.float8_e4m3fnuz)
+
+    weight_scale = weight_scale * 2.0
+    if input_scale is not None:
+        input_scale = input_scale * 2.0
+    return weight, qinput, weight_scale, input_scale
 
 
 class QparamsOperator(torch.nn.Module):
@@ -203,13 +263,51 @@ class QParamsLinear(QparamsOperator):
         Dequantizes quantized weight/bias, runs a linear in high precision and apply QDQ on the (input)activation/output if required.
         '''
         dtype = args[0].dtype
-        qinput = self._get_qinput(args[0]).to(dtype)
-        qweight = self._get_qweight(self.weight).to(dtype)
-        qbias = self._get_qbias(self.bias)
-        if qbias is not None:
-            qbias = qbias.to(dtype)
-        qoutput = F.linear(qinput, qweight, bias=qbias)
-        quant_output: torch.Tensor = self._get_qoutput(qoutput).to(dtype)
+        if self._custom_mode == "fp8" and SCALE_MM_IS_AVAILBLE:
+            # pertensor only
+            assert self.input_quantizer is not None
+            assert self.weight_quantizer is not None
+            input = args[0]
+
+            max_value = 448 if self.input_quantizer.qspec.dtype == Dtype.fp8_e4m3 else 57344
+            input_2d = input.view(-1, input.shape[-1])
+            input_2d = input_2d / self.input_quantizer.scale
+            input_2d = torch.clamp(input_2d, min=-max_value, max=max_value)
+            qinput = input_2d.to(self.input_quantizer.qspec.dtype.to_torch_packed_dtype())
+
+            weight = self.weight.t()
+            output_shape = [*input.shape[:-1], weight.shape[1]]
+            input_scale = self.input_quantizer.scale
+            weight_scale = self.weight_quantizer.scale
+            assert weight_scale.numel() == 1
+            assert input_scale.numel() == 1
+            weight, qinput, weight_scale, input_scale = \
+                normalize_e4m3fn_to_e4m3fnuz(
+                            weight=weight,
+                            qinput=qinput,
+                            weight_scale=weight_scale,
+                            input_scale=input_scale)
+
+            if self.bias is not None:
+                bias = self.bias.to(input.dtype)
+            else:
+                bias = None
+            output = torch._scaled_mm(qinput,
+                                      weight,
+                                      out_dtype=dtype,
+                                      scale_a=input_scale,
+                                      scale_b=weight_scale,
+                                      bias=bias)
+            quant_output: torch.Tensor = self._get_qoutput(output).to(dtype)  # type: ignore
+            quant_output = quant_output.view(*output_shape)
+        else:
+            qinput = self._get_qinput(args[0]).to(dtype)
+            qweight = self._get_qweight(self.weight).to(dtype)
+            qbias = self._get_qbias(self.bias)
+            if qbias is not None:
+                qbias = qbias.to(dtype)
+            qoutput = F.linear(qinput, qweight, bias=qbias)
+            quant_output = self._get_qoutput(qoutput).to(dtype)
 
         return quant_output
 
@@ -355,6 +453,8 @@ class QParamsLinear(QparamsOperator):
                     prefix +
                     "output_zero_point"] = self.output_quantizer.zero_point if keep_vars else self.output_quantizer.zero_point.detach(
                     )
+        if hasattr(self, "weight_scale1") and self.weight_scale1 is not None:
+            destination[prefix + "weight_scale1"] = self.weight_scale1 if keep_vars else self.weight_scale1.detach()
         return destination
 
     def _load_from_state_dict(
