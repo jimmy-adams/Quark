@@ -23,7 +23,8 @@
 #
 
 import math
-from typing import Optional, Tuple
+from typing import Optional, Tuple, Any
+from collections import OrderedDict
 
 import torch
 import torch.nn.functional as F
@@ -78,8 +79,8 @@ class QuantLlamaAttention(nn.Module):
         # TODO (joao): remove in v4.46 (RoPE is computed in the model, not in the decoder layers)
         self.rotary_emb = attention_module.rotary_emb
 
-        self.quantizer_q = FakeQuantizeBase.get_fake_quantize(qspec)
-        self.quantizer_attn_weights = FakeQuantizeBase.get_fake_quantize(qspec)
+        # self.q_proj.output_quantizer = FakeQuantizeBase.get_fake_quantize(qspec)
+        self.prob_quantizer = FakeQuantizeBase.get_fake_quantize(qspec)
 
     @classmethod
     def from_float(cls, float_module: LlamaAttention, qspec: QuantizationSpec) -> nn.Module:
@@ -120,7 +121,8 @@ class QuantLlamaAttention(nn.Module):
             key_states = self.k_proj(hidden_states)
             value_states = self.v_proj(hidden_states)
 
-        query_states = self.quantizer_q(query_states)
+        # query_states = self.quantizer_q(query_states)
+        # query_states = self.q_proj.output_quantizer(query_states)
         query_states = query_states.view(bsz, q_len, self.num_heads, self.head_dim).transpose(1, 2)
         key_states = key_states.view(bsz, q_len, self.num_key_value_heads, self.head_dim).transpose(1, 2)
         value_states = value_states.view(bsz, q_len, self.num_key_value_heads, self.head_dim).transpose(1, 2)
@@ -153,7 +155,9 @@ class QuantLlamaAttention(nn.Module):
         # upcast attention to fp32
         attn_weights = nn.functional.softmax(attn_weights, dim=-1, dtype=torch.float32).to(query_states.dtype)
         attn_weights = nn.functional.dropout(attn_weights, p=self.attention_dropout, training=self.training)
-        attn_weights = self.quantizer_attn_weights(attn_weights)
+        # attn_weights = self.quantizer_attn_weights(attn_weights)
+        # import ipdb; ipdb.set_trace()
+        attn_weights = self.prob_quantizer(attn_weights)
         attn_output = torch.matmul(attn_weights, value_states)
 
         if attn_output.size() != (bsz, self.num_heads, q_len, self.head_dim):
@@ -176,6 +180,26 @@ class QuantLlamaAttention(nn.Module):
         if not output_attentions:
             attn_weights = None
         return attn_output, attn_weights, past_key_value
+
+    def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:
+        # Save scale, zeropoint of realquantizer directly at the qparamlinear level.
+        # Since the recursive call of `state_dict`, Overloading `_save_to_state_dict` can not prevent real_quantizer from calling its `_save_to_state_dict`.
+        if destination is None:  # pragma: no cover
+            destination = OrderedDict()
+            destination._metadata = OrderedDict()
+            # return destination
+
+        if self.prob_quantizer is not None:
+            if self.prob_quantizer.scale is not None:
+                destination[
+                    prefix +
+                    "prob_output_scale"] = self.prob_quantizer.scale if keep_vars else self.prob_quantizer.scale.detach()
+        prob_quantizer = self.prob_quantizer
+        del self.prob_quantizer
+        super().state_dict(destination=destination, prefix=prefix, keep_vars=keep_vars)
+        self.prob_quantizer = prob_quantizer
+
+        return destination
 
 
 class QuantLlamaFlashAttention2(QuantLlamaAttention):

@@ -31,6 +31,10 @@ MODEL_NAME_KV_LAYERS_MAP = {
     "deepseek": ["*k_proj", "*v_proj"]
 }
 
+MODEL_NAME_Q_LAYERS_MAP = {
+    "llama": "*q_proj",
+}
+
 MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "mllama": ["*lm_head", "*patch_embedding", "multi_modal_projector"],
         "llama": ["lm_head"],

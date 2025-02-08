@@ -10,7 +10,7 @@ import copy
 from typing import Optional
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP
+from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP, MODEL_NAME_Q_LAYERS_MAP
 
 from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, \
     Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, MXSpec, \
@@ -82,6 +82,7 @@ def get_config(
     group_size: int,
     model_dir: str,
     kv_cache_dtype: Optional[str],
+    fp8_attention_quant: bool,
     exclude_layers: Optional[str],
     pre_quantization_optimization: Optional[str],
     pre_optimization_config_file_path: str,
@@ -151,6 +152,17 @@ def get_config(
         layer_config.weight.group_size = group_size
         layer_quant_config[layer] = layer_config
 
+    if fp8_attention_quant:
+        ATTN_SPEC = FP8_PER_TENSOR_SPEC
+
+        if model_type not in MODEL_NAME_Q_LAYERS_MAP.keys():
+            raise ValueError(f"Q_proj configuration of {model_type} could not be supported automaticly,"
+                             "please add the q_proj layers in MODEL_NAME_Q_LAYERS_MAP")
+
+        q_layers_name = MODEL_NAME_Q_LAYERS_MAP[model_type]
+        layer_quant_config[q_layers_name] = QuantizationConfig(input_tensors=global_quant_config.input_tensors,
+                                                               weight=global_quant_config.weight,
+                                                               output_tensors=ATTN_SPEC)
     # Set up `exclude`
     if "c4ai-command-r-08-2024" in model_dir.lower():  # no quantization for particular layer
         MODEL_NAME_EXCLUDE_LAYERS_MAP["cohere"].append("*2.down_proj")
