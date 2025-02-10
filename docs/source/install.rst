@@ -10,7 +10,7 @@ Prerequisites
     * **Only select** PyTorch version 2.2.0 or later.
 3. Install the following:
     * `ONNX <https://onnx.ai/>`__ version 1.16.0 or later,
-    * `ONNX Runtime <https://onnxruntime.ai/>`__ version 1.17.0 or later, **but earlier than 1.20.1**,
+    * `ONNX Runtime <https://onnxruntime.ai/>`__ version 1.17.0 or later, **but earlier than or equal to 1.20.1**,
     * `onnxruntime-extensions <https://onnxruntime.ai/docs/extensions/>`__ version 0.4.2 or later.
 
 .. note::

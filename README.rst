@@ -140,7 +140,7 @@ If you are installing from source, you will need:
    * Python 3.9, 3.10, or 3.11 is required. Python 3.12 is currently unsupported.
    * Install PyTorch >= 2.2.0
    * Install ONNX >= 1.16.0
-   * Install ONNX Runtime >= 1.17.0, <=1.20.0
+   * Install ONNX Runtime >= 1.17.0, <=1.20.1
    * Install ONNX Runtime Extensions >= 0.4.2
 
 We highly recommend installing an `Anaconda <https://docs.anaconda.com/anaconda/install/>`__  environment.

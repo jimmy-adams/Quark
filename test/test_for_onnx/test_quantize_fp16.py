@@ -213,7 +213,12 @@ class TestTensorQuantize(unittest.TestCase):
     def test_quantize_fp16(self, tmpdir: str):
         input_model_path, output_model_path = prepare_model(tmpdir)
         output = tensor_quantize(input_model_path, output_model_path, fp16_input_tensor)
-        if is_ort_version_below("1.18.0"):
+        # Because of the realizations of quantize_data() function used in quantize_initializer_impl() in quantize_bias_tensor are
+        # different in ort1.20.1 and ort1.20.0, the quantized model's bias will be different. So the golden value changes.
+        #  If we set config_copy.extra_options['QuantizeBias'] = False, the golden value is np.array([[-0.5093]], dtype=np.float16)
+        if not is_ort_version_below("1.20.1"):
+            golden = np.array([[-0.5054]], dtype=np.float16)
+        elif is_ort_version_below("1.18.0"):
             golden = np.array([[-0.5093]], dtype=np.float16)
         else:
             golden = np.array([[0.]], dtype=np.float16)
@@ -223,7 +228,12 @@ class TestTensorQuantize(unittest.TestCase):
     def test_quantize_fp16_with_no_fp16_flag(self, tmpdir: str):
         input_model_path, output_model_path = prepare_model(tmpdir)
         output = tensor_quantize_no_fp16_flag(input_model_path, output_model_path, fp16_input_tensor)
-        if is_ort_version_below("1.18.0"):
+        # Because of the realizations of quantize_data() function used in quantize_initializer_impl() in quantize_bias_tensor are
+        # different in ort1.20.1 and ort1.20.0, the quantized model's bias will be different. So the golden value changes.
+        #  If we set config_copy.extra_options['QuantizeBias'] = False, the golden value is np.array([[-0.5093]], dtype=np.float16)
+        if not is_ort_version_below("1.20.1"):
+            golden = np.array([[-0.5054]], dtype=np.float16)
+        elif is_ort_version_below("1.18.0"):
             golden = np.array([[-0.5093]], dtype=np.float16)
         else:
             golden = np.array([[0.]], dtype=np.float16)
