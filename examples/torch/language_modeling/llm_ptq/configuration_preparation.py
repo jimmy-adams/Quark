@@ -275,6 +275,6 @@ def get_export_config(args: argparse.Namespace, model_type: str) -> ExporterConf
     if args.pack_method == "order":
         export_config.json_export_config.pack_method = "order"
 
-    export_config.json_export_config.min_kv_scale = 1.0
+    export_config.json_export_config.min_kv_scale = args.min_kv_scale
 
     return export_config

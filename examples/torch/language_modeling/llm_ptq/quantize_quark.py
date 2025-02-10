@@ -209,6 +209,7 @@ if __name__ == "__main__":
                             choices for users: [w_fp8_a_fp8, w_int4_per_channel_sym, w_uint4_per_group_asym, w_int4_per_group_sym]", default=None,
                         )
     parser.add_argument("--kv_cache_dtype", "--kv_cache_quant_scheme", help="KV Cache dtype.", default=None, choices=["fp8", "int8_per_tensor_static", "int8_per_tensor_dynamic", "int8_per_token", "mx_fp8", "fp8_dynamic", "mx_fp6e2m3", "mx_fp6e3m2", None])
+    parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=-1.0)
     parser.add_argument("--pre_quantization_optimization", help="Pre Quantization Optimization.", choices=["rotation", "smoothquant", "quarot"], action='append', default=[])
     parser.add_argument("--pre_optimization_config_file_path", help="The JSON file path of pre-optimization config.", type=str, default=None)
     parser.add_argument("--quant_algo", help="Quantization Algorithms.", default=None, choices=["awq", "gptq", "autosmoothquant", None])

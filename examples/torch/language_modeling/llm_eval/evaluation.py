@@ -17,7 +17,6 @@ import argparse
 import evaluate
 from datasets import load_dataset
 from datasets import Dataset
-import onnxruntime_genai as og
 
 
 def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_metrics_to_csv: bool = False, output_dir: Union[Path, str] = 'metrics_output_dir', multimodal: bool = False):
@@ -71,6 +70,7 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
     nlls = []
 
     if file_format == "onnx_format":
+        import onnxruntime_genai as og
         params = og.GeneratorParams(model)
         params.try_graph_capture_with_max_batch_size(1)
         search_options = {}

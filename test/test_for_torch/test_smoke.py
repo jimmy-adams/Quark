@@ -403,6 +403,97 @@ def set_config_for_awq_or_smooth(algo_config):
     algo_config.model_decoder_layers = "model.decoder.layers"
     return algo_config
 
+def set_config_for_autosmooth_mae(algo_config):
+    algo_config.scaling_layers = [{
+        "prev_op": "self_attn_layer_norm",
+        "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+        "inp": "self_attn.q_proj",
+        "module2inspect": "self_attn",
+    }, {
+        "prev_op": "self_attn.v_proj",
+        "layers": ["self_attn.out_proj"],
+        "inp": "self_attn.out_proj",
+    }, {
+        "prev_op": "final_layer_norm",
+        "layers": ["fc1"],
+        "inp": "fc1",
+    }, {
+        "prev_op": "fc1",
+        "layers": ["fc2"],
+        "inp": "fc2",
+    }]
+    algo_config.model_decoder_layers = "model.decoder.layers"
+    algo_config.compute_scale_loss = "MAE"
+    return algo_config
+
+def set_config_for_autosmooth_mse(algo_config):
+    algo_config.scaling_layers = [{
+        "prev_op": "self_attn_layer_norm",
+        "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+        "inp": "self_attn.q_proj",
+        "module2inspect": "self_attn",
+    }, {
+        "prev_op": "self_attn.v_proj",
+        "layers": ["self_attn.out_proj"],
+        "inp": "self_attn.out_proj",
+    }, {
+        "prev_op": "final_layer_norm",
+        "layers": ["fc1"],
+        "inp": "fc1",
+    }, {
+        "prev_op": "fc1",
+        "layers": ["fc2"],
+        "inp": "fc2",
+    }]
+    algo_config.model_decoder_layers = "model.decoder.layers"
+    algo_config.compute_scale_loss = "MSE"
+    return algo_config
+
+def set_config_for_autosmooth_rmse(algo_config):
+    algo_config.scaling_layers = [{
+        "prev_op": "self_attn_layer_norm",
+        "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+        "inp": "self_attn.q_proj",
+        "module2inspect": "self_attn",
+    }, {
+        "prev_op": "self_attn.v_proj",
+        "layers": ["self_attn.out_proj"],
+        "inp": "self_attn.out_proj",
+    }, {
+        "prev_op": "final_layer_norm",
+        "layers": ["fc1"],
+        "inp": "fc1",
+    }, {
+        "prev_op": "fc1",
+        "layers": ["fc2"],
+        "inp": "fc2",
+    }]
+    algo_config.model_decoder_layers = "model.decoder.layers"
+    algo_config.compute_scale_loss = "RMSE"
+    return algo_config
+
+def set_config_for_autosmooth_rmae(algo_config):
+    algo_config.scaling_layers = [{
+        "prev_op": "self_attn_layer_norm",
+        "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+        "inp": "self_attn.q_proj",
+        "module2inspect": "self_attn",
+    }, {
+        "prev_op": "self_attn.v_proj",
+        "layers": ["self_attn.out_proj"],
+        "inp": "self_attn.out_proj",
+    }, {
+        "prev_op": "final_layer_norm",
+        "layers": ["fc1"],
+        "inp": "fc1",
+    }, {
+        "prev_op": "fc1",
+        "layers": ["fc2"],
+        "inp": "fc2",
+    }]
+    algo_config.model_decoder_layers = "model.decoder.layers"
+    algo_config.compute_scale_loss = "RMAE"
+    return algo_config
 
 def test_smoke_smooth_quant_quantization():
     '''
@@ -434,9 +525,27 @@ def test_smoke_autosmoothquant_quantization():
         Quant Algorithm:          AWQ
     '''
     quant_config = DEFAULT_AutoSmoothQuant_CONFIG
-    quant_config.algo_config = set_config_for_awq_or_smooth(quant_config.algo_config)
+    quant_config.algo_config = set_config_for_autosmooth_mae(quant_config.algo_config)
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
+
+    quant_config = DEFAULT_AutoSmoothQuant_CONFIG
+    quant_config.algo_config = set_config_for_autosmooth_mse(quant_config.algo_config)
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config)
+
+    quant_config = DEFAULT_AutoSmoothQuant_CONFIG
+    quant_config.algo_config = set_config_for_autosmooth_rmse(quant_config.algo_config)
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config)
+
+    quant_config = DEFAULT_AutoSmoothQuant_CONFIG
+    quant_config.algo_config = set_config_for_autosmooth_rmae(quant_config.algo_config)
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+    try:
+        quantize_model(quant_config)
+    except Exception:
+        print("Expected 'MAE', 'MSE' or 'RMSE'.")
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 

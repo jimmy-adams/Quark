@@ -23,6 +23,10 @@ from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_mode
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 import inspect
 
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
+
 CPU = torch.device("cpu")
 CUDA = torch.device("cuda")
 
@@ -35,6 +39,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
         self.data_loader = data_loader
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
         self.scaling_layers = quant_algo_config.scaling_layers
+        self.compute_scale_loss = quant_algo_config.compute_scale_loss
         self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
         if hasattr(quant_algo_config, "num_attention_heads"):
@@ -206,7 +211,19 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
             if isinstance(int_w_output, tuple):
                 int_w_output = int_w_output[0]
 
-            loss = (fp16_output - int_w_output).float().abs().pow(0.5).mean().item()  # NOTE: float prevents overflow
+            if self.compute_scale_loss == "MSE":
+                pow_num = 2.0
+            elif self.compute_scale_loss == "MAE":
+                pow_num = 1.0
+            elif self.compute_scale_loss == "RMSE":
+                pow_num = 0.5
+            else:
+                raise ValueError(
+                    f"Invalid value for compute_scale_loss: {self.compute_scale_loss}. Expected 'MAE', 'MSE' or 'RMSE'."
+                )
+
+            loss = (fp16_output -
+                    int_w_output).float().abs().pow(pow_num).mean().item()  # NOTE: float prevents overflow
 
             if loss < best_error:
                 best_error = loss
