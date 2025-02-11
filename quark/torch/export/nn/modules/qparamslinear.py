@@ -403,7 +403,7 @@ class QParamsLinear(QparamsOperator):
 
             destination[prefix + name_map["weight"]] = weight
             destination[prefix + name_map["weight_scale"]] = scale
-            # return destination
+            return destination
 
         if self.weight is not None and not is_mx_export:
             destination[prefix + name_map["weight"]] = self.weight if keep_vars else self.weight.detach()

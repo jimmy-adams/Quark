@@ -86,7 +86,6 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
             generator.compute_logits()
             shift_logits = torch.tensor(generator.get_output("logits")[0][:-1]).to(dev)
         else:
-            # pytorch model logits
             lm_logits = model(batch)['logits']
             shift_logits = lm_logits[:, :-1, :].contiguous()
 
@@ -342,6 +341,7 @@ def rouge_meteor_generations(args: argparse.Namespace, dataset: str, model: nn.M
 
     return dataset_generations
 
+
 def rouge_eval(dataset, generations) -> Dict[str, float]:
 
     rouge = evaluate.load("rouge")
@@ -364,6 +364,7 @@ def rouge_eval(dataset, generations) -> Dict[str, float]:
     for k, val in rouge_preds.items():
         rouge_preds[k] = float(val)
     return rouge_preds
+
 
 def meteor_eval(dataset, generations) -> Dict[str, float]:
 

@@ -123,7 +123,6 @@ def test_mx_valid_config_verification(dtype, is_dynamic, mx_element_dtype, group
                         nn.Linear: linear_config,
                         nn.Conv2d: conv_config
                     })
-    # import pdb; pdb.set_trace()
     create_quantize_run_simple_network(config)
 
 

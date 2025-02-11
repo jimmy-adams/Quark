@@ -4,6 +4,7 @@
 #
 
 import torch
+import quark.torch.kernel  # noqa
 from quark.torch.utils.pack import create_pack_method
 import pytest
 
@@ -58,6 +59,45 @@ def test_pack_unpack(qscheme):
         assert str(e) == "Unpack: Only supports tensors with dimensions not greater than 2."
     else:
         raise ValueError("ValueError of Unpack is not raised")
+
+def test_pack_unpack_fp4():
+    qscheme = "per_group"
+    dtype = "fp4"
+    ch_axis = 1
+    group_size = 32
+    round_method = 8
+    quant_min = -6
+    quant_max = 6
+
+    param = torch.randn(256, 256) * 10 - 5
+    scale = torch.ones(256, 8, 1).to(torch.float32)
+    zero_point = torch.zeros(256, 8, 1).to(torch.int32)
+
+    w_res = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
+        dtype, param, scale, zero_point, ch_axis, group_size, quant_min, quant_max,
+        round_method, qscheme)
+
+    pack_method = create_pack_method(qscheme, dtype)
+    packed_tensor = pack_method.pack(w_res, reorder=False)
+    unpacked_tensor = pack_method.unpack(packed_tensor, reorder=False)
+    assert torch.equal(w_res, unpacked_tensor)
+
+def test_pack_unpack_mxfp4():
+    qscheme = "per_group"
+    dtype = "mx"
+    mx_element_dtype = "fp4"
+    axis = 1
+    block_size = 32
+    param = torch.randn(256, 256) * 10 - 5
+
+    w_res = quark.torch.kernel.non_scaled_real_quantize(  # type: ignore[attr-defined]
+        param, dtype, mx_element_dtype, axis, block_size)
+
+    pack_method = create_pack_method(qscheme, dtype)
+    packed_tensor = pack_method.pack(w_res, reorder=False)
+    unpacked_tensor = pack_method.unpack(packed_tensor, reorder=False)
+    assert torch.equal(w_res, unpacked_tensor)
+
 
 if __name__ == "__main__":
     test_pack_unpack("per_group")

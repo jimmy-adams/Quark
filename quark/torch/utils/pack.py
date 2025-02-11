@@ -8,7 +8,6 @@ import torch
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.config.type import Dtype
-import numpy as np
 
 T = TypeVar('T', bound='PackMethod')
 INT_QUANT_DTYPES = [Dtype.int2, Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]
@@ -267,20 +266,44 @@ class Pack_mx(PackMethod):
 
         tensor = tensor.reshape(-1, 33)
         scale_part = torch.log2(tensor[:, :1]).to(torch.uint8)
-        element_part = (tensor[:, 1:] / (2.0**(127 - 1))).view(torch.uint32).numpy()
-        element_part = (np.bitwise_and(element_part >> 22, 0x07) + np.bitwise_and(element_part >> 28, 0x08)).astype(
-            np.uint8)
+        element_part = (tensor[:, 1:] / (2.0**(127 - 1))).view(torch.int32)
+        element_part = ((element_part >> 22) & 0x07) + ((element_part >> 28) & 0x08)
+        element_part = element_part.to(torch.uint8)
 
         element_part = element_part.reshape(-1, 16, 2)
         element_part = (element_part[:, :, 0] << 4) + element_part[:, :, 1]
-        ret = torch.cat([scale_part, torch.from_numpy(element_part)], dim=-1)
+        ret = torch.cat([scale_part, element_part], dim=-1)
 
         input_shape[-1] = input_shape[-1] // 33 * 17
         return ret.reshape(input_shape).transpose(axis, -1)
 
-    def unpack(self, to_unpack: torch.Tensor, reorder: bool) -> torch.Tensor:  # TODO: finish it
-        to_unpack = self.transpose(to_unpack)
-        return to_unpack.to(torch.int32).contiguous()
+    def unpack(self, tensor: torch.Tensor, reorder: bool, axis: int = -1) -> torch.Tensor:
+        input_shape = list(tensor.shape)
+        input_shape[axis], input_shape[-1] = input_shape[-1], input_shape[axis]
+        tensor = tensor.transpose(axis, -1)
+        tensor = tensor.reshape(-1, 17)
+        scale_part = tensor[:, :1].to(torch.float32)
+        element_part = tensor[:, 1:]
+
+        # Unpack the 4-bit values from each byte
+        unpacked = torch.zeros(element_part.shape[0],
+                               element_part.shape[1] * 2,
+                               dtype=torch.uint8,
+                               device=tensor.device)
+        unpacked[:, ::2] = (element_part >> 4) & 0x0F  # Extract high 4 bits
+        unpacked[:, 1::2] = element_part & 0x0F  # Extract low 4 bits
+
+        # Convert back to int32 and restore the original scaling
+        unpacked = unpacked.to(torch.int32)
+        unpacked = ((unpacked & 0x07) << 22) | ((unpacked & 0x08) << 28)
+        unpacked = unpacked.view(torch.float32) * (2.0**(127 - 1))
+
+        # Concatenate scale and element parts
+        ret = torch.cat([2**scale_part, unpacked.reshape(scale_part.shape[0], -1)], dim=-1)
+
+        # Reshape back to original shape
+        input_shape[-1] = input_shape[-1] * 33 // 17
+        return ret.reshape(input_shape).transpose(axis, -1)
 
     def transpose(self, tensor: torch.Tensor) -> torch.Tensor:  # to del
         if tensor.ndim > 2:
@@ -290,6 +313,37 @@ class Pack_mx(PackMethod):
         return tensor
 
 
+class Pack_fp4(PackMethod):
+
+    def __init__(self, qscheme: Optional[str], dtype: str) -> None:
+        super().__init__(qscheme, dtype)
+
+    def pack(self, tensor: torch.Tensor, reorder: bool) -> torch.Tensor:
+        input_shape = list(tensor.shape)
+        tensor = (tensor / (2.0**(127 - 1))).view(torch.int32)
+        tensor = ((tensor >> 22) & 0x07) + ((tensor >> 28) & 0x08)
+        tensor = tensor.to(torch.uint8)
+
+        tensor = tensor.reshape(-1, input_shape[-1] // 2, 2)
+        # Bitwise shift and add using torch operations
+        tensor = (tensor[:, :, 0] << 4) + tensor[:, :, 1]
+        return tensor
+
+    def unpack(self, tensor: torch.Tensor, reorder: bool) -> torch.Tensor:
+        # Unpack the 4-bit values from each byte
+        tensor = tensor.reshape(-1, tensor.shape[-1])
+        unpacked = torch.zeros(tensor.shape[0], tensor.shape[1] * 2, dtype=torch.uint8, device=tensor.device)
+        unpacked[:, ::2] = (tensor >> 4) & 0x0F  # Extract high 4 bits
+        unpacked[:, 1::2] = tensor & 0x0F  # Extract low 4 bits
+
+        # Convert back to int32 and restore the original scaling
+        unpacked = unpacked.to(torch.int32)
+        unpacked = ((unpacked & 0x07) << 22) | ((unpacked & 0x08) << 28)
+        unpacked = unpacked.view(torch.float32) * (2.0**(127 - 1))
+
+        return unpacked
+
+
 def create_pack_method(qscheme: Optional[str], dtype: str) -> PackMethod:
     if dtype == "int4" or dtype == "uint4":
         return Pack_4_bits(qscheme, dtype)
@@ -297,5 +351,7 @@ def create_pack_method(qscheme: Optional[str], dtype: str) -> PackMethod:
         return Pack_8_bits(qscheme, dtype)
     elif dtype == "mx":
         return Pack_mx(qscheme, dtype)
+    elif dtype == "fp4":
+        return Pack_fp4(qscheme, dtype)
     else:
         return PackMethod(qscheme, dtype)

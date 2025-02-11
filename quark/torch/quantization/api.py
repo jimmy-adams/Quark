@@ -12,6 +12,7 @@ from tqdm import tqdm
 from typing import Dict, Any, Optional, Union, List, Tuple, Iterable, Type
 from dataclasses import fields
 from quark.torch.quantization.config.type import QuantizationMode, Dtype, QSchemeType
+from quark.torch.quantization.config.config_verification import check_and_adjust_quant_config
 from quark.torch.quantization.model_transformation import process_model_transformation
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
@@ -61,6 +62,7 @@ class ModelQuantizer:
         self.config = config
         self.is_all_dynamic: Optional[bool] = None
         self.is_weight_only: Optional[bool] = None
+        self.is_act_dynamic: Optional[bool] = None
         self._is_accelerate: Optional[bool] = None
         self.init_config()
 
@@ -252,10 +254,10 @@ class ModelQuantizer:
                                    DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]] = None
     ) -> nn.Module:
         # just calib, turn off quantize
-        if self.is_all_dynamic is True:
+        if self.is_all_dynamic:  # TODO: to be deperated
             logger.info("Dynamic quantization, no calibration.")
-        elif self.is_weight_only is True:
-            logger.info("Weight only quantization start.")
+        elif self.is_weight_only or self.is_act_dynamic:
+            logger.info("Weight calibration start.")
             for module in model.modules():
                 if isinstance(module, ScaledFakeQuantize):
                     module.enable_observer()
@@ -271,7 +273,7 @@ class ModelQuantizer:
                             and module._bias_quantizer.scale.numel() == 1 and module._bias_quantizer.scale.item() == 1:
                         _ = module.get_quant_bias(module.bias)
 
-            logger.info("Weight only quantization end.")
+            logger.info("Weight calibration end.")
         else:
             logger.info("Calibration start.")
             for module in model.modules():
@@ -297,7 +299,7 @@ class ModelQuantizer:
                     module.disable_observer()
                     module.disable_fake_quant()
         else:
-            for module in model.modules():
+            for name, module in model.named_modules():
                 if isinstance(module, ScaledFakeQuantize):
                     if module.is_dynamic:  # For dynamic quantization, observer should be enable and update qparam every time.
                         module.enable_observer()
@@ -316,35 +318,27 @@ class ModelQuantizer:
         verify_quantization_spec(config)
         # TODO: Verify quant algo
 
-        self.is_all_dynamic = True
-        self.is_weight_only = True
         for field in fields(Config):
             if field.name in ["global_quant_config"]:
                 quantization_config = getattr(config, field.name)
-                is_dynamic, is_weight_only = init_quantization_config(quantization_config)
-                if is_weight_only is False:
-                    self.is_weight_only = is_weight_only
-                if is_dynamic is False:
-                    self.is_all_dynamic = False
+                _config = check_and_adjust_quant_config(quantization_config)
+                setattr(self.config, field.name, _config)
+                self.is_all_dynamic, self.is_weight_only, self.is_act_dynamic = init_quantization_config(
+                    quantization_config)
             elif field.name in ["layer_type_quant_config", "layer_quant_config"]:
                 quantization_config_list = getattr(config, field.name)
                 for quantization_config in quantization_config_list.values():
-                    is_dynamic, is_weight_only = init_quantization_config(quantization_config)
-                    if is_weight_only is False:
-                        self.is_weight_only = is_weight_only
-                    if is_dynamic is False:
-                        self.is_all_dynamic = False
+                    self.is_all_dynamic, self.is_weight_only, self.is_act_dynamic = init_quantization_config(
+                        quantization_config)
 
-        config_parsing_result = ''
         if self.is_weight_only:
-            config_parsing_result = 'weight only'
-        elif self.is_all_dynamic:
-            config_parsing_result = 'dynamic'
+            config_parsing_result = 'weight only quantization'
         else:
-            config_parsing_result = 'static'
-        logger.info(
-            f"Configuration checking end. The configuration is effective. This is {config_parsing_result} quantization."
-        )
+            if self.is_act_dynamic:
+                config_parsing_result = 'weight quantization and activation dynamic quantization'
+            else:
+                config_parsing_result = 'weight quantization and activation static quantization'
+        logger.info(f"Configuration checking end. The configuration is effective. This is {config_parsing_result}.")
 
 
 def get_name_and_info(model_info: Dict[str, Any], parent_key: str = "") -> Iterable[Tuple[str, Dict[str, Any]]]:

@@ -3,11 +3,12 @@
 # SPDX-License-Identifier: MIT
 #
 
+import copy
 from typing import Any
 from dataclasses import fields
 
 from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
-from quark.torch.quantization.config.type import Dtype
+from quark.torch.quantization.config.type import Dtype, QSchemeType
 import quark.torch.quantization.observer.observer as qobs
 from quark.shares.utils.log import ScreenLogger, log_errors
 
@@ -80,18 +81,55 @@ def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
                 f"The group/block size must be specified when using Dtype: {quantization_spec.dtype.name}.")
 
 
-def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[bool, bool]:
-    is_dynamic = True
+# TODO: can be optimized
+def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[bool, bool, bool]:
+    is_dynamic = True  # TODO: remove it
     is_weight_only = True
     for field in fields(QuantizationConfig):
         quantization_spec = getattr(quantization_config, field.name)
         if isinstance(quantization_spec, QuantizationSpec):
             if quantization_spec.dtype in [
                     Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx,
-                    Dtype.mx6, Dtype.mx9
+                    Dtype.mx6, Dtype.mx9, Dtype.fp4
             ] and quantization_spec.is_dynamic is False:
                 is_dynamic = False
             if field.name in ["input_tensors", "output_tensors"
                               ] and quantization_spec.dtype not in [Dtype.float16, Dtype.bfloat16]:
                 is_weight_only = False
-    return is_dynamic, is_weight_only
+
+    if is_weight_only:
+        is_act_dynamic = False
+    else:
+        if quantization_config.input_tensors is not None:
+            is_act_dynamic = True if quantization_config.input_tensors.is_dynamic else False
+
+        if quantization_config.output_tensors is not None:
+            is_act_dynamic = True if quantization_config.output_tensors.is_dynamic else False
+
+    return is_dynamic, is_weight_only, is_act_dynamic
+
+
+def check_and_adjust_quant_config(quantization_config: QuantizationConfig) -> QuantizationConfig:
+    assert isinstance(quantization_config, QuantizationConfig), "Only support check on 'QuantizationConfig'"
+    if quantization_config.input_tensors is not None:
+        if quantization_config.input_tensors.qscheme == QSchemeType.per_group and quantization_config.input_tensors.group_size is not None and quantization_config.input_tensors.group_size > 0:
+            if not quantization_config.input_tensors.is_dynamic:
+                logger.warning(
+                    "For input_tensors, quantization must be dynamic using per-group granularity, forcely set is_dynamic=True."
+                )
+                input_quant_config_copied = copy.deepcopy(quantization_config.input_tensors)
+                input_quant_config_copied.is_dynamic = True
+                quantization_config.input_tensors = input_quant_config_copied
+                del input_quant_config_copied
+    if quantization_config.output_tensors is not None:
+        if quantization_config.output_tensors.qscheme == QSchemeType.per_group and quantization_config.output_tensors.group_size is not None and quantization_config.output_tensors.group_size > 0:
+            if not quantization_config.output_tensors.is_dynamic:
+                logger.warning(
+                    "For output_tensors, quantization must be dynamic using per-group granularity, forcely set is_dynamic=True."
+                )
+                output_quant_config_copied = copy.deepcopy(quantization_config.output_tensors)
+                output_quant_config_copied.is_dynamic = True
+                quantization_config.output_tensors = output_quant_config_copied
+                del output_quant_config_copied
+
+    return quantization_config

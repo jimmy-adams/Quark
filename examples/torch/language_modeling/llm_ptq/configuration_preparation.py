@@ -60,14 +60,6 @@ MX_FP8_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp8_e4m3",
                                    ch_axis=-1,
                                    block_size=32,
                                    is_dynamic=True).to_quantization_spec()
-MX_FP6E2M3_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp6_e2m3",
-                                       ch_axis=-1,
-                                       block_size=32,
-                                       is_dynamic=True).to_quantization_spec()
-MX_FP6E3M2_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp6_e3m2",
-                                       ch_axis=-1,
-                                       block_size=32,
-                                       is_dynamic=True).to_quantization_spec()
 
 # Step 2: Establish `QuantizationConfig` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias. More customer settings refer customized_configuration.py
 W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
@@ -124,10 +116,6 @@ def get_config(
             KV_CACHE_SPEC = UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC
         elif kv_cache_dtype == 'mx_fp8':
             KV_CACHE_SPEC = MX_FP8_PER_GROUP_SYM_SPEC
-        elif kv_cache_dtype == 'mx_fp6e2m3':
-            KV_CACHE_SPEC = MX_FP6E2M3_PER_GROUP_SYM_SPEC
-        elif kv_cache_dtype == 'mx_fp6e3m2':
-            KV_CACHE_SPEC = MX_FP6E3M2_PER_GROUP_SYM_SPEC
 
         if model_type not in MODEL_NAME_KV_LAYERS_MAP.keys():
             raise ValueError(f"KV cache configuration of {model_type} could not be supported automaticly,"

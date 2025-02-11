@@ -176,15 +176,20 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         #         (PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver, PerChannelMinMaxObserver))
 
     def calculate_qparams(self, X: torch.Tensor) -> None:
+        assert not torch.isnan(X).any().item(), "tensor contains NaN!"
         qparams = self.observer._calculate_qparams()
         if qparams is not None:
             _scale, _zero_point = qparams
+            assert not torch.isnan(_scale).any().item(), "scale contains NaN!"
+            assert not torch.isnan(_zero_point).any().item(), "zero_point contains NaN!"
             self.update_buffer('scale', _scale, X.device)
             self.update_buffer('zero_point', _zero_point, X.device)
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
+        assert not torch.isnan(X).any().item(), "input tensor X contains NaN!"
+
         # Do observation
-        if self.is_observer_enabled or self.is_dynamic:
+        if self.is_observer_enabled:
             self.observer(X.detach())
             self.calculate_qparams(X)
 
@@ -228,7 +233,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                         self.qscheme_str_name,
                         mx_element_dtype_value,
                     )
-
+        assert not torch.isnan(X).any().item(), "output tensor X contains NaN!"
         return X
 
     def extra_repr(self) -> str:
@@ -288,7 +293,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         freezed_fake_quantize_model = FreezedScaledFakeQuantize(self.dtype, self.quant_spec)
         if self.dtype in [
                 Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
-                Dtype.mx9
+                Dtype.mx9, Dtype.fp4
         ]:
             freezed_fake_quantize_model.register_buffer('scale', self.scale)
             freezed_fake_quantize_model.register_buffer('zero_point', self.zero_point)

@@ -9,6 +9,7 @@ from quark.torch.quantization.config.config import Config, QuantizationConfig, U
     Int8PerGroupSpec, FP8E4M3PerTensorSpec, FP8E4M3PerChannelSpec, FP8E4M3PerGroupSpec, FP8E5M2PerTensorSpec, \
     FP8E5M2PerChannelSpec, FP8E5M2PerGroupSpec, Float16Spec, Bfloat16Spec, MXSpec, MX6Spec, MX9Spec, BFP16Spec, \
     QuantizationSpec, AWQConfig, GPTQConfig, RotationConfig, SmoothQuantConfig, AutoSmoothQuantConfig, QuaRotConfig, \
+    MXFP4PerGroupSpec, MXFP8E4M3PerGroupSpec, MXFP8E5M2PerGroupSpec, FP4PerGroupSpec, \
     load_pre_optimization_config_from_file, load_quant_algo_config_from_file
 
 __all__ = [
@@ -18,5 +19,6 @@ __all__ = [
     "FP8E4M3PerChannelSpec", "FP8E4M3PerGroupSpec", "FP8E5M2PerTensorSpec", "FP8E5M2PerChannelSpec",
     "FP8E5M2PerGroupSpec", "Float16Spec", "Bfloat16Spec", "MXSpec", "MX6Spec", "MX9Spec", "BFP16Spec",
     "QuantizationSpec", "AWQConfig", "GPTQConfig", "RotationConfig", "SmoothQuantConfig", "AutoSmoothQuantConfig",
-    "QuaRotConfig", "load_pre_optimization_config_from_file", "load_quant_algo_config_from_file"
+    "QuaRotConfig", "MXFP4PerGroupSpec", "MXFP8E4M3PerGroupSpec", "MXFP8E5M2PerGroupSpec", "FP4PerGroupSpec",
+    "load_pre_optimization_config_from_file", "load_quant_algo_config_from_file"
 ]

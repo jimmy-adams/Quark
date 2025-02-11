@@ -1,3 +1,4 @@
+evaluate
 ninja
 numpy
 onnx>=1.16.0
@@ -11,3 +12,4 @@ rich
 scipy
 sentencepiece
 tqdm
+zstandard

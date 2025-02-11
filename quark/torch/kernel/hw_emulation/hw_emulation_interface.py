@@ -141,7 +141,8 @@ def scaled_fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Te
         Dtype.fp8_e4m3.value: fake_quantize_fp8_e4m3,
         Dtype.fp8_e5m2.value: fake_quantize_fp8_e5m2,
         Dtype.bfloat16.value: fake_quantize_with_dtype_convert,
-        Dtype.float16.value: fake_quantize_with_dtype_convert
+        Dtype.float16.value: fake_quantize_with_dtype_convert,
+        Dtype.fp4.value: fake_quantize_fp4,
     }
 
     if quant_dtype not in fake_quantizers:
@@ -227,11 +228,14 @@ def fake_quantize_fp8_e4m3(inputs: torch.Tensor,
                            axis: Optional[int] = None,
                            qscheme: Optional[str] = None,
                            quant_dtype: Optional[str] = None,
+                           group_size: Optional[int] = None,
                            **kwargs: Any) -> torch.Tensor:
     if qscheme == QSchemeType.per_tensor.value:
         return fake_quantize_fp8_e4m3_per_tensor_with_scale(inputs, scale)
     elif qscheme == QSchemeType.per_channel.value:
         return fake_quantize_fp8_e4m3_per_channel_with_scale(inputs, scale, axis)
+    elif qscheme == QSchemeType.per_group.value:
+        return fake_quantize_fp8_e4m3_per_group(inputs, scale, axis, group_size)
     else:
         raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
@@ -246,8 +250,91 @@ def fake_quantize_fp8_e5m2(inputs: torch.Tensor,
         return fake_quantize_fp8_e5m2_per_tensor_with_scale(inputs, scale)
     elif qscheme == QSchemeType.per_channel.value:
         return fake_quantize_fp8_e5m2_per_channel_with_scale(inputs, scale, axis)
+    elif qscheme == QSchemeType.per_group.value:
+        pass  # TODO
+        # return fake_quantize_fp8_e5m2_per_group_with_scale(inputs, scale, axis) # TODO
     else:
         raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+
+
+def fake_quantize_fp8_e4m3_per_group(input_tensor: torch.Tensor, scale: torch.Tensor, axis: int, group_size: int,
+                                     **kwargs: Any) -> torch.Tensor:
+    input_shape = list(input_tensor.shape)
+    input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
+
+    eps = torch.finfo(torch.float32).eps
+    scale = scale.masked_fill(scale == 0.0, eps)
+
+    input_dtype = input_tensor.dtype
+    input_tensor = input_tensor.to(torch.float32)
+    scale = scale.to(torch.float32)
+
+    input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
+
+    input_tensor = input_tensor / scale
+    safe_min, safe_max = -448.0, 448.0
+    input_tensor = torch.clamp(input_tensor, safe_min, safe_max)
+    output_tensor = input_tensor.to(torch.float8_e4m3fn).to(torch.float32)
+    output_tensor *= scale
+
+    output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
+    output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape).to(input_dtype)
+
+    assert not torch.isnan(output_tensor).any().item(), "output_tensor contains NaN!"
+    return output_tensor.transpose(axis, -1)
+
+
+def fake_quantize_fp4(inputs: torch.Tensor,
+                      scale: Optional[torch.Tensor] = None,
+                      axis: Optional[int] = None,
+                      qscheme: Optional[str] = None,
+                      quant_dtype: Optional[str] = None,
+                      group_size: Optional[int] = None,
+                      **kwargs: Any) -> torch.Tensor:
+    if qscheme == QSchemeType.per_tensor.value:
+        return fake_quantize_fp4_per_tensor(inputs, scale)
+    elif qscheme == QSchemeType.per_channel.value:
+        return fake_quantize_fp4_per_channel(inputs, scale, axis)
+    elif qscheme == QSchemeType.per_group.value:
+        return fake_quantize_fp4_per_group(inputs, scale, axis, group_size, **kwargs)
+    else:
+        raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+
+
+def fake_quantize_fp4_per_tensor(inputs, scale):
+    pass  # TODO
+
+
+def fake_quantize_fp4_per_channel(inputs, scale, axis):
+    pass  # TODO
+
+
+def fake_quantize_fp4_per_group(input_tensor: torch.Tensor, scale: torch.Tensor, axis: int, group_size: int,
+                                **kwargs: Any) -> torch.Tensor:
+    input_shape = list(input_tensor.shape)
+    input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
+
+    ebits, mbits = 2, 1
+    eps = torch.finfo(torch.float32).eps
+    scale = scale.masked_fill(scale == 0.0, eps)
+
+    input_dtype = input_tensor.dtype
+    input_tensor = input_tensor.to(torch.float32)
+    scale = scale.to(torch.float32)
+
+    input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
+
+    max_exp = pow(2.0, ebits) - 1
+    offset_exp = pow(2.0, ebits - 1) - 1
+    quant_max = pow(2.0, max_exp - offset_exp) * (1 + (pow(2.0, mbits) - 1) / (pow(2.0, mbits)))
+
+    input_tensor = input_tensor / scale
+    output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(input_tensor.contiguous(), ebits, mbits, quant_max, 0)
+    output_tensor *= scale
+
+    output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
+    output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape).to(input_dtype)
+    return output_tensor.transpose(axis, -1)
 
 
 def fake_quantize_with_dtype_convert(inputs: torch.Tensor,
@@ -541,6 +628,7 @@ def scaled_real_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Te
         Dtype.fp8_e5m2.value: real_quantize_fp8_e5m2,
         Dtype.bfloat16.value: real_quantize_with_dtype_convert,
         Dtype.float16.value: real_quantize_with_dtype_convert,
+        Dtype.fp4.value: real_quantize_fp4_per_group
     }
 
     if quant_dtype not in real_quantizers:
@@ -600,7 +688,6 @@ def real_quantize_mx_fp4(input_tensor: torch.Tensor, axis: int, block_size: int,
     input_tensor = input_tensor / scale
     output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(input_tensor.contiguous(), ebits, mbits, quant_max, 0)
     output_tensor = torch.cat([scale, output_tensor], dim=-1)
-
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     input_shape[-1] = (input_shape[-1] // 32 * 33)
     output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape)
@@ -792,6 +879,35 @@ real_quantize_fp8_e4m3_per_channel_with_scale = partial(real_quantize_fp8_per_ch
 real_quantize_fp8_e5m2_per_channel_with_scale = partial(real_quantize_fp8_per_channel_with_scale,
                                                         dtype=torch.float8_e5m2,
                                                         max_value=57344)
+
+
+def real_quantize_fp4_per_group(input_tensor: torch.Tensor, scale: torch.Tensor, axis: int, group_size: int,
+                                **kwargs: Any) -> torch.Tensor:
+    input_shape = list(input_tensor.shape)
+    input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
+
+    ebits, mbits = 2, 1
+    eps = torch.finfo(torch.float32).eps
+    scale = scale.masked_fill(scale == 0.0, eps)
+
+    input_dtype = input_tensor.dtype
+    input_tensor = input_tensor.to(torch.float32)
+    scale = scale.to(torch.float32)
+
+    input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
+
+    max_exp = pow(2.0, ebits) - 1
+    offset_exp = pow(2.0, ebits - 1) - 1
+    quant_max = pow(2.0, max_exp - offset_exp) * (1 + (pow(2.0, mbits) - 1) / (pow(2.0, mbits)))
+
+    input_tensor = input_tensor / scale
+    output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(input_tensor.contiguous(), ebits, mbits, quant_max, 0)
+
+    output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
+    output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape)
+
+    input_tensor = input_tensor.to(input_dtype)
+    return output_tensor.transpose(axis, -1)
 
 
 def _real_quantize_with_dtype_convert(inputs: torch.Tensor, quant_dtype: str) -> torch.Tensor:
