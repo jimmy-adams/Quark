@@ -8,7 +8,7 @@ This guide explains how to use the Auto Search framework to perform optimal quan
 The framework automatically searches for the best configuration to balance accuracy, search time by adjusting quantization settings.
 
 Search Config Settings
----------------------------
+----------------------
 
 **a. Search Space Building**
 
@@ -16,6 +16,7 @@ The search space defines the range of potential quantization configurations that
 The goal is to explore different combinations of quantization parameters to find the best trade-off between accuracy, latency and quantization complexity.
 
 - **one example**: You can specify different bit widths (e.g., 8-bit, 4-bit) for weights and activations, calibration algorithms, FastFinetune hyper-parameters, etc.
+
 ::
 
     search_space: dict[str, any] = {
@@ -34,6 +35,7 @@ The goal is to explore different combinations of quantization parameters to find
 
 
 - **multi-space settings**: Combine multi-search spaces into one, where you can control the search order and avoid some bad config combination.
+
 ::
 
     space1 = auto_search_ins.build_all_configs(auto_search_config.search_space_XINT8)
@@ -91,7 +93,7 @@ Example:
 If the floating-point model has 95% accuracy and the tolerance is set to 1%, the Auto Search will stop if a configuration causes an accuracy drop greater than 1% (i.e., below 94%).
 
 Model Quantization Preparation
-----------------------------------
+------------------------------
 
 Before initiating the Auto Search process, ensure that you have the following components ready:
 
@@ -117,12 +119,13 @@ The calibration data is used during the post-training quantization (PTQ) process
 
 A default quantization configuration file that defines the starting parameters for the search process. This file may include:
 As usual, you can set
+
 ::
 
     default_config = "S8S8_AAWS"
 
 Call the Auto Search Process
---------------------------------
+----------------------------
 
 After configuring the search settings, model, and calibration data, you can start the auto search process. Use the following command to trigger the search:
 

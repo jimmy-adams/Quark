@@ -373,8 +373,8 @@ class AssembleIdxs():
     """
     List all the combination of one list.
     Example:
-            input_idxs: [[1,2,], [3,4]]
-            output: [[1,3], [1,4], [2,3], [2,4]]
+        input_idxs: [[1,2,], [3,4]]
+        output: [[1,3], [1,4], [2,3], [2,4]]
 
     Args:
         values_idxs

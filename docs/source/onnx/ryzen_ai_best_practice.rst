@@ -4,7 +4,7 @@ Best Practice for Ryzen AI in AMD Quark ONNX
 This topic outlines the best practice for Post-Training Quantization (PTQ) in AMD Quark ONNX. It provides guidance on fine-tuning your quantization strategy to meet target quantization accuracy.
 
 
-.. figure:: ../../../docs/source/_static/best_practice_in_quark_onnx.png
+.. figure:: ../_static/best_practice_in_quark_onnx.png
    :align: center
    :width: 85%
 
@@ -90,7 +90,7 @@ BFLOAT16 (BF16) is a 16-bit floating-point format designed for machine learning.
 
 - **BFP16**
 
-Block Floating Point (BFP) quantization reduces computational complexity by grouping numbers to share a common exponent, thereby preserving accuracy efficiently. BFP offers both reduced storage requirements and high quantization precision.  
+Block Floating Point (BFP) quantization reduces computational complexity by grouping numbers to share a common exponent, thereby preserving accuracy efficiently. BFP offers both reduced storage requirements and high quantization precision.
 
 
 .. code-block:: bash

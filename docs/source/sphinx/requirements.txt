@@ -10,29 +10,29 @@ alabaster==1.0.0
     # via sphinx
 anyascii==0.3.2
     # via sphinx-autoapi
-astroid==3.3.6
+astroid==3.3.8
     # via sphinx-autoapi
-babel==2.16.0
+babel==2.17.0
     # via
     #   pydata-sphinx-theme
     #   sphinx
-beautifulsoup4==4.12.3
+beautifulsoup4==4.13.3
     # via pydata-sphinx-theme
 breathe==4.35.0
     # via rocm-docs-core
-certifi==2024.12.14
+certifi==2025.1.31
     # via requests
 cffi==1.17.1
     # via
     #   cryptography
     #   pynacl
-charset-normalizer==3.4.0
+charset-normalizer==3.4.1
     # via requests
-click==8.1.7
+click==8.1.8
     # via sphinx-external-toc
-cryptography==44.0.0
+cryptography==44.0.1
     # via pyjwt
-deprecated==1.2.15
+deprecated==1.2.18
     # via pygithub
 docutils==0.21.2
     # via
@@ -42,15 +42,15 @@ docutils==0.21.2
     #   sphinx
 fastjsonschema==2.21.1
     # via rocm-docs-core
-gitdb==4.0.11
+gitdb==4.0.12
     # via gitpython
-gitpython==3.1.43
+gitpython==3.1.44
     # via rocm-docs-core
 idna==3.10
     # via requests
 imagesize==1.4.1
     # via sphinx
-jinja2==3.1.4
+jinja2==3.1.5
     # via
     #   myst-parser
     #   sphinx
@@ -71,13 +71,13 @@ packaging==24.2
     # via sphinx
 pycparser==2.22
     # via cffi
-pydata-sphinx-theme==0.16.0
+pydata-sphinx-theme==0.16.1
     # via
     #   rocm-docs-core
     #   sphinx-book-theme
 pygithub==2.5.0
     # via rocm-docs-core
-pygments==2.18.0
+pygments==2.19.1
     # via
     #   accessible-pygments
     #   pydata-sphinx-theme
@@ -98,7 +98,7 @@ requests==2.32.3
     #   sphinx
 rocm-docs-core==1.7.2
     # via -r source/sphinx/requirements.in
-smmap==5.0.1
+smmap==5.0.2
     # via gitdb
 snowballstemmer==2.2.0
     # via sphinx
@@ -126,7 +126,7 @@ sphinx-design==0.6.1
     # via rocm-docs-core
 sphinx-external-toc==1.0.1
     # via rocm-docs-core
-sphinx-notfound-page==1.0.4
+sphinx-notfound-page==1.1.0
     # via rocm-docs-core
 sphinxcontrib-applehelp==2.0.0
     # via sphinx
@@ -142,11 +142,12 @@ sphinxcontrib-serializinghtml==2.0.0
     # via sphinx
 typing-extensions==4.12.2
     # via
+    #   beautifulsoup4
     #   pydata-sphinx-theme
     #   pygithub
-urllib3==2.2.3
+urllib3==2.3.0
     # via
     #   pygithub
     #   requests
-wrapt==1.17.0
+wrapt==1.17.2
     # via deprecated

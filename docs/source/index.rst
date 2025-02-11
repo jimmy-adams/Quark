@@ -109,8 +109,12 @@ Key Features
    Mixed Precision <onnx/tutorial_mix_precision.rst>
    Block Floating Point 16 (BFP16) <onnx/bfp16.rst>
    BF16 Quantization <onnx/tutorial_bf16_quantization.rst>
-   Microscaling (MX) <onnx/tutorial_mx_quantization.rst>
+   Microexponents (MX) <onnx/tutorial_microexponents_quantization.rst>
+   Microscaling (MX) <onnx/tutorial_microscaling_quantization.rst>
    Accuracy Improvement Algorithms <onnx/accuracy_improvement_algorithms.rst>
+   Automatic Search for Model Quantization <onnx/user_guide_auto_search.rst>
+   Best Practice for Ryzen AI in AMD Quark ONNX <onnx/ryzen_ai_best_practice.rst>
+   Using ONNX Model Inference and Saving Input Data in NPY Format <onnx/config/user_guide_onnx_model_inference_save_input_npy.rst>
    Optional Utilities <onnx/optional_utilities.rst>
    Tools <onnx/tools.rst>
 
@@ -129,3 +133,10 @@ Key Features
 
    PyTorch FAQ <pytorch/pytorch_faq.rst>
    ONNX FAQ <onnx/onnx_faq.rst>
+
+.. toctree::
+   :hidden:
+   :maxdepth: 1
+
+   Quark documentation version list <versions.rst>
+   Quark License <license.rst>

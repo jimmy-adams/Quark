@@ -1,17 +1,17 @@
 Best Practice for Ryzen AI in Quark ONNX
-===================================================
+========================================
 
 This topic outlines best practice for Post-Training Quantization (PTQ) in Quark ONNX. It provides guidance on fine-tuning your quantization strategy to meet target quantization accuracy.
 
 
-.. figure:: ../../../../../docs/source/_static/best_practice_in_quark_onnx.png
+.. figure:: ../_static/best_practice_in_quark_onnx.png
    :align: center
    :width: 85%
 
    **Figure 1. Best Practices for Quark ONNX Quantization**
 
 Pip Requirements
-----------------------
+----------------
 
 Install the necessary python packages:
 
@@ -41,10 +41,11 @@ You can provide a folder containing PNG or JPG files as calibration data folder.
 
 
 Auto search for RyzenAI quantization
--------------------------
+------------------------------------
 
 - **build search space**
    Search space is a set of parameters to define the searching item. In the search space, we will list out all the possible combination of the config. An example is like below:
+
 ::
 
    search_space_advanced: dict[str, any] = {
