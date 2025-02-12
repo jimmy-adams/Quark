@@ -126,7 +126,7 @@ This is one of the common configurations for deploying models on hardware device
        quant_format=VitisQuantFormat.QDQ,
        activation_type=VitisQuantType.QBloat16,
        weight_type=VitisQuantType.QBloat16,
-       include_auto_mp=true,
+       include_auto_mp=True,
        extra_options={
            "AutoMixprecision": {
                "TargetOpType": ["Conv", "ConvTranspose", "Gemm", "MatMul"],
@@ -146,12 +146,31 @@ BFPFixNeuron of BFP16 and VitisQDQ pair of BF16 onto the same tensor. In this ca
        quant_format=VitisQuantFormat.QDQ,
        activation_type=VitisQuantType.QBloat16,
        weight_type=VitisQuantType.QBloat16,
-       include_auto_mp=true,
+       include_auto_mp=True,
        extra_options={
            "AutoMixprecision": {
                "TargetOpType": ["Conv", "ConvTranspose", "Gemm", "MatMul"],
                "TargetQuantType": VitisQuantType.QBFP,
                "DualQuantNodes": True,
+           },
+       },
+   )
+
+And we can also mix BF16 with MXINT8 as shown below. Please note that for other Microscaling data formats, you need to set MXAttributes
+to the parameter "extra_options", see the Microscaling tutorial for details.
+
+.. code-block:: python
+
+   quant_config = QuantizationConfig(
+       calibrate_method=CalibrationMethod.MinMax,
+       quant_format=VitisQuantFormat.QDQ,
+       activation_type=VitisQuantType.QBloat16,
+       weight_type=VitisQuantType.QBloat16,
+       include_auto_mp=True,
+       extra_options={
+           "AutoMixprecision": {
+               "TargetOpType": ["Conv", "ConvTranspose", "Gemm", "MatMul"],
+               "TargetQuantType": VitisQuantType.QMX,
            },
        },
    )

@@ -70,6 +70,7 @@ CUSTOM_VAI_DOMAIN = "com.vai.quantize"
 
 QUANT_OP_TYPES = [QUANT_OP_NAME, COP_QUANT_OP_NAME]
 DEQUANT_OP_TYPES = [DEQUANT_OP_NAME, COP_DEQUANT_OP_NAME]
+FN_OP_TYPES = [FIX_OP_NAME, BFPFIX_OP_NAME, MXFIX_OP_NAME]
 
 HARD_SIGMOID_SCALE = (2731. / 16384.) / (1. / 6.)
 annotate_op_type = ["Conv", "Add", "MaxPool", "AveragePool", "GlobalAveragePool", "MatMul", "Gemm", "ConvTranspose"]

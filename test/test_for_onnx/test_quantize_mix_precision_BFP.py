@@ -8,7 +8,7 @@ import onnxruntime
 import copy
 from onnxruntime.quantization import CalibrationDataReader, CalibrationMethod
 from quark.onnx import ModelQuantizer, VitisQuantFormat, VitisQuantType
-from quark.onnx.quantization.config.custom_config import BF16_BFP16_CONFIG, BF16_MIXED_BFP16_ADAQUANT_CONFIG
+from quark.onnx.quantization.config.custom_config import BF16_BFP16_CONFIG, BF16_MIXED_BFP16_CONFIG
 from quark.onnx.quantization.config.config import Config, QuantizationConfig
 from testing_utils import prepare_model
 from quark.shares.utils.testing_utils import use_temporary_directory
@@ -31,10 +31,10 @@ elementwise_mp_output_tensor = np.array([[[[0.25195312, 0.16210938, 0.02490234, 
                                            [0.12255859, 0.27148438, 0.421875, 0.11474609],
                                            [0.15039062, 0.13867188, 0.23730469, 0.28710938]]]],).astype(np.float32)
 
-layerwise_mp_output_tensor = np.array([[[[0.24951172, 0.16113281, 0.02539062, -0.04882812],
-                                         [0.14575195, -0.01855469, 0.13671875, 0.0390625],
-                                         [0.12060547, 0.26757812, 0.421875, 0.11376953],
-                                         [0.14916992, 0.13671875, 0.23510742, 0.2861328]]]],).astype(np.float32)
+layerwise_mp_output_tensor = np.array([[[[0.25195312, 0.16113281, 0.02490234, -0.04785156],
+                                         [0.1484375, -0.01867676, 0.13867188, 0.0378418],
+                                         [0.12158203, 0.2734375, 0.421875, 0.11523438],
+                                         [0.15039062, 0.13769531, 0.23730469, 0.28515625]]]],).astype(np.float32)
 
 tensorwise_mp_output_tensor = np.array([[[[0.25195312, 0.16210938, 0.02490234, -0.04833984],
                                           [0.1484375, -0.01647949, 0.13867188, 0.03881836],
@@ -73,7 +73,7 @@ def prepare_elementwise_config():
 
 
 def prepare_layerwise_config():
-    return Config(global_quant_config=BF16_MIXED_BFP16_ADAQUANT_CONFIG)
+    return Config(global_quant_config=BF16_MIXED_BFP16_CONFIG)
 
 
 def prepare_tensorwise_config():

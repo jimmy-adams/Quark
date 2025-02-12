@@ -9,13 +9,14 @@ import time
 import pandas as pd
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import find_by_name
-from quark.onnx.quant_utils import (ONNX_TYPE_TO_NP_TYPE, BFPFIX_OP_DEFAULT_ATTRS, get_tensor_type_from_qType,
-                                    VitisQuantType, scale2pos, pos2scale, ONNXQuantizedModel)
+from quark.onnx.quant_utils import (ONNX_TYPE_TO_NP_TYPE, BFPFIX_OP_NAME, MXFIX_OP_NAME, BFPFIX_OP_DEFAULT_ATTRS,
+                                    MXFIX_OP_DEFAULT_ATTRS, get_tensor_type_from_qType, VitisQuantType, scale2pos,
+                                    pos2scale, ONNXQuantizedModel)
 from quark.onnx.finetuning.onnx_subgraph import Subgraph
 from quark.onnx.finetuning.create_torch.create_model_utils import (ComputeOperations, QuantizeLinearOps,
                                                                    DequantizeLinearOps)
 from quark.onnx.finetuning.onnx_evaluate import inference_model, average_L2
-from quark.onnx.mprecision.mixed_bfp import mixed_bfp
+from quark.onnx.mprecision.mixing_fn import mixing_fn
 from onnx import onnx_pb as onnx_proto
 from tqdm import tqdm
 import copy
@@ -451,6 +452,14 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
     no_shared = extra_options.get('AutoMixprecision', {}).get('NoInputQDQShared', True)
     auto_mix_use_fast_ft = extra_options.get('AutoMixprecision', {}).get('AutoMixUseFastFT', False)
     int32_bias = extra_options.get("Int32Bias", True)
+    dual_quant_nodes = extra_options.get('AutoMixprecision', {}).get('DualQuantNodes', False)
+
+    if dual_quant_nodes:
+        forward_process = "insert"
+        back_process = "delete"
+    else:
+        forward_process = "replace"
+        back_process = "restore"
 
     if target_quant_type is None and act_target_quant_type is None and weight_target_quant_type is None:
         raise ValueError(
@@ -489,22 +498,22 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
 
     # If configured BFP as the target quant type, to mix BFP directly
     quantized_model = onnx.load(quant_model_path)
-    if target_quant_type == VitisQuantType.QBFP:
-        logger.info("Configured BFP as target quant type, start inserting BFPFixNeuron...")
+    if target_quant_type == VitisQuantType.QBFP or (act_target_quant_type == VitisQuantType.QBFP
+                                                    and weight_target_quant_type == VitisQuantType.QBFP
+                                                    and bias_target_quant_type == VitisQuantType.QBFP):
+        logger.info(f"Configured BFP as target quant type, start inserting {BFPFIX_OP_NAME} ...")
         bfp_attrs = copy.deepcopy(BFPFIX_OP_DEFAULT_ATTRS)
-        # To compatible with older version settings
-        if 'bfp_method' in extra_options:
-            bfp_attrs['bfp_method'] = extra_options['bfp_method']
-        if 'bit_width' in extra_options:
-            bfp_attrs['bit_width'] = extra_options['bit_width']
-        if 'block_size' in extra_options:
-            bfp_attrs['block_size'] = extra_options['block_size']
-        if 'sub_block_shift_bits' in extra_options:
-            bfp_attrs['sub_block_shift_bits'] = extra_options['sub_block_shift_bits']
-        # Get attributes for BFPFixNeuron
         if "BFPAttributes" in extra_options:
             bfp_attrs.update(extra_options["BFPAttributes"])
-        return mixed_bfp(quantized_model, target_op_type, bfp_attrs)
+        return mixing_fn(quantized_model, target_op_type, forward_process, BFPFIX_OP_NAME, bfp_attrs)
+    elif target_quant_type == VitisQuantType.QMX or (act_target_quant_type == VitisQuantType.QMX
+                                                     and weight_target_quant_type == VitisQuantType.QMX
+                                                     and bias_target_quant_type == VitisQuantType.QMX):
+        logger.info(f"Configured MX as target quant type, start inserting {MXFIX_OP_NAME} ...")
+        mx_attrs = copy.deepcopy(MXFIX_OP_DEFAULT_ATTRS)
+        if "MXAttributes" in extra_options:
+            mx_attrs.update(extra_options["MXAttributes"])
+        return mixing_fn(quantized_model, target_op_type, forward_process, MXFIX_OP_NAME, mx_attrs)
 
     if (l2_target is not None) and (top1_acc_target is not None):
         raise ValueError("l2_target and top1_acc_target must one of the two!")
@@ -608,7 +617,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
             continue
 
         _handling_target_qdqs(quant_model, refer_model, node_struct, act_quant_type, weight_quant_type, bias_quant_type,
-                              "replace")
+                              forward_process)
         if auto_mix_use_fast_ft:
             # for every subgraph to do adaround to replace
             q_input_data = np.array(sg.get_q_input_data(i))
@@ -654,7 +663,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
             logger.debug(f"The top1 accuracy loss is from {distance} to {distance_new}.")
 
         _handling_target_qdqs(quant_model, refer_model, node_struct, act_quant_type, weight_quant_type, bias_quant_type,
-                              "restore")
+                              back_process)
 
         module_dict[i] = distance_new
 
@@ -713,7 +722,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
             )
 
         _handling_target_qdqs(quant_model, refer_model, node_struct, act_quant_type, weight_quant_type, bias_quant_type,
-                              "replace")
+                              forward_process)
 
         # Count the number of mixed modules
         mixed_num += 1
@@ -730,7 +739,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
 
             if distance_new > l2_target:
                 _handling_target_qdqs(quant_model, refer_model, node_struct, act_quant_type, weight_quant_type,
-                                      bias_quant_type, "restore")
+                                      bias_quant_type, back_process)
                 if len(mixed_node_names) >= 1:
                     mixed_node_names.pop()
                 logger.info(f"The average L2 distance is {distance_new}, "
@@ -750,7 +759,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
 
             if distance_new > top1_acc_target:
                 _handling_target_qdqs(quant_model, refer_model, node_struct, act_quant_type, weight_quant_type,
-                                      bias_quant_type, "restore")
+                                      bias_quant_type, back_process)
                 if len(mixed_node_names) >= 1:
                     mixed_node_names.pop()
                 logger.info(f"The Top1 accuracy is {quant_top1_acc}, "

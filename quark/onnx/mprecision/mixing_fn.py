@@ -7,7 +7,7 @@ import numpy as np
 import onnx
 
 from onnx import onnx_pb as onnx_proto
-from quark.onnx.quant_utils import (BFPFIX_OP_NAME, COP_DOMAIN, QUANT_OP_TYPES, DEQUANT_OP_TYPES, ONNXQuantizedModel,
+from quark.onnx.quant_utils import (COP_DOMAIN, QUANT_OP_TYPES, DEQUANT_OP_TYPES, FN_OP_TYPES, ONNXQuantizedModel,
                                     infer_custom_op_shape)
 from typing import List, Dict, Any
 
@@ -17,13 +17,15 @@ NONLINEAR_OP_TYPE = ["Relu", "LeakyRelu", "PRelu"]
 QDQ_OP_TYPE = QUANT_OP_TYPES + DEQUANT_OP_TYPES
 
 
-def mixed_bfp_kernel(model: onnx.ModelProto, target_op_type: List[str], bfp_attrs: Dict[str, Any]) -> Any:
+def mixing_fn_kernel(model: onnx.ModelProto, target_op_type: List[str], process_type: str, fn_type: str,
+                     fn_attrs: Dict[str, Any]) -> Any:
     parser = ONNXQuantizedModel(model)
 
-    input_qdqs = []  # These input QDQs will be replaced
+    wgt_qdqs = []  # These weight QDQs will be replaced
+    act_qdqs = []  # These activation QDQs will be replaced or not
     added_fns = {}  # These fix neurons will be added
 
-    # For weight and bias, replace DQ or QDQ with BFPFixNeuron
+    # For weight and bias, replace DQ or QDQ with FixNeuron
     for node in model.graph.node:
         if node.op_type not in target_op_type:
             continue
@@ -36,7 +38,7 @@ def mixed_bfp_kernel(model: onnx.ModelProto, target_op_type: List[str], bfp_attr
             if dq is None:
                 logger.debug(f"Node {node.name} input#{tensor_index} has no input DQ")
                 continue
-            elif dq in input_qdqs:
+            elif dq in wgt_qdqs:
                 logger.debug(f"Node {node.name} input#{tensor_index} has a shared input DQ")
                 continue
 
@@ -72,16 +74,16 @@ def mixed_bfp_kernel(model: onnx.ModelProto, target_op_type: List[str], bfp_attr
 
                 parser.onnx_model.add_initializer(new_init)
 
-            fn_name = node.name + "_BFPFixNeuron_" + str(tensor_index)
+            fn_name = node.name + "_" + fn_type + "_" + str(tensor_index)
             fn_node = onnx.helper.make_node(
-                BFPFIX_OP_NAME,
+                fn_type,
                 [init_name],
                 [dq.output[0]],
                 fn_name,
                 axis=None,
                 domain=COP_DOMAIN,
             )
-            for k, v in bfp_attrs.items():
+            for k, v in fn_attrs.items():
                 if k == 'convert_to_bfloat_before_bfp':
                     v = 0
                 elif k == "axis":
@@ -89,13 +91,13 @@ def mixed_bfp_kernel(model: onnx.ModelProto, target_op_type: List[str], bfp_attr
                         v = 0
                 fn_node.attribute.append(onnx.helper.make_attribute(k, v))
 
-            input_qdqs.append(dq)
+            wgt_qdqs.append(dq)
             if q is not None:
-                input_qdqs.append(q)
+                wgt_qdqs.append(q)
 
             added_fns[init.name] = fn_node
 
-    # For input activation, just insert BFPFixNeurons
+    # For input activation, just insert FixNeurons
     for node in model.graph.node:
         if node.op_type not in target_op_type:
             continue
@@ -109,67 +111,46 @@ def mixed_bfp_kernel(model: onnx.ModelProto, target_op_type: List[str], bfp_attr
                 logger.debug(f"Node {node.name} input#{tensor_index} has no input Q/DQ")
                 continue
 
-            if dq in input_qdqs or q in input_qdqs:
+            if dq in wgt_qdqs or q in wgt_qdqs:
                 logger.debug(f"Node {node.name} input#{tensor_index} has a shared input Q/DQ")
                 continue
 
-            insert_tensor_name = dq.output[0]
+            fn_name = node.name + "_" + fn_type + "_" + str(tensor_index)
+            if process_type == "replace":
+                if q not in act_qdqs:
+                    act_qdqs.append(q)
+                if dq not in act_qdqs:
+                    act_qdqs.append(dq)
 
-            fn_name = node.name + "_BFPFixNeuron_" + str(tensor_index)
-            fn_output_name = fn_name + "_output"
+                insert_tensor_name = q.input[0]
+                fn_output_name = dq.output[0]
+            else:
+                insert_tensor_name = dq.output[0]
+                fn_output_name = fn_name + "_output"
+
             fn_node = onnx.helper.make_node(
-                BFPFIX_OP_NAME,
+                fn_type,
                 [insert_tensor_name],
                 [fn_output_name],
                 fn_name,
                 axis=None,
                 domain=COP_DOMAIN,
             )
-            for k, v in bfp_attrs.items():
+            for k, v in fn_attrs.items():
                 if k == "axis":
                     if node.op_type == "ReduceMean":
                         v = 3
                 fn_node.attribute.append(onnx.helper.make_attribute(k, v))
 
-            parser.onnx_model.replace_input_of_all_nodes(insert_tensor_name, fn_output_name)
+            if fn_output_name != dq.output[0]:
+                # If inserted a FixNeuron, we should connect all consumers of DQ to the new node
+                parser.onnx_model.replace_input_of_all_nodes(insert_tensor_name, fn_output_name)
+
             added_fns[insert_tensor_name] = fn_node
 
-    # For output activation, insert BFPFixNeurons and should skip non-linear nodes
-    """
-    for node in model.graph.node:
-        if node.op_type not in target_op_type:
-            continue
-
-        children = parser.in_name_to_nodes[node.output[0]]
-        if len(children) == 1 and children[0].op_type in NONLINEAR_OP_TYPE:
-            child_node = children[0]
-        else:
-            child_node = node
-
-        if child_node.output[0] not in added_fns:
-            insert_tensor_name = child_node.output[0]
-
-            fn_name = child_node.output[0] + "_BFPFixNeuron"
-            fn_output_name = fn_name + "_output"
-            fn_node = onnx.helper.make_node(
-                BFPFIX_OP_NAME,
-                [insert_tensor_name],
-                [fn_output_name],
-                fn_name,
-                axis=None,
-                domain=COP_DOMAIN,
-            )
-            for k, v in bfp_attrs.items():
-                if k == "axis":
-                    if node.op_type == "ReduceMean":
-                        v = 3
-                fn_node.attribute.append(onnx.helper.make_attribute(k, v))
-
-            parser.onnx_model.replace_input_of_all_nodes(insert_tensor_name, fn_output_name)
-            added_fns[insert_tensor_name] = fn_node
-    """
-
-    parser.onnx_model.remove_nodes(input_qdqs)
+    parser.onnx_model.remove_nodes(wgt_qdqs)
+    if len(act_qdqs):
+        parser.onnx_model.remove_nodes(act_qdqs)
     parser.onnx_model.add_nodes(added_fns.values())
 
     parser.onnx_model.clean_initializers()
@@ -178,13 +159,13 @@ def mixed_bfp_kernel(model: onnx.ModelProto, target_op_type: List[str], bfp_attr
     return parser.onnx_model.model
 
 
-def mixed_bfp_postprocess(model: onnx.ModelProto, target_op_type: List[str]) -> Any:
+def mixing_fn_postprocess(model: onnx.ModelProto, target_op_type: List[str], process_type: str) -> Any:
     parser = ONNXQuantizedModel(model)
 
     # step1. Fixed the issue that some quantized nodes with non-bfp
-    # were connected to the BFPFixNeuron's output
+    # were connected to the FixNeuron's output
     for node in model.graph.node:
-        if node.op_type != BFPFIX_OP_NAME:
+        if node.op_type not in FN_OP_TYPES:
             continue
 
         for tensor_index, tensor_name in enumerate(node.input):
@@ -207,11 +188,11 @@ def mixed_bfp_postprocess(model: onnx.ModelProto, target_op_type: List[str]) -> 
                     parser.onnx_model.replace_node_input(child, node.output[0], node.input[0])
                     logger.debug(f"Refined {child.op_type} {child.name}'s input")
 
-    # step2. Refine the BFPFixNeurons-Q-DQ-BFPFixNeurons structure
+    # step2. Refine the FixNeurons-Q-DQ-FixNeurons structure
     remove_nodes = []
 
     for node in model.graph.node:
-        if node.op_type != BFPFIX_OP_NAME:
+        if node.op_type not in FN_OP_TYPES:
             continue
 
         for tensor_index, tensor_name in enumerate(node.input):
@@ -230,7 +211,7 @@ def mixed_bfp_postprocess(model: onnx.ModelProto, target_op_type: List[str]) -> 
                 continue
 
             parent = parser.out_name_to_node[q.input[0]]
-            if parent.op_type != BFPFIX_OP_NAME:
+            if parent.op_type not in FN_OP_TYPES:
                 continue
 
             remove_nodes.append(parent)
@@ -239,7 +220,7 @@ def mixed_bfp_postprocess(model: onnx.ModelProto, target_op_type: List[str]) -> 
 
             parser.onnx_model.replace_input_of_all_nodes(dq.output[0], parent.input[0])
 
-            logger.debug(f"Refined BFPFixNeurons-Q-DQ-BFPFixNeurons at {parent.input[0]}")
+            logger.debug(f"Refined {node.op_type}-Q-DQ-{node.op_type} at {parent.input[0]}")
 
     parser.onnx_model.remove_nodes(remove_nodes)
 
@@ -249,6 +230,20 @@ def mixed_bfp_postprocess(model: onnx.ModelProto, target_op_type: List[str]) -> 
     return infer_custom_op_shape(parser.onnx_model.model)
 
 
-def mixed_bfp(model: onnx.ModelProto, target_op_type: List[str], bfp_attrs: Dict[str, Any]) -> Any:
-    mixed_model = mixed_bfp_kernel(model, target_op_type, bfp_attrs)
-    return mixed_bfp_postprocess(mixed_model, target_op_type)
+def mixing_fn(model: onnx.ModelProto, target_op_type: List[str], process_type: str, fn_type: str,
+              fn_attrs: Dict[str, Any]) -> Any:
+    """
+    Mixing BFP or MX to a quantized model (usually quantized by BFloat16)
+    :param model: the original quantized model
+    :param target_op_type: the operation types to be mixed
+    :param process_type: the options is "replace" or "insert", for "replace" we replace QDQ with FixNeuron otherwise just insert FixNeuron
+    :param fn_type: BFPFixNeuron or MXFixNeuron to do mixing
+    :param fn_attrs: the attributes for BFPFixNeuron or MXFixNeuron
+    :return: the quantized model with mixed precision
+    """
+    assert process_type in ["replace", "insert"], f"Unsupported process type {process_type} for mixed precision"
+    assert fn_type in FN_OP_TYPES, f"Unsupported op type {fn_type} for mixed precision"
+
+    mixed_model = mixing_fn_kernel(model, target_op_type, process_type, fn_type, fn_attrs)
+
+    return mixing_fn_postprocess(mixed_model, target_op_type, process_type)

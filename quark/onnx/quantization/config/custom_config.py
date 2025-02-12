@@ -451,6 +451,27 @@ S16S16_MIXED_S8S8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod
                                                   }
                                               })
 
+BF16_MIXED_BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                             quant_format=VitisQuantFormat.QDQ,
+                                             activation_type=VitisQuantType.QBFloat16,
+                                             weight_type=VitisQuantType.QBFloat16,
+                                             include_auto_mp=True,
+                                             extra_options={
+                                                 'ActivationSymmetric': True,
+                                                 'QuantizeBias': False,
+                                                 'DedicateDQNode': True,
+                                                 'CalibDataSize': 1,
+                                                 'AutoMixprecision': {
+                                                     'ActTargetQuantType': VitisQuantType.QBFP,
+                                                     'WeightTargetQuantType': VitisQuantType.QBFP,
+                                                     'DualQuantNodes': True,
+                                                     'OutputIndex': 0,
+                                                 },
+                                                 'BFPAttributes': {
+                                                     **DEFAULT_BFP_PARAMS
+                                                 },
+                                             })
+
 BF16_MIXED_BFP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                                       quant_format=VitisQuantFormat.QDQ,
                                                       activation_type=VitisQuantType.QBFloat16,
@@ -467,8 +488,55 @@ BF16_MIXED_BFP16_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=Calibrati
                                                               'WeightTargetQuantType': VitisQuantType.QBFP,
                                                               'OutputIndex': 0,
                                                           },
+                                                          'BFPAttributes': {
+                                                              **DEFAULT_BFP_PARAMS
+                                                          },
                                                           'FastFinetune': DEFAULT_ADAQUANT_PARAMS
                                                       })
+
+BF16_MIXED_MXINT8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                              quant_format=VitisQuantFormat.QDQ,
+                                              activation_type=VitisQuantType.QBFloat16,
+                                              weight_type=VitisQuantType.QBFloat16,
+                                              include_auto_mp=True,
+                                              extra_options={
+                                                  'ActivationSymmetric': True,
+                                                  'QuantizeBias': False,
+                                                  'DedicateDQNode': True,
+                                                  'CalibDataSize': 1,
+                                                  'AutoMixprecision': {
+                                                      'ActTargetQuantType': VitisQuantType.QMX,
+                                                      'WeightTargetQuantType': VitisQuantType.QMX,
+                                                      'DualQuantNodes': True,
+                                                      'OutputIndex': 0,
+                                                  },
+                                                  'MXAttributes': {
+                                                      **DEFAULT_MICROSCALING_PARAMS
+                                                  },
+                                              })
+
+BF16_MIXED_MXINT8_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                                       quant_format=VitisQuantFormat.QDQ,
+                                                       activation_type=VitisQuantType.QBFloat16,
+                                                       weight_type=VitisQuantType.QBFloat16,
+                                                       include_auto_mp=True,
+                                                       include_fast_ft=True,
+                                                       extra_options={
+                                                           'ActivationSymmetric': True,
+                                                           'QuantizeBias': False,
+                                                           'DedicateDQNode': True,
+                                                           'CalibDataSize': 1,
+                                                           'AutoMixprecision': {
+                                                               'ActTargetQuantType': VitisQuantType.QMX,
+                                                               'WeightTargetQuantType': VitisQuantType.QMX,
+                                                               'DualQuantNodes': True,
+                                                               'OutputIndex': 0,
+                                                           },
+                                                           'MXAttributes': {
+                                                               **DEFAULT_MICROSCALING_PARAMS
+                                                           },
+                                                           'FastFinetune': DEFAULT_ADAQUANT_PARAMS
+                                                       })
 
 BF16_BFP16_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                        quant_format=VitisQuantFormat.QDQ,
@@ -622,7 +690,10 @@ DefaultConfigMapping = {
     'MXINT8': MXINT8_CONFIG,
     'MXINT8_ADAQUANT': MXINT8_ADAQUANT_CONFIG,
     'S16S16_MIXED_S8S8': S16S16_MIXED_S8S8_CONFIG,
+    'BF16_MIXED_BFP16': BF16_MIXED_BFP16_CONFIG,
     'BF16_MIXED_BFP16_ADAQUANT': BF16_MIXED_BFP16_ADAQUANT_CONFIG,
+    'BF16_MIXED_MXINT8': BF16_MIXED_MXINT8_CONFIG,
+    'BF16_MIXED_MXINT8_ADAQUANT': BF16_MIXED_MXINT8_ADAQUANT_CONFIG,
     'BF16_BFP16': BF16_BFP16_CONFIG,
     'BF16_MXINT8': BF16_MXINT8_CONFIG,
     'MX9_INT8': MX9_INT8_CONFIG,

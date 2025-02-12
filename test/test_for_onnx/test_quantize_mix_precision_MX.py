@@ -10,7 +10,7 @@ import torch
 from pathlib import Path
 from onnxruntime.quantization import CalibrationDataReader, CalibrationMethod
 from quark.onnx import ModelQuantizer, VitisQuantFormat, VitisQuantType
-from quark.onnx.quantization.config.custom_config import BF16_MXINT8_CONFIG, BF16_MIXED_BFP16_ADAQUANT_CONFIG
+from quark.onnx.quantization.config.custom_config import BF16_MXINT8_CONFIG, BF16_MIXED_MXINT8_CONFIG
 from quark.onnx.quantization.config.config import Config, QuantizationConfig
 from quark.shares.utils.testing_utils import use_temporary_directory
 
@@ -32,10 +32,10 @@ elementwise_mp_output_tensor = np.array([[[[-0.00390625, -0.07128906, -0.0517578
                                            [-0.00634766, -0.07177734, -0.05639648, -0.12255859],
                                            [-0.0625, -0.0859375, -0.17675781, -0.10009766]]]],).astype(np.float32)
 
-layerwise_mp_output_tensor = np.array([[[[-0.00244141, -0.0703125, -0.05126953, -0.13183594],
-                                         [-0.03613281, -0.06884766, -0.17871094, -0.1328125],
-                                         [-0.00634766, -0.06982422, -0.05615234, -0.12207031],
-                                         [-0.06347656, -0.08740234, -0.17578125, -0.10107422]]]],).astype(np.float32)
+layerwise_mp_output_tensor = np.array([[[[-0.00488281, -0.07128906, -0.05224609, -0.1328125],
+                                         [-0.03808594, -0.06640625, -0.17871094, -0.1328125],
+                                         [-0.00683594, -0.07177734, -0.05566406, -0.12255859],
+                                         [-0.06347656, -0.08691406, -0.17773438, -0.1015625]]]],).astype(np.float32)
 
 tensorwise_mp_output_tensor = np.array([[[[-0.00390625, -0.0703125, -0.05126953, -0.13183594],
                                           [-0.03613281, -0.06640625, -0.17871094, -0.13378906],
@@ -147,7 +147,9 @@ def prepare_elementwise_config():
 
 
 def prepare_layerwise_config():
-    return Config(global_quant_config=BF16_MIXED_BFP16_ADAQUANT_CONFIG)
+    config_copy = copy.deepcopy(BF16_MIXED_MXINT8_CONFIG)
+    config_copy.extra_options['AutoMixprecision']['DualQuantNodes'] = True
+    return Config(global_quant_config=config_copy)
 
 
 def prepare_tensorwise_config():
