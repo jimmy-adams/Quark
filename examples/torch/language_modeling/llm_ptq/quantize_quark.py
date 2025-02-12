@@ -21,7 +21,7 @@ from transformers import AutoProcessor
 def main(args: argparse.Namespace) -> None:
     # 1. Define original model
     print("\n[INFO]: Loading model ...")
-    model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu)
+    model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu, args.model_attn_implementation)
     prepare_for_moe_quant(model)
     if args.fp8_attention_quant:
         prepare_for_attention_quant(model, is_dynamic=args.dynamic_fp8_attention_quant)
@@ -183,6 +183,7 @@ if __name__ == "__main__":
     parser.add_argument("--model_dir", help="Specify where the HuggingFace model is. This example support Llama, OPT models", required=True)
     parser.add_argument("--device", help="Device for running the quantizer", default="cuda", choices=["cuda", "cpu"])
     parser.add_argument("--multi_gpu", action='store_true')
+    parser.add_argument("--model_attn_implementation", help="The attention implementation to use in the model", default="eager", choices=["eager", "sdpa", "flash_attention_2"])
 
     # Argument for calibration dataset
     parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark", "HuggingFaceH4/ultrachat_200k", "ScienceQA"])
@@ -209,7 +210,7 @@ if __name__ == "__main__":
                             choices for users: [w_fp8_a_fp8, w_int4_per_channel_sym, w_uint4_per_group_asym, w_int4_per_group_sym]", default=None,
                         )
     parser.add_argument("--kv_cache_dtype", "--kv_cache_quant_scheme", help="KV Cache dtype.", default=None, choices=["fp8", "int8_per_tensor_static", "int8_per_tensor_dynamic", "int8_per_token", "mx_fp8", "fp8_dynamic", "mx_fp6e2m3", "mx_fp6e3m2", None])
-    parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=-1.0)
+    parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
     parser.add_argument("--pre_quantization_optimization", help="Pre Quantization Optimization.", choices=["rotation", "smoothquant", "quarot"], action='append', default=[])
     parser.add_argument("--pre_optimization_config_file_path", help="The JSON file path of pre-optimization config.", type=str, default=None)
     parser.add_argument("--quant_algo", help="Quantization Algorithms.", default=None, choices=["awq", "gptq", "autosmoothquant", None])

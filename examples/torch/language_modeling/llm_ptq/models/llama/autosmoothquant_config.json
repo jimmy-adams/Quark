@@ -24,5 +24,6 @@
             "inp": "mlp.down_proj"
         }
     ],
-    "model_decoder_layers": "model.layers"
+    "model_decoder_layers": "model.layers",
+    "compute_scale_loss": "MAE"
 }

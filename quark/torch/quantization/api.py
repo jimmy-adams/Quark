@@ -284,9 +284,12 @@ class ModelQuantizer:
             assert dataloader is not None
             for data in tqdm(dataloader):
                 if isinstance(data, (dict, BatchFeature)):
-                    model(**data)
+                    with torch.no_grad():
+                        model(**data)
                 else:
-                    model(data)
+                    with torch.no_grad():
+                        model(data)
+                torch.cuda.empty_cache()
             logger.info("Calibration end.")
         logger.info("Model quantization has been completed.")
 

@@ -136,7 +136,7 @@ def prepare_for_attention_quant(model: nn.Module, is_dynamic: bool):
                 print(f"module {name} has been replaced")
 
 
-def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", multi_gpu: bool = False, fp8_attention_quant: bool = False) -> Tuple[nn.Module, torch.dtype]:
+def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", multi_gpu: bool = False, attn_implementation: str = "eager") -> Tuple[nn.Module, torch.dtype]:
     if multi_gpu:
         device = 'auto'
     if data_type == 'float16':
@@ -153,10 +153,10 @@ def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", mul
     model_name = os.path.basename(os.path.normpath(ckpt_path))
     if model_name in mllama_list:
         from transformers import MllamaForConditionalGeneration
-        model = MllamaForConditionalGeneration.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation="eager")
+        model = MllamaForConditionalGeneration.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation=attn_implementation)
     else:
         try:
-            model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation="eager")
+            model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True, attn_implementation=attn_implementation)
         except Exception as e:
             model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True)
 
