@@ -6,10 +6,16 @@ This document provides examples of quantizing and exporting the DLRM models usin
 
 ### Envrionment
 
-Run the prepare_env.sh to prepare the environment at first
+Run the script to prepare the environment at first
 
 ```bash
-bash prepare_env.sh
+
+pip install scikit-learn pybind11 iopath==0.1.10 pyre_extensions==0.0.30
+pip3 install torch==2.3.0 --index-url https://download.pytorch.org/whl/cpu
+pip install fbgemm-gpu==2024.6.9 --index-url https://download.pytorch.org/whl/nightly/cpu
+pip install torchrec==0.7.0
+pip install torchsnapshot==0.1.0
+
 ```
 
 ### Third-Party Dependencies
