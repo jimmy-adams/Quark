@@ -1,8 +1,8 @@
 Activation/weight smoothing (SmoothQuant)
 =========================================
 
-.. note::  
-  
+.. note::
+
     In this documentation, **AMD Quark** is sometimes referred to simply as **"Quark"** for ease of reference. When you  encounter the term "Quark" without the "AMD" prefix, it specifically refers to the AMD Quark quantizer unless otherwise stated. Please do not confuse it with other products or technologies that share the name "Quark."
 
 AMD Quark supports through ``quark.torch`` a pre-processing step called SmoothQuant, introduced in `SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models <https://arxiv.org/abs/2211.10438>`__. Other libraries (for example, Brevitas) sometimes refer to SmoothQuant as **activation equalization**.
@@ -37,8 +37,11 @@ For activations, the scaling factor :math:`\frac{1}{s}` can be fused into a froz
 In practice, for transformer-based networks, SmoothQuant is easily applied on the QKV projection, as well as on the first linear of the MLP (Multi-Layer Perceptron) layer, as seen in the following figure. SmoothQuant might be applied on some other linear layers, for which special care needs to be taken when fusing the activation scale in the preceding layer:
 
 * ``Linear1 -> activation -> Linear2``: This works well if the activation is pointwise linear (which may not be the case).
+
 .. note::
+
    Fusing of :math:`\frac{1}{s_2}` into ``Linear1`` weight might compromise its quantization.
+
 * ``Linear1 -> any linear op -> Linear2``: The fusing of :math:`\frac{1}{s_2}` into ``Linear1`` weight might compromise its quantization.
 
 SmoothQuant implementation in AMD Quark supports these cases as well.
@@ -59,6 +62,7 @@ The scaling factor is defined as:
 Typically, the scaling factors are determined by using a calibration dataset that is run through the model in order to collect activation statistics.
 
 .. tip::
+
     SmoothQuant has a hyperparameter ``alpha`` that specifies the balance between the quantization difficulty in weights and in activations.
 
     * When weight-only quantization is used after smoothing, ``alpha = 0.0`` is recommended to shift all the quantization difficulty from the activations into the weights.
@@ -66,7 +70,6 @@ Typically, the scaling factors are determined by using a calibration dataset tha
     * When both weights and activations are quantized after smoothing, ``alpha`` must be tuned, but the SmoothQuant paper typically recommends a value between 0.4 and 0.9 depending on the model.
 
 It is possible to verify the idea that SmoothQuant helps lower the output quantization error on a minimal dummy example that uses a single ``Linear`` layer and a single ``LayerNorm`` to fold the activation scaling into.
-
 
 .. container:: toggle
 
@@ -203,7 +206,7 @@ Using SmoothQuant in ``quark.torch``
 
 The implementation of SmoothQuant in AMD Quark is designed for LLM models. One needs to define a pre-processing configuration:
 
-.. code:: python
+.. code-block:: python
 
     from quark.torch.quantization.config.config import SmoothQuantConfig, Config
 
@@ -228,7 +231,7 @@ The key ``model_decoder_layers`` is the named of a ``ModuleList`` module holding
 Examples of such configs can be found in ``quark/examples/torch/language_modeling/llm_ptq/models``. Here is an example for
 `Transformers' implementation of OPT <https://github.com/huggingface/transformers/blob/main/src/transformers/models/opt/modeling_opt.py>`__:
 
-.. code:: json
+.. code-block:: json
 
     {
         "name": "smooth",
@@ -258,7 +261,7 @@ Examples of such configs can be found in ``quark/examples/torch/language_modelin
 
 .. raw:: html
 
-   <!-- 
+   <!--
    ## License
    Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
    -->

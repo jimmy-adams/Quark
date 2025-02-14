@@ -26,7 +26,7 @@ Step 1: Configuring ``QuantizationSpec`` for torch.Tensors
 
 ``QuantizationSpec`` aims to describe the quantization specification for each tensor, including dtype, observer_cls, qscheme, is_dynamic, symmetric, etc. For example:
 
-.. code:: python
+.. code-block:: python
 
    from quark.torch.quantization.config.config import QuantizationSpec
    from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
@@ -107,7 +107,7 @@ Step 2: Establishing ``QuantizationConfig`` for nn.Module
 
 ``QuantizationConfig`` is used to describe the global, layer-type-wise, or layer-wise quantization information for each ``nn.Module``, such as ``nn.Linear``. For example:
 
-.. code:: python
+.. code-block:: python
 
    from quark.torch.quantization.config.config import QuantizationConfig
 
@@ -146,11 +146,11 @@ Step 3: [Optional] Setting ``AlgoConfig`` for the model
 
 If you want to use AMD Quark's advanced algorithms such as AWQ, you should set up the required configuration.
 
-You should possess a thorough understanding of the methods and hyperparameters associated with the algorithms before configuring them. Algorithms only support certain ``QuantizationSpec``s. Ensure compatibility before running.
+You should possess a thorough understanding of the methods and hyperparameters associated with the algorithms before configuring them. Algorithms only support certain ``QuantizationSpec``. Ensure compatibility before running.
 
 Here is the algorithms configuration of Llama2-7b as an example:
 
-.. code:: python
+.. code-block:: python
 
    from quark.torch.algorithm.awq.awq import AwqProcessor
    from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
@@ -159,20 +159,20 @@ Here is the algorithms configuration of Llama2-7b as an example:
 
    ALGORITHM_CONFIG=AWQConfig(
      scaling_layers=[
-       {'prev_op': 'input_layernorm', 'layers': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'], 'inp': 'self_attn.q_proj', 'module2inspect': 'self_attn'}, 
-       {'prev_op': 'self_attn.v_proj', 'layers': ['self_attn.o_proj'], 'inp': 'self_attn.o_proj'}, 
-       {'prev_op': 'post_attention_layernorm', 'layers': ['mlp.gate_proj', 'mlp.up_proj'], 'inp': 'mlp.gate_proj', 'module2inspect': 'mlp', 'help': 'linear 1'}, 
-       {'prev_op': 'mlp.up_proj', 'layers': ['mlp.down_proj'], 'inp': 'mlp.down_proj',  'help': 'linear 2'}], 
+       {'prev_op': 'input_layernorm', 'layers': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'], 'inp': 'self_attn.q_proj', 'module2inspect': 'self_attn'},
+       {'prev_op': 'self_attn.v_proj', 'layers': ['self_attn.o_proj'], 'inp': 'self_attn.o_proj'},
+       {'prev_op': 'post_attention_layernorm', 'layers': ['mlp.gate_proj', 'mlp.up_proj'], 'inp': 'mlp.gate_proj', 'module2inspect': 'mlp', 'help': 'linear 1'},
+       {'prev_op': 'mlp.up_proj', 'layers': ['mlp.down_proj'], 'inp': 'mlp.down_proj',  'help': 'linear 2'}],
      model_decoder_layers='model.layers')
 
    ALGORITHM_CONFIG=SmoothQuantConfig(
      alpha=0.5,
      scale_clamp_min=0.001,
      scaling_layers=[
-       {'prev_op': 'input_layernorm', 'layers': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'], 'inp': 'self_attn.q_proj', 'module2inspect': 'self_attn'}, 
-       {'prev_op': 'self_attn.v_proj', 'layers': ['self_attn.o_proj'], 'inp': 'self_attn.o_proj'}, 
-       {'prev_op': 'post_attention_layernorm', 'layers': ['mlp.gate_proj', 'mlp.up_proj'], 'inp': 'mlp.gate_proj', 'module2inspect': 'mlp', 'help': 'linear 1'}, 
-       {'prev_op': 'mlp.up_proj', 'layers': ['mlp.down_proj'], 'inp': 'mlp.down_proj',   'help': 'linear 2'}], 
+       {'prev_op': 'input_layernorm', 'layers': ['self_attn.q_proj', 'self_attn.k_proj', 'self_attn.v_proj'], 'inp': 'self_attn.q_proj', 'module2inspect': 'self_attn'},
+       {'prev_op': 'self_attn.v_proj', 'layers': ['self_attn.o_proj'], 'inp': 'self_attn.o_proj'},
+       {'prev_op': 'post_attention_layernorm', 'layers': ['mlp.gate_proj', 'mlp.up_proj'], 'inp': 'mlp.gate_proj', 'module2inspect': 'mlp', 'help': 'linear 1'},
+       {'prev_op': 'mlp.up_proj', 'layers': ['mlp.down_proj'], 'inp': 'mlp.down_proj',   'help': 'linear 2'}],
      model_decoder_layers='model.layers')
 
    ALGORITHM_CONFIG = GPTQConfig(
@@ -278,7 +278,7 @@ Step 4: Setting up the overall ``Config`` for the model.
 In ``Config``, you should set instances for all information of quantization (all instances are optional except global_quant_config).
 For example:
 
-.. code:: python
+.. code-block:: python
 
    # Example 1: W_INT8_A_INT8_PER_TENSOR
    quant_config = Config(global_quant_config=W_INT8_A_INT8_PER_TENSOR_CONFIG)

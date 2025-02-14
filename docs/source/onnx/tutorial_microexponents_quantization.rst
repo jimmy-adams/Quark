@@ -94,7 +94,7 @@ MX9 in AMD Quark for ONNX.
 How to Further Improve the Accuracy of a MX9 Quantized Model?
 -------------------------------------------------------------
 
-If you want to further improve the effectiveness of MX9 quantization after applying it, you can use ``fast_finetune`` to enhance the quantization accuracy. Refer to this :ref:`link <quark-onnx-quantizing-using-fast-finetune>` for more details on how to enable MX9 quantization in the configuration of Quark for ONNX. This is a simple example code:
+If you want to further improve the effectiveness of MX9 quantization after applying it, you can use ``fast_finetune`` to enhance the quantization accuracy. Refer to this :doc:`link <accuracy_algorithms/ada>`. This is a simple example code:
 
 .. code-block:: python
 
