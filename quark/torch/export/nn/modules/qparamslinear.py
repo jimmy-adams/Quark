@@ -17,43 +17,8 @@ from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.export.constants import AWQ_LOAD_MAP, LOAD_MAP, SAVE_MAP, AWQ_SAVE_MAP
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
 from collections import OrderedDict
-import subprocess
-import re
 
-SCALE_MM_IS_AVAILBLE = False
-
-
-def check_scale_mm_is_available() -> None:
-    global SCALE_MM_IS_AVAILBLE
-    if not torch.cuda.is_available():
-        return
-    if torch.version.cuda is not None:
-        device = torch.device("cuda")
-        compute_capability = torch.cuda.get_device_capability(device)
-        major, minor = compute_capability
-        if (major, minor) >= (9, 0) or (major == 8 and minor >= 9):
-            SCALE_MM_IS_AVAILBLE = True
-
-    elif torch.version.hip is not None:
-        result = subprocess.run("rocminfo | grep -i 'gfx'", capture_output=True, text=True, shell=True)
-
-        if result.returncode != 0:
-            raise RuntimeError("The `rocminfo` command failed or was not found.")
-
-        output = result.stdout.strip()
-        matches = re.findall(r"gfx(\d+)", output.lower())
-
-        SCALE_MM_IS_AVAILBLE = True if len(matches) > 0 else False
-        for match in matches:
-            version_number = int(match)
-            if version_number < 940:
-                # In general, all video card models should be the same,
-                # All graphics cards must be eligible
-                SCALE_MM_IS_AVAILBLE = False
-                break
-
-
-check_scale_mm_is_available()
+SCALE_MM_IS_AVAILABLE = False
 
 
 def normalize_e4m3fn_to_e4m3fnuz(weight: torch.Tensor,
@@ -265,7 +230,7 @@ class QParamsLinear(QparamsOperator):
         Dequantizes quantized weight/bias, runs a linear in high precision and apply QDQ on the (input)activation/output if required.
         '''
         dtype = args[0].dtype
-        if self._custom_mode == "fp8" and SCALE_MM_IS_AVAILBLE:
+        if self._custom_mode == "fp8" and SCALE_MM_IS_AVAILABLE:
             # pertensor only
             assert self.input_quantizer is not None
             assert self.weight_quantizer is not None
