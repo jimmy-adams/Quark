@@ -6,7 +6,6 @@
 from __future__ import annotations
 from typing import Tuple, TYPE_CHECKING, Any, cast, Optional
 from abc import ABC, abstractmethod
-import math
 import torch.nn as nn
 import torch
 from torch.ao.quantization import HistogramObserver
@@ -298,22 +297,21 @@ class PerBlockMXObserver(ObserverBase):
 
     def calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
         if self.qspec.dtype == Dtype.mx and self.mx_element_dtype is not None:
-            ebits, mbits, emax = get_dtype_params(self.mx_element_dtype)
+            _, _, emax = get_dtype_params(self.mx_element_dtype)
             scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - emax)
             scale = scale.masked_fill(scale == 0.0, self.eps)
             self.scale = scale
             self.zero_point = torch.zeros_like(scale)
         elif self.qspec.dtype.value.startswith("fp") and self.qspec.qscheme == QSchemeType.per_group:
             if self.qspec.is_mx_scale_constraint:
-                ebits, mbits, emax = get_dtype_params(self.qspec.dtype)
+                _, _, emax = get_dtype_params(self.qspec.dtype)
                 scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - emax)
                 scale = scale.masked_fill(scale == 0.0, self.eps)
                 self.scale = scale
                 self.zero_point = torch.zeros_like(scale)
             else:
-                ebits, mbits, emax = get_dtype_params(self.qspec.dtype)
-                max_norm = float(math.pow(2, ebits) - math.pow(2, -mbits))
-                scale = torch.div(self.amax, max_norm)
+                _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
+                scale = torch.div(self.amax, quant_max)
                 scale = scale.masked_fill(scale == 0.0, self.eps)
                 self.scale = scale
                 self.zero_point = torch.zeros_like(scale)

@@ -12,7 +12,7 @@ from typing import Optional, Any
 from .extensions import kernel_ext
 from torch.library import Library, impl
 from quark.torch.quantization.config.type import QSchemeType, Dtype
-from quark.torch.quantization.utils import get_dtype_params, reshape_to_blocks, t_exponent
+from quark.torch.quantization.utils import get_dtype_params, reshape_to_blocks, t_exponent, calculate_qmin_qmax
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 # impl_abstract renamed to register_fake in PyTorch 2.4
@@ -272,8 +272,8 @@ def fake_quantize_fp8_e4m3_per_group(input_tensor: torch.Tensor, scale: torch.Te
     input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
 
     input_tensor = input_tensor / scale
-    safe_min, safe_max = -448.0, 448.0
-    input_tensor = torch.clamp(input_tensor, safe_min, safe_max)
+    quant_min, quant_max = calculate_qmin_qmax(Dtype.fp8_e4m3)
+    input_tensor = torch.clamp(input_tensor, quant_min, quant_max)
     output_tensor = input_tensor.to(torch.float8_e4m3fn).to(torch.float32)
     output_tensor *= scale
 
@@ -603,6 +603,40 @@ def fake_quantize_mx6_mx9(input_tensor: torch.Tensor, axis: int, block_size: int
 
     output_tensor = torch.round(input_tensor / scale)
     output_tensor = torch.clamp(output_tensor, -quant_max, quant_max) * scale
+
+    output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
+    output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape).to(input_dtype)
+    return output_tensor.transpose(axis, -1)
+
+
+def fake_quantize_non_mx(input_tensor: torch.Tensor, element_dtype: Dtype, axis: int, block_size: int) -> torch.Tensor:
+    input_shape = list(input_tensor.shape)
+    input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
+
+    block_x = reshape_to_blocks(input_tensor.detach(), block_size, axis)
+    amax, _ = torch.max(torch.abs(block_x), dim=-1, keepdim=True)
+    ebits, mbits, emax = get_dtype_params(element_dtype)
+    element_dtype_str = Dtype(element_dtype)
+
+    quant_bit_e, quant_bit_m, _ = get_dtype_params(element_dtype_str)
+    max_exp = pow(2.0, quant_bit_e) - 1
+    offset_exp = pow(2.0, quant_bit_e - 1) - 1
+    quant_max = pow(2.0, max_exp - offset_exp) * (1 + (pow(2.0, quant_bit_m) - 1) / (pow(2.0, quant_bit_m)))
+
+    scale = torch.div(amax, quant_max)
+
+    eps = torch.finfo(torch.float32).eps
+    scale = scale.masked_fill(scale == 0.0, eps)
+
+    input_dtype = input_tensor.dtype
+    input_tensor = input_tensor.to(torch.float32)
+    scale = scale.to(torch.float32)
+
+    input_tensor = reshape_to_blocks(input_tensor, block_size, axis)
+
+    input_tensor = input_tensor / scale
+    output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(input_tensor.contiguous(), ebits, mbits, quant_max, 0)
+    output_tensor *= scale
 
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape).to(input_dtype)
