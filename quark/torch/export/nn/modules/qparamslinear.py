@@ -25,6 +25,8 @@ SCALE_MM_IS_AVAILBLE = False
 
 def check_scale_mm_is_available() -> None:
     global SCALE_MM_IS_AVAILBLE
+    if not torch.cuda.is_available():
+        return
     if torch.version.cuda is not None:
         device = torch.device("cuda")
         compute_capability = torch.cuda.get_device_capability(device)
@@ -36,7 +38,7 @@ def check_scale_mm_is_available() -> None:
         result = subprocess.run("rocminfo | grep -i 'gfx'", capture_output=True, text=True, shell=True)
 
         if result.returncode != 0:
-            raise FileNotFoundError("The `rocminfo` command failed or was not found.")
+            raise RuntimeError("The `rocminfo` command failed or was not found.")
 
         output = result.stdout.strip()
         matches = re.findall(r"gfx(\d+)", output.lower())
