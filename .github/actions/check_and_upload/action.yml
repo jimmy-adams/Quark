@@ -34,7 +34,7 @@ runs:
         fi
     - name: Upload coverage result
       if: steps.check.outputs.result_exists == 'true'
-      uses: actions/upload-pages-artifact@v1
+      uses: actions/upload-pages-artifact@v2
       env:
         SHELLOPTS: igncr
       with:
