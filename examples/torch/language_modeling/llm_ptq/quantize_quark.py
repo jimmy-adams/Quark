@@ -257,6 +257,8 @@ if __name__ == "__main__":
     parser.add_argument("--apply_chat_template", action="store_true", help="Providing `--apply_chat_template` without an argument will apply the default chat template to the prompt.")
     parser.add_argument("--fp8_attention_quant", action="store_true", help="Enable fp8 attention quantization")
     parser.add_argument("--dynamic_fp8_attention_quant", action="store_true", help="Enable dynamic fp8 attention quantization, if not set use static fp8 attention quantization then")
+    parser.add_argument("--use_mlperf_rouge", action="store_true")
+    parser.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
 
     args = parser.parse_args()
 

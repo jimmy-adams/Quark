@@ -5,7 +5,7 @@
 
 import sys
 import os
-from evaluation import ppl_eval, ppl_eval_for_kv_cache, rouge_meteor_generations, rouge_eval, meteor_eval
+from evaluation import ppl_eval, ppl_eval_for_kv_cache, rouge_meteor_generations, rouge_eval, meteor_eval, mlperf_rouge_eval
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from typing import Optional, Type
 import lm_eval
@@ -207,6 +207,8 @@ def setup_parser_with_modelopt_args():
     parser.add_argument("--meteor", action="store_true")
     parser.add_argument("--datasets", help="comma seperated dataset selection for rouge or meteor evaluation", type=str, metavar="datset1,dataset2")
     parser.add_argument("--mode", help="standard (end-to-end generation & evals), offline (decoupled generation and evals)", default="standard", type=str)
+    parser.add_argument("--mlperf_rouge", action="store_true")
+    parser.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
 
     # arguments for offline mode
     parser.add_argument('--eor', type=str, required=False, default='<EOR>', help='token differentiating between responses--needed for parsing')
@@ -248,7 +250,7 @@ if __name__ == "__main__":
         results = {}
 
         # PPL
-        if args.ppl or args.use_ppl_eval_for_kv_cache or args.rouge or args.meteor:
+        if args.ppl or args.use_ppl_eval_for_kv_cache or args.rouge or args.meteor or args.mlperf_rouge:
             # load the model
             model_obj, tokenizer, testenc = prepare_model(model_args['pretrained'], args.model_reload, args.import_file_format, args.import_model_dir, args.seq_len, args.device, args.multi_gpu, args.ppl)
 
@@ -274,6 +276,10 @@ if __name__ == "__main__":
                         meteor_scores = meteor_eval(dataset, generations)
                         print(f'\n[INFO] {dataset} METEOR: {meteor_scores}')
                         quark_metrics[f"{dataset} METEOR"] = meteor_scores
+
+            # eval model mlperf_rouge
+            if args.mlperf_rouge:
+                mlperf_rouge_eval(args, model_obj, model_args['pretrained'], args.device, args.batch_size)
 
         # LM EVAL HARNESS TASKS
         if args.tasks is not None:
