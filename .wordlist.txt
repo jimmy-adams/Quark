@@ -501,6 +501,8 @@ WeightTargetQuantType
 whl
 wikitext
 WithClip
+xint
+Xint
 XINT
 YOLO
 Zhu

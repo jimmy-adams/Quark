@@ -105,8 +105,11 @@ If the accuracy of bfloat16 model can not meet your target, you can improve bflo
                                      quant_format=VitisQuantFormat.QDQ,
                                      activation_type=VitisQuantType.QBFloat16,
                                      weight_type=VitisQuantType.QBFloat16,
+                                     include_fast_ft=True,
                                      extra_options={
                                          'BF16QDQToCast': True,
+                                         'QuantizeAllOpTypes': True,
+                                         'ForceQuantizeNoInputCheck': True,
                                          'FastFinetune': {
                                              'NumIterations': 1000,
                                              'LearningRate': 1e-6,

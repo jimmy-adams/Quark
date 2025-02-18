@@ -183,7 +183,7 @@ S16S8_ASWS_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMeth
                                                 })
 
 A8W8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
-                                 quant_format=QuantFormat.QDQ,
+                                 quant_format=VitisQuantFormat.QDQ,
                                  activation_type=QuantType.QInt8,
                                  weight_type=QuantType.QInt8,
                                  extra_options={
