@@ -1,8 +1,3 @@
-.. AMD Quark documentation master file, created by
-   sphinx-quickstart on Fri Mar 15 17:12:07 2024.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
-
 Welcome to AMD Quark Documentation!
 ===================================
 
@@ -79,6 +74,14 @@ Key Features
    Accessing PyTorch Examples <pytorch/pytorch_examples.rst>
    Accessing ONNX Examples <onnx/onnx_examples.rst>
 
+.. supported-platforms:
+.. toctree::
+   :hidden:
+   :caption: Supported platforms
+   :maxdepth: 1
+
+   Ryzen AI <supported_platforms/ryzenai/index.rst>
+
 .. _advanced-quark-features-pytorch:
 .. toctree::
    :hidden:
@@ -114,8 +117,6 @@ Key Features
    Accuracy Improvement Algorithms <onnx/accuracy_improvement_algorithms.rst>
    Automatic Search for Model Quantization <onnx/user_guide_auto_search.rst>
    Auto search for quantizing a yolov3 ONNX model <onnx/example_quark_onnx_auto_search>
-   Best Practice for Ryzen AI in AMD Quark ONNX <onnx/ryzen_ai_best_practice>
-   Best Practice of RyzenAI ONNX Model Quantization using Auto Search <onnx/example_quark_onnx_ryzenai>
    Using ONNX Model Inference and Saving Input Data in NPY Format <onnx/config/user_guide_onnx_model_inference_save_input_npy>
    Optional Utilities <onnx/optional_utilities.rst>
    Tools <onnx/tools.rst>

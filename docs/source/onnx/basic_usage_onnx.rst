@@ -20,7 +20,7 @@ Quantizing a floating-point model using AMD Quark for ONNX involves several key 
    Apply the AMD Quark API to replace the model's modules with quantized versions in-place.
 
 Supported Features
--------------------
+------------------
 
 AMD Quark for ONNX supports the following features:
 
@@ -51,7 +51,7 @@ AMD Quark for ONNX supports the following features:
      - Linux(ROCm/CUDA) / Windows(CPU)
 
 Basic Example
---------------
+-------------
 
 Here is an introductory example of running a quantization.
 
@@ -103,7 +103,8 @@ Here is an introductory example of running a quantization.
     # Quantize the ONNX model and save to specified path
     quantizer.quantize_model(float_model_path, quantized_model_path, calib_data_reader)
 
-For more detailed information, see :ref:`Advanced AMD Quark Features for ONNX <advanced-quark-features-onnx>`.
+Further reading
+---------------
 
-
-
+* **Ryzen AI support**: Refer to :doc:`Ryzen AI <../supported_platforms/ryzenai/index.rst>` page to learn how to seamlessly integrate Quark and Ryzen AI for the best performance and compatibility!
+* :ref:`Advanced AMD Quark Features for ONNX <advanced-quark-features-onnx>`.

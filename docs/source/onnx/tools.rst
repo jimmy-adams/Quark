@@ -60,7 +60,7 @@ Convert a Float32 Model to a BFP16 Model
 
 Since there are more and more BFP16 deployment demands, we need a conversion tool to directly convert a Float32 model to a BFP16 model.
 
-Use the convert_fp32_to_bfp16 tool to convert a Float32 model to a BFP16 model:
+Use the ``convert_fp32_to_bfp16`` tool to convert a Float32 model to a BFP16 model:
 
 .. code-block:: bash
 
@@ -71,7 +71,7 @@ Convert a Float16 Model to a BFP16 Model
 
 Because there are more and more BFP16 deployment demands, we need a conversion tool to directly convert a Float16 model to a BFP16 model.
 
-Use the convert_fp16_to_bfp16 tool to convert a Float16 model to a BFP16 model:
+Use the ``convert_fp16_to_bfp16`` tool to convert a Float16 model to a BFP16 model:
 
 .. code-block:: bash
 

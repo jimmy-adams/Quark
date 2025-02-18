@@ -1,17 +1,14 @@
-.. raw:: html
-
-   <!-- omit in toc -->
 Auto Search for RyzenAI ONNX Model Quantization -- yolo_nas_s
-================================================================
+=============================================================
 
-This guide explains how to use the Auto Search framework to perform optimal quantization of an yolo_nas_s ONNX model on the RyzenAI platform. The framework automatically searches for the best configuration to balance accuracy, search time by adjusting quantization settings.
+This guide explains how to use the Auto Search framework to perform optimal quantization of an yolo_nas_s ONNX model on the Ryzen AI platform. The framework automatically searches for the best configuration to balance accuracy, search time by adjusting quantization settings.
 
 Pip requirements
 ----------------
 
 Install the necessary python packages. Because of compatibility issue, we'd better install the packages one by one in the following order:
 
-::
+.. code-block:: bash
 
     pip install super-gradients==3.7.1
     pip install numpy==1.23.0
@@ -24,20 +21,20 @@ Prepare model
 
 Export yolo_nas_s onnx model from super-gradients torch model:
 
-::
+.. code-block:: bash
 
    python export_onnx.py --output_model_path  ./yolo_nas_s.onnx
 
-
 Search Config Settings
----------------------------
+----------------------
 
 **a. Search Space Building**
 
 The search space defines the range of potential quantization configurations that the Auto Search framework will explore. The goal is to explore different combinations of quantization parameters to find the best trade-off between accuracy, latency and quantization complexity.
 
 - **one example**: You can specify different bit widths (e.g., 8-bit, 4-bit) for weights and activations, calibration algorithms, FastFinetune hyper-parameters, etc.
-::
+
+.. code-block:: python
 
     search_space: dict[str, any] = {
         "calibrate_method": [CalibrationMethod.MinMax, CalibrationMethod.Percentile],
@@ -56,18 +53,17 @@ The search space defines the range of potential quantization configurations that
 
 - **multi-space settings**: Combine multi-search spaces into one, where you can control the search order and avoid some bad config combination.
 
-::
+.. code-block:: python
 
     space1 = auto_search_ins.build_all_configs(auto_search_config.search_space_XINT8)
     space2 = auto_search_ins.build_all_configs(auto_search_config.search_space)
     auto_search_ins.all_configs = space1 + space2
 
-
 The search space can be configured manually or based on predefined templates.
 
-- **GPU setting**: For taking advantage of GPU resources, we could set GPU to do model optimization and inference. Specifically, set the 'OptimDevice' and 'InferDevice' to be the GPU number in the 'FastFinetune' item. In order to call the GPU smoothly, we need to insall onnxruntime-gpu after uninstalling onnxruntime.
+- **GPU setting**: For taking advantage of GPU resources, we could set GPU to do model optimization and inference. Specifically, set the 'OptimDevice' and 'InferDevice' to be the GPU number in the 'FastFinetune' item. In order to call the GPU smoothly, we need to install onnxruntime-gpu after uninstalling onnxruntime.
 
-::
+.. code-block:: python
 
     search_space_with_GPU: dict[str, any] = {
         "calibrate_method": [PowerOfTwoMethod.MinMSE],
@@ -96,7 +92,7 @@ The evaluator measures the performance of each quantization configuration. It is
 There are two ways to define evaluator function:
 - defined in auto_search_config as a static method:
 
-::
+.. code-block:: python
 
     class AutoSearchConfig_Default:
         # 1) define search space
@@ -116,7 +112,7 @@ There are two ways to define evaluator function:
 
 - instance an auto_search_config and assign the evaluator function:
 
-::
+.. code-block:: python
 
     def customer_defined_evaluator(onnx_path, **args):
             # step 1) build onnx inference session
@@ -134,13 +130,13 @@ You can specify which metric should be prioritized during the search. For exampl
 
 For yolo_nas evaluator you need to specify coco val data path in yolo_nas.py:
 
-::
+.. code-block:: python
 
     data_dir = [COCO2017 VAL DATASET PATH]
 
-and call the customer evalutor to calcuate mAP in quark_quantize.py:
+and call the customer evaluator to calculate mAP in quark_quantize.py:
 
-::
+.. code-block:: python
 
     from yolo_nas import yolo_nas_infer as evaluator
     ...
@@ -164,14 +160,13 @@ The search tolerance is the acceptable margin between the accuracy of the origin
 
 
 Quantization Preparation
-----------------------------------
+------------------------
 
 Before initiating the Auto Search process, ensure that you have the following components ready:
 
 **a. Float ONNX Model**
 
 This is the pre-trained floating-point ONNX model that you intend to quantize which is exported by export_onnx.py file.
-
 
 **b. Calibration DataReader**
 
@@ -180,7 +175,7 @@ The calibration data is used during the post-training quantization (PTQ) process
 - **Dataset**: Use a dataset that closely represents the input data the model will encounter during inference.
 - **DataLoader**: Ensure the calibration data is properly loaded into the framework.
 
-::
+.. code-block:: bash
 
     python yolo_nas.py --input_model_path yolo_nas_s.onnx --data_dir [COCO2017 DATASET]  --calib_path [CALIBRATION DATASET]  --calib_num [CALIBRATION NUM]
 
@@ -189,16 +184,16 @@ The calibration data is used during the post-training quantization (PTQ) process
 A default quantization configuration file that defines the starting parameters for the search process.
 As usual, you can set
 
-::
+.. code-block:: python
 
     default_config = "S8S8_AAWS"
 
 Call the Auto Search Process
---------------------------------
+----------------------------
 
 After configuring the search settings, model, and calibration data, you can start the auto search process. Use the following command to trigger the search:
 
-::
+.. code-block:: bash
 
     python quark_quantize.py --input_model_path [INPUT_MODEL_PATH] --calibration_dataset_path [CALIB_DATA_PATH]
 

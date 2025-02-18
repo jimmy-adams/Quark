@@ -1,0 +1,16 @@
+Quark for Ryzen AI platform
+===========================
+
+Here you will find references on how you can leverage Quark to seamlessly run quantized models on the Ryzen AI platform.
+Ryzen AI leverages ONNX models to represent models and execute them through ONNX Runtime.
+
+To help you get started, we also have examples at the :ref:`ONNX Examples <ryzenai_onnx_examples>` page!
+
+.. toctree::
+   :caption: Resources
+   :maxdepth: 1
+
+   Best Practice for Ryzen AI in AMD Quark ONNX <ryzen_ai_best_practice.rst>
+   Best Practice of RyzenAI ONNX Model Quantization using Auto Search <../../onnx/example_quark_onnx_ryzenai>
+
+Quark also delivers a plethora of post-processing tools that might be of use for Ryzen AI. refer to the :doc:`ONNX Tools <../../onnx/tools>` to learn more!

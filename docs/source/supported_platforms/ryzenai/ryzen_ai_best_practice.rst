@@ -4,7 +4,7 @@ Best Practice for Ryzen AI in AMD Quark ONNX
 This topic outlines the best practice for Post-Training Quantization (PTQ) in AMD Quark ONNX. It provides guidance on fine-tuning your quantization strategy to meet target quantization accuracy.
 
 
-.. figure:: ../_static/best_practice_in_quark_onnx.png
+.. figure:: ../../_static/best_practice_in_quark_onnx.png
    :align: center
    :width: 85%
 
@@ -26,9 +26,7 @@ Download the ONNX float model from the `onnx/models <https://github.com/onnx/mod
 
 .. code-block:: bash
 
-
    wget -P models https://github.com/onnx/models/raw/new-models/vision/classification/resnet/model/resnet50-v1-12.onnx
-
 
 Prepare Calibration Data
 ------------------------
