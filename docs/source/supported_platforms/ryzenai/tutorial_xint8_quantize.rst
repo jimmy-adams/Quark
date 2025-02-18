@@ -1,8 +1,8 @@
 Power-of-Two Scales (Xint8) Quantization
 ========================================
 
-.. note::  
-  
+.. note::
+
     In this documentation, **AMD Quark** is sometimes referred to simply as **"Quark"** for ease of reference. When you  encounter the term "Quark" without the "AMD" prefix, it specifically refers to the AMD Quark quantizer unless otherwise stated. Please do not confuse it with other products or technologies that share the name "Quark".
 
 Introduction
@@ -14,7 +14,7 @@ How to Quantize a Float Model with XINT8 Config
 -----------------------------------------------
 
 .. figure:: ../../_static/xint8_quantize.png
-   :width: 30%  
+   :width: 30%
    :align: center
 
    **Figure 1. How to Quantize a Float Model with XINT8 Config**
@@ -70,9 +70,10 @@ As the Figure 1 shows, you can refer to codes below:
     # Quantize the ONNX model and save to specified path
     quantizer.quantize_model(float_model_path, quantized_model_path, calib_data_reader)
 
-.. note::  
-  
+.. note::
+
     In the quantization, graph optimization will be automatically performed.
+
 How to Measure Accuracy (Compare Differences between FP32 and XINT8)
 --------------------------------------------------------------------
 
@@ -121,7 +122,7 @@ If the accuracy of xint8 quantized model can not meet your target, you can impro
 
 - **ADAROUND**
 
-.. code:: python
+.. code-block:: python
 
    quant_config = get_default_config("XINT8_ADAROUND_CONFIG")
    config = Config(global_quant_config=quant_config)
@@ -132,7 +133,7 @@ If the accuracy of xint8 quantized model can not meet your target, you can impro
 
 - **ADAQUANT**
 
-.. code:: python
+.. code-block:: python
 
    quant_config = get_default_config("XINT8_ADAQUANT_CONFIG")
    config = Config(global_quant_config=quant_config)

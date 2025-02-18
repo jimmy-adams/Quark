@@ -106,5 +106,5 @@ Here is an introductory example of running a quantization.
 Further reading
 ---------------
 
-* **Ryzen AI support**: Refer to :doc:`Ryzen AI <../supported_platforms/ryzenai/index.rst>` page to learn how to seamlessly integrate Quark and Ryzen AI for the best performance and compatibility!
-* :ref:`Advanced AMD Quark Features for ONNX <advanced-quark-features-onnx>`.
+* **Ryzen AI support**: Refer to :doc:`Ryzen AI <../supported_platforms/ryzenai/index>` page to learn how to seamlessly integrate Quark and Ryzen AI for the best performance and compatibility!
+* Quark's :ref:`Advanced Features <advanced-quark-features-onnx>` can help you quantize more complex ONNX models.
