@@ -28,6 +28,7 @@ Here is a simple example of how to enable BF16 quantization.
                                      quant_format=VitisQuantFormat.QDQ,
                                      activation_type=VitisQuantType.QBFloat16,
                                      weight_type=VitisQuantType.QBFloat16,
+                                     extra_options={'BF16QDQToCast': True}
                                      )
 
    config = Config(global_quant_config=quant_config)

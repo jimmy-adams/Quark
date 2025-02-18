@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: MIT
 #
 '''
-Evaluate quantization accuracy and loss between two image folder2.
+Evaluate quantization accuracy and loss between baseline and quantized results folders.
 
-Use the evaluate.py to measure cosine similarity, l2 loss, psnr and vmaf between tow image folder2:
+Use the evaluate.py to measure cosine similarity, l2 loss, psnr and vmaf between two results folders:
 
 ```
-python evaluate.py --folder1 $IMAGE_FOLDER_1_PATH --folder2 $IMAGE_FOLDER_2_PATH
+python evaluate.py --baseline_results_folder $BASELINE_RESULTS_FOLDER_PATH --quantized_results_folder $QUANTIZED_RESULTS_FOLDER_PATH
 ```
 
 '''
@@ -21,8 +21,8 @@ from argparse import ArgumentParser, Namespace
 
 def parse_args() -> Namespace:
     parser = ArgumentParser("Evaluator")
-    parser.add_argument("folder1", type=str, help='Path to image folder 1')
-    parser.add_argument("folder2", type=str, help='Path to image folder 2')
+    parser.add_argument("baseline_results_folder", type=str, help='Path to image folder 1')
+    parser.add_argument("quantized_results_folder", type=str, help='Path to image folder 2')
     args, _ = parser.parse_known_args()
     return args
 
@@ -87,24 +87,24 @@ def calculate_vmaf(img1: np.ndarray[Any, Any], img2: np.ndarray[Any, Any]) -> np
     return score
 
 
-def main(folder1: str, folder2: str) -> None:
+def main(baseline_results_folder: str, quantized_results_folder: str) -> None:
 
     metric_values_cos_image = []
     metric_values_l2_image = []
     metric_values_psnr_image = []
     metric_values_vmaf_image = []
 
-    img_names = [f for f in os.listdir(folder1) if f.endswith('.png') or f.endswith('.jpg')]
+    img_names = [f for f in os.listdir(baseline_results_folder) if f.endswith('.png') or f.endswith('.jpg')]
 
     for name in img_names:
-        image1 = cv2.imread(os.path.join(folder1, name))
-        image2 = cv2.imread(os.path.join(folder2, name))
+        image1 = cv2.imread(os.path.join(baseline_results_folder, name))
+        image2 = cv2.imread(os.path.join(quantized_results_folder, name))
 
         if image1 is None:
-            print(f'Failed to load: {os.path.join(folder1, name)}')
+            print(f'Failed to load: {os.path.join(baseline_results_folder, name)}')
             continue
         if image2 is None:
-            print(f'Failed to load: {os.path.join(folder2, name)}')
+            print(f'Failed to load: {os.path.join(quantized_results_folder, name)}')
             continue
 
         metric_values_cos_image.append(calculate_cos(image1, image2))
@@ -112,10 +112,10 @@ def main(folder1: str, folder2: str) -> None:
         metric_values_psnr_image.append(calculate_psnr(image1, image2))
         metric_values_vmaf_image.append(calculate_vmaf(image1, image2))
 
-    npy_names = [f for f in os.listdir(folder1) if f.endswith('.npy')]
+    npy_names = [f for f in os.listdir(baseline_results_folder) if f.endswith('.npy')]
     for name in npy_names:
-        array1 = np.load(os.path.join(folder1, name))
-        array2 = np.load(os.path.join(folder2, name))
+        array1 = np.load(os.path.join(baseline_results_folder, name))
+        array2 = np.load(os.path.join(quantized_results_folder, name))
 
         metric_values_cos_image.append(calculate_cos(array1, array2))
         metric_values_l2_image.append(calculate_l2_distance(array1, array2))
@@ -134,4 +134,4 @@ def main(folder1: str, folder2: str) -> None:
 
 if __name__ == "__main__":
     args = parse_args()
-    main(args.folder1, args.folder2)
+    main(args.baseline_results_folder, args.quantized_results_folder)

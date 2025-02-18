@@ -12,5 +12,6 @@ To help you get started, we also have examples at the :ref:`ONNX Examples <ryzen
 
    Best Practice for Ryzen AI in AMD Quark ONNX <ryzen_ai_best_practice.rst>
    Best Practice of RyzenAI ONNX Model Quantization using Auto Search <../../onnx/example_quark_onnx_ryzenai>
+   FP32/FP16 to BF16 Model Conversion <tutorial_convert_fp32_or_fp16_to_bf16.rst>
 
 Quark also delivers a plethora of post-processing tools that might be of use for Ryzen AI. refer to the :doc:`ONNX Tools <../../onnx/tools>` to learn more!

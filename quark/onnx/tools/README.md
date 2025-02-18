@@ -158,14 +158,14 @@ Use the convert_opset_version tool:
 python -m quark.onnx.tools.convert_opset_version --input [INPUT_PATH] --target_opset [TARGET_OPSET_VERSION] --output [OUTPUT_PATH]
 ```
 
-## Evaluate accuracy between 2 image folders
+## Evaluate accuracy between baseline and quantized results folders
 
 We often need to compare the differences in output images before and after quantization. Currently, we support four metrics: cosine similarity, L2 loss, PSNR, and VMAF, as well as three formats: JPG, PNG and NPY.
 
 Use the evaluate tool:
 
 ```bash
-python -m quark.onnx.tools.evaluate.py --folder1 [IMAGE_FOLDER_1_PATH] --folder2 [IMAGE_FOLDER_2_PATH]
+python -m quark.onnx.tools.evaluate.py --baseline_results_folder [BASELINE_RESULTS_FOLDER_PATH] --quantized_results_folder [QUANTIZED_RESULTS_FOLDER_PATH]
 ```
 
 <!--

@@ -130,8 +130,8 @@ Use the ``convert_u16u8_to_u8u8`` tool to do the conversion:
 
     python -m quark.onnx.tools.convert_u16u8_to_u8u8 --input [INPUT_PATH] --output [OUTPUT_PATH]
 
-Evaluate Accuracy Between Two Image Folders
--------------------------------------------
+Evaluate accuracy between baseline and quantized results folders
+----------------------------------------------------------------
 
 We often need to compare the differences in output images before and after quantization. Currently, we support four metrics: cosine similarity, L2 loss, PSNR, and VMAF, as well as three formats: JPG, PNG, and NPY.
 
@@ -139,7 +139,7 @@ Use the evaluate tool:
 
 .. code-block:: bash
 
-    python -m quark.onnx.tools.evaluate.py --folder1 [IMAGE_FOLDER_1_PATH] --folder2 [IMAGE_FOLDER_2_PATH]
+    python -m quark.onnx.tools.evaluate.py --baseline_results_folder [BASELINE_RESULTS_FOLDER_PATH] --quantized_results_folder [QUANTIZED_RESULTS_FOLDER_PATH]
 
 Replace `inf` and `-inf` Values in ONNX Model Weights
 -----------------------------------------------------
