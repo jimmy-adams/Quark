@@ -295,7 +295,7 @@ class NonScaledRealQuantizer(RealQuantizerBase):
         qscheme_str_name = getattr(self.qspec.qscheme, "value", None)
         w_res = quark.torch.kernel.non_scaled_real_quantize(  # type: ignore[attr-defined]
             param if param is None else param.cpu(), dtype, mx_element_dtype, axis, block_size)
-        weight_pack = create_pack_method(qscheme_str_name, self.qspec.dtype.value)
+        weight_pack = create_pack_method(qscheme_str_name, self.qspec.dtype.value, mx_element_dtype)
         w_res = weight_pack.pack(w_res, self.reorder)
         return w_res
 

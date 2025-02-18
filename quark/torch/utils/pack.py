@@ -5,12 +5,29 @@
 
 from typing import Optional, TypeVar, Tuple
 import torch
+from functools import reduce
+from torch import Tensor
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.config.type import Dtype
+from quark.torch.quantization.utils import get_dtype_params
 
 T = TypeVar('T', bound='PackMethod')
 INT_QUANT_DTYPES = [Dtype.int2, Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]
+
+
+def _pack(x: Tensor, n_bits: int) -> Tensor:
+    return reduce(
+        torch.bitwise_or,
+        [x[..., i::(8 // n_bits)] << (8 - (i + 1) * n_bits) for i in range(8 // n_bits)],
+    )
+
+
+def _unpack(x: Tensor, n_bits: int) -> Tensor:
+    return torch.stack(
+        [(x >> (8 - (i + 1) * n_bits)) & ((1 << n_bits) - 1) for i in range(8 // n_bits)],
+        dim=-1,
+    ).flatten(-2)
 
 
 class PackMethod:
@@ -254,7 +271,7 @@ class Pack_8_bits(PackMethod):
         return tensor
 
 
-class Pack_mx(PackMethod):
+class Pack_mx_fp4(PackMethod):
 
     def __init__(self, qscheme: Optional[str], dtype: str) -> None:
         super().__init__(qscheme, dtype)
@@ -265,7 +282,7 @@ class Pack_mx(PackMethod):
         tensor = tensor.transpose(axis, -1)
 
         tensor = tensor.reshape(-1, 33)
-        scale_part = torch.log2(tensor[:, :1]).to(torch.uint8)
+        scale_part = torch.log2(tensor[:, :1]).to(torch.int8).view(torch.uint8)
         element_part = (tensor[:, 1:] / (2.0**(127 - 1))).view(torch.int32)
         element_part = ((element_part >> 22) & 0x07) + ((element_part >> 28) & 0x08)
         element_part = element_part.to(torch.uint8)
@@ -282,7 +299,7 @@ class Pack_mx(PackMethod):
         input_shape[axis], input_shape[-1] = input_shape[-1], input_shape[axis]
         tensor = tensor.transpose(axis, -1)
         tensor = tensor.reshape(-1, 17)
-        scale_part = tensor[:, :1].to(torch.float32)
+        scale_part = tensor[:, :1].view(torch.int8).to(torch.float32)
         element_part = tensor[:, 1:]
 
         # Unpack the 4-bit values from each byte
@@ -311,6 +328,70 @@ class Pack_mx(PackMethod):
         if self.qscheme == "per_group":  # pragma: no cover
             tensor = tensor.t().contiguous()
         return tensor
+
+
+class Pack_mx_fp6(PackMethod):
+
+    def __init__(self, qscheme: Optional[str], dtype: str, e_bits: int, m_bits: int) -> None:
+        super().__init__(qscheme, dtype)
+        self.e_bits = e_bits
+        self.m_bits = m_bits
+
+    def pack(self, tensor: torch.Tensor, reorder: bool, axis: int = -1) -> torch.Tensor:
+        input_shape = list(tensor.shape)
+        input_shape[axis], input_shape[-1] = input_shape[-1], input_shape[axis]
+        tensor = tensor.transpose(axis, -1)
+
+        tensor = tensor.reshape(-1, 33)
+        scale_part = torch.log2(tensor[:, :1]).to(torch.int8).view(torch.uint8)
+        fp6_ebias = (1 << (self.e_bits - 1)) - 1
+        element_part = (tensor[:, 1:] / (2.0**(127 - fp6_ebias))).view(torch.int32)
+        fp6_mbias = 23 - self.m_bits
+        element_part = ((element_part >> fp6_mbias) & 0x1f) + ((element_part >> 26) & 0x20)
+        element_part = element_part.to(torch.uint8)
+
+        element_part = element_part.reshape(-1, 8, 4)
+
+        tensor_2bit = (element_part >> 4) & 0b11
+        tensor_2bit = _pack(tensor_2bit, 2)
+
+        tensor_4bit = element_part & 0b1111
+        tensor_4bit = _pack(tensor_4bit, 4)
+        element_part = torch.cat([tensor_2bit, tensor_4bit], dim=-1).reshape(-1, 24)
+        ret = torch.cat([scale_part, element_part], dim=-1)
+        input_shape[-1] = input_shape[-1] // 33 * 25
+        return ret.reshape(input_shape).transpose(axis, -1)
+
+    def unpack(self, tensor: torch.Tensor, reorder: bool, axis: int = -1) -> torch.Tensor:
+        input_shape = list(tensor.shape)
+        input_shape[axis], input_shape[-1] = input_shape[-1], input_shape[axis]
+        tensor = tensor.transpose(axis, -1)
+        tensor = tensor.reshape(-1, 25)
+        scale_part = tensor[:, :1].view(torch.int8).to(torch.float32)
+        element_part = tensor[:, 1:].reshape(-1, 8, 3)
+
+        # Unpack 2-bit and 4-bit portions
+        tensor_2bit = element_part[:, :, :1].reshape(-1, 8)
+        tensor_4bit = element_part[:, :, 1:].reshape(-1, 16)
+
+        tensor_2bit = _unpack(tensor_2bit, 2)
+        tensor_4bit = _unpack(tensor_4bit, 4)
+
+        # Combine unpacked values
+        element_part = torch.zeros(tensor_2bit.shape[0], 32, dtype=torch.uint8, device=tensor.device)
+        element_part = ((tensor_2bit << 4) & 0x30) | (tensor_4bit & 0x0F)
+
+        # Convert back to float32 with proper scaling
+        fp6_ebias = (1 << (self.e_bits - 1)) - 1
+        fp6_mbias = 23 - self.m_bits
+        element_part = element_part.to(torch.int32)
+        element_part = ((element_part & 0x1f) << fp6_mbias) | ((element_part & 0x20) << 26)
+        element_part = element_part.view(torch.float32) * (2.0**(127 - fp6_ebias))
+
+        # Apply scale and reshape
+        ret = torch.cat([2**scale_part, element_part.reshape(scale_part.shape[0], -1)], dim=-1)
+        input_shape[-1] = input_shape[-1] * 33 // 25
+        return ret.reshape(input_shape).transpose(axis, -1)
 
 
 class Pack_fp4(PackMethod):
@@ -344,13 +425,17 @@ class Pack_fp4(PackMethod):
         return unpacked
 
 
-def create_pack_method(qscheme: Optional[str], dtype: str) -> PackMethod:
+def create_pack_method(qscheme: Optional[str], dtype: str, mx_element_dtype: Optional[str] = None) -> PackMethod:
     if dtype == "int4" or dtype == "uint4":
         return Pack_4_bits(qscheme, dtype)
     elif dtype == "int8" or dtype == "uint8":
         return Pack_8_bits(qscheme, dtype)
-    elif dtype == "mx":
-        return Pack_mx(qscheme, dtype)
+    elif dtype == "mx" and mx_element_dtype == "fp4":
+        return Pack_mx_fp4(qscheme, dtype)
+    elif dtype == "mx" and mx_element_dtype in ["fp6_e2m3", "fp6_e3m2"]:
+        element_dtype = Dtype(mx_element_dtype)
+        e_bits, m_bits, _ = get_dtype_params(element_dtype)
+        return Pack_mx_fp6(qscheme, dtype, e_bits, m_bits)
     elif dtype == "fp4":
         return Pack_fp4(qscheme, dtype)
     else:

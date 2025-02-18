@@ -8,6 +8,8 @@ import quark.torch.kernel  # noqa
 from quark.torch.utils.pack import create_pack_method
 import pytest
 
+torch.manual_seed(42)
+
 @pytest.mark.parametrize("qscheme", [
     "per_group"
 ])
@@ -69,7 +71,7 @@ def test_pack_unpack_fp4():
     quant_min = -6
     quant_max = 6
 
-    param = torch.randn(256, 256) * 10 - 5
+    param = torch.rand(256, 256) * 10 - 5
     scale = torch.ones(256, 8, 1).to(torch.float32)
     zero_point = torch.zeros(256, 8, 1).to(torch.int32)
 
@@ -82,18 +84,19 @@ def test_pack_unpack_fp4():
     unpacked_tensor = pack_method.unpack(packed_tensor, reorder=False)
     assert torch.equal(w_res, unpacked_tensor)
 
-def test_pack_unpack_mxfp4():
+@pytest.mark.parametrize("mx_element_dtype", [
+    "fp4", "fp6_e2m3", "fp6_e3m2"
+])
+def test_pack_unpack_mxfp(mx_element_dtype):
     qscheme = "per_group"
     dtype = "mx"
-    mx_element_dtype = "fp4"
     axis = 1
     block_size = 32
-    param = torch.randn(256, 256) * 10 - 5
-
+    param = torch.rand(256, 256) * 10 - 5
     w_res = quark.torch.kernel.non_scaled_real_quantize(  # type: ignore[attr-defined]
         param, dtype, mx_element_dtype, axis, block_size)
 
-    pack_method = create_pack_method(qscheme, dtype)
+    pack_method = create_pack_method(qscheme, dtype, mx_element_dtype)
     packed_tensor = pack_method.pack(w_res, reorder=False)
     unpacked_tensor = pack_method.unpack(packed_tensor, reorder=False)
     assert torch.equal(w_res, unpacked_tensor)

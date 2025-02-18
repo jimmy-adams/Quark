@@ -689,13 +689,18 @@ quant_scope_lib.define(
 @impl(quant_scope_lib, "non_scaled_real_quantize", "CompositeExplicitAutograd")
 def non_scaled_real_quantize(input_tensor: torch.Tensor, quant_dtype: str, mx_element_dtype: str, axis: int,
                              block_size: int) -> torch.Tensor:
-    assert quant_dtype == "mx" and mx_element_dtype == "fp4", "Only mxfp4 is supported!"
+    assert quant_dtype == "mx" and mx_element_dtype in ["fp4", "fp6_e2m3", "fp6_e3m2"
+                                                        ], "Only mxfp4, mxfp6_e2m3 and mxfp6_e3m2 is supported!"
 
-    return real_quantize_mx_fp4(input_tensor=input_tensor, axis=axis, block_size=block_size)
+    return real_quantize_mx_fp(input_tensor=input_tensor,
+                               mx_element_dtype=mx_element_dtype,
+                               axis=axis,
+                               block_size=block_size)
 
 
-def real_quantize_mx_fp4(input_tensor: torch.Tensor, axis: int, block_size: int, **kwargs: Any) -> torch.Tensor:
-    mx_element_dtype = "fp4"
+def real_quantize_mx_fp(input_tensor: torch.Tensor, mx_element_dtype: str, axis: int, block_size: int,
+                        **kwargs: Any) -> torch.Tensor:
+    assert mx_element_dtype in ["fp4", "fp6_e2m3", "fp6_e3m2"], "Only mxfp4, mxfp6_e2m3 and mxfp6_e3m2 is supported!"
     assert input_tensor.shape[-1] % 32 == 0
     input_shape = list(input_tensor.shape)
     input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
@@ -709,6 +714,7 @@ def real_quantize_mx_fp4(input_tensor: torch.Tensor, axis: int, block_size: int,
 
     element_dtype = Dtype(mx_element_dtype)
 
+    input_dtype = input_tensor.dtype
     input_tensor = input_tensor.to(torch.float32)
     scale = scale.to(torch.float32)
 
@@ -725,6 +731,8 @@ def real_quantize_mx_fp4(input_tensor: torch.Tensor, axis: int, block_size: int,
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     input_shape[-1] = (input_shape[-1] // 32 * 33)
     output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape)
+
+    input_tensor = input_tensor.to(input_dtype)
     return output_tensor.transpose(axis, -1)
 
 

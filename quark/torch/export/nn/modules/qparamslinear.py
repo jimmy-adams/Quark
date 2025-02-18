@@ -363,13 +363,15 @@ class QParamsLinear(QparamsOperator):
         # seperate scale from tensor when mx
         is_mx_export = self.weight_quantizer is not None and self.weight_quantizer.qspec.dtype.value == "mx"
         if self.weight_quantizer is not None and is_mx_export:
+            mx_element_dtype = self.weight_quantizer.qspec.mx_element_dtype.value
+            reshape_shape = 17 if mx_element_dtype == "fp4" else 25
             scale_weight_shape = list(self.weight.shape)
-            scale_weight = self.weight.reshape(-1, 17)
+            scale_weight = self.weight.reshape(-1, reshape_shape)
             scale = scale_weight[:, :1].reshape(scale_weight_shape[0], -1).contiguous()
             weight = scale_weight[:, 1:].reshape(scale_weight_shape[0], -1).contiguous()
 
             destination[prefix + name_map["weight"]] = weight
-            destination[prefix + name_map["weight_scale"]] = scale
+            destination[prefix + name_map["weight_scale"]] = 2**scale.view(torch.int8).to(torch.float32)
             return destination
 
         if self.weight is not None and not is_mx_export:

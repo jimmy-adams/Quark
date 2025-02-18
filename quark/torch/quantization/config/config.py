@@ -896,6 +896,7 @@ class QuantizationSpec:
             "symmetric": self.symmetric,
             "round_method": self.round_method.name if self.round_method is not None else None,
             "scale_type": self.scale_type.name if self.scale_type is not None else None,
+            "mx_element_dtype": self.mx_element_dtype.name if self.mx_element_dtype is not None else None,
             "observer_cls": self.observer_cls.__name__ if self.observer_cls is not None else None
         }
 
