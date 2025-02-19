@@ -70,7 +70,6 @@ A change is required in the following file at [line](https://github.com/mlcommon
             B, (self._num_embeddings + 1) * self._embedding_dim
         )
         return data
-
 ```
 
 ### Model weights
