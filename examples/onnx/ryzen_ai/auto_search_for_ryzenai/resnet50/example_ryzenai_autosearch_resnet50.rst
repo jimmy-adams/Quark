@@ -3,7 +3,7 @@ Auto-Search for Ryzen AI Resnet50 ONNX Model Quantization
 
 This topic outlines best practice for Post-Training Quantization (PTQ) in Quark ONNX. It provides guidance on fine-tuning your quantization strategy to meet target quantization accuracy.
 
-.. figure:: ../../../../../docs/source/_static/best_practice_in_quark_onnx.png
+.. figure:: ../_static/best_practice_in_quark_onnx.png
    :align: center
    :width: 85%
 
