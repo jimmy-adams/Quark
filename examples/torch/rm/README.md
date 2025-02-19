@@ -77,7 +77,7 @@ A change is required in the following file at [line](https://github.com/mlcommon
 
 For DLRM model, refer to the [README.md](https://github.com/mlcommons/inference/blob/master/recommendation/dlrm_v2/pytorch/README.md) to download the model weights and datasets for calibration. The model weights have multiple files, you need to pack them in a single pt file. Please run the script to get the single pt file
 
-```python3
+```bash
 python utils/dump_torch_model.py \
     --model-path=/path/to/model_dir \
     --dataset-path=/path/to/data/Criteo1TBMultiHotPreprocessed
