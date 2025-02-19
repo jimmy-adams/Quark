@@ -37,8 +37,10 @@ ONNX Examples in AMD Quark for This Release
    Mixed Precision <example_quark_onnx_mixed_precision>
    Smooth Quant <example_quark_onnx_smoothquant>
    QuaRot <example_quark_onnx_quarot>
-   Best practice example using auto search for resnet50 quantization <example_ryzenai_autosearch_resnet50>
-   Best practice example using auto search for yolov3 quantization <example_quark_onnx_ryzenai_yolov3_customer_evaluator>
+   Auto-Search for General Yolov3 ONNX Model Quantization <example_quark_onnx_auto_search>
+   Auto-Search for Ryzen AI Yolo-nas ONNX Model Quantization <example_quark_onnx_ryzenai_yolonas>
+   Auto-Search for Ryzen AI Resnet50 ONNX Model Quantization <example_ryzenai_autosearch_resnet50>
+   Auto-Search for Ryzen AI Yolov3 ONNX Quantization with Custom Evalutor <example_quark_onnx_ryzenai_yolov3_custom_evaluator>
 
 .. toctree::
    :caption: Dynamic Quantization

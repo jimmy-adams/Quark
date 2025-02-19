@@ -11,7 +11,7 @@ To help you get started, we also have examples at the :ref:`ONNX Examples <ryzen
    :maxdepth: 1
 
    Best Practice for Ryzen AI in AMD Quark ONNX <ryzen_ai_best_practice.rst>
-   Best Practice of RyzenAI ONNX Model Quantization using Auto Search <../../onnx/example_quark_onnx_ryzenai>
+   Auto-Search for Ryzen AI Yolov3 ONNX Model Quantization <../../onnx/example_quark_onnx_ryzenai>
    FP32/FP16 to BF16 Model Conversion <tutorial_convert_fp32_or_fp16_to_bf16.rst>
    Power-of-Two Scales (Xint8) Quantization <tutorial_xint8_quantize.rst>
    Float Scales (A8W8 and A16W8) Quantization <tutorial_a8w8_and_a16w8_quantize.rst>

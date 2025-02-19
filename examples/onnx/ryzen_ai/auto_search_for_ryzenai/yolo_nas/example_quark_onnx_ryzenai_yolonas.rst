@@ -1,7 +1,29 @@
-Auto Search for Best Practice of RyzenAI ONNX Model Quantization
-================================================================
+Auto-Search for Ryzen AI Yolo-NAS ONNX Model Quantization
+=========================================================
 
-This guide explains how to use the Auto Search framework to perform optimal quantization of an ONNX model on the RyzenAI platform. The framework automatically searches for the best configuration to balance accuracy, search time by adjusting quantization settings.
+This guide explains how to use the Auto Search framework to perform optimal quantization of an yolo_nas_s ONNX model on the Ryzen AI platform. The framework automatically searches for the best configuration to balance accuracy, search time by adjusting quantization settings.
+
+Pip requirements
+----------------
+
+Install the necessary python packages. Because of compatibility issue, we'd better install the packages one by one in the following order:
+
+.. code-block:: bash
+
+    pip install super-gradients==3.7.1
+    pip install numpy==1.23.0
+    pip install onnx==1.17.0
+    pip install onnxruntime==1.18.1
+    pip install onnxruntime_extensions==0.12.0
+
+Prepare model
+-------------
+
+Export yolo_nas_s onnx model from super-gradients torch model:
+
+.. code-block:: bash
+
+   python export_onnx.py --output_model_path  ./yolo_nas_s.onnx
 
 Search Config Settings
 ----------------------
@@ -37,10 +59,9 @@ The search space defines the range of potential quantization configurations that
     space2 = auto_search_ins.build_all_configs(auto_search_config.search_space)
     auto_search_ins.all_configs = space1 + space2
 
-
 The search space can be configured manually or based on predefined templates.
 
-- **GPU setting**: For taking advantage of GPU resources, we could set GPU to do model optimization and inference. Specifically, set the 'OptimDevice' and 'InferDevice' to be the GPU number in the 'FastFinetune' item. In order to call the GPU smoothly, we need to insall onnxruntime-gpu after uninstalling onnxruntime.
+- **GPU setting**: For taking advantage of GPU resources, we could set GPU to do model optimization and inference. Specifically, set the 'OptimDevice' and 'InferDevice' to be the GPU number in the 'FastFinetune' item. In order to call the GPU smoothly, we need to install onnxruntime-gpu after uninstalling onnxruntime.
 
 .. code-block:: python
 
@@ -65,8 +86,8 @@ The search space can be configured manually or based on predefined templates.
 
 The evaluator measures the performance of each quantization configuration. It is essential to set the right metrics to optimize for your deployment needs.
 
-- **Built-in Metric**: Typically, the framework uses the drop in accuracy between the original floating-point model and the quantized model. It is important to keep this drop within an acceptable threshold.The Built-in metrics now support L2, L1, cos, psnr, ssim, which calculate the similarity between the float onnx output and quantized onnx output.
-- **Customer-defined Metric in auto_search_config's Evaluator**: Measure the task's metric between the float onnx output and the quantized model output, which may include a post-processing. This configuration is designed for the situation where we need a more concrete metric such as MaP value in YOLOV series models.
+- **Built-in Metric**: Typically, the framework uses the drop in accuracy between the original floating-point model and the quantized model. It is important to keep this drop within an acceptable threshold. The Built-in metrics now support L2, L1, cos, psnr, ssim, which calculate the similarity between the float onnx output and quantized onnx output.
+- **Custom Metric in auto_search_config's Evaluator**: Measure the task's metric between the float onnx output and the quantized model output, which may include a post-processing. This configuration is designed for the situation where we need a more concrete metric such as MaP value in YOLO series models.
 
 There are two ways to define evaluator function:
 - defined in auto_search_config as a static method:
@@ -79,7 +100,7 @@ There are two ways to define evaluator function:
         # 3) define search_metric_tolerance, search_cache_dir, etc
 
         @staticmethod
-        def customer_defined_evaluator(onnx_path, **args):
+        def custom_evaluator(onnx_path, **args):
             # step 1) build onnx inference session
             # step 2) model post-processing if needed
             # step 3) build evaluation dataloader
@@ -87,13 +108,13 @@ There are two ways to define evaluator function:
             # step 5) clean cache if needed
             # step 6) return the metric
 
-        search_evaluator = customer_defined_evaluator
+        search_evaluator = custom_evaluator
 
 - instance an auto_search_config and assign the evaluator function:
 
 .. code-block:: python
 
-    def customer_defined_evaluator(onnx_path, **args):
+    def custom_evaluator(onnx_path, **args):
             # step 1) build onnx inference session
             # step 2) model post-processing if needed
             # step 3) build evaluation dataloader
@@ -102,8 +123,31 @@ There are two ways to define evaluator function:
             # step 6) return the metric
 
     auto_search_conig = AutoSearchConfig_Default()
-    auto_search_config.search_evaluator = customer_defined_evaluator
+    auto_search_config.search_evaluator = custom_evaluator
 
+
+You can specify which metric should be prioritized during the search. For example, if your application demands high accuracy, the evaluator will prioritize configurations that minimize accuracy loss.
+
+For yolo_nas evaluator you need to specify coco val data path in yolo_nas.py:
+
+.. code-block:: python
+
+    data_dir = [COCO2017 VAL DATASET PATH]
+
+and call the custom evaluator to calculate mAP in quark_quantize.py:
+
+.. code-block:: python
+
+    from yolo_nas import yolo_nas_infer as evaluator
+    ...
+    auto_search_config.search_evaluator = evaluator
+
+**c. Search Tolerance Setting**
+
+The search tolerance is the acceptable margin between the accuracy of the original floating-point model and the quantized model. When the quantized model's accuracy loss exceeds the set tolerance, the Auto Search framework will stop further searches.
+
+- **Tolerance Threshold**: This is a value representing the maximum acceptable accuracy drop from the floating-point model.
+- **Auto-Stop Condition**: When the search reaches a configuration with accuracy loss below the tolerance threshold, the framework will halt, saving the best configuration and corresponding quantized model.
 
 You can specify which metric should be prioritized during the search. For example, if your application demands high accuracy, the evaluator will prioritize configurations that minimize accuracy loss.
 
@@ -114,24 +158,15 @@ The search tolerance is the acceptable margin between the accuracy of the origin
 - **Tolerance Threshold**: This is a value representing the maximum acceptable accuracy drop from the floating-point model.
 - **Auto-Stop Condition**: When the search reaches a configuration with accuracy loss below the tolerance threshold, the framework will halt, saving the best configuration and corresponding quantized model.
 
-Example:
-If the floating-point model has 95% accuracy and the tolerance is set to 1%, the Auto Search will stop if a configuration causes an accuracy drop greater than 1% (i.e., below 94%).
 
-Model Quantization Preparation
-------------------------------
+Quantization Preparation
+------------------------
 
 Before initiating the Auto Search process, ensure that you have the following components ready:
 
 **a. Float ONNX Model**
 
-This is the pre-trained floating-point ONNX model that you intend to quantize.
-
-- **Model File**: model.onnx
-  - Ensure the model is trained and exported in the ONNX format. Download the yolov3 model from huggingface url:
-
-::
-
-   https://huggingface.co/amd/yolov3/tree/main
+This is the pre-trained floating-point ONNX model that you intend to quantize which is exported by export_onnx.py file.
 
 **b. Calibration DataReader**
 
@@ -140,9 +175,13 @@ The calibration data is used during the post-training quantization (PTQ) process
 - **Dataset**: Use a dataset that closely represents the input data the model will encounter during inference.
 - **DataLoader**: Ensure the calibration data is properly loaded into the framework.
 
+.. code-block:: bash
+
+    python yolo_nas.py --input_model_path yolo_nas_s.onnx --data_dir [COCO2017 DATASET]  --calib_path [CALIBRATION DATASET]  --calib_num [CALIBRATION NUM]
+
 **c. Default Quantization Config**
 
-A default quantization configuration file that defines the starting parameters for the search process. This file may include:
+A default quantization configuration file that defines the starting parameters for the search process.
 As usual, you can set
 
 .. code-block:: python
@@ -162,5 +201,5 @@ After configuring the search settings, model, and calibration data, you can star
 
    <!--
    ## License
-   Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+   Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
    -->

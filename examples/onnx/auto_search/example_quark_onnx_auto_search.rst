@@ -2,8 +2,8 @@
 
    <!-- omit in toc -->
 
-Quark ONNX Quantization Example
-===============================
+Auto-Search for General Yolov3 ONNX Quantization
+================================================
 
 This folder contains an example of Auto search for quantizing a yolov3 model based on the ONNX quantizer of Quark. The example has the following parts:
 

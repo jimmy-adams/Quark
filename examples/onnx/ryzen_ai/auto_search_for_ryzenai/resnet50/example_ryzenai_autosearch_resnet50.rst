@@ -1,5 +1,5 @@
-Best Practice for Ryzen AI in Quark ONNX
-========================================
+Auto-Search for Ryzen AI Resnet50 ONNX Model Quantization
+=========================================================
 
 This topic outlines best practice for Post-Training Quantization (PTQ) in Quark ONNX. It provides guidance on fine-tuning your quantization strategy to meet target quantization accuracy.
 
@@ -77,7 +77,7 @@ When needing build more than one search space, you can build many space accordin
 
 - **evaluator**
 
-   Evaluator is a customer-defined function which use the onnx model as input and output the metric. Based on this metric and the metric drop tolerance, auto search decide wether to stop the searching process. If set None, auto search will call the build-in evalutor.
+   Evaluator is a custom function which use the onnx model as input and output the metric. Based on this metric and the metric drop tolerance, auto search decide wether to stop the searching process. If set None, auto search will call the build-in evalutor.
 
 There are two ways to define evaluator function:
 - defined in auto_search_config as a static method:
@@ -90,7 +90,7 @@ There are two ways to define evaluator function:
         # 3) define search_metric_tolerance, search_cache_dir, etc
 
         @staticmethod
-        def customer_defined_evaluator(onnx_path, **args):
+        def custom_evaluator(onnx_path, **args):
             # step 1) build onnx inference session
             # step 2) model post-processing if needed
             # step 3) build evaluation dataloader
@@ -98,13 +98,13 @@ There are two ways to define evaluator function:
             # step 5) clean cache if needed
             # step 6) return the metric
 
-        search_evaluator = customer_defined_evaluator
+        search_evaluator = custom_evaluator
 
 - instance a auto_search_config and assign the evaluator function:
 
 .. code-block:: python
 
-   def customer_defined_evaluator(onnx_path, **args):
+   def custom_evaluator(onnx_path, **args):
             # step 1) build onnx inference session
             # step 2) model post-processing if needed
             # step 3) build evaluation dataloader
@@ -113,7 +113,7 @@ There are two ways to define evaluator function:
             # step 6) return the metric
 
    auto_search_conig = AutoSearchConfig_Default()
-   auto_search_config.search_evaluator = customer_defined_evaluator
+   auto_search_config.search_evaluator = custom_evaluator
 
 - **metric**
 

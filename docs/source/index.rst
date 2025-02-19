@@ -116,7 +116,6 @@ Key Features
    Microexponents (MX) <onnx/tutorial_microexponents_quantization.rst>
    Accuracy Improvement Algorithms <onnx/accuracy_improvement_algorithms.rst>
    Automatic Search for Model Quantization <onnx/user_guide_auto_search.rst>
-   Auto search for quantizing a yolov3 ONNX model <onnx/example_quark_onnx_auto_search>
    Using ONNX Model Inference and Saving Input Data in NPY Format <onnx/config/user_guide_onnx_model_inference_save_input_npy>
    Optional Utilities <onnx/optional_utilities.rst>
    Tools <onnx/tools.rst>

@@ -1,5 +1,5 @@
-Auto Search for Best Practice of RyzenAI ONNX Model Quantization
-================================================================
+Auto-Search for Ryzen AI Yolov3 ONNX Model Quantization
+=======================================================
 
 This guide explains how to use the Auto Search framework to perform optimal quantization of an ONNX model on the RyzenAI platform. The framework automatically searches for the best configuration to balance accuracy, search time by adjusting quantization settings.
 
@@ -65,7 +65,7 @@ The search space can be configured manually or based on predefined templates.
 The evaluator measures the performance of each quantization configuration. It is essential to set the right metrics to optimize for your deployment needs.
 
 - **Built-in Metric**: Typically, the framework uses the drop in accuracy between the original floating-point model and the quantized model. It is important to keep this drop within an acceptable threshold. The Built-in metrics now support L2, L1, cos, psnr, ssim, which calculate the similarity between the float onnx output and quantized onnx output.
-- **Customer-defined Metric in auto_search_config's Evaluator**: Measure the task's metric between the float onnx output and the quantized model output, which may include a post-processing. This configuration is designed for the situation where we need a more concrete metric such as MaP value in YOLOV series models.
+- **Custom Metric in auto_search_config's Evaluator**: Measure the task's metric between the float onnx output and the quantized model output, which may include a post-processing. This configuration is designed for the situation where we need a more concrete metric such as MaP value in YOLOV series models.
 
 You can specify which metric should be prioritized during the search.
 For example, if your application demands high accuracy, the evaluator will prioritize configurations that minimize accuracy loss.
