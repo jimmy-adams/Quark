@@ -24,6 +24,18 @@ LOAD_MAP = {
     "output_scale": "output_quantizer.scale",
     "output_zero_point": "output_quantizer.zero_point"
 }
+FAKE_QUANTIZED_LOAD_MAP = {
+    "weight": "weight",
+    "weight_scale": "_weight_quantizer.scale",
+    "weight_zero_point": "_weight_quantizer.zero_point",
+    "bias": "bias",
+    "bias_scale": "_bias_quantizer.scale",
+    "bias_zero_point": "_bias_quantizer.zero_point",
+    "input_scale": "_input_quantizer.scale",
+    "input_zero_point": "_input_quantizer.zero_point",
+    "output_scale": "_output_quantizer.scale",
+    "output_zero_point": "_output_quantizer.zero_point"
+}
 SAVE_MAP = {
     "weight": "weight",
     "weight_scale": "weight_scale",

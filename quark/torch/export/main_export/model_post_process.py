@@ -61,6 +61,7 @@ class ModelPostProcessor:
             for name, module in tqdm(named_modules.items()):
                 if isinstance(module, QuantLinear):
                     self._name_module_map[name] = module
+                    module.register_buffer('export_enabled', torch.tensor([1], dtype=torch.uint8))
                     export_linear = QParamsLinear.from_module(
                         module,
                         self.custom_mode,
@@ -69,6 +70,10 @@ class ModelPostProcessor:
                     set_op_by_name(self._model, name, export_linear)
         elif self._config.weight_format == "fake_quantized":
             logger.info("Fake_quantized: save float_w, scale and zero_point for operators...")
+            for name, module in tqdm(named_modules.items()):
+                if isinstance(module, QuantLinear):
+                    self._name_module_map[name] = module
+                    module.register_buffer('export_enabled', torch.tensor([1], dtype=torch.uint8))
         named_modules = dict(self._model.named_modules(remove_duplicate=False))
         has_dbrx_experts = any(module.__class__.__name__ == "DbrxExperts_" for module in named_modules.values())
         if has_dbrx_experts:
@@ -84,7 +89,9 @@ class ModelPostProcessor:
 
         logger.info("Resetting model to frozen model...")
         for name, module in self._name_module_map.items():
-            set_op_by_name(self._model, name, module)
+            if self._config.weight_format == "real_quantized":
+                set_op_by_name(self._model, name, module)
+            module.export_enabled[0] = 0
         return self._model
 
     def _virtual_merge_weight_matrix(self) -> None:

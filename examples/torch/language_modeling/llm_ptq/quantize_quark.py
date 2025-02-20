@@ -123,8 +123,6 @@ def main(args: argparse.Namespace) -> None:
 
         # Export option 2: hugging-face safetensors format
         if "hf_format" in args.model_export:
-            if args.export_weight_format == "fake_quantized":
-                raise ValueError("Only 'args.model_export=quark_format' is supported when exporting with 'fake_quantized'")
             print("\n[INFO]: Exporting hugging face format safetensors...")
             with torch.no_grad():
                 quant_config = get_config(

@@ -372,7 +372,6 @@ class QParamsLinear(QparamsOperator):
 
             destination[prefix + name_map["weight"]] = weight
             destination[prefix + name_map["weight_scale"]] = 2**scale.view(torch.int8).to(torch.float32)
-            return destination
 
         if self.weight is not None and not is_mx_export:
             destination[prefix + name_map["weight"]] = self.weight if keep_vars else self.weight.detach()
@@ -445,8 +444,8 @@ class QParamsLinear(QparamsOperator):
         for name in keys:
             full_name = name
             # is None represent common custom_mode
-            if rename_map is not None:
-                to_remap = name[len(prefix):]
+            to_remap = name[len(prefix):]
+            if rename_map is not None and to_remap in rename_map:
                 suffix = rename_map[to_remap]
                 full_name = prefix + suffix
             param = state_dict[name]

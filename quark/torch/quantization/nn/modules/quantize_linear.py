@@ -3,11 +3,12 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Optional
+from typing import Any, Optional, Dict, List, OrderedDict
 import torch
 from torch import nn
 from torch.nn import functional as F
 from .mixin import QuantMixin
+from quark.torch.export.constants import FAKE_QUANTIZED_LOAD_MAP, SAVE_MAP
 from quark.torch.quantization.config.config import QuantizationConfig
 from quark.shares.utils.log import ScreenLogger
 
@@ -70,3 +71,97 @@ class QuantLinear(nn.Linear, QuantMixin):
         else:
             quant_linear.bias = float_module.bias
         return quant_linear
+
+    def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:
+        # Save scale, zeropoint of realquantizer directly at the qparamlinear level.
+        # Since the recursive call of `state_dict`, Overloading `_save_to_state_dict` can not prevent real_quantizer from calling its `_save_to_state_dict`.
+        if not hasattr(self, 'export_enabled') or not self.export_enabled.item() == 1:
+            return super().state_dict(*args, destination=destination, prefix=prefix, keep_vars=keep_vars)
+
+        name_map = SAVE_MAP
+        if destination is None:  # pragma: no cover
+            destination = OrderedDict()
+            destination._metadata = OrderedDict()
+
+        if self.weight is not None:
+            destination[prefix + name_map["weight"]] = self.weight if keep_vars else self.weight.detach()
+        if self.bias is not None:
+            destination[prefix + "bias"] = self.bias if keep_vars else self.bias.detach()
+
+        # scales and zero_points
+        if self.weight_quantizer is not None and self.weight_quantizer.quant_spec.is_dynamic is False:
+            if hasattr(self.weight_quantizer, "scale") and self.weight_quantizer.scale is not None:
+                destination[prefix + name_map[
+                    "weight_scale"]] = self.weight_quantizer.scale if keep_vars else self.weight_quantizer.scale.detach(
+                    )
+            if hasattr(self.weight_quantizer, "zero_point") and self.weight_quantizer.zero_point is not None:
+                destination[prefix + name_map[
+                    "weight_zero_point"]] = self.weight_quantizer.zero_point if keep_vars else self.weight_quantizer.zero_point.detach(
+                    )
+
+        # TODO: Does bias get special treatment in awq cases?
+        if self.bias_quantizer is not None and self.bias_quantizer.quant_spec.is_dynamic is False:
+            if self.bias_quantizer.scale is not None:
+                destination[
+                    prefix +
+                    "bias_scale"] = self.bias_quantizer.scale if keep_vars else self.bias_quantizer.scale.detach()
+            if self.bias_quantizer.zero_point is not None:
+                destination[
+                    prefix +
+                    "bias_zero_point"] = self.bias_quantizer.zero_point if keep_vars else self.bias_quantizer.zero_point.detach(
+                    )
+        if self.input_quantizer is not None and self.input_quantizer.quant_spec.is_dynamic is False:
+            if self.input_quantizer.scale is not None:
+                destination[
+                    prefix +
+                    "input_scale"] = self.input_quantizer.scale if keep_vars else self.input_quantizer.scale.detach()
+            if self.input_quantizer.zero_point is not None:
+                destination[
+                    prefix +
+                    "input_zero_point"] = self.input_quantizer.zero_point if keep_vars else self.input_quantizer.zero_point.detach(
+                    )
+        if self.output_quantizer is not None and self.output_quantizer.quant_spec.is_dynamic is False:
+            if self.output_quantizer.scale is not None:
+                destination[
+                    prefix +
+                    "output_scale"] = self.output_quantizer.scale if keep_vars else self.output_quantizer.scale.detach(
+                    )
+            if self.output_quantizer.zero_point is not None:
+                destination[
+                    prefix +
+                    "output_zero_point"] = self.output_quantizer.zero_point if keep_vars else self.output_quantizer.zero_point.detach(
+                    )
+        if hasattr(self, "weight_scale1") and self.weight_scale1 is not None:
+            destination[prefix + "weight_scale1"] = self.weight_scale1 if keep_vars else self.weight_scale1.detach()
+        return destination
+
+    def _load_from_state_dict(
+        self,
+        state_dict: Dict[str, Any],
+        prefix: str,
+        local_metadata: Dict[str, Any],
+        strict: bool,
+        missing_keys: List[str],
+        unexpected_keys: List[str],
+        error_msgs: List[str],
+    ) -> None:
+        rename_map = FAKE_QUANTIZED_LOAD_MAP
+        keys = list(state_dict.keys())
+
+        for name in keys:
+            full_name = name
+            # is None represent common custom_mode
+            to_remap = name[len(prefix):]
+            if rename_map is not None and to_remap in rename_map:
+                suffix = rename_map[to_remap]
+                full_name = prefix + suffix
+            param = state_dict[name]
+            # Backward compatibility: loading 1-dim tensor from 0.3.* to version 0.4+
+            if ("scale" in name or "zero_point" in name) and param.ndim == 0 and param.ndim == 1:
+                param = param[0]
+            if full_name != name:
+                state_dict[full_name] = param
+                del state_dict[name]
+
+        super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
+                                      error_msgs)  # type: ignore

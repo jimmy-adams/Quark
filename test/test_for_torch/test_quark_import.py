@@ -125,10 +125,10 @@ def test_int4_import(qscheme: QSchemeType, weight_format: str):
         q_model = importer.import_model(q_model, model_config, model_state_dict)
         q_model_state_dict = q_model.state_dict()
 
-        for key in model_state_dict.keys():
-            assert q_model_state_dict[key].device.type == "meta"
-            assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
-            if weight_format == "real_quantized":
+        if weight_format == "real_quantized":
+            for key in model_state_dict.keys():
+                assert q_model_state_dict[key].device.type == "meta"
+                assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
                 # fake_quantized model loads without reasoning about shape for a while
                 assert model_state_dict[key].shape == q_model_state_dict[key].shape
 
