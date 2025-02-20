@@ -6,8 +6,8 @@
 import pytest
 import torch
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
-from quark.torch.quantization import QuantizationSpec, Int8PerTensorSpec, Uint4PerTensorSpec
-from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerTensorHistogramObserver, PerTensorPercentileObserver
+from quark.torch.quantization import QuantizationSpec, Int8PerTensorSpec, Uint4PerTensorSpec, MXSpec
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerTensorHistogramObserver, PerTensorPercentileObserver, PerBlockMXObserver, PerBlockBFPObserver
 
 
 def test_calculate_int_quant_params():
@@ -118,3 +118,24 @@ def test_PerTensorPercentileObserver():
     x_orig = torch.Tensor([-2.0, 0.0, 1.0, 2.0, 4.0])
     x_after_observer = observer(x_orig)
     assert torch.equal(x_orig, x_after_observer)
+
+@pytest.mark.parametrize("observer_cls", [
+    (PerBlockMXObserver),
+    (PerBlockBFPObserver),
+])
+def test_reset_state(observer_cls):
+    if observer_cls is PerBlockMXObserver:
+        spec = MXSpec(mx_element_dtype="fp8_e4m3", ch_axis=-1).to_quantization_spec()
+    elif observer_cls is PerBlockBFPObserver:
+        spec = QuantizationSpec(dtype=Dtype.bfp16,
+                                observer_cls=PerBlockBFPObserver,
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=-1,
+                                group_size=8,
+                                is_dynamic=True,
+                                round_method=RoundType.half_even)
+
+    observer = observer_cls(qspec=spec)
+    observer.reset_state()
+    assert torch.equal(observer.min_val, torch.tensor(float("inf")))
+    assert torch.equal(observer.max_val, torch.tensor(float("-inf")))

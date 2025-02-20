@@ -39,6 +39,10 @@ class ObserverBase(ABC, nn.Module):
     def _calculate_qparams(self) -> Any:
         pass
 
+    @abstractmethod
+    def reset_state(self) -> None:
+        pass
+
 
 class PlaceholderObserver(ObserverBase):
     r"""
@@ -61,6 +65,9 @@ class PlaceholderObserver(ObserverBase):
         return x
 
     def _calculate_qparams(self) -> None:
+        pass
+
+    def reset_state(self) -> None:
         pass
 
     def extra_repr(self) -> str:
@@ -165,6 +172,9 @@ class UniformScalingObserver(ObserverBase):
 
     def extra_repr(self) -> str:
         return f"min_val={self.min_val}, max_val={self.max_val}"
+
+    def reset_state(self) -> None:
+        self.reset_min_max_vals()
 
     def reset_min_max_vals(self) -> None:
         """Resets the min/max values."""
@@ -324,6 +334,14 @@ class PerBlockMXObserver(ObserverBase):
     def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
         return self.calculate_qparams()
 
+    def reset_state(self) -> None:
+        self.reset_min_max_vals()
+
+    def reset_min_max_vals(self) -> None:
+        """Resets the min/max values."""
+        self.min_val = torch.tensor(float("inf"))
+        self.max_val = torch.tensor(float("-inf"))
+
 
 class PerBlockBFPObserver(ObserverBase):
 
@@ -373,6 +391,14 @@ class PerBlockBFPObserver(ObserverBase):
 
     def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
         return self.calculate_qparams()
+
+    def reset_state(self) -> None:
+        self.reset_min_max_vals()
+
+    def reset_min_max_vals(self) -> None:
+        """Resets the min/max values."""
+        self.min_val = torch.tensor(float("inf"))
+        self.max_val = torch.tensor(float("-inf"))
 
 
 class PerGroupMinMaxObserver(UniformScalingObserver):

@@ -58,7 +58,7 @@ class GPTQ:
         self.original_qspec = self.layer._weight_quantizer.observer.qspec
         kwargs: Any = {}
         from quark.torch.quantization.config.config import QuantizationSpec
-        from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
+        from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
         # for per group minmaxobserver: group_size > 1 and group_size == -1
         if self.original_qspec.qscheme == QSchemeType.per_group:
             self.adjusted_qspec = QuantizationSpec(
@@ -71,8 +71,9 @@ class GPTQ:
                 ch_axis=0,
                 is_dynamic=self.original_qspec.is_dynamic,
                 mx_element_dtype=self.original_qspec.mx_element_dtype)
-            self.quantizer = ScaledFakeQuantize(self.adjusted_qspec, **kwargs).to(
-                self.layer._weight_quantizer.fake_quant_enabled.device)  # need copy
+            self.quantizer = FakeQuantizeBase.get_fake_quantize(self.adjusted_qspec,
+                                                                self.layer._weight_quantizer.fake_quant_enabled.device,
+                                                                **kwargs)
         # pertensor & perchannel
         else:
             self.quantizer = layer._weight_quantizer
