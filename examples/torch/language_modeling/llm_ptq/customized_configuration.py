@@ -250,6 +250,12 @@ def FP4_PER_GROUP_SYM_SPEC(group_size):
                            is_mx_scale_constraint=False,
                            is_dynamic=False).to_quantization_spec()
 
+def FP4_PER_GROUP_SYM_SPEC_DYNAMIC(group_size):
+    return FP4PerGroupSpec(ch_axis=-1,
+                           group_size=group_size,
+                           is_mx_scale_constraint=False,
+                           is_dynamic=True).to_quantization_spec()
+
 # BFloat16 config
 BFP16_PER_GROUP_SYM_SPEC = BFP16Spec(is_dynamic=True, ch_axis=-1).to_quantization_spec()
 
@@ -336,7 +342,8 @@ def get_global_config(quant_scheme: str, group_size: int) -> QuantizationConfig:
                             "w_mx_fp4_per_group_sym", "w_mx_fp4_a_mx_fp4_dyn_per_group_sym", "w_mx_fp6_e3m2_per_group_sym", "w_mx_fp6_e2m3_per_group_sym", "w_mx_int8_per_group_sym",
                             "w_uint4_per_channel_a_int8_per_tensor", "w_uint4_per_group_a_int8_per_tensor", "w_bfp16_per_group_sym",
                             "w_int8_per_channel_a_int8_per_tensor_sym", "w_int8_per_channel_a_int8_per_tensor_sym_dynamic", "w_uint4_per_token_a_int8_per_channel",
-                            "w_uint4_a_uint4_per_channel", "w_mxfp4_a_mxfp8", "w_fp4_per_group", "w_fp4_per_group_a_fp8_e4m3_per_group", "w_fp4_per_group_a_fp4_per_group"
+                            "w_uint4_a_uint4_per_channel", "w_mxfp4_a_mxfp8", "w_fp4_per_group", "w_fp4_per_group_a_fp8_e4m3_per_group", "w_fp4_per_group_a_fp4_per_group",
+                            "w_fp4_per_group_a_fp4_per_group_dynamic"
                             ]
     if quant_scheme == 'w_fp8_a_fp8_o_fp8':
         global_quant_config = W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG
@@ -430,6 +437,8 @@ def get_global_config(quant_scheme: str, group_size: int) -> QuantizationConfig:
         global_quant_config = QuantizationConfig(input_tensors=FP8_E4M3_PER_GROUP_SYM_SPEC(group_size), weight=FP4_PER_GROUP_SYM_SPEC(group_size))
     elif quant_scheme == "w_fp4_per_group_a_fp4_per_group":
         global_quant_config = QuantizationConfig(input_tensors=FP4_PER_GROUP_SYM_SPEC(group_size), weight=FP4_PER_GROUP_SYM_SPEC(group_size))
+    elif quant_scheme == 'w_fp4_per_group_a_fp4_per_group_dynamic':
+        global_quant_config = QuantizationConfig(input_tensors=FP4_PER_GROUP_SYM_SPEC_DYNAMIC(group_size), weight=FP4_PER_GROUP_SYM_SPEC(group_size))
     else:
         raise ValueError(f'please set global quant config for {quant_scheme} at customized_configuration.py')
     return global_quant_config

@@ -17,7 +17,7 @@ from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTenso
     load_pre_optimization_config_from_file, load_quant_algo_config_from_file, RotationConfig, AWQConfig, AutoSmoothQuantConfig
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
-from customized_configuration import get_global_config, INT8_PER_TENSOR_SPEC, INT8_PER_TOKEN_DYNAMIC_SPEC, INT8_PER_TENSOR_DYNAMIC_SPEC, UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC
+from customized_configuration import get_global_config, INT8_PER_TENSOR_SPEC, INT8_PER_TOKEN_DYNAMIC_SPEC, INT8_PER_TENSOR_DYNAMIC_SPEC, UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC, FP4_PER_GROUP_SYM_SPEC_DYNAMIC
 
 '''
 Instructions for Setting Up Quark Quantization Configuration:
@@ -116,6 +116,8 @@ def get_config(
             KV_CACHE_SPEC = UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC
         elif kv_cache_dtype == 'mx_fp8':
             KV_CACHE_SPEC = MX_FP8_PER_GROUP_SYM_SPEC
+        elif kv_cache_dtype == 'fp4_dynamic':
+            KV_CACHE_SPEC = FP4_PER_GROUP_SYM_SPEC_DYNAMIC(group_size)
 
         if model_type not in MODEL_NAME_KV_LAYERS_MAP.keys():
             raise ValueError(f"KV cache configuration of {model_type} could not be supported automaticly,"
