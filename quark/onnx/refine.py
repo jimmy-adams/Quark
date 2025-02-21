@@ -895,7 +895,7 @@ class QuantInfoManager(object):
                     output2node[node.output[0]] = node
 
         for node in self.model.model.graph.node:
-            if node.op_type in ['Conv', 'Gemm', 'ConvTranpose']:
+            if node.op_type in ['Conv', 'Gemm', 'ConvTranspose']:
                 if len(node.input) == 3 and node.input[0] in scale_values and node.input[
                         1] in scale_values and node.input[2] in scale_values:
                     act_scale = scale_values[node.input[0]]
