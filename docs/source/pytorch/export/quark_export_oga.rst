@@ -11,7 +11,7 @@ Preparation
 Model Preparation
 ~~~~~~~~~~~~~~~~~
 
-To use **Llama2 models**, download the HF Llama2 checkpoint. Access to these checkpoints requires a permission request to Meta. For more information, refer to the `Llama2 page on Huggingface <https://huggingface.co>`_. Once permission is granted, download the checkpoint and save it to the `<llama checkpoint folder>`.
+To use **Llama2 models**, download the HF Llama2 checkpoint. Access to these checkpoints requires a permission request to Meta. For more information, refer to the `Llama2 page on Hugging Face <https://huggingface.co>`_. Once permission is granted, download the checkpoint and save it to the `<llama checkpoint folder>`.
 
 ONNX Runtime Gen AI (OGA) Installation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

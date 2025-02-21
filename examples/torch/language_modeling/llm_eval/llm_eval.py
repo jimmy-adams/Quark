@@ -6,18 +6,16 @@
 import sys
 import os
 from evaluation import ppl_eval, ppl_eval_for_kv_cache, rouge_meteor_generations, rouge_eval, meteor_eval, mlperf_rouge_eval
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from typing import Optional, Type
 import lm_eval
 from lm_eval import utils
 from lm_eval.__main__ import cli_evaluate, parse_eval_args, setup_parser
 from lm_eval.api.model import T
-from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer
+
 import datasets
 from datasets import load_dataset
 from torch import nn as nn
 from transformers import AutoTokenizer, tokenization_utils_base, AutoConfig
-from llm_utils.export_import_hf_model import import_hf_model
 
 from optimum.onnxruntime import ORTModelForCausalLM
 from onnxruntime import InferenceSession
@@ -30,8 +28,11 @@ import json
 import custom_lm_eval_harness
 import argparse
 
-
 from quark.torch import ModelImporter
+
+# TODO: Using sys.path.append is bad practice.
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer
 
 # Get model for PPL
 def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, import_model_dir: str, seq_len: int, device: str, multi_gpu: bool, ppl: bool) -> tuple[nn.Module, AutoTokenizer, tokenization_utils_base.BatchEncoding]:
@@ -50,13 +51,10 @@ def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, i
             model_obj = ORTModelForCausalLM(session, config, use_cache=True, use_io_binding=False)
     else:
         if model_reload:
-            if import_file_format == "quark_format":
-                print("\nRestore quantized model from quark_format file ...")
-                importer = ModelImporter(model_info_dir=import_model_dir)
-                model = importer.import_model_info(model)
-            elif import_file_format == "hf_format":
-                print("\nRestore quantized model from hf_format file ...")
-                model = import_hf_model(model, model_info_dir=import_model_dir)
+            print(f"\nRestore quantized model from {import_file_format} file ...")
+            importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
+
+            model = importer.import_model_info(model)
         model_obj = model
 
 
@@ -109,11 +107,9 @@ def create_from_arg_obj(
 
     if model_reload:
         import_file_format = arg_dict.pop("import_file_format", None)
-        if import_file_format == "quark_format":
-            importer = ModelImporter(model_info_dir=import_model_dir)
-            importer.import_model_info(model_obj.model)
-        elif import_file_format == "hf_format":
-            import_hf_model(model_obj.model, model_info_dir=import_model_dir)
+
+        importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
+        importer.import_model_info(model_obj.model)
 
     return model_obj
 

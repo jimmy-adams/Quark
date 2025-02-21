@@ -8,15 +8,18 @@ import os
 from pathlib import Path
 import torch
 import argparse
+from transformers import AutoProcessor
 
+from quark.torch import ModelQuantizer, ModelImporter, ModelExporter, load_params, save_params
+
+from configuration_preparation import get_config, get_export_config
+
+# TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_utils.data_preparation import get_calib_dataloader
-from llm_utils.export_import_hf_model import export_hf_model, import_hf_model
 from llm_eval.evaluation import eval_model
 from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer, prepare_for_moe_quant, prepare_for_attention_quant
-from configuration_preparation import get_config, get_export_config
-from quark.torch import ModelQuantizer, ModelImporter, ModelExporter, load_params, save_params
-from transformers import AutoProcessor
+
 
 def main(args: argparse.Namespace) -> None:
     # 1. Define original model
@@ -42,16 +45,12 @@ def main(args: argparse.Namespace) -> None:
         model = load_params(model, json_path=args.json_path, safetensors_path=args.safetensors_path)
         args.skip_quantization = True
     elif args.model_reload:
-        if args.import_file_format == "quark_format":
-            print("\nRestore quantized model from quark_format file ...")
-            importer = ModelImporter(model_info_dir=args.import_model_dir)
-            model = importer.import_model_info(model)
-            args.skip_quantization = True
+        print(f"\nRestore quantized model from {args.import_file_format} file ...")
 
-        elif args.import_file_format == "hf_format":
-            print("\nRestore quantized model from hf_format file ...")
-            model = import_hf_model(model, model_info_dir=args.import_model_dir)
-            args.skip_quantization = True
+        importer = ModelImporter(model_info_dir=args.import_model_dir, saved_format=args.import_file_format)
+        model = importer.import_model_info(model)
+
+        args.skip_quantization = True
 
     # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
     print("\n[INFO]: Loading dataset ...")
@@ -99,6 +98,7 @@ def main(args: argparse.Namespace) -> None:
             raise ValueError("Exporting with 'fake_quantized' only supports custom_mode=quark")
         export_config.json_export_config.weight_format = args.export_weight_format
         exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
+
         # Export option 1: quark format: native json-pth format
         if "quark_format" in args.model_export:
             if args.custom_mode != "quark":
@@ -139,7 +139,12 @@ def main(args: argparse.Namespace) -> None:
                     model_type,
                     args.group_size_per_layer,
                 )
-                export_hf_model(model, export_config, args.model_dir, args.output_dir, quant_config, custom_mode=args.custom_mode)
+                exporter.export_safetensors_model(
+                    model,
+                    quant_config=quant_config,
+                    custom_mode=args.custom_mode,
+                    tokenizer=tokenizer
+                )
 
         # Export option 3: onnx
         if "onnx" in args.model_export:

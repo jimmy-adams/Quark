@@ -33,6 +33,12 @@ from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
 import quark.torch.export.nn.modules.qparamslinear
 
+from quark.shares.utils.import_utils import is_transformers_available
+from quark.torch.export.safetensors import export_hf_model, import_hf_model
+
+if is_transformers_available():
+    from transformers import PreTrainedModel
+
 __all__ = ["ModelExporter", "save_params", "ModelImporter"]
 
 logger = ScreenLogger(__name__)
@@ -322,6 +328,30 @@ class ModelExporter:
 
         logger.info("GGUF quantized model exported to {} successfully.".format(gguf_path))
 
+    def export_safetensors_model(self,
+                                 model: nn.Module,
+                                 quant_config: Config,
+                                 custom_mode: str = "quark",
+                                 **kwargs: Any) -> None:
+        if quant_config is None:
+            raise ValueError("quant_config should not be None when exporting Hugging Face safetensors format files.")
+
+        if not is_transformers_available() or not isinstance(model, PreTrainedModel):
+            raise NotImplementedError(
+                "Exporting to safetensors format is currently only supported for Transformers models. Please open an issue."
+            )
+        else:
+            # add_export_info_for_hf=True means export info of quark will be added in config.json, see the description of the get_export_model function
+            model = self.get_export_model(model,
+                                          quant_config=quant_config,
+                                          custom_mode=custom_mode,
+                                          add_export_info_for_hf=True)
+
+            export_hf_model(model=model, export_dir=self.export_dir, **kwargs)
+
+        # The export_func replaces some of the model's submodules and modifies the contents of the config, so restore them.
+        self.reset_model(model=model)
+
     def export_model_info_from_gguf(self, model: nn.Module, gguf_path: str, model_type: str) -> None:
 
         logger.info("Start exporting quantized model from gguf model ...")
@@ -432,10 +462,20 @@ class ModelImporter:
 
     Args:
         model_info_dir (str): The target import directory.
-    """
+        saved_format (str, defaults to `"quark_format"`): Specifies the format to load from. This can be `"quark_format"` or `"hf_format"` (or `"safetensors"`).
 
-    def __init__(self, model_info_dir: str) -> None:
+    """
+    SUPPORTED_FORMATS = ["quark_format", "hf_format", "safetensors"]
+
+    def __init__(self, model_info_dir: str, saved_format: str = "quark_format") -> None:
         self.model_info_dir = model_info_dir
+
+        if saved_format not in self.SUPPORTED_FORMATS:
+            raise ValueError(
+                f"Loading a model with `ModelImporter.import_model_info` using the format `format={format}` is not supported. Supported formats are 'quark_format', 'hf_format' and 'safetensors'."
+            )
+
+        self.saved_format = saved_format
 
     def get_model_config(self) -> PretrainedConfig:
         model_config = PretrainedConfig(pretrained_dir=self.model_info_dir)
@@ -447,32 +487,44 @@ class ModelImporter:
 
     def import_model_info(self, model: nn.Module) -> nn.Module:
         """
-        This function aims to import quark(json-pth) files of the HuggingFace large language model.
+        Reloads a serialized quantized model, based on the non-quantized module.
 
-        It could recover the weight, bias, scale, and zeropoint information of the model and execute the inference
+        This function aims to import quark(json-pth) files of the Hugging Face large language model.
+
+        It could recover the weight, bias, scale, and zeropoint information of the model and execute the inference.
 
         Parameters:
-            model (transformers.PreTrainedModel): The original HuggingFace large language model.
+            model (transformers.PreTrainedModel):
+                The original Hugging Face large language model.
 
         Returns:
-            model: Models that have completed weight import
+            model: Model with quantized weights and modules.
+
         **Examples**:
 
             .. code-block:: python
 
-                # default exporting:
-                import_model_dir = "./import_model_dir"
                 from quark.torch import ModelImporter
-                importer = ModelImporter(model_info_dir=args.import_model_dir)
+
+                model_importer = ModelImporter(model_info_dir="./import_model_dir")
                 model = importer.import_model_info(model)
 
         """
-        logger.info("Start importing quark_format(pth_json) quantized model ...")
-        model_config = self.get_model_config()
-        model_state_dict = self.get_model_state_dict()
-        model = self.import_model(model, model_config, model_state_dict)
-        model.load_state_dict(model_state_dict)
-        logger.info("quark_format(pth_json) quantized model imported successfully.")
+
+        if self.saved_format == "quark_format":
+            logger.info("Start importing quark_format(pth_json) quantized model ...")
+            model_config = self.get_model_config()
+            model_state_dict = self.get_model_state_dict()
+            model = self.import_model(model, model_config, model_state_dict)
+            model.load_state_dict(model_state_dict)
+            logger.info("quark_format(pth_json) quantized model imported successfully.")
+        elif self.saved_format in ["safetensors", "hf_format"]:
+            model = import_hf_model(model_importer=self, model=model, model_info_dir=self.model_info_dir)
+        else:
+            raise ValueError(
+                f"Could not parse the format {self.saved_format} in ModelImporter.import_model_info. This is a bug, please open an issue."
+            )
+
         return model
 
     def import_model(self, model: nn.Module, model_config: PretrainedConfig, model_state_dict: Dict[str,

@@ -5,16 +5,20 @@
 
 import os
 import sys
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 import argparse
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from llm_utils.export_import_hf_model import import_hf_model
 
+# TODO: using sys.path.append is bad practice.
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_eval.evaluation import task_eval
 from llm_utils.data_preparation import get_loader
-from util.api import weight_only_quantize, full_finetune, export_safetensor
+
+from util.api import weight_only_quantize, full_finetune
+
+from quark.torch.export import ExporterConfig, JsonExporterConfig
+from quark.torch.export.api import ModelExporter, ModelImporter
 
 def run(args):
 
@@ -30,7 +34,8 @@ def run(args):
     # 2. (Optional) Reload quantized model that is exported by Quark
     if args.model_reload:
         print("\nRestore quantized model from hf_format file ...")
-        model = import_hf_model(model, model_info_dir=args.import_model_dir)
+        importer = ModelImporter(model_info_dir=args.import_model_dir, saved_format="safetensors")
+        model = importer.import_model_info(model)
         args.skip_quantization = True
 
     # 3. PTQ and load checkpoint (optional)
@@ -63,7 +68,12 @@ def run(args):
 
     # 5. Export safetensors
     if args.model_export is not None:
-        export_safetensor(model, args.model, quant_config, args.output_dir)
+        json_export_config = JsonExporterConfig(weight_format="real_quantized", pack_method="reorder")
+        export_config = ExporterConfig(json_export_config=json_export_config)
+
+        exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
+        with torch.no_grad():
+            exporter.export_safetensors_model(model, quant_config=quant_config, custom_mode="quark", tokenizer=tokenizer)
 
     # 6. Evaluation
     if not args.skip_evaluation:

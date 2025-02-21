@@ -37,7 +37,7 @@ Follow the steps in the :doc:`installation guide <../install>` to install AMD Qu
    model.eval()
    tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
 
-The model is retrieved from `HuggingFace <https://huggingface.co/>`__ using their `Transformers <https://huggingface.co/docs/transformers/index>`__
+The model is retrieved from `Hugging Face <https://huggingface.co/>`__ using their `Transformers <https://huggingface.co/docs/transformers/index>`__
 library. The ``facebook/opt-125m`` model is used as an example.
 
 3. Set the quantization configuration:
