@@ -53,6 +53,7 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "dbrx": ["lm_head", "*router.layer"],
         "deepseek": ["lm_head", "*.gate"],
         "olmo": ["lm_head"],
+        "instella": ["lm_head"],
         "gemma2": ["lm_head"]
 }
 
@@ -74,6 +75,7 @@ MODEL_NAME_PATTERN_MAP = {
         "dbrx": "dbrx",
         "Deepseek": "deepseek",
         "olmo": "olmo",
+        "instella": "olmo",
         "gemma2": "gemma2"
 }
 
