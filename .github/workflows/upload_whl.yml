@@ -46,15 +46,15 @@ jobs:
     - name: Build wheel for ${{ github.ref_name }}
       run: |
         if [[ ${{ github.ref_name }} == 'main' ]]; then
-          echo "Building quark nightly package"
+          echo "Building quark nightly package using main branch"
           QUARK_NIGHTLY=TRUE ./tools/packaging.sh
           QUARK_NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
-        elif [[ ${{ github.ref_name }} == release/* ]]; then
-          echo "Building quark release package"
+        elif [[ ${{ github.ref_type }} == "tag" || ${{ github.ref_name }} == release/* ]]; then
+          echo "Building quark release package using ${{ github.ref_type }} ${{ github.ref_name }}"
           QUARK_RELEASE=TRUE ./tools/packaging.sh
           QUARK_RELEASE=TRUE python setup.py sdist bdist_wheel -d output_whl
         else
-          echo "Quark CI only build and upload main and release branches!"
+          echo "Quark CI only build and upload main and release branches or tags!"
           exit 1
         fi
 
@@ -118,7 +118,7 @@ jobs:
 
   publish_docs:  # doc is compiled here because readthedocs.com doe not have access to source-code to use autoapi
     runs-on: [ Ubuntu20.04 ]
-    if: startsWith(github.ref_name, 'release/')
+    if: ${{ startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' }}
     steps:
     - name: Check out Quark source code
       uses: actions/checkout@v3
@@ -150,6 +150,8 @@ jobs:
       env:
         GITHUB_TOKEN: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}
       run: |
+        echo "Publishing quark documentation using release ${{ github.ref_type }} ${{ github.ref_name }}"
+
         # Ensure quark-documentation has the same branch ${{ github.ref_name }} as quark and checkout to it
         cd quark-documentation
         if git branch -r | grep "origin/${{ github.ref_name }}"; then
