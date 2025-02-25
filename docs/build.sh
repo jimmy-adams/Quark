@@ -32,9 +32,9 @@ SPHINX_BUILD_LOG_FILE="./_docs/sphinx_build.log"
 LC_ALL=C sphinx-build -M html ./_docs/ ../_docs_build/ 2>&1 | tee ${SPHINX_BUILD_LOG_FILE}
 
 # Sphinx does not raise errors: https://github.com/sphinx-doc/sphinx/issues/13388
-if grep -q ERROR build.log
+if grep -q ERROR ${SPHINX_BUILD_LOG_FILE}
 then
-  error_line="$(cat build.log | grep ERROR))"
+  error_line="$(cat ${SPHINX_BUILD_LOG_FILE} | grep ERROR)"
   echo "Error when building the documentation:"
   echo "$error_line"
   rm -fv ${SPHINX_BUILD_LOG_FILE}
