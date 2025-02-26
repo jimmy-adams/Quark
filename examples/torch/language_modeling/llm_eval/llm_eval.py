@@ -117,9 +117,13 @@ def create_from_arg_obj(
 def get_dataset(task_name, num_fewshot, limit=None, cache_requests=False, rewrite_requests_cache=False, system_instruction=None, apply_chat_template=False, fewshot_as_multiturn=False):
 
     def save_data(data, filename):
-        with open(filename, "w") as file:
+        with open(filename + ".txt", "w") as file:
             for sample in data:
-                file.write(sample + "\n")
+                file.write(sample + "\n<EOR>\n")
+
+        with open(filename + ".json", "w") as f:
+            json.dump(data, f, indent=4)
+
     if limit is not None:
         limit = int(limit)
 
@@ -158,13 +162,12 @@ def get_dataset(task_name, num_fewshot, limit=None, cache_requests=False, rewrit
 
             references.append(task.doc_to_target(doc))
 
-        with open(f"{task_name}_inputs_limit-{str(limit)}.json", "w") as f:
-            json.dump(inputs, f, indent=4)
-        with open(f"{task_name}_references_limit-{str(limit)}.json", "w") as f:
-            json.dump(references, f, indent=4)
+        # SAVING BOTH JSON AND TXT FILES
+        save_data(inputs, f"{task_name}_inputs_limit-{str(limit)}")
+        save_data(references, f"{task_name}_references_limit-{str(limit)}")
 
-    print("Inputs saved")
-    print("References saved")
+    print("Task Inputs saved -- coming from lm-evaluation-harness")
+    print("Task References saved -- coming from lm-evaluation-harness")
 
 def setup_parser_with_modelopt_args():
     """
@@ -206,6 +209,11 @@ def setup_parser_with_modelopt_args():
     parser.add_argument("--mlperf_rouge", action="store_true")
     parser.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
 
+    # setting all the random seeds -- aligned with the default vals in lm_eval_harness
+    parser.add_argument('--random_seed', type=int, required=False, default=0, help='random seed')
+    parser.add_argument('--numpy_random_seed', type=int, required=False, default=1234, help='np rand seed')
+    parser.add_argument('--torch_random_seed', type=int, required=False, default=1234, help='torch rand seed')
+
     # arguments for offline mode
     parser.add_argument('--eor', type=str, required=False, default='<EOR>', help='token differentiating between responses--needed for parsing')
     parser.add_argument('--outputs_path', type=str, required=False, default=None, help='directory of predictions.txt or references.txt')
@@ -213,12 +221,8 @@ def setup_parser_with_modelopt_args():
     parser.add_argument('--eval_mode', help='run evaluation on provided predictions.txt for specified task', action="store_true")
     parser.add_argument("--oga_references", help="get OGA model references for pretrained model", action="store_true")
     parser.add_argument("--inputs_path", type=str, help="directory of inputs.txt", default=None)
-    parser.add_argument("--dtype", type=str, required=False, help="load torch model in dtype", default="fp32", choices=["fp16", "bf16", "fp32"])
-    # setting all the random seeds -- aligned with the default vals in lm_eval_harness
-    parser.add_argument('--random_seed', type=int, required=False, default=0, help='random seed')
-    parser.add_argument('--numpy_random_seed', type=int, required=False, default=1234, help='np rand seed')
-    parser.add_argument('--torch_random_seed', type=int, required=False, default=1234, help='torch rand seed')
-
+    parser.add_argument('--model_name', type=str, required=False, default="modelName", help="offline_mode model name")
+    parser.add_argument("--case", type=str, help="Offline mode case to run", default="default", choices=["default", "psu_prompt", "psu_prompt_eos_stop"])
     return parser
 
 
@@ -332,15 +336,9 @@ if __name__ == "__main__":
             # parse the inputs.json file
             with open(str(args.inputs_path), "r") as f:
                 inputs = json.load(f)
-            filename = args.inputs_path.replace("inputs", "oga-references")
-            filename = filename.replace(".json", ".txt")
+            filename = f"{args.model_name}_{args.tasks}_limit-{args.limit}_{args.case}.txt"
             if(args.import_file_format == "onnx_format"):
-                references = oga_generation(args, inputs, args.import_model_dir)
-                filename = args.import_file_format + "_" + filename
-            # save oga references
-            with open(filename, "w") as file:
-                for reference in references:
-                    file.write(reference + f"\n{args.eor}\n")
+                references = oga_generation(args, inputs, args.import_model_dir, filename)
 
     # save evaluation results
     if args.metrics_output_dir is not None:
