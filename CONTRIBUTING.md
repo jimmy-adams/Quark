@@ -262,6 +262,10 @@ cd docs
 The build processes generates ".html" pages from the `.rst` files and save them into `./_docs_build/html`.
 To preview the documentation, open `./_docs_build/html/index.html` in your browser.
 
+The documentation builds both documentation pages under the ``./docs`` folder, but also the API pages based on Quark's
+source code. The latter can take several minutes to build. In case you don't need to preview the API documentation,
+users can run ``QUARK_SKIP_DOC_AUTOAPI=1 ./build.sh``, which will greatly reduce the build time.
+
 ## Branching strategy
 
 The protected branches are `main`, `feature/*` and `release/*`.
