@@ -2,7 +2,7 @@
 
 - [Convert a float16 model to a float32 model](#convert-a-float16-model-to-a-float32-model)
 - [Convert a NCHW input model to a NHWC model](#convert-a-nchw-input-model-to-a-nhwc-model)
-- [Quantize ONNX model using random input](#quantize-onnx-model-using-random-input)
+- [Quantize a Float Model with Random Data](#quantize-a-float-model-with-random-data)
 - [Convert a A8W8 NPU model to a A8W8 CPU model](#convert-a-a8w8-npu-model-to-a-a8w8-cpu-model)
 
 ## Convert a float16 model to a float32 model
@@ -88,16 +88,6 @@ Use the convert_nchw_to_nhwc tool to convert a NCHW model to a NHWC model:
 python -m quark.onnx.tools.convert_nchw_to_nhwc --input $NCHW_ONNX_MODEL_PATH --output $NHWC_ONNX_MODEL_PATH
 ```
 
-## Quantize ONNX model using random input
-
-Given some ONNX models without input for quantization, use random input for the onnx model quantization process.
-
-Use the random_quantize tool to quantize a onnx model:
-
-```bash
-python -m quark.onnx.tools.random_quantize --input_model $FLOAT_ONNX_MODEL_PATH --quant_model $QUANTIZED_ONNX_MODEL_PATH
-```
-
 ## Convert a A8W8 NPU model to a A8W8 CPU model
 
 Given that some models are quantized by A8W8 NPU, it's convenient and efficient to convert them to A8W8 CPU models.
@@ -165,7 +155,17 @@ We often need to compare the differences in output images before and after quant
 Use the evaluate tool:
 
 ```bash
-python -m quark.onnx.tools.evaluate.py --baseline_results_folder [BASELINE_RESULTS_FOLDER_PATH] --quantized_results_folder [QUANTIZED_RESULTS_FOLDER_PATH]
+python -m quark.onnx.tools.evaluate --baseline_results_folder [BASELINE_RESULTS_FOLDER_PATH] --quantized_results_folder [QUANTIZED_RESULTS_FOLDER_PATH]
+```
+
+## Quantize a Float Model with Random Data
+
+Customers often need to verify the performance of the quantized model regardless of quantization accuracy. So we support the quantization without calibration dataset using random data generated automatically.
+
+Use the random_quantize tool:
+
+```bash
+python -m quark.onnx.tools.random_quantize --input_model_path [FLOAT_MODEL_PATH] --quantized_model_path [QUANTIZED_MODEL_PATH]
 ```
 
 <!--
