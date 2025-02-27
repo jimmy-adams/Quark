@@ -116,13 +116,14 @@ def test_int4_import(qscheme: QSchemeType, weight_format: str):
         original_model = AutoModelForCausalLM.from_pretrained(model_id)
         q_model = AutoModelForCausalLM.from_pretrained(model_id)
         # Transformers is bit bugged with `with torch.device("meta"):` so not using it here.
-        q_model = q_model.to("meta")
+        if weight_format == "real_quantized":
+            q_model = q_model.to("meta")
         q_model = q_model.eval()
 
         importer = ModelImporter(tmpdir)
         model_config = importer.get_model_config()
         model_state_dict = importer.get_model_state_dict()
-        q_model = importer.import_model(q_model, model_config, model_state_dict)
+        q_model = importer._build_model(q_model, model_config, model_state_dict)
         q_model_state_dict = q_model.state_dict()
 
         if weight_format == "real_quantized":

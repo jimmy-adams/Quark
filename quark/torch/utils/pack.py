@@ -13,7 +13,6 @@ from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.utils import get_dtype_params
 
 T = TypeVar('T', bound='PackMethod')
-INT_QUANT_DTYPES = [Dtype.int2, Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]
 
 
 def _pack(x: Tensor, n_bits: int) -> Tensor:
@@ -35,6 +34,7 @@ class PackMethod:
     def __init__(self, qscheme: Optional[str], dtype: str) -> None:
         self.qscheme = qscheme
         self.dtype = dtype
+        self.qparams_per_item = 1
 
     def pack(self, to_pack: torch.Tensor, reorder: bool) -> torch.Tensor:
         return to_pack
@@ -48,7 +48,6 @@ class PackMethod:
     def _infer_scale_zero_point_shape(self,
                                       unpacked_shape: Tuple[int, ...],
                                       quantization_spec: QuantizationSpec,
-                                      qparams_per_item: int,
                                       legacy: bool = False,
                                       custom_mode: str = "quark") -> Tuple[Tuple[int, ...], Tuple[int, ...]]:
         (out_features, in_features) = unpacked_shape
@@ -66,21 +65,21 @@ class PackMethod:
             if quantization_spec.ch_axis == 0:
                 scale_shape = (out_features, )
 
-                if out_features % qparams_per_item != 0:
+                if out_features % self.qparams_per_item != 0:
                     raise ValueError(
-                        f"out_features={out_features} is not divisible by the packing size qparams_per_item={qparams_per_item}. Please open an issue."
+                        f"out_features={out_features} is not divisible by the packing size qparams_per_item={self.qparams_per_item}. Please open an issue."
                     )
 
-                zero_point_shape = (out_features // qparams_per_item, )
+                zero_point_shape = (out_features // self.qparams_per_item, )
             else:  # pragma: no cover
                 scale_shape = (in_features, )
 
-                if in_features % qparams_per_item != 0:
+                if in_features % self.qparams_per_item != 0:
                     raise ValueError(
-                        f"in_features={in_features} is not divisible by the packing size qparams_per_item={qparams_per_item}. Please open an issue."
+                        f"in_features={in_features} is not divisible by the packing size qparams_per_item={self.qparams_per_item}. Please open an issue."
                     )
 
-                zero_point_shape = (in_features // qparams_per_item, )
+                zero_point_shape = (in_features // self.qparams_per_item, )
         elif quantization_spec.qscheme == QSchemeType.per_group:
             if quantization_spec.group_size is None:
                 raise ValueError(
@@ -88,8 +87,7 @@ class PackMethod:
                 )
 
             group_size = quantization_spec.group_size
-
-            if quantization_spec.ch_axis == 1:
+            if quantization_spec.ch_axis in [1, -1]:
                 if not legacy and quantization_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]:
                     scale_shape = (in_features // group_size, out_features)
                 elif legacy and custom_mode == "awq":
@@ -98,7 +96,7 @@ class PackMethod:
                     # PR #1070 added a transpose for the scale for uint4/int4 data types, whenever using per-group quantization.
                     # Before quark==1.0, only custom AWQ models used to transpose the scale.
                     scale_shape = (out_features, in_features // group_size)
-                zero_point_shape = (in_features // group_size, out_features // qparams_per_item)
+                zero_point_shape = (in_features // group_size, out_features // self.qparams_per_item)
             else:
                 raise NotImplementedError(
                     f"Packed shape inference for per group quantization with `ch_axis={quantization_spec.ch_axis}` is not implemented in Quark. Please open an issue."
@@ -119,8 +117,7 @@ class PackMethod:
         scale_shape, zero_point_shape = self._infer_scale_zero_point_shape(unpacked_shape=unpacked_shape,
                                                                            quantization_spec=quantization_spec,
                                                                            legacy=legacy,
-                                                                           custom_mode=custom_mode,
-                                                                           qparams_per_item=1)
+                                                                           custom_mode=custom_mode)
 
         return packed_tensor_shape, scale_shape, zero_point_shape
 
@@ -129,6 +126,7 @@ class Pack_4_bits(PackMethod):
 
     def __init__(self, qscheme: Optional[str], dtype: str) -> None:
         super().__init__(qscheme, dtype)
+        self.qparams_per_item = 8
 
     def pack(self, to_pack: torch.Tensor, reorder: bool = True) -> torch.Tensor:
         if to_pack.ndim > 2:
@@ -220,30 +218,13 @@ class Pack_4_bits(PackMethod):
 
     def _infer_tensor_shape(self, unpacked_shape: Tuple[int, ...]) -> Tuple[int, ...]:
         out_features, in_features = unpacked_shape
-        qparams_per_item = 8  # int4 is packed on int32, in the out_features dimension.
 
         if self.qscheme == "per_group":
-            shape = (in_features, out_features // qparams_per_item)
+            shape = (in_features, out_features // self.qparams_per_item)
         else:
-            shape = (out_features, in_features // qparams_per_item)
+            shape = (out_features, in_features // self.qparams_per_item)
 
         return shape
-
-    def infer_packed_shape(self,
-                           unpacked_shape: Tuple[int, ...],
-                           quantization_spec: QuantizationSpec,
-                           legacy: bool = False,
-                           custom_mode: str = "quark") -> Tuple[Tuple[int, ...], Tuple[int, ...], Tuple[int, ...]]:
-        packed_tensor_shape = self._infer_tensor_shape(unpacked_shape=unpacked_shape)
-
-        # uint4/int4 pack 8 values on an int32 value, hence `qparams_per_item=8`.
-        scale_shape, zero_point_shape = self._infer_scale_zero_point_shape(unpacked_shape=unpacked_shape,
-                                                                           quantization_spec=quantization_spec,
-                                                                           legacy=legacy,
-                                                                           custom_mode=custom_mode,
-                                                                           qparams_per_item=8)
-
-        return packed_tensor_shape, scale_shape, zero_point_shape
 
 
 class Pack_8_bits(PackMethod):
@@ -398,6 +379,7 @@ class Pack_fp4(PackMethod):
 
     def __init__(self, qscheme: Optional[str], dtype: str) -> None:
         super().__init__(qscheme, dtype)
+        self.qparams_per_item = 2
 
     def pack(self, tensor: torch.Tensor, reorder: bool) -> torch.Tensor:
         input_shape = list(tensor.shape)
@@ -423,6 +405,11 @@ class Pack_fp4(PackMethod):
         unpacked = unpacked.view(torch.float32) * (2.0**(127 - 1))
 
         return unpacked
+
+    def _infer_tensor_shape(self, unpacked_shape: Tuple[int, ...]) -> Tuple[int, ...]:
+        shape_list = list(unpacked_shape)
+        shape_list[-1] = shape_list[-1] // self.qparams_per_item
+        return tuple(shape_list)
 
 
 def create_pack_method(qscheme: Optional[str], dtype: str, mx_element_dtype: Optional[str] = None) -> PackMethod:

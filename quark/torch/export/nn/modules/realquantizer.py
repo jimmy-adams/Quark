@@ -13,7 +13,12 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.utils import calculate_qmin_qmax
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.utils.pack import create_pack_method
-from quark.torch.export.constants import INT_QUANT_DTYPES
+from quark.torch.quantization.constants import INT_QUANT_DTYPES
+from quark.torch.quantization.observer.tqt_observer import TQTObserver
+from quark.torch.quantization.observer.lsq_observer import LSQObserver
+from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver
+from quark.torch.quantization.utils import get_num_bits
+from quark.torch.quantization.config.type import ZeroPointType
 
 
 class RealQuantizerBase(ABC, nn.Module):
@@ -36,32 +41,40 @@ class RealQuantizerBase(ABC, nn.Module):
     @staticmethod
     def from_fake_quantizer(qspec: QuantizationSpec,
                             quantizer: Optional[FakeQuantizeBase],
-                            reorder: bool,
-                            real_quantized: bool,
-                            float_dtype: torch.dtype,
+                            reorder: Optional[bool] = None,
+                            real_quantized: Optional[bool] = None,
+                            float_dtype: Optional[torch.dtype] = None,
                             device: Optional[torch.device] = torch.device("cuda"),
                             scale_shape: Optional[Tuple[int, ...]] = None,
                             zero_point_shape: Optional[Tuple[int, ...]] = None) -> "RealQuantizerBase":
+        qspec.is_dynamic = False if qspec.dtype in [Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.bfp16] else qspec.is_dynamic
+        if qspec.is_dynamic:
+            assert qspec.dtype not in [Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.bfp16, Dtype.bfloat16, Dtype.float16], \
+                "Not supported for mx, mx6, mx9, bfp16, bfloat16, float16 quantization in dynamic real quantizer!"
+            return DynamicScaledQuantizer(qspec=qspec, device=device)
+
+        assert reorder is not None, "reorder must be provided for static real quantizer!"
+        assert float_dtype is not None, "float_dtype must be provided for static real quantizer!"
         if qspec.dtype in [Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.bfp16]:
-            qspec.is_dynamic = False
-            return NonScaledRealQuantizer(qspec=qspec,
-                                          quantizer=quantizer,
-                                          reorder=reorder,
-                                          real_quantized=False,
-                                          device=device,
-                                          float_dtype=float_dtype)
+            return StaticNonScaledRealQuantizer(qspec=qspec,
+                                                quantizer=quantizer,
+                                                reorder=reorder,
+                                                real_quantized=False,
+                                                device=device,
+                                                float_dtype=float_dtype)
         else:
-            return ScaledRealQuantizer(qspec=qspec,
-                                       quantizer=quantizer,
-                                       reorder=reorder,
-                                       real_quantized=real_quantized,
-                                       float_dtype=float_dtype,
-                                       device=device,
-                                       scale_shape=scale_shape,
-                                       zero_point_shape=zero_point_shape)
+            assert real_quantized is not None, "real_quantized must be provided for static real scaled quantizer!"
+            return StaticScaledRealQuantizer(qspec=qspec,
+                                             quantizer=quantizer,
+                                             reorder=reorder,
+                                             real_quantized=real_quantized,
+                                             float_dtype=float_dtype,
+                                             device=device,
+                                             scale_shape=scale_shape,
+                                             zero_point_shape=zero_point_shape)
 
 
-class ScaledRealQuantizer(RealQuantizerBase):
+class StaticScaledRealQuantizer(RealQuantizerBase):
     '''
     On export, performs transpose on scale and pack on zeropint. Called by parent class, performs real quantization on weight, bias.
     On import, performs dequantization of weight, bias, and fakequantization of input, output via forward method.
@@ -212,7 +225,7 @@ class ScaledRealQuantizer(RealQuantizerBase):
                 self.scale.data = self.scale.data.t().contiguous()
 
 
-class NonScaledRealQuantizer(RealQuantizerBase):
+class StaticNonScaledRealQuantizer(RealQuantizerBase):
     '''
     On export, performs transpose on scale and pack on zeropint. Called by parent class, performs real quantization on weight, bias.
     On import, performs dequantization of weight, bias, and fakequantization of input, output via forward method.
@@ -298,6 +311,78 @@ class NonScaledRealQuantizer(RealQuantizerBase):
         weight_pack = create_pack_method(qscheme_str_name, self.qspec.dtype.value, mx_element_dtype)
         w_res = weight_pack.pack(w_res, self.reorder)
         return w_res
+
+    def pack_zero_point(self) -> None:
+        pass
+
+    def maybe_transpose_scale(self) -> None:
+        pass
+
+
+class DynamicScaledQuantizer(RealQuantizerBase):
+
+    def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = torch.device("cuda")) -> None:
+        super().__init__()
+        self.qspec = qspec
+        self.device = device
+
+        self.dtype = qspec.dtype
+        self.mx_element_dtype = qspec.mx_element_dtype
+        self.is_dynamic = qspec.is_dynamic
+        self.qscheme = qspec.qscheme
+        self.qscheme_str_name = getattr(qspec.qscheme, "value", None)
+        self.ch_axis = qspec.ch_axis
+        self.group_size = qspec.group_size
+        self.symmetric = qspec.symmetric
+        self.round_method = getattr(qspec.round_method, "value", None)
+        self.scale_type = qspec.scale_type
+        self._num_bits = get_num_bits(qspec.dtype)
+        self.zero_point_type = qspec.zero_point_type
+
+        assert self.dtype not in [Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.bfloat16, Dtype.float16, Dtype.bfp16], \
+            "Not supported for mx, mx6, mx9, bfloat16, float16, bfp16 quantization!"
+        assert self.zero_point_type == ZeroPointType.int32, "Only support int32 zero point!"
+
+        self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
+
+    @staticmethod
+    def create_observer(quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> ObserverBase:
+        if quant_spec.observer_cls is not None:
+            return quant_spec.observer_cls(quant_spec, device)
+        else:
+            return PlaceholderObserver(quant_spec)
+
+    def calculate_qparams(self, observer: ObserverBase,
+                          X: torch.Tensor) -> Tuple[Optional[torch.Tensor], Optional[torch.Tensor]]:
+        assert not torch.isnan(X).any().item(), "tensor contains NaN!"
+        qparams = observer._calculate_qparams()
+        scale, zero_point = None, None
+        if qparams is not None:
+            scale, zero_point = qparams
+            assert not torch.isnan(scale).any().item(), "scale contains NaN!"
+            assert not torch.isnan(zero_point).any().item(), "zero_point contains NaN!"
+        return scale, zero_point
+
+    def forward(self, X: torch.Tensor) -> torch.Tensor:
+        assert not torch.isnan(X).any().item(), "input tensor X contains NaN!"
+        observer = self.create_observer(self.qspec, self.device)
+        assert not isinstance(observer, (TQTObserver, LSQObserver)), "Not supported for TQT and LSQ observer!"
+
+        # Do observation
+        observer(X.detach())
+        scale, zero_point = self.calculate_qparams(observer, X)
+        # Do fake quantize
+        mx_element_dtype = None if self.mx_element_dtype is None else self.mx_element_dtype.value
+        X_quantized: torch.Tensor = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+            self.dtype.value, X if X is None else X, scale if scale is None else scale,
+            zero_point.to(torch.int) if zero_point is not None else None, self.ch_axis, self.group_size, self.quant_min,
+            self.quant_max, self.round_method, self.qscheme_str_name, mx_element_dtype)
+
+        assert not torch.isnan(X_quantized).any().item(), "output tensor X contains NaN!"
+        return X_quantized
+
+    def to_real_quantize_params(self, param: torch.Tensor) -> torch.Tensor:
+        return param
 
     def pack_zero_point(self) -> None:
         pass

@@ -270,6 +270,8 @@ def fake_quantize_fp8_e4m3_per_group(input_tensor: torch.Tensor, scale: torch.Te
     scale = scale.to(torch.float32)
 
     input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
+    if scale.dim() < input_tensor.dim():
+        scale = scale.unsqueeze(-1)
 
     input_tensor = input_tensor / scale
     quant_min, quant_max = calculate_qmin_qmax(Dtype.fp8_e4m3)
@@ -279,6 +281,8 @@ def fake_quantize_fp8_e4m3_per_group(input_tensor: torch.Tensor, scale: torch.Te
 
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape).to(input_dtype)
+    if scale.dim() > output_tensor.dim():
+        scale = scale.squeeze(-1)
 
     assert not torch.isnan(output_tensor).any().item(), "output_tensor contains NaN!"
     return output_tensor.transpose(axis, -1)
@@ -323,6 +327,8 @@ def fake_quantize_fp4_per_group(input_tensor: torch.Tensor, scale: torch.Tensor,
     scale = scale.to(torch.float32)
 
     input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
+    if scale.dim() < input_tensor.dim():
+        scale = scale.unsqueeze(-1)
 
     max_exp = pow(2.0, ebits) - 1
     offset_exp = pow(2.0, ebits - 1) - 1
@@ -334,6 +340,9 @@ def fake_quantize_fp4_per_group(input_tensor: torch.Tensor, scale: torch.Tensor,
 
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape).to(input_dtype)
+    if scale.dim() > output_tensor.dim():
+        scale = scale.squeeze(-1)
+
     return output_tensor.transpose(axis, -1)
 
 
@@ -937,6 +946,8 @@ def real_quantize_fp4_per_group(input_tensor: torch.Tensor, scale: torch.Tensor,
     scale = scale.to(torch.float32)
 
     input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
+    if scale.dim() < input_tensor.dim():
+        scale = scale.unsqueeze(-1)
 
     max_exp = pow(2.0, ebits) - 1
     offset_exp = pow(2.0, ebits - 1) - 1
@@ -949,6 +960,9 @@ def real_quantize_fp4_per_group(input_tensor: torch.Tensor, scale: torch.Tensor,
     output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape)
 
     input_tensor = input_tensor.to(input_dtype)
+    if scale.dim() > output_tensor.dim():
+        scale = scale.squeeze(-1)
+
     return output_tensor.transpose(axis, -1)
 
 
@@ -978,6 +992,7 @@ def dequantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero
         Dtype.fp8_e5m2.value: dequantize_fp8,
         Dtype.bfloat16.value: dequantize_with_dtype_convert,
         Dtype.float16.value: dequantize_with_dtype_convert,
+        Dtype.fp4.value: dequantize_fp4_per_group
     }
 
     if quant_dtype not in dequantizers:
@@ -1111,6 +1126,28 @@ def dequantize_fp8_per_channel_with_scale(inputs: torch.Tensor, scale: torch.Ten
             scale = scale.unsqueeze(-1)
     res = inputs.to(torch.float32) * scale.to(torch.float32)
     return res.contiguous()
+
+
+def dequantize_fp4_per_group(inputs: torch.Tensor, scale: torch.Tensor, axis: int, group_size: int,
+                             **kwargs: Any) -> torch.Tensor:
+    input_shape = list(inputs.shape)
+    input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
+
+    inputs_dtype = inputs.dtype
+    inputs = inputs.to(torch.float32)
+    scale = scale.to(torch.float32)
+
+    inputs = reshape_to_blocks(inputs, group_size, axis)
+    if scale.dim() < inputs.dim():
+        scale = scale.unsqueeze(-1)
+    outputs = inputs * scale
+
+    outputs = outputs.reshape(outputs.size(0), -1)
+    outputs = outputs[:, :input_shape[-1]].reshape(input_shape).to(inputs_dtype)
+    if scale.dim() > outputs.dim():
+        scale = scale.squeeze(-1)
+
+    return outputs.transpose(axis, -1).contiguous()
 
 
 def _dequantize_with_dtype_convert(inputs: torch.Tensor, quant_dtype: str) -> torch.Tensor:

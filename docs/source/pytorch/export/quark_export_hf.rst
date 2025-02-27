@@ -86,7 +86,7 @@ Loading quantized models saved in Hugging Face format (safetensors format)
 
 Quark provides the importing function for `HF format` export files. In other words, these files can be reloaded into Quark. After reloading, the weights of the quantized operators in the model are stored in the real_quantized format.
 
-Currently, this importing function supports weight-only, static, and dynamic quantization for FP8 and AWQ. For other quantization methods, only weight-only and static quantization are supported.
+Currently, this importing function supports weight-only, static, and dynamic quantization for FP8, INT8/UINT8, FP4, INT4/UINT, AWQ and GPTQ.
 
 Here is an example of how to load a serialized quantized model from a folder containing the model (as ``*.safetensors``) and its artifacts (``config.json``, etc.).
 
@@ -100,8 +100,6 @@ Here is an example of how to load a serialized quantized model from a folder con
       saved_format="safetensors"
    )
 
-   with torch.device("meta"):
-      original_model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+   original_model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
 
-   # `original_model` may be on meta device as well.
    quantized_model = model_importer.import_model_info(original_model)

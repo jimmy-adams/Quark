@@ -4,7 +4,6 @@
 #
 from quark.torch.quantization.config.type import Dtype
 
-INT_QUANT_DTYPES = [Dtype.int2, Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]
 AWQ_QUANT_DTYPES = [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]
 AWQ_LOAD_MAP = {
     "qweight": "weight",

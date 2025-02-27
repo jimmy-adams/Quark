@@ -131,6 +131,10 @@ class QParamsLinear(QparamsOperator):
             # create weight, scale, zeropoint and initialize weight quantized parameters with correct shape, dtype.
             # TODO: weight uses infer_packed_shape func , what about sacle zeropoint
             if quant_config.weight is not None:
+                if quant_config.weight.is_dynamic:
+                    raise ValueError(
+                        "Dynamic quantization is not supported for weight in `QParamsLinear`, got quant_config.weight.is_dynamic=True."
+                    )
                 quant_torch_dtype = quant_config.weight.dtype.to_torch_packed_dtype()
                 pack_method = create_pack_method(
                     qscheme=quant_config.weight.qscheme.value,  # type: ignore[union-attr]
@@ -161,51 +165,39 @@ class QParamsLinear(QparamsOperator):
 
             # Initialize bias quantized parameters with correct shape, dtype.
             if quant_config.bias is not None:
+                assert (quant_config.bias.qscheme == QSchemeType.per_tensor or quant_config.bias.is_dynamic), \
+                    "Reloading a quantized model using QParamsLinear with the bias quantized per channel or per group is not supported."
                 self.bias_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=quant_config.bias,
                                                                             quantizer=None,
                                                                             reorder=reorder,
                                                                             real_quantized=True,
                                                                             device=device,
                                                                             float_dtype=float_dtype)
-                if quant_config.bias.qscheme != QSchemeType.per_tensor:
-                    raise NotImplementedError(
-                        "Reloading a quantized model using QParamsLinear with the bias quantized per channel or per group is not supported."
-                    )
                 if hasattr(self.bias_quantizer, "transpose_scale"):
                     # bias need not transpose_scale
                     self.bias_quantizer.transpose_scale = False  # type: ignore
 
             # Initialize input quantized parameters with correct shape, dtype.
             if quant_config.input_tensors is not None:
+                assert (quant_config.input_tensors.qscheme == QSchemeType.per_tensor or quant_config.input_tensors.is_dynamic), \
+                    "Reloading a quantized model using QParamsLinear with the input static quantized per channel or per group is not supported. Please open an issue."
                 self.input_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=quant_config.input_tensors,
                                                                              quantizer=None,
                                                                              reorder=reorder,
                                                                              real_quantized=False,
                                                                              device=device,
                                                                              float_dtype=float_dtype)
-                if quant_config.input_tensors.is_dynamic:
-                    raise NotImplementedError(
-                        "QParamsLinear does not support is_dynamic=True for now. Please open an issue.")
-                if quant_config.input_tensors.qscheme != QSchemeType.per_tensor:
-                    raise NotImplementedError(
-                        "Reloading a quantized model using QParamsLinear with the input quantized per channel or per group is not supported. Please open an issue."
-                    )
 
             # Initialize output quantized parameters with correct shape, dtype.
             if quant_config.output_tensors is not None:
+                assert (quant_config.output_tensors.qscheme == QSchemeType.per_tensor or quant_config.output_tensors.is_dynamic), \
+                    "Reloading a quantized model using QParamsLinear with the output static quantized per channel or per group is not supported. Please open an issue."
                 self.output_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=quant_config.output_tensors,
                                                                               quantizer=None,
                                                                               reorder=reorder,
                                                                               real_quantized=False,
                                                                               device=device,
                                                                               float_dtype=float_dtype)
-                if quant_config.output_tensors.is_dynamic:
-                    raise NotImplementedError(
-                        "QParamsLinear does not support is_dynamic=True for now. Please open an issue.")
-                if quant_config.output_tensors.qscheme != QSchemeType.per_tensor:
-                    raise NotImplementedError(
-                        "Reloading a quantized model using QParamsLinear with the output quantized per channel or per group is not supported."
-                    )
         else:
             raise ValueError(f"Unsupported module type: {type(linear)}")
 

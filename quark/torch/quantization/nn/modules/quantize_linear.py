@@ -11,6 +11,7 @@ from .mixin import QuantMixin
 from quark.torch.export.constants import FAKE_QUANTIZED_LOAD_MAP, SAVE_MAP
 from quark.torch.quantization.config.config import QuantizationConfig
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.quantization.constants import INT_QUANT_DTYPES
 
 logger = ScreenLogger(__name__)
 
@@ -94,7 +95,9 @@ class QuantLinear(nn.Linear, QuantMixin):
                 destination[prefix + name_map[
                     "weight_scale"]] = self.weight_quantizer.scale if keep_vars else self.weight_quantizer.scale.detach(
                     )
-            if hasattr(self.weight_quantizer, "zero_point") and self.weight_quantizer.zero_point is not None:
+            if hasattr(self.weight_quantizer,
+                       "zero_point") and self.weight_quantizer.zero_point is not None and getattr(
+                           self.weight_qspec, "dtype", None) in INT_QUANT_DTYPES:
                 destination[prefix + name_map[
                     "weight_zero_point"]] = self.weight_quantizer.zero_point if keep_vars else self.weight_quantizer.zero_point.detach(
                     )
@@ -105,7 +108,8 @@ class QuantLinear(nn.Linear, QuantMixin):
                 destination[
                     prefix +
                     "bias_scale"] = self.bias_quantizer.scale if keep_vars else self.bias_quantizer.scale.detach()
-            if self.bias_quantizer.zero_point is not None:
+            if self.bias_quantizer.zero_point is not None and getattr(self.bias_qspec, "dtype",
+                                                                      None) in INT_QUANT_DTYPES:
                 destination[
                     prefix +
                     "bias_zero_point"] = self.bias_quantizer.zero_point if keep_vars else self.bias_quantizer.zero_point.detach(
@@ -115,7 +119,8 @@ class QuantLinear(nn.Linear, QuantMixin):
                 destination[
                     prefix +
                     "input_scale"] = self.input_quantizer.scale if keep_vars else self.input_quantizer.scale.detach()
-            if self.input_quantizer.zero_point is not None:
+            if self.input_quantizer.zero_point is not None and getattr(self.input_qspec, "dtype",
+                                                                       None) in INT_QUANT_DTYPES:
                 destination[
                     prefix +
                     "input_zero_point"] = self.input_quantizer.zero_point if keep_vars else self.input_quantizer.zero_point.detach(
@@ -126,7 +131,8 @@ class QuantLinear(nn.Linear, QuantMixin):
                     prefix +
                     "output_scale"] = self.output_quantizer.scale if keep_vars else self.output_quantizer.scale.detach(
                     )
-            if self.output_quantizer.zero_point is not None:
+            if self.output_quantizer.zero_point is not None and getattr(self.output_qspec, "dtype",
+                                                                        None) in INT_QUANT_DTYPES:
                 destination[
                     prefix +
                     "output_zero_point"] = self.output_quantizer.zero_point if keep_vars else self.output_quantizer.zero_point.detach(
@@ -148,9 +154,9 @@ class QuantLinear(nn.Linear, QuantMixin):
         rename_map = FAKE_QUANTIZED_LOAD_MAP
         keys = list(state_dict.keys())
 
+        # Handle parameter renaming
         for name in keys:
             full_name = name
-            # is None represent common custom_mode
             to_remap = name[len(prefix):]
             if rename_map is not None and to_remap in rename_map:
                 suffix = rename_map[to_remap]

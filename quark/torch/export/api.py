@@ -23,7 +23,7 @@ from quark.torch.quantization.utils import set_op_by_name
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.utils import preprocess_import_info
 from quark.torch.quantization.nn.modules import QuantLinear
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
 from quark.torch.export.config.config import JsonExporterConfig, ExporterConfig
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.config.type import QuantizationMode
@@ -515,7 +515,7 @@ class ModelImporter:
             logger.info("Start importing quark_format(pth_json) quantized model ...")
             model_config = self.get_model_config()
             model_state_dict = self.get_model_state_dict()
-            model = self.import_model(model, model_config, model_state_dict)
+            model = self._build_model(model, model_config, model_state_dict)
             model.load_state_dict(model_state_dict)
             logger.info("quark_format(pth_json) quantized model imported successfully.")
         elif self.saved_format in ["safetensors", "hf_format"]:
@@ -527,7 +527,7 @@ class ModelImporter:
 
         return model
 
-    def import_model(self, model: nn.Module, model_config: PretrainedConfig, model_state_dict: Dict[str,
+    def _build_model(self, model: nn.Module, model_config: PretrainedConfig, model_state_dict: Dict[str,
                                                                                                     Any]) -> nn.Module:
         """
         This function uses the loaded state_dict and config to build the model
@@ -553,7 +553,7 @@ class ModelImporter:
                                                                        kv_layers_name=kv_layers_name)
         else:
             quantization_config = Config.from_dict(model_config.quantization_config)
-        is_real_quantized_mode = True if model_config.weight_format is None or model_config.weight_format == "real_quantized" else False
+        is_real_quantized_mode = True if model_config.weight_format in [None, "real_quantized"] else False
         if is_real_quantized_mode:
             logger.info("In-place OPs replacement start.")
             _map_to_quark(
@@ -572,11 +572,18 @@ class ModelImporter:
                     # TODO: add other types of modules, will del "original save_param and load_params in quantize_quark.py"
                     quant_module = QuantLinear.from_float(float_module, layer_quantization_config)
                     set_op_by_name(model, name, quant_module)
+            # enable observer and fake quant for dynamic quantization
             named_modules = dict(model.named_modules(remove_duplicate=False))
-            for name, module in named_modules.items():
-                if isinstance(module, FakeQuantizeBase):
-                    freezed_quantized_module = module.to_freezed_module()
-                    set_op_by_name(model, name, freezed_quantized_module)
+            for name, module in model.named_modules():
+                if isinstance(module, ScaledFakeQuantize):
+                    if module.is_dynamic:  # For dynamic quantization, observer should be enable and update qparam every time.
+                        module.enable_observer()
+                        module.enable_fake_quant()
+                    else:
+                        module.disable_observer()
+                        module.enable_fake_quant()
+                elif isinstance(module, NonScaledFakeQuantize):
+                    module.enable_fake_quant()
         logger.info("Converting quantized ops end")
 
         return model

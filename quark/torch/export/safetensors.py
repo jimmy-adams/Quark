@@ -58,12 +58,12 @@ def import_hf_model(
     model_state_dict = _load_weights_from_safetensors(model_info_dir)
 
     model_config = model_importer.get_model_config()
-    model = model_importer.import_model(model, model_config, model_state_dict)
+    model = model_importer._build_model(model, model_config, model_state_dict)
 
     if is_accelerate_available():
         _untie_parameters(model, model_state_dict)
 
-    model.load_state_dict(model_state_dict, assign=True)
+    model.load_state_dict(model_state_dict)
     return model  # type: ignore [no-any-return]
 
 

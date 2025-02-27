@@ -4,7 +4,7 @@
 #
 
 from __future__ import annotations
-from typing import Tuple, TYPE_CHECKING, Any, cast, Optional
+from typing import Tuple, TYPE_CHECKING, Any, cast, Optional, Dict, List, Union
 from abc import ABC, abstractmethod
 import torch.nn as nn
 import torch
@@ -42,6 +42,18 @@ class ObserverBase(ABC, nn.Module):
     @abstractmethod
     def reset_state(self) -> None:
         pass
+
+    def _load_from_state_dict(self, state_dict: Dict[str, Union[torch.nn.Parameter, torch.Tensor]], prefix: str,
+                              local_metadata: Dict[str, Any], strict: bool, missing_keys: List[str],
+                              unexpected_keys: List[str], error_msgs: List[str]) -> None:
+        super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
+                                      error_msgs)
+        keys_to_remove = []
+        for key in missing_keys:
+            if prefix in key:
+                keys_to_remove.append(key)
+        for key in keys_to_remove:
+            missing_keys.remove(key)
 
 
 class PlaceholderObserver(ObserverBase):
@@ -298,6 +310,7 @@ class PerBlockMXObserver(ObserverBase):
         if self.qspec.dtype in [Dtype.mx6, Dtype.mx9]:
             block_x.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
         amax, _ = torch.max(torch.abs(block_x), dim=-1, keepdim=True)
+        amax = amax.squeeze(-1)
         if self.is_dynamic:
             self.amax = amax
         else:

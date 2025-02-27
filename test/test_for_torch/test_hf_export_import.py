@@ -19,6 +19,7 @@ from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, P
 from quark.torch import ModelExporter, ModelImporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.safetensors import _load_weights_from_safetensors
+from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec
 
 import tempfile
 from typing import Optional, List
@@ -189,11 +190,10 @@ def test_int8_import(weight_format: str):
             with torch.no_grad():
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR)
+            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
 
             importer = ModelImporter(tmpdir, saved_format="safetensors")
             q_model = importer.import_model_info(original_model)
-            q_model = q_model.to(torch_device)
 
             with torch.no_grad():
                 outputs = q_model(INPUT_IDS).to_tuple()
@@ -261,10 +261,9 @@ def test_awq_import(weight_format: str):
                 with torch.no_grad():
                     ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-                original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR)
+                original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
                 importer = ModelImporter(tmpdir, saved_format="safetensors")
                 q_model = importer.import_model_info(original_model)
-                q_model = q_model.to(torch_device)
 
                 with torch.no_grad():
                     outputs = q_model(INPUT_IDS).to_tuple()
@@ -311,10 +310,9 @@ def test_fp8_inp_weight_out_import(weight_format: str):
             with torch.no_grad():
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR)
+            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
             importer = ModelImporter(tmpdir, saved_format="safetensors")
             q_model = importer.import_model_info(original_model)
-            q_model = q_model.to(torch_device)
 
             with torch.no_grad():
                 outputs = q_model(INPUT_IDS).to_tuple()
@@ -382,13 +380,11 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str], weight_format: str):
 
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-                original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR)
+                original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
                 original_model.eval()
-                original_model = original_model.to(torch_device)
 
                 importer = ModelImporter(tmpdir, saved_format="safetensors")
                 q_model = importer.import_model_info(original_model)
-                q_model = q_model.to(torch_device)
 
                 outputs = q_model(INPUT_IDS).to_tuple()
 
@@ -430,10 +426,9 @@ def test_gptq_import(weight_format: str):
             with torch.no_grad():
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR)
+            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
             importer = ModelImporter(tmpdir, saved_format="safetensors")
             q_model = importer.import_model_info(original_model)
-            q_model = q_model.to(torch_device)
 
             with torch.no_grad():
                 outputs = q_model(INPUT_IDS).to_tuple()
@@ -456,7 +451,7 @@ def test_non_quantized_import(tmpdir: str):
         model_config = importer.get_model_config()
         model_state_dict = _load_weights_from_safetensors(tmpdir)
         model_config.config_dict["quantization_config"] = None
-        _ = importer.import_model(original_model, model_config, model_state_dict)
+        _ = importer._build_model(original_model, model_config, model_state_dict)
 
 @use_temporary_directory
 def test_dbrx_import(tmpdir: str):
@@ -647,11 +642,11 @@ def test_custom_import(model_id: str):
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
 @retry_flaky_test()
-def test_wfp4_afp8_export(weight_format: str):
+def test_wmxfp4_afp8_export(weight_format: str):
     '''
     Test Features:
         Import Format:            Json-safetensors
-        Quantization Method:      wf4_afp8
+        Quantization Method:      wmxfp4_afp8
     '''
     FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
                                            qscheme=QSchemeType.per_tensor,
@@ -678,3 +673,54 @@ def test_wfp4_afp8_export(weight_format: str):
 
             with torch.no_grad():
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+@pytest.mark.parametrize("weight_format", [
+    pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
+])
+@retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU with max abs diff ~0.1.
+def test_wfp4_afp8_import(weight_format: str):
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      wfp4_afp8
+    '''
+    MX_SEPERATED_FP8_E4M3_PER_GROUP_SYM_SPEC = MXFP8E4M3PerGroupSpec(ch_axis=-1,
+                                                                     group_size=32,
+                                                                     is_mx_scale_constraint=True,
+                                                                     is_dynamic=True).to_quantization_spec()
+    MX_SEPERATED_FP4_PER_GROUP_SYM_SPEC = MXFP4PerGroupSpec(ch_axis=-1,
+                                                            group_size=32,
+                                                            is_mx_scale_constraint=True,
+                                                            is_dynamic=False).to_quantization_spec()
+
+    EXCLUDE_LAYERS = ["lm_head"]
+    W_MXFP4_A_MXFP8 = QuantizationConfig(input_tensors=MX_SEPERATED_FP8_E4M3_PER_GROUP_SYM_SPEC,
+                                         weight=MX_SEPERATED_FP4_PER_GROUP_SYM_SPEC)
+
+    quant_config = Config(global_quant_config=W_MXFP4_A_MXFP8, exclude=EXCLUDE_LAYERS)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with torch.inference_mode():
+            quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
+            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+
+            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
+            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+
+            quant_model(INPUT_IDS).to_tuple()
+
+            with torch.no_grad():
+                ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
+            importer = ModelImporter(tmpdir, saved_format="safetensors")
+            q_model = importer.import_model_info(original_model)
+
+            with torch.no_grad():
+                outputs = q_model(INPUT_IDS).to_tuple()
+
+            for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                if torch_device.type == "cpu":
+                    assert torch.equal(ref_output, output)
+                else:
+                    assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.

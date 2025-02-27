@@ -15,6 +15,7 @@ from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType, ScaleType
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
+from quark.torch.quantization.constants import INT_QUANT_DTYPES
 
 
 class FakeQuantizeBase(ABC, nn.Module):
@@ -283,11 +284,28 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                     else:
                         assert name == 'zero_point'
                         self.zero_point.copy_(val)
-            elif strict:
-                missing_keys.append(key)
 
         super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
                                       error_msgs)  # type: ignore
+
+        # missing_keys = list(set(missing_keys))
+        observer_enabled_key = prefix + 'observer_enabled'
+        if observer_enabled_key in missing_keys:
+            missing_keys.remove(observer_enabled_key)
+        fake_quant_enabled_key = prefix + 'fake_quant_enabled'
+        if fake_quant_enabled_key in missing_keys:
+            missing_keys.remove(fake_quant_enabled_key)
+        if self.is_dynamic:
+            scale_key = prefix + 'scale'
+            zero_point_key = prefix + 'zero_point'
+            if scale_key in missing_keys:
+                missing_keys.remove(scale_key)
+            if zero_point_key in missing_keys:
+                missing_keys.remove(zero_point_key)
+        if self.dtype not in INT_QUANT_DTYPES:
+            zero_point_key = prefix + 'zero_point'
+            if zero_point_key in missing_keys:
+                missing_keys.remove(zero_point_key)
 
     def to_freezed_module(self) -> nn.Module:
         freezed_fake_quantize_model = FreezedScaledFakeQuantize(self.dtype, self.quant_spec)

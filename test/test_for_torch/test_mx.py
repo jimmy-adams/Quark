@@ -258,7 +258,7 @@ def test_per_block_simple_scale():
             scale_val = observer.eps
         # these values should be directly representable by floating point so direct comparison is valid here
         scale, _ = observer.calculate_qparams()
-        assert scale[i, 0, 0] == scale_val
+        assert scale[i, 0] == scale_val
 
 
 def test_per_block_scale_tiled():
@@ -279,10 +279,10 @@ def test_per_block_scale_tiled():
 
     _, _, emax = get_dtype_params(Dtype.fp8_e4m3)
     scale, _ = observer.calculate_qparams()
-    assert scale[0, 0, 0] == math.pow(2.0, math.floor(math.log2(5)) - emax)
-    assert scale[0, 1, 0] == math.pow(2.0, math.floor(math.log2(4)) - emax)
-    assert scale[1, 0, 0] == math.pow(2.0, math.floor(math.log2(5)) - emax)
-    assert scale[1, 1, 0] == math.pow(2.0, math.floor(math.log2(4)) - emax)
+    assert scale[0, 0] == math.pow(2.0, math.floor(math.log2(5)) - emax)
+    assert scale[0, 1] == math.pow(2.0, math.floor(math.log2(4)) - emax)
+    assert scale[1, 0] == math.pow(2.0, math.floor(math.log2(5)) - emax)
+    assert scale[1, 1] == math.pow(2.0, math.floor(math.log2(4)) - emax)
 
 
 per_block_to_quantize_mx = [("int8", 1, 8), ("fp8_e4m3", 1, 8), ("fp8_e5m2", 1, 8), ("fp6_e3m2", 1, 8),
