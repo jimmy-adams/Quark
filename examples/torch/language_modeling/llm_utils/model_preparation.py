@@ -28,7 +28,8 @@ MODEL_NAME_KV_LAYERS_MAP = {
     "grok": ["*k_proj", "*v_proj"],
     "cohere": ["*k_proj", "*v_proj"],
     "dbrx": ["*Wqkv"],
-    "deepseek": ["*k_proj", "*v_proj"]
+    "deepseek": ["*k_proj", "*v_proj"],
+    "gemma2": ["*k_proj", "*v_proj"]
 }
 
 MODEL_NAME_Q_LAYERS_MAP = {
