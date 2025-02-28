@@ -1,3 +1,4 @@
+AAWA
 AAWS
 acc
 AccTarget
@@ -142,8 +143,10 @@ diag
 diffusers
 dir
 dll
+DLRM
 dm
 DNNs
+docstring
 dpu
 DQ
 DropRatio
@@ -154,6 +157,7 @@ DualQuantNodes
 dynmaic
 EarlyStop
 elif
+EMA
 EnableSubgraph
 EnableVaimlBF
 EnableVaimlBF16
@@ -191,6 +195,7 @@ FX
 Gelu
 gemm
 Gemm
+Gemma
 GGML
 gguf
 GGUF
@@ -280,6 +285,7 @@ MXFixNeuron
 MXFP
 MXINT
 Nagel
+NaN
 NAS
 nbits
 nchw
@@ -309,6 +315,7 @@ ONNXRuntime
 onnxruntime's
 ONNXRuntimeError
 onnxsim
+OOM
 operatons
 opset
 OptimAlgorithm
@@ -472,8 +479,10 @@ uint
 UInt
 UINT
 uncomment
+UNet
 unquantized
 UpdateBias
+upscaling
 UseFP
 UseFP32Scale
 UseGPTQ
@@ -482,6 +491,7 @@ UseQDQVitisCustomOps
 UseRandomData
 UseRandomHad
 UseUnsignedReLU
+VAE
 vai
 Vaiml
 ValueError
@@ -509,4 +519,5 @@ xint
 Xint
 XINT
 YOLO
+yolov
 Zhu
