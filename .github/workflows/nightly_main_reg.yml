@@ -6,6 +6,12 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      test_from_source:
+        description: 'Tests Quark from source code instead of installing from Artifactory'
+        type: boolean
+        required: true
+        default: true
 
 permissions:
   contents: write
@@ -17,6 +23,7 @@ jobs:
     runs-on: [ Ubuntu20.04 ]
     outputs:
       branch_to_run: ${{ steps.get_names.outputs.branch_to_run }}
+      is_test_from_source: ${{ steps.test_from_source.outputs.is_test_from_source }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
@@ -25,6 +32,16 @@ jobs:
         if:  ${{ github.event_name }} == "workflow_dispatch"
         run: |
             echo "::set-output name=manual_branch::${{ github.ref_name }}"
+      - name: Select whether to test Quark from Source or Artifactory
+        id: test_from_source
+        run: |
+          if [[ ${{ github.event_name }} == "workflow_run" ]]; then
+            # Use workflow input to select build from source or artifactory
+            echo "is_test_from_source=false" >> $GITHUB_OUTPUT
+          else
+            echo "is_test_from_source=${{ inputs.test_from_source }}" >> $GITHUB_OUTPUT
+          fi
+          echo "Is test from source? $(grep 'is_test_from_source' $GITHUB_OUTPUT)"
       - name: Checkout repository
         uses: actions/checkout@v3
         with:
@@ -71,14 +88,15 @@ jobs:
         # team_url="https://gitenterprise.xilinx.com/api/v3/orgs/AMDNeuralOpt/teams/quark-managers/members"
         # curl -H "Authorization: token $GITHUB_TOKEN" ${team_url} --insecure  https://gitenterprise.xilinx.com
         # users_in_team=$(curl -H "Authorization: token $GITHUB_TOKEN" ${team_url} --insecure  https://gitenterprise.xilinx.com | grep -o '"login": *"[^"]*"' | sed 's/"login": *"//;s/"//')
-        users_in_team="fanjiang, xniu, luow, sptiwari, tfernand"
+        users_in_team="xniu, luow, sptiwari, tfernand, thpereir"
         echo $users_in_team
         permitted="false"
-        if [[ " ${users_in_team[@]} " =~ " ${{ github.actor }} " ]] || [[ "${{ github.actor }}" == "yuzho" ]] || [[ "${{ github.actor }}" == "xinlithu" ]]; then
+        if [[ " ${users_in_team[@]} " =~ " ${{ github.actor }} " ]] || [[ "${{ github.actor }}" == "yuzho" ]] || [[ "${{ github.actor }}" == "xinlithu" ]] || [[ "${{ github.actor }}" == "yuliang" ]]; then
           echo "this manual user can start regression"
           permitted="true"
         fi
-        echo "::set-output name=permitted::${permitted}"
+        echo "permitted=${permitted}" >> $GITHUB_OUTPUT
+        echo "Is permitted? $(grep 'permitted' $GITHUB_OUTPUT)"
 
   regression:
     needs:
@@ -90,3 +108,4 @@ jobs:
       branch: ${{ needs.get_branch.outputs.branch_to_run }}
       trigger: ${{ github.event_name }}
       caller_name: ${{ github.workflow }}
+      test_from_source: "${{ needs.get_branch.outputs.is_test_from_source }}"

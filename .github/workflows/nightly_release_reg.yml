@@ -3,6 +3,13 @@ name: Nightly Release Reg
 on:
   schedule:
   - cron: '00 15 * * *'
+  workflow_dispatch:
+    inputs:
+      test_from_source:
+        description: 'Tests Quark from source code instead of installing from Artifactory'
+        type: boolean
+        required: true
+        default: true
 
 permissions:
   contents: write
@@ -18,6 +25,7 @@ jobs:
     runs-on: [ Ubuntu20.04 ]
     outputs:
       branches_to_run: ${{ steps.get_names.outputs.branches_to_run }}
+      is_test_from_source: ${{ steps.test_from_source.outputs.is_test_from_source }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
@@ -25,7 +33,18 @@ jobs:
         id: manual_triggered
         if:  ${{ github.event_name }} == "workflow_dispatch"
         run: |
-          echo "::set-output name=manual_branch::${{ github.ref_name }}"
+          echo "manual_branch=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+      - name: Select whether to test Quark from Source or Artifactory
+        id: test_from_source
+        run: |
+          if [[ ${{ github.event_name }} == "workflow_dispatch" ]]; then
+            # Use workflow input to select build from source or artifactory
+            echo "is_test_from_source=${{ inputs.test_from_source }}" >> $GITHUB_OUTPUT
+          else
+            # scheduled and PR events tests from source
+            echo "is_test_from_source=true" >> $GITHUB_OUTPUT
+          fi
+          echo "Is test from source? $(grep 'is_test_from_source' $GITHUB_OUTPUT)"
       - name: Checkout repository
         uses: actions/checkout@v3
         with:
@@ -54,13 +73,40 @@ jobs:
             json_string+="\"${{ steps.manual_triggered.outputs.manual_branch }}\","
             json_string+="]"
           fi
-          echo "::set-output name=branches_to_run::$json_string"
+          echo "branches_to_run=$json_string" >> $GITHUB_OUTPUT
           echo $branches_to_run
+
+  check_permission:
+    runs-on: [ Ubuntu20.04 ]
+    needs: get_updated_branches
+    outputs:
+      permitted: ${{ steps.check_permission.outputs.permitted }}
+    steps:
+    - name: Check Manual User Permission
+      id: check_permission
+      if: github.event_name == 'workflow_dispatch'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        # $GITHUB_TOKEN cannot access github teams members api
+        # team_url="https://gitenterprise.xilinx.com/api/v3/orgs/AMDNeuralOpt/teams/quark-managers/members"
+        # curl -H "Authorization: token $GITHUB_TOKEN" ${team_url} --insecure  https://gitenterprise.xilinx.com
+        # users_in_team=$(curl -H "Authorization: token $GITHUB_TOKEN" ${team_url} --insecure  https://gitenterprise.xilinx.com | grep -o '"login": *"[^"]*"' | sed 's/"login": *"//;s/"//')
+        users_in_team="xniu, luow, sptiwari, tfernand, thpereir"
+        echo $users_in_team
+        permitted="false"
+        if [[ " ${users_in_team[@]} " =~ " ${{ github.actor }} " ]] || [[ "${{ github.actor }}" == "yuzho" ]] || [[ "${{ github.actor }}" == "xinlithu" ]] || [[ "${{ github.actor }}" == "yuliang" ]]; then
+          echo "this manual user can start regression"
+          permitted="true"
+        fi
+        echo "permitted=${permitted}" >> $GITHUB_OUTPUT
+        echo "Is permitted? $(grep 'permitted' $GITHUB_OUTPUT)"
 
   regression:
     needs:
+      - check_permission
       - get_updated_branches
-    if: needs.get_updated_branches.outputs.branches_to_run !='[]'
+    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && needs.check_permission.outputs.permitted == 'true')) && needs.get_updated_branches.outputs.branches_to_run !='[]'
     strategy:
       matrix:
         branch: ${{fromJson(needs.get_updated_branches.outputs.branches_to_run)}}
@@ -69,3 +115,4 @@ jobs:
       branch: ${{ matrix.branch }}
       trigger: ${{ github.event_name }}
       caller_name: ${{ github.workflow }}
+      test_from_source: "${{ needs.get_updated_branches.outputs.is_test_from_source }}"

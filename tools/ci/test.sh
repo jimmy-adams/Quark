@@ -94,6 +94,7 @@ verify_envs(){
     echo "TRIGGER in test.sh is: $TRIGGER"
     echo "IMAGE_DATA_DIR in test.sh is: $IMAGE_DATA_DIR"
     echo "DEVICE in test.sh is: $DEVICE"
+    echo "TEST_FROM_SOURCE in test.sh is: ${TEST_FROM_SOURCE}"
 }
 
 verify_quark(){
@@ -151,7 +152,7 @@ verify_envs
 cd ${WKSPACE_ROOT_DIR}
 del_torch_in_requirements
 set_conda 3.9
-if [ "${TRIGGER}" == "workflow_dispatch" ]; then
+if [[ ${TEST_FROM_SOURCE,,} == "true" ]]; then
     install_quark_from_current_src
 else
     install_quark_from_artifactory $BRANCH
