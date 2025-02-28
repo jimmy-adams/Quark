@@ -82,7 +82,8 @@ Key Features
    :caption: Supported accelerators
    :maxdepth: 1
 
-   Ryzen AI <supported_accelerators/ryzenai/index.rst>
+   AMD Ryzen AI <supported_accelerators/ryzenai/index.rst>
+   AMD Instinct <supported_accelerators/mi_gpus/index.rst>
 
 .. _advanced-quark-features-pytorch:
 .. toctree::
