@@ -51,7 +51,7 @@ Recipe 1: Evaluation of Original LLM
                         --skip_finetune \
                         --eval_task openllm | tee $finetune_checkpoint/test_bf16.log
 
-Recipe 2: QAT Finetuning and Export to Safetensors
+Recipe 2: QAT Finetuning and Export to safetensors
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: bash

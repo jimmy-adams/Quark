@@ -663,7 +663,7 @@ def get_overview_result(llm_golden_file, quant_err_count, quant_err_overview_df,
     diffusers_case = len(diffusers_models_configs)
     case_num_data = {
         'Example Path': ['torch/language_modeling/llm_ptq', 'torch/language_modeling/llm_ptq', 'torch/language_modeling/llm_ptq', 'torch/language_modeling/llm_ptq', 'torch/vision', 'torch/diffusers'],
-        'Case Type': ['LLM Quant', 'Export ONNX', 'Export Quark Safetensors', 'Export GGUF', 'PTQ&QAT', 'clip_score&fid'],
+        'Case Type': ['LLM Quant', 'Export ONNX', 'Export Quark safetensors', 'Export GGUF', 'PTQ&QAT', 'clip_score&fid'],
         'Total Case': [quant_total_case, onnx_total_case, qsafetensors_case, gguf_case, vision_case, diffusers_case],
         'Passed Case': [quant_total_case - quant_err_count, onnx_total_case - onnx_err_count, qsafetensors_case - q_safetensors_err_count, gguf_case - gguf_err_count, vision_case - vision_err_count, diffusers_case - diffusers_err_count],
         'Failed Case': [quant_err_count, onnx_err_count, q_safetensors_err_count, gguf_err_count, vision_err_count, diffusers_err_count]

@@ -208,7 +208,7 @@ New Features (Version 0.5.1)
 
    -  Export Modifications:
 
-      -  Ignore the configuration of preprocessing algorithms when exporting Json-safetensors format
+      -  Ignore the configuration of preprocessing algorithms when exporting JSON-safetensors format
       -  Remove sub-directory in the exporting path.
 
 -  **AMD Quark for ONNX**
@@ -252,8 +252,8 @@ New Features (Version 0.5.0)
 
    -  Export Capabilities:
 
-      -  Supported reloading function of Json-Safetensors export format.
-      -  Enhanced quantization configuration in Json-Safetensors export format.
+      -  Supported reloading function of JSON-safetensors export format.
+      -  Enhanced quantization configuration in JSON-safetensors export format.
 
 -  **AMD Quark for ONNX**
 
@@ -291,7 +291,7 @@ New Features (Version 0.2.0)
    -  **Export Capabilities**:
 
       -  :doc:`Quantized models can now be exported in GGUF format. The exported GGUF model is runnable with llama.cpp. Only Llama2 is supported for now. <./pytorch/export/gguf_llamacpp>`
-      -  Introduced Quark's native Json-Safetensors export format, which is identical to AutoFP8 and AutoAWQ when used for FP8 and AWQ quantization.
+      -  Introduced Quark's native JSON-safetensors export format, which is identical to AutoFP8 and AutoAWQ when used for FP8 and AWQ quantization.
 
    -  **Model Support**:
 

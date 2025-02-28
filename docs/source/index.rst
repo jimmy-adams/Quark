@@ -70,17 +70,19 @@ Key Features
 
    Introduction to Quantization <intro.rst>
    Installation <install.rst>
-   Basic Usage <basic_usage.rst>
+   Gettting started: Introduction <basic_usage.rst>
+   Gettting started: Quark for ONNX <onnx/basic_usage_onnx.rst>
+   Gettting started: Quark for PyTorch <pytorch/basic_usage_pytorch.rst>
    Accessing PyTorch Examples <pytorch/pytorch_examples.rst>
    Accessing ONNX Examples <onnx/onnx_examples.rst>
 
-.. supported-platforms:
+.. supported-accelerators:
 .. toctree::
    :hidden:
-   :caption: Supported platforms
+   :caption: Supported accelerators
    :maxdepth: 1
 
-   Ryzen AI <supported_platforms/ryzenai/index.rst>
+   Ryzen AI <supported_accelerators/ryzenai/index.rst>
 
 .. _advanced-quark-features-pytorch:
 .. toctree::

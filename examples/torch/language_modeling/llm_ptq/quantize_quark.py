@@ -222,7 +222,7 @@ if __name__ == "__main__":
                         help='List of layers to exclude from quantization. Default depends on model type. Usage: `--exclude_layers "*down_proj*" "*31.fc*" "*k_proj"`. To avoid excluding layers at all, simply use `--exclude_layers` without any argument.')
 
     # Argument for reloading
-    parser.add_argument("--model_reload", help="Safetensors or pth model reload", action="store_true")
+    parser.add_argument("--model_reload", help="safetensors or pth model reload", action="store_true")
     parser.add_argument("--import_model_dir", help="directory of hf or quark model")
     parser.add_argument("--params_load", help="Model parameters load", action="store_true")
     parser.add_argument("--json_path", help="Specify the path of saved json file")

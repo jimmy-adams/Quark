@@ -26,14 +26,14 @@ Summary Table
 +---------------------+
 
 .. note::
-    
-   When installing on Windows, Visual Studio is required. The minimum version of Visual Studio is Visual Studio 2022. During the compilation process, there are two ways to use it:  
-  
-1. **Use the Developer Command Prompt for Visual Studio**    
-   When installing Visual Studio, ensure that the Developer Command Prompt for Visual Studio is installed as well. Execute programs in the CMD window of the Developer Command Prompt for Visual Studio.  
-  
-2. **Manually Add Paths to Environment Variables**    
-   Visual Studio's ``cl.exe``, ``MSBuild.exe``, and ``link.exe`` will be used. Ensure that the paths are added to the `PATH` environment variable. These programs are located in the Visual Studio installation directory. In the *Edit Environment Variables* window, click **New**, then paste the path to the folder containing ``cl.exe``, ``link.exe``, and ``MSBuild.exe``. Click **OK** on all windows to apply the changes. 
+
+   When installing on Windows, Visual Studio is required. The minimum version of Visual Studio is Visual Studio 2022. During the compilation process, there are two ways to use it:
+
+1. **Use the Developer Command Prompt for Visual Studio**
+   When installing Visual Studio, ensure that the Developer Command Prompt for Visual Studio is installed as well. Execute programs in the CMD window of the Developer Command Prompt for Visual Studio.
+
+2. **Manually Add Paths to Environment Variables**
+   Visual Studio's ``cl.exe``, ``MSBuild.exe``, and ``link.exe`` will be used. Ensure that the paths are added to the `PATH` environment variable. These programs are located in the Visual Studio installation directory. In the *Edit Environment Variables* window, click **New**, then paste the path to the folder containing ``cl.exe``, ``link.exe``, and ``MSBuild.exe``. Click **OK** on all windows to apply the changes.
 
 1. Quantizing to Other Precisions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -46,8 +46,8 @@ The custom operations library was developed based on Linux and Windows.
 To use this feature, the ``quant_format`` should be set to VitisQuantFormat.QDQ. You might have noticed that in both the recommended NPU_CNN and NPU_Transformer configurations, the ``quant_format`` is set to QuantFormat.QDQ. NPU targets that support acceleration for models quantized to INT8/UINT8, do not support other precisions.
 
 .. note::
-    
-     When the Quant_Type is Int4/UInt4, the onnxruntime version must be 1.19.0 or higher. Only the onnxruntime native "CalibrationMethod" is supported (MinMax, Percentile), and the quant_format is required to be QuantFormat.  
+
+     When the Quant_Type is Int4/UInt4, the onnxruntime version must be 1.19.0 or higher. Only the onnxruntime native "CalibrationMethod" is supported (MinMax, Percentile), and the quant_format is required to be QuantFormat.
 
 1.1 Quantizing Float32 Models to Int16 or Int32
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -107,7 +107,7 @@ The quantizer also supports quantizing Float32 models to BFP16 data formats. The
    )
 
 .. note::
-    
+
      When inference with ONNX Runtime, we need to register the custom op's so(Linux) or dll(Windows) file in the ORT session options.
 
 .. code:: python
@@ -115,7 +115,7 @@ The quantizer also supports quantizing Float32 models to BFP16 data formats. The
     import onnxruntime
     from quark.onnx import get_library_path as vai_lib_path
 
-    # Also We can use the GPU configuration: 
+    # Also We can use the GPU configuration:
     # device='cuda:0'
     # providers = ['CUDAExecutionProvider']
 
@@ -169,12 +169,12 @@ For models in Float16, we recommend setting ``convert_fp16_to_fp32`` to True. Th
 Supported Op Type
 -----------------
 
-.. _summary-table-1:
+.. _quark-onnx-supported-ops:
 
 Summary Table
 ~~~~~~~~~~~~~
 
-Table: List of Quark ONNX Supported Quantized Ops 
+Table: List of Quark ONNX Supported Quantized Ops
 
 +-----------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 | Supported Ops         | Comments                                                                                                                                                                                                  |

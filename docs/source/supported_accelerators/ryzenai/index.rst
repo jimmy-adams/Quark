@@ -1,7 +1,7 @@
-Quark for Ryzen AI platform
-===========================
+Quark for Ryzen AI NPU
+======================
 
-Here you will find references on how you can leverage Quark to seamlessly run quantized models on the Ryzen AI platform.
+Here you will find references on how you can leverage Quark to seamlessly run quantized models on the Ryzen AI NPU.
 Ryzen AI leverages ONNX models to represent models and execute them through ONNX Runtime.
 
 To help you get started, we also have examples at the :ref:`ONNX Examples <ryzenai_onnx_examples>` page!

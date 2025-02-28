@@ -81,7 +81,7 @@ Until downstream libraries support Quark quantized models, one may export models
 
 In the ``config.json``, such an export results in using ``"quant_method": "awq"``, that can e.g. be loaded through `AutoAWQ <https://github.com/casper-hansen/AutoAWQ>`__ in `Transformers library <https://huggingface.co/docs/transformers/main/en/quantization/awq#awq>`__.
 
-Loading quantized models saved in Hugging Face format (safetensors format) 
+Loading quantized models saved in Hugging Face format (safetensors format)
 --------------------------------------------------------------------------
 
 Quark provides the importing function for `HF format` export files. In other words, these files can be reloaded into Quark. After reloading, the weights of the quantized operators in the model are stored in the real_quantized format.

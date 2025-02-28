@@ -99,6 +99,7 @@ const
 Controlnet
 conv
 Conv
+Convs
 ConvertAvgPoolToDPUVersion
 ConvertBNToConv
 ConvertClipToRelu
@@ -158,6 +159,7 @@ dynmaic
 EarlyStop
 elif
 EMA
+EmbeddingBag
 EnableSubgraph
 EnableVaimlBF
 EnableVaimlBF16
@@ -291,10 +293,12 @@ nbits
 nchw
 NCHW
 nd
+Netron
 nhwc
 nn
 NoInputQDQShared
 NonOverflow
+Normalizations
 npu
 NPU
 NPULimitationCheck
@@ -431,9 +435,7 @@ ROIs
 RoundType
 rst
 RuntimeException
-SafeTensor
 safetensors
-Safetensors
 SaveTensorHistFig
 ScaleType
 SDXL
