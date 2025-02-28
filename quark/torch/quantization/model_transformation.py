@@ -3,12 +3,18 @@
 # SPDX-License-Identifier: MIT
 #
 
+from collections import OrderedDict
 import fnmatch
+from functools import partial
+import torch
 import torch.nn as nn
+from torch.types import _dtype as DType
 from tqdm import tqdm
-from typing import Dict
+from typing import Any, Dict, Optional
+from types import MethodType
 from quark.torch.quantization.config.config import Config, QuantizationConfig
 from quark.torch.quantization.utils import set_op_by_name
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.nn.modules.quantize_embed import QuantEmbedding, QuantEmbeddingBag
@@ -34,6 +40,7 @@ def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
     named_modules = dict(model.named_modules(remove_duplicate=False))
     module_configs: Dict[str, QuantizationConfig] = {}
 
+    prepare_for_attention_quant(model, config)
     setup_config_per_layer(config, named_modules, module_configs)
     setup_kv_cache_config(config, named_modules, module_configs)
     in_place_replace_layer(model, config, named_modules, module_configs)
@@ -108,6 +115,72 @@ def setup_kv_cache_config(config: Config, named_modules: Dict[str, nn.Module],
                         if fnmatch.fnmatch(name, name_exclude_pattern):
                             module_configs[name].input_tensors = None
                             module_configs[name].weight = None
+
+
+def prepare_for_attention_quant(model: nn.Module, config: Config) -> None:
+
+    if config.softmax_quant_spec is not None:
+        if model.config._attn_implementation != "eager":
+            logger.warning(
+                "When model.config._attn_implementation != 'eager', the output of torch.nn.functional.softmax will not be quantized."
+            )
+        else:
+            logger.info("Add a quantize node to the output of each torch.nn.functional.softmax.")
+            for name, module in model.named_modules():
+                if name.endswith('attn') or name.endswith('attention'):
+                    module.prob_quantizer = FakeQuantizeBase.get_fake_quantize(config.softmax_quant_spec)
+
+                    original_softmax = nn.functional.softmax
+
+                    def q_softmax(prob_quantizer: FakeQuantizeBase,
+                                  input: torch.Tensor,
+                                  dim: Optional[int] = None,
+                                  _stacklevel: int = 3,
+                                  dtype: Optional[DType] = None) -> torch.Tensor:
+                        output = original_softmax(input, dim=dim, _stacklevel=_stacklevel, dtype=dtype).to(input.dtype)
+                        if prob_quantizer is not None:
+                            output = prob_quantizer(output)
+                        return output
+
+                    def patch_softmax(module: nn.Module, prob_quantizer: FakeQuantizeBase) -> None:
+
+                        original_forward = module.forward
+
+                        def q_softmax_forward(*args: Any, **kwargs: Any) -> Any:
+                            nn.functional.softmax = partial(q_softmax, prob_quantizer)
+                            try:
+                                output = original_forward(*args, **kwargs)
+                            finally:
+                                nn.functional.softmax = original_softmax
+                            return output
+
+                        def q_softmax_state_dict(self: Any,
+                                                 destination: Any = None,
+                                                 prefix: str = "",
+                                                 keep_vars: bool = False) -> Any:
+                            destination = (destination if destination is not None else OrderedDict()).__setattr__(
+                                '_metadata', OrderedDict()) or destination
+
+                            if self.prob_quantizer is not None and hasattr(self.prob_quantizer, 'scale'):
+                                key = prefix + 'prob_output_scale'
+                                destination[key] = self.prob_quantizer.scale.detach(
+                                ) if not keep_vars else self.prob_quantizer.scale
+
+                            prob_quantizer = self.prob_quantizer
+                            del self.prob_quantizer
+
+                            super(type(self), self).state_dict(destination=destination,
+                                                               prefix=prefix,
+                                                               keep_vars=keep_vars)
+
+                            self.prob_quantizer = prob_quantizer
+
+                            return destination
+
+                        module.forward = q_softmax_forward
+                        module.state_dict = MethodType(q_softmax_state_dict, module)  # type: ignore[assignment]
+
+                    patch_softmax(module, module.prob_quantizer)
 
 
 @log_errors

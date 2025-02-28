@@ -100,6 +100,7 @@ class Config(ConfigBase):
     :param Dict[str, QuantizationConfig] layer_type_quant_config: A dictionary mapping from layer types (e.g., nn.Conv2d, nn.Linear) to their quantization configurations.
     :param Dict[str, QuantizationConfig] layer_quant_config: A dictionary mapping from layer names to their quantization configurations, allowing for per-layer customization. Default is an empty dictionary.
     :param Dict[str, QuantizationConfig] kv_cache_quant_config: A dictionary mapping from layer names to kv_cache quantization configurations. Default is an empty dictionary.
+    :param Optional[QuantizationSpec] softmax_quant_spec: A quantization specifications of nn.functional.softmax output. Default is None.
     :param List[str] exclude: A list of layer names to be excluded from quantization, enabling selective quantization of the model. Default is an empty list.
     :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ and AWQ. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is None.
     :param QuantizationMode quant_mode: The quantization mode to be used (eager_mode or fx_graph_mode). Default is eager_mode.
@@ -118,6 +119,9 @@ class Config(ConfigBase):
 
     # A dictionary mapping from layer names to kv_cache quantization configurations.
     kv_cache_quant_config: Dict[str, QuantizationConfig] = field(default_factory=dict)
+
+    # A quantization specifications of nn.functional.softmax output.
+    softmax_quant_spec: Optional[QuantizationSpec] = None
 
     # A list of layer names to be excluded from quantization, enabling selective quantization of the model.
     exclude: List[str] = field(default_factory=list)

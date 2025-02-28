@@ -18,7 +18,7 @@ from configuration_preparation import get_config, get_export_config
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_utils.data_preparation import get_calib_dataloader
 from llm_eval.evaluation import eval_model
-from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer, prepare_for_moe_quant, prepare_for_attention_quant
+from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer, prepare_for_moe_quant
 
 
 def main(args: argparse.Namespace) -> None:
@@ -26,8 +26,6 @@ def main(args: argparse.Namespace) -> None:
     print("\n[INFO]: Loading model ...")
     model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu, args.model_attn_implementation)
     prepare_for_moe_quant(model)
-    if args.fp8_attention_quant:
-        prepare_for_attention_quant(model, is_dynamic=args.dynamic_fp8_attention_quant)
 
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
@@ -259,7 +257,6 @@ if __name__ == "__main__":
     parser.add_argument("--num_fewshot", type=int, default=None, metavar="N", help="Number of examples in few-shot context")
     parser.add_argument("--apply_chat_template", action="store_true", help="Providing `--apply_chat_template` without an argument will apply the default chat template to the prompt.")
     parser.add_argument("--fp8_attention_quant", action="store_true", help="Enable fp8 attention quantization")
-    parser.add_argument("--dynamic_fp8_attention_quant", action="store_true", help="Enable dynamic fp8 attention quantization, if not set use static fp8 attention quantization then")
     parser.add_argument("--use_mlperf_rouge", action="store_true")
     parser.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
 

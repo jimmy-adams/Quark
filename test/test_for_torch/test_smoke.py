@@ -240,7 +240,23 @@ def test_smoke_kv_cache_quant(global_config, kv_config):
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
+@pytest.mark.parametrize("global_config,softmax_quant_spec", [
+    (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, FP8_PER_TENSOR_SPEC),
+])
+def test_smoke_fp8_attn_quant(global_config, softmax_quant_spec):
+    '''
+    Test Features:
+        FP8 Attn Quant:        FP8 Attention Quant
+    '''
+    quant_config = Config(global_quant_config=global_config, softmax_quant_spec=softmax_quant_spec, exclude=EXCLUDE_LAYERS)
 
+    with torch.inference_mode():
+        with tempfile.TemporaryDirectory() as tmpdir:
+            exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
+            #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+            for multi_gpu in [False]:
+                model = quantize_model(quant_config, multi_gpu=multi_gpu)
+                exporter.export_safetensors_model(model, quant_config=quant_config)
 
 @pytest.mark.parametrize("global_config,observer_cls", [
     (DEFAULT_W_INT4_PER_TENSOR_CONFIG, PerTensorPercentileObserver),

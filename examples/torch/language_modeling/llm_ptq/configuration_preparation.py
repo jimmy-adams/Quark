@@ -143,7 +143,7 @@ def get_config(
         layer_quant_config[layer] = layer_config
 
     if fp8_attention_quant:
-        ATTN_SPEC = FP8_PER_TENSOR_SPEC
+        attn_qspec = FP8_PER_TENSOR_SPEC
 
         if model_type not in MODEL_NAME_Q_LAYERS_MAP.keys():
             raise ValueError(f"Q_proj configuration of {model_type} could not be supported automaticly,"
@@ -152,7 +152,10 @@ def get_config(
         q_layers_name = MODEL_NAME_Q_LAYERS_MAP[model_type]
         layer_quant_config[q_layers_name] = QuantizationConfig(input_tensors=global_quant_config.input_tensors,
                                                                weight=global_quant_config.weight,
-                                                               output_tensors=ATTN_SPEC)
+                                                               output_tensors=attn_qspec)
+    else:
+        attn_qspec = None
+
     # Set up `exclude`
     if "c4ai-command-r-08-2024" in model_dir.lower():  # no quantization for particular layer
         MODEL_NAME_EXCLUDE_LAYERS_MAP["cohere"].append("*2.down_proj")
@@ -211,6 +214,7 @@ def get_config(
         global_quant_config=global_quant_config,
         layer_quant_config=layer_quant_config,
         kv_cache_quant_config=kv_cache_quant_config,
+        softmax_quant_spec=attn_qspec,
         exclude=EXCLUDE_LAYERS,
         pre_quant_opt_config=pre_optimization_configs,
         algo_config=algo_config
