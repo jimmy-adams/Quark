@@ -10,15 +10,18 @@ from torch.fx import GraphModule, Node
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
-from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN
+from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN, SPLIT_OPS
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
-from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm2d_node, is_mean_node
+from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm2d_node, is_mean_node, is_split_node
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassBase
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
-__all__ = ['SplitQuantModuleCalledOverOnce', "ConvertBn2D2ConvQOPass", 'ConvertReduceMean2GapQOPass']
+__all__ = [
+    'SplitQuantModuleCalledOverOnce', "ConvertBn2D2ConvQOPass", 'ConvertReduceMean2GapQOPass',
+    'ConvertSplit2SliceQOPass'
+]
 
 
 class SplitQuantModuleCalledOverOnce(OptPassBase):
@@ -232,6 +235,100 @@ class ConvertReduceMean2GapQOPass(OptPassBase):
             [m.graph.erase_node(node) for node in to_delete_node]
             logger.info(
                 "Totally replace ops.aten.mean to ops.aten.adaptive_avg_pool2d count:\t{}.".format(count_replace_num))
+            m.graph.eliminate_dead_code()
+            m.recompile()
+        return m
+
+
+class ConvertSplit2SliceQOPass(OptPassBase):
+    '''
+    torch.split() in nn.Module, in the parsed GraphModule:
+    if use case like this: torch.split(x, [8, 16, 4, 4], 1):
+        torch.ops.aten.split_with_sizes.default(x, [8, 16, 4, 4], 1)
+    if use case like this: torch.split(x, 8, dim=1):
+        torch.ops.aten.split.Tensor(x, 8, 1)
+
+    replace target:
+    slice.Tensor(Tensor tensor, int dim=0, int start, int end) -> Tensor
+    for the above example:
+    torch.ops.aten.split_with_sizes.default(x, [8, 16, 4, 4], 1)
+    will replaced to -->
+        slice_x_1 = torch.ops.aten.slice.Tensor(x, 1, 0, 8)
+        slice_x_2 = torch.ops.aten.slice.Tensor(x, 1, 8, 24)
+        slice_x_3 = torch.ops.aten.slice.Tensor(x, 1, 24, 28)
+        slice_x_4 = torch.ops.aten.slice.Tensor(x, 1, 28, 32)
+    torch.ops.aten.split.Tensor(x, 8, 1)
+    will replaced to -->
+        slice_x_1 = torch.ops.aten.slice.Tensor(x, 1, 0, 8)
+        slice_x_2 = torch.ops.aten.slice.Tensor(x, 1, 8, 16)
+        slice_x_3 = torch.ops.aten.slice.Tensor(x, 1, 16, 24)
+        slice_x_4 = torch.ops.aten.slice.Tensor(x, 1, 24, 32)
+    '''
+
+    def requires(self, graph_module: GraphModule) -> None:
+        pass
+
+    def _modify_meta_info(self, getitem_node: Node) -> None:
+        '''
+        The meta info may used by torch/fx/passes/utils/source_matcher_utils.py: get_source_partitions
+        this may influence the annotation procedure, so be careful to modify the meta info.
+        '''
+        assert getitem_node.meta.get("source_fn_stack", None) is not None
+        # may need change
+        getitem_node.meta["source_fn_stack"][-1] = (getitem_node.name, "slice")
+        return
+
+    def call(self, m: GraphModule) -> GraphModule:
+        op_split_with_sizes, ops_split = SPLIT_OPS
+        device = [module for module in m.parameters()][0].device
+        count_replace_num = 0  # used for track
+        to_delete_node = []
+        for node in m.graph.nodes:
+            if not is_split_node(node):
+                continue
+            split_node = node
+            split_dim = split_node.args[2]
+            # if case: ops.aten.split_with_sizes.default
+            if node.op == "call_function" and node.target == op_split_with_sizes:
+                split_size_list = split_node.args[1]
+                fake_tensor_dim = [x.shape[split_dim] for x in split_node.meta['val']]
+                assert fake_tensor_dim == split_size_list
+            elif node.op == "call_function" and node.target == ops_split:
+                split_size = split_node.args[1]  # e.g 8, 10
+                dim_size = int(split_node.args[0].meta['val'].shape[split_dim])
+                chunk_num = dim_size // split_size
+                split_size_list = [split_size for _ in range(chunk_num)]
+                if dim_size % split_size != 0:
+                    split_size_list.append(dim_size % split_size)
+                fake_tensor_dim = [x.shape[split_dim] for x in split_node.meta['val']]
+                assert fake_tensor_dim == split_size_list
+            else:
+                raise NotImplementedError("This kind of split not implemented")
+
+            starts = [sum(split_size_list[:i]) for i in range(len(split_size_list))]
+            ends = [sum(split_size_list[:i + 1]) for i in range(len(split_size_list))]
+            input_node = split_node.args[0]
+            for each_result_node, _ in split_node.users.items():
+                assert isinstance(each_result_node.target, type(operator.getitem))
+                out_idx = each_result_node.args[1]
+                start_idx, end_idx = starts[out_idx], ends[out_idx]
+                to_delete_node.append(each_result_node)
+                with m.graph.inserting_after(input_node):
+                    slice_node = m.graph.create_node(
+                        'call_function',
+                        torch.ops.aten.slice.Tensor,  # type: ignore[attr-defined]
+                        (input_node, split_dim, start_idx, end_idx),
+                        {})  # (input: x, dim: 1, st: 0,  end:10)
+                    slice_node.meta = each_result_node.meta  # TODO use deepcopy future
+                    self._modify_meta_info(slice_node)
+                    each_result_node.replace_all_uses_with(slice_node)
+            to_delete_node.append(split_node)
+            count_replace_num += 1
+        if count_replace_num:
+            [m.graph.erase_node(node) for node in to_delete_node]
+            logger.info(
+                f"Number of nodes with call_function ops.aten.[split_with_sizes/split] replaced to nodes calling ops.aten.slice: {count_replace_num}."
+            )
             m.graph.eliminate_dead_code()
             m.recompile()
         return m

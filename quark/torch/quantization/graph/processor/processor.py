@@ -31,15 +31,15 @@ STATIC_OPS = [
     "element_arithmetic",  # elementary arithmetic: addition(+), subtraction(-), multiplication(*), division(/).
     'mean',
     'sum',  # the sum of all elements in input tensor.
+    # Activations that may modify the value but do not influence shape.
     'clip',  # torch.clip()  torch.clamp()
-    # activation
     'hardtanh',
     'relu_act',  # nn.{ReLU, ReLU6}, functional.{relu, relu6}
     'sigmoid',
     'softmax',
-    # concat
-    'cat',
-    # shape
+    # Operations changing shape.
+    'cat',  # concat, slice
+    'slice',  # e.g: a[:, 0:10,:,:]
     'shape_change',  # ops.aten.(reshpe, permute,unsqueeze,squeeze)
 ]
 

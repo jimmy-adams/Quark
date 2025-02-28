@@ -17,9 +17,10 @@ from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, Quant
 from quark.torch.quantization.graph.processor.processor import _pre_quant_optimize
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
-from quark.torch.quantization.graph.torch_utils import is_clip_node, is_relu_act_node, is_mean_node, is_adaptive_avg_pool_node
+from quark.torch.quantization.graph.torch_utils import is_clip_node, is_relu_act_node, is_mean_node, is_adaptive_avg_pool_node, is_split_node, is_slice_node, SPLIT_OPS
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_after_qt
+import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_befor_qt
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
 from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
@@ -287,6 +288,7 @@ def test_torch_sg_bn2d_to_conv2d_optim_strategy():
     For better allign with hw requirements for deployment,
     transfer one single batchnorm2d to conv2d.
     '''
+    torch.cuda.empty_cache()
     float_model = TinyConvertBn2ConvModel().to(torch_device).eval()
     example_inputs = (torch.rand(1, 3, 64, 64).to(torch_device), )
     # session 1
@@ -482,6 +484,84 @@ def test_mean_2_pooling_strategy(tmpdir: str):
 
 
 
+'''
+convert split to slice:
+'''
+class TinyConvertSplit2Slice(nn.Module):
+    def __init__(self):
+        super(TinyConvertSplit2Slice, self).__init__()
+        self.conv = nn.Conv2d(16, 32, kernel_size=3, stride=1, padding=1, bias=True)
+
+    def forward(self, x):
+        # input quant
+        x1 = self.conv(x)  # weight, bias, out
+        x2 = self.conv(x)  # weight, bias, out
+        x3, x4, x5, x6 = torch.split(x1, [8, 16, 4, 4], 1)  # out1, out2, out3, out4
+        # torch.ops.aten.split_with_sizes.default(conv2d, [8, 16, 4, 4], 1)
+        x7, x8, x9, x10 = torch.split(x2, 8, dim=1)  # out1, out2, out3, out4
+        # torch.ops.aten.split.Tensor(conv2d_1, 8, 1)
+        x11 = torch.cat([x3, x4, x5, x6], dim=1)  # out
+        x12 = torch.cat([x7, x8, x9, x10], dim=1)  # out
+        return x11, x12
+
+@use_temporary_directory
+def test_torch_convert_split_2_slice_strategy(tmpdir: str):
+    '''
+    For better allign with hw requirements for deployment,
+    transfer one clip node to relu  node after quantization.
+    '''
+    torch.cuda.empty_cache()
+    float_model = TinyConvertSplit2Slice().to(torch_device).eval()
+    example_inputs = (torch.rand(1, 16, 28, 28).to(torch_device), )
+    out = float_model(example_inputs[0])
+    # ========== unit test ConvertSplit2SliceQOPass ===============
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    # graph_model = torch.export.export_for_training(float_model, example_inputs).module() # TODO torch2.5
+    op_split_count, op_split_with_sizes_count = 0, 0
+    for n in graph_model.graph.nodes:
+        if is_split_node(n):
+            if n.target == SPLIT_OPS[0]:
+                op_split_with_sizes_count += 1
+            if n.target == SPLIT_OPS[1]:
+                op_split_count += 1
+    assert op_split_with_sizes_count == 1 and op_split_count == 1
+    graph_model = opt_befor_qt.ConvertSplit2SliceQOPass()(graph_model)
+    op_all_split_count, op_slice_count = 0, 0
+    for n in graph_model.graph.nodes:
+        if is_split_node(n):
+            op_all_split_count += 1
+        if is_slice_node(n):
+            op_slice_count += 1
+    assert op_all_split_count == 0
+    assert op_slice_count == 8
+    graph_out = graph_model(example_inputs[0])
+    assert all([torch.allclose(x[0], x[1]) for x in zip(out, graph_out)])
+
+    # ========== test the whole quant pipline ===============
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    quantizer = ModelQuantizer(quant_config)
+    quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+    op_all_split_count, op_slice_count = 0, 0
+    for n in quantized_model.graph.nodes:
+        if is_split_node(n):
+            op_all_split_count += 1
+        if is_slice_node(n):
+            op_slice_count += 1
+    assert op_all_split_count == 0
+    assert op_slice_count == 8
+
+    count_quantizer = 0
+    for module in quantized_model.modules():
+        if isinstance(module, ScaledFakeQuantize):
+            count_quantizer += 1
+    assert count_quantizer == 17
+    opt_graph_module = quantizer.freeze(quantized_model.eval())
+    opt_graph_module(example_inputs[0])
+    torch.onnx.export(opt_graph_module, *example_inputs, tmpdir + "/split2slice.onnx")
+    torch.cuda.empty_cache()
+
+
+
 if __name__ == "__main__":
     torch.cuda.empty_cache()
     test_torch_module_used_over_once_optim_strategy()
@@ -489,4 +569,5 @@ if __name__ == "__main__":
     test_use_over_once_module_optim()
     test_torch_clip_2_relu_optim_strategy()
     test_mean_2_pooling_strategy()
+    test_torch_convert_split_2_slice_strategy()
     torch.cuda.empty_cache()

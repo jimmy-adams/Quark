@@ -40,6 +40,7 @@ BATCHNORM_OPS_W_TRAIN = [
 # without training
 BATCHNORM_OPS_WO_TRAIN = [ops.aten._native_batch_norm_legit_no_training.default]
 BATCHNORM_OPS = BATCHNORM_OPS_W_TRAIN + BATCHNORM_OPS_WO_TRAIN
+SPLIT_OPS = [ops.aten.split_with_sizes.default, ops.aten.split.Tensor]
 '''
 batch_norm:
     (input, weight, bias, running_mean, running_var, training, momentum, eps, cudnn_enabled) -> Tensor
@@ -156,6 +157,14 @@ def is_mean_node(n: torch.fx.Node) -> bool:
 
 def is_adaptive_avg_pool_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in [ops.aten.adaptive_avg_pool2d.default]
+
+
+def is_split_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in SPLIT_OPS
+
+
+def is_slice_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.slice.Tensor]
 
 
 # ------------------------QAT -----------------

@@ -14,7 +14,7 @@ from torch.fx import Node
 from torch.ao.quantization.fx.utils import get_new_attr_name_with_prefix
 from torch.fx.passes.utils.source_matcher_utils import (SourcePartition, get_source_partitions)
 from quark.torch.quantization.graph.torch_utils import is_relu_act_node, is_hardtanh_act_node, is_sigmoid_node, \
-    is_reshape_node, is_permute_node, is_squeeze_node, is_unsqueeze_node, is_conv_like_node, is_call_module_node, is_cat_node
+    is_reshape_node, is_permute_node, is_squeeze_node, is_unsqueeze_node, is_conv_like_node, is_call_module_node, is_cat_node, is_slice_node
 from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
@@ -790,6 +790,39 @@ def _annotate_cat(
             continue
 
         cat_node.meta["quantization_annotation"] = QuantizationAnnotation(
+            input_qspec_map=input_qspec_map, output_qspec=get_output_act_qspec(quantization_config), _annotated=True)
+
+        _mark_nodes_as_annotated(partition)
+        annotated_partitions.append(partition)
+    return annotated_partitions
+
+
+@register_annotator("slice")
+def _annotate_slice(
+    gm: torch.fx.GraphModule,
+    quantization_config: Optional[QuantizationConfig],
+    filter_fn: Optional[Callable[[Node], bool]] = None,
+) -> Optional[List[List[Node]]]:
+    annotated_partitions = []
+    for node in gm.graph.nodes:
+        if not is_slice_node(node):
+            continue
+        slice_node = node
+        input_qspec_map: Dict[Node, Optional[QuantizationSpec]] = {}
+        input_act = slice_node.args[0]
+        assert isinstance(input_act, Node)
+        if qspec := get_input_act_qspec(quantization_config):
+            input_qspec_map[input_act] = qspec
+
+        partition = [slice_node]
+        # TODO hope to use QuantStub and DeQuantStub in the future
+        if _is_annotated(partition) or any(_is_skip_quant_node(node) for node in partition):
+            continue
+
+        if filter_fn and any(not filter_fn(n) for n in partition):
+            continue
+
+        slice_node.meta["quantization_annotation"] = QuantizationAnnotation(
             input_qspec_map=input_qspec_map, output_qspec=get_output_act_qspec(quantization_config), _annotated=True)
 
         _mark_nodes_as_annotated(partition)
