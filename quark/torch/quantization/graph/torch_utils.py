@@ -7,11 +7,21 @@ import types
 import torch
 import torch.fx
 from torch import ops  # type: ignore[attr-defined]
-from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
+from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.shares.utils.log import ScreenLogger
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
 logger = ScreenLogger(__name__)
+'''
+NOTE for better development, all ops type check should be here
+'''
+
+# Quark inner module
+QUANT_CONV_WITH_BN = (QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d)
+QUANT_CONV_WO_BN = (QuantLinear, QuantConv2d, QuantConvTranspose2d)
+QUANT_CONV_LIKE_MODULE = QUANT_CONV_WITH_BN + QUANT_CONV_WO_BN
 
 # NOTE different torch version and device may parse to different ops
 LINEAR_OPS = [ops.aten.linear.default]
@@ -21,7 +31,7 @@ CONV3D_OPS = [ops.aten.conv3d.default]
 CONVTRANSPOSE2D_OPS = [ops.aten.conv_transpose2d.input]
 # the possible dropout ops that parse from nn.Dropout()
 DROPOUT_OPS = [ops.aten.dropout.default, ops.aten.dropout_.default, ops.aten.native_dropout.default]
-CAT_OPS = [ops.aten.cat.default]
+CAT_OPS = [ops.aten.cat.default, ops.aten.concatenate.default, ops.aten.concat.default]
 # return type -> (Tensor, Tensor)
 '''
 # the possible batchnorm ops that parse from nn.BatchNorm2d()
@@ -97,7 +107,7 @@ def is_convtranspose2d_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in CONVTRANSPOSE2D_OPS
 
 
-def is_batchnorm2d_node(n: torch.fx.Node) -> bool:
+def is_batchnorm_node(n: torch.fx.Node) -> bool:
     """
     Return whether the node refers to an aten batch_norm op.
     """
@@ -167,12 +177,16 @@ def is_slice_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in [ops.aten.slice.Tensor]
 
 
+# def is_layernorm_node(n: torch.fx.Node) -> bool:
+#     return n.op == "call_function" and n.target in [ops.aten.layer_norm.default]
+
+
 # ------------------------QAT -----------------
 # During train, enable bn update
 # During eval, disable bn update
 def _active_bn_(model: torch.fx.GraphModule, enable: bool = True) -> None:
     for module in model.modules():
-        if isinstance(module, QuantizedConvBatchNorm2d):
+        if isinstance(module, QUANT_CONV_WITH_BN):
             if enable is True:
                 module.update_bn_stats()
             else:

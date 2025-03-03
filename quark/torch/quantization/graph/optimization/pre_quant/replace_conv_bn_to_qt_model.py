@@ -4,10 +4,11 @@
 #
 import torch
 import operator
+from typing import List
 from torch.fx import GraphModule, Node
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 # from torch.nn.utils.fusion import fuse_conv_bn_weights
-from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm2d_node
+from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm_node
 from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN
 from quark.torch.quantization.graph.optimization.utils import is_all_nodes_save_parameters
 from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
@@ -35,9 +36,9 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> GraphModule:
     count_replace_num = 0  # used for track
     recognized_but_not_optimized = 0
     quant_module_id_2_name: dict[str, str] = {}
-    need_to_delete_node = []
+    need_to_delete_node: List[Node] = []
     for n in m.graph.nodes:
-        if not is_batchnorm2d_node(n):
+        if not is_batchnorm_node(n):
             continue
         bn_node = n
         maybe_conv_node = bn_node.args[0]
@@ -96,6 +97,8 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> GraphModule:
             for next_node in bn_node.users:
                 to_delete_node.insert(0, next_node)
         if used_param_id in quant_module_id_2_name:
+
+            need_to_delete_node = to_delete_node + need_to_delete_node
             # exist share param
             convbn_name = quant_module_id_2_name[used_param_id]
         else:  # instance a QuantizedConvBatchNorm2d
@@ -161,8 +164,7 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> GraphModule:
             setattr(m, convbn_name, conv_module)
             quant_module_id_2_name[used_param_id] = convbn_name
             count_replace_num += 1
-
-        need_to_delete_node += to_delete_node
+            need_to_delete_node += to_delete_node
         with m.graph.inserting_after(input_activation_node):
             convbn_node = m.graph.create_node('call_module', convbn_name, (input_activation_node, ), {})
             # TODO try to use deepcopy inthe future

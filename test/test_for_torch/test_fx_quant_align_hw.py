@@ -11,7 +11,7 @@ import torch.nn as nn
 from torch._export import capture_pre_autograd_graph
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.graph.processor.processor import _pre_quant_optimize
@@ -21,6 +21,7 @@ from quark.torch.quantization.graph.torch_utils import is_clip_node, is_relu_act
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_after_qt
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_befor_qt
+from quark.torch.quantization.graph.optimization.pre_quant.fold_bn_after_concat import fold_bn_after_concat
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
 from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
@@ -498,7 +499,7 @@ class TinyConvertSplit2Slice(nn.Module):
         x2 = self.conv(x)  # weight, bias, out
         x3, x4, x5, x6 = torch.split(x1, [8, 16, 4, 4], 1)  # out1, out2, out3, out4
         # torch.ops.aten.split_with_sizes.default(conv2d, [8, 16, 4, 4], 1)
-        x7, x8, x9, x10 = torch.split(x2, 8, dim=1)  # out1, out2, out3, out4
+        x7, x8, x9, x10 = torch.split(x2, 9, dim=1)  # out1, out2, out3, out4
         # torch.ops.aten.split.Tensor(conv2d_1, 8, 1)
         x11 = torch.cat([x3, x4, x5, x6], dim=1)  # out
         x12 = torch.cat([x7, x8, x9, x10], dim=1)  # out
@@ -508,7 +509,7 @@ class TinyConvertSplit2Slice(nn.Module):
 def test_torch_convert_split_2_slice_strategy(tmpdir: str):
     '''
     For better allign with hw requirements for deployment,
-    transfer one clip node to relu  node after quantization.
+    transfer one split node to multi slice node before quantization.
     '''
     torch.cuda.empty_cache()
     float_model = TinyConvertSplit2Slice().to(torch_device).eval()
@@ -562,6 +563,198 @@ def test_torch_convert_split_2_slice_strategy(tmpdir: str):
 
 
 
+'''
+if (transposeconv, linear, conv2c)'s output folled by: concat -> batchnorm
+then: merge the bn to (transposeconv, linear, conv2c)
+'''
+class Tiny_Fold_Batch_Norm_After_Concat_Model(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Conv2d(3, 48, kernel_size=3, stride=1, padding=0)
+
+        self.conv_transpose1 = nn.ConvTranspose2d(16, 16, kernel_size=3, stride=2, padding=0, bias=None)
+        self.conv_transpose2 = nn.ConvTranspose2d(16, 16, kernel_size=3, stride=2, padding=0)
+        self.conv_transpose3 = nn.ConvTranspose2d(16, 16, kernel_size=3, stride=2, padding=0)
+        self.bn1 = nn.BatchNorm2d(48)
+
+        self.conv1 = nn.Conv2d(24, 24, kernel_size=3, stride=1, padding=0)
+        self.conv2 = nn.Conv2d(24, 24, kernel_size=3, stride=1, padding=0)
+        self.bn2 = nn.BatchNorm2d(48)
+
+    def forward(self, x):
+        x = self.conv(x)   # input, weight, bias output: 4
+        x1, x2, x3 = torch.split(x, [16, 16, 16], 1)  # out1, out2, out3: 3
+
+        # called once
+        x1 = self.conv_transpose1(x1)  # weight, bias, output: 3
+        x2 = self.conv_transpose2(x2)  # weight, bias, output: 3
+        x3 = self.conv_transpose3(x3)  # weight, bias, output: 3
+        x = torch.concatenate([x1, x2, x3], dim=1)  # output: 1
+        x = self.bn1(x)  # merged
+
+        x1, x2, x3 = torch.split(x, [16, 16, 16], 1)  # out1, out2, out3: 3
+        # called twice
+        x1 = self.conv_transpose1(x1)   # weight, bias, output: 3
+        x2 = self.conv_transpose2(x2)   # weight, bias, output: 3
+        x3 = self.conv_transpose3(x3)   # weight, bias, output: 3
+        x = torch.concatenate([x1, x2, x3], dim=1)   # output: 1
+        x = self.bn1(x)
+
+        x1, x2 = torch.split(x, 24, 1)     # out1, out2: 2
+        # called once
+        x1 = self.conv1(x1)  # weight, bias, output: 3
+        x2 = self.conv2(x2)  # weight, bias, output: 3
+        x = torch.concat([x1, x2], dim=1)  # output: 1
+        x = self.bn2(x)
+
+        x1, x2 = torch.split(x, 24, 1)  # out1, out2: 2
+        # called once
+        x1 = self.conv1(x1)  # weight, bias, output: 3
+        x2 = self.conv2(x2)  # weight, bias, output: 3
+        x = torch.concat([x1, x2], dim=1)   # output: 1
+        x = self.bn2(x)
+        return x
+
+@use_temporary_directory
+def test_torch_fold_bn_after_concat_strategy(tmpdir: str):
+    '''
+    For better allign with hw requirements for deployment,
+    before:
+        (conv2d, transposed2d, linear) -> concat -> bn
+    after:
+        (conv2d, transposed2d, linear) -> concat
+
+    example:
+        before:
+          conv  transposeconv2d
+            |     |
+               cat
+                |
+               BN
+        after optimization:
+          conv  transposeconv2d
+            |     |
+               cat
+                |
+                |
+    '''
+    torch.cuda.empty_cache()
+    float_model = Tiny_Fold_Batch_Norm_After_Concat_Model().to(torch_device).eval()
+    example_inputs = (torch.rand(1, 3, 28, 28).to(torch_device), )
+    out = float_model(example_inputs[0])
+    # ========== unit fold_bn_after_concat ===============
+    # graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = fold_bn_after_concat(graph_model)
+    graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
+    out1 = graph_model.eval()(example_inputs[0])
+    assert torch.allclose(out, out1, atol=1e-7)
+    count_QuantizedConvBatchNorm2d, count_QuantConvTransposeBatchNorm2d = 0, 0
+    for module in graph_model.modules():
+        if isinstance(module, QuantizedConvBatchNorm2d):
+            count_QuantizedConvBatchNorm2d += 1
+        if isinstance(module, QuantConvTransposeBatchNorm2d):
+            count_QuantConvTransposeBatchNorm2d += 1
+    assert count_QuantizedConvBatchNorm2d == 2
+    assert count_QuantConvTransposeBatchNorm2d == 3
+
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        quantizer = ModelQuantizer(each_quant_config)
+        graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+        quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+        out_2 = quantized_model.eval()(example_inputs[0])
+        if each_quant_config == emp_quant_config:
+            assert torch.allclose(out, out_2, atol=1e-7)
+        count_quantizer, count_QuantizedConvBatchNorm2d, count_QuantConvTransposeBatchNorm2d = 0, 0, 0
+        for module in quantized_model.modules():
+            if isinstance(module, QuantizedConvBatchNorm2d):
+                count_QuantizedConvBatchNorm2d += 1
+            if isinstance(module, QuantConvTransposeBatchNorm2d):
+                count_QuantConvTransposeBatchNorm2d += 1
+            if isinstance(module, ScaledFakeQuantize):
+                count_quantizer += 1
+        assert count_QuantizedConvBatchNorm2d == 4
+        assert count_QuantConvTransposeBatchNorm2d == 6
+        assert count_quantizer in [48, 0]
+        opt_graph_module = quantizer.freeze(quantized_model.eval())
+        opt_graph_module(example_inputs[0])
+        torch.onnx.export(opt_graph_module, *example_inputs, tmpdir + "/fold_bn_afterconcat.onnx")
+    torch.cuda.empty_cache()
+
+
+'''
+if transposed2d 's group is not 1, can not perform fold
+'''
+class Tiny_Bn_After_Concat_Model(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv_transpose1 = nn.ConvTranspose2d(16, 16, kernel_size=3, groups=2)
+        self.conv_transpose2 = nn.ConvTranspose2d(16, 16, kernel_size=3, padding=0)
+        self.conv_transpose3 = nn.ConvTranspose2d(16, 16, kernel_size=3, padding=0)
+        self.bn1 = nn.BatchNorm2d(48)
+        self.relu_1 = nn.ReLU()
+        self.relu_2 = nn.ReLU6()
+        self.bn2 = nn.BatchNorm2d(96)
+
+    def forward(self, x):             # input :1
+        x1 = self.conv_transpose1(x)  # weight, bias, output: 3
+        x2 = self.conv_transpose2(x)  # weight, bias, output: 3
+        x3 = self.conv_transpose3(x)  # weight, bias, output: 3
+        x = torch.concatenate([x1, x2, x3], dim=1)  # output: 1
+        x = self.bn1(x)  # can not be merged/ replaced to conv2d weight, bias, output: 3
+        x1 = self.relu_1(x)  # output: 1
+        x2 = self.relu_2(x)  # output: 1
+        x = torch.concatenate([x1, x2], dim=1)  # output: 1
+        x = self.bn2(x)  # weight, bias, output: 3
+        return x
+
+@use_temporary_directory
+def test_not_fold_bn_after_concat_strategy(tmpdir: str):
+    '''
+    In this example, as transposedconv2d's group is not 1, so can not perform fold bn
+    '''
+    torch.cuda.empty_cache()
+    float_model = Tiny_Bn_After_Concat_Model().to(torch_device).eval()
+    example_inputs = (torch.rand(1, 16, 28, 28).to(torch_device), )
+    out = float_model(example_inputs[0])
+    # ========== unit fold_bn_after_concat ===============
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = fold_bn_after_concat(graph_model)
+    graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
+    out1 = graph_model.eval()(example_inputs[0])
+    assert torch.allclose(out, out1, atol=1e-7)
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        quantizer = ModelQuantizer(each_quant_config)
+        graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+        quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+        out_2 = quantized_model.eval()(example_inputs[0])
+        if each_quant_config == emp_quant_config:
+            assert torch.allclose(out, out_2, atol=1e-7)
+        count_quantizer, count_QuantConvTranspose2d, count_QuantConv2d = 0, 0, 0
+        for module in quantized_model.modules():
+            if isinstance(module, QuantConvTranspose2d):
+                count_QuantConvTranspose2d += 1
+            if isinstance(module, ScaledFakeQuantize):
+                count_quantizer += 1
+            if isinstance(module, QuantConv2d):
+                count_QuantConv2d += 1
+        assert count_QuantConvTranspose2d == 3
+        assert count_QuantConv2d == 2
+        assert count_quantizer in [20, 0]
+        opt_graph_module = quantizer.freeze(quantized_model.eval())
+        torch.onnx.export(opt_graph_module, *example_inputs, tmpdir + "/not_fold_bn_afterconcat.onnx")
+    torch.cuda.empty_cache()
+
+
+
+
 if __name__ == "__main__":
     torch.cuda.empty_cache()
     test_torch_module_used_over_once_optim_strategy()
@@ -570,4 +763,6 @@ if __name__ == "__main__":
     test_torch_clip_2_relu_optim_strategy()
     test_mean_2_pooling_strategy()
     test_torch_convert_split_2_slice_strategy()
+    test_torch_fold_bn_after_concat_strategy()
+    test_not_fold_bn_after_concat_strategy()
     torch.cuda.empty_cache()

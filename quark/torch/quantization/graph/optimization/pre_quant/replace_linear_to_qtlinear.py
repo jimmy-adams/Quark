@@ -2,6 +2,7 @@
 # Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+from typing import List
 from torch.fx import GraphModule, Node
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
@@ -27,7 +28,7 @@ def replace_linear_qtlinear(m: GraphModule) -> GraphModule:
     recognized_but_not_optimized = 0
     quant_module_id_2_name: dict[str, str] = {}
     device = [module for module in m.parameters()][0].device  # cpu/gpu
-    need_to_delete_node = []
+    need_to_delete_node: List[Node] = []
     for n in m.graph.nodes:
         if not is_linear_node(n):
             continue
@@ -56,6 +57,7 @@ def replace_linear_qtlinear(m: GraphModule) -> GraphModule:
         to_delete_node = [linear_node]
         # Process node need to be deleted
         if used_param_id in quant_module_id_2_name:
+            need_to_delete_node = to_delete_node + need_to_delete_node
             # exist share param
             quant_linear_name = quant_module_id_2_name[used_param_id]
         else:  # instance a QuantLinear
@@ -78,7 +80,7 @@ def replace_linear_qtlinear(m: GraphModule) -> GraphModule:
             setattr(m, quant_linear_name, quantized_linear)
             quant_module_id_2_name[used_param_id] = quant_linear_name
             count_replace_num += 1
-        need_to_delete_node += to_delete_node
+            need_to_delete_node += to_delete_node
         with m.graph.inserting_after(input_activation_node):
             quant_linear_node = m.graph.create_node('call_module', quant_linear_name, (input_activation_node, ), {})
             # TODO try to use deepcopy inthe future

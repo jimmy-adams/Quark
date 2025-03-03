@@ -7,12 +7,10 @@ import operator
 from typing import Tuple
 import copy
 from torch.fx import GraphModule, Node
-from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
-from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
-from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN, SPLIT_OPS
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN, SPLIT_OPS, QUANT_CONV_LIKE_MODULE
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
-from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm2d_node, is_mean_node, is_split_node
+from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm_node, is_mean_node, is_split_node
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassBase
 from quark.shares.utils.log import ScreenLogger
 
@@ -34,7 +32,7 @@ class SplitQuantModuleCalledOverOnce(OptPassBase):
         For better deployment for AMD's specific hardware, e.g IPU
         if one module used over one in forward, we will instance a quant module for each all proceduce
         '''
-        need_process_qt_module = (QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantizedConvBatchNorm2d)
+        need_process_qt_module = QUANT_CONV_LIKE_MODULE
         device = [module for module in m.parameters()][0].device  # cpu/gpu
         qt_module_target = set()
 
@@ -102,9 +100,18 @@ class ConvertBn2D2ConvQOPass(OptPassBase):
         count_replace_num = 0  # used for track
         to_delete_node = []
         for n in m.graph.nodes:
-            if not is_batchnorm2d_node(n):
+            if not is_batchnorm_node(n):
                 continue
             bn_node = n
+
+            # TODO translate to linear/conv2d
+            if hasattr(bn_node, 'meta') and bn_node.meta.get('val') is not None:
+                fake_tensor = bn_node.meta['val'] if not isinstance(bn_node.meta['val'],
+                                                                    tuple) else bn_node.meta['val'][0]
+                if len(fake_tensor.shape) != 4:
+                    logger.info("Currently not support bn1d transfer to conv1d/linear")
+                    continue
+
             parent_node = bn_node.args[0]
             if is_conv2d_node(parent_node):
                 raise ValueError(

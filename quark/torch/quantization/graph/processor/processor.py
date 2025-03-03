@@ -11,39 +11,17 @@ from quark.torch.quantization.config.config import QuantizationConfig, Config
 from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, apply_pre_hw_constrain_passes, apply_post_hw_constrain_passes
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor_utils import _convert_scalars_to_attrs
-from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR
+from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR, STATIC_OPS
 from quark.torch.quantization.graph.processor.processor_utils import propagate_annotation
 from quark.torch.quantization.graph.torch_utils import allow_exported_model_train_eval
-from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
+from quark.torch.quantization.graph.torch_utils import QUANT_CONV_WITH_BN
 from quark.shares.utils.log import ScreenLogger
 # from quark.torch.quantization.graph.optimization.remove_dropout_node import RemoveDropoutNode
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
 logger = ScreenLogger(__name__)
 
-STATIC_OPS = [
-    "quantized_convbn_act",  # include [QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d]
-    "convlike_act",
-    "add_act",
-    'quantized_convbn_wo_act',  # include [QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d]
-    "convlike",
-    "avg_pool2d",  # include torch.nn.{Adaptive}AvgPool2d, F.{adaptive_}avg_pool2d
-    "max_pool2d",
-    "element_arithmetic",  # elementary arithmetic: addition(+), subtraction(-), multiplication(*), division(/).
-    'mean',
-    'sum',  # the sum of all elements in input tensor.
-    # Activations that may modify the value but do not influence shape.
-    'clip',  # torch.clip()  torch.clamp()
-    'hardtanh',
-    'relu_act',  # nn.{ReLU, ReLU6}, functional.{relu, relu6}
-    'sigmoid',
-    'softmax',
-    # Operations changing shape.
-    'cat',  # concat, slice
-    'slice',  # e.g: a[:, 0:10,:,:]
-    'shape_change',  # ops.aten.(reshpe, permute,unsqueeze,squeeze)
-]
 
-
+# TODO remove this code later
 def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
     model = trans_opsfunc_2_quant_module(model)
     if hw_constrain:
@@ -58,6 +36,7 @@ def post_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) 
     return model
 
 
+# TODO remove this code later
 def transform_for_annotation(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     '''Prepare before annotation, for both PTQ and QAT'''
     model = _convert_scalars_to_attrs(model)
@@ -95,9 +74,9 @@ def freeze_model(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     After quantization, we need to export model (e.g onnx, torch.export),
     we regard the users will not need further calibration, training, optimization.
     '''
-    # 1 if find QuantizedConvBatchNorm2d, then merge bn to conv, let the forward like a naive conv
+    # 1 if find model type in QUANT_CONV_WITH_BN, then merge bn to conv, let the forward like a naive conv
     for module in model.modules():
-        if isinstance(module, QuantizedConvBatchNorm2d):
+        if isinstance(module, QUANT_CONV_WITH_BN):
             module.merge_bn_to_conv()
     # 2 if find dropout layer, delete them
     # model = RemoveDropoutNode().apply(model)
@@ -210,28 +189,6 @@ def mark_exclude_nodes(model: torch.fx.GraphModule, exclude: List[str]) -> List[
     # 1. start from grad_enabled(False) and end with grad_enabled(False)
     skip_quant_name = _mask_op_with_no_grad_no_quant(model=model)
     return masked_node + skip_quant_name
-
-
-def check_supported_model_and_config(model: torch.fx.GraphModule, config: Config) -> None:  # pragma: no cover
-    if not isinstance(model, torch.fx.GraphModule):
-        raise ValueError(
-            "Quark graph-based quantization requires a model inheriting from torch.fx.GraphModule but the provided model is not. Please check your model and refer to https://pytorch.org/docs/stable/fx.html and https://pytorch.org/docs/stable/export.html#torch.export.ExportedProgram.module."
-        )
-
-    if len(config.layer_quant_config) > 0:
-        raise NotImplementedError(
-            f"Quark quantization through fx.GraphModule (graph mode) currently does not support `layer_quant_config`, got {config.layer_quant_config}. Please use eager mode quantization for now."
-        )
-
-    if len(config.layer_type_quant_config) > 0:
-        raise NotImplementedError(
-            f"Quark quantization through fx.GraphModule (graph mode) currently does not support `layer_type_quant_config`, got {config.layer_type_quant_config}. Please use eager mode quantization for now."
-        )
-
-    if any(node.op == "call_module" for node in model.graph.nodes):
-        raise NotImplementedError(
-            "Quark quantizer in graph mode does not support non-flattened graphs that use `call_module` nodes within the graph, but the provided graph contains `call_module` nodes. Please use a flattened graph, typically obtained with `torch.export.export` (reference: https://pytorch.org/docs/stable/export.html), or please open an issue."
-        )
 
 
 def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:

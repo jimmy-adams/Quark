@@ -16,7 +16,8 @@ from quark.torch.quantization.config.config_verification import check_and_adjust
 from quark.torch.quantization.model_transformation import process_model_transformation
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
-from quark.torch.quantization.graph.processor.processor import prepare_quant_model, check_supported_model_and_config
+from quark.torch.quantization.graph.processor.processor import prepare_quant_model
+from quark.torch.quantization.graph.processor.pre_check_befor_quant import check_supported_model_and_config
 from quark.torch.quantization.graph.processor.processor import post_quant_optimize
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.mixin import QuantMixin

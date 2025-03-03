@@ -12,13 +12,30 @@ from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
+from quark.torch.quantization.graph.optimization.pre_quant.replace_transposeconv_bn_to_qt_model import replace_transposeconv2dbn_quantconv_module
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantConvTransposeBatchNorm2d
 import quark.torch.kernel  # noqa
 from torch._export import capture_pre_autograd_graph
 from quark.shares.utils.testing_utils import torch_device
 
 from quark.shares.utils.testing_utils import use_temporary_directory
 from pathlib import Path
+
+# init config
+INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                        qscheme=QSchemeType.per_tensor,
+                                        observer_cls=PerTensorMinMaxObserver,
+                                        symmetric=True,
+                                        scale_type=ScaleType.float,
+                                        round_method=RoundType.half_even,
+                                        is_dynamic=False)
+gb_quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
+                                     output_tensors=INT8_PER_TENSOR_SPEC,
+                                     weight=INT8_PER_TENSOR_SPEC,
+                                     bias=INT8_PER_TENSOR_SPEC)
+quant_config = Config(global_quant_config=gb_quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+
 
 def conv3x3(in_planes, out_planes, stride=1, groups=1, dilation=1):
     """3x3 convolution with padding"""
@@ -286,19 +303,6 @@ def test_quant_res18_and_export(tmpdir: str):
     model = resnet18(pretrained=None).to(torch_device).eval()
     example_inputs = (torch.rand(16, 3, 224, 224).to(torch_device), )
     graph_model = capture_pre_autograd_graph(model, example_inputs)
-    # init config
-    INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                            qscheme=QSchemeType.per_tensor,
-                                            observer_cls=PerTensorMinMaxObserver,
-                                            symmetric=True,
-                                            scale_type=ScaleType.float,
-                                            round_method=RoundType.half_even,
-                                            is_dynamic=False)
-    quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
-                                      output_tensors=INT8_PER_TENSOR_SPEC,
-                                      weight=INT8_PER_TENSOR_SPEC,
-                                      bias=INT8_PER_TENSOR_SPEC)
-    quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(quant_config)
 
     prepared_model = quantizer._prepare_model(graph_model)
@@ -353,4 +357,90 @@ def test_quant_res18_and_export(tmpdir: str):
         print("Graph model  torch.export successful")
     except Exception:
         print("Graph model torch.export faild")
+    torch.cuda.empty_cache()
+
+
+# ============================ test replace transposeconv2d to QuantConvTransposeBatchNorm2d====
+class Tiny_TransposeConv2D_Bn_Model(nn.Module):
+
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Conv2d(3, 16, kernel_size=3, stride=1, padding=0)
+        self.bn1 = nn.BatchNorm2d(16)
+        self.conv_transpose1 = nn.ConvTranspose2d(16, 16, kernel_size=3, stride=1,
+                                                  bias=True)  # weight torch.Size([16, 32, 3, 3])
+        self.bn2 = nn.BatchNorm2d(16)
+        self.conv_transpose2 = nn.ConvTranspose2d(16, 32, kernel_size=1)  # weight torch.Size([32, 32, 3, 3])
+        self.bn3 = nn.BatchNorm2d(32)
+        self.conv_transpose3 = nn.ConvTranspose2d(32, 32, kernel_size=1, groups=2)
+        self.bn4 = nn.BatchNorm2d(32)
+        self.conv_transpose4 = nn.ConvTranspose2d(32, 32, kernel_size=1)
+        self.bn5 = nn.BatchNorm2d(32)
+        self.relu = nn.ReLU()
+
+    def forward(self, x):
+        x = self.conv(x)  # input, weight, bias,: 3
+        x = self.bn1(x)  # output: 1
+        x = self.bn2(self.conv_transpose1(x))  # weight, bias, output: 3
+        x = self.bn3(self.conv_transpose2(x))  # weight, bias, output: 3
+        x = self.conv_transpose3(x)  # weight, bias, output: 3
+        x = self.bn4(x)  # convert 2 conv: weight, bias, output: 3
+        x = self.conv_transpose4(x)  # weight, bias, output: 3
+        x1 = self.bn5(x)  # convert to conv2d weight, bias, output: 3
+        x2 = self.relu(x)   # output 1
+        x = torch.cat([x1, x2], dim=1)  # output 1
+        return x
+
+
+@use_temporary_directory
+def test_transposebn_2_uantConvTransposeBatchNorm2d_strategy(tmpdir: str):
+    '''
+    For better allign with hw requirements for deployment,
+    transfer ops.conv_transpose2d + ops.cudnn_batch_norm to QuantConvTransposeBatchNorm2d before quantization.
+    '''
+    float_model = Tiny_TransposeConv2D_Bn_Model().to(torch_device).eval()
+    example_inputs = (torch.ones(1, 3, 28, 28).to(torch_device), )
+    out1 = float_model(*example_inputs)
+    # ========== test using hardware constrain ===============
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    opt_graph = replace_transposeconv2dbn_quantconv_module(graph_model)
+    count_QuantConvTransposeBatchNorm2d_count = 0
+    for module in opt_graph.modules():
+        if isinstance(module, QuantConvTransposeBatchNorm2d):
+            count_QuantConvTransposeBatchNorm2d_count += 1
+            module.freeze_bn_stats()
+    out2 = opt_graph(*example_inputs)
+    assert count_QuantConvTransposeBatchNorm2d_count == 2
+    assert torch.allclose(out1, out2, atol=1e-7)
+
+    # ========small network quantization no quant config=====
+    gb_empt_quant_config = QuantizationConfig()
+    empt_quant_config = Config(global_quant_config=gb_empt_quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+    quantizer = ModelQuantizer(empt_quant_config)
+    graph_model = torch.export.export_for_training(float_model.eval(), example_inputs).module()
+    # graph_model = capture_pre_autograd_graph(float_model.eval(), example_inputs)
+    quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+    out4 = quantized_model.eval()(*example_inputs)
+    assert torch.allclose(out1, out4, atol=1e-7)
+
+    # ========small network quantization no quant config=====
+    quantizer = ModelQuantizer(quant_config)
+    graph_model = capture_pre_autograd_graph(float_model.eval(), example_inputs)
+    quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+    count_quantizer = 0
+    for module in quantized_model.modules():
+        if isinstance(module, ScaledFakeQuantize):
+            count_quantizer += 1
+    assert count_quantizer == 24, "The total quantizer in this model should be 24"
+    opt_graph_module = quantizer.freeze(quantized_model.eval())
+    opt_graph_module(*example_inputs)
+    torch.onnx.export(opt_graph_module, example_inputs[0], tmpdir + "/transposebn.onnx")
+    torch.cuda.empty_cache()
+
+
+if __name__ == "__main__":
+    torch.cuda.empty_cache()
+    test_replace_convbn_to_qt_convnb()
+    test_quant_res18_and_export()
+    test_transposebn_2_uantConvTransposeBatchNorm2d_strategy()
     torch.cuda.empty_cache()

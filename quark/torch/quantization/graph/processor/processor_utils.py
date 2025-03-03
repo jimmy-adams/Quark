@@ -14,14 +14,34 @@ from torch.fx import Node
 from torch.ao.quantization.fx.utils import get_new_attr_name_with_prefix
 from torch.fx.passes.utils.source_matcher_utils import (SourcePartition, get_source_partitions)
 from quark.torch.quantization.graph.torch_utils import is_relu_act_node, is_hardtanh_act_node, is_sigmoid_node, \
-    is_reshape_node, is_permute_node, is_squeeze_node, is_unsqueeze_node, is_conv_like_node, is_call_module_node, is_cat_node, is_slice_node
+    is_reshape_node, is_permute_node, is_squeeze_node, is_unsqueeze_node, is_conv_like_node, is_call_module_node, is_cat_node, is_slice_node, QUANT_CONV_LIKE_MODULE
 from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
-from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
-from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
+
+STATIC_OPS = [
+    "quantized_convbn_act",  # include [QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d, QuantConvTransposeBatchNorm2d]
+    "convlike_act",
+    "add_act",
+    'quantized_convbn_wo_act',  # include [QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d, QuantConvTransposeBatchNorm2d]
+    "convlike",
+    "avg_pool2d",  # include torch.nn.{Adaptive}AvgPool2d, F.{adaptive_}avg_pool2d
+    "max_pool2d",
+    "element_arithmetic",  # elementary arithmetic: addition(+), subtraction(-), multiplication(*), division(/).
+    'mean',
+    'sum',  # the sum of all elements in input tensor.
+    # Activations that may modify the value but do not influence shape.
+    'clip',  # torch.clip()  torch.clamp()
+    'hardtanh',
+    'relu_act',  # nn.{ReLU, ReLU6}, functional.{relu, relu6}
+    'sigmoid',
+    'softmax',
+    # Operations changing shape.
+    'cat',  # concat, slice
+    'slice',  # e.g: a[:, 0:10,:,:]
+    'shape_change',  # ops.aten.(reshpe, permute,unsqueeze,squeeze)
+]
 
 
 @dataclass
@@ -276,7 +296,7 @@ def _annotate_quantized_convbn_2d_act(
 ) -> Optional[List[List[Node]]]:
     # annotate the conv(2d,3d, linear, transpose) -> activation
     annotated_partitions = []
-    quant_conv_module = (QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d)
+    quant_conv_module = QUANT_CONV_LIKE_MODULE
     for n in gm.graph.nodes:
         if not (is_relu_act_node(n) or is_hardtanh_act_node(n)):
             continue
@@ -321,7 +341,7 @@ def _annotate_quantized_convbn_2d(
 ) -> Optional[List[List[Node]]]:
     # annotate the conv(2d,3d, linear, transpose) without activateion
     annotated_partitions = []
-    conv_nn_module = (QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d)
+    conv_nn_module = QUANT_CONV_LIKE_MODULE
     for n in gm.graph.nodes:
         if not isinstance(n, Node):
             continue

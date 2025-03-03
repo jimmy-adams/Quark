@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import torch
+from typing import List
 from torch.fx import GraphModule, Node
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConvTranspose2d
 from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
@@ -28,7 +29,7 @@ def replace_convtranspose2d_qtconvtranspose2d(m: GraphModule) -> GraphModule:
     recognized_but_not_optimized = 0
     quant_module_id_2_name: dict[str, str] = {}
     device = [module for module in m.parameters()][0].device  # cpu/gpu
-    need_to_delete_node = []
+    need_to_delete_node: List[Node] = []
     for n in m.graph.nodes:
         if not is_convtranspose2d_node(n):
             continue
@@ -58,6 +59,7 @@ def replace_convtranspose2d_qtconvtranspose2d(m: GraphModule) -> GraphModule:
         # Process node need to be deleted
         to_delete_node = [convtranspose2d_node]
         if used_param_id in quant_module_id_2_name:
+            need_to_delete_node = to_delete_node + need_to_delete_node
             # exist share param
             quant_conv2dtranspose_name = quant_module_id_2_name[used_param_id]
         else:
@@ -108,7 +110,7 @@ def replace_convtranspose2d_qtconvtranspose2d(m: GraphModule) -> GraphModule:
             setattr(m, quant_conv2dtranspose_name, quantized_conv2d)
             quant_module_id_2_name[used_param_id] = quant_conv2dtranspose_name
             count_replace_num += 1
-        need_to_delete_node += to_delete_node
+            need_to_delete_node += to_delete_node
         with m.graph.inserting_after(input_activation_node):
             quant_convtranspose2d_node = m.graph.create_node('call_module', quant_conv2dtranspose_name,
                                                              (input_activation_node, ), {})
