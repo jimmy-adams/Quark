@@ -38,7 +38,7 @@ Use the following command to quantize the model:
                               --quant_algo awq \
                               --dataset pileval_for_awq_benchmark \
                               --seq_len 512 \
-                              --model_export quark_safetensors \
+                              --model_export hf_format \
                               --data_type float16 \
                               --custom_mode awq
 
