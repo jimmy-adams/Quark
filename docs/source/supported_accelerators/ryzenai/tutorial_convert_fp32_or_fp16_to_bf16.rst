@@ -84,7 +84,7 @@ If you need to compare the differences between float32/float16 and bfloat16 mode
 
 .. code-block:: bash
 
-    python -m quark.onnx.tools.evaluate.py --baseline_results_folder $BASELINE_RESULTS_FOLDER_PATH --quantized_results_folder $QUANTIZED_RESULTS_FOLDER_PATH
+    python -m quark.onnx.tools.evaluate --baseline_results_folder $BASELINE_RESULTS_FOLDER_PATH --quantized_results_folder $QUANTIZED_RESULTS_FOLDER_PATH
 
 How to Improve BF16 Accuracy
 ----------------------------

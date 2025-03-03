@@ -99,7 +99,6 @@ const
 Controlnet
 conv
 Conv
-Convs
 ConvertAvgPoolToDPUVersion
 ConvertBNToConv
 ConvertClipToRelu
@@ -111,6 +110,7 @@ ConvertReduceMeanToGlobalAvgPool
 ConvertSigmoidToHardSigmoid
 ConvertSoftmaxToDPUVersion
 ConvertSplitToSlice
+Convs
 convsersion
 ConvTranspose
 CopySharedInit
@@ -261,6 +261,7 @@ MicroeXponents
 Microscaling
 microsoft
 Miniconda
+minimalistic
 mininum
 MinMax
 minmse

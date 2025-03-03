@@ -30,7 +30,7 @@ charset-normalizer==3.4.1
     # via requests
 click==8.1.8
     # via sphinx-external-toc
-cryptography==44.0.1
+cryptography==44.0.2
     # via pyjwt
 deprecated==1.2.18
     # via pygithub
@@ -107,7 +107,7 @@ snowballstemmer==2.2.0
     # via sphinx
 soupsieve==2.6
     # via beautifulsoup4
-sphinx==8.2.1
+sphinx==8.2.3
     # via
     #   breathe
     #   myst-parser
