@@ -51,7 +51,7 @@ The MX6 and MX9 data types leverage both the granularity of the scale factors an
 
 To achieve these goals, the classic quantization scheme :math:`x_R = s \times x_Q` is decomposed into
 
-.. code-block::
+.. math::
 
    x_R = s_b \times s_{sb} \times x_Q
 
@@ -69,7 +69,7 @@ The mantissa bit-width :math:`m` represents the number of bits used to store the
 
 The total number of bits per value is
 
-.. code-block::
+.. math::
 
     (m + 1) + \frac{d_1}{k_1} + \frac{d_2}{k_2}
 
