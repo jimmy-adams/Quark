@@ -66,8 +66,8 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "dbrx": ["lm_head", "*router.layer"],
         "deepseek": ["lm_head", "*.gate"],
         "olmo": ["lm_head"],
+        "gemma2": ["lm_head"],
         "instella": ["lm_head"],
-        "gemma2": ["lm_head"]
 }
 
 MODEL_NAME_PATTERN_MAP = {
@@ -88,13 +88,13 @@ MODEL_NAME_PATTERN_MAP = {
         "dbrx": "dbrx",
         "Deepseek": "deepseek",
         "olmo": "olmo",
-        "instella": "olmo",
-        "gemma2": "gemma2"
+        "gemma2": "gemma2",
+        "instella": "instella",
 }
 
 def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
     print(f"Initializing tokenizer from {ckpt_path}")
-    use_fast = True if model_type in ["grok", "cohere", "olmo"] else False
+    use_fast = True if model_type in ["grok", "cohere", "olmo", "instella"] else False
     tokenizer = AutoTokenizer.from_pretrained(ckpt_path,
                                               model_max_length=max_seq_len,
                                               padding_side="left",
