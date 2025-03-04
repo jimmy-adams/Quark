@@ -439,6 +439,7 @@ def quantize_static(
         cle_model_output = Path(cle_path.name).joinpath("cle_model.onnx").as_posix()
         onnx.save_model(model, cle_model_output, save_as_external_data=use_external_data_format)
         model_input = cle_model_output
+        model = onnx.load(model_input)
 
     if include_rotation:
         from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix
