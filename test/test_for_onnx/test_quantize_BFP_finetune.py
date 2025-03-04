@@ -10,7 +10,7 @@ from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.custom_config import BFP16_CONFIG
 from quark.onnx.quantization.config.config import Config
-from quark.shares.utils.testing_utils import require_torch_gpu
+from quark.shares.utils.testing_utils import require_torch_cuda
 from quark.shares.utils.testing_utils import use_temporary_directory
 from testing_utils import prepare_model
 
@@ -139,7 +139,7 @@ class TestTensorQuantize(unittest.TestCase):
         self.assertEqual(np.all(comp_equal), True)
 
     @use_temporary_directory
-    @require_torch_gpu
+    @require_torch_cuda
     def test_quantize_BFP_cuda_cpu_fastfinetune(self, tmpdir: str):
         output = tensor_quantize(tmpdir, 'cuda', 'cpu')
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
@@ -152,7 +152,7 @@ class TestTensorQuantize(unittest.TestCase):
         self.assertEqual(np.all(comp_equal), True)
 
     @use_temporary_directory
-    @require_torch_gpu
+    @require_torch_cuda
     def test_quantize_BFP_cuda_cuda_fastfinetune(self, tmpdir: str):
         output = tensor_quantize(tmpdir, 'cuda', 'cuda')
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
