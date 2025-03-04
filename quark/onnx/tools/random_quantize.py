@@ -39,6 +39,7 @@ def parse_args() -> Namespace:
                         default='',
                         help="The lists of excluding subgraphs",
                         required=False)
+    parser.add_argument('--save_as_external_data', action='store_true')
     args, _ = parser.parse_known_args()
     return args
 
@@ -64,6 +65,7 @@ def main(args: Namespace) -> None:
     quant_config = get_default_config(args.config)
     config_copy = copy.deepcopy(quant_config)
     config_copy.extra_options["UseRandomData"] = True
+    config_copy.use_external_data_format = args.save_as_external_data
     if args.config == "XINT8":
         config_copy.calibrate_method = PowerOfTwoMethod.NonOverflow
     if args.exclude_nodes:
