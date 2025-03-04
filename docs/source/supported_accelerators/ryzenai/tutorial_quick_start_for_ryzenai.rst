@@ -31,7 +31,7 @@ Typically, quantization can be performed without calibration data. However, feed
 2.1. Quantization without Calibration Data
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Models can quantized without calibration data. For such, AMD Quark provides an API to perform quantization using auto generated random data. The command line below shows how to quantize a float model without calibration data. Here we are going to use the default quantization config is **XINT8**, you can also use **A8W8**, **A16W8**, and so on. Refer to :doc:`Quark-ONNX Configuration page <../../onnx/user_guide_config_description>` to learn more about the supported data type and quantization configuration.
+Models can be quantized without calibration data. For such, AMD Quark provides an API to perform quantization using auto generated random data. The command line below shows how to quantize a float model without calibration data. Here we are going to use the default quantization config is **XINT8**, you can also use **A8W8**, **A16W8**, and so on. Refer to :doc:`Quark-ONNX Configuration page <../../onnx/user_guide_config_description>` to learn more about the supported data type and quantization configuration.
 
 .. code-block:: bash
 
@@ -108,7 +108,7 @@ Next, implement the calibration data reader API as shown:
 3. Set the quantization configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The code blow shows how to quantize a float model with **XINT8**. For more detailed information about basic quantization, please see :doc:`Basic Usage <../../onnx/basic_usage_onnx>`.
+The code below shows how to quantize a float model with **XINT8**. For more detailed information about basic quantization, please see :doc:`Basic Usage <../../onnx/basic_usage_onnx>`.
 
 .. code-block:: python
 
@@ -149,8 +149,8 @@ Let's try replacing the above corresponding two lines with the following a few l
 
 For more detailed information about AdaRound and AdaQuant, please see :doc:`Quantization Using AdaQuant and AdaRound <../../onnx/accuracy_algorithms/ada>`.
 
-Evaluation
-~~~~~~~~~~
+5. Evaluation
+~~~~~~~~~~~~~
 
 Now that the model is quantized, let's measure how good the model performs. Let's take an image in calibration data folder as input and dump the output ``NumPy`` tensor.
 
@@ -213,8 +213,8 @@ Quark provides a tool to compare the differences between float and quantized mod
 
     python -m quark.onnx.tools.evaluate --baseline_results_folder float_output --quantized_results_folder random_quantized_output
 
-Results
-~~~~~~~
+6. Results
+~~~~~~~~~~
 
 As shown in the table below, random quantization results in a very large L2 loss. Using calibration data can significantly reduce the loss, and advanced features can further minimize it.
 
