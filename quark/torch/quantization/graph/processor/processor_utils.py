@@ -2,20 +2,20 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import itertools
-import operator
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 import torch
-import torch.nn.functional as F
 from torch import ops  # type: ignore[attr-defined]
 import torch.fx
 from torch.fx import Node
-from torch.ao.quantization.fx.utils import get_new_attr_name_with_prefix
-from torch.fx.passes.utils.source_matcher_utils import (SourcePartition, get_source_partitions)
 from quark.torch.quantization.graph.torch_utils import is_relu_act_node, is_hardtanh_act_node, is_sigmoid_node, \
-    is_reshape_node, is_permute_node, is_squeeze_node, is_unsqueeze_node, is_conv_like_node, is_call_module_node, is_cat_node, is_slice_node, QUANT_CONV_LIKE_MODULE
+    is_reshape_node, is_permute_node, is_squeeze_node, is_unsqueeze_node, is_conv_like_node, is_call_module_node, \
+    is_cat_node, is_slice_node, is_layernorm_node, is_gelu_node, is_avg_pool2d_node, is_adaptive_avg_pool2d_node, \
+    is_max_pool2d_node, is_math_arithmetic_node, is_mean_node, is_sum_node, is_clip_node, is_relu6_act_node, \
+    is_softmax_node, QUANT_CONV_LIKE_MODULE
 from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
+# from torch.fx.passes.utils.source_matcher_utils import (SourcePartition, get_source_partitions)
+# from torch.ao.quantization.fx.utils import get_new_attr_name_with_prefix
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -23,9 +23,11 @@ logger = ScreenLogger(__name__)
 STATIC_OPS = [
     "quantized_convbn_act",  # include [QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d, QuantConvTransposeBatchNorm2d]
     "convlike_act",
-    "add_act",
+    "add_act",  # including [+, -, *, /]
     'quantized_convbn_wo_act',  # include [QuantLinear, QuantizedConvBatchNorm2d, QuantConv2d, QuantConvTranspose2d, QuantConvTransposeBatchNorm2d]
     "convlike",
+    'layernorm',  # nn.LayerNorm->torch.ops.aten.layer_norm.default
+    # 'instance_norm',  # nn.InstanceNorm2d -> torch.ops.aten.instance_norm.default
     "avg_pool2d",  # include torch.nn.{Adaptive}AvgPool2d, F.{adaptive_}avg_pool2d
     "max_pool2d",
     "element_arithmetic",  # elementary arithmetic: addition(+), subtraction(-), multiplication(*), division(/).
@@ -37,6 +39,7 @@ STATIC_OPS = [
     'relu_act',  # nn.{ReLU, ReLU6}, functional.{relu, relu6}
     'sigmoid',
     'softmax',
+    'gelu',
     # Operations changing shape.
     'cat',  # concat, slice
     'slice',  # e.g: a[:, 0:10,:,:]
@@ -139,7 +142,7 @@ def propagate_annotation(model: torch.fx.GraphModule) -> None:
 def add_node_input(node: Node, input_qspec_map: Dict[Node, QuantizationSpec],
                    input_act_qspec: Optional[QuantizationSpec]) -> Dict[Node, QuantizationSpec]:
     for input_args in node.args:
-        if isinstance(input_args, Node) and input_act_qspec:
+        if isinstance(input_args, Node) and input_act_qspec is not None:
             if 'val' in input_args.meta.keys() and input_args.meta['val'].dtype not in [torch.float32, torch.float16]:
                 continue
             input_qspec_map[input_args] = input_act_qspec
@@ -190,66 +193,8 @@ def _mark_nodes_as_annotated(nodes: List[Node]) -> None:
             node.meta["quantization_annotation"]._annotated = True
 
 
-def _convert_scalars_to_attrs(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
-    '''
-    Convert constant number to tensor
-    e.g.
-
-    before:
-        torch.ops.aten.mul.Tensor(unsqueeze, 1.0)
-    after:
-        _tensor_constant0 = self._tensor_constant0 # self._tensor_constant0 is a tensor
-        torch.ops.aten.mul.Tensor(unsqueeze, _tensor_constant0)
-    NOTE:
-        In some case, like model samvit_base_patch16_224(TIMM)(VisionTransformerSAM)
-        e.g The model in GPU, but some operations/Tensors in CPU
-        In this case, we will skip convert if one operation's Tensor device diff with model.
-    '''
-    model_device = [module for module in model.parameters()][0].device  # cpu/gpu
-    for n in model.graph.nodes:
-        if n.op != "call_function" or n.target not in {
-                ops.aten.add.Tensor, ops.aten.sub.Tensor, ops.aten.mul.Tensor, ops.aten.div.Tensor
-        }:
-            continue
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_skip_quant_node(n):
-            logger.info("Skip convert scalar to attr in Node: {} as this node marked skip quant".format(n.name))
-            continue
-
-        args = list(n.args)
-
-        # NOTE in some case
-        # model in GPU, but some operations/Tensor in CPU
-        nodes = list(filter(lambda n: isinstance(n, torch.fx.Node) and ('val' in n.meta), args))
-        tensor_device = [n.meta['val'].device for n in nodes]
-        if len(set(tensor_device)) >= 2 or (len(tensor_device) >= 1 and tensor_device[0] != model_device):
-            logger.warning(
-                "In Node: {}'s args, contaion multi/diff (with model) devices:{}, skip convert to attrs".format(
-                    n.name, tensor_device))
-            continue
-
-        new_args = []
-        for i in range(len(args)):
-            if isinstance(args[i], torch.fx.Node):
-                new_args.append(args[i])
-                continue
-            prefix = "_tensor_constant_"
-            get_new_attr_name = get_new_attr_name_with_prefix(prefix)
-            tensor_constant_name = get_new_attr_name(model)
-            attr_tensor = torch.tensor(args[i]).to(model_device)
-            model.register_buffer(tensor_constant_name, attr_tensor)
-            fake_mode = n.meta["val"].fake_mode
-            with model.graph.inserting_before(n):
-                get_attr_node = model.graph.create_node("get_attr", tensor_constant_name, (), {})
-                get_attr_node.meta["val"] = fake_mode.from_tensor(attr_tensor, static_shapes=True)
-                new_args.append(get_attr_node)
-            logger.info("Node: {}'s {}_th args, convert scalar: {} to Tensor (type: {}) and save in attr Node".format(
-                n.name, i, args[i], attr_tensor.dtype))
-        n.args = tuple(new_args)
-    model.recompile()
-    return model
-
-
+'''
+# will be deprecated later
 def _annotate_single_input_single_output(
     source_partitions: Dict[Any, List[SourcePartition]],
     quantization_config: Optional[QuantizationConfig],
@@ -281,6 +226,38 @@ def _annotate_single_input_single_output(
                                                                       output_qspec=output_act_qspec,
                                                                       _annotated=True)
     return annotated_partitions
+'''
+
+
+def _annotate_single_input_output_node(
+    node: Node,
+    quantization_config: Optional[QuantizationConfig],
+    filter_fn: Optional[Callable[[Node], bool]] = None,
+) -> Optional[Node]:
+
+    if _is_annotated([node]) or _is_skip_quant_node(node) or (filter_fn and not filter_fn(node)):
+        return None
+
+    input_act_qspec = get_input_act_qspec(quantization_config)
+    output_act_qspec = get_output_act_qspec(quantization_config)
+
+    input_qspec_map: Dict[Node, Optional[QuantizationSpec]] = {}
+    input_act = node.args[0]
+    if input_act_qspec is None and isinstance(input_act, Node):
+        if hasattr(input_act, 'meta') and 'quantization_annotation' in input_act.meta:
+            input_act_qspec = input_act.meta.get("quantization_annotation").output_qspec
+    assert isinstance(input_act, Node)
+    if input_act_qspec:
+        input_qspec_map[input_act] = input_act_qspec
+
+    node.meta["quantization_annotation"] = QuantizationAnnotation(input_qspec_map=input_qspec_map,
+                                                                  output_qspec=output_act_qspec,
+                                                                  _annotated=True)
+    return node
+
+
+def _is_general_act_node(node: Node) -> bool:
+    return is_relu6_act_node(node) or is_relu_act_node(node) or is_hardtanh_act_node(node)
 
 
 '''
@@ -298,7 +275,7 @@ def _annotate_quantized_convbn_2d_act(
     annotated_partitions = []
     quant_conv_module = QUANT_CONV_LIKE_MODULE
     for n in gm.graph.nodes:
-        if not (is_relu_act_node(n) or is_hardtanh_act_node(n)):
+        if not _is_general_act_node(n):
             continue
         act_node = n
         maybe_quant_conv_node = n.args[0]
@@ -416,6 +393,54 @@ def _annotate_conv(
     return annotated_partitions
 
 
+@register_annotator("layernorm")
+def _annotate_layernorm(
+    gm: torch.fx.GraphModule,
+    quantization_config: Optional[QuantizationConfig],
+    filter_fn: Optional[Callable[[Node], bool]] = None,
+) -> Optional[List[List[Node]]]:
+    annotated_partitions = []
+    '''
+    func: layer_norm(input, normalized_shape, weight, bias, eps=1e-05, cudnn_enable) -> Tensor
+    '''
+    for node in gm.graph.nodes:
+        if not is_layernorm_node(node):
+            continue
+        layer_norm_node = node
+        input_qspec_map: Dict[Node, Optional[QuantizationSpec]] = {}
+        input_act = layer_norm_node.args[0]
+        assert isinstance(input_act, Node)
+        if qspec := get_input_act_qspec(quantization_config):
+            input_qspec_map[input_act] = qspec
+
+        weight_node = layer_norm_node.args[2]
+        assert isinstance(weight_node, Node)
+        if qspec := get_weight_qspec(quantization_config):
+            input_qspec_map[weight_node] = qspec
+
+        bias_node = layer_norm_node.args[3]
+        assert isinstance(bias_node, Node)
+        if qspec := get_bias_qspec(quantization_config):
+            input_qspec_map[bias_node] = qspec
+
+        # add input, weight, bias
+        partition = [layer_norm_node, weight_node, bias_node]
+
+        # TODO hope to use QuantStub and DeQuantStub in the future
+        if _is_annotated(partition) or any(_is_skip_quant_node(node) for node in partition):
+            continue
+
+        if filter_fn and any(not filter_fn(n) for n in partition):
+            continue
+
+        layer_norm_node.meta["quantization_annotation"] = QuantizationAnnotation(
+            input_qspec_map=input_qspec_map, output_qspec=get_output_act_qspec(quantization_config), _annotated=True)
+
+        _mark_nodes_as_annotated(partition)
+        annotated_partitions.append(partition)
+    return annotated_partitions
+
+
 @register_annotator("convlike_act")
 def _annotate_conv_act(
     gm: torch.fx.GraphModule,
@@ -425,7 +450,7 @@ def _annotate_conv_act(
     annotated_partitions = []
 
     for n in gm.graph.nodes:
-        if not (is_relu_act_node(n) or is_hardtanh_act_node(n)):
+        if not _is_general_act_node(n):
             continue
         act_node = n
         maybe_conv_node = n.args[0]
@@ -468,25 +493,43 @@ def _annotate_conv_act(
     return annotated_partitions
 
 
+#     module_partitions = get_source_partitions(
+#         gm.graph, [torch.nn.AdaptiveAvgPool2d, torch.nn.AvgPool2d, F.adaptive_avg_pool2d, F.avg_pool2d], filter_fn)
+#     return _annotate_single_input_single_output(module_partitions, quantization_config, filter_fn)
 @register_annotator("avg_pool2d")
 def _annotate_avg_pool2d(
     gm: torch.fx.GraphModule,
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
-    module_partitions = get_source_partitions(
-        gm.graph, [torch.nn.AdaptiveAvgPool2d, torch.nn.AvgPool2d, F.adaptive_avg_pool2d, F.avg_pool2d], filter_fn)
-    return _annotate_single_input_single_output(module_partitions, quantization_config, filter_fn)
+    annotated_partitions = []
+    for n in gm.graph.nodes:
+        if not (is_adaptive_avg_pool2d_node(n) or is_avg_pool2d_node(n)):
+            continue
+        avg_adapt_pool2d_node = n
+        if _annotate_single_input_output_node(avg_adapt_pool2d_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([avg_adapt_pool2d_node])
+            annotated_partitions.append(avg_adapt_pool2d_node)
+    return annotated_partitions
 
 
+#     module_partitions = get_source_partitions(gm.graph, [torch.nn.MaxPool2d, F.max_pool2d], filter_fn)
+#     return _annotate_single_input_single_output(module_partitions, quantization_config, filter_fn)
 @register_annotator("max_pool2d")
 def _annotate_max_pool2d(
     gm: torch.fx.GraphModule,
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
-    module_partitions = get_source_partitions(gm.graph, [torch.nn.MaxPool2d, F.max_pool2d], filter_fn)
-    return _annotate_single_input_single_output(module_partitions, quantization_config, filter_fn)
+    annotated_partitions = []
+    for n in gm.graph.nodes:
+        if not is_max_pool2d_node(n):
+            continue
+        max_pool2d_node = n
+        if _annotate_single_input_output_node(max_pool2d_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([max_pool2d_node])
+            annotated_partitions.append([max_pool2d_node])
+    return annotated_partitions
 
 
 # Elementary arithmetic (+, -, *, /)
@@ -496,31 +539,32 @@ def _annotate_element_arithmetic(
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
-    add_op = [operator.add, torch.add, operator.iadd]
-    sub_op = [operator.sub, torch.sub, operator.isub]
-    mul_op = ["mul", "mul_", operator.mul, torch.mul, operator.imul]
-    div_op = [torch.div, operator.itruediv, operator.truediv]
-    arithmetic_partitions = get_source_partitions(gm.graph, add_op + sub_op + mul_op + div_op, filter_fn)
-    arithmetic_partitions = list(itertools.chain(*arithmetic_partitions.values()))
+    # add: [operator.add, torch.add, operator.iadd] sub: [operator.sub, torch.sub, operator.isub]
+    # mul: ["mul", "mul_", operator.mul, torch.mul, operator.imul] div [torch.div, operator.itruediv, operator.truediv]
+    # arithmpartitions = get_source_partitions(gm.graph, add_op + sub_op + mul_op + div_op, filter_fn)
+    # arithmpartitions = list(itertools.chain(*arithmetic_partitions.values()))
     annotated_partitions = []
-    for arithmetic_partition in arithmetic_partitions:
-        annotated_partitions.append(arithmetic_partition.nodes)
-        arithmetic_node = arithmetic_partition.output_nodes[0]
+    for n in gm.graph.nodes:
+        if not is_math_arithmetic_node(n):
+            continue
+        arithmetic_node = n
+        partition = [arithmetic_node]
         # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_annotated([arithmetic_node]) or any(_is_skip_quant_node(node) for node in [arithmetic_node]):
+        if _is_annotated([arithmetic_node]) or _is_skip_quant_node(arithmetic_node):
+            continue
+        if filter_fn and any(not filter_fn(n) for n in partition):
             continue
         input_act_qspec = get_input_act_qspec(quantization_config)
         output_act_qspec = get_output_act_qspec(quantization_config)
 
         input_qspec_map: Dict[Node, QuantizationSpec] = {}
-
         input_qspec_map = add_node_input(arithmetic_node, input_qspec_map, input_act_qspec)
 
         arithmetic_node.meta["quantization_annotation"] = QuantizationAnnotation(
             input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
             output_qspec=output_act_qspec,
             _annotated=True)
-
+        annotated_partitions.append(partition)
     return annotated_partitions
 
 
@@ -532,40 +576,28 @@ def _annotate_add_relu(
 ) -> Optional[List[List[Node]]]:
     annotated_partitions = []
     for n in gm.graph.nodes:
-        if not (is_relu_act_node(n) or is_hardtanh_act_node(n)):
+        if not _is_general_act_node(n):
             continue
         act_node = n
-        maybe_add_node = n.args[0]
-        if (not isinstance(maybe_add_node, Node) or maybe_add_node.op != "call_function"
-                or maybe_add_node.target not in [
-                    ops.aten.add_.Tensor,
-                    ops.aten.add.Tensor,
-                ]):
+        may_math_arithmetic_node = n.args[0]
+        if (not isinstance(may_math_arithmetic_node, Node)) or (not is_math_arithmetic_node(may_math_arithmetic_node)):
             continue
-        add_node = maybe_add_node
-        if len(add_node.users) > 1:
+        math_arithmetic_node = may_math_arithmetic_node
+        if len(math_arithmetic_node.users) > 1:
             continue
-        input_qspec = get_input_act_qspec(quantization_config)
-        input_qspec_map: Dict[Node, Optional[QuantizationSpec]] = {}
-        # args of torch.ops.aten.add maybe Node or a const value
-        input_act0 = add_node.args[0]
-        if isinstance(input_act0, Node) and input_qspec:
-            input_qspec_map[input_act0] = input_qspec
-
-        input_act1 = add_node.args[1]
-        if isinstance(input_act1, Node) and input_qspec:
-            input_qspec_map[input_act1] = input_qspec
-
-        partition = [act_node, add_node]
         # TODO hope to use QuantStub and DeQuantStub in the future
+        partition = [act_node, math_arithmetic_node]
         if _is_annotated(partition) or any(_is_skip_quant_node(node) for node in partition):
             continue
 
         if filter_fn and any(not filter_fn(n) for n in partition):
             continue
-
-        add_node.meta["quantization_annotation"] = QuantizationAnnotation(input_qspec_map=input_qspec_map,
-                                                                          _annotated=True)
+        input_qspec = get_input_act_qspec(quantization_config)
+        input_qspec_map: Dict[Node, QuantizationSpec] = {}
+        input_qspec_map = add_node_input(math_arithmetic_node, input_qspec_map, input_qspec)
+        math_arithmetic_node.meta["quantization_annotation"] = QuantizationAnnotation(
+            input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
+            _annotated=True)
 
         act_node.meta["quantization_annotation"] = QuantizationAnnotation(
             output_qspec=get_output_act_qspec(quantization_config), _annotated=True)
@@ -580,29 +612,16 @@ def _annotate_mean(
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
-    mean_partitions = get_source_partitions(gm.graph, [torch.mean], filter_fn)
-    mean_partitions = list(itertools.chain(*mean_partitions.values()))
+    # mean_partitions = get_source_partitions(gm.graph, [torch.mean], filter_fn)
+    # mean_partitions = list(itertools.chain(*mean_partitions.values()))
     annotated_partitions = []
-    for mean_partition in mean_partitions:
-        annotated_partitions.append(mean_partition.nodes)
-        mean_node = mean_partition.output_nodes[0]
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_annotated([mean_node]) or any(_is_skip_quant_node(node) for node in [mean_node]):
+    for n in gm.graph.nodes:
+        if not is_mean_node(n):
             continue
-
-        input_act_qspec = get_input_act_qspec(quantization_config)
-        output_act_qspec = get_output_act_qspec(quantization_config)
-
-        input_qspec_map: Dict[Node, QuantizationSpec] = {}
-        input_act0 = mean_node.args[0]
-        if isinstance(input_act0, Node) and input_act_qspec:
-            input_qspec_map[input_act0] = input_act_qspec
-
-        mean_node.meta["quantization_annotation"] = QuantizationAnnotation(
-            input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
-            output_qspec=output_act_qspec,
-            _annotated=True)
-
+        mean_node = n
+        if _annotate_single_input_output_node(mean_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([mean_node])
+            annotated_partitions.append([mean_node])
     return annotated_partitions
 
 
@@ -612,31 +631,16 @@ def _annotate_sum(
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
-    sum_partitions = get_source_partitions(
-        gm.graph,
-        [torch.SUM, torch.sum],  # type: ignore [attr-defined]
-        filter_fn)
-    sum_partitions = list(itertools.chain(*sum_partitions.values()))
+    # sum_partitions = get_source_partitions( gm.graph, [torch.SUM, torch.sum], filter_fn)
+    # sum_partitions = list(itertools.chain(*sum_partitions.values()))
     annotated_partitions = []
-    for sum_partition in sum_partitions:
-        annotated_partitions.append(sum_partition.nodes)
-        sum_node = sum_partition.output_nodes[0]
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_annotated([sum_node]) or any(_is_skip_quant_node(node) for node in [sum_node]):
+    for n in gm.graph.nodes:
+        if not is_sum_node(n):
             continue
-
-        input_act_qspec = get_input_act_qspec(quantization_config)
-        output_act_qspec = get_output_act_qspec(quantization_config)
-
-        input_qspec_map: Dict[Node, QuantizationSpec] = {}
-        input_act0 = sum_node.args[0]
-        if isinstance(input_act0, Node) and input_act_qspec:
-            input_qspec_map[input_act0] = input_act_qspec
-
-        sum_node.meta["quantization_annotation"] = QuantizationAnnotation(
-            input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
-            output_qspec=output_act_qspec,
-            _annotated=True)
+        sum_node = n
+        if _annotate_single_input_output_node(sum_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([sum_node])
+            annotated_partitions.append([sum_node])
     return annotated_partitions
 
 
@@ -646,28 +650,17 @@ def _annotate_clip(
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
-    clip_partitions = get_source_partitions(gm.graph,
-                                            [torch.clip, torch.clip_, 'clip', torch.clamp, torch.clamp_, 'clamp'],
-                                            filter_fn)
-    clip_partitions = list(itertools.chain(*clip_partitions.values()))
+    # clip_partitions = get_source_partitions(gm.graph,
+    # [torch.clip, torch.clip_, 'clip', torch.clamp, torch.clamp_, 'clamp'], filter_fn)
+    # clip_partitions = list(itertools.chain(*clip_partitions.values()))
     annotated_partitions = []
-    for clip_partition in clip_partitions:
-        annotated_partitions.append(clip_partition.nodes)
-        clip_node = clip_partition.output_nodes[0]
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_annotated([clip_node]) or any(_is_skip_quant_node(node) for node in [clip_node]):
+    for n in gm.graph.nodes:
+        if not is_clip_node(n):
             continue
-        input_act_qspec = get_input_act_qspec(quantization_config)
-        output_act_qspec = get_output_act_qspec(quantization_config)
-        input_qspec_map: Dict[Node, QuantizationSpec] = {}
-        input_act = clip_node.args[0]
-        if isinstance(input_act, Node) and input_act_qspec:
-            input_qspec_map[input_act] = input_act_qspec
-
-        clip_node.meta["quantization_annotation"] = QuantizationAnnotation(
-            input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
-            output_qspec=output_act_qspec,
-            _annotated=True)
+        clip_node = n
+        if _annotate_single_input_output_node(clip_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([clip_node])
+            annotated_partitions.append([clip_node])
     return annotated_partitions
 
 
@@ -677,51 +670,37 @@ def _annotate_hardtanh(
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
-    hardtanh_partitions = get_source_partitions(
-        gm.graph, [torch.nn.Hardtanh, torch.nn.functional.hardtanh, torch.nn.functional.hardtanh_], filter_fn)
-    hardtanh_partitions = list(itertools.chain(*hardtanh_partitions.values()))
+    # hardtanh_partitions = get_source_partitions(
+    #     gm.graph, [torch.nn.Hardtanh, torch.nn.functional.hardtanh, torch.nn.functional.hardtanh_], filter_fn)
+    # hardtanh_partitions = list(itertools.chain(*hardtanh_partitions.values()))
     annotated_partitions = []
-    for hardtanh_partition in hardtanh_partitions:
-        annotated_partitions.append(hardtanh_partition.nodes)
-        hardtanh_node = hardtanh_partition.output_nodes[0]
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_annotated([hardtanh_node]) or any(_is_skip_quant_node(node) for node in [hardtanh_node]):
+    for n in gm.graph.nodes:
+        if not is_hardtanh_act_node(n):
             continue
-        input_act_qspec = get_input_act_qspec(quantization_config)
-        output_act_qspec = get_output_act_qspec(quantization_config)
-        input_qspec_map: Dict[Node, QuantizationSpec] = {}
-        input_qspec_map = add_node_input(hardtanh_node, input_qspec_map, input_act_qspec)
-        hardtanh_node.meta["quantization_annotation"] = QuantizationAnnotation(
-            input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
-            output_qspec=output_act_qspec,
-            _annotated=True)
+        hardtanh_node = n
+        if _annotate_single_input_output_node(hardtanh_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([hardtanh_node])
+            annotated_partitions.append([hardtanh_node])
     return annotated_partitions
 
 
 @register_annotator("relu_act")
-def _annotate_relu6(
+def _annotate_relu_relu6(
     gm: torch.fx.GraphModule,
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
-    relu_act_partitions = get_source_partitions(
-        gm.graph, [torch.nn.ReLU6, torch.nn.ReLU, torch.nn.functional.relu, torch.nn.functional.relu6], filter_fn)
-    relu_act_partitions = list(itertools.chain(*relu_act_partitions.values()))
+    # relu_act_partitions = get_source_partitions(
+    #     gm.graph, [torch.nn.ReLU6, torch.nn.ReLU, torch.nn.functional.relu, torch.nn.functional.relu6], filter_fn)
+    # relu_act_partitions = list(itertools.chain(*relu_act_partitions.values()))
     annotated_partitions = []
-    for relu_act_partition in relu_act_partitions:
-        annotated_partitions.append(relu_act_partition.nodes)
-        relu_act_node = relu_act_partition.output_nodes[0]
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_annotated([relu_act_node]) or any(_is_skip_quant_node(node) for node in [relu_act_node]):
+    for n in gm.graph.nodes:
+        if not (is_relu_act_node(n) or is_relu6_act_node(n)):
             continue
-        input_act_qspec = get_input_act_qspec(quantization_config)
-        output_act_qspec = get_output_act_qspec(quantization_config)
-        input_qspec_map: Dict[Node, QuantizationSpec] = {}
-        input_qspec_map = add_node_input(relu_act_node, input_qspec_map, input_act_qspec)
-        relu_act_node.meta["quantization_annotation"] = QuantizationAnnotation(
-            input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
-            output_qspec=output_act_qspec,
-            _annotated=True)
+        relu_act_node = n
+        if _annotate_single_input_output_node(relu_act_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([relu_act_node])
+            annotated_partitions.append([relu_act_node])
     return annotated_partitions
 
 
@@ -736,24 +715,9 @@ def _annotate_sigmoid(
         if not (is_sigmoid_node(n)):
             continue
         sigmoid_node = n
-        partition = [sigmoid_node]
-        input_qspec = get_input_act_qspec(quantization_config)
-        input_qspec_map: Dict[Node, Optional[QuantizationSpec]] = {}
-        # args of torch.ops.aten.add maybe Node or a const value
-        input_act = sigmoid_node.args[0]
-        if isinstance(input_act, Node) and input_qspec:
-            input_qspec_map[input_act] = input_qspec
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_annotated(partition) or any(_is_skip_quant_node(node) for node in partition):
-            continue
-
-        if filter_fn and any(not filter_fn(n) for n in partition):
-            continue
-
-        sigmoid_node.meta["quantization_annotation"] = QuantizationAnnotation(
-            input_qspec_map=input_qspec_map, output_qspec=get_output_act_qspec(quantization_config), _annotated=True)
-        _mark_nodes_as_annotated(partition)
-        annotated_partitions.append(partition)
+        if _annotate_single_input_output_node(sigmoid_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([sigmoid_node])
+            annotated_partitions.append([sigmoid_node])
     return annotated_partitions
 
 
@@ -763,23 +727,33 @@ def _annotate_softmax(
     quantization_config: Optional[QuantizationConfig],
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
-    softmax_partitions = get_source_partitions(gm.graph, [torch.nn.Softmax, torch.nn.functional.softmax], filter_fn)
-    softmax_partitions = list(itertools.chain(*softmax_partitions.values()))
+    # softmax_partitions = get_source_partitions(gm.graph, [torch.nn.Softmax, torch.nn.functional.softmax], filter_fn)
+    # softmax_partitions = list(itertools.chain(*softmax_partitions.values()))
     annotated_partitions = []
-    for softmax_partition in softmax_partitions:
-        annotated_partitions.append(softmax_partition.nodes)
-        softmax_node = softmax_partition.output_nodes[0]
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_annotated([softmax_node]) or any(_is_skip_quant_node(node) for node in [softmax_node]):
+    for n in gm.graph.nodes:
+        if not (is_softmax_node(n)):
             continue
-        input_act_qspec = get_input_act_qspec(quantization_config)
-        output_act_qspec = get_output_act_qspec(quantization_config)
-        input_qspec_map: Dict[Node, QuantizationSpec] = {}
-        input_qspec_map = add_node_input(softmax_node, input_qspec_map, input_act_qspec)
-        softmax_node.meta["quantization_annotation"] = QuantizationAnnotation(
-            input_qspec_map=input_qspec_map,  # type: ignore[arg-type]
-            output_qspec=output_act_qspec,
-            _annotated=True)
+        softmax_node = n
+        if _annotate_single_input_output_node(softmax_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([softmax_node])
+            annotated_partitions.append([softmax_node])
+    return annotated_partitions
+
+
+@register_annotator("gelu")
+def _annotate_gelu(
+    gm: torch.fx.GraphModule,
+    quantization_config: Optional[QuantizationConfig],
+    filter_fn: Optional[Callable[[Node], bool]] = None,
+) -> Optional[List[List[Node]]]:
+    annotated_partitions = []
+    for n in gm.graph.nodes:
+        if not (is_gelu_node(n)):
+            continue
+        gelu_node = n
+        if _annotate_single_input_output_node(gelu_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([gelu_node])
+            annotated_partitions.append([gelu_node])
     return annotated_partitions
 
 
@@ -824,29 +798,13 @@ def _annotate_slice(
     filter_fn: Optional[Callable[[Node], bool]] = None,
 ) -> Optional[List[List[Node]]]:
     annotated_partitions = []
-    for node in gm.graph.nodes:
-        if not is_slice_node(node):
+    for n in gm.graph.nodes:
+        if not (is_slice_node(n)):
             continue
-        slice_node = node
-        input_qspec_map: Dict[Node, Optional[QuantizationSpec]] = {}
-        input_act = slice_node.args[0]
-        assert isinstance(input_act, Node)
-        if qspec := get_input_act_qspec(quantization_config):
-            input_qspec_map[input_act] = qspec
-
-        partition = [slice_node]
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_annotated(partition) or any(_is_skip_quant_node(node) for node in partition):
-            continue
-
-        if filter_fn and any(not filter_fn(n) for n in partition):
-            continue
-
-        slice_node.meta["quantization_annotation"] = QuantizationAnnotation(
-            input_qspec_map=input_qspec_map, output_qspec=get_output_act_qspec(quantization_config), _annotated=True)
-
-        _mark_nodes_as_annotated(partition)
-        annotated_partitions.append(partition)
+        slice_node = n
+        if _annotate_single_input_output_node(slice_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([slice_node])
+            annotated_partitions.append([slice_node])
     return annotated_partitions
 
 
@@ -861,22 +819,7 @@ def _annotate_shape_change(
         if not (is_permute_node(n) or is_reshape_node(n) or is_squeeze_node(n) or is_unsqueeze_node(n)):
             continue
         shape_change_node = n
-        partition = [shape_change_node]
-        input_qspec = get_input_act_qspec(quantization_config)
-        input_qspec_map: Dict[Node, Optional[QuantizationSpec]] = {}
-        # args of torch.ops.aten.add maybe Node or a const value
-        input_act = shape_change_node.args[0]
-        if isinstance(input_act, Node) and input_qspec:
-            input_qspec_map[input_act] = input_qspec
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_annotated(partition) or any(_is_skip_quant_node(node) for node in partition):
-            continue
-
-        if filter_fn and any(not filter_fn(n) for n in partition):
-            continue
-
-        shape_change_node.meta["quantization_annotation"] = QuantizationAnnotation(
-            input_qspec_map=input_qspec_map, output_qspec=get_output_act_qspec(quantization_config), _annotated=True)
-        _mark_nodes_as_annotated(partition)
-        annotated_partitions.append(partition)
+        if _annotate_single_input_output_node(shape_change_node, quantization_config, filter_fn):
+            _mark_nodes_as_annotated([shape_change_node])
+            annotated_partitions.append([shape_change_node])
     return annotated_partitions

@@ -10,7 +10,6 @@ from quark.torch.quantization.config.config import QuantizationConfig, Config
 # Graph
 from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, apply_pre_hw_constrain_passes, apply_post_hw_constrain_passes
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
-from quark.torch.quantization.graph.processor.processor_utils import _convert_scalars_to_attrs
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR, STATIC_OPS
 from quark.torch.quantization.graph.processor.processor_utils import propagate_annotation
 from quark.torch.quantization.graph.torch_utils import allow_exported_model_train_eval
@@ -33,13 +32,6 @@ def post_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) 
     logger.warning("Only after calibration/training and before convert to Onnx model, can use _post_quant_optimize()")
     if hw_constrain:
         model = apply_post_hw_constrain_passes(model)
-    return model
-
-
-# TODO remove this code later
-def transform_for_annotation(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
-    '''Prepare before annotation, for both PTQ and QAT'''
-    model = _convert_scalars_to_attrs(model)
     return model
 
 
@@ -197,13 +189,11 @@ def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx
     # Skip nodes matching patterns in `config.exclude` from being quantized (attach metadata to nodes in place).
     _ = mark_exclude_nodes(model, exclude=config.exclude)
 
-    # TODO haoliang optimize check e.g(1. one param/tensor share over one time 2.)
     # Replace various non-quantized `call_function` by their quantized equivalent
     # e.g. torch.ops.aten.linear.default call_function -> QuantLinear call_module.
     model = _pre_quant_optimize(model, hw_constrain=True)
 
     # Add meta `quantization_annotation` attached to the graph nodes, which are later used to add additional FakeQuantize nodes if necessary.
-    model = transform_for_annotation(model)
     annotate(model, config)
 
     # Insert operators input/output QDQ `call_module` nodes if necessary, using the previous meta annotation.

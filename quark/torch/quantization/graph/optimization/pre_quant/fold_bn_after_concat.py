@@ -36,6 +36,11 @@ def _check_foldable(m: GraphModule, cat_node: Node) -> bool:
     for parent_node in cat_node.args[0]:
         if not isinstance(parent_node, Node):
             return False
+        if len(parent_node.users) > 1:
+            '''
+            Meaning this conv2c/transposeconv2d have multi user, can not fold
+            '''
+            return False
         if parent_node.op == "call_function" and parent_node.target in Target_Ops:
             # no restriction for linear and conv2d
             if is_linear_node(parent_node):

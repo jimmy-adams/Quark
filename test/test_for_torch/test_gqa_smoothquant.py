@@ -147,6 +147,7 @@ def test_gqa_awq():
     # check AWQ results
     assert torch.norm(output_original - output_smooth) < 1e-6
     logger.info("GQA for AWQ is checked valid!")
+    torch.cuda.empty_cache()
 
 if __name__ == "__main__":
     torch.cuda.empty_cache()

@@ -7,7 +7,8 @@ import sys
 sys.path.append("..")
 import torch
 import torch.nn as nn
-# from torch.fx import Node
+import onnx
+from torch.fx import GraphModule
 from torch._export import capture_pre_autograd_graph
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
@@ -36,6 +37,29 @@ quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
                                   weight=INT8_PER_TENSOR_SPEC,
                                   bias=INT8_PER_TENSOR_SPEC)
 quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+
+
+def onnx_contains_op_num(model_path: str, target_op_type: str) -> int:
+    model = onnx.load(model_path)
+    count = 0
+    for node in model.graph.node:
+        if node.op_type == target_op_type:
+            count += 1
+    return count
+
+def fx_contains_op_num(model: GraphModule, check_func) -> int:
+    count = 0
+    for node in model.graph.nodes:
+        if check_func(node):
+            count += 1
+    return count
+
+def fx_contain_module_num(model: GraphModule, target_module: torch.nn.Module) -> int:
+    count = 0
+    for module in model.modules():
+        if isinstance(module, target_module):
+            count += 1
+    return count
 
 
 '''
@@ -103,56 +127,31 @@ def test_fx_model_quantizer(tmpdir: str):
     test torch model that if one submodel that contain parameter used over once
     , test code will show how the fx graph model is optimized for better deployment.
     '''
+    torch.cuda.empty_cache()
     float_model = TinyShareWeightModel().to(torch_device).eval()
     example_inputs = (torch.rand(1, 3, 112, 112).to(torch_device), )
-    # session 1
-    # ========== test using graph_model as input ===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    fx_quantizer = FxGraphQuantizer(quant_config)
-    for model in [float_model, graph_model]:
-        quantized_model = fx_quantizer.quantize_model(model, example_inputs, calibdata=example_inputs)  # only PTQ
-        count_QuantizedConvBatchNorm2d, count_QuantConv2d, count_QuantConvTranspose2d, \
-            count_QuantLinear, cout_QuantConvTransposeBatchNorm2d, count_quantizer = 0, 0, 0, 0, 0, 0
-        for module in quantized_model.modules():
-            if isinstance(module, QuantizedConvBatchNorm2d):
-                module.freeze_bn_stats()
-                count_QuantizedConvBatchNorm2d += 1
-            if isinstance(module, QuantConv2d):
-                count_QuantConv2d += 1
-            if isinstance(module, QuantConvTranspose2d):
-                count_QuantConvTranspose2d += 1
-            if isinstance(module, QuantLinear):
-                count_QuantLinear += 1
-            if isinstance(module, QuantConvTransposeBatchNorm2d):
-                cout_QuantConvTransposeBatchNorm2d += 1
-            if isinstance(module, ScaledFakeQuantize):
-                count_quantizer += 1
-        assert count_QuantizedConvBatchNorm2d == 3, "QuantizedConvBatchNorm2d should be 3"
-        assert count_QuantConv2d == 3, "QuantConv2d should be 3"
-        assert count_QuantConvTranspose2d == 2, "QuantConvTranspose2d should be 2"
-        assert count_QuantLinear == 3, "QuantLinear should be 3"
-        assert cout_QuantConvTransposeBatchNorm2d == 2, "QuantConvTransposeBatchNorm2d should be 2"
-        assert count_quantizer == 43, "The total quantizer in this model should be 43"
-        fx_quantizer.export_onnx_model(quantized_model, example_inputs, tmpdir + "w_quanted")
-
-
-    # session 2
-    # ========== test using hardware constrain ===============
     out_fp32 = float_model.eval()(example_inputs[0])
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    emp_quant_config = QuantizationConfig()
-    emp_config = Config(global_quant_config=emp_quant_config, quant_mode=QuantizationMode.fx_graph_mode)
-    emp_fx_quantizer = FxGraphQuantizer(emp_config)
-    for model in [float_model, graph_model]:
-        quantized_model = emp_fx_quantizer.quantize_model(model, example_inputs, calibdata=example_inputs)
-        opt_fx_graph = quantized_model.eval()(example_inputs[0])
-        assert torch.allclose(out_fp32, opt_fx_graph)
-        fx_quantizer.export_onnx_model(quantized_model, example_inputs, tmpdir + "_wo_qt")
+    # ========== test using graph_model as input ===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        fx_quantizer = FxGraphQuantizer(each_quant_config)
+        graph_model_1 = capture_pre_autograd_graph(float_model, example_inputs)
+        graph_model_2 = torch.export.export_for_training(float_model, example_inputs).module()
+        for model in [float_model, graph_model_1, graph_model_2]:
+            quantized_model = fx_quantizer.quantize_model(model, example_inputs, calibdata=example_inputs)  # only PTQ
+            opt_fx_graph = quantized_model.eval()(example_inputs[0])
+            if each_quant_config == emp_quant_config:
+                assert torch.allclose(out_fp32, opt_fx_graph)
+            assert fx_contain_module_num(quantized_model, QuantizedConvBatchNorm2d) == 3
+            assert fx_contain_module_num(quantized_model, QuantConv2d) == 3
+            assert fx_contain_module_num(quantized_model, QuantConvTranspose2d) == 2
+            assert fx_contain_module_num(quantized_model, QuantLinear) == 3
+            assert fx_contain_module_num(quantized_model, QuantConvTransposeBatchNorm2d) == 2
+            assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [44, 0]
+            fx_quantizer.export_onnx_model(quantized_model, example_inputs, tmpdir + "w_quanted")
     logger.info(TEST_TOPIC + "split module that used over one to seperate module, Passed")
     torch.cuda.empty_cache()
-    # TODO
-    # torch.split(x1, [8, 16, 4, 4], 1)
-    # torch.split(x2, 8, dim=1)
 
 '''
 if linear -> concat -> batchnorm
@@ -171,7 +170,7 @@ class Timy_Linear_Cat_BN_Model(nn.Module):
         x2 = self.linear2(x)  # weight, bias, output         -> 3
         x3 = self.linear3(x)  # weight, bias, output         -> 3
         x = torch.concatenate([x1, x2, x3], dim=1)    # output: 1
-        x = self.bn1(x)   # weight, bias, output             -> 3
+        x = self.bn1(x)   # recognized as bn1d, so not convert to conv
         return x
 
 @use_temporary_directory
@@ -190,25 +189,16 @@ def test_fold_bn_2_linear_after_concat_strategy(tmpdir: str):
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     out1 = graph_model.eval()(example_inputs[0])
     assert torch.allclose(out, out1, atol=1e-7)
-    count_QuantLinear = 0
-    for module in graph_model.modules():
-        if isinstance(module, QuantLinear):
-            count_QuantLinear += 1
-    assert count_QuantLinear == 0
+    assert fx_contain_module_num(graph_model, QuantLinear) == 0
 
     # ========== test quant pipeline===============
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
     fx_quantizer = FxGraphQuantizer(quant_config)
     for model in [float_model, graph_model]:
         quantized_model = fx_quantizer.quantize_model(model, example_inputs, calibdata=example_inputs)  # only PTQ
-        count_QuantLinear, count_quantizer = 0, 0
-        for module in quantized_model.modules():
-            if isinstance(module, QuantLinear):
-                count_QuantLinear += 1
-            if isinstance(module, ScaledFakeQuantize):
-                count_quantizer += 1
-        assert count_QuantLinear == 3, "QuantLinear should be 3"
-        torch.cuda.empty_cache()
+        assert fx_contain_module_num(quantized_model, QuantLinear) == 3
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 11
+    torch.cuda.empty_cache()
 
 
 

@@ -12,7 +12,7 @@ from quark.torch.quantization.graph.optimization.pre_quant.replace_convtranspose
 from quark.torch.quantization.graph.optimization.pre_quant.replace_transposeconv_bn_to_qt_model import replace_transposeconv2dbn_quantconv_module
 from quark.torch.quantization.graph.optimization.pre_quant.fold_bn_after_concat import fold_bn_after_concat
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_pre_qt_pass
-from quark.torch.quantization.graph.optimization.pre_quant.convert_scalars_to_attrs import convert_scalars_2_attrs
+from quark.torch.quantization.graph.optimization.pre_quant.convert_scalars_to_attrs import convert_scalars_to_attrs
 from quark.torch.quantization.graph.optimization.pre_quant.modify_reshape_param import modify_reshape_param
 # post quant optimization
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_post_qt_pass
@@ -50,7 +50,7 @@ def trans_opsfunc_2_quant_module(model: torch.fx.GraphModule) -> torch.fx.GraphM
     # 6 change ops.aten,reshape param
     model = modify_reshape_param(model)
     # 7 convert scatal to tensor attrs
-    model = convert_scalars_2_attrs(model)
+    model = convert_scalars_to_attrs(model)
     return model
 
 
@@ -64,6 +64,10 @@ def apply_pre_hw_constrain_passes(model: torch.fx.GraphModule) -> torch.fx.Graph
     pass_manager.add_pass(opt_pre_qt_pass.ConvertReduceMean2GapQOPass())
     # 4. transfer split to slice
     pass_manager.add_pass(opt_pre_qt_pass.ConvertSplit2SliceQOPass())
+    # 5. remove redundant slice op
+    pass_manager.add_pass(opt_pre_qt_pass.ConvertDeleteRedundantSliceQOPass())
+    # 6. split large global average pooling to smaler two pooling layer
+    pass_manager.add_pass(opt_pre_qt_pass.ConvertSplitLargeKernelPoolQOPass())
     model = pass_manager(model)
     return model
 

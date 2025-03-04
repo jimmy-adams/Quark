@@ -3,14 +3,17 @@
 # SPDX-License-Identifier: MIT
 #
 import torch
+from math import sqrt
 import operator
 from typing import Tuple
 import copy
+import sys
 from torch.fx import GraphModule, Node
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN, SPLIT_OPS, QUANT_CONV_LIKE_MODULE
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
-from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm_node, is_mean_node, is_split_node
+from quark.torch.quantization.graph.torch_utils import is_adaptive_avg_pool2d_node, is_conv2d_node, is_batchnorm_node, \
+    is_mean_node, is_split_node, is_slice_node, _is_split_with_size_node, _is_sample_split_node
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassBase
 from quark.shares.utils.log import ScreenLogger
 
@@ -18,7 +21,7 @@ logger = ScreenLogger(__name__)
 
 __all__ = [
     'SplitQuantModuleCalledOverOnce', "ConvertBn2D2ConvQOPass", 'ConvertReduceMean2GapQOPass',
-    'ConvertSplit2SliceQOPass'
+    'ConvertSplit2SliceQOPass', 'ConvertSplitLargeKernelPoolQOPass', 'ConvertDeleteRedundantSliceQOPass'
 ]
 
 
@@ -191,13 +194,23 @@ class ConvertReduceMean2GapQOPass(OptPassBase):
         pass
 
     def _check_replace_condition(
-        self, mean_node: Node
+        self, parent_node: Node, mean_node: Node
     ) -> bool:  # func: mean.dim(Tensor self, int[1]? dim, bool keepdim=False, *, ScalarType? dtype=None)
         mean_dim = mean_node.args[1] if len(
             mean_node.args) >= 2 else mean_node.target._schema.arguments[1].default_value  # type: ignore[union-attr]
         keep_dim = mean_node.args[2] if len(
             mean_node.args) >= 3 else mean_node.target._schema.arguments[2].default_value  # type: ignore[union-attr]
-        if mean_dim == [2, 3] and keep_dim:
+
+        actual_dim = []
+        for each_dim in mean_dim:
+            if each_dim >= 0:
+                actual_dim.append(each_dim)
+            else:
+                assert hasattr(parent_node, 'meta') and parent_node.meta['val'] is not None
+                total_dim = parent_node.meta['val'].dim()
+                actual_dim.append(total_dim + each_dim)
+        actual_dim.sort()
+        if actual_dim == [2, 3] and keep_dim:
             if len(mean_node.meta['val'].shape) == 4 and mean_node.meta['val'].shape[2:] == torch.Size([1, 1]):
                 return True  # only 2D tensor with size (b, c, 1, 1)
             else:
@@ -224,7 +237,7 @@ class ConvertReduceMean2GapQOPass(OptPassBase):
                 continue
             mean_node = n
             parent_node = mean_node.args[0]
-            if not self._check_replace_condition(mean_node):
+            if not self._check_replace_condition(parent_node, mean_node):
                 continue
             to_delete_node.append(mean_node)
             count_replace_num += 1
@@ -295,26 +308,31 @@ class ConvertSplit2SliceQOPass(OptPassBase):
                 continue
             split_node = node
             split_dim = split_node.args[2]
+            input_node = split_node.args[0]
             # if case: ops.aten.split_with_sizes.default
-            if node.op == "call_function" and node.target == op_split_with_sizes:
+            if _is_split_with_size_node(node):
                 split_size_list = split_node.args[1]
-                fake_tensor_dim = [x.shape[split_dim] for x in split_node.meta['val']]
-                assert fake_tensor_dim == split_size_list
-            elif node.op == "call_function" and node.target == ops_split:
-                split_size = split_node.args[1]  # e.g 8, 10
-                dim_size = int(split_node.args[0].meta['val'].shape[split_dim])
+                if hasattr(split_node, 'meta') and split_node.meta['val'] is not None:
+                    fake_tensor_dim = [x.shape[split_dim] for x in split_node.meta['val']]
+                    logger.warning(
+                        "Dim check not passed may cause error") if fake_tensor_dim != split_size_list else None
+            elif _is_sample_split_node(node) and hasattr(input_node, 'meta') and input_node.meta['val'] is not None:
+                split_size = split_node.args[1]
+                dim_size = int(input_node.meta['val'].shape[split_dim])
                 chunk_num = dim_size // split_size
                 split_size_list = [split_size for _ in range(chunk_num)]
                 if dim_size % split_size != 0:
                     split_size_list.append(dim_size % split_size)
-                fake_tensor_dim = [x.shape[split_dim] for x in split_node.meta['val']]
-                assert fake_tensor_dim == split_size_list
+                if hasattr(split_node, 'meta') and split_node.meta['val'] is not None:
+                    fake_tensor_dim = [x.shape[split_dim] for x in split_node.meta['val']]
+                    logger.warning(
+                        "Dim check not passed may cause error") if fake_tensor_dim != split_size_list else None
             else:
-                raise NotImplementedError("This kind of split not implemented")
+                raise RuntimeError("Please Check, this kind of split can not be convert to slice")
 
             starts = [sum(split_size_list[:i]) for i in range(len(split_size_list))]
             ends = [sum(split_size_list[:i + 1]) for i in range(len(split_size_list))]
-            input_node = split_node.args[0]
+
             for each_result_node, _ in split_node.users.items():
                 assert isinstance(each_result_node.target, type(operator.getitem))
                 out_idx = each_result_node.args[1]
@@ -336,6 +354,160 @@ class ConvertSplit2SliceQOPass(OptPassBase):
             logger.info(
                 f"Number of nodes with call_function ops.aten.[split_with_sizes/split] replaced to nodes calling ops.aten.slice: {count_replace_num}."
             )
+            m.graph.eliminate_dead_code()
+            m.recompile()
+        return m
+
+
+class ConvertSplitLargeKernelPoolQOPass(OptPassBase):
+    '''
+    convert a global average pooling to several smaller pooling kernel
+    if a feature map which size: batchsize, channel, 25,25
+    for example:
+        feature (B,C, 25, 25)
+                |
+        Global Average pooling
+                |
+            (B, C, 1, 1)
+
+    after split to smaller kernel size
+        feature ( B,C, 25, 25)
+                |
+            average pooling (kernel (5, 5), stride(5, 5))
+                | (with shape [B, C, 5, 5])
+        Global Average pooling
+                |
+            (B, C, 1, 1)
+    '''
+
+    def requires(self, graph_module: GraphModule) -> None:
+        pass
+
+    def _modify_meta_info(self, avg_pool_node: Node, h_kernel: int, w_kernel: int) -> None:
+        assert avg_pool_node.meta['val'].shape[2] % h_kernel == 0
+        assert avg_pool_node.meta['val'].shape[3] % w_kernel == 0
+        new_h = int(avg_pool_node.meta['val'].shape[2] / h_kernel)
+        new_w = int(avg_pool_node.meta['val'].shape[3] / w_kernel)
+        avg_pool_node.meta['val'] = avg_pool_node.meta['val'][:, :, :new_h, :new_w]
+        return
+
+    def _get_factors(self, num: int) -> Tuple[int, int]:
+        factor_1 = int(sqrt(num))
+        while (factor_1 > 1):
+            if (num % (factor_1) == 0):
+                factor_2 = num / factor_1
+                return int(factor_1), int(factor_2)
+            factor_1 = factor_1 - 1
+        factor_2 = num
+        return int(factor_1), int(factor_2)
+
+    def call(self, m: GraphModule) -> GraphModule:
+        count_replace_num = 0  # used for track
+        '''
+        func: adaptive_avg_pool2d(Tensor, SymInt[2] output_size)
+        '''
+        for node in m.graph.nodes:
+            if not is_adaptive_avg_pool2d_node(node):
+                continue
+            adaptive_pool_node = node
+            if not adaptive_pool_node.args[1] == [1, 1]:
+                '''
+                if not global average pooling
+                '''
+                continue
+            input_node = adaptive_pool_node.args[0]
+            if (not hasattr(input_node, 'meta')) or (input_node.meta.get('val', None) is None) or \
+                    (not hasattr(adaptive_pool_node, 'meta')) or (adaptive_pool_node.meta.get('val', None) is None):
+                logger.warning("Can not get Tensor shape from traced fx graph,\
+                            Please using  to get the fx graph")
+                continue
+            _, _, in_h, in_w = input_node.meta['val'].shape
+            if not in_h * in_w > 512:  # no need to optimize
+                continue
+
+            kh1, kh2 = self._get_factors(in_h)
+            kw1, kw2 = self._get_factors(in_w)
+            if kh1 * kw1 > 512 or kh2 * kw2 > 512:
+                logger.warning("After split, kernel size still too large."
+                               "Currently, only one split is supported. Skip optimization.")
+                continue
+            count_replace_num += 1
+            with m.graph.inserting_after(input_node):
+                '''
+                avg_pool2d(Tensor, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override) -> Tensor
+                '''
+                avgpool_node = m.graph.create_node(
+                    'call_function',
+                    torch.ops.aten.avg_pool2d.default,  # type: ignore[attr-defined]
+                    (None, [kh1, kw1], [kh1, kw1]),
+                    {})
+                avgpool_node.meta = input_node.meta  # TODO use deepcopy future
+                self._modify_meta_info(avgpool_node, kh1, kw1)
+                input_node.replace_all_uses_with(avgpool_node)
+                avgpool_node.update_arg(0, input_node)
+
+        if count_replace_num:
+            logger.info(f" Total split: {count_replace_num} alobal average pooling to smaller pooling kernel.")
+            m.graph.eliminate_dead_code()
+            m.recompile()
+        return m
+
+
+class ConvertDeleteRedundantSliceQOPass(OptPassBase):
+    '''
+    in Torch code:
+        assume x with shape: [B, Channel, 100, 100]
+        x = x[:, :, 10: 20, 10: 30]
+    in Traced fx graph:
+        x_1 = torch.ops.aten.slice.Tensor(x, 0, 0, 9223372036854775807)
+        x_1 = torch.ops.aten.slice.Tensor(x_1, 1, 0, 9223372036854775807)
+        x_1 = torch.ops.aten.slice.Tensor(x_1, 2, 10, 20)
+        x_1 = torch.ops.aten.slice.Tensor(x_1, 3, 10, 30)
+    '''
+
+    def requires(self, graph_module: GraphModule) -> None:
+        pass
+
+    def delete_condition(self, input_node: Node, slice_node: Node) -> bool:
+        # based on faketensor to check
+        shape_equal = False
+        if hasattr(input_node, "meta") and 'val' in input_node.meta and \
+                hasattr(slice_node, "meta") and 'val' in slice_node.meta:
+            assert not isinstance(input_node.meta['val'], tuple)
+            assert not isinstance(slice_node.meta['val'], tuple)
+            assert isinstance(input_node.meta['val'], torch.Tensor)
+            assert isinstance(slice_node.meta['val'], torch.Tensor)
+            shape_equal = input_node.meta['val'].shape == slice_node.meta['val'].shape
+
+        # check based on param
+        dim, start, end = slice_node.args[1], slice_node.args[2], slice_node.args[3]
+        step = slice_node.args[4] if len(
+            slice_node.args) >= 5 else slice_node.target._schema.arguments[4].default_value  # type: ignore [union-attr]
+
+        # based on param to check
+        param_larger = True if start == 0 and end == sys.maxsize and step == 1 else False
+        return shape_equal or param_larger
+
+    def call(self, m: GraphModule) -> GraphModule:
+        '''
+            func: slice.Tensor(Tensor, dim, start, end, step) -> Tensor(a)
+        '''
+        count_replace_num = 0  # used for track
+        need_to_delete_node = []
+        for node in m.graph.nodes:
+            if not is_slice_node(node):
+                continue
+            slice_node = node
+            input_active_node = slice_node.args[0]
+            if not self.delete_condition(input_active_node, slice_node):
+                continue
+            need_to_delete_node.append(slice_node)
+            slice_node.replace_all_uses_with(input_active_node)
+            count_replace_num += 1
+
+        if count_replace_num:
+            logger.info(f" Total delete slice nodes: {count_replace_num}.")
+            [m.graph.erase_node(node) for node in need_to_delete_node]
             m.graph.eliminate_dead_code()
             m.recompile()
         return m

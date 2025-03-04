@@ -6,8 +6,9 @@
 import sys
 sys.path.append("..")
 import torch
+import onnx
 import torch.nn as nn
-# from torch.fx import Node
+from torch.fx import GraphModule
 from torch._export import capture_pre_autograd_graph
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
@@ -17,7 +18,9 @@ from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, Quant
 from quark.torch.quantization.graph.processor.processor import _pre_quant_optimize
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
-from quark.torch.quantization.graph.torch_utils import is_clip_node, is_relu_act_node, is_mean_node, is_adaptive_avg_pool_node, is_split_node, is_slice_node, SPLIT_OPS
+from quark.torch.quantization.graph.torch_utils import is_avg_pool2d_node, is_clip_node, is_relu_act_node, is_mean_node, \
+    is_batchnorm_node, is_adaptive_avg_pool2d_node, is_split_node, is_slice_node, \
+    _is_split_with_size_node, _is_sample_split_node, QUANT_CONV_WITH_BN
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_after_qt
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_befor_qt
@@ -40,6 +43,32 @@ quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
                                   weight=INT8_PER_TENSOR_SPEC,
                                   bias=INT8_PER_TENSOR_SPEC)
 quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+
+def onnx_contains_op_type(model_path: str, target_op_type: str) -> bool:
+    model = onnx.load(model_path)
+    return any(node.op_type == target_op_type for node in model.graph.node)
+
+def onnx_contains_op_num(model_path: str, target_op_type: str) -> int:
+    model = onnx.load(model_path)
+    count = 0
+    for node in model.graph.node:
+        if node.op_type == target_op_type:
+            count += 1
+    return count
+
+def fx_contains_op_num(model: GraphModule, check_func) -> int:
+    count = 0
+    for node in model.graph.nodes:
+        if check_func(node):
+            count += 1
+    return count
+
+def fx_contain_module_num(model: GraphModule, target_module: torch.nn.Module) -> int:
+    count = 0
+    for module in model.modules():
+        if isinstance(module, target_module):
+            count += 1
+    return count
 
 '''
 =============== Test if one module used over once ===============
@@ -100,6 +129,7 @@ def test_use_over_once_module_optim():
     '''
     In optmized Graph, will has two QuantizedConvBatchNorm2d
     '''
+    torch.cuda.empty_cache()
     float_model1 = TinyShareConvbnModel().to(torch_device).eval()
     float_model2 = TinyShareConvModel().to(torch_device).eval()
     float_model3 = TinyShareConvTransposeModel().to(torch_device).eval()
@@ -109,9 +139,7 @@ def test_use_over_once_module_optim():
         each_fp_model(*example_inputs)
         # session 1
         # ========== test using hardware constrain ===============
-        graph_model = capture_pre_autograd_graph(each_fp_model, example_inputs)
-        # TODO for torch version >= 2.5
-        # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+        graph_model = torch.export.export_for_training(each_fp_model, example_inputs).module()
         graph_model = _pre_quant_optimize(graph_model)
         out_fp32 = each_fp_model.eval()(*example_inputs)
         count_QuantizeModule = 0
@@ -161,10 +189,13 @@ class TinyShareWeightModel(nn.Module):
         self.conv2d_1 = nn.Conv2d(32, 32, 3, bias=True)
         self.bn_1 = nn.BatchNorm2d(32)
         self.relu_1 = nn.ReLU(inplace=True)
-        # test forward twice
+        # test forward 3
         self.conv2d_2 = nn.Conv2d(32, 32, 3, bias=True)
-        # test forward twice
+        # test forward 3
         self.transposconv2d = nn.ConvTranspose2d(32, 32, (3, 3), bias=True)
+        # test forward 3
+        self.transposconv2d_1 = nn.ConvTranspose2d(32, 32, (3, 3), bias=True)
+        self.bn_2 = nn.BatchNorm2d(32)
         # test forward twice
         self.linear_1 = nn.Linear(32, 32)
 
@@ -177,12 +208,18 @@ class TinyShareWeightModel(nn.Module):
         # forward twice
         x = self.relu_1(self.bn_1(self.conv2d_1(x)))  # quantizer: w, b, output -> 3
         x = self.relu_1(self.bn_1(self.conv2d_1(x)))  # quantizer: w, b, output -> 3
-        # forward twice
+        # forward 3
         x = self.conv2d_2(x)  # quantizer: w, b, output -> 3
         x = self.conv2d_2(x)  # quantizer: w, b, output -> 3
-        # forward twice
+        x = self.conv2d_2(x)  # quantizer: w, b, output -> 3
+        # forward 3
         x = self.transposconv2d(x)  # quantizer: w, b, output -> 3
         x = self.transposconv2d(x)  # quantizer: w, b, output -> 3
+        x = self.transposconv2d(x)  # quantizer: w, b, output -> 3
+        # forward3
+        x = self.bn_2(self.transposconv2d_1(x))  # quantizer: w, b, output -> 3
+        x = self.bn_2(self.transposconv2d_1(x))  # quantizer: w, b, output -> 3
+        x = self.bn_2(self.transposconv2d_1(x))  # quantizer: w, b, output -> 3
 
         x = self.adaptive_avg_pool2d(x)
         x = torch.flatten(x, 1)  # quantizer: output -> 1
@@ -194,77 +231,69 @@ class TinyShareWeightModel(nn.Module):
         x = self.linear(x)   # quantizer: w, b, output -> 3
         return x
 
-def test_torch_module_used_over_once_optim_strategy():
+@use_temporary_directory
+def test_torch_module_used_over_once_optim_strategy(tmpdir: str):
     '''
     test torch model that if one submodel that contain parameter used over once
     , test code will show how the fx graph model is optimized for better deployment.
     '''
+    torch.cuda.empty_cache()
     float_model = TinyShareWeightModel().to(torch_device).eval()
-    example_inputs = (torch.rand(1, 3, 112, 112).to(torch_device), )
+    example_inputs = (torch.rand(1, 3, 20, 20).to(torch_device), )
     # session 1
     # ========== test using hardware constrain ===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    # TODO for torch version >= 2.5
-    # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = _pre_quant_optimize(graph_model)
     out_fp32 = float_model.eval()(example_inputs[0])
     for module in graph_model.modules():
-        if isinstance(module, QuantizedConvBatchNorm2d):
+        if isinstance(module, QUANT_CONV_WITH_BN):
             module.freeze_bn_stats()
     out_opt_fx_graph = graph_model(example_inputs[0])
-    count_QuantizedConvBatchNorm2d, count_QuantConv2d, count_QuantConvTranspose2d, count_QuantLinear = 0, 0, 0, 0
-    for module in graph_model.modules():
-        if isinstance(module, QuantizedConvBatchNorm2d):
-            module.freeze_bn_stats()
-            count_QuantizedConvBatchNorm2d += 1
-        if isinstance(module, QuantConv2d):
-            count_QuantConv2d += 1
-        if isinstance(module, QuantConvTranspose2d):
-            count_QuantConvTranspose2d += 1
-        if isinstance(module, QuantLinear):
-            count_QuantLinear += 1
-    assert count_QuantizedConvBatchNorm2d == 3, "QuantizedConvBatchNorm2d should be 3"
-    assert count_QuantConv2d == 2, "QuantConv2d should be 2"
-    assert count_QuantConvTranspose2d == 2, "QuantConvTranspose2d should be 2"
-    assert count_QuantLinear == 5, "QuantLinear should be 5"
+    assert fx_contain_module_num(graph_model, QuantizedConvBatchNorm2d) == 3
+    assert fx_contain_module_num(graph_model, QuantConv2d) == 3
+    assert fx_contain_module_num(graph_model, QuantConvTranspose2d) == 3
+    assert fx_contain_module_num(graph_model, QuantLinear) == 5
+    assert fx_contain_module_num(graph_model, QuantConvTransposeBatchNorm2d) == 3
     assert torch.allclose(out_fp32, out_opt_fx_graph)
+    # ========== test not using hardware constrain ===============
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    quantizer = ModelQuantizer(quant_config)
-    quantized_model = quantizer.quantize_model(graph_model, [torch.rand(4, 3, 112, 112).to(torch_device) for _ in range(3)])
-    count_quantizer = 0
-    for module in quantized_model.modules():
-        if isinstance(module, ScaledFakeQuantize):
-            count_quantizer += 1
-    assert count_quantizer == 38, "The total quantizer in this model should be 38"
-    quantized_model(example_inputs[0])
-    # session 2
-    # ========== test using hardware constrain ===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    optimized_fx_graph_before_qt = _pre_quant_optimize(graph_model, hw_constrain=False)
+    opt_fx_before_qt = _pre_quant_optimize(graph_model, hw_constrain=False)
     out_fp32 = float_model.eval()(example_inputs[0])
     for module in graph_model.modules():
-        if isinstance(module, QuantizedConvBatchNorm2d):
+        if isinstance(module, QUANT_CONV_WITH_BN):
             module.freeze_bn_stats()
-    out_opt_fx_graph = optimized_fx_graph_before_qt(example_inputs[0])
-    count_QuantizedConvBatchNorm2d, count_QuantConv2d, count_QuantConvTranspose2d, count_QuantLinear = 0, 0, 0, 0
-    for module in graph_model.modules():
-        if isinstance(module, QuantizedConvBatchNorm2d):
-            module.freeze_bn_stats()
-            count_QuantizedConvBatchNorm2d += 1
-        if isinstance(module, QuantConv2d):
-            count_QuantConv2d += 1
-        if isinstance(module, QuantConvTranspose2d):
-            count_QuantConvTranspose2d += 1
-        if isinstance(module, QuantLinear):
-            count_QuantLinear += 1
-    assert count_QuantizedConvBatchNorm2d == 2, "QuantizedConvBatchNorm2d should be 2"
-    assert count_QuantConv2d == 1, "QuantConv2d should be 1"
-    assert count_QuantConvTranspose2d == 1, "QuantConvTranspose2d should be 1"
-    assert count_QuantLinear == 2, "QuantLinear should be 2"
+    out_opt_fx_graph = opt_fx_before_qt(example_inputs[0])
+    assert fx_contain_module_num(opt_fx_before_qt, QuantizedConvBatchNorm2d) == 2
+    assert fx_contain_module_num(opt_fx_before_qt, QuantConv2d) == 1
+    assert fx_contain_module_num(opt_fx_before_qt, QuantConvTranspose2d) == 1
+    assert fx_contain_module_num(graph_model, QuantConvTransposeBatchNorm2d) == 1
+    assert fx_contain_module_num(opt_fx_before_qt, QuantLinear) == 2
     assert torch.allclose(out_fp32, out_opt_fx_graph)
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        quantizer = ModelQuantizer(each_quant_config)
+        graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+        quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+        out_2 = quantized_model.eval()(*example_inputs)
+        if each_quant_config == emp_quant_config:
+            assert torch.allclose(out_fp32, out_2)
+        assert fx_contain_module_num(graph_model, QuantizedConvBatchNorm2d) == 3
+        assert fx_contain_module_num(graph_model, QuantConv2d) == 3
+        assert fx_contain_module_num(graph_model, QuantConvTranspose2d) == 3
+        assert fx_contain_module_num(graph_model, QuantLinear) == 5
+        assert fx_contain_module_num(graph_model, QuantConvTransposeBatchNorm2d) == 3
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [53, 0]
+        opt_graph_module = quantizer.freeze(quantized_model.eval())
+        opt_graph_module(*example_inputs)
+        onnx_dir = tmpdir + "/module_called_over_once.onnx"
+        torch.onnx.export(opt_graph_module, example_inputs, onnx_dir)
+        assert onnx_contains_op_num(onnx_dir, "Conv") == 6
+        assert onnx_contains_op_num(onnx_dir, "ConvTranspose") == 6
+        assert onnx_contains_op_num(onnx_dir, "Gemm") == 5
     logger.info(TEST_TOPIC + "split module that used over one to seperate module, Passed")
     torch.cuda.empty_cache()
-
 
 '''
 Align with onnx model optimization before quantization
@@ -331,7 +360,9 @@ class Tiny_Convert_Clip_To_Relu(nn.Module):
         x = self.conv(x)  # input, weight, bias
         x = self.relu(x)  # output
         x = torch.clip(x, 0, 1)  # output ,   will be transfer to Relu
-        x = torch.clip(x, -1, 1)  # output ,  will not be transfer to Relu
+        x = torch.clip_(x, -1, 1)  # output ,  will not be transfer to Relu
+        x = torch.clamp(x, -0.5, 1)
+        x = torch.clamp_(x, -0.2, 1)
         return x
 
 @use_temporary_directory
@@ -340,53 +371,30 @@ def test_torch_clip_2_relu_optim_strategy(tmpdir: str):
     For better allign with hw requirements for deployment,
     transfer one clip node to relu node after quantization.
     '''
+    torch.cuda.empty_cache()
     float_model = Tiny_Convert_Clip_To_Relu().to(torch_device).eval()
     example_inputs = (torch.rand(1, 3, 16, 16).to(torch_device), )
     # ========== test using hardware constrain ===============
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    # graph_model = torch.export.export_for_training(float_model, example_inputs).module() # TODO torch2.5
-    # === condition check, as no quantizer followd the clip, will not replace ====
     opt_graph_module = opt_after_qt.ConvertClip2ReLUQOPass()(graph_model)
-    ops_relu_count, ops_clip_count = 0, 0
-    for n in opt_graph_module.graph.nodes:
-        if is_relu_act_node(n):
-            ops_relu_count += 1
-        if is_clip_node(n):
-            ops_clip_count += 1
-    assert ops_relu_count == 1
-    assert ops_clip_count == 2
-
-    # ===quantization quantizer will be inserted
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    assert fx_contains_op_num(opt_graph_module, is_relu_act_node) == 1
+    assert fx_contains_op_num(opt_graph_module, is_clip_node) == 4
+    # ========== test quant pipeline===============
     quantizer = ModelQuantizer(quant_config)
-    quantized_model = quantizer.quantize_model(graph_model, [torch.rand(4, 3, 16, 16).to(torch_device) for _ in range(3)])
-    count_quantizer = 0
-    for module in quantized_model.modules():
-        if isinstance(module, ScaledFakeQuantize):
-            count_quantizer += 1
-    assert count_quantizer == 6, "The total quantizer in this model should be 7"
-
-    # NOTE only perform clip 2 relu after quantization
-    ops_relu_count, ops_clip_count = 0, 0
-    for n in opt_graph_module.graph.nodes:
-        if is_relu_act_node(n):
-            ops_relu_count += 1
-        if is_clip_node(n):
-            ops_clip_count += 1
-    assert ops_relu_count == 1
-    assert ops_clip_count == 2
-    opt_graph_module = opt_after_qt.ConvertClip2ReLUQOPass()(quantized_model)
-    ops_relu_count, ops_clip_count = 0, 0
-    for n in opt_graph_module.graph.nodes:
-        if is_relu_act_node(n):
-            ops_relu_count += 1
-        if is_clip_node(n):
-            ops_clip_count += 1
-    assert ops_relu_count == 2, 'After optimize, total relu num should be 2'
-    assert ops_clip_count == 1, 'After optimize, total relu num should be 1'
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+    out_2 = quantized_model.eval()(*example_inputs)
+    assert fx_contains_op_num(quantized_model, is_relu_act_node) == 1
+    assert fx_contains_op_num(quantized_model, is_clip_node) == 4
+    assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 8
     opt_graph_module = quantizer.freeze(quantized_model.eval())
-    quantized_model(example_inputs[0])
-    torch.onnx.export(opt_graph_module, *example_inputs, tmpdir + "/clip2relu.onnx")
+    assert fx_contains_op_num(opt_graph_module, is_relu_act_node) == 2
+    assert fx_contains_op_num(opt_graph_module, is_clip_node) == 3
+    opt_graph_module(*example_inputs)
+    onnx_dir = tmpdir + "/clip_2_relu.onnx"
+    torch.onnx.export(opt_graph_module, example_inputs, onnx_dir)
+    assert onnx_contains_op_num(onnx_dir, "Relu") == 2
+    assert onnx_contains_op_num(onnx_dir, "Clip") == 3
     torch.cuda.empty_cache()
 
 
@@ -402,7 +410,7 @@ class TinyMean2GAP(nn.Module):
         self.pool2 = nn.AdaptiveAvgPool2d((2, 2))
         self.pool3 = nn.AvgPool2d(3, stride=2)
 
-    def forward(self, x0, x1, x2, x3, x4, x5, x6, x7):
+    def forward(self, x0, x1, x2, x3, x4, x5, x6, x7, x8):
         x0 = torch.mean(x0, dim=(2), keepdim=False)   # onnx: reducemean
         # input output  -> 2
         x1 = torch.mean(x1, dim=(2), keepdim=True)  # onnx: reducemean
@@ -419,7 +427,8 @@ class TinyMean2GAP(nn.Module):
         # input output  -> 2
         x7 = self.conv(x7)
         # input output weight, bias -> 4
-        return x0, x1, x2, x3, x4, x5, x6, x7
+        x8 = torch.mean(x8, dim=(3, -2), keepdim=True)
+        return x0, x1, x2, x3, x4, x5, x6, x7, x8
 
 @use_temporary_directory
 def test_mean_2_pooling_strategy(tmpdir: str):
@@ -427,60 +436,49 @@ def test_mean_2_pooling_strategy(tmpdir: str):
     For better allign with hw requirements for deployment,
     transfer one clip node to relu node after quantization.
     '''
-    float_model = TinyMean2GAP().to(torch_device).eval()
-    example_inputs = (torch.rand(1, 3, 10, 10).to(torch_device),
-                      torch.rand(1, 3, 20, 20).to(torch_device),
-                      torch.rand(1, 3, 30, 30).to(torch_device),
-                      torch.rand(1, 3, 40, 40).to(torch_device),
-                      torch.rand(1, 3, 50, 50).to(torch_device),
-                      torch.rand(1, 3, 60, 60).to(torch_device),
-                      torch.rand(1, 3, 70, 70).to(torch_device),
-                      torch.rand(1, 3, 80, 80).to(torch_device))
-    quant_inputs = {"x" + str(index): value for index, value in enumerate(example_inputs)}
-    org_out = float_model(*example_inputs)
-    # ========== test using hardware constrain ===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    from quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant import ConvertReduceMean2GapQOPass
-    ops_mean_count, ops_adaptive_avg_pool_count = 0, 0
-    for n in graph_model.graph.nodes:
-        if is_mean_node(n):
-            ops_mean_count += 1
-        if is_adaptive_avg_pool_node(n):
-            ops_adaptive_avg_pool_count += 1
-    assert ops_mean_count == 3
-    assert ops_adaptive_avg_pool_count == 3
-    graph_model = ConvertReduceMean2GapQOPass()(graph_model)
-    ops_mean_count, ops_adaptive_avg_pool_count = 0, 0
-    for n in graph_model.graph.nodes:
-        if is_mean_node(n):
-            ops_mean_count += 1
-        if is_adaptive_avg_pool_node(n):
-            ops_adaptive_avg_pool_count += 1
-    assert ops_mean_count == 2
-    assert ops_adaptive_avg_pool_count == 4
-    graph_out = graph_model(*example_inputs)
-    assert all([torch.allclose(x[0], x[1]) for x in zip(org_out, graph_out)])
     torch.cuda.empty_cache()
-    # ========small network quantization=====
-    quantizer = ModelQuantizer(quant_config)
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    quantized_model = quantizer.quantize_model(graph_model, [quant_inputs])
-
-    count_quantizer = 0
-    for module in quantized_model.modules():
-        if isinstance(module, ScaledFakeQuantize):
-            count_quantizer += 1
-    assert count_quantizer == 18, "The total quantizer in this model should be 7"
-    ops_mean_count, ops_adaptive_avg_pool_count = 0, 0
-    for n in quantized_model.graph.nodes:
-        if is_mean_node(n):
-            ops_mean_count += 1
-        if is_adaptive_avg_pool_node(n):
-            ops_adaptive_avg_pool_count += 1
-    assert ops_mean_count == 2
-    assert ops_adaptive_avg_pool_count == 4
-    opt_graph_module = quantizer.freeze(quantized_model.eval())
-    torch.onnx.export(opt_graph_module, quant_inputs, tmpdir + "/mean2gap.onnx")
+    float_model = TinyMean2GAP().to(torch_device).eval()
+    example_inputs = (torch.rand(1, 3, 6, 6).to(torch_device),
+                      torch.rand(1, 3, 8, 8).to(torch_device),
+                      torch.rand(1, 3, 10, 10).to(torch_device),
+                      torch.rand(1, 3, 12, 12).to(torch_device),
+                      torch.rand(1, 3, 14, 14).to(torch_device),
+                      torch.rand(1, 3, 16, 16).to(torch_device),
+                      torch.rand(1, 3, 18, 18).to(torch_device),
+                      torch.rand(1, 3, 20, 20).to(torch_device),
+                      torch.rand(1, 3, 22, 22).to(torch_device))
+    quant_inputs = {"x" + str(index): value for index, value in enumerate(example_inputs)}
+    fp_out = float_model(*example_inputs)
+    # ========== test using hardware constrain ===============
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
+    assert fx_contains_op_num(graph_model, is_mean_node) == 4
+    assert fx_contains_op_num(graph_model, is_adaptive_avg_pool2d_node) == 3
+    graph_model = opt_befor_qt.ConvertReduceMean2GapQOPass()(graph_model)
+    assert fx_contains_op_num(graph_model, is_mean_node) == 2
+    assert fx_contains_op_num(graph_model, is_adaptive_avg_pool2d_node) == 5
+    graph_out = graph_model(*example_inputs)
+    assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, graph_out)])
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        quantizer = ModelQuantizer(each_quant_config)
+        graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+        quantized_model = quantizer.quantize_model(graph_model, [quant_inputs])
+        out_2 = quantized_model.eval()(*example_inputs)
+        if each_quant_config == emp_quant_config:
+            assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, out_2)])
+        assert fx_contains_op_num(graph_model, is_mean_node) == 2
+        assert fx_contains_op_num(graph_model, is_adaptive_avg_pool2d_node) == 5
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [20, 0]
+        opt_graph_module = quantizer.freeze(quantized_model.eval())
+        opt_graph_module(*example_inputs)
+        onnx_dir = tmpdir + "/mean_2_pooling.onnx"
+        torch.onnx.export(opt_graph_module, example_inputs, onnx_dir)
+        assert onnx_contains_op_num(onnx_dir, "GlobalAveragePool") == 4
+        assert onnx_contains_op_num(onnx_dir, "ReduceMean") == 2
+        assert onnx_contains_op_num(onnx_dir, "AveragePool") == 2
     torch.cuda.empty_cache()
 
 
@@ -503,7 +501,15 @@ class TinyConvertSplit2Slice(nn.Module):
         # torch.ops.aten.split.Tensor(conv2d_1, 8, 1)
         x11 = torch.cat([x3, x4, x5, x6], dim=1)  # out
         x12 = torch.cat([x7, x8, x9, x10], dim=1)  # out
-        return x11, x12
+
+        x13, x14, x15, x16 = torch.split(x1, [7, 7, 6, 8], -1)  # out1, out2, out3, out4
+        # torch.ops.aten.split_with_sizes.default(conv2d, [7, 7, 6, 8], -1)
+        x17, x18, x19, x20 = torch.split(x2, 7, dim=-1)  # out1, out2, out3, out4
+        # torch.ops.aten.split.Tensor(conv2d_1, 7, -1)
+        x21 = torch.cat([x13, x14, x15, x16], dim=-1)  # out
+        x22 = torch.cat([x17, x18, x19, x20], dim=-1)  # out
+
+        return x11, x12, x21, x22
 
 @use_temporary_directory
 def test_torch_convert_split_2_slice_strategy(tmpdir: str):
@@ -517,50 +523,34 @@ def test_torch_convert_split_2_slice_strategy(tmpdir: str):
     out = float_model(example_inputs[0])
     # ========== unit test ConvertSplit2SliceQOPass ===============
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    # graph_model = torch.export.export_for_training(float_model, example_inputs).module() # TODO torch2.5
-    op_split_count, op_split_with_sizes_count = 0, 0
-    for n in graph_model.graph.nodes:
-        if is_split_node(n):
-            if n.target == SPLIT_OPS[0]:
-                op_split_with_sizes_count += 1
-            if n.target == SPLIT_OPS[1]:
-                op_split_count += 1
-    assert op_split_with_sizes_count == 1 and op_split_count == 1
+    assert fx_contains_op_num(graph_model, _is_split_with_size_node) == 2
+    assert fx_contains_op_num(graph_model, _is_sample_split_node) == 2
     graph_model = opt_befor_qt.ConvertSplit2SliceQOPass()(graph_model)
-    op_all_split_count, op_slice_count = 0, 0
-    for n in graph_model.graph.nodes:
-        if is_split_node(n):
-            op_all_split_count += 1
-        if is_slice_node(n):
-            op_slice_count += 1
-    assert op_all_split_count == 0
-    assert op_slice_count == 8
+    assert fx_contains_op_num(graph_model, is_split_node) == 0
+    assert fx_contains_op_num(graph_model, is_slice_node) == 16
     graph_out = graph_model(example_inputs[0])
     assert all([torch.allclose(x[0], x[1]) for x in zip(out, graph_out)])
-
-    # ========== test the whole quant pipline ===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    quantizer = ModelQuantizer(quant_config)
-    quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
-    op_all_split_count, op_slice_count = 0, 0
-    for n in quantized_model.graph.nodes:
-        if is_split_node(n):
-            op_all_split_count += 1
-        if is_slice_node(n):
-            op_slice_count += 1
-    assert op_all_split_count == 0
-    assert op_slice_count == 8
-
-    count_quantizer = 0
-    for module in quantized_model.modules():
-        if isinstance(module, ScaledFakeQuantize):
-            count_quantizer += 1
-    assert count_quantizer == 17
-    opt_graph_module = quantizer.freeze(quantized_model.eval())
-    opt_graph_module(example_inputs[0])
-    torch.onnx.export(opt_graph_module, *example_inputs, tmpdir + "/split2slice.onnx")
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        quantizer = ModelQuantizer(each_quant_config)
+        graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+        quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+        out_2 = quantized_model.eval()(example_inputs[0])
+        if each_quant_config == emp_quant_config:
+            assert all([torch.allclose(x[0], x[1]) for x in zip(out, out_2)])
+        assert fx_contains_op_num(graph_model, is_split_node) == 0
+        assert fx_contains_op_num(graph_model, is_slice_node) == 16
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [27, 0]
+        assert fx_contain_module_num(quantized_model, QuantConv2d) == 2
+        opt_graph_module = quantizer.freeze(quantized_model.eval())
+        opt_graph_module(example_inputs[0])
+        onnx_dir = tmpdir + "/split_2_slice.onnx"
+        torch.onnx.export(opt_graph_module, *example_inputs, onnx_dir)
+        assert onnx_contains_op_num(onnx_dir, "Slice") == 16
+        assert onnx_contains_op_num(onnx_dir, "Conv") == 2
     torch.cuda.empty_cache()
-
 
 
 '''
@@ -643,52 +633,40 @@ def test_torch_fold_bn_after_concat_strategy(tmpdir: str):
     example_inputs = (torch.rand(1, 3, 28, 28).to(torch_device), )
     out = float_model(example_inputs[0])
     # ========== unit fold_bn_after_concat ===============
-    # graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
     graph_model = fold_bn_after_concat(graph_model)
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     out1 = graph_model.eval()(example_inputs[0])
     assert torch.allclose(out, out1, atol=1e-7)
-    count_QuantizedConvBatchNorm2d, count_QuantConvTransposeBatchNorm2d = 0, 0
-    for module in graph_model.modules():
-        if isinstance(module, QuantizedConvBatchNorm2d):
-            count_QuantizedConvBatchNorm2d += 1
-        if isinstance(module, QuantConvTransposeBatchNorm2d):
-            count_QuantConvTransposeBatchNorm2d += 1
-    assert count_QuantizedConvBatchNorm2d == 2
-    assert count_QuantConvTransposeBatchNorm2d == 3
-
+    assert fx_contain_module_num(graph_model, QuantizedConvBatchNorm2d) == 2
+    assert fx_contain_module_num(graph_model, QuantConvTransposeBatchNorm2d) == 3
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
-        graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+        # graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+        graph_model = torch.export.export_for_training(float_model, example_inputs).module()
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         out_2 = quantized_model.eval()(example_inputs[0])
         if each_quant_config == emp_quant_config:
             assert torch.allclose(out, out_2, atol=1e-7)
-        count_quantizer, count_QuantizedConvBatchNorm2d, count_QuantConvTransposeBatchNorm2d = 0, 0, 0
-        for module in quantized_model.modules():
-            if isinstance(module, QuantizedConvBatchNorm2d):
-                count_QuantizedConvBatchNorm2d += 1
-            if isinstance(module, QuantConvTransposeBatchNorm2d):
-                count_QuantConvTransposeBatchNorm2d += 1
-            if isinstance(module, ScaledFakeQuantize):
-                count_quantizer += 1
-        assert count_QuantizedConvBatchNorm2d == 4
-        assert count_QuantConvTransposeBatchNorm2d == 6
-        assert count_quantizer in [48, 0]
+        assert fx_contain_module_num(quantized_model, QuantizedConvBatchNorm2d) == 4
+        assert fx_contain_module_num(quantized_model, QuantConvTransposeBatchNorm2d) == 6
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [48, 0]
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(example_inputs[0])
-        torch.onnx.export(opt_graph_module, *example_inputs, tmpdir + "/fold_bn_afterconcat.onnx")
+        onnx_dir = tmpdir + "/fold_bn_afterconcat.onnx"
+        torch.onnx.export(opt_graph_module, *example_inputs, onnx_dir)
+        assert onnx_contains_op_num(onnx_dir, "ConvTranspose") == 6
+        assert onnx_contains_op_num(onnx_dir, "Conv") == 5
     torch.cuda.empty_cache()
 
 
 '''
 if transposed2d 's group is not 1, can not perform fold
 '''
-class Tiny_Bn_After_Concat_Model(nn.Module):
+class Tiny_Bn_After_Concat_Not_Fold_Model(nn.Module):
     def __init__(self):
         super().__init__()
         self.conv_transpose1 = nn.ConvTranspose2d(16, 16, kernel_size=3, groups=2)
@@ -698,6 +676,10 @@ class Tiny_Bn_After_Concat_Model(nn.Module):
         self.relu_1 = nn.ReLU()
         self.relu_2 = nn.ReLU6()
         self.bn2 = nn.BatchNorm2d(96)
+        self.conv_transpose4 = nn.ConvTranspose2d(96, 96, kernel_size=3)
+        self.conv_transpose5 = nn.ConvTranspose2d(96, 96, kernel_size=3)
+        self.bn3 = nn.BatchNorm2d(192)
+        self.relu_3 = nn.ReLU()
 
     def forward(self, x):             # input :1
         x1 = self.conv_transpose1(x)  # weight, bias, output: 3
@@ -708,8 +690,16 @@ class Tiny_Bn_After_Concat_Model(nn.Module):
         x1 = self.relu_1(x)  # output: 1
         x2 = self.relu_2(x)  # output: 1
         x = torch.concatenate([x1, x2], dim=1)  # output: 1
-        x = self.bn2(x)  # weight, bias, output: 3
+        x = self.bn2(x)  # can not fold , convert to conv weight, bias, output: 3
+
+        x1 = self.conv_transpose4(x)  # weight, bias, outout : 3
+        x2 = self.conv_transpose5(x)  # weight, bias, outout : 3
+        x = torch.concatenate([x1, x2], dim=1)  # output: 1
+        x = self.bn3(x)  # weight, bias, outout : 3
+        x3 = self.relu_3(x1)  # outout : 1
+        x = torch.cat([x, x3], dim=1)   # outout : 1
         return x
+
 
 @use_temporary_directory
 def test_not_fold_bn_after_concat_strategy(tmpdir: str):
@@ -717,7 +707,7 @@ def test_not_fold_bn_after_concat_strategy(tmpdir: str):
     In this example, as transposedconv2d's group is not 1, so can not perform fold bn
     '''
     torch.cuda.empty_cache()
-    float_model = Tiny_Bn_After_Concat_Model().to(torch_device).eval()
+    float_model = Tiny_Bn_After_Concat_Not_Fold_Model().to(torch_device).eval()
     example_inputs = (torch.rand(1, 16, 28, 28).to(torch_device), )
     out = float_model(example_inputs[0])
     # ========== unit fold_bn_after_concat ===============
@@ -727,6 +717,7 @@ def test_not_fold_bn_after_concat_strategy(tmpdir: str):
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     out1 = graph_model.eval()(example_inputs[0])
     assert torch.allclose(out, out1, atol=1e-7)
+    assert fx_contains_op_num(graph_model, is_batchnorm_node) == 3
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
@@ -737,32 +728,234 @@ def test_not_fold_bn_after_concat_strategy(tmpdir: str):
         out_2 = quantized_model.eval()(example_inputs[0])
         if each_quant_config == emp_quant_config:
             assert torch.allclose(out, out_2, atol=1e-7)
-        count_quantizer, count_QuantConvTranspose2d, count_QuantConv2d = 0, 0, 0
-        for module in quantized_model.modules():
-            if isinstance(module, QuantConvTranspose2d):
-                count_QuantConvTranspose2d += 1
-            if isinstance(module, ScaledFakeQuantize):
-                count_quantizer += 1
-            if isinstance(module, QuantConv2d):
-                count_QuantConv2d += 1
-        assert count_QuantConvTranspose2d == 3
-        assert count_QuantConv2d == 2
-        assert count_quantizer in [20, 0]
+        assert fx_contain_module_num(quantized_model, QuantConvTranspose2d) == 5
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [32, 0]
+        assert fx_contain_module_num(quantized_model, QuantConv2d) == 3
         opt_graph_module = quantizer.freeze(quantized_model.eval())
-        torch.onnx.export(opt_graph_module, *example_inputs, tmpdir + "/not_fold_bn_afterconcat.onnx")
+        onnx_dir = tmpdir + "/not_fold_bn_afterconcat.onnx"
+        torch.onnx.export(opt_graph_module, *example_inputs, onnx_dir)
+        assert onnx_contains_op_num(onnx_dir, "Conv") == 3
+        assert onnx_contains_op_num(onnx_dir, "ConvTranspose") == 5
     torch.cuda.empty_cache()
 
+
+'''
+NOTE haoliang LayerNorm node
+At present, torch.ops.aten.layer_norm.default will be translated to Onnx's LayerNormalization.
+No need to process this problem.
+This mainly caused by the opset version
+'''
+class Tiny_LayerNorm_Model(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.linear = nn.Linear(32, 64)
+        self.layernorm = nn.LayerNorm(64)
+        self.linear1 = nn.Linear(64, 64)
+
+    def forward(self, x):
+        x = self.linear(x)
+        x = self.layernorm(x)
+        x = self.linear1(x)
+        return x
+
+@use_temporary_directory
+def test_torch_layerNorm_strategy(tmpdir: str):
+    torch.cuda.empty_cache()
+    float_model = Tiny_LayerNorm_Model().to(torch_device).eval()
+    example_inputs = (torch.rand(4, 32).to(torch_device), )
+    out = float_model(example_inputs[0])
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        quantizer = ModelQuantizer(each_quant_config)
+        graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+        quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+        out_2 = quantized_model.eval()(example_inputs[0])
+        if each_quant_config == emp_quant_config:
+            assert torch.allclose(out, out_2)
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [10, 0]
+        opt_graph_module = quantizer.freeze(quantized_model.eval())
+        opt_graph_module(example_inputs[0])
+        out_onnx_dir = tmpdir + "/lm.onnx"
+        torch.onnx.export(opt_graph_module, *example_inputs, out_onnx_dir)
+        assert onnx_contains_op_num(out_onnx_dir, 'LayerNormalization') == 1
+    torch.cuda.empty_cache()
+
+'''
+TODO NOTE GELU node need to optimize ONNX model, rather than in Fx quant
+'''
+class Tiny_Fuse_Gelu_Model(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Conv2d(3, 8, kernel_size=3)
+        self.gelu = nn.GELU()
+
+    def forward(self, x):
+        x = self.conv(x)  # input, weight, bias, output
+        return self.gelu(x)  # output
+
+@use_temporary_directory
+def test_torch_fuse_gelu_strategy(tmpdir: str):
+    torch.cuda.empty_cache()
+    float_model = Tiny_Fuse_Gelu_Model().to(torch_device).eval()
+    example_inputs = (torch.rand(1, 3, 28, 28).to(torch_device), )
+    out = float_model(example_inputs[0])
+    # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        quantizer = ModelQuantizer(each_quant_config)
+        graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+        quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+        out_2 = quantized_model.eval()(example_inputs[0])
+        if each_quant_config == emp_quant_config:
+            assert torch.allclose(out, out_2)
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [5, 0]
+        opt_graph_module = quantizer.freeze(quantized_model.eval())
+        opt_graph_module(example_inputs[0])
+        out_onnx_path = tmpdir + "/gelu_layer.onnx"
+        torch.onnx.export(opt_graph_module, *example_inputs, out_onnx_path)
+    torch.cuda.empty_cache()
+
+
+
+'''
+Split a large pooling kernel to smaller one
+'''
+class Tiny_Split_Large_Kernel_Pool_Model(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv1 = nn.Conv2d(3, 16, kernel_size=1, stride=1)
+        self.conv2 = nn.Conv2d(3, 16, kernel_size=3, stride=1)
+        self.pool = nn.AdaptiveAvgPool2d((1, 1))
+
+    def forward(self, x):
+        x1 = self.conv1(x)  # input, weight, bias, output -> 4
+        x2 = self.conv2(x)  # weight, bias, output -> 3
+        x1 = self.pool(x1)  # output1, output2 -> 2
+        x2 = self.pool(x2)  # output1, output2 -> 2
+        x = torch.cat([x1, x2], dim=1)  # output-> 1
+        return x
+
+@use_temporary_directory
+def test_torch_split_large_kernel_pool_strategy(tmpdir: str):
+    torch.cuda.empty_cache()
+    float_model = Tiny_Split_Large_Kernel_Pool_Model().to(torch_device).eval()
+    example_inputs = (torch.rand(1, 3, 64, 100).to(torch_device), )
+    out = float_model(example_inputs[0])
+    # ========== unit ConvertSplitLargeKernelPoolQOPass ===============
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
+    out1 = graph_model.eval()(example_inputs[0])
+    # checkt avgpooling num
+    assert fx_contains_op_num(graph_model, is_adaptive_avg_pool2d_node) == 2
+    assert fx_contains_op_num(graph_model, is_avg_pool2d_node) == 0
+    opt_graph = opt_befor_qt.ConvertSplitLargeKernelPoolQOPass()(graph_model)
+    out2 = opt_graph.eval()(example_inputs[0])
+    assert fx_contains_op_num(opt_graph, is_adaptive_avg_pool2d_node) == 2
+    assert fx_contains_op_num(opt_graph, is_avg_pool2d_node) == 2
+    assert torch.allclose(out, out1)
+    assert torch.allclose(out, out2)
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        quantizer = ModelQuantizer(each_quant_config)
+        graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+        quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+        out_2 = quantized_model.eval()(example_inputs[0])
+        if each_quant_config == emp_quant_config:
+            assert torch.allclose(out, out_2)
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [12, 0]
+        opt_graph_module = quantizer.freeze(quantized_model.eval())
+        opt_graph_module(example_inputs[0])
+        assert fx_contains_op_num(opt_graph_module, is_adaptive_avg_pool2d_node) == 2
+        assert fx_contains_op_num(opt_graph_module, is_avg_pool2d_node) == 2
+        out_onnx_path = tmpdir + "/split_large_gap_pooling.onnx"
+        torch.onnx.export(opt_graph_module, *example_inputs, out_onnx_path)
+        assert onnx_contains_op_num(out_onnx_path, 'GlobalAveragePool') == 2
+        assert onnx_contains_op_num(out_onnx_path, 'AveragePool') == 2
+    torch.cuda.empty_cache()
+
+
+
+
+
+'''
+Delete redundant Slice
+'''
+class Slice_Tensor_Model(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.linear = nn.Linear(16, 48)
+        self.conv2d = nn.Conv2d(3, 16, 3)
+        self.conv3d = nn.Conv3d(3, 16, 3)
+
+    def forward(self, x0, x1, x2):
+        x0 = self.linear(x0)  # input, weight, bias, output
+        x1 = self.conv2d(x1)  # input, weight, bias, output
+        x2 = self.conv3d(x2)  # input, weight, bias, output
+        x0 = x0[:, 10:45]  # 1
+        x1 = x1[:, :, 6:8, 6:9]  # 2
+        x2 = x2[0:4, :, :, 6:8, 6:8]  # 3
+        return x0, x1, x2
+
+
+@use_temporary_directory
+def test_torch_delete_slice_strategy(tmpdir: str):
+    torch.cuda.empty_cache()
+    float_model = Slice_Tensor_Model().to(torch_device).eval()
+    example_inputs = (torch.rand(8, 16).to(torch_device),
+                      torch.rand(8, 3, 10, 10).to(torch_device),
+                      torch.rand(8, 3, 16, 16, 16).to(torch_device),)
+    quant_inputs = {"x" + str(index): value for index, value in enumerate(example_inputs)}
+
+    fp_out = float_model(*example_inputs)
+    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
+    assert fx_contains_op_num(graph_model, is_slice_node) == 11
+    opt_model = opt_befor_qt.ConvertDeleteRedundantSliceQOPass()(graph_model)
+    assert fx_contains_op_num(graph_model, is_slice_node) == 6
+    out1 = opt_model.eval()(*example_inputs)
+    assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, out1)])
+
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        quantizer = ModelQuantizer(each_quant_config)
+        graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+        quantized_model = quantizer.quantize_model(graph_model, [quant_inputs])
+        out_2 = quantized_model.eval()(*example_inputs)
+        if each_quant_config == emp_quant_config:
+            assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, out_2)])
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [18, 0]
+        opt_graph_module = quantizer.freeze(quantized_model.eval())
+        opt_graph_module(*example_inputs)
+        assert fx_contains_op_num(opt_graph_module, is_slice_node) == 6
+        out_onnx_path = tmpdir + "/slice.onnx"
+        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
+        assert onnx_contains_op_num(out_onnx_path, 'Slice') == 6
+    torch.cuda.empty_cache()
 
 
 
 if __name__ == "__main__":
     torch.cuda.empty_cache()
+    test_use_over_once_module_optim()
     test_torch_module_used_over_once_optim_strategy()
     test_torch_sg_bn2d_to_conv2d_optim_strategy()
-    test_use_over_once_module_optim()
     test_torch_clip_2_relu_optim_strategy()
     test_mean_2_pooling_strategy()
     test_torch_convert_split_2_slice_strategy()
     test_torch_fold_bn_after_concat_strategy()
     test_not_fold_bn_after_concat_strategy()
+    test_torch_layerNorm_strategy()
+    test_torch_fuse_gelu_strategy()
+    test_torch_split_large_kernel_pool_strategy()
+    test_torch_delete_slice_strategy()
     torch.cuda.empty_cache()

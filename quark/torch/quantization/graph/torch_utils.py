@@ -32,6 +32,23 @@ CONVTRANSPOSE2D_OPS = [ops.aten.conv_transpose2d.input]
 # the possible dropout ops that parse from nn.Dropout()
 DROPOUT_OPS = [ops.aten.dropout.default, ops.aten.dropout_.default, ops.aten.native_dropout.default]
 CAT_OPS = [ops.aten.cat.default, ops.aten.concatenate.default, ops.aten.concat.default]
+CLIP_OPS = [ops.aten.clip.default, ops.aten.clip_.default, ops.aten.clamp.default, ops.aten.clamp_.default]
+MATH_ARITHEMETIC_OPS = [
+    # add
+    ops.aten.add.Tensor,
+    ops.aten.add_.Tensor,
+    # sub
+    ops.aten.sub.Tensor,
+    ops.aten.subtract.Tensor,
+    ops.aten.sub_.Tensor,
+    # mul
+    ops.aten.mul.Tensor,
+    ops.aten.multiply.Tensor,
+    ops.aten.mul_.Tensor,
+    # div
+    ops.aten.div.Tensor,
+    ops.aten.div_.Tensor
+]
 # return type -> (Tensor, Tensor)
 '''
 # the possible batchnorm ops that parse from nn.BatchNorm2d()
@@ -137,8 +154,16 @@ def is_hardtanh_act_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in [ops.aten.hardtanh.default, ops.aten.hardtanh_.default]
 
 
+def is_relu6_act_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.relu6.default, ops.aten.relu6_.default]
+
+
 def is_sigmoid_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in [ops.aten.sigmoid.default, ops.aten.sigmoid_.default]
+
+
+def is_softmax_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.softmax.int]
 
 
 def is_reshape_node(n: torch.fx.Node) -> bool:
@@ -150,7 +175,7 @@ def is_permute_node(n: torch.fx.Node) -> bool:
 
 
 def is_squeeze_node(n: torch.fx.Node) -> bool:
-    return n.op == "call_function" and n.target in [ops.aten.squeeze.dim]
+    return n.op == "call_function" and n.target in [ops.aten.squeeze.dim, ops.aten.squeeze.default]
 
 
 def is_unsqueeze_node(n: torch.fx.Node) -> bool:
@@ -158,27 +183,55 @@ def is_unsqueeze_node(n: torch.fx.Node) -> bool:
 
 
 def is_clip_node(n: torch.fx.Node) -> bool:
-    return n.op == "call_function" and n.target in [ops.aten.clip.default]
+    return n.op == "call_function" and n.target in CLIP_OPS
 
 
 def is_mean_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in [ops.aten.mean.dim]
 
 
-def is_adaptive_avg_pool_node(n: torch.fx.Node) -> bool:
+def is_adaptive_avg_pool2d_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in [ops.aten.adaptive_avg_pool2d.default]
 
 
+def is_avg_pool2d_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.avg_pool2d.default]
+
+
+def is_max_pool2d_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.max_pool2d.default]
+
+
+def _is_split_with_size_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [SPLIT_OPS[0]]
+
+
+def _is_sample_split_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [SPLIT_OPS[1]]
+
+
 def is_split_node(n: torch.fx.Node) -> bool:
-    return n.op == "call_function" and n.target in SPLIT_OPS
+    return _is_split_with_size_node(n) or _is_sample_split_node(n)
 
 
 def is_slice_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in [ops.aten.slice.Tensor]
 
 
-# def is_layernorm_node(n: torch.fx.Node) -> bool:
-#     return n.op == "call_function" and n.target in [ops.aten.layer_norm.default]
+def is_layernorm_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.layer_norm.default]
+
+
+def is_gelu_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.gelu.default]
+
+
+def is_math_arithmetic_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in MATH_ARITHEMETIC_OPS
+
+
+def is_sum_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.sum.default]
 
 
 # ------------------------QAT -----------------
@@ -270,6 +323,7 @@ def allow_exported_model_train_eval(model: torch.fx.GraphModule) -> torch.fx.Gra
     """
 
     def _train(self: torch.fx.GraphModule, mode: bool = True) -> torch.fx.GraphModule:
+        original_train(mode)
         if mode:
             _move_exported_model_to_train(self)
         else:
@@ -277,8 +331,12 @@ def allow_exported_model_train_eval(model: torch.fx.GraphModule) -> torch.fx.Gra
         return self
 
     def _eval(self: torch.fx.GraphModule) -> torch.fx.GraphModule:
+        original_eval()
         _move_exported_model_to_eval(self)
         return self
+
+    original_train = model.train  # PyTorch default train()
+    original_eval = model.eval
 
     model.train = types.MethodType(_train, model)
     model.eval = types.MethodType(_eval, model)
