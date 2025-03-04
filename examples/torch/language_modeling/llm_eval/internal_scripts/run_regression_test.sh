@@ -51,6 +51,7 @@ python quantize_quark.py --model_dir $MODEL_DIR \
         --skip_evaluation \
         --output_dir $QUANTIZED_MODEL_DIR_TORCH > $log_file 2>&1
 ret_stat=$?
+[ $ret_stat -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 if [[ $ret_stat != 0 ]];then echo 'Not export OK, exit';exit 1;fi
@@ -70,6 +71,7 @@ python llm_eval.py \
     --trust_remote_code \
     --batch_size 1 \
     --device cuda > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -85,6 +87,7 @@ python llm_eval.py \
     --batch_size 1 \
     --num_eval_data 10 \
     --device cpu > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -97,6 +100,7 @@ python llm_eval.py \
     --tasks mmlu_management\
     --batch_size 1 \
     --device cuda > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -112,6 +116,7 @@ python llm_eval.py \
     --trust_remote_code \
     --batch_size 1 \
     --device cuda > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -130,6 +135,7 @@ python llm_eval.py \
     --batch_size 1 \
     --num_eval_data 10 \
     --device cuda > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -145,7 +151,7 @@ python llm_eval.py \
     --tasks mmlu_management \
     --batch_size 1 \
     --device cuda > $log_file 2>&1
-
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -162,20 +168,23 @@ python llm_eval.py \
     --tasks gsm8k \
     --limit 20 \
     --num_fewshot 0 > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
+# change outputs_path to 'gsm8k_references_limit-20.txt'
 SECONDS=0
 log_file=$log_dir/llm_eval_offline_oga.log
 echo "2. Run Evaluation Scores on OGA Predictions"
 python llm_eval.py \
     --mode offline \
     --eval_mode \
-    --outputs_path "./internal_scripts/onnx_format_gsm8k_predictions_example.txt" \
+    --outputs_path "./gsm8k_references_limit-20.txt" \
     --tasks gsm8k \
     --limit 20 \
     --num_fewshot 0 \
     --eor "<EOR>"  > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -196,6 +205,131 @@ python llm_eval.py \
     --tasks mmlu_management \
     --batch_size 1 \
     --device cpu >> $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+echo "run lm-evaluation-harness metrics offline for ONNX models"
+# 1
+SECONDS=0
+log_file=$log_dir/llm_eval_harness_offline_retrieve_dataset.log
+echo "lm-evaluation-harness retrieve dataset"
+python llm_eval.py \
+    --mode offline \
+    --retrieve_dataset \
+    --tasks tinyGSM8k \
+    --num_fewshot 0 > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+# 2
+SECONDS=0
+log_file=$log_dir/llm_eval_harness_offline_builder_export_cpu.log
+echo "TEST on builder export"
+python3 -m onnxruntime_genai.models.builder \
+       -i $MODEL_DIR \
+       -o ./export_onnx \
+       -p fp32 \
+       -e cpu > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+# 3
+SECONDS=0
+log_file=$log_dir/llm_eval_harness_offline_oga_references.log
+echo "lm-evaluation-harness oga_references"
+python llm_eval.py \
+    --mode offline \
+    --oga_references \
+    --inputs example_files/tinyGSM8k_inputs_limit-None.json \
+    --import_model_dir ./export_onnx/ \
+    --import_file_format onnx_format \
+    --tasks tinyGSM8k \
+    --num_fewshot 0 \
+    --case default \
+    --model_name Phi3.5-mini-instruct-onnx \
+    --eor "<EOR>" > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+# 4
+SECONDS=0
+log_file=$log_dir/llm_eval_harness_offline_oga_eval_pth.log
+echo "lm-evaluation-harness eval on pth"
+python llm_eval.py \
+    --mode offline \
+    --eval_mode \
+    --outputs_path "./Phi3.5-mini-instruct-onnx_tinyGSM8k_limit-None_default.txt" \
+    --tasks tinyGSM8k \
+    --num_fewshot 0 \
+    --eor "<EOR>" > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+# 5
+SECONDS=0
+log_file=$log_dir/llm_eval_harness_offline_oga_eval_quantized.log
+echo "lm-evaluation-harness eval quantized"
+python llm_eval.py \
+    --mode offline \
+    --eval_mode \
+    --outputs_path example_files/tinyGSM8k_references_limit-None.txt \
+    --tasks tinyGSM8k \
+    --num_fewshot 0 \
+    --eor "<EOR>" > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+# 6.1
+SECONDS=0
+log_file=$log_dir/llm_eval_harness_offline_limit-None_default.log
+#echo "lm-evaluation-harness eval on pth"
+echo "$(basename $log_file)"
+python llm_eval.py \
+    --mode offline \
+    --eval_mode \
+    --outputs_path example_files/deepseek-qwen1.5B_tinyGSM8k_limit-None_default.txt \
+    --tasks tinyGSM8k \
+    --num_fewshot 0 \
+    --eor "<EOR>" > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+# 6.2
+SECONDS=0
+log_file=$log_dir/llm_eval_harness_offline_limit-None_psu_prompt_eos_stop.log
+#echo "lm-evaluation-harness eval on pth"
+echo "$(basename $log_file)"
+python llm_eval.py \
+    --mode offline \
+    --eval_mode \
+    --outputs_path example_files/deepseek-qwen1.5B_tinyGSM8k_limit-None_psu_prompt_eos_stop.txt \
+    --tasks tinyGSM8k \
+    --num_fewshot 0 \
+    --eor "<EOR>" > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+# 6.3
+SECONDS=0
+log_file=$log_dir/llm_eval_harness_offline_limit-None_psu_prompt.log
+#echo "lm-evaluation-harness eval on pth"
+echo "$(basename $log_file)"
+python llm_eval.py \
+    --mode offline \
+    --eval_mode \
+    --outputs_path example_files/deepseek-qwen1.5B_tinyGSM8k_limit-None_psu_prompt.txt \
+    --tasks tinyGSM8k \
+    --num_fewshot 0 \
+    --eor "<EOR>" > $log_file 2>&1
+[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 

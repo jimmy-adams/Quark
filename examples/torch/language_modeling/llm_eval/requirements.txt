@@ -1,5 +1,6 @@
 datasets
 evaluate
+git+https://github.com/felipemaiapolo/tinyBenchmarks
 immutabledict
 langdetect
 lm-eval>=0.4.8
