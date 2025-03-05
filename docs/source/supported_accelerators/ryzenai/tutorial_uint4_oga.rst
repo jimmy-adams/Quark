@@ -5,13 +5,17 @@ This document provides examples of quantizing large language models (LLMs) to **
 
 **ONNX Runtime Gen AI (OGA)** offers an end-to-end pipeline for working with ONNX models, including inference using ONNX Runtime, logits processing, search and sampling, and key-value (KV) cache management. For detailed documentation, visit the `ONNX Runtime Gen AI Documentation <https://onnxruntime.ai/docs/genai>`_. The tool includes a `Model Builder <https://onnxruntime.ai/docs/genai/howto/build-model.html>`_ that facilitates exporting models to the ONNX format.
 
+.. note::
+
+    For large models, it is recommended to run this workflow on a data center GPU, as it is memory-intensive. Most laptop and desktop GPUs will not have enough memory to process larger parameter models efficiently. If you haven't done so already, and have a GPU, we suggest you create a fresh Quark environment with a PyTorch ROCm or CUDA install for your platform https://pytorch.org/get-started/locally/.
+
 Preparation
 -----------
 
 Model Preparation
 ~~~~~~~~~~~~~~~~~
 
-To use **Llama2 models**, download the HF Llama2 checkpoint. Access to these checkpoints requires a permission request to Meta. For more information, refer to the `Llama2 page on Huggingface <https://huggingface.co>`_. Once permission is granted, download the checkpoint and save it to the ``<llama checkpoint folder>``.
+To use **Llama2 models**, download the HF Llama2 checkpoint. Access to these checkpoints requires a permission request to Meta. For more information, refer to the `Llama2 page on Hugging Face <https://huggingface.co>`_. Once permission is granted, download the checkpoint and save it to the `<llama checkpoint folder>`.
 
 ONNX Runtime Gen AI (OGA) Installation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -80,8 +84,8 @@ For example, to quantize the model with 32 group size for lm_head, while 128 gro
 
 .. note::
 
-    This is an advanced feature that is **not supported** by the standard AWQ model format.
-    As a result, the quantized model is stored in the Quark model format, which does **not** require
+    This is an advanced feature that is **not supported** by the standard AWQ model format. 
+    As a result, the quantized model is stored in the Quark model format, which does **not** require 
     the ``--custom_mode awq`` argument.
 
     Support for the Quark model format in **ONNX Runtime GenAI** is coming soon in v0.7 release.
