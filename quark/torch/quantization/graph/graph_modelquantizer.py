@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 """Quark FX model Quantization API for PyTorch."""
@@ -27,6 +27,7 @@ from quark.torch.quantization.graph.optimization.model_optimization import trans
 from quark.torch.quantization.graph.processor.node_annotate import mark_exclude_quant_node
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor import annotate
+from quark.torch.quantization.graph.torch_utils import allow_exported_model_train_eval
 # Step 5 PTQ/QAT/Other algom
 # Step 6 post quant optimize
 from quark.torch.quantization.graph.processor.processor import post_quant_optimize
@@ -78,6 +79,7 @@ class FxGraphQuantizer(ModelQuantizer):
         '''
         Add other optimization if applicable
         '''
+        _ = mark_exclude_quant_node(model)  # NOTE may use exclude=self.config.exclude
         # TODO  based on config/opt config
         model = trans_opsfunc_2_quant_module(model)
         if hw_constrain:
@@ -87,8 +89,6 @@ class FxGraphQuantizer(ModelQuantizer):
 
     # Step 4 annotation and insert quantizer
     def _annotate_and_insert_quantizer(self, model: GraphModule) -> GraphModule:
-
-        _ = mark_exclude_quant_node(model, exclude=self.config.exclude)  # NOTE node name
         model = annotate(model=model, config=self.config)
         model = insert_quantizer(model)
         return model
@@ -104,23 +104,45 @@ class FxGraphQuantizer(ModelQuantizer):
         #
         model = self._do_calibration(model, calibdata)  # may move to another place
         model = trainer(model) if trainer is not None else model  # type: ignore [arg-type]
-        return model  # type: ignore [return-value]
+        return model  # type:ignore [return-value]
 
     # Step 6 post quant optimize
     def _post_quant_optimize(self, model: GraphModule, hw_constrain: bool = True) -> GraphModule:
         '''
         Add other optimization if applicable
         '''
-        model = post_quant_optimize(model=model, hw_constrain=hw_constrain)
+        # TODO optimization for post quantization
         return model
 
     # Step 7 optmize before export
     def _optimization_befor_export(self, model: GraphModule) -> GraphModule:
-        # freeze_model TODO REMOVE
+        model = self.freeze(model=model)
+        model = post_quant_optimize(model=model, hw_constrain=True)  # type: ignore [arg-type]
+        return model
+
+    def _prepare_quantizable_model(self,
+                                   model: Optional[Union[nn.Module, ONNXModel, GraphModule]],
+                                   args: Tuple[Any],
+                                   kwargs: Optional[Dict[str, Any]] = None,
+                                   dynamic_shapes: Optional[Union[Dict[str, Any], Tuple[Any]]] = None) -> GraphModule:
+
+        # Step 1 prepare the fx graph module
+        fx_graph_model = self._prepare_fx_model(model, args, kwargs, dynamic_shapes)
+
+        # Step 2 precheck
+        if not self._pre_check_before_quant(fx_graph_model):
+            raise Exception("model pre quant check failed")
+
+        # Step 3 pre_quant_optimize
+        model = self._pre_quant_optimize(fx_graph_model, hw_constrain=True)
+
+        # Step 4 annotation and insert quantizer
+        model = self._annotate_and_insert_quantizer(model)
+
         model.freeze_model = types.MethodType(freeze_model, model)  # type: ignore [assignment]
-        model: GraphModule = ModelQuantizer.freeze(
-            model=model)  # type: ignore [assignment] # TODO (replace FakeQuantizeBase -> to_freezed_module)
-        model = freeze_model(model=model)
+
+        model = allow_exported_model_train_eval(model)
+
         return model
 
     def quantize_model(  # type: ignore [override]
@@ -135,17 +157,10 @@ class FxGraphQuantizer(ModelQuantizer):
     ) -> GraphModule:
 
         # Step 1 prepare the fx graph module
-        fx_graph_model = self._prepare_fx_model(model, args, kwargs, dynamic_shapes)
-
         # Step 2 precheck
-        if not self._pre_check_before_quant(fx_graph_model):
-            raise Exception("model pre quant check failed")
-
         # Step 3 pre_quant_optimize
-        model = self._pre_quant_optimize(fx_graph_model, hw_constrain=True)
-
         # Step 4 annotation and insert quantizer
-        model = self._annotate_and_insert_quantizer(model)
+        model = self._prepare_quantizable_model(model=model, args=args, kwargs=kwargs, dynamic_shapes=dynamic_shapes)
 
         # Step 5 PTQ/QAT/Other algom
         model = self._ptq_qat_algo(model, calibdata, trainer)

@@ -8,8 +8,10 @@ import torch
 import torch.fx
 from torch import ops  # type: ignore[attr-defined]
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
+from quark.torch.quantization.nn.modules.quantize_leakyrelu import QuantLeakyReLU
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
+from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPool2d, QuantAvgPool2d
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.shares.utils.log import ScreenLogger
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
@@ -22,52 +24,67 @@ NOTE for better development, all ops type check should be here
 QUANT_CONV_WITH_BN = (QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d)
 QUANT_CONV_WO_BN = (QuantLinear, QuantConv2d, QuantConvTranspose2d)
 QUANT_CONV_LIKE_MODULE = QUANT_CONV_WITH_BN + QUANT_CONV_WO_BN
+QUANT_ADAPTIVEAVGPOOL2D = (QuantAdaptiveAvgPool2d, )
+QUANT_AVGPOOL2D = (QuantAvgPool2d, )
+QUANT_LEAKY_RELU = (QuantLeakyReLU, )
 
 # NOTE different torch version and device may parse to different ops
-LINEAR_OPS = [ops.aten.linear.default]
-CONV1D_OPS = [ops.aten.conv1d.default]
-CONV2D_OPS = [ops.aten.conv2d.default]
-CONV3D_OPS = [ops.aten.conv3d.default]
-CONVTRANSPOSE2D_OPS = [ops.aten.conv_transpose2d.input]
+LINEAR_OPS = (ops.aten.linear.default, )
+CONV1D_OPS = (ops.aten.conv1d.default, )
+CONV2D_OPS = (ops.aten.conv2d.default, )
+CONV3D_OPS = (ops.aten.conv3d.default, )
+CONVTRANSPOSE2D_OPS = (ops.aten.conv_transpose2d.input, )
 # the possible dropout ops that parse from nn.Dropout()
-DROPOUT_OPS = [ops.aten.dropout.default, ops.aten.dropout_.default, ops.aten.native_dropout.default]
-CAT_OPS = [ops.aten.cat.default, ops.aten.concatenate.default, ops.aten.concat.default]
-CLIP_OPS = [ops.aten.clip.default, ops.aten.clip_.default, ops.aten.clamp.default, ops.aten.clamp_.default]
-MATH_ARITHEMETIC_OPS = [
-    # add
-    ops.aten.add.Tensor,
-    ops.aten.add_.Tensor,
-    # sub
-    ops.aten.sub.Tensor,
-    ops.aten.subtract.Tensor,
-    ops.aten.sub_.Tensor,
-    # mul
+DROPOUT_OPS = (
+    ops.aten.dropout.default,
+    ops.aten.dropout_.default,
+    ops.aten.native_dropout.default,
+)
+CAT_OPS = (
+    ops.aten.cat.default,
+    ops.aten.concatenate.default,
+    ops.aten.concat.default,
+)
+CLIP_OPS = (
+    ops.aten.clip.default,
+    ops.aten.clip_.default,
+    ops.aten.clamp.default,
+    ops.aten.clamp_.default,
+)
+ADD_OPS = (ops.aten.add.Tensor, ops.aten.add_.Tensor)
+SUB_OPS = (ops.aten.sub.Tensor, ops.aten.subtract.Tensor, ops.aten.sub_.Tensor)
+MUL_OPS = (
     ops.aten.mul.Tensor,
     ops.aten.multiply.Tensor,
     ops.aten.mul_.Tensor,
-    # div
-    ops.aten.div.Tensor,
-    ops.aten.div_.Tensor
-]
-# return type -> (Tensor, Tensor)
+)
+DIV_OPS = (ops.aten.div.Tensor, ops.aten.div_.Tensor)
+MATH_ARITHEMETIC_OPS = ADD_OPS + SUB_OPS + MUL_OPS + DIV_OPS
 '''
 # the possible batchnorm ops that parse from nn.BatchNorm2d()
 # NOTE: from PyTorch official doc, the bn operation will be unified in the future and will not have so many version
 # /pytorch/pytorch/blob/main/aten/src/ATen/native/native_functions.yaml
 '''
 # NOTE: args with: input, weight, bias, running_mean, running_var, training, momentum, eps, ...
-BATCHNORM_OPS_W_TRAIN = [
+BATCHNORM_OPS_W_TRAIN = (
     ops.aten.batch_norm.default,
     ops.aten.cudnn_batch_norm.default,
     ops.aten.native_batch_norm.default,
     ops.aten._native_batch_norm_legit.default,
     ops.aten.miopen_batch_norm.default,
-]
+)
 # NOTE: args with: input, weight, bias, running_mean, running_var, momentum, eps, ...
 # without training
-BATCHNORM_OPS_WO_TRAIN = [ops.aten._native_batch_norm_legit_no_training.default]
+BATCHNORM_OPS_WO_TRAIN = (ops.aten._native_batch_norm_legit_no_training.default, )
 BATCHNORM_OPS = BATCHNORM_OPS_W_TRAIN + BATCHNORM_OPS_WO_TRAIN
-SPLIT_OPS = [ops.aten.split_with_sizes.default, ops.aten.split.Tensor]
+SPLIT_OPS = (
+    ops.aten.split_with_sizes.default,
+    ops.aten.split.Tensor,
+)
+MAX_POOL_2D_OP = ops.aten.max_pool2d.default
+AVG_POOL_2D_OP = ops.aten.avg_pool2d.default
+ADAPTIVE_AVG_POOL_OP = ops.aten.adaptive_avg_pool2d.default
+SLICE_OP = ops.aten.slice.Tensor
 '''
 batch_norm:
     (input, weight, bias, running_mean, running_var, training, momentum, eps, cudnn_enabled) -> Tensor
@@ -191,15 +208,15 @@ def is_mean_node(n: torch.fx.Node) -> bool:
 
 
 def is_adaptive_avg_pool2d_node(n: torch.fx.Node) -> bool:
-    return n.op == "call_function" and n.target in [ops.aten.adaptive_avg_pool2d.default]
+    return n.op == "call_function" and n.target in [ADAPTIVE_AVG_POOL_OP]
 
 
 def is_avg_pool2d_node(n: torch.fx.Node) -> bool:
-    return n.op == "call_function" and n.target in [ops.aten.avg_pool2d.default]
+    return n.op == "call_function" and n.target in [AVG_POOL_2D_OP]
 
 
 def is_max_pool2d_node(n: torch.fx.Node) -> bool:
-    return n.op == "call_function" and n.target in [ops.aten.max_pool2d.default]
+    return n.op == "call_function" and n.target in [MAX_POOL_2D_OP]
 
 
 def _is_split_with_size_node(n: torch.fx.Node) -> bool:
@@ -215,7 +232,7 @@ def is_split_node(n: torch.fx.Node) -> bool:
 
 
 def is_slice_node(n: torch.fx.Node) -> bool:
-    return n.op == "call_function" and n.target in [ops.aten.slice.Tensor]
+    return n.op == "call_function" and n.target in [SLICE_OP]
 
 
 def is_layernorm_node(n: torch.fx.Node) -> bool:
@@ -232,6 +249,30 @@ def is_math_arithmetic_node(n: torch.fx.Node) -> bool:
 
 def is_sum_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in [ops.aten.sum.default]
+
+
+def is_hardsigmoid_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.hardsigmoid.default, ops.aten.hardsigmoid_.default]
+
+
+def is_silu_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.silu.default, ops.aten.silu_.default]
+
+
+def is_hardswish_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.hardswish.default, ops.aten.hardswish_.default]
+
+
+def is_flatten_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.flatten.using_ints]
+
+
+def is_leaky_relu_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.leaky_relu.default, ops.aten.leaky_relu_.default]
+
+
+def is_mul_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in MUL_OPS
 
 
 # ------------------------QAT -----------------

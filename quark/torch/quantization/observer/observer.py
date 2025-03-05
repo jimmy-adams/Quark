@@ -221,6 +221,67 @@ class PerTensorMinMaxObserver(UniformScalingObserver):
         return x_orig
 
 
+class PerTensorPowOf2MinMaxObserver(PerTensorMinMaxObserver):
+
+    def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
+        super().__init__(qspec, device)
+        assert qspec.dtype in [Dtype.int8,
+                               Dtype.uint8], "Currently PerTensorPowOf2Observer only support int8 and uint8 Dtype"
+
+    def _scale2pos(self, scale: torch.Tensor) -> torch.Tensor:
+        """
+        Ref: quark/onnx/quant_utils.py scale2pos
+        """
+        scale = min(max(scale.item(), float(2**-127)), float(2**127))
+        return torch.round(-torch.log2(torch.tensor(scale)))
+
+    def _pos2scale(self, pos: torch.Tensor) -> torch.Tensor:
+        """
+        Ref: quark/onnx/quant_utils.py pos2scale
+        """
+        return torch.pow(2.0, -pos)
+
+    def calculate_int_quant_params(self, min_val: torch.Tensor,
+                                   max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        # ref: quark/onnx/quant_utils.py: compute_scale_zp
+        # TODO setup eps device when init
+        self.eps = self.eps.to(min_val.dtype).to(min_val.device)
+
+        if not check_min_max_valid(min_val, max_val):
+            return torch.tensor([1.0], device=min_val.device.type), torch.tensor([0], device=min_val.device.type)
+
+        quant_min, quant_max = self.quant_min, self.quant_max  # -128, 127
+        assert isinstance(quant_min, int)
+        assert isinstance(quant_max, int)
+        min_val_neg = torch.min(min_val, torch.zeros_like(min_val))
+        max_val_pos = torch.max(max_val, torch.zeros_like(max_val))
+        # quantize range
+        if self.symmetric:
+            abs_max = torch.max(min_val_neg.abs(), max_val_pos.abs())
+            min_val_neg = -1 * abs_max
+            max_val_pos = 1 * abs_max
+
+        dr = max_val_pos - min_val_neg
+        dq = quant_max - quant_min
+        scale = dr / dq
+        assert scale > 0, "scale should larger than 0, please check"
+        zero_point = torch.tensor(quant_min - min_val_neg / scale).to(dtype=torch.int32)
+
+        pos = self._scale2pos(scale)
+        pof2_scale = self._pos2scale(pos)
+        new_rmin = torch.min((quant_min - zero_point) * pof2_scale, torch.tensor(0, dtype=torch.int32))
+        new_zero_point = torch.round(quant_min - new_rmin / pof2_scale).to(dtype=torch.int32)
+        # TODO refine other dtype haoliang
+        if self.symmetric and self.qspec.dtype == Dtype.uint8 and new_zero_point.item() == 127:  # [0, 255]
+            new_zero_point = torch.tensor(128, dtype=torch.int32)
+        return pof2_scale.to(self.scale_torch_dtype), new_zero_point
+
+    def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        r"""Records the running minimum and maximum of ``x``."""
+        x = super().forward(x_orig)
+        return x
+
+
 class PerChannelMinMaxObserver(UniformScalingObserver):
 
     def __init__(self,

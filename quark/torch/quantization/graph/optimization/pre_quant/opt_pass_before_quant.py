@@ -5,15 +5,19 @@
 import torch
 from math import sqrt
 import operator
-from typing import Tuple
+from typing import Tuple, List
 import copy
 import sys
 from torch.fx import GraphModule, Node
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
-from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN, SPLIT_OPS, QUANT_CONV_LIKE_MODULE
+from quark.torch.quantization.nn.modules.quantize_leakyrelu import QuantLeakyReLU
+from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPool2d, QuantAvgPool2d
+from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN, QUANT_CONV_LIKE_MODULE
+from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix, _copy_node_meta_info
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 from quark.torch.quantization.graph.torch_utils import is_adaptive_avg_pool2d_node, is_conv2d_node, is_batchnorm_node, \
-    is_mean_node, is_split_node, is_slice_node, _is_split_with_size_node, _is_sample_split_node
+    is_mean_node, is_split_node, is_slice_node, _is_split_with_size_node, _is_sample_split_node, is_sigmoid_node, \
+    is_silu_node, is_flatten_node, is_avg_pool2d_node, is_leaky_relu_node
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassBase
 from quark.shares.utils.log import ScreenLogger
 
@@ -21,7 +25,10 @@ logger = ScreenLogger(__name__)
 
 __all__ = [
     'SplitQuantModuleCalledOverOnce', "ConvertBn2D2ConvQOPass", 'ConvertReduceMean2GapQOPass',
-    'ConvertSplit2SliceQOPass', 'ConvertSplitLargeKernelPoolQOPass', 'ConvertDeleteRedundantSliceQOPass'
+    'ConvertSplit2SliceQOPass', 'SplitLargeKernelPoolQOPass', 'ConvertDeleteRedundantSliceQOPass',
+    'ConvertSigmoid2HardSigmoidQOPass', 'ConvertSilu2HardswishQOPass',
+    'ConvertAdaptiveavgpool2d2Quantadaptiveavgpool2DQOPass', 'ConverAvgpool2d2QuantAvgPool2dQOPass',
+    'ConvertLeakyReLu2QuantLeakyReLuQOPass'
 ]
 
 
@@ -165,13 +172,12 @@ class ConvertBn2D2ConvQOPass(OptPassBase):
                     to_delete_node.insert(0, next_node)
             with m.graph.inserting_after(input_activation_node):
                 quant_conv2d_node = m.graph.create_node('call_module', quant_conv2d_name, (input_activation_node, ), {})
-                quant_conv2d_node.meta = bn_node.meta
-                # quant_conv2d_node.meta["skip_quant"] = skip_quant
                 if isinstance(bn_node.next.target, type(operator.getitem)):
-                    quant_conv2d_node.meta['val'] = bn_node.meta['val'][0]
+                    _copy_node_meta_info(org_node=bn_node.next, target_node=quant_conv2d_node)
                     bn_node.next.replace_all_uses_with(quant_conv2d_node)
                 # torch2.5: e.g ops.aten.relu -> 'call_function'
                 else:
+                    _copy_node_meta_info(org_node=bn_node, target_node=quant_conv2d_node)
                     bn_node.replace_all_uses_with(quant_conv2d_node)
         if count_replace_num:
             [m.graph.erase_node(node) for node in to_delete_node]
@@ -216,13 +222,18 @@ class ConvertReduceMean2GapQOPass(OptPassBase):
             else:
                 return False
         else:
+            if len(mean_node.users) == 1:
+                may_flatten_node = list(mean_node.users.keys())[0]
+                # flatten.using_ints(Tensor, int start_dim=0, int end_dim=-1)
+                if isinstance(may_flatten_node, Node) and is_flatten_node(may_flatten_node):
+                    flatten_node = may_flatten_node
+                    start_idx = flatten_node.args[1] if len(
+                        flatten_node.args) > 1 else flatten_node.target._schema.arguments[1].default_value
+                    end_idx = flatten_node.args[2] if len(
+                        flatten_node.args) > 2 else flatten_node.target._schema.arguments[2].default_value
+                    if start_idx == 1 and end_idx == -1:
+                        return True
             return False
-
-    def _modify_meta_info(self, avg_pool_node: Node) -> None:
-        #  torch/fx/passes/utils/source_matcher_utils.py: get_source_partitions
-        assert avg_pool_node.meta.get("source_fn_stack", None) is not None
-        avg_pool_node.meta["source_fn_stack"][-1] = (avg_pool_node.name, torch.nn.AdaptiveAvgPool2d)
-        return
 
     def call(self, m: GraphModule) -> GraphModule:
         '''
@@ -247,14 +258,116 @@ class ConvertReduceMean2GapQOPass(OptPassBase):
                     torch.ops.aten.adaptive_avg_pool2d.default,  # type: ignore[attr-defined]
                     (parent_node, [1, 1]),
                     {})
-                adaptive_avg_pool_node.meta = mean_node.meta  # TODO use deepcopy future
-                self._modify_meta_info(adaptive_avg_pool_node)
+                # NOTE modify the node's meta info
+                _copy_node_meta_info(org_node=mean_node, target_node=adaptive_avg_pool_node)
                 mean_node.replace_all_uses_with(adaptive_avg_pool_node)
 
         if count_replace_num:
             [m.graph.erase_node(node) for node in to_delete_node]
             logger.info(
                 "Totally replace ops.aten.mean to ops.aten.adaptive_avg_pool2d count:\t{}.".format(count_replace_num))
+            m.graph.eliminate_dead_code()
+            m.recompile()
+        return m
+
+
+class ConvertAdaptiveavgpool2d2Quantadaptiveavgpool2DQOPass(OptPassBase):
+    '''
+    replace [aten.adaptive_avg_pool2d] to QuantAdaptiveAvgPool2d
+    adaptive_avg_pool2d:
+        (Tensor self, SymInt[2] output_size) -> Tensor
+    '''
+
+    def requires(self, graph_module: GraphModule) -> None:
+        pass
+
+    def call(self, m: GraphModule) -> GraphModule:
+        count_replace_num = 0
+        device = [module for module in m.parameters()][0].device  # cpu/gpu
+        need_to_delete_node: List[Node] = []
+        for n in m.graph.nodes:
+            if not is_adaptive_avg_pool2d_node(n):
+                continue
+            adaptive_avg_pool_node = n
+            output_size = adaptive_avg_pool_node.args[1]
+            if (isinstance(output_size, (tuple, list))
+                    and tuple(output_size) != (1, 1)) or (isinstance(output_size, int) and output_size != 1):
+                logger.warning("For QuantAdaptiveAvgPool2d, DPU only supports output_size=1, so skip replacement")
+                continue
+
+            input_activation_node = adaptive_avg_pool_node.args[0]
+            # Process node need to be deleted
+            # init
+            quantized_adaptive_avgpool = QuantAdaptiveAvgPool2d(output_size, device=device).to(device=device)
+            quant_adaptive_avg_pool_name = adaptive_avg_pool_node.name + replace_ops_module_name_suffix[
+                QuantAdaptiveAvgPool2d]
+            setattr(m, quant_adaptive_avg_pool_name, quantized_adaptive_avgpool)
+            count_replace_num += 1
+            need_to_delete_node.append(adaptive_avg_pool_node)
+            with m.graph.inserting_after(input_activation_node):
+                quant_adaptive_pool_node = m.graph.create_node('call_module', quant_adaptive_avg_pool_name,
+                                                               (input_activation_node, ), {})
+                # NOTE modify the node's meta info
+                _copy_node_meta_info(org_node=adaptive_avg_pool_node, target_node=quant_adaptive_pool_node)
+                adaptive_avg_pool_node.replace_all_uses_with(quant_adaptive_pool_node)
+        if count_replace_num > 0:
+            logger.info("Totally replace op.adaptive_avg_pool2d to {} count:\t{}".format(
+                QuantAdaptiveAvgPool2d.__name__, count_replace_num))
+            [m.graph.erase_node(node) for node in need_to_delete_node]
+            m.graph.eliminate_dead_code()
+            m.recompile()
+        return m
+
+
+class ConverAvgpool2d2QuantAvgPool2dQOPass(OptPassBase):
+    '''
+    replace [aten.avg_pool2d] to QuantAvgPool2d
+    avg_pool2d:
+        (Tensor, int[2] kernel_size, int[2] stride=[], int[2] padding=0, bool ceil_mode=False, bool count_include_pad=True, int? divisor_override=None) -> Tensor
+    '''
+
+    def requires(self, graph_module: GraphModule) -> None:
+        pass
+
+    def call(self, m: GraphModule) -> GraphModule:
+        count_replace_num = 0
+        device = [module for module in m.parameters()][0].device  # cpu/gpu
+        need_to_delete_node: List[Node] = []
+        for n in m.graph.nodes:
+            if not is_avg_pool2d_node(n):
+                continue
+            avgpool2d_node = n
+            input_activation_node = avgpool2d_node.args[0]
+            kernel_size = avgpool2d_node.args[1]
+            stride = avgpool2d_node.args[2]
+            padding = avgpool2d_node.args[3] if len(
+                avgpool2d_node.args) > 3 else avgpool2d_node.target._schema.arguments[3].default_value
+            ceil_mode = avgpool2d_node.args[4] if len(
+                avgpool2d_node.args) > 5 else avgpool2d_node.target._schema.arguments[4].default_value
+            count_include_pad = avgpool2d_node.args[5] if len(
+                avgpool2d_node.args) > 6 else avgpool2d_node.target._schema.arguments[5].default_value
+            divisor_override = avgpool2d_node.args[6] if len(
+                avgpool2d_node.args) > 7 else avgpool2d_node.target._schema.arguments[6].default_value
+            quantized_avgpool = QuantAvgPool2d(kernel_size=kernel_size,
+                                               stride=stride,
+                                               padding=padding,
+                                               ceil_mode=ceil_mode,
+                                               count_include_pad=count_include_pad,
+                                               divisor_override=divisor_override,
+                                               device=device).to(device=device)
+            quant_avgpool2d_name = avgpool2d_node.name + replace_ops_module_name_suffix[QuantAvgPool2d]
+            setattr(m, quant_avgpool2d_name, quantized_avgpool)
+            count_replace_num += 1
+            need_to_delete_node.append(avgpool2d_node)
+            with m.graph.inserting_after(input_activation_node):
+                quant_avgpool2d_node = m.graph.create_node('call_module', quant_avgpool2d_name,
+                                                           (input_activation_node, ), {})
+                _copy_node_meta_info(avgpool2d_node, quant_avgpool2d_node)
+                avgpool2d_node.replace_all_uses_with(quant_avgpool2d_node)
+        if count_replace_num > 0:
+            logger.info("Totally replace op.avg_pool2d to {} count:\t{}".format(QuantAvgPool2d.__name__,
+                                                                                count_replace_num))
+            [m.graph.erase_node(node) for node in need_to_delete_node]
             m.graph.eliminate_dead_code()
             m.recompile()
         return m
@@ -288,19 +401,33 @@ class ConvertSplit2SliceQOPass(OptPassBase):
     def requires(self, graph_module: GraphModule) -> None:
         pass
 
-    def _modify_meta_info(self, getitem_node: Node) -> None:
-        '''
-        The meta info may used by torch/fx/passes/utils/source_matcher_utils.py: get_source_partitions
-        this may influence the annotation procedure, so be careful to modify the meta info.
-        '''
-        assert getitem_node.meta.get("source_fn_stack", None) is not None
-        # may need change
-        getitem_node.meta["source_fn_stack"][-1] = (getitem_node.name, "slice")
-        return
+    # NOTE when apply TQT quantizer, the input tensor of TQT quantizer must be contiguous,
+    # This Code need to refine and amend
+    '''
+    def _post_call(self, m: GraphModule) -> GraphModule:
+        count = 0
+        for node in m.graph.nodes:
+            if not is_slice_node(node):
+                continue
+            slice_node = node
+            with m.graph.inserting_after(slice_node):
+                contiguout_node = m.graph.create_node(
+                                'call_function',
+                                torch.ops.aten.contiguous.default, (None, ), {})
+                slice_node.replace_all_uses_with(contiguout_node)
+                _copy_node_meta_info(org_node=slice_node, target_node=contiguout_node)
+                contiguout_node.update_arg(0, slice_node)
+                count += 1
+        if count:
+            logger.info(
+                f"Insert contiguous node after slice node: {count}."
+            )
+            m.graph.eliminate_dead_code()
+            m.recompile()
+        return m
+    '''
 
     def call(self, m: GraphModule) -> GraphModule:
-        op_split_with_sizes, ops_split = SPLIT_OPS
-        device = [module for module in m.parameters()][0].device
         count_replace_num = 0  # used for track
         to_delete_node = []
         for node in m.graph.nodes:
@@ -344,8 +471,8 @@ class ConvertSplit2SliceQOPass(OptPassBase):
                         torch.ops.aten.slice.Tensor,  # type: ignore[attr-defined]
                         (input_node, split_dim, start_idx, end_idx),
                         {})  # (input: x, dim: 1, st: 0,  end:10)
-                    slice_node.meta = each_result_node.meta  # TODO use deepcopy future
-                    self._modify_meta_info(slice_node)
+                    # NOTE modify the node's meta info
+                    _copy_node_meta_info(org_node=each_result_node, target_node=slice_node)
                     each_result_node.replace_all_uses_with(slice_node)
             to_delete_node.append(split_node)
             count_replace_num += 1
@@ -356,10 +483,11 @@ class ConvertSplit2SliceQOPass(OptPassBase):
             )
             m.graph.eliminate_dead_code()
             m.recompile()
+        # m = self._post_call(m)  # NOTE mayused for TQT but need concern hw constrain
         return m
 
 
-class ConvertSplitLargeKernelPoolQOPass(OptPassBase):
+class SplitLargeKernelPoolQOPass(OptPassBase):
     '''
     convert a global average pooling to several smaller pooling kernel
     if a feature map which size: batchsize, channel, 25,25
@@ -383,13 +511,12 @@ class ConvertSplitLargeKernelPoolQOPass(OptPassBase):
     def requires(self, graph_module: GraphModule) -> None:
         pass
 
-    def _modify_meta_info(self, avg_pool_node: Node, h_kernel: int, w_kernel: int) -> None:
-        assert avg_pool_node.meta['val'].shape[2] % h_kernel == 0
-        assert avg_pool_node.meta['val'].shape[3] % w_kernel == 0
-        new_h = int(avg_pool_node.meta['val'].shape[2] / h_kernel)
-        new_w = int(avg_pool_node.meta['val'].shape[3] / w_kernel)
-        avg_pool_node.meta['val'] = avg_pool_node.meta['val'][:, :, :new_h, :new_w]
-        return
+    def _calculate_output_shape(self, in_h: int, in_w: int, h_kernel: int, w_kernel: int) -> List[int]:
+        assert in_h % h_kernel == 0
+        assert in_w % w_kernel == 0
+        new_h = int(in_h / h_kernel)
+        new_w = int(in_w / w_kernel)
+        return [new_h, new_w]
 
     def _get_factors(self, num: int) -> Tuple[int, int]:
         factor_1 = int(sqrt(num))
@@ -410,19 +537,14 @@ class ConvertSplitLargeKernelPoolQOPass(OptPassBase):
             if not is_adaptive_avg_pool2d_node(node):
                 continue
             adaptive_pool_node = node
-            if not adaptive_pool_node.args[1] == [1, 1]:
-                '''
-                if not global average pooling
-                '''
-                continue
             input_node = adaptive_pool_node.args[0]
             if (not hasattr(input_node, 'meta')) or (input_node.meta.get('val', None) is None) or \
                     (not hasattr(adaptive_pool_node, 'meta')) or (adaptive_pool_node.meta.get('val', None) is None):
                 logger.warning("Can not get Tensor shape from traced fx graph,\
                             Please using  to get the fx graph")
                 continue
-            _, _, in_h, in_w = input_node.meta['val'].shape
-            if not in_h * in_w > 512:  # no need to optimize
+            batch, channel, in_h, in_w = input_node.meta['val'].shape
+            if (not in_h * in_w > 512) or (not adaptive_pool_node.args[1] == [1, 1]):  # no need to optimize
                 continue
 
             kh1, kh2 = self._get_factors(in_h)
@@ -432,6 +554,8 @@ class ConvertSplitLargeKernelPoolQOPass(OptPassBase):
                                "Currently, only one split is supported. Skip optimization.")
                 continue
             count_replace_num += 1
+            fake_mode = input_node.meta["val"].fake_mode
+            tensor_device = input_node.meta["val"].device
             with m.graph.inserting_after(input_node):
                 '''
                 avg_pool2d(Tensor, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override) -> Tensor
@@ -441,8 +565,10 @@ class ConvertSplitLargeKernelPoolQOPass(OptPassBase):
                     torch.ops.aten.avg_pool2d.default,  # type: ignore[attr-defined]
                     (None, [kh1, kw1], [kh1, kw1]),
                     {})
-                avgpool_node.meta = input_node.meta  # TODO use deepcopy future
-                self._modify_meta_info(avgpool_node, kh1, kw1)
+                out_tensor_shape = self._calculate_output_shape(in_h, in_w, kh1, kw1)
+                avgpool_node.meta["val"] = fake_mode.from_tensor(torch.randn([batch, channel] + out_tensor_shape,
+                                                                             device=tensor_device),
+                                                                 static_shapes=True)
                 input_node.replace_all_uses_with(avgpool_node)
                 avgpool_node.update_arg(0, input_node)
 
@@ -507,6 +633,110 @@ class ConvertDeleteRedundantSliceQOPass(OptPassBase):
 
         if count_replace_num:
             logger.info(f" Total delete slice nodes: {count_replace_num}.")
+            [m.graph.erase_node(node) for node in need_to_delete_node]
+            m.graph.eliminate_dead_code()
+            m.recompile()
+        return m
+
+
+class ConvertSigmoid2HardSigmoidQOPass(OptPassBase):
+    '''
+    For IPU, befor quantization, need replace sigmoid to hardsigmoid
+    more information see: NNDCT replace_sigmoid_with_hsigmoid
+    '''
+
+    def requires(self, graph_module: GraphModule) -> None:
+        pass
+
+    def call(self, m: GraphModule) -> GraphModule:
+        '''
+        replace the sigmoid to hardsigmoid
+        torch.ops.aten.sigmoid.default(input) -> torch.ops.aten.hardsigmoid.default(input)
+        '''
+        count_replace_num = 0  # used for track
+        for node in m.graph.nodes:
+            if not is_sigmoid_node(node):
+                continue
+            sigmoid_node = node
+            sigmoid_node.target = torch.ops.aten.hardsigmoid.default  # type: ignore [attr-defined]
+            sigmoid_node.name = sigmoid_node.name.replace("sigmoid", "hardsigmoid") + "_replaced"
+            count_replace_num += 1
+
+        if count_replace_num:
+            logger.info(f" Total replace aten.sigmoid nodes to aten.hardsigmoid: {count_replace_num}.")
+            m.graph.eliminate_dead_code()
+            m.recompile()
+        return m
+
+
+class ConvertSilu2HardswishQOPass(OptPassBase):
+    '''
+    For IPU, befor quantization, need replace Silu to Hardswish
+    more information see: NNDCT replace_silu_with_hswish
+    '''
+
+    def requires(self, graph_module: GraphModule) -> None:
+        pass
+
+    def call(self, m: GraphModule) -> GraphModule:
+        '''
+        replace the Silu to Hardswish
+        torch.ops.aten.sigmoid.default(input) -> torch.ops.aten.hardsigmoid.default(input)
+        '''
+        count_replace_num = 0  # used for track
+        for node in m.graph.nodes:
+            if not is_silu_node(node):
+                continue
+            silu_node = node
+            silu_node.target = torch.ops.aten.hardswish.default  # type: ignore [attr-defined]
+            silu_node.name = silu_node.name.replace("silu", "hardswish") + "_replaced"
+            count_replace_num += 1
+
+        if count_replace_num:
+            logger.info(f" Total replace aten.silu nodes to aten.hardswish: {count_replace_num}.")
+            m.graph.eliminate_dead_code()
+            m.recompile()
+        return m
+
+
+class ConvertLeakyReLu2QuantLeakyReLuQOPass(OptPassBase):
+    '''
+    replace [ops.aten.leaky_relu] to QuantLeakyReLU
+    leaky_relu:
+        (Tensor self, Scalar negative_slope=0.01) -> Tensor
+    '''
+
+    def requires(self, graph_module: GraphModule) -> None:
+        pass
+
+    def call(self, m: GraphModule) -> GraphModule:
+        count_replace_num = 0
+        device = [module for module in m.parameters()][0].device  # cpu/gpu
+        need_to_delete_node: List[Node] = []
+        for n in m.graph.nodes:
+            if not is_leaky_relu_node(n):
+                continue
+            leaky_relu_node = n
+
+            input_activation_node = leaky_relu_node.args[0]
+            negative_slope = leaky_relu_node.args[1] if len(
+                leaky_relu_node.args) >= 2 else leaky_relu_node.target._schema.arguments[1].default_value
+
+            # Process node need to be deleted
+            quantized_leaky_relu = QuantLeakyReLU(negative_slope=negative_slope, device=device).to(device=device)
+            quant_leaky_relu_name = leaky_relu_node.name + replace_ops_module_name_suffix[QuantLeakyReLU]
+            setattr(m, quant_leaky_relu_name, quantized_leaky_relu)
+            count_replace_num += 1
+            need_to_delete_node.append(leaky_relu_node)
+            with m.graph.inserting_after(input_activation_node):
+                quant_leaky_relu_node = m.graph.create_node('call_module', quant_leaky_relu_name,
+                                                            (input_activation_node, ), {})
+                # NOTE modify the node's meta info
+                _copy_node_meta_info(org_node=leaky_relu_node, target_node=quant_leaky_relu_node)
+                leaky_relu_node.replace_all_uses_with(quant_leaky_relu_node)
+        if count_replace_num > 0:
+            logger.info("Totally replace op.leaky_relu to {} count:\t{}".format(QuantLeakyReLU.__name__,
+                                                                                count_replace_num))
             [m.graph.erase_node(node) for node in need_to_delete_node]
             m.graph.eliminate_dead_code()
             m.recompile()

@@ -11,8 +11,7 @@ from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 from quark.torch.quantization.graph.torch_utils import is_conv2d_node, is_batchnorm_node
 from quark.torch.quantization.graph.torch_utils import is_linear_node, is_convtranspose2d_node, LINEAR_OPS, CONV2D_OPS, CONVTRANSPOSE2D_OPS, is_cat_node
 from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN
-from quark.torch.quantization.graph.optimization.utils import is_all_nodes_save_parameters
-from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
+from quark.torch.quantization.graph.optimization.utils import is_all_nodes_save_parameters, _copy_node_meta_info, replace_ops_module_name_suffix
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.config.config import QuantizationConfig
@@ -229,7 +228,8 @@ def fold_bn_after_concat(m: GraphModule) -> GraphModule:
                 quant_module_id_2_name[used_param_id] = convbn_name
             with m.graph.inserting_after(input_activation_node):
                 convbn_node = m.graph.create_node('call_module', convbn_name, (input_activation_node, ), {})
-                convbn_node.meta = target_node.meta  # TODO try  use deepcopy
+                # NOTE modify the node's meta info
+                _copy_node_meta_info(org_node=target_node, target_node=convbn_node)
                 # convbn_node.meta["skip_quant"] = skip_quant # TODO
                 target_node.replace_all_uses_with(convbn_node)
 
@@ -242,7 +242,8 @@ def fold_bn_after_concat(m: GraphModule) -> GraphModule:
             bn_node.next.replace_all_uses_with(cat_node)
         else:
             bn_node.replace_all_uses_with(cat_node)
-    logger.info("Totally fold bn after concat count:\t{}".format(count_replace_num))
+    if count_replace_num > 0:
+        logger.info("Totally fold bn after concat count:\t{}".format(count_replace_num))
     [m.graph.erase_node(node) for node in to_delete_node]
     m.graph.eliminate_dead_code()
     m.recompile()

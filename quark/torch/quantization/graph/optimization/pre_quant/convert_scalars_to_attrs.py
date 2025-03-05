@@ -5,7 +5,6 @@
 import torch
 from quark.torch.quantization.graph.torch_utils import is_math_arithmetic_node
 from torch.ao.quantization.fx.utils import get_new_attr_name_with_prefix
-from quark.torch.quantization.graph.processor.processor_utils import _is_skip_quant_node
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -29,10 +28,6 @@ def convert_scalars_to_attrs(model: torch.fx.GraphModule) -> torch.fx.GraphModul
     model_device = [module for module in model.parameters()][0].device  # cpu/gpu
     for n in model.graph.nodes:
         if not is_math_arithmetic_node(n):
-            continue
-        # TODO hope to use QuantStub and DeQuantStub in the future
-        if _is_skip_quant_node(n):
-            logger.info("Skip convert scalar to attr in Node: {} as this node marked skip quant".format(n.name))
             continue
 
         args = list(n.args)
@@ -61,9 +56,12 @@ def convert_scalars_to_attrs(model: torch.fx.GraphModule) -> torch.fx.GraphModul
             with model.graph.inserting_before(n):
                 get_attr_node = model.graph.create_node("get_attr", tensor_constant_name, (), {})
                 get_attr_node.meta["val"] = fake_mode.from_tensor(attr_tensor, static_shapes=True)
+                # NOTE note the skip info for the node, Default set to not to skip quant
+                get_attr_node.meta['skip_quant'] = n.meta['skip_quant'] if 'skip_quant' in n.meta else False
                 new_args.append(get_attr_node)
             logger.info("Node: {}'s {}_th args, convert scalar: {} to Tensor (type: {}) and save in attr Node".format(
                 n.name, i, args[i], attr_tensor.dtype))
         n.args = tuple(new_args)
+    model.graph.eliminate_dead_code()
     model.recompile()
     return model

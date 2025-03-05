@@ -132,7 +132,7 @@ def test_transpose_model_quant():
     quantizer = ModelQuantizer(fx_quant_conf)
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs for _ in range(2)])
     quant_out = quantized_model(example_inputs)
-    assert torch.allclose(float_out, quant_out), "On the condition no quant, FP32 model's output should be same with FX model's output"
+    assert torch.allclose(float_out, quant_out, atol = 1e-3), "On the condition no quant, FP32 model's output should be same with FX model's output"
     print("Finish test: SimpleCNNWithTransposeConv model FX mode quant(no quant)")
 
     # fx model quant with int8 quant

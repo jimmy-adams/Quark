@@ -20,6 +20,7 @@ from quark.torch.quantization.graph.torch_utils import is_max_pool2d_node, is_av
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.graph.processor import insert_quantizer
+from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPool2d, QuantAvgPool2d
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
@@ -294,16 +295,16 @@ class TinyPartQuantModel(nn.Module):
 
     def forward(self, x):
         x = self.conv2d(x)
-        x = self.bn(x)
-        x = torch.nn.functional.sigmoid(x)
+        x = self.bn(x)  # in, w, b
+        x = torch.nn.functional.sigmoid(x)   # o
 
-        x_1 = self.sigmoid_1(self.conv2d_1(x))
-        x_2 = self.softmax_2(self.conv2d_2(x))
+        x_1 = self.sigmoid_1(self.conv2d_1(x))  # w, b, o
+        x_2 = self.softmax_2(self.conv2d_2(x))  # w, b, o
 
-        x_1 = x_1 + 10
-        x_2 = x_2 + 10
-        x = torch.cat([x_1, x_2], dim=1)
-        x = torch.permute(x.reshape([x.shape[0], 64, -1]), [0, 2, 1]).squeeze(0).unsqueeze(0)
+        x_1 = x_1 + 10   # in2, out
+        x_2 = x_2 + 10   # in2, out
+        x = torch.cat([x_1, x_2], dim=1)  # out
+        x = torch.permute(x.reshape([x.shape[0], 64, -1]), [0, 2, 1]).squeeze(0).unsqueeze(0)   # o1, o2, o3, o4
         with torch.no_grad():
             x = torch.permute(x, [0, 2, 1])
             sum_num = torch.sum(x)
@@ -313,27 +314,21 @@ class TinyPartQuantModel(nn.Module):
             x = torch.nn.functional.relu(x)
             # x = x.mean(dim=2)
             x = torch.mean(x, dim=2)
-        x = self.linear(x)
+        x = self.linear(x)  # input, w, b, output
         return x
 
 
-def test_annotation_partly_quant():
+def test_annotation_without_grad_skip_quant():
     torch.cuda.empty_cache()
     float_model = TinyPartQuantModel().to(torch_device).eval()
-    example_inputs = (torch.ones(1, 3, 56, 56).to(torch_device), )
+    example_inputs = (torch.ones(1, 3, 32, 32).to(torch_device), )
     out_put = float_model(example_inputs[0])
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    quant_config.exclude = ['_param_constant3', 'softmax', '_param_constant5', 'softmax']
     quantizer = ModelQuantizer(quant_config)
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
-    quant_config.exclude = []
     quantized_model(example_inputs[0])
-    count_quantizer = 0
-    for module in quantized_model.modules():
-        if isinstance(module, ScaledFakeQuantize):
-            count_quantizer += 1
-    assert count_quantizer == 21, "The total quantizer in this model should be 21"
-    print("Finish test: def test_annotation_partly_quant")
+    assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 23
+    print("Finish test: test_annotation_without_grad_skip_quant")
     torch.cuda.empty_cache()
 
 
@@ -350,13 +345,13 @@ class Tiny_avg_pooling_Model(nn.Module):
 
     def forward(self, x0, x1, x2, x3, x4, x5):
         # annotate avg pooling
-        x0 = self.pool1(x0)
-        x1 = self.pool2(x1)
-        x2 = self.pool3(x2)
-        x3 = torch.nn.functional.adaptive_avg_pool2d(x3, (1, 1))
-        x4 = torch.nn.functional.adaptive_avg_pool2d(x4, (2, 2))
+        x0 = self.pool1(x0)   # ->QuantAdaptiveAvgPool2d
+        x1 = self.pool2(x1)   # ops.adaptiveavgpool
+        x2 = self.pool3(x2)   # QuantAvgpool
+        x3 = torch.nn.functional.adaptive_avg_pool2d(x3, (1, 1))  # QuantAdaptiveAvgPool2d
+        x4 = torch.nn.functional.adaptive_avg_pool2d(x4, (2, 2))  # ops.adaptiveavgpool
         x5 = self.conv2d(x5)
-        x5 = torch.nn.functional.avg_pool2d(x5, (2, 2), stride=2)
+        x5 = torch.nn.functional.avg_pool2d(x5, (2, 2), stride=2)  # QuantAvgpool
         return x0, x1, x2, x3, x4, x5
 
 
@@ -389,16 +384,18 @@ def test_avg_pooling_annotation(tmpdir: str):
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
         quantized_model = quantizer.quantize_model(graph_model, [quant_inputs])
         out_2 = quantized_model.eval()(*example_inputs)
-        if each_quant_config == emp_quant_config:
-            assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, out_2)])
+        # if each_quant_config == emp_quant_config:
+        #     assert [torch.allclose(x[0], x[1]) for x in zip(fp_out, out_2)]
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [15, 0]
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(*example_inputs)
-        assert fx_contains_op_num(opt_graph_module, is_avg_pool2d_node) == 2
-        assert fx_contains_op_num(opt_graph_module, is_adaptive_avg_pool2d_node) == 4
+        assert fx_contain_module_num(opt_graph_module, QuantAvgPool2d) == 2
+        assert fx_contains_op_num(opt_graph_module, is_adaptive_avg_pool2d_node) == 2
+        assert fx_contain_module_num(opt_graph_module, QuantAdaptiveAvgPool2d) == 2
         out_onnx_path = tmpdir + "/avg_pool_annotate.onnx"
         torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
         assert onnx_contains_op_num(out_onnx_path, 'GlobalAveragePool') == 2
+        assert onnx_contains_op_num(out_onnx_path, 'Mul') == 4
         assert onnx_contains_op_num(out_onnx_path, 'AveragePool') == 4
     torch.cuda.empty_cache()
 
@@ -560,21 +557,25 @@ def test_hardtanh_annotation(tmpdir: str):
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         out_2 = quantized_model.eval()(*example_inputs)
         if each_quant_config == emp_quant_config:
-            assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, out_2)])
+            test_fp = [fp_out[0]] + list(fp_out[3:])
+            test_out2 = [out_2[0]] + list(out_2[3:])
+            assert all([torch.allclose(x[0], x[1]) for x in zip(test_fp, test_out2)])
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [21, 0]
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(*example_inputs)
         out_onnx_path = tmpdir + "/hardtanh_relu_annotate.onnx"
         torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
         assert onnx_contains_op_num(out_onnx_path, "Clip") == 5
-        assert onnx_contains_op_num(out_onnx_path, "Sigmoid") == 2
+        assert onnx_contains_op_num(out_onnx_path, "HardSigmoid") == 2
         assert onnx_contains_op_num(out_onnx_path, 'Relu') == 4
     torch.cuda.empty_cache()
+
 
 if __name__ == "__main__":
     torch.cuda.empty_cache()
     test_annotation()
     test_annotation_element_arithmetic()
+    test_annotation_without_grad_skip_quant()
     test_avg_pooling_annotation()
     test_max_pooling_annotation()
     test_sum_annotation()

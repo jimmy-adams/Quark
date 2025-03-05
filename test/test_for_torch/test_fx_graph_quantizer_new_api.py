@@ -111,12 +111,12 @@ class TinyShareWeightModel(nn.Module):
         x = self.bn_transposeconv(self.transposconv2d_1(x))  # quantizer: w, b, output -> 3
 
         # x = self.adaptive_avg_pool2d(x)
-        x = torch.mean(x, dim=(2, 3), keepdim=True)
+        x = torch.mean(x, dim=(2, 3), keepdim=False)  # split 2 avgpool & adaptive
         x = torch.flatten(x, 1)  # quantizer: output -> 1
         # forward twice
-        x = self.linear_1(x)  # quantizer: w, b, output -> 3
+        x = self.linear_1(x)  # quantizer: w, b -> 2
         x = torch.clip(x, 0, 1)  # replaced to relu # output -> 1
-        x = self.linear_1(x)  # quantizer: w, b, output -> 3
+        x = self.linear_1(x)  # quantizer: w, b -> 2
         x = torch.clip(x, -1, 1)  # replaced to relu # output -> 1
         x = self.linear(x)   # quantizer: w, b, output -> 3
         return x
@@ -141,14 +141,13 @@ def test_fx_model_quantizer(tmpdir: str):
         for model in [float_model, graph_model_1, graph_model_2]:
             quantized_model = fx_quantizer.quantize_model(model, example_inputs, calibdata=example_inputs)  # only PTQ
             opt_fx_graph = quantized_model.eval()(example_inputs[0])
-            if each_quant_config == emp_quant_config:
-                assert torch.allclose(out_fp32, opt_fx_graph)
+            # as scale after DPU's adaptive pool so skip : torch.allclose(out_fp32, opt_fx_graph)
             assert fx_contain_module_num(quantized_model, QuantizedConvBatchNorm2d) == 3
             assert fx_contain_module_num(quantized_model, QuantConv2d) == 3
             assert fx_contain_module_num(quantized_model, QuantConvTranspose2d) == 2
             assert fx_contain_module_num(quantized_model, QuantLinear) == 3
             assert fx_contain_module_num(quantized_model, QuantConvTransposeBatchNorm2d) == 2
-            assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [44, 0]
+            assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [42, 0]
             fx_quantizer.export_onnx_model(quantized_model, example_inputs, tmpdir + "w_quanted")
     logger.info(TEST_TOPIC + "split module that used over one to seperate module, Passed")
     torch.cuda.empty_cache()

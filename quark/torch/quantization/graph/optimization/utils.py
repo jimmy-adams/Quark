@@ -8,7 +8,12 @@ from typing import List
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.nn.modules.quantize_leakyrelu import QuantLeakyReLU
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
+from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPool2d, QuantAvgPool2d
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 replace_ops_module_name_suffix = {
     # ops.conv + ops.batch_norm <--> QuantizedConvBatchNorm2d
@@ -20,8 +25,28 @@ replace_ops_module_name_suffix = {
     # ops.conv2d <--> QuantConv2d
     QuantConv2d: "_quantized_module",
     # ops.conv_transpose2d <--> QuantConvTranspose2d
-    QuantConvTranspose2d: "_quantized_model"
+    QuantConvTranspose2d: "_quantized_model",
+    # ops.adaptive_avg_pool2d <--> QuantAdaptiveAvgPool2d
+    QuantAdaptiveAvgPool2d: "_quantized_module",
+    QuantAvgPool2d: "_quantized_module",
+    QuantLeakyReLU: "_quantized_module"
 }
+
+
+def _copy_node_meta_info(org_node: Node, target_node: Node) -> None:
+    # 1. copy the fake_tensor with same shape and device
+    assert hasattr(org_node, 'meta') and 'val' in org_node.meta
+    assert hasattr(target_node, 'meta')
+    fake_mode = org_node.meta["val"].fake_mode
+    tensor_device = org_node.meta["val"].device
+    fake_tensor = fake_mode.from_tensor(torch.randn(org_node.meta["val"].shape, device=tensor_device),
+                                        static_shapes=True)
+    target_node.meta["val"] = fake_tensor
+    # 2. copy the skip quant info
+    if 'skip_quant' in org_node.meta:
+        # logger.warning("Node: {} do not contain `skip_quant` info in meta, Please check".format(org_node.name))
+        target_node.meta["skip_quant"] = org_node.meta["skip_quant"]
+    return
 
 
 def is_all_nodes_save_parameters(m: GraphModule, nodes: List[Node]) -> bool:

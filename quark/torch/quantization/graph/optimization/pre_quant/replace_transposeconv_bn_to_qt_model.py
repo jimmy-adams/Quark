@@ -11,10 +11,9 @@ from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 from quark.torch.quantization.graph.torch_utils import is_batchnorm_node, is_convtranspose2d_node
 from quark.torch.quantization.graph.torch_utils import BATCHNORM_OPS_WO_TRAIN
 from quark.torch.quantization.graph.optimization.utils import is_all_nodes_save_parameters
-from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix
+from quark.torch.quantization.graph.optimization.utils import replace_ops_module_name_suffix, _copy_node_meta_info
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.config.config import QuantizationConfig
-from quark.torch.quantization.graph.processor.processor_utils import _is_skip_quant_node
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -51,9 +50,6 @@ def replace_transposeconv2dbn_quantconv_module(m: GraphModule) -> GraphModule:
             logger.warning("Conv Node: {} have multi users, skip replace to QuantizedConvBatchNorm2d.".format(
                 transposeconv.name))
             continue
-        # TODO NOTE refine & amend in later
-        skip_quant = True if any(_is_skip_quant_node(node) for node in [transposeconv, bn_node]) else False
-
         # get all need param
         conv_weight_node = transposeconv.args[1]
         conv_bias_node = transposeconv.args[2] if len(transposeconv.args) > 2 else None
@@ -179,9 +175,8 @@ def replace_transposeconv2dbn_quantconv_module(m: GraphModule) -> GraphModule:
             need_to_delete_node += to_delete_node
         with m.graph.inserting_after(input_activation_node):
             convbn_node = m.graph.create_node('call_module', convbn_name, (input_activation_node, ), {})
-            # TODO try to use deepcopy inthe future
-            convbn_node.meta = transposeconv.meta  # ["val"]  ["skip_quant"]
-            convbn_node.meta["skip_quant"] = skip_quant
+            # NOTE modify the node's meta info
+            _copy_node_meta_info(org_node=transposeconv, target_node=convbn_node)
             # NOTE to compatable with different ops.aten.bn version
             # <built-in function getitem> (batchnorm followed by getitem)
             if isinstance(bn_node.next.target, type(operator.getitem)):
@@ -189,9 +184,9 @@ def replace_transposeconv2dbn_quantconv_module(m: GraphModule) -> GraphModule:
             # ops.atne.bn without getitem followed
             else:
                 bn_node.replace_all_uses_with(convbn_node)
-
-    logger.info("Totally replace op.conv_transpose2d + op.bn to {} count:\t{}, found but skip: {}".format(
-        QuantConvTransposeBatchNorm2d.__name__, count_replace_num, recognized_but_not_optimized))
+    if count_replace_num != 0 or recognized_but_not_optimized != 0:
+        logger.info("Totally replace op.conv_transpose2d + op.bn to {} count:\t{}, found but skip: {}".format(
+            QuantConvTransposeBatchNorm2d.__name__, count_replace_num, recognized_but_not_optimized))
     [m.graph.erase_node(node) for node in need_to_delete_node]
     m.graph.eliminate_dead_code()
     m.recompile()
