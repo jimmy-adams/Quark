@@ -3,7 +3,7 @@ Quantizing LLMs for ONNX Runtime GenAI
 
 This document provides examples of quantizing large language models (LLMs) to **UINT4** using the **AWQ algorithm** via the Quark API, and exporting them to ONNX format using the **ONNX Runtime Gen AI Model Builder**.
 
-**ONNX Runtime Gen AI (OGA)** offers an end-to-end pipeline for working with ONNX models, including inference using ONNX Runtime, logits processing, search and sampling, and key-value (KV) cache management. For detailed documentation, visit the `ONNX Runtime Gen AI Documentation <https://onnxruntime.ai/docs/genai>`_. The tool includes a `Model Builder <https://onnxruntime.ai/docs/genai/howto/build-model.html>`_ that facilitates exporting models to the ONNX format.
+`ONNX Runtime GenAI <https://github.com/microsoft/onnxruntime-genai>`__ offers an end-to-end pipeline for working with ONNX models, including inference using ONNX Runtime, logits processing, search and sampling, and key-value (KV) cache management. For detailed documentation, visit the `ONNX Runtime Gen AI Documentation <https://onnxruntime.ai/docs/genai>`_. The tool includes a `Model Builder <https://onnxruntime.ai/docs/genai/howto/build-model.html>`_ that facilitates exporting models to the ONNX format.
 
 .. note::
 
@@ -15,16 +15,19 @@ Preparation
 Model Preparation
 ~~~~~~~~~~~~~~~~~
 
-To use **Llama2 models**, download the HF Llama2 checkpoint. Access to these checkpoints requires a permission request to Meta. For more information, refer to the `Llama2 page on Hugging Face <https://huggingface.co>`_. Once permission is granted, download the checkpoint and save it to the `<llama checkpoint folder>`.
+To use **Llama2 models**, download the HF Llama2 checkpoint. Access to these checkpoints requires a permission request to Meta. For more information, refer to the `Llama2 page on Hugging Face <https://huggingface.co>`_. Once permission is granted, download the checkpoint and save it to the ``<llama checkpoint folder>``.
 
-ONNX Runtime Gen AI (OGA) Installation
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Installation
+~~~~~~~~~~~~
 
-Install the ONNX Runtime Gen AI package using pip:
+We will use a script from the ``examples/`` directory for Quark. This directory is found in the Quark ``.zip`` that can be downloaded at `📥amd_quark.zip release_version <https://www.xilinx.com/bin/public/openDownload?filename=amd_quark-@version@.zip>`__.
+
+The ``quantize_quark.py`` script, that we will use, is found in a sub-directory of ``examples/``. It requires some additional dependencies be installed:
 
 .. code-block:: bash
 
-    pip install onnxruntime-genai
+    cd examples/torch/language_modeling/llm_ptq/
+    pip install -r requirements.txt
 
 Quark UINT4 Quantization with AWQ
 ---------------------------------
@@ -46,7 +49,7 @@ Use the following command to quantize the model:
                               --data_type float16 \
                               --custom_mode awq
 
-This will generate a directory containing the safe tensors at the specified `<quantized safetensor output dir>`.
+This will generate a directory containing the safe tensors at the specified ``<quantized safetensor output dir>``.
 
 .. note::
 
@@ -94,6 +97,12 @@ For example, to quantize the model with 32 group size for lm_head, while 128 gro
 Exporting Using ONNX Runtime Gen AI Model Builder
 -------------------------------------------------
 
+Install the ONNX Runtime Gen AI tool package using ``pip``:
+
+.. code-block:: bash
+
+    pip install onnxruntime-genai
+
 To export the quantized model to ONNX format, run the following command:
 
 .. code-block:: bash
@@ -108,6 +117,6 @@ To export the quantized model to ONNX format, run the following command:
 
     The activation data type of the ONNX model depends on the combination of the ``-p`` (precision) and ``-e`` (execution provider) flags. For example:
 
-    - Using ``-p int4 -e dml`` will generate an ONNX model with float16 activations prepared for the DML execution provider for hybrid (NPU + iGPU) flow.
+    - Using ``-p int4 -e dml`` will generate an ONNX model with float16 activations prepared for the DirectML execution provider for hybrid (NPU + iGPU) flow.
     - To generate an ONNX model with float32 activations for NPU flow, use the ``-p int4 -e cpu`` flag.
 
