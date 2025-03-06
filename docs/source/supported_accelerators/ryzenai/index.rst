@@ -17,6 +17,5 @@ To help you get started, we also have examples at the :ref:`ONNX Examples <ryzen
    FP32/FP16 to BF16 Model Conversion <tutorial_convert_fp32_or_fp16_to_bf16.rst>
    Power-of-Two Scales (Xint8) Quantization <tutorial_xint8_quantize.rst>
    Float Scales (A8W8 and A16W8) Quantization <tutorial_a8w8_and_a16w8_quantize.rst>
-   Quantizing LLMs for ONNX Runtime GenAI <tutorial_uint4_oga.rst>
 
 Quark also delivers a plethora of post-processing tools that might be of use for Ryzen AI. refer to the :doc:`ONNX Tools <../../onnx/tools>` to learn more!

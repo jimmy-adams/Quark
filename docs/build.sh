@@ -26,18 +26,17 @@ find ../examples/onnx -type f -name "*.rst" | while IFS= read -r mdfile; do
   cp $mdfile ./_docs/onnx/
 done
 
-echo "[QUARK-INFO] Build documents..."
-# Using LC_ALL=C to avoid https://stackoverflow.com/questions/14547631/python-locale-error-unsupported-locale-setting
-SPHINX_BUILD_LOG_FILE="./_docs/sphinx_build.log"
-LC_ALL=C sphinx-build -M html ./_docs/ ../_docs_build/ 2>&1 | tee ${SPHINX_BUILD_LOG_FILE}
+echo "[QUARK-INFO] Building Quark documentation..."
 
-# Sphinx does not raise errors: https://github.com/sphinx-doc/sphinx/issues/13388
-if grep -q ERROR ${SPHINX_BUILD_LOG_FILE}
-then
-  error_line="$(cat ${SPHINX_BUILD_LOG_FILE} | grep ERROR)"
-  echo "Error when building the documentation:"
-  echo "$error_line"
-  rm -fv ${SPHINX_BUILD_LOG_FILE}
-  exit 1
+if [[ -n "${QUARK_DOC_FAIL_ON_WARNING}" && ( "${QUARK_DOC_FAIL_ON_WARNING}" == "1" || "${QUARK_DOC_FAIL_ON_WARNING,,}" == "true" || "${QUARK_DOC_FAIL_ON_WARNING,,}" == "yes" ) ]]; then
+  echo "[QUARK-INFO] Quark documentation build will fail on warnings..."
+  sphinx_build_fail_on_warning_args=" --keep-going --fail-on-warning --nitpicky"
+else
+  echo "[QUARK-INFO] Quark documentation build WILL NOT fail on warnings..."
+  sphinx_build_fail_on_warning_args=""
 fi
-rm -fv ${SPHINX_BUILD_LOG_FILE}
+
+# Using LC_ALL=C to avoid https://stackoverflow.com/questions/14547631/python-locale-error-unsupported-locale-setting
+SPHINX_BUILD_CMD="LC_ALL=C sphinx-build -M html ./_docs/ ../_docs_build/ ${sphinx_build_fail_on_warning_args}"
+echo "${SPHINX_BUILD_CMD}"
+bash -c "${SPHINX_BUILD_CMD}"

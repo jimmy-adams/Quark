@@ -262,6 +262,10 @@ cd docs
 The build processes generates ".html" pages from the `.rst` files and save them into `./_docs_build/html`.
 To preview the documentation, open `./_docs_build/html/index.html` in your browser.
 
+By default, `sphinx-build` do not fail the build when warnings are raised, and as a result some syntax errors silently causes rendering issues on the final documentation pages.
+Common issues are headings length not matching the heading title, *.rst pages not being included by any table of content, etc.
+You can set the `QUARK_DOC_FAIL_ON_WARNING=1` environment variable to fail the documentation build when warnings are raised.
+
 The documentation builds both documentation pages under the ``./docs`` folder, but also the API pages based on Quark's
 source code. The latter can take several minutes to build. In case you don't need to preview the API documentation,
 users can run ``QUARK_SKIP_DOC_AUTOAPI=1 ./build.sh``, which will greatly reduce the build time.

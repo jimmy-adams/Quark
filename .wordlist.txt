@@ -39,6 +39,9 @@ arXiv
 asym
 ASYM
 asymetric
+autoapi
+AutoAPI
+AUTOAPI
 AutoFP
 AutoMixprecision
 AutoMixUseFastFT
@@ -474,6 +477,8 @@ TargetTensors
 tensor's
 THUDM
 tisQuantType
+toc
+toctree
 TODO
 toolkits
 TQT

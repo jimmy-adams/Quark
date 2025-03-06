@@ -62,7 +62,8 @@ extensions = [
     'sphinx.ext.viewcode',
     'sphinx.ext.githubpages',
     'notfound.extension',
-    'version_substitution'
+    'quark_version_substitution',
+    'quark_autoapi_build'
 	#'recommonmark',
 	#'sphinx_markdown_tables',
 	#'edit_on_github',
@@ -71,8 +72,8 @@ extensions = [
 	#'rst2pdf.pdfbuilder'
 ]
 
-autoapi_generate_api_docs = "QUARK_SKIP_DOC_AUTOAPI" not in os.environ
-if "QUARK_SKIP_DOC_AUTOAPI" not in os.environ:
+generate_autoapi_docs = "QUARK_SKIP_DOC_AUTOAPI" not in os.environ or os.environ["QUARK_SKIP_DOC_AUTOAPI"].lower() in ("0", "false", "off")
+if generate_autoapi_docs:
     extensions.append('sphinx.ext.autodoc')
 
 if "READTHEDOCS" not in os.environ:
@@ -80,7 +81,7 @@ if "READTHEDOCS" not in os.environ:
     # which does not contain source-code, thus autoapi cannot be ran on READTHEDOCS infra
     # Instead, we must run sphinx-build locally and submit the generated autoapi rst files to github.com/amd/quark-documentation
     # where it will be used to build the public documentation page for Quark
-    if "QUARK_SKIP_DOC_AUTOAPI" not in os.environ:
+    if generate_autoapi_docs:
         extensions.append('autoapi.extension')
         autoapi_dirs = ['../../quark']
         autoapi_keep_files = True
@@ -148,6 +149,12 @@ language = 'en'
 # directories to ignore when looking for source files.
 # This patterns also effect to html_static_path and html_extra_path
 exclude_patterns = ['include', 'api_rst', '_build', 'Thumbs.db', '.DS_Store']
+
+# 'autoapi' pages are included on main index.rst by a sphinx extension (docs/source/_ext/quark_autoapi_build.py)
+# This is hacky, but needed to allow QUARK_SKIP_DOC_AUTOAPI=1 to pass without warnings during sphinx-build
+# that would the build to fail  when QUARK_DOC_FAIL_ON_WARNING=1
+if not generate_autoapi_docs:
+    exclude_patterns += ['autoapi']
 
 # The name of the Pygments (syntax highlighting) style to use.
 pygments_style = 'sphinx'

@@ -108,6 +108,13 @@ jobs:
         id: pages
         uses: actions/configure-pages@v2
 
+      - name: Validate docs/source/*.rst files syntax
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
+        run: |
+          cd docs
+          QUARK_DOC_FAIL_ON_WARNING=1 QUARK_SKIP_DOC_AUTOAPI=1 ./build.sh
+          cd ..
+
       - name: Build with sphinx
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && env.files_changed == 'true' }}
         run: |
