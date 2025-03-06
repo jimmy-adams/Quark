@@ -11,6 +11,12 @@ This example shows a basic use case on how to quantize the ``opt-125m`` model wi
 1. Load the original floating-point model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+We will use `Transformers <https://huggingface.co/docs/transformers/en/index>`_, from Hugging Face, to fetch the model.
+
+.. code-block:: bash
+
+   pip install transformers
+
 We start by specifying the model we want to quantize. For this PyTorch example, we instantiate the model through Hugging Face API:
 
 .. code-block:: python

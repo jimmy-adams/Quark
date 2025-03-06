@@ -27,13 +27,12 @@ You may then use ``pip`` to install Quark from PyPI, and all dependencies.
 
 Check your python installation is version 3.11 with ``python --version``, e.g. ``Python 3.11.11``, which is fine. Refer to `Prerequisites <#prerequisites>`_ below to learn more about the supported Python versions.
 
-Next we will install PyTorch and other required dependencies.
+Next we will install PyTorch.
 We've selected the CPU wheel of PyTorch here so that Quark will run on laptops without GPUs, which is slower, but fine for trying out Quark.
 
 .. code-block:: bash
 
    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-   pip install opencv-python transformers
 
 We also need to install a C++ compiler for ONNX, such as ``g++``. In an Ubuntu environment you can install that with:
 
@@ -56,8 +55,7 @@ Prerequisites
     * `ONNX <https://onnx.ai/>`__ version 1.16.0 or later.
     * `ONNX Runtime <https://onnxruntime.ai/>`__ version 1.17.0 or later, **but earlier than or equal to 1.20.1**.
     * `onnxruntime-extensions <https://onnxruntime.ai/docs/extensions/>`__ version 0.4.2 or later.
-4. Install dependencies used by the Getting Started guides in the side bar; `Transformers <https://huggingface.co/docs/transformers/en/index>`_, from Hugging Face, and `OpenCV <https://opencv.org/>`_.
-5. Install a C++ compiler for ONNX.
+4. Install a C++ compiler for ONNX.
     * On Ubuntu the ``g++`` compiler is installed with the ``build-essential`` package. Note that whilst many versions of C++ compiler may work, we currently only confirm support for g++ version 13.3, which installs with the ``build-essential`` package on Ubuntu 24.04.
     * When installing natively on Microsoft Windows, `Visual Studio <https://visualstudio.microsoft.com/vs/community/>`_ is necessary, with Visual Studio 2022 being the minimum required version. During the compilation process, you can choose one of the following methods:
         1. Use the Developer Command Prompt for Visual Studio. When installing Visual Studio, ensure that you include the Developer Command Prompt. You can access it through Visual Studio by clicking Tools > Command Line > Developer Command Line. You can execute the programs in the CMD window of the Developer Command Prompt for Visual Studio.

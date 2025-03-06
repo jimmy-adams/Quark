@@ -27,6 +27,12 @@ You can provide a folder containing PNG or JPG files as calibration data folder.
     mkdir calib_data
     wget -O calib_data/daisy.jpg https://github.com/microsoft/onnxruntime-inference-examples/blob/main/quantization/image_classification/cpu/test_images/daisy.jpg?raw=true
 
+We will use the `OpenCV <https://opencv.org/>`_ library to read images.
+
+.. code-block:: bash
+
+   pip install opencv-python 
+
 Next, you can refer to the following code to construct a calibration data reader class.
 
 .. code-block:: python
