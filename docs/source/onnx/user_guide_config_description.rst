@@ -9,7 +9,7 @@ The ``Config`` should be like:
 
 .. code-block:: python
 
-   from quark.onnx.quantization.config.config import Config, get_default_config
+   from quark.onnx.quantization.config import Config, get_default_config
    config = Config(global_quant_config=...)
 
 We define some default global configurations, including ``XINT8`` and ``U8S8_AAWS``, which can be used like this:

@@ -101,7 +101,7 @@ Here is a simple example showing how to enable default AdaRound and AdaQuant con
 
 .. code:: python
 
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig, get_default_config
+   from quark.onnx.quantization.config import Config, QuantizationConfig, get_default_config
    # Config of default AdaRound
    quant_config = get_default_config("S8S8_AAWS_ADAROUND")
    config = Config(global_quant_config=quant_config)
