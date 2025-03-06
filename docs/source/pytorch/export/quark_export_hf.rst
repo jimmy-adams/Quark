@@ -93,6 +93,7 @@ Here is an example of how to load a serialized quantized model from a folder con
 .. code-block:: python
 
    from quark.torch.export.api import ModelImporter
+   from transformers import AutoConfig, AutoModelForCausalLM
    import torch
 
    model_importer = ModelImporter(
@@ -100,6 +101,10 @@ Here is an example of how to load a serialized quantized model from a folder con
       saved_format="safetensors"
    )
 
-   original_model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+   # We only need the backbone/architecture of the original model,
+   # not its weights, as weights are loaded from the quantized checkpoint.
+   config = AutoConfig.from_pretrained("facebook/opt-125m")
+   with torch.device("meta"):
+      original_model = AutoModelForCausalLM.from_config(config)
 
    quantized_model = model_importer.import_model_info(original_model)

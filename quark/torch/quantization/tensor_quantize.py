@@ -43,8 +43,10 @@ class FakeQuantizeBase(ABC, nn.Module):
         # fake_quant_enabled and observer_enabled are buffers to support their
         # replication in DDP. Data type is uint8 because Multi-GPU does not support
         # bool tensors.
-        self.register_buffer('fake_quant_enabled', torch.tensor([1], dtype=torch.uint8, device=device))
-        self.register_buffer('observer_enabled', torch.tensor([1], dtype=torch.uint8, device=device))
+        self.register_buffer('fake_quant_enabled',
+                             torch.tensor([1], dtype=torch.uint8, device=device),
+                             persistent=False)
+        self.register_buffer('observer_enabled', torch.tensor([1], dtype=torch.uint8, device=device), persistent=False)
 
     @abstractmethod
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -150,12 +152,18 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
         self.observer = self.create_observer(quant_spec, device)
         self.verify_observer(quant_spec, self.observer)
-        self.register_buffer('scale', torch.tensor(1.0, dtype=self.scale_torch_dtype, device=device))
 
+        self.register_buffer('scale',
+                             torch.tensor(1.0, dtype=self.scale_torch_dtype, device=device),
+                             persistent=not self.is_dynamic)
+
+        persistent = not self.is_dynamic and self.dtype in INT_QUANT_DTYPES
         if self.zero_point_type == ZeroPointType.float32:
-            self.register_buffer('zero_point', torch.tensor(0.0, dtype=torch.float, device=device))
+            self.register_buffer('zero_point',
+                                 torch.tensor(0.0, dtype=torch.float, device=device),
+                                 persistent=persistent)
         else:
-            self.register_buffer('zero_point', torch.tensor(0, dtype=torch.int, device=device))
+            self.register_buffer('zero_point', torch.tensor(0, dtype=torch.int, device=device), persistent=persistent)
 
     @staticmethod
     def create_observer(quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> ObserverBase:
@@ -206,6 +214,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                     self.observer.quant_min, self.observer.quant_max, self.ch_axis, self.round_method)
             else:
                 mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
+
                 if self.zero_point_type == ZeroPointType.float32:
                     X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
                         self.dtype.value,
@@ -247,6 +256,8 @@ class ScaledFakeQuantize(FakeQuantizeBase):
 
     def _save_to_state_dict(self, destination: Dict[str, Union[torch.nn.Parameter, torch.Tensor]], prefix: str,
                             keep_vars: bool) -> None:
+        # TODO: do we really need this? state_dict() already contains persistent buffers!
+
         # We cannot currently register scalar values as buffers, so need to manually
         # specify serialization here.
         super()._save_to_state_dict(destination, prefix, keep_vars)  # type: ignore
@@ -254,8 +265,11 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                 Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
                 Dtype.mx9
         ]:
-            destination[prefix + 'scale'] = self.scale
-            destination[prefix + 'zero_point'] = self.zero_point
+            if not self.is_dynamic:
+                destination[prefix + 'scale'] = self.scale
+
+                if self.dtype in INT_QUANT_DTYPES:
+                    destination[prefix + 'zero_point'] = self.zero_point
 
     def _load_from_state_dict(self, state_dict: Dict[str, Union[torch.nn.Parameter, torch.Tensor]], prefix: str,
                               local_metadata: Dict[str, Any], strict: bool, missing_keys: List[str],
@@ -288,33 +302,17 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
                                       error_msgs)  # type: ignore
 
-        # missing_keys = list(set(missing_keys))
-        observer_enabled_key = prefix + 'observer_enabled'
-        if observer_enabled_key in missing_keys:
-            missing_keys.remove(observer_enabled_key)
-        fake_quant_enabled_key = prefix + 'fake_quant_enabled'
-        if fake_quant_enabled_key in missing_keys:
-            missing_keys.remove(fake_quant_enabled_key)
-        if self.is_dynamic:
-            scale_key = prefix + 'scale'
-            zero_point_key = prefix + 'zero_point'
-            if scale_key in missing_keys:
-                missing_keys.remove(scale_key)
-            if zero_point_key in missing_keys:
-                missing_keys.remove(zero_point_key)
-        if self.dtype not in INT_QUANT_DTYPES:
-            zero_point_key = prefix + 'zero_point'
-            if zero_point_key in missing_keys:
-                missing_keys.remove(zero_point_key)
-
     def to_freezed_module(self) -> nn.Module:
         freezed_fake_quantize_model = FreezedScaledFakeQuantize(self.dtype, self.quant_spec)
         if self.dtype in [
                 Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
                 Dtype.mx9, Dtype.fp4
         ]:
-            freezed_fake_quantize_model.register_buffer('scale', self.scale)
-            freezed_fake_quantize_model.register_buffer('zero_point', self.zero_point)
+            freezed_fake_quantize_model.register_buffer('scale', self.scale, persistent=not self.is_dynamic)
+
+            persistent = not self.is_dynamic and self.dtype in INT_QUANT_DTYPES
+            freezed_fake_quantize_model.register_buffer('zero_point', self.zero_point, persistent=persistent)
+
         freezed_fake_quantize_model.qscheme = self.qscheme
         freezed_fake_quantize_model.qscheme_str_name = self.qscheme_str_name
         freezed_fake_quantize_model.ch_axis = self.ch_axis
@@ -336,10 +334,13 @@ class FreezedScaledFakeQuantize(nn.Module):
         super(FreezedScaledFakeQuantize, self).__init__()
         self.zero_point_type: Optional[ZeroPointType] = quant_spec.zero_point_type
         self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
+
+        persistent = not quant_spec.is_dynamic and quant_spec.dtype in INT_QUANT_DTYPES
         if self.zero_point_type == ZeroPointType.float32:
-            self.register_buffer('zero_point', torch.tensor([0.0], dtype=torch.float))
+            self.register_buffer('zero_point', torch.tensor([0.0], dtype=torch.float), persistent=persistent)
         else:
-            self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int))
+            self.register_buffer('zero_point', torch.tensor([0], dtype=torch.int), persistent=persistent)
+
         self.dtype: Dtype = dtype
         self.quant_spec = quant_spec
         self.quant_min: Optional[int] = None
@@ -353,6 +354,7 @@ class FreezedScaledFakeQuantize(nn.Module):
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
         mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
+
         if self.zero_point_type == ZeroPointType.float32:
             X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
                 self.dtype.value, X, self.scale, self.zero_point.to(torch.float), self.ch_axis, self.group_size,

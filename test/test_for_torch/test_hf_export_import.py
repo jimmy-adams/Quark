@@ -6,8 +6,7 @@
 
 import torch
 import pytest
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from transformers.models.auto.configuration_auto import AutoConfig
+from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig
 
 from torch.utils.data import DataLoader
 from dataclasses import replace
@@ -20,11 +19,12 @@ from quark.torch import ModelExporter, ModelImporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.safetensors import _load_weights_from_safetensors
 from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec
+from quark.shares.utils.testing_utils import require_accelerate, require_torch_multi_gpu
 
 import tempfile
 from typing import Optional, List
 
-from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
+from quark.torch.quantization.utils import set_op_by_name
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory, retry_flaky_test, delete_directory_content
 import os
 import gc
@@ -73,6 +73,67 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
 
     return quant_model
 
+@require_accelerate
+@require_torch_multi_gpu
+@pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
+def test_load_multi_device(weight_format: str):
+    INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                            qscheme=QSchemeType.per_tensor,
+                                            observer_cls=PerTensorMinMaxObserver,
+                                            symmetric=True,
+                                            scale_type=ScaleType.float,
+                                            round_method=RoundType.half_even,
+                                            is_dynamic=False)
+
+    INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT8_PER_TENSER_SPEC, input_tensors=INT8_PER_TENSER_SPEC, output_tensors=INT8_PER_TENSER_SPEC, bias=INT8_PER_TENSER_SPEC)
+    quant_config = Config(global_quant_config=INT8_PER_TENSOR_CONFIG)
+
+    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with torch.inference_mode():
+            quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
+            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+
+            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
+            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+
+            quant_model(INPUT_IDS).to_tuple()
+
+            with torch.no_grad():
+                ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+            device_map = {
+                "model.decoder.embed_tokens": "cuda:0",
+                "model.decoder.embed_positions": "cuda:0",
+                "model.decoder.final_layer_norm": "cuda:0",
+                "model.decoder.layers": "cuda:1",
+                "lm_head": "cuda:0"
+            }
+
+            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR, device_map=device_map)
+
+            importer = ModelImporter(tmpdir, saved_format="safetensors")
+            q_model = importer.import_model_info(original_model)
+            q_model = q_model.eval()
+
+            with torch.no_grad():
+                outputs = q_model(INPUT_IDS).to_tuple()
+
+            for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                assert torch.allclose(output, ref_output, atol=1e-4)
+
+            # Make sure the quantized parameters are on the specified device
+            # in the original device_map.
+            for param_name, param in q_model.named_parameters():
+                for device_map_key, device_map_device in device_map.items():
+                    if device_map_key in param_name:
+                        assert param.device == torch.device(device_map_device)
+                        break
+                else:
+                    raise RuntimeError("should not go here")
 
 
 @pytest.mark.parametrize("qscheme", [
@@ -116,42 +177,41 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
         with torch.no_grad():
             ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-        original_model = AutoModelForCausalLM.from_pretrained(model_id)
+        for device in ["meta", torch_device]:
+            config = AutoConfig.from_pretrained(model_id)
+            with torch.device(device):
+                original_model = AutoModelForCausalLM.from_config(config)
 
-        # Used for later comparison.
-        model_state_dict = _load_weights_from_safetensors(tmpdir)
+            # Used for later comparison.
+            model_state_dict = _load_weights_from_safetensors(tmpdir)
 
-        importer = ModelImporter(tmpdir, saved_format="safetensors")
-        q_model = importer.import_model_info(original_model)
+            importer = ModelImporter(tmpdir, saved_format="safetensors")
+            q_model = importer.import_model_info(original_model)
+            q_model = q_model.eval()
 
-        q_model_state_dict = q_model.state_dict()
+            q_model_state_dict = q_model.state_dict()
 
-        if weight_format == "real_quantized":
-            for key in model_state_dict.keys():
-                assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
-                assert model_state_dict[key].shape == q_model_state_dict[key].shape
+            if weight_format == "real_quantized":
+                for key in model_state_dict.keys():
+                    assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
+                    assert model_state_dict[key].shape == q_model_state_dict[key].shape
 
-        # inv_freq is a non persistent buffer, hence not overriden with the `load_state_dict` above.
-        for name, param in q_model.named_parameters():
-            if param.device.type == "meta":
-                print("name", name)
-                assert "inv_freq" in name
-                set_op_by_name(q_model, name, get_op_by_name(original_model, name))
+            for _, param in q_model.named_parameters():
+                assert param.device != "meta"
+            for _, param in q_model.named_buffers():
+                assert param.device != "meta"
 
-        for name, param in q_model.named_buffers():
-            if param.device.type == "meta":
-                assert "inv_freq" in name
-                set_op_by_name(q_model, name, get_op_by_name(original_model, name))
-        q_model = q_model.to(torch_device)
+            if device == "meta":
+                q_model = q_model.to(torch_device)
 
-        with torch.no_grad():
-            outputs = q_model(INPUT_IDS).to_tuple()
+            with torch.no_grad():
+                outputs = q_model(INPUT_IDS).to_tuple()
 
-        for ref_output, output in zip(ref_outputs[0], outputs[0]):
-            if torch_device.type == "cpu":
-                assert torch.equal(ref_output, output)
-            else:
-                assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+            for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                if torch_device.type == "cpu":
+                    assert torch.equal(ref_output, output)
+                else:
+                    assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
@@ -190,19 +250,32 @@ def test_int8_import(weight_format: str):
             with torch.no_grad():
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
+            for device in ["meta", torch_device]:
+                config = AutoConfig.from_pretrained(MODEL_DIR)
+                with torch.device(device):
+                    original_model = AutoModelForCausalLM.from_config(config)
 
-            importer = ModelImporter(tmpdir, saved_format="safetensors")
-            q_model = importer.import_model_info(original_model)
+                importer = ModelImporter(tmpdir, saved_format="safetensors")
+                q_model = importer.import_model_info(original_model)
 
-            with torch.no_grad():
-                outputs = q_model(INPUT_IDS).to_tuple()
+                q_model = q_model.eval()
 
-            for ref_output, output in zip(ref_outputs[0], outputs[0]):
-                if torch_device.type == "cpu":
-                    assert torch.equal(ref_output, output)
-                else:
-                    assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+                for _, param in q_model.named_parameters():
+                    assert param.device != "meta"
+                for _, param in q_model.named_buffers():
+                    assert param.device != "meta"
+
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
+
+                with torch.no_grad():
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
 @pytest.mark.parametrize("weight_format", [
@@ -261,18 +334,32 @@ def test_awq_import(weight_format: str):
                 with torch.no_grad():
                     ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-                original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                for device in ["meta", torch_device]:
+                    config = AutoConfig.from_pretrained(MODEL_DIR)
+                    with torch.device(device):
+                        original_model = AutoModelForCausalLM.from_config(config)
 
-                with torch.no_grad():
-                    outputs = q_model(INPUT_IDS).to_tuple()
+                    importer = ModelImporter(tmpdir, saved_format="safetensors")
+                    q_model = importer.import_model_info(original_model)
 
-                for ref_output, output in zip(ref_outputs[0], outputs[0]):
-                    if torch_device.type == "cpu":
-                        assert torch.equal(ref_output, output)
-                    else:
-                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+                    for _, param in q_model.named_parameters():
+                        assert param.device != "meta"
+                    for _, param in q_model.named_buffers():
+                        assert param.device != "meta"
+
+                    q_model = q_model.eval()
+
+                    if device == "meta":
+                        q_model = q_model.to(torch_device)
+
+                    with torch.no_grad():
+                        outputs = q_model(INPUT_IDS).to_tuple()
+
+                    for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                        if torch_device.type == "cpu":
+                            assert torch.equal(ref_output, output)
+                        else:
+                            assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
 @pytest.mark.parametrize("weight_format", [
@@ -310,18 +397,32 @@ def test_fp8_inp_weight_out_import(weight_format: str):
             with torch.no_grad():
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
-            importer = ModelImporter(tmpdir, saved_format="safetensors")
-            q_model = importer.import_model_info(original_model)
+            for device in ["meta", torch_device]:
+                config = AutoConfig.from_pretrained(MODEL_DIR)
+                with torch.device(device):
+                    original_model = AutoModelForCausalLM.from_config(config)
 
-            with torch.no_grad():
-                outputs = q_model(INPUT_IDS).to_tuple()
+                importer = ModelImporter(tmpdir, saved_format="safetensors")
+                q_model = importer.import_model_info(original_model)
 
-            for ref_output, output in zip(ref_outputs[0], outputs[0]):
-                if torch_device.type == "cpu":
-                    assert torch.equal(ref_output, output)
-                else:
-                    assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+                for _, param in q_model.named_parameters():
+                    assert param.device != "meta"
+                for _, param in q_model.named_buffers():
+                    assert param.device != "meta"
+
+                q_model = q_model.eval()
+
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
+
+                with torch.no_grad():
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 @pytest.mark.parametrize("kv_cache_group", [
     pytest.param(kv_cache_group, id=str(kv_cache_group)) for kv_cache_group in [[], ["*k_proj", "*v_proj"]]
@@ -380,22 +481,34 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str], weight_format: str):
 
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-                original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
-                original_model.eval()
+                for device in ["meta", torch_device]:
+                    config = AutoConfig.from_pretrained(MODEL_DIR)
+                    with torch.device(device):
+                        original_model = AutoModelForCausalLM.from_config(config)
 
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                    original_model.eval()
 
-                outputs = q_model(INPUT_IDS).to_tuple()
+                    importer = ModelImporter(tmpdir, saved_format="safetensors")
+                    q_model = importer.import_model_info(original_model)
 
-                for ref_output, output in zip(ref_outputs[0], outputs[0]):
-                    # When `kv_cache_group` is specified, a single scale is used for key/value linear after export,
-                    # which does not match the behavior prior to export.
-                    if len(kv_cache_group) == 0:
-                        if torch_device.type == "cpu":
-                            assert torch.equal(ref_output, output)
-                        else:
-                            assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+                    for _, param in q_model.named_parameters():
+                        assert param.device != "meta"
+                    for _, param in q_model.named_buffers():
+                        assert param.device != "meta"
+
+                    if device == "meta":
+                        q_model = q_model.to(torch_device)
+
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                    for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                        # When `kv_cache_group` is specified, a single scale is used for key/value linear after export,
+                        # which does not match the behavior prior to export.
+                        if len(kv_cache_group) == 0:
+                            if torch_device.type == "cpu":
+                                assert torch.equal(ref_output, output)
+                            else:
+                                assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
@@ -426,18 +539,32 @@ def test_gptq_import(weight_format: str):
             with torch.no_grad():
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
-            importer = ModelImporter(tmpdir, saved_format="safetensors")
-            q_model = importer.import_model_info(original_model)
+            for device in ["meta", torch_device]:
+                config = AutoConfig.from_pretrained(MODEL_DIR)
+                with torch.device(device):
+                    original_model = AutoModelForCausalLM.from_config(config)
 
-            with torch.no_grad():
-                outputs = q_model(INPUT_IDS).to_tuple()
+                importer = ModelImporter(tmpdir, saved_format="safetensors")
+                q_model = importer.import_model_info(original_model)
 
-            for ref_output, output in zip(ref_outputs[0], outputs[0]):
-                if torch_device.type == "cpu":
-                    assert torch.equal(ref_output, output)
-                else:
-                    assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+                for _, param in q_model.named_parameters():
+                    assert param.device != "meta"
+                for _, param in q_model.named_buffers():
+                    assert param.device != "meta"
+
+                q_model = q_model.eval()
+
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
+
+                with torch.no_grad():
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
 @use_temporary_directory
@@ -445,7 +572,9 @@ def test_non_quantized_import(tmpdir: str):
     with torch.inference_mode():
         non_quantized_model = AutoModelForCausalLM.from_pretrained("haoyang-amd/non_quantized_model")
         non_quantized_model.save_pretrained(tmpdir)
-        original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR)
+        config = AutoConfig.from_pretrained(MODEL_DIR)
+        with torch.device("meta"):
+            original_model = AutoModelForCausalLM.from_config(config)
 
         importer = ModelImporter(model_info_dir=tmpdir)
         model_config = importer.get_model_config()
@@ -712,15 +841,24 @@ def test_wfp4_afp8_import(weight_format: str):
             with torch.no_grad():
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
-            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR).to(torch_device)
-            importer = ModelImporter(tmpdir, saved_format="safetensors")
-            q_model = importer.import_model_info(original_model)
+            for device in ["meta", torch_device]:
+                config = AutoConfig.from_pretrained(MODEL_DIR)
+                with torch.device(device):
+                    original_model = AutoModelForCausalLM.from_config(config)
 
-            with torch.no_grad():
-                outputs = q_model(INPUT_IDS).to_tuple()
+                importer = ModelImporter(tmpdir, saved_format="safetensors")
+                q_model = importer.import_model_info(original_model)
 
-            for ref_output, output in zip(ref_outputs[0], outputs[0]):
-                if torch_device.type == "cpu":
-                    assert torch.equal(ref_output, output)
-                else:
-                    assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+                q_model = q_model.eval()
+
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
+
+                with torch.no_grad():
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.

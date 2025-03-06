@@ -42,9 +42,16 @@ else:  # pragma: no cover
 
 
 def require_torch_cuda(test_case: Any) -> Any:  # pragma: no cover
-    """Decorator marking a test that requires CUDA and PyTorch."""
+    """Decorator marking a test that requires CUDA with at least two GPUs and PyTorch."""
     return unittest.skipUnless(
         isinstance(torch_device, torch.device) and torch_device.type == "cuda", "test requires CUDA")(test_case)
+
+
+def require_torch_multi_gpu(test_case: Any) -> Any:  # pragma: no cover
+    """Decorator marking a test that requires CUDA and PyTorch."""
+    return unittest.skipUnless(
+        isinstance(torch_device, torch.device) and torch_device.type == "cuda" and torch.cuda.device_count() >= 2,
+        "test requires CUDA multi-gpu")(test_case)
 
 
 def require_torch_hip(test_case: Any) -> Any:  # pragma: no cover

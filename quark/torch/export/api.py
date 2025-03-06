@@ -480,6 +480,12 @@ class ModelImporter:
             )
 
         self.saved_format = saved_format
+        self.model_config = self.get_model_config()
+
+        if self.model_config.weight_format == "fake_quantized":
+            self.is_real_quantized_mode = False
+        else:
+            self.is_real_quantized_mode = True
 
     def get_model_config(self) -> PretrainedConfig:
         model_config = PretrainedConfig(pretrained_dir=self.model_info_dir)
@@ -516,9 +522,8 @@ class ModelImporter:
         """
         if self.saved_format == "quark_format":
             logger.info("Start importing quark_format(pth_json) quantized model ...")
-            model_config = self.get_model_config()
             model_state_dict = self.get_model_state_dict()
-            model = self._build_model(model, model_config, model_state_dict)
+            model = self._build_model(model, self.model_config, model_state_dict)
             model.load_state_dict(model_state_dict)
             logger.info("quark_format(pth_json) quantized model imported successfully.")
         elif self.saved_format in ["safetensors", "hf_format"]:
@@ -557,10 +562,8 @@ class ModelImporter:
         else:
             quantization_config = Config.from_dict(model_config.quantization_config)
 
-        is_real_quantized_mode = True if model_config.weight_format in [None, "real_quantized"] else False
-
         if quantization_config.softmax_quant_spec is not None:
-            if is_real_quantized_mode:
+            if self.is_real_quantized_mode:
                 get_quantize = partial(RealQuantizerBase.from_fake_quantizer,
                                        quantizer=None,
                                        reorder=False,
@@ -572,7 +575,7 @@ class ModelImporter:
                 get_quantize = FakeQuantizeBase.get_fake_quantize
             prepare_for_attention_quant(model, quantization_config, get_quantize)
 
-        if is_real_quantized_mode:
+        if self.is_real_quantized_mode:
             logger.info("In-place OPs replacement start.")
             _map_to_quark(
                 model,
@@ -587,8 +590,17 @@ class ModelImporter:
             for name, float_module in tqdm(named_modules.items()):
                 layer_quantization_config = get_layer_quant_config(quantization_config, type(float_module), name)
                 if layer_quantization_config is not None and isinstance(float_module, nn.Linear):
+                    # Some QDQ buffers (`min_val`, `eps`, etc.) are not persistent
+                    # and will not be overriden from the checkpoint weights as
+                    # they are not saved in the checkpoint.
+                    # Thus, we need to initialize them on a materialized device.
+                    if float_module.weight.device.type == "meta":
+                        device = torch.device("cpu")
+                    else:
+                        device = float_module.weight.device
+
                     # TODO: add other types of modules, will del "original save_param and load_params in quantize_quark.py"
-                    quant_module = QuantLinear.from_float(float_module, layer_quantization_config)
+                    quant_module = QuantLinear.from_float(float_module, layer_quantization_config, device=device)
                     set_op_by_name(model, name, quant_module)
             # enable observer and fake quant for dynamic quantization
             named_modules = dict(model.named_modules(remove_duplicate=False))

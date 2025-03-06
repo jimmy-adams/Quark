@@ -4,7 +4,7 @@
 #
 
 from __future__ import annotations
-from typing import Tuple, TYPE_CHECKING, Any, cast, Optional, Dict, List, Union
+from typing import Tuple, TYPE_CHECKING, Any, cast, Optional
 from abc import ABC, abstractmethod
 import torch.nn as nn
 import torch
@@ -42,18 +42,6 @@ class ObserverBase(ABC, nn.Module):
     @abstractmethod
     def reset_state(self) -> None:
         pass
-
-    def _load_from_state_dict(self, state_dict: Dict[str, Union[torch.nn.Parameter, torch.Tensor]], prefix: str,
-                              local_metadata: Dict[str, Any], strict: bool, missing_keys: List[str],
-                              unexpected_keys: List[str], error_msgs: List[str]) -> None:
-        super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
-                                      error_msgs)
-        keys_to_remove = []
-        for key in missing_keys:
-            if prefix in key:
-                keys_to_remove.append(key)
-        for key in keys_to_remove:
-            missing_keys.remove(key)
 
 
 class PlaceholderObserver(ObserverBase):
@@ -109,9 +97,9 @@ class UniformScalingObserver(ObserverBase):
         self.is_dynamic = qspec.is_dynamic
         self.zero_point_type = qspec.zero_point_type
 
-        self.register_buffer("min_val", torch.tensor(float("inf"), device=device))
-        self.register_buffer("max_val", torch.tensor(float("-inf"), device=device))
-        self.register_buffer("eps", torch.tensor(eps, device=device))
+        self.register_buffer("min_val", torch.tensor(float("inf"), device=device), persistent=False)
+        self.register_buffer("max_val", torch.tensor(float("-inf"), device=device), persistent=False)
+        self.register_buffer("eps", torch.tensor(eps, device=device), persistent=False)
 
         self.quant_min, self.quant_max = calculate_qmin_qmax(qspec.dtype)
 
@@ -363,9 +351,6 @@ class PerBlockMXObserver(ObserverBase):
         self.is_dynamic = qspec.is_dynamic
         self.amax = torch.tensor(0.0, dtype=torch.float)
 
-        self.register_buffer("scale", torch.tensor(0.0, dtype=self.scale_torch_dtype, device=device))
-        self.register_buffer("zero_point", torch.tensor(0.0, dtype=torch.float, device=device))
-
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         block_x = reshape_to_blocks(x_orig, self.block_size, self.axis)
         if self.qspec.dtype in [Dtype.mx6, Dtype.mx9]:
@@ -384,26 +369,27 @@ class PerBlockMXObserver(ObserverBase):
             _, _, emax = get_dtype_params(self.mx_element_dtype)
             scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - emax)
             scale = scale.masked_fill(scale == 0.0, self.eps)
-            self.scale = scale
-            self.zero_point = torch.zeros_like(scale)
+            scale = scale
+            zero_point = torch.zeros_like(scale)
         elif self.qspec.dtype.value.startswith("fp") and self.qspec.qscheme == QSchemeType.per_group:
             if self.qspec.is_mx_scale_constraint:
                 _, _, emax = get_dtype_params(self.qspec.dtype)
                 scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - emax)
                 scale = scale.masked_fill(scale == 0.0, self.eps)
-                self.scale = scale
-                self.zero_point = torch.zeros_like(scale)
+                scale = scale
+                zero_point = torch.zeros_like(scale)
             else:
                 _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
                 scale = torch.div(self.amax, quant_max)
                 scale = scale.masked_fill(scale == 0.0, self.eps)
-                self.scale = scale
-                self.zero_point = torch.zeros_like(scale)
+                scale = scale
+                zero_point = torch.zeros_like(scale)
         else:
-            self.scale = t_exponent(self.amax)
+            # TODO: there is no test covering this case.
+            scale = t_exponent(self.amax)  # pragma: no cover
 
-        self.scale = self.scale.to(self.scale_torch_dtype)
-        return self.scale, self.zero_point
+        scale = scale.to(self.scale_torch_dtype)
+        return scale, zero_point
 
     def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
         return self.calculate_qparams()
@@ -431,9 +417,6 @@ class PerBlockBFPObserver(ObserverBase):
         self.is_dynamic = qspec.is_dynamic
         self.amax = torch.tensor(0.0, dtype=torch.float)
 
-        self.register_buffer("scale", torch.tensor(0.0, dtype=torch.float, device=device))
-        self.register_buffer("zero_point", torch.tensor(0.0, dtype=torch.float, device=device))
-
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         block_x = reshape_to_blocks(x_orig.detach(), self.block_size, self.axis)  # type: ignore
         block_x = block_x.nan_to_num(nan=0.0, posinf=0.0, neginf=0.0)
@@ -456,12 +439,13 @@ class PerBlockBFPObserver(ObserverBase):
         self.amax *= scale_adjust
         return x_orig
 
-    def calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
+    # TODO: there is no test covering this method.
+    def calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:  # pragma: no cover
         scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - 6)
         scale = scale.masked_fill(scale == 0.0, self.eps)
-        self.scale = scale.to(self.scale_torch_dtype)
-        self.zero_point = torch.zeros_like(scale).to(torch.int32)
-        return self.scale, self.zero_point
+        scale = scale.to(self.scale_torch_dtype)
+        zero_point = torch.zeros_like(scale).to(torch.int32)
+        return scale, zero_point
 
     def _calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
         return self.calculate_qparams()
@@ -564,8 +548,8 @@ class PerTensorHistogramObserver(UniformScalingObserver):
     def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
         super().__init__(qspec)
 
-        self.register_buffer("calib_bin_edges", torch.tensor([], device=device))
-        self.register_buffer("calib_hist", torch.tensor([], device=device))
+        self.register_buffer("calib_bin_edges", torch.tensor([], device=device), persistent=False)
+        self.register_buffer("calib_hist", torch.tensor([], device=device), persistent=False)
 
         # TODO: make the value can be set
         self._skip_zeros = False

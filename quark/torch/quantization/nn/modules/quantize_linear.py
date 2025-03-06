@@ -54,21 +54,25 @@ class QuantLinear(nn.Linear, QuantMixin):
                    layer_quant_config: QuantizationConfig,
                    reload: bool = False,
                    weight_tensor: Optional[torch.Tensor] = None,
-                   bias_tensor: Optional[torch.Tensor] = None) -> nn.Linear:
+                   bias_tensor: Optional[torch.Tensor] = None,
+                   device: Optional[torch.device] = None) -> nn.Linear:
+        if device is None:
+            device = float_module.weight.device
+
         bias = False if (float_module.bias is None) and (reload is False or bias_tensor is None) else True
         quant_linear = cls(float_module.in_features,
                            float_module.out_features,
-                           float_module.weight.device,
+                           device,
                            bias,
                            layer_quant_config,
                            reload=reload)
         if reload is True and weight_tensor is not None:
-            quant_linear.weight.data = weight_tensor.to(float_module.weight.device)
+            quant_linear.weight.data = weight_tensor.to(device)
         else:
             quant_linear.weight = float_module.weight
 
         if reload is True and bias_tensor is not None:
-            quant_linear.bias.data = bias_tensor.to(float_module.weight.device)
+            quant_linear.bias.data = bias_tensor.to(device)
         else:
             quant_linear.bias = float_module.bias
         return quant_linear
@@ -76,9 +80,13 @@ class QuantLinear(nn.Linear, QuantMixin):
     def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:
         # Save scale, zeropoint of realquantizer directly at the qparamlinear level.
         # Since the recursive call of `state_dict`, Overloading `_save_to_state_dict` can not prevent real_quantizer from calling its `_save_to_state_dict`.
+
+        # TODO: do we really need this controlflow? why?
         if not hasattr(self, 'export_enabled') or not self.export_enabled.item() == 1:
             return super().state_dict(*args, destination=destination, prefix=prefix, keep_vars=keep_vars)
 
+        # TODO: Why don't we just call super().state_dict and simply rename keys,
+        # as this is the only thing that we should need to do here?
         name_map = SAVE_MAP
         if destination is None:  # pragma: no cover
             destination = OrderedDict()
@@ -98,6 +106,7 @@ class QuantLinear(nn.Linear, QuantMixin):
             if hasattr(self.weight_quantizer,
                        "zero_point") and self.weight_quantizer.zero_point is not None and getattr(
                            self.weight_qspec, "dtype", None) in INT_QUANT_DTYPES:
+
                 destination[prefix + name_map[
                     "weight_zero_point"]] = self.weight_quantizer.zero_point if keep_vars else self.weight_quantizer.zero_point.detach(
                     )
@@ -119,8 +128,10 @@ class QuantLinear(nn.Linear, QuantMixin):
                 destination[
                     prefix +
                     "input_scale"] = self.input_quantizer.scale if keep_vars else self.input_quantizer.scale.detach()
+
             if self.input_quantizer.zero_point is not None and getattr(self.input_qspec, "dtype",
                                                                        None) in INT_QUANT_DTYPES:
+
                 destination[
                     prefix +
                     "input_zero_point"] = self.input_quantizer.zero_point if keep_vars else self.input_quantizer.zero_point.detach(
