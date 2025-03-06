@@ -47,8 +47,7 @@ wheel supporting your GPU.
 Prerequisites
 -------------
 
-1. Python 3.9, 3.10, or 3.11 is required.
-    * Python 3.12, and newer, are **not currently supported** by Quark's dependencies.
+1. Python 3.9, 3.10, 3.11 or 3.12 is required. **Python 3.13. is currently not supported** by Quark's dependencies.
 2. Install `PyTorch <https://pytorch.org/get-started/locally/>`__ for your compute platform (such as CUDA, ROCm, and CPU).
     * **Only select** PyTorch version 2.2.0 or later.
 3. Quark has the following dependencies, which are installed automatically with ``pip`` and wheel installs of Quark.

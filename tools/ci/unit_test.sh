@@ -140,8 +140,23 @@ combine_cov_rage(){
     coverage xml
 }
 
+if [[ -z "${PYTHON_VERSION}" ]]; then
+  echo "ERROR: The environment variable PYTHON_VERSION must be set in order to run unit_test.sh, but is not set."
+  exit 1
+else
+  python_version=${PYTHON_VERSION}
+fi
+
+# In the CI under the docker image based on ubuntu 20.04, we need to link
+# gcov to build `onnxoptimizer` package that does not release a pre-built wheel
+# for python 3.12 (otherwise getting `undefined reference to `__gcov_init'`).
+# On a local env under ubuntu 24.04 there is no issue, so it is really env-specific here.
+if [[ "$python_version" == "3.12" ]]; then
+    export LDFLAGS="-fprofile-arcs"
+fi
+
 verify_envs
-set_conda 3.9
+set_conda ${python_version}
 verify_quark
 clear_compile_path
 unit_test
