@@ -64,6 +64,8 @@ def import_hf_model(
         _untie_parameters(model, model_state_dict)
 
     model.load_state_dict(model_state_dict)
+
+    logger.info("hf_format quantized model imported successfully.")
     return model  # type: ignore [no-any-return]
 
 

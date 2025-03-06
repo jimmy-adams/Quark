@@ -322,6 +322,77 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str]):
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
+@pytest.mark.parametrize("kv_cache_group", [
+    pytest.param(kv_cache_group, id=str(kv_cache_group)) for kv_cache_group in [[], ["*k_proj", "*v_proj"]]
+])
+@retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU.
+def test_fp8_kv_cache_attn_import(kv_cache_group: List[str], weight_format: str):
+    '''
+    Test Features:
+        Import Format:            Json-pth
+        Quantization Method:      FP8 KV_Cache_FP8 Attn_FP8
+    '''
+    FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                           qscheme=QSchemeType.per_tensor,
+                                           observer_cls=PerTensorMinMaxObserver,
+                                           is_dynamic=False)
+
+    EXCLUDE_LAYERS = ["lm_head"]
+
+    W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                                       weight=FP8_PER_TENSOR_SPEC)
+    layer_quant_config = {
+            "*v_proj":
+            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                               weight=FP8_PER_TENSOR_SPEC,
+                               output_tensors=FP8_PER_TENSOR_SPEC),
+            "*k_proj":
+            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                               weight=FP8_PER_TENSOR_SPEC,
+                               output_tensors=FP8_PER_TENSOR_SPEC),
+            "*q_proj":
+            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                               weight=FP8_PER_TENSOR_SPEC,
+                               output_tensors=FP8_PER_TENSOR_SPEC),
+    }
+
+    quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
+                          layer_quant_config=layer_quant_config,
+                          softmax_quant_spec=FP8_PER_TENSOR_SPEC,
+                          exclude=EXCLUDE_LAYERS)
+
+    with torch.inference_mode():
+        q_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
+
+        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, kv_cache_group=kv_cache_group, pack_method="reorder")
+        config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            exporter = ModelExporter(config=config, export_dir=tmpdir)
+            exporter.export_quark_model(q_model, quant_config=quant_config)
+            ref_outputs = q_model(input_ids).to_tuple()
+
+            model = AutoModelForCausalLM.from_pretrained(model_dir)
+            model.eval()
+            model = model.to(torch_device)
+            importer = ModelImporter(model_info_dir=tmpdir)
+            reload_model = importer.import_model_info(model)
+
+            outputs = reload_model(input_ids).to_tuple()
+
+            for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                # When `kv_cache_group` is specified, a single scale is used for key/value linear after export,
+                # which does not match the behavior prior to export.
+                if len(kv_cache_group) == 0:
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)
+
+
+@pytest.mark.parametrize("weight_format", [
+    pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
+])
 def test_int8_import(weight_format: str):
     '''
     Test Features:

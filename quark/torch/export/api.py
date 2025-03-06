@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import tempfile
 from pathlib import Path
-from typing import Union, List, Dict, Tuple, Optional, Any
+from typing import Union, List, Dict, Tuple, Optional, Any, Callable, cast
 import dataclasses
 
 import torch
@@ -17,6 +17,7 @@ from safetensors.torch import save_file
 from tqdm import tqdm
 import subprocess
 import re
+from functools import partial
 
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.quantization.utils import set_op_by_name
@@ -25,12 +26,15 @@ from quark.torch.export.utils import preprocess_import_info
 from quark.torch.quantization.nn.modules import QuantLinear
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
 from quark.torch.export.config.config import JsonExporterConfig, ExporterConfig
-from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.config.config import Config, QuantizationSpec
 from quark.torch.quantization.config.type import QuantizationMode
+from quark.torch.quantization.model_transformation import prepare_for_attention_quant
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.main_export.model_post_process import ModelPostProcessor
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
+from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
 import quark.torch.export.nn.modules.qparamslinear
 
 from quark.shares.utils.import_utils import is_transformers_available
@@ -510,7 +514,6 @@ class ModelImporter:
                 model = importer.import_model_info(model)
 
         """
-
         if self.saved_format == "quark_format":
             logger.info("Start importing quark_format(pth_json) quantized model ...")
             model_config = self.get_model_config()
@@ -553,7 +556,22 @@ class ModelImporter:
                                                                        kv_layers_name=kv_layers_name)
         else:
             quantization_config = Config.from_dict(model_config.quantization_config)
+
         is_real_quantized_mode = True if model_config.weight_format in [None, "real_quantized"] else False
+
+        if quantization_config.softmax_quant_spec is not None:
+            if is_real_quantized_mode:
+                get_quantize = partial(RealQuantizerBase.from_fake_quantizer,
+                                       quantizer=None,
+                                       reorder=False,
+                                       real_quantized=False,
+                                       float_dtype=torch.float32)
+                get_quantize = cast(Callable[[QuantizationSpec], Union[FakeQuantizeBase, RealQuantizerBase]],
+                                    get_quantize)
+            else:
+                get_quantize = FakeQuantizeBase.get_fake_quantize
+            prepare_for_attention_quant(model, quantization_config, get_quantize)
+
         if is_real_quantized_mode:
             logger.info("In-place OPs replacement start.")
             _map_to_quark(

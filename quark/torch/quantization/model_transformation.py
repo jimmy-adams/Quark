@@ -10,11 +10,12 @@ import torch
 import torch.nn as nn
 from torch.types import _dtype as DType
 from tqdm import tqdm
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Union, Callable
 from types import MethodType
-from quark.torch.quantization.config.config import Config, QuantizationConfig
+from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.utils import set_op_by_name
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
+from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.nn.modules.quantize_embed import QuantEmbedding, QuantEmbeddingBag
@@ -40,7 +41,7 @@ def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
     named_modules = dict(model.named_modules(remove_duplicate=False))
     module_configs: Dict[str, QuantizationConfig] = {}
 
-    prepare_for_attention_quant(model, config)
+    prepare_for_attention_quant(model, config, FakeQuantizeBase.get_fake_quantize)
     setup_config_per_layer(config, named_modules, module_configs)
     setup_kv_cache_config(config, named_modules, module_configs)
     in_place_replace_layer(model, config, named_modules, module_configs)
@@ -117,7 +118,9 @@ def setup_kv_cache_config(config: Config, named_modules: Dict[str, nn.Module],
                             module_configs[name].weight = None
 
 
-def prepare_for_attention_quant(model: nn.Module, config: Config) -> None:
+def prepare_for_attention_quant(
+        model: nn.Module, config: Config, get_quantize: Callable[[QuantizationSpec], Union[FakeQuantizeBase,
+                                                                                           RealQuantizerBase]]) -> None:
 
     if config.softmax_quant_spec is not None:
         if model.config._attn_implementation != "eager":
@@ -128,11 +131,11 @@ def prepare_for_attention_quant(model: nn.Module, config: Config) -> None:
             logger.info("Add a quantize node to the output of each torch.nn.functional.softmax.")
             for name, module in model.named_modules():
                 if name.endswith('attn') or name.endswith('attention'):
-                    module.prob_quantizer = FakeQuantizeBase.get_fake_quantize(config.softmax_quant_spec)
+                    module.prob_quantizer = get_quantize(config.softmax_quant_spec)
 
                     original_softmax = nn.functional.softmax
 
-                    def q_softmax(prob_quantizer: FakeQuantizeBase,
+                    def q_softmax(prob_quantizer: Union[FakeQuantizeBase, RealQuantizerBase],
                                   input: torch.Tensor,
                                   dim: Optional[int] = None,
                                   _stacklevel: int = 3,
@@ -142,7 +145,8 @@ def prepare_for_attention_quant(model: nn.Module, config: Config) -> None:
                             output = prob_quantizer(output)
                         return output
 
-                    def patch_softmax(module: nn.Module, prob_quantizer: FakeQuantizeBase) -> None:
+                    def patch_softmax(module: nn.Module, prob_quantizer: Union[FakeQuantizeBase,
+                                                                               RealQuantizerBase]) -> None:
 
                         original_forward = module.forward
 
@@ -177,8 +181,23 @@ def prepare_for_attention_quant(model: nn.Module, config: Config) -> None:
 
                             return destination
 
+                        def q_softmax_load_state_dict(self: Any, state_dict: Any, prefix: str, local_metadata: Any,
+                                                      strict: bool, missing_keys: Any, unexpected_keys: Any,
+                                                      error_msgs: Any) -> None:
+                            keys = list(state_dict.keys())
+
+                            for name in keys:
+                                to_remap = name[len(prefix):]
+                                if to_remap == 'prob_output_scale':
+                                    state_dict[prefix + 'prob_quantizer.scale'] = state_dict[name]
+                                    del state_dict[name]
+
+                            super(type(self), self)._load_from_state_dict(state_dict, prefix, local_metadata, strict,
+                                                                          missing_keys, unexpected_keys, error_msgs)
+
                         module.forward = q_softmax_forward
                         module.state_dict = MethodType(q_softmax_state_dict, module)  # type: ignore[assignment]
+                        module._load_from_state_dict = MethodType(q_softmax_load_state_dict, module)
 
                     patch_softmax(module, module.prob_quantizer)
 

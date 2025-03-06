@@ -145,6 +145,7 @@ class Config(ConfigBase):
             "global_quant_config": self.global_quant_config.to_dict(),
             "exclude": self.exclude,
             "algo_config": self.algo_config.to_dict() if self.algo_config is not None else None,
+            "softmax_quant_spec": self.softmax_quant_spec.to_dict() if self.softmax_quant_spec is not None else None,
             "quant_method": "quark"
         }
 
@@ -205,6 +206,10 @@ class Config(ConfigBase):
         algo_config = _load_quant_algo_config_from_dict(
             config_dict["algo_config"]) if config_dict["algo_config"] is not None else None
 
+        # Get softmax_quant_spec configuration from config_dict
+        softmax_quant_spec = QuantizationSpec.from_dict(config_dict["softmax_quant_spec"]) if (
+            "softmax_quant_spec" in config_dict and config_dict["softmax_quant_spec"] is not None) else None
+
         if "quant_mode" in config_dict:
             quant_mode = QuantizationMode[config_dict["quant_mode"]]  # Access by name and not by value.
         else:
@@ -221,6 +226,7 @@ class Config(ConfigBase):
                    layer_quant_config=layer_quant_config,
                    exclude=exclude,
                    algo_config=algo_config,
+                   softmax_quant_spec=softmax_quant_spec,
                    pre_quant_opt_config=[],
                    quant_mode=quant_mode,
                    log_severity_level=log_severity_level)
