@@ -825,7 +825,7 @@ class Optimize(object):
                 if target_bias is None:
                     if target_type == "Conv":
                         target_bias = np.zeros(target_weight.shape[0])
-                    if target_type == "Gemm":
+                    elif target_type == "Gemm":
                         target_bias = np.zeros(target_weight.shape[0])
                     else:  # if target_type == "ConvTranspose":
                         target_bias = np.zeros(target_weight.shape[1])

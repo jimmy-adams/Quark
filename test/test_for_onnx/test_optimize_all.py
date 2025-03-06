@@ -57,10 +57,7 @@ split_large_kernel_pool_with_input_shape_25x25_golden_output = np.array([[[[0.28
                                                                           [[-0.3046875]], [[-0.171875]], [[-0.421875]], [[0.34375]],
                                                                           [[-0.5859375]], [[-0.140625]], [[-0.046875]], [[-0.1953125]]]]).astype(np.float32)
 
-fold_batch_norm_after_concat_golden_output = np.array([[0.02734375, -0.28125, -0.0546875 , 0.078125,
-                                                        0.09375, -0.24609375, 0.17578125, -0.203125,
-                                                        0.2421875, -0.234375, 0.01953125, 0.46484375,
-                                                        0.26953125, -0.171875, -0.35546875, 0.09765625]]).astype(np.float32)
+fold_batch_norm_after_concat_golden_output = np.array([[-0.09765625, 0.28515625, 0.125, -0.2421875, -0.0078125, 0.109375, 0.14453125, -0.296875, 0.06640625, -0.0234375, -0.03125, 0.04296875, 0.03515625, -0.03125, 0.015625, 0.0703125]])
 
 fold_batch_norm_golden_output = np.array([[0.08984375, 0.37109375, 0.03515625, -0.05078125, -0.01171875, 0.078125]]).astype(np.float32)
 
@@ -169,11 +166,11 @@ class Fold_Batch_Norm_After_Concat_Model(nn.Module):
         self.bn1 = nn.BatchNorm2d(6)
 
         self.conv1 = nn.Conv2d(3, 2, kernel_size=3, stride=1, padding=0)
-        self.conv2 = nn.Conv2d(3, 2, kernel_size=3, stride=1, padding=0)
+        self.conv2 = nn.Conv2d(3, 2, kernel_size=3, stride=1, padding=0, bias=False)
         self.bn2 = nn.BatchNorm2d(4)
 
         self.gemm1 = nn.Linear(8, 8)
-        self.gemm2 = nn.Linear(8, 8)
+        self.gemm2 = nn.Linear(8, 8, bias=False)
         self.bn3 = nn.BatchNorm1d(16)
 
     def forward(self, x):
@@ -357,6 +354,13 @@ def prepare_model(input_shape, model_type, output_dir: str):
         onnx_model_path = onnx_model_update_opset_path
         print(f'Model has been saved to {onnx_model_update_opset_path}')
 
+    # Note: this part cannot change the original model
+    if model_type == "fold_batch_norm_after_concat":
+        onnx_model = onnx.load(onnx_model_path)
+        for node in onnx_model.graph.node:
+            if node.op_type == "MatMul":
+                node.op_type = "Gemm"
+        onnx.save_model(onnx_model, onnx_model_path)
     print(f'Model has been saved to {onnx_model_path}')
     return onnx_model_path, quant_onnx_model_path
 
