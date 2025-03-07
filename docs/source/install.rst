@@ -40,7 +40,7 @@ We also need to install a C++ compiler for ONNX, such as ``g++``. In an Ubuntu e
 
    sudo apt install build-essential
 
-That's it! You should now be able to move on to the Basic Usage guides in the side bar to try different workflows in Quark.
+That's it! You should now be able to move on to the *Getting started* guides in the side bar to try different workflows in Quark.
 You can return to this guide later when you'd like to try a more advanced set up, for example, a new conda environment with a PyTorch
 wheel supporting your GPU.
 
