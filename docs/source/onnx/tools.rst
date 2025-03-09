@@ -82,6 +82,10 @@ Convert a NCHW input Model to a NHWC Model
 
 Given that some models are designed with an input shape of **NCHW** instead of **NHWC**, it is recommended to convert an NCHW input model to NHWC before quantizing a Float32 model. The conversion steps execute even if the model is already NHWC. Therefore, ensure the input model is in NCHW format.
 
+.. note::
+
+    The data layout, whether NCHW or NHWC, does not influence the quantization process itself. However, deployment efficiency is affected by the kernel design, which is often optimized for NHWC. Consequently, when input data is in NCHW format, a conversion to NHWC is recommended. This conversion introduces a small computational overhead, though the overall performance benefits from the optimized layout. While a transpose operation is required for the format change, the total number of other operations remains constant.
+
 Use the ``convert_nchw_to_nhwc`` tool to convert an NCHW model to an NHWC model:
 
 .. code-block:: bash

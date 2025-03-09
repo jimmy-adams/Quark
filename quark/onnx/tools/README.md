@@ -82,6 +82,8 @@ python -m quark.onnx.tools.convert_fp16_to_bfp16 --input $FLOAT_16_ONNX_MODEL_PA
 
 Given that some models are designed with an input shape of NCHW instead of NHWC, it's recommended to convert an NCHW input model to NHWC before quantizing a float32 model.
 
+**Note**: The data layout, whether NCHW or NHWC, does not influence the quantization process itself. However, deployment efficiency is affected by the kernel design, which is often optimized for NHWC. Consequently, when input data is in NCHW format, a conversion to NHWC is recommended. This conversion introduces a small computational overhead, though the overall performance benefits from the optimized layout. While a transpose operation is required for the format change, the total number of other operations remains constant.
+
 Use the convert_nchw_to_nhwc tool to convert a NCHW model to a NHWC model:
 
 ```bash
