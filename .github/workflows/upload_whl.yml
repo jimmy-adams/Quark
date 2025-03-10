@@ -83,6 +83,7 @@ jobs:
         -e COVERAGE=TRUE \
         -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
         -e TEST_TARGET=all rocm/pytorch \
+        -e PYTHON_VERSION="3.9"
         $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
     - name: Publish artifacts
