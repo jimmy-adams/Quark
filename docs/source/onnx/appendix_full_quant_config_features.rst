@@ -533,9 +533,9 @@ Quantization Configuration
    *  **BF16QDQToCast**: (Boolean) If True, during BFloat16
       quantization, replace QuantizeLinear/DeQuantizeLinear ops with Cast
       ops to accelerate BFloat16 quantized inference. The default is False.
-   *  **FixShapes**: (String) Set the input_shapes of the quantized
+   *  **FixShapes**: (String) Set the input and output shapes of the quantized
       model to a fixed shape by default if not explicitly specified. The
-      example: 'FixShapes':'input_1:[1,224,224,3];input_2:[1,96,96,3]'
+      example: 'FixShapes':'input_1:[1,224,224,3];input_2:[1,96,96,3];output_1:[1,100];output_2:[1,1000]'
    *  **MixedPrecisionTensor**: (Dictionary) A parameter used to specify
       the settings for mixed precision tensors. It is a dictionary where
       the keys are of the VitisQuantType/QuantType enumeration type, and

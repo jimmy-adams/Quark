@@ -464,7 +464,7 @@ def quantize_static(
         onnx.save_model(model, rotation_model_output, save_as_external_data=use_external_data_format)
 
         model_input = rotation_model_output
-        model = onnx.load_model(rotation_model_output)
+        model = onnx.load(rotation_model_output)
         logger.info("Rotation complete!")
 
     if include_sq:
@@ -478,7 +478,7 @@ def quantize_static(
         onnx.save_model(model, smooth_model_output, save_as_external_data=use_external_data_format)
         cached_data_reader.reset_iter()
         model_input = smooth_model_output
-        model = onnx.load_model(smooth_model_output)
+        model = onnx.load(smooth_model_output)
 
     skip_node_with_inf_tensor_list = skip_node_with_inf_tensor(model)
     nodes_to_exclude.extend(skip_node_with_inf_tensor_list)
@@ -937,11 +937,16 @@ def quantize_static(
         onnx.save(quant_model, model_output)
 
     if 'FixShapes' in extra_options:
-        from .tools.convert_dynamic_to_fixed import fix_shapes
+        from .tools.fix_shapes import fix_input_and_output_shapes, infer_all_tensors_shape, save_all_tensors_shape
         fix_name_shape = extra_options['FixShapes']
-        model = onnx.load(model_output)
-        model = fix_shapes(model, fix_name_shape)
-        onnx.save(model, model_output)
+
+        tmp_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
+        tmp_model_path = Path(tmp_path.name).joinpath("fixed_shapes.onnx").as_posix()
+        temp_model = fix_input_and_output_shapes(model_output, fix_name_shape)
+        onnx.save(temp_model, tmp_model_path, save_as_external_data=use_external_data_format)
+        tensor_name_shape_dict = infer_all_tensors_shape(tmp_model_path, use_external_data_format)
+        model = save_all_tensors_shape(tmp_model_path, tensor_name_shape_dict)
+        onnx.save(model, model_output, save_as_external_data=use_external_data_format)
 
     if include_auto_mp:
         from quark.onnx.mprecision.auto_mixprecision import auto_mixprecision

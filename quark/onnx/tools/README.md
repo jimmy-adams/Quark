@@ -170,6 +170,16 @@ Use the random_quantize tool:
 python -m quark.onnx.tools.random_quantize --input_model_path [FLOAT_MODEL_PATH] --quantized_model_path [QUANTIZED_MODEL_PATH]
 ```
 
+## Assign Shapes for All Tensors in A Given Model
+
+An onnx model may be missing the shape of some tensors. So we provide a tool that automatically assigns the correct shape to all tensors, regardless of whether the input model is a float model or a QDQ model.
+
+Use the fix_shapes tool:
+
+```bash
+python -m quark.onnx.tools.fix_shapes --input_model_path [INPUT_MODEL_PATH] --output_model_path [OUTPUT_MODEL_PATH]
+```
+
 <!--
 ## License
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT

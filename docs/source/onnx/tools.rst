@@ -159,3 +159,14 @@ Use the ``replace_inf_weights`` tool to do the conversion:
 .. note::
 
     The default replacement value is `10000.0`. This might lead to precision degradation. Adjust the replacement value based on your model and application needs.
+
+Assign Shapes for All Tensors in A Given Model
+----------------------------------------------
+
+An onnx model may be missing the shape of some tensors. So we provide a tool that automatically assigns the correct shape to all tensors, regardless of whether the input model is a float model or a QDQ model.
+
+Use the fix_shapes tool:
+
+.. code-block:: bash
+
+    python -m quark.onnx.tools.fix_shapes --input_model_path [INPUT_MODEL_PATH] --output_model_path [OUTPUT_MODEL_PATH]
