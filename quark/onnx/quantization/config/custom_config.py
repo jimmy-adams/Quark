@@ -193,6 +193,32 @@ A8W8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                      'AlignConcat': True
                                  })
 
+A8W8_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                          quant_format=VitisQuantFormat.QDQ,
+                                          activation_type=QuantType.QInt8,
+                                          weight_type=QuantType.QInt8,
+                                          include_fast_ft=True,
+                                          extra_options={
+                                              'ActivationSymmetric': True,
+                                              'AlignSlice': False,
+                                              'FoldRelu': True,
+                                              'AlignConcat': True,
+                                              'FastFinetune': DEFAULT_ADAROUND_PARAMS
+                                          })
+
+A8W8_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                          quant_format=VitisQuantFormat.QDQ,
+                                          activation_type=QuantType.QInt8,
+                                          weight_type=QuantType.QInt8,
+                                          include_fast_ft=True,
+                                          extra_options={
+                                              'ActivationSymmetric': True,
+                                              'AlignSlice': False,
+                                              'FoldRelu': True,
+                                              'AlignConcat': True,
+                                              'FastFinetune': DEFAULT_ADAQUANT_PARAMS
+                                          })
+
 A16W8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                   quant_format=VitisQuantFormat.QDQ,
                                   activation_type=VitisQuantType.QInt16,
@@ -204,6 +230,34 @@ A16W8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                       'AlignConcat': True,
                                       'AlignEltwiseQuantType': True
                                   })
+
+A16W8_ADAROUND_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                           quant_format=VitisQuantFormat.QDQ,
+                                           activation_type=VitisQuantType.QInt16,
+                                           weight_type=QuantType.QInt8,
+                                           include_fast_ft=True,
+                                           extra_options={
+                                               'ActivationSymmetric': True,
+                                               'AlignSlice': False,
+                                               'FoldRelu': True,
+                                               'AlignConcat': True,
+                                               'AlignEltwiseQuantType': True,
+                                               'FastFinetune': DEFAULT_ADAROUND_PARAMS
+                                           })
+
+A16W8_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
+                                           quant_format=VitisQuantFormat.QDQ,
+                                           activation_type=VitisQuantType.QInt16,
+                                           weight_type=QuantType.QInt8,
+                                           include_fast_ft=True,
+                                           extra_options={
+                                               'ActivationSymmetric': True,
+                                               'AlignSlice': False,
+                                               'FoldRelu': True,
+                                               'AlignConcat': True,
+                                               'AlignEltwiseQuantType': True,
+                                               'FastFinetune': DEFAULT_ADAQUANT_PARAMS
+                                           })
 
 U16S8_AAWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
                                        quant_format=VitisQuantFormat.QDQ,
@@ -661,7 +715,11 @@ DefaultConfigMapping = {
     'S16S8_ASWS_ADAROUND': S16S8_ASWS_ADAROUND_CONFIG,
     'S16S8_ASWS_ADAQUANT': S16S8_ASWS_ADAQUANT_CONFIG,
     'A8W8': A8W8_CONFIG,
+    'A8W8_ADAROUND': A8W8_ADAROUND_CONFIG,
+    'A8W8_ADAQUANT': A8W8_ADAQUANT_CONFIG,
     'A16W8': A16W8_CONFIG,
+    'A16W8_ADAROUND': A16W8_ADAROUND_CONFIG,
+    'A16W8_ADAQUANT': A16W8_ADAQUANT_CONFIG,
     'U16S8_AAWS': U16S8_AAWS_CONFIG,
     'U16S8_AAWS_ADAROUND': U16S8_AAWS_ADAROUND_CONFIG,
     'U16S8_AAWS_ADAQUANT': U16S8_AAWS_ADAQUANT_CONFIG,

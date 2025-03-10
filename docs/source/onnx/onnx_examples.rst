@@ -75,3 +75,9 @@ ONNX Examples in AMD Quark for This Release
 
    Best Practice for Quantizing an Image Classification Model <image_classification_example_quark_onnx_ryzen_ai_best_practice>
    Best Practice for Quantizing an Object Detection Model  <object_detection_example_quark_onnx_ryzen_ai_best_practice>
+
+.. toctree::
+   :caption: Hugging Face TIMM Models
+   :maxdepth: 1
+
+   Hugging Face TIMM Quantization <hugging_face_timm_quantization>
