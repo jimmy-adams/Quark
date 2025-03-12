@@ -11,7 +11,6 @@ import torch
 from torch.utils.cpp_extension import load, _get_build_directory
 import os
 import time
-import platform
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -46,7 +45,7 @@ class set_rocm_user_architecture():
 
 
 def compile_kernel(kernel_name: str, compile_dir: Optional[str], extra_cuda_cflags: List[str],
-                   extra_cflags: List[str]) -> Any:
+                   extra_cflags: List[str]) -> Any:  # pragma: no cover
     r"""
     Performs kernel compilation from the source file and gets the kernel function.
 
@@ -59,43 +58,39 @@ def compile_kernel(kernel_name: str, compile_dir: Optional[str], extra_cuda_cfla
     Returns:
         A compiled kernel function that can be called.
     """
-    os_name = platform.system()
-    if os_name == "Windows":
-        logger.warning("Windows system only support CPU mode, skip compiling kernel, Quark runs in CPU mode.")
-    else:
-        try:
-            verbose_flag = False
-            compile_dir = "" if compile_dir is None else compile_dir
-            compile_dir = _get_build_directory(kernel_name, verbose_flag) if compile_dir == "" else compile_dir
+    try:
+        verbose_flag = False
+        compile_dir = "" if compile_dir is None else compile_dir
+        compile_dir = _get_build_directory(kernel_name, verbose_flag) if compile_dir == "" else compile_dir
 
-            if not os.path.exists(compile_dir):
-                os.makedirs(compile_dir)
+        if not os.path.exists(compile_dir):
+            os.makedirs(compile_dir)
 
-            sources = [
-                str(path / "csrc/python_function_export.cpp"),
-                str(path / "csrc/mx/funcs.cpp"),
-                str(path / "csrc/tqt/tqt_op.cpp")
-            ]
-            if torch.cuda.is_available():
-                sources.append(str(path / "csrc/fake_tensor_cuda_hip.cu"))
-                sources.append(str(path / "csrc/mx/funcs.cu"))
-                sources.append(str(path / "csrc/tqt/tqt.cu"))
-                sources.append(str(path / "csrc/tqt/cu_utils.cc"))
-                extra_cflags.append("-DUSE_CUDA")
-                extra_cuda_cflags.append("-DUSE_CUDA")
+        sources = [
+            str(path / "csrc/python_function_export.cpp"),
+            str(path / "csrc/mx/funcs.cpp"),
+            str(path / "csrc/tqt/tqt_op.cpp")
+        ]
+        if torch.cuda.is_available():
+            sources.append(str(path / "csrc/fake_tensor_cuda_hip.cu"))
+            sources.append(str(path / "csrc/mx/funcs.cu"))
+            sources.append(str(path / "csrc/tqt/tqt.cu"))
+            sources.append(str(path / "csrc/tqt/cu_utils.cc"))
+            extra_cflags.append("-DUSE_CUDA")
+            extra_cuda_cflags.append("-DUSE_CUDA")
 
-            logger.info("C++ kernel build directory " + compile_dir)
-            logger.info("C++ kernel loading. First-time compilation may take a few minutes...")
-            with set_rocm_user_architecture():
-                return load(name=kernel_name,
-                            sources=sources,
-                            build_directory=compile_dir,
-                            extra_cuda_cflags=extra_cuda_cflags,
-                            extra_cflags=extra_cflags,
-                            extra_include_paths=[str(path / "csrc")],
-                            verbose=verbose_flag)
-        except Exception as e:
-            logger.exception("C++ kernel compile error\n" + str(e))  # TODO: actually raise here?
+        logger.info("C++ kernel build directory " + compile_dir)
+        logger.info("C++ kernel loading. First-time compilation may take a few minutes...")
+        with set_rocm_user_architecture():
+            return load(name=kernel_name,
+                        sources=sources,
+                        build_directory=compile_dir,
+                        extra_cuda_cflags=extra_cuda_cflags,
+                        extra_cflags=extra_cflags,
+                        extra_include_paths=[str(path / "csrc")],
+                        verbose=verbose_flag)
+    except Exception as e:
+        logger.exception("C++ kernel compile error\n" + str(e))  # TODO: actually raise here?
     return None
 
 

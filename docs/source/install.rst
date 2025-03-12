@@ -23,7 +23,8 @@ You may then use ``pip`` to install Quark from PyPI, and all dependencies.
    On Windows it is common for developers to use a Linux environment with WSL, such as installing Ubuntu *via* the Microsoft Store.
    In that case Linux installation instructions apply, and Miniconda is installed on Ubuntu.
    We suggest you do this for your first installation of Quark.
-   It is also possible to install Quark on Windows natively.
+   It is also possible to install Quark natively on Windows. To do so, make sure to install the required dependencies as outlined in Prerequisites.
+
 
 Check your python installation is version 3.11 with ``python --version``, e.g. ``Python 3.11.11``, which is fine. Refer to `Prerequisites <#prerequisites>`_ below to learn more about the supported Python versions.
 
@@ -54,7 +55,7 @@ Prerequisites
     * `ONNX <https://onnx.ai/>`__ version 1.16.0 or later.
     * `ONNX Runtime <https://onnxruntime.ai/>`__ version 1.17.0 or later, **but earlier than or equal to 1.20.1**.
     * `onnxruntime-extensions <https://onnxruntime.ai/docs/extensions/>`__ version 0.4.2 or later.
-4. Install a C++ compiler for ONNX.
+4. Install a C++ compiler.
     * On Ubuntu the ``g++`` compiler is installed with the ``build-essential`` package. Note that whilst many versions of C++ compiler may work, we currently only confirm support for g++ version 13.3, which installs with the ``build-essential`` package on Ubuntu 24.04.
     * When installing natively on Microsoft Windows, `Visual Studio <https://visualstudio.microsoft.com/vs/community/>`_ is necessary, with Visual Studio 2022 being the minimum required version. During the compilation process, you can choose one of the following methods:
         1. Use the Developer Command Prompt for Visual Studio. When installing Visual Studio, ensure that you include the Developer Command Prompt. You can access it through Visual Studio by clicking Tools > Command Line > Developer Command Line. You can execute the programs in the CMD window of the Developer Command Prompt for Visual Studio.
@@ -122,6 +123,23 @@ Installation Verification
    .. code:: bash
 
       python -c "import quark.torch.kernel"
+
+   .. note::
+      For Quark with GPU on windows, if the kernel cannot be loaded successfully, please follow the steps below to troubleshoot
+
+      - Ensure c++ compiler is install.
+
+      - Ensure that ``torch.cuda.is_available()`` returns ``True``.
+
+      - Verify that ``nvcc`` or ``hipcc`` can be invoked from the command line.
+
+      - If the compilation is successful but Python fails to load the DLL, locate the Quark build directory (the build path will be printed in the log) and check the dependencies using::
+
+         dumpbin /DEPENDENTS kernel_ext.pyd
+
+      - A common issue is that the required DLL is not included in the system path or the version of the dependent DLL is incorrect.
+
+
 
 3. (Optional) Compile the ``custom operators library``.
    When using Quark-ONNX's custom operators for the first time, it compiles the ``custom operators library`` using your local environment.
