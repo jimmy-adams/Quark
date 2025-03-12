@@ -20,17 +20,17 @@ from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataC
                                                 EntropyCalibrater as OrtEntropyCalibrater, PercentileCalibrater as
                                                 OrtPercentileCalibrater)
 from onnxruntime.quantization.quant_utils import QuantType
-from .quant_utils import (PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, VitisQuantType)
+from .quant_utils import (PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, ExtendedQuantType)
 from typing import List, Dict, Any, Union, Optional, Sequence
 
 logger = ScreenLogger(__name__)
 calib_quant_type = [
     QuantType.QInt8,
     QuantType.QUInt8,
-    VitisQuantType.QInt16,
-    VitisQuantType.QUInt16,
-    VitisQuantType.QInt32,
-    VitisQuantType.QUInt32,
+    ExtendedQuantType.QInt16,
+    ExtendedQuantType.QUInt16,
+    ExtendedQuantType.QInt32,
+    ExtendedQuantType.QUInt32,
 ]
 
 
@@ -193,7 +193,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         op_types_to_calibrate: Optional[Sequence[str]],
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
-        activation_type: Union[QuantType, VitisQuantType] = QuantType.QInt8,
+        activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
         method: PowerOfTwoMethod = PowerOfTwoMethod.MinMSE,
         symmetric: bool = True,
         minmse_mode: str = "All",
@@ -299,7 +299,7 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
     """
 
     def __init__(self,
-                 activation_type: Union[QuantType, VitisQuantType] = QuantType.QInt8,
+                 activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
                  method: PowerOfTwoMethod = PowerOfTwoMethod.MinMSE,
                  symmetric: bool = True,
                  minmse_mode: str = "All",
@@ -432,7 +432,7 @@ def create_calibrator_power_of_two(
     model: Path,
     op_types_to_calibrate: List[str],
     augmented_model_path: str = "augmented_model.onnx",
-    activation_type: Union[VitisQuantType, QuantType] = QuantType.QInt8,
+    activation_type: Union[ExtendedQuantType, QuantType] = QuantType.QInt8,
     method: PowerOfTwoMethod = PowerOfTwoMethod.NonOverflow,
     use_external_data_format: bool = False,
     execution_providers: Union[List[str], None] = ['CPUExecutionProvider'],

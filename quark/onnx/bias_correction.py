@@ -16,7 +16,7 @@ from .quant_utils import (inference_sub_model_with_data, get_output_nodes_of_nod
                           get_tensor_type_from_qType, PowerOfTwoMethod)
 from typing import Tuple, Set, Optional, Any, Union, Dict, List
 from onnxruntime.quantization.quant_utils import QuantType
-from .quant_utils import VitisQuantType, CachedDataReader
+from .quant_utils import ExtendedQuantType, CachedDataReader
 
 logger = ScreenLogger(__name__)
 
@@ -166,7 +166,7 @@ def bias_correction(model_input: str,
                     model_output: str,
                     use_external_data_format: bool,
                     calibration_data_reader: CachedDataReader,
-                    activation_type: Union[QuantType, VitisQuantType],
+                    activation_type: Union[QuantType, ExtendedQuantType],
                     calibrate_method: Union[PowerOfTwoMethod, CalibrationMethod],
                     extra_options: Dict[str, Any],
                     execution_providers: List[str] = ['CPUExecutionProvider']) -> Any:

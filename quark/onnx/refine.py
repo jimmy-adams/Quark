@@ -885,7 +885,7 @@ class QuantInfoManager(object):
         output2node = {}
 
         for node in self.model.model.graph.node:
-            if node.op_type in ['DequantizeLinear', 'VitisDequantizeLinear']:
+            if node.op_type in DEQUANT_OP_TYPES:
                 scale_input_name = node.input[1]
                 scale_initializer = next(
                     (init for init in self.model.model.graph.initializer if init.name == scale_input_name), None)

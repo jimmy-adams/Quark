@@ -9,7 +9,8 @@ from typing import Any, Callable, List
 
 import onnx
 
-from .quant_utils import (dpu_leaky_relu_alpha, HARD_SIGMOID_SCALE, check_hard_sigmoid_condition, remove_nodes)
+from .quant_utils import (dpu_leaky_relu_alpha, HARD_SIGMOID_SCALE, check_hard_sigmoid_condition, remove_nodes,
+                          COP_DOMAIN, COP_IN_OP_NAME)
 from .simulate_dpu_softmax import SimulateDPUSoftmax
 
 logger = ScreenLogger(__name__)
@@ -272,10 +273,10 @@ class SimulateDPU(object):
             if node.op_type == 'InstanceNormalization' and self.should_quantize_node(node):
                 epsilon = next((attr.f for attr in node.attribute if attr.name == 'epsilon'), 1e-05)
                 new_node = onnx.helper.make_node(
-                    "VitisInstanceNormalization",
+                    COP_IN_OP_NAME,
                     node.input,
                     node.output,
-                    domain="com.vai.quantize",
+                    domain=COP_DOMAIN,
                     name=node.name,
                     epsilon=epsilon,
                 )

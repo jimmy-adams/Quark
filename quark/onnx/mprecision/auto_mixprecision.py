@@ -9,8 +9,8 @@ import time
 import pandas as pd
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import find_by_name
-from quark.onnx.quant_utils import (ONNX_TYPE_TO_NP_TYPE, BFPFIX_OP_NAME, MXFIX_OP_NAME, BFPFIX_OP_DEFAULT_ATTRS,
-                                    MXFIX_OP_DEFAULT_ATTRS, get_tensor_type_from_qType, VitisQuantType, scale2pos,
+from quark.onnx.quant_utils import (ONNX_TYPE_TO_NP_TYPE, COP_BFP_OP_NAME, COP_MX_OP_NAME, BFP_OP_DEFAULT_ATTRS,
+                                    MX_OP_DEFAULT_ATTRS, get_tensor_type_from_qType, ExtendedQuantType, scale2pos,
                                     pos2scale, ONNXQuantizedModel)
 from quark.onnx.finetuning.onnx_subgraph import Subgraph
 from quark.onnx.finetuning.create_torch.create_model_utils import (ComputeOperations, QuantizeLinearOps,
@@ -482,10 +482,10 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
 
     bias_type = weight_type
     if int32_bias:
-        bias_type = VitisQuantType.QInt32
+        bias_type = ExtendedQuantType.QInt32
 
     if bias_target_quant_type is None and int32_bias:
-        bias_target_quant_type = VitisQuantType.QInt32
+        bias_target_quant_type = ExtendedQuantType.QInt32
     elif bias_target_quant_type is None and not int32_bias:
         bias_target_quant_type = weight_target_quant_type
 
@@ -498,22 +498,22 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
 
     # If configured BFP as the target quant type, to mix BFP directly
     quantized_model = onnx.load(quant_model_path)
-    if target_quant_type == VitisQuantType.QBFP or (act_target_quant_type == VitisQuantType.QBFP
-                                                    and weight_target_quant_type == VitisQuantType.QBFP
-                                                    and bias_target_quant_type == VitisQuantType.QBFP):
-        logger.info(f"Configured BFP as target quant type, start inserting {BFPFIX_OP_NAME} ...")
-        bfp_attrs = copy.deepcopy(BFPFIX_OP_DEFAULT_ATTRS)
+    if target_quant_type == ExtendedQuantType.QBFP or (act_target_quant_type == ExtendedQuantType.QBFP
+                                                       and weight_target_quant_type == ExtendedQuantType.QBFP
+                                                       and bias_target_quant_type == ExtendedQuantType.QBFP):
+        logger.info(f"Configured BFP as target quant type, start inserting {COP_BFP_OP_NAME} ...")
+        bfp_attrs = copy.deepcopy(BFP_OP_DEFAULT_ATTRS)
         if "BFPAttributes" in extra_options:
             bfp_attrs.update(extra_options["BFPAttributes"])
-        return mixing_fn(quantized_model, target_op_type, forward_process, BFPFIX_OP_NAME, bfp_attrs)
-    elif target_quant_type == VitisQuantType.QMX or (act_target_quant_type == VitisQuantType.QMX
-                                                     and weight_target_quant_type == VitisQuantType.QMX
-                                                     and bias_target_quant_type == VitisQuantType.QMX):
-        logger.info(f"Configured MX as target quant type, start inserting {MXFIX_OP_NAME} ...")
-        mx_attrs = copy.deepcopy(MXFIX_OP_DEFAULT_ATTRS)
+        return mixing_fn(quantized_model, target_op_type, forward_process, COP_BFP_OP_NAME, bfp_attrs)
+    elif target_quant_type == ExtendedQuantType.QMX or (act_target_quant_type == ExtendedQuantType.QMX
+                                                        and weight_target_quant_type == ExtendedQuantType.QMX
+                                                        and bias_target_quant_type == ExtendedQuantType.QMX):
+        logger.info(f"Configured MX as target quant type, start inserting {COP_MX_OP_NAME} ...")
+        mx_attrs = copy.deepcopy(MX_OP_DEFAULT_ATTRS)
         if "MXAttributes" in extra_options:
             mx_attrs.update(extra_options["MXAttributes"])
-        return mixing_fn(quantized_model, target_op_type, forward_process, MXFIX_OP_NAME, mx_attrs)
+        return mixing_fn(quantized_model, target_op_type, forward_process, COP_MX_OP_NAME, mx_attrs)
 
     if (l2_target is not None) and (top1_acc_target is not None):
         raise ValueError("l2_target and top1_acc_target must one of the two!")

@@ -237,8 +237,8 @@ def mixing_fn(model: onnx.ModelProto, target_op_type: List[str], process_type: s
     :param model: the original quantized model
     :param target_op_type: the operation types to be mixed
     :param process_type: the options is "replace" or "insert", for "replace" we replace QDQ with FixNeuron otherwise just insert FixNeuron
-    :param fn_type: BFPFixNeuron or MXFixNeuron to do mixing
-    :param fn_attrs: the attributes for BFPFixNeuron or MXFixNeuron
+    :param fn_type: use custom BFP ops or custom MX ops to do mixing
+    :param fn_attrs: the attributes of custom BFP or MX ops
     :return: the quantized model with mixed precision
     """
     assert process_type in ["replace", "insert"], f"Unsupported process type {process_type} for mixed precision"

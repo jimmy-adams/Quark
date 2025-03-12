@@ -48,7 +48,7 @@ from onnxruntime.quantization.calibrate import TensorData
 from ..quant_utils import (
     __producer__,
     __version__,
-    VitisQuantType,
+    ExtendedQuantType,
     get_annotate_tensors,
     get_qdq_to_remove,
     remove_nodes,
@@ -458,13 +458,14 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
 
         # Scale weight and activation for floating point data types' quantization
         self.is_weight_scaled = True
-        if weight_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16, VitisQuantType.QBFP, VitisQuantType.QMX):
+        if weight_qType in (ExtendedQuantType.QFloat16, ExtendedQuantType.QBFloat16, ExtendedQuantType.QBFP,
+                            ExtendedQuantType.QMX):
             self.is_weight_scaled = False if (extra_options is None
                                               or "WeightScaled" not in extra_options) else extra_options["WeightScaled"]
 
         self.is_activation_scaled = True
-        if activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16, VitisQuantType.QBFP,
-                                VitisQuantType.QMX):
+        if activation_qType in (ExtendedQuantType.QFloat16, ExtendedQuantType.QBFloat16, ExtendedQuantType.QBFP,
+                                ExtendedQuantType.QMX):
             self.is_activation_scaled = False if (
                 extra_options is None or "ActivationScaled" not in extra_options) else extra_options["ActivationScaled"]
 
@@ -538,14 +539,14 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                     "enable support.")
                 self.qdq_op_domain = ms_domain
 
-        self.is_weight_symmetric = (weight_qType in (QuantType.QInt8, QuantType.QInt16, VitisQuantType.QInt16,
-                                                     VitisQuantType.QInt32, VitisQuantType.QFloat16,
-                                                     VitisQuantType.QBFloat16, VitisQuantType.QBFP,
-                                                     VitisQuantType.QMX) if "WeightSymmetric" not in self.extra_options
-                                    else self.extra_options["WeightSymmetric"])
-        self.is_activation_symmetric = (activation_qType in (VitisQuantType.QFloat16, VitisQuantType.QBFloat16,
-                                                             VitisQuantType.QBFP,
-                                                             VitisQuantType.QMX) if "ActivationSymmetric"
+        self.is_weight_symmetric = (weight_qType in (QuantType.QInt8, QuantType.QInt16, ExtendedQuantType.QInt16,
+                                                     ExtendedQuantType.QInt32, ExtendedQuantType.QFloat16,
+                                                     ExtendedQuantType.QBFloat16, ExtendedQuantType.QBFP,
+                                                     ExtendedQuantType.QMX) if "WeightSymmetric"
+                                    not in self.extra_options else self.extra_options["WeightSymmetric"])
+        self.is_activation_symmetric = (activation_qType in (ExtendedQuantType.QFloat16, ExtendedQuantType.QBFloat16,
+                                                             ExtendedQuantType.QBFP,
+                                                             ExtendedQuantType.QMX) if "ActivationSymmetric"
                                         not in self.extra_options else self.extra_options["ActivationSymmetric"])
 
         self.quantization_params = self.calc_graph_quant_params()

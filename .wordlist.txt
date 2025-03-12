@@ -65,6 +65,7 @@ bfp
 BFP
 BFPAttributes
 BFPFixNeuron
+BFPQuantizeDequantize
 BiasCorrection
 BiasTargetQuantType
 bitwidth
@@ -172,6 +173,12 @@ EvaluateFunction
 ExcludeIndices
 exe
 ExporterConfig
+ExtendedQuantizeLinear
+ExtendedDequantizeLinear
+ExtendedInstanceNormalization
+ExtendedLSTM
+ExtendedQuantType
+ExtendedQuantFormat
 facebook
 FakeQuantize
 faq
@@ -288,6 +295,7 @@ mx
 MX
 MXAttributes
 MXFixNeuron
+MXQuantizeDequantize
 MXFP
 MXINT
 Nagel
@@ -379,6 +387,7 @@ QFloat
 QInt
 QK
 QKV
+QMX
 QOperator
 qs
 qscheme

@@ -21,14 +21,15 @@ from onnxsim import simplify
 from .calibrate import (create_calibrator_power_of_two, create_calibrator_float_scale)
 from .optimize import optimize
 from .equalization import cle_transforms, replace_all_clip6_to_relu
-from .quant_utils import (VAI_DOMAIN, COP_DOMAIN, VitisQuantType, VitisQuantFormat, get_exclude_nodes,
-                          get_matmul_nodes_without_weights, CachedDataReader, RandomDataReader, check_onnx_model,
-                          run_onnx_model, print_quantize_info, print_quantize_dynamic_info, is_ort_version_below,
-                          Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes, print_fp32_nodes,
-                          check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod, customqdq_to_contribqdq,
-                          skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version, check_opset_version,
-                          check_qdq_model, print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32,
-                          get_eltwise_op, get_fake_tensor_range, match_exclude_subgraphs, check_model_is_fp16)
+from .quant_utils import (COP_DOMAIN, ExtendedQuantType, ExtendedQuantFormat, VitisQuantFormat, VitisQuantType,
+                          get_exclude_nodes, get_matmul_nodes_without_weights, CachedDataReader, RandomDataReader,
+                          check_onnx_model, run_onnx_model, print_quantize_info, print_quantize_dynamic_info,
+                          is_ort_version_below, Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes,
+                          print_fp32_nodes, check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod,
+                          customqdq_to_contribqdq, skip_node_with_inf_tensor, add_or_update_opset_import,
+                          check_ir_version, check_opset_version, check_qdq_model, print_quantized_info,
+                          check_extra_quant_op_types, convert_fp16_scale_to_fp32, get_eltwise_op, get_fake_tensor_range,
+                          match_exclude_subgraphs, check_model_is_fp16)
 
 from .registry import (QLinearOpsRegistry, QDQRegistry, NPUCnnRegistry, NPUTransformerRegistry)
 from .bias_correction import bias_correction
@@ -53,16 +54,20 @@ logger = ScreenLogger(__name__)
 
 
 @log_errors
-def check_static_quant_arguments(quant_format: VitisQuantFormat, activation_type: Union[QuantType, VitisQuantType],
-                                 weight_type: Union[QuantType, VitisQuantType],
+def check_static_quant_arguments(quant_format: ExtendedQuantFormat, activation_type: Union[QuantType,
+                                                                                           ExtendedQuantType],
+                                 weight_type: Union[QuantType, ExtendedQuantType],
                                  calibrate_method: Union[CalibrationMethod, PowerOfTwoMethod, Int16Method]) -> None:
 
-    vitis_qwb_types = [VitisQuantType.QInt32, VitisQuantType.QUInt32, VitisQuantType.QFloat16, VitisQuantType.QBFloat16]
+    vitis_qwb_types = [
+        ExtendedQuantType.QInt32, ExtendedQuantType.QUInt32, ExtendedQuantType.QFloat16, ExtendedQuantType.QBFloat16
+    ]
     ort_int4_types = []
     if not is_ort_version_below("1.19.0"):
         ort_int4_types = [QuantType.QInt4, QuantType.QUInt4]
-    if (activation_type in vitis_qwb_types or weight_type in vitis_qwb_types) and quant_format != VitisQuantFormat.QDQ:
-        raise ValueError("Only VitisQuantFormat.QDQ supports wide bits quantization types.")
+    if (activation_type in vitis_qwb_types
+            or weight_type in vitis_qwb_types) and quant_format != ExtendedQuantFormat.QDQ:
+        raise ValueError("Only ExtendedQuantFormat.QDQ supports wide bits quantization types.")
 
     elif (activation_type in ort_int4_types
           or weight_type in ort_int4_types) and (not isinstance(calibrate_method, CalibrationMethod)
@@ -73,15 +78,15 @@ def check_static_quant_arguments(quant_format: VitisQuantFormat, activation_type
 
 
 @log_errors
-def check_fast_fintune_arguments(extra_options: Dict[str, Any], activation_type: Union[QuantType, VitisQuantType],
-                                 weight_type: Union[QuantType, VitisQuantType]) -> None:
+def check_fast_fintune_arguments(extra_options: Dict[str, Any], activation_type: Union[QuantType, ExtendedQuantType],
+                                 weight_type: Union[QuantType, ExtendedQuantType]) -> None:
 
     if not is_ort_version_below("1.19.0"):
         int_types = [QuantType.QInt4, QuantType.QUInt4]
         if activation_type in int_types or weight_type in int_types:
             raise ValueError("Fast finetune does not support int4 or uint4.")
 
-    if weight_type in [VitisQuantType.QFloat16, VitisQuantType.QBFloat16]:
+    if weight_type in [ExtendedQuantType.QFloat16, ExtendedQuantType.QBFloat16]:
         if "AddQDQPairToWeight" in extra_options and not extra_options["AddQDQPairToWeight"]:
             logger.warning("Fast finetune requires not to fold QuantizeLinear for weights.")
         extra_options["AddQDQPairToWeight"] = True
@@ -97,7 +102,7 @@ def quantize_static(
     model_output: str,
     calibration_data_reader: CalibrationDataReader,
     calibration_data_path: Optional[str] = None,
-    quant_format: Union[QuantFormat, VitisQuantFormat] = QuantFormat.QDQ,
+    quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ,
     calibrate_method: Union[CalibrationMethod, PowerOfTwoMethod, Int16Method] = PowerOfTwoMethod.MinMSE,
     input_nodes: Optional[List[str]] = [],
     output_nodes: Optional[List[str]] = [],
@@ -157,6 +162,23 @@ def quantize_static(
                         debug_mode, convert_fp16_to_fp32, convert_nchw_to_nhwc, include_cle, include_sq,
                         include_rotation, include_fast_ft, extra_options)
 
+    if isinstance(quant_format, VitisQuantFormat):
+        if quant_format == VitisQuantFormat.BFPFixNeuron:
+            weight_type = ExtendedQuantType.QBFP
+            activation_type = ExtendedQuantType.QBFP
+        elif quant_format == VitisQuantFormat.MXFixNeuron:
+            weight_type = ExtendedQuantType.QMX
+            activation_type = ExtendedQuantType.QMX
+        quant_format = ExtendedQuantFormat.QDQ
+        logger.warning("VitisQuantFormat will be deprecated in future versions, use ExtendedQuantFormat instead.")
+
+    if isinstance(weight_type, VitisQuantType):
+        weight_type = ExtendedQuantType(weight_type.value)
+        logger.warning("VitisQuantType will be deprecated in future versions, use ExtendedQuantType instead.")
+    if isinstance(activation_type, VitisQuantType):
+        activation_type = ExtendedQuantType(activation_type.value)
+        logger.warning("VitisQuantType will be deprecated in future versions, use ExtendedQuantType instead.")
+
     fp32_nodes_dict = fp32_nodes(model_input)
 
     if extra_options.get("QuantizeAllOpTypes", False):
@@ -177,11 +199,9 @@ def quantize_static(
         onnx.save_model(model_update_opset_version, model_input, save_as_external_data=use_external_data_format)
 
     skip_calibration = False
-    if extra_options.get("UseMatMulNBits",
-                         False) or (activation_type in [VitisQuantType.QBFloat16, VitisQuantType.QFloat16]
-                                    and not extra_options.get("ActivationScaled", False)) or quant_format in [
-                                        VitisQuantFormat.BFPFixNeuron, VitisQuantFormat.MXFixNeuron
-                                    ]:
+    if extra_options.get("UseMatMulNBits", False) or (activation_type in [
+            ExtendedQuantType.QBFloat16, ExtendedQuantType.QFloat16, ExtendedQuantType.QBFP, ExtendedQuantType.QMX
+    ] and not extra_options.get("ActivationScaled", False)):
         skip_calibration = True
 
     if convert_fp16_to_fp32:
@@ -287,7 +307,7 @@ def quantize_static(
         else:
             q_linear_ops = list(QLinearOpsRegistry.keys())
             qdq_ops = list(QDQRegistry.keys())
-            if enable_npu_cnn or quant_format is VitisQuantFormat.QDQ:
+            if enable_npu_cnn or quant_format is ExtendedQuantFormat.QDQ:
                 dpu_ops = list(NPUCnnRegistry.keys())
                 qdq_ops = list(set(dpu_ops + qdq_ops))
             op_types_to_quantize = list(set(q_linear_ops + qdq_ops))
@@ -492,10 +512,8 @@ def quantize_static(
                              "and cannot be used simultaneously with enable_npu_cnn")
 
     add_or_update_opset_import(model, ms_domain, 1)
-    if quant_format == VitisQuantFormat.QDQ:
-        add_or_update_opset_import(model, VAI_DOMAIN, 1)
-    if quant_format in [VitisQuantFormat.QDQ, VitisQuantFormat.BFPFixNeuron, VitisQuantFormat.MXFixNeuron]:
-        add_or_update_opset_import(model, COP_DOMAIN, 1)
+    # add_or_update_opset_import(model, VAI_DOMAIN, 1)
+    add_or_update_opset_import(model, COP_DOMAIN, 1)
 
     fuse_instance_norm = True
     fuse_l2_norm = True
@@ -508,7 +526,7 @@ def quantize_static(
 
     # TODO: Refactor logics of optimization for xcompiler and vaiml in the future.
     if (enable_npu_cnn or enable_npu_transformer
-            or (quant_format is VitisQuantFormat.QDQ and not extra_options.get('BF16QDQToCast', False)
+            or (quant_format is ExtendedQuantFormat.QDQ and not extra_options.get('BF16QDQToCast', False)
                 and not extra_options.get('EnableVaimlBF16', False))):
         logger.info("optimize the model for better hardware compatibility.")
         convert_split_to_slice = True
@@ -579,11 +597,11 @@ def quantize_static(
                     quantized_tensor_type[t] = k
             if quantized_tensor_type:
                 logger.info("In the specific_tensor_precision mode, "
-                            "the quant_format will use VitisQuantFormat.QDQ")
-                quant_format = VitisQuantFormat.QDQ
+                            "the quant_format will use ExtendedQuantFormat.QDQ")
+                quant_format = ExtendedQuantFormat.QDQ
 
     if extra_options.get("AlignEltwiseQuantType"):
-        if enable_npu_cnn is False and enable_npu_transformer is False and enable_dpu is False and quant_format == VitisQuantFormat.QDQ:
+        if enable_npu_cnn is False and enable_npu_transformer is False and enable_dpu is False and quant_format == ExtendedQuantFormat.QDQ:
             eltwise_tensors = get_eltwise_op(model_input)
             for tensor_name in eltwise_tensors:
                 quantized_tensor_type[tensor_name] = activation_type
@@ -592,7 +610,7 @@ def quantize_static(
             )
         else:
             logger.warning(
-                "The parameter AlignEltwiseQuantType only takes effect when quant_format is VitisQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False and enable_dpu is False"
+                "The parameter AlignEltwiseQuantType only takes effect when quant_format is ExtendedQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False and enable_dpu is False"
             )
 
     if extra_options.get("UseMatMulNBits", False):
@@ -741,13 +759,12 @@ def quantize_static(
 
     if not extra_options.get("UseMatMulNBits", False):
         # BFP and MX quantization don't need calibration, so they are not sensitive to calibration method
-        if quant_format in [VitisQuantFormat.BFPFixNeuron, VitisQuantFormat.MXFixNeuron]:
+        if weight_type == activation_type and weight_type in [ExtendedQuantType.QBFP, ExtendedQuantType.QMX]:
             quantizer = VitisBFPQuantizer(
                 model,
                 per_channel,
                 reduce_range,
                 mode,
-                quant_format,
                 True,
                 weight_type,
                 activation_type,
@@ -808,13 +825,12 @@ def quantize_static(
                         op_types_to_quantize,
                         extra_options,
                     )
-            elif quant_format is VitisQuantFormat.QDQ:
+            elif quant_format is ExtendedQuantFormat.QDQ:
                 quantizer = VitisExtendedQuantizer(
                     model,
                     per_channel,
                     reduce_range,
                     mode,
-                    quant_format,
                     True,
                     weight_type,
                     activation_type,
@@ -881,13 +897,12 @@ def quantize_static(
                         quantized_tensor_type,
                         extra_options,
                     )
-            elif quant_format is VitisQuantFormat.QDQ:
+            elif quant_format is ExtendedQuantFormat.QDQ:
                 quantizer = VitisExtendedQuantizer(
                     model,
                     per_channel,
                     reduce_range,
                     mode,
-                    quant_format,
                     True,
                     weight_type,
                     activation_type,
@@ -923,7 +938,7 @@ def quantize_static(
     if quantize_fp16 and use_fp32_scale:
         convert_fp16_scale_to_fp32(model_output, use_external_data_format)
 
-    if quant_format is VitisQuantFormat.QDQ:
+    if quant_format is ExtendedQuantFormat.QDQ:
         # Since the ONNXRuntime 1.17.0 starts supportting 16bit quantization,
         # we convert our custom QDQs to the MSFT contributed QDQs by default
         customqdq_to_contribqdq(model_output, use_external_data_format)

@@ -77,6 +77,21 @@ Use the ``convert_fp16_to_bfp16`` tool to convert a Float16 model to a BFP16 mod
 
     python -m quark.onnx.tools.convert_fp16_to_bfp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH
 
+Convert Quark extended custom ops to deprecated Vitis custom ops
+----------------------------------------------------------------
+
+For compatibility needs, this tool is used to convert all the Quark extended custom ops to deprecated Vitis custom ops, or vice versa.
+
+Use the ``convert_custom_ops`` tool to do the conversion:
+
+.. code-block:: bash
+
+    python -m quark.onnx.tools.convert_custom_ops --input_model INPUT_MODEL_PATH --output_model OUTPUT_MODEL_PATH
+
+.. note::
+
+    If you want to convert all the deprecated Vitis custom ops to Quark extended custom ops, pass "--reverse_conversion True" to the command. If the model is larger than 2GB, please add "--external_data True" to the command.
+
 Convert a NCHW input Model to a NHWC Model
 ------------------------------------------
 

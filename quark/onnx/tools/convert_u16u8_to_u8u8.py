@@ -60,8 +60,8 @@ ONNX_TYPE_TO_NP_TYPE = {
     onnx_proto.TensorProto.BFLOAT16: np.float16,
 }
 
-OperationsQ = ['QuantizeLinear', 'VitisQuantizeLinear']
-OperationsDQ = ['DequantizeLinear', 'VitisDequantizeLinear']
+OperationsQ = ['QuantizeLinear', 'ExtendedQuantizeLinear']
+OperationsDQ = ['DequantizeLinear', 'ExtendedDequantizeLinear']
 OperationsWithBias = ['Conv', 'ConvTranspose', 'Gemm']
 
 SOURCE_TYPE = onnx.TensorProto.UINT16

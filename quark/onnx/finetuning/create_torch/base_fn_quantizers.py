@@ -72,7 +72,7 @@ bfp_prime_quant_dequant_func = BFPPrimeQuantDequantFunction.apply
 
 
 class BFPQuantizer(torch.nn.Module):
-    """ A quantizer has a similar behavior as BFPFixNeuron
+    """ A quantizer has a similar behavior as custom BFP ops
     """
 
     def __init__(self, attrs: Dict[str, Any]) -> None:
@@ -171,7 +171,7 @@ mx_quant_dequant_func = MXQuantDequantFunction.apply
 
 
 class MXQuantizer(BFPQuantizer):
-    """ A quantizer has a similar behavior as MXFixNeuron
+    """ A quantizer has a similar behavior as custom MX ops
     """
 
     def __init__(self, attrs: Dict[str, Any]) -> None:

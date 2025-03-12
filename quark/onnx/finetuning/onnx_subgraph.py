@@ -18,13 +18,10 @@ from numpy.typing import NDArray
 
 logger = ScreenLogger(__name__)
 
-TARGET_OPS = [
-    'Conv', 'ConvTranspose', 'InstanceNormalization', 'VitisInstanceNormalization', 'LayerNormalization', 'Gemm',
-    'MatMul'
-]
-Q = ["QuantizeLinear", "VitisQuantizeLinear"]
-DQ = ["DequantizeLinear", "VitisDequantizeLinear"]
-FN = ["BFPFixNeuron", "MXFixNeuron"]
+TARGET_OPS = ['Conv', 'ConvTranspose', 'InstanceNormalization', 'LayerNormalization', 'Gemm', 'MatMul']
+Q = ["QuantizeLinear", "ExtendedQuantizeLinear"]
+DQ = ["DequantizeLinear", "ExtendedDequantizeLinear"]
+FN = ["BFPQuantizeDequantize", "MXQuantizeDequantize"]
 ACT_OPS = ['Relu', 'PRelu', 'LeakyRelu', 'Gelu', 'Tanh', 'Clip', 'Sigmoid', 'Softmax']
 
 
@@ -405,16 +402,9 @@ class Subgraph(object):
                 logger.warning(f"Fail to extract model because {e}, skip to extract model")
                 aug_model.graph.output.extend([onnx.ValueInfoProto(name=q_in)])
                 onnx.save(aug_model, augmented_qmodel_path)
+
         q_sess_options = ort.SessionOptions()
         q_sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
-        from typing import Callable, Optional
-        vai_library_path: Optional[Callable[[str], str]] = None
-        try:
-            # The custom op library may not have been compiled
-            from quark.onnx.operators.custom_ops import get_library_path as vai_library_path
-        except Exception as e:
-            # Try to import from original path but may raise an error when call get_library_path
-            vai_library_path = None
 
         onnx_infer_device = 'cpu'
         onnx_provider: Union[str, Tuple[str, Dict[str, int]]] = 'CPUExecutionProvider'
@@ -433,13 +423,8 @@ class Subgraph(object):
         if 'CUDAExecutionProvider' not in providers:
             onnx_infer_device = 'cpu'
             onnx_provider = 'CPUExecutionProvider'
-        try:
-            if vai_library_path is not None:
-                q_sess_options.register_custom_ops_library(vai_library_path(onnx_infer_device))
-        except Exception as e:
-            logger.warning("Due to mismatch of dependent libraries, the custom op library "
-                           "from the pre-built wheel package failed to register with ORT. "
-                           "Please try to re-build the vai_q_onnx in current environment.")
+
+        register_custom_ops_library(q_sess_options, onnx_infer_device)
         q_session = ort.InferenceSession(augmented_qmodel_path, q_sess_options, providers=[onnx_provider])
 
         q_input_data: Union[NDArray[Any], List[NDArray[Any]]] = []

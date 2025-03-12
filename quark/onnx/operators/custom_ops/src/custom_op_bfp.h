@@ -7,9 +7,6 @@
 #include "core/session/onnxruntime_cxx_api.h"
 #include "core/session/onnxruntime_c_api.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 struct Buffer {
   Buffer(size_t size);
@@ -78,7 +75,8 @@ struct BFPFixNeuronKernel {
   int64_t use_compiler_version_cpu_kernel_ = 0;
 };
 
-struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron, BFPFixNeuronKernel> {
+template <const char* OpName, int OpVersion>
+struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron<OpName, OpVersion>, BFPFixNeuronKernel> {
   explicit BFPFixNeuron() {}
 
   void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const { 
@@ -139,7 +137,8 @@ struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron, BFPFixNeuronKernel> {
   };
 #endif
 
-  const char* GetName() const { return "BFPFixNeuron"; };
+  const char* GetName() const { return OpName; };
+  int GetVersion() const { return OpVersion; };
 
   const char* GetExecutionProviderType() const { 
   #ifdef USE_CUDA
@@ -170,8 +169,3 @@ struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron, BFPFixNeuronKernel> {
   };
 #endif
 };
-
-#ifdef __cplusplus
-}
-#endif
-

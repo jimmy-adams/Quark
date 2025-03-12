@@ -43,9 +43,8 @@ Quantization Configuration
 *  **quant_format**: (String) This parameter is used to specify the quantization format of the model. It has the following options:
 
    -  quark.onnx.QuantFormat.QOperator: This option quantizes the model directly using quantized operators.
-   -  quark.onnx.QuantFormat.QDQ: This option quantizes the model by inserting QuantizeLinear/DeQuantizeLinear into the tensor. It supports 8-bit quantization only.
-   -  quark.onnx.VitisQuantFormat.QDQ: This option quantizes the model by inserting VitisQuantizeLinear/VitisDequantizeLinear into the tensor. It supports a wider range of bit-widths and precisions.
-   -  quark.onnx.VitisQuantFormat.FixNeuron (Experimental): This option quantizes the model by inserting FixNeuron (a combination of QuantizeLinear and DeQuantizeLinear) into the tensor. This quant format is currently experimental and cannot use for actual deployment.
+   -  quark.onnx.QuantFormat.QDQ: This option quantizes the model by inserting QuantizeLinear/DeQuantizeLinear into the tensor. It supports 16-bit/8-bit/4-bit quantization.
+   -  quark.onnx.ExtendedQuantFormat.QDQ: This option quantizes the model by inserting our customized QuantizeLinear/DequantizeLinear into the tensor, which support a wider range of bit-widths and precisions.
 
 *  **calibrate_method**: (String) The method used in calibration, default to quark.onnx.PowerOfTwoMethod.MinMSE.
 
@@ -242,10 +241,6 @@ Quantization Configuration
       specified, the default channel axis will be used. For DPU/NPU
       devices, this must be set to {} as per-channel quantization is
       currently unsupported. The default is an empty dict ({}).
-   -  **UseQDQVitisCustomOps**: (Boolean) If True, The UInt8 and Int8
-      quantization will be executed by the custom operations library,
-      otherwise by the library of onnxruntime extensions. The default is
-      True, only valid in quark.onnx.VitisQuantFormat.QDQ.
    -  **CalibTensorRangeSymmetric**: (Boolean) If True, the final range
       of the tensor during calibration will be symmetrically set around
       the central point "0". The default is False. In PowerOfTwoMethod
@@ -373,7 +368,7 @@ Quantization Configuration
    -  **AdjustBiasScale**: (Boolean) If True, adjust the bias scale equal to activation scale
       multiply by weights scale. The default is True.
    -  **BFPAttributes**: (Dictionary) A parameter used to specify the
-      attributes for BFPFixNeuron.
+      attributes for BFP quantization nodes.
 
       -  **bfp_method**: (String) BFP method. The options are "to_bfp“ and "to_bfp_prime",
          corresponding to classic BFP and BFP with micro exponents, respectively.
@@ -396,7 +391,7 @@ Quantization Configuration
          The default is 0.
 
    *  **MXAttributes**: (Dictionary) A parameter used to specify the
-      attributes for MXFixNeuron.
+      attributes for MX quantization nodes.
 
       -  **element_dtype**: (String) Element data type. The options are "fp8_e5m2", "fp8_e4m3",
          "fp6_e3m2", "fp6_e2m3", "fp4_e2m1" and "int8". The default is "int8".
@@ -528,7 +523,7 @@ Quantization Configuration
       operation are Conv, ConvTranspose or Gemm operatons.The default is
       True.
    *  **BF16WithClip**: (Boolean) If True, during BFloat16
-      quantization, insert "Clip" node before "VitisQuantizeLinear" node to
+      quantization, insert "Clip" node before customized "QuantizeLinear" node to
       add boundary protection for activation. The default is False.
    *  **BF16QDQToCast**: (Boolean) If True, during BFloat16
       quantization, replace QuantizeLinear/DeQuantizeLinear ops with Cast
@@ -538,10 +533,10 @@ Quantization Configuration
       example: 'FixShapes':'input_1:[1,224,224,3];input_2:[1,96,96,3];output_1:[1,100];output_2:[1,1000]'
    *  **MixedPrecisionTensor**: (Dictionary) A parameter used to specify
       the settings for mixed precision tensors. It is a dictionary where
-      the keys are of the VitisQuantType/QuantType enumeration type, and
+      the keys are of the ExtendedQuantType/QuantType enumeration type, and
       the values are lists containing tensors that need to be processed
       using mixed precision.
-      Example:"MixedPrecisionTensor":{quark.onnx.VitisQuantType.QBFloat16:['/stem/stem.2/Relu_output_0',
+      Example:"MixedPrecisionTensor":{quark.onnx.ExtendedQuantType.QBFloat16:['/stem/stem.2/Relu_output_0',
       'onnx::Conv_664', 'onnx::Conv_665']} **Note**:If there is a tensor
       with bias, 'Int32Bias' needs set to False.
 
@@ -561,7 +556,7 @@ Quantization Configuration
          If BiasTargetQuantType is not specified and Int32Bias is True, the BiasTargetQuantType will be int32.
          If BiasTargetQuantType is not specified and Int32Bias is False, the BiasTargetQuantType will be same as WeightTargetQuantType.
       -  **DualQuantNodes**: (Bool) Some backend compilers require that two types of quantization nodes exist simultaneously on the tensors which connect two different precision nodes,
-         for example, they require the tensor that connects BFP16 Conv and BF16 Reshape has BFPFixNeuron and QDQ pair both. The default value is False.
+         for example, they require the tensor that connects BFP16 Conv and BF16 Reshape has a BFP node and a QDQ pair both. The default value is False.
       -  **OutputIndex**: (Int) The index of model output to be calculated for loss.
       -  **L2Target**: (Float) The L2 loss will be no larger than the L2Target.
          If L2Target is not specified, the model will be quantized to the target quant type.
@@ -577,7 +572,7 @@ Quantization Configuration
       -  **AutoMixUseFastFT**: (Bool) If True, will perform fast finetune to improve accuracy after mixed a layer. The default value is False.
 
    *  **FoldRelu**: (Boolean) If True, the Relu will be fold to Conv
-      when use VitisQuantFormat. The default is False.
+      when use ExtendedQuantFormat. The default is False.
    *  **CalibDataSize**: (Int) This parameter controls how many data are
       used for calibration. The default to using all the data in the
       calibration dataloader.
@@ -588,7 +583,7 @@ Quantization Configuration
       In the BF16 config, the default is True, while for others, the default is False.
    *  **WeightsOnly**: (Boolean) If True, only quantize weights of the
       model. The default is False.
-   *  **AlignEltwiseQuantType**: (Boolean) If True, quantize weights of the node with the activation quant type if node type in [Mul, Add, Sub, Div, Min, Max] when quant_format is VitisQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False. The default is False.
+   *  **AlignEltwiseQuantType**: (Boolean) If True, quantize weights of the node with the activation quant type if node type in [Mul, Add, Sub, Div, Min, Max] when quant_format is ExtendedQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False. The default is False.
    *  **EnableVaimlBF16**: (Boolean) If True, the bfloat16 quantized model with vitis qdq will be converted to a bfloat16 quantized model with bfloat16 weights stored as float32. Vaiml is the name of a compiler, the bfloat16 quantized model can be directly deployed on the compiler if the parameter is True. The default is False.
    *  **UseGPTQ**: (Boolean) If True, GPTQ algorithm will be applied to the
       model. The default is False.
@@ -618,36 +613,30 @@ Quantization Configuration
 
 Table 7. Quantize Types can be selected for different Quantize Formats
 
-+-----------------------+-----------------------+-----------------------+
-| quant_format          | quant_type            | comments              |
-+=======================+=======================+=======================+
-| QuantFormat.QDQ       | QuantType.QUInt8      | Implemented by native |
-|                       | QuantType.QInt8       | QuantizeLi            |
-|                       | QuantType.QUInt4      | near/DequantizeLinear |
-|                       | QuantType.QInt4       |                       |
-+-----------------------+-----------------------+-----------------------+
-| quark.onnx            | QuantType.QUInt8      | Implemented by        |
-| .VitisQuantFormat.QDQ | QuantType.QInt8       | customized            |
-|                       | quark.onnx.V          | VitisQuantizeLinear/  |
-|                       | itisQuantType.QUInt16 | VitisDequantizeLinear |
-|                       | quark.onnx.           |                       |
-|                       | VitisQuantType.QInt16 |                       |
-|                       | quark.onnx.V          |                       |
-|                       | itisQuantType.QUInt32 |                       |
-|                       | quark.onnx.           |                       |
-|                       | VitisQuantType.QInt32 |                       |
-|                       | quark.onnx.Vi         |                       |
-|                       | tisQuantType.QFloat16 |                       |
-|                       | quark.onnx.Vit        |                       |
-|                       | isQuantType.QBFloat16 |                       |
-+-----------------------+-----------------------+-----------------------+
++---------------------------+----------------------------------+---------------------------+
+| quant_format              | quant_type                       | comments                  |
++===========================+==================================+===========================+
+| QuantFormat.QDQ           | QuantType.QUInt16                |                           |
+|                           | QuantType.QInt16                 |                           |
+|                           | QuantType.QUInt8                 |                           |
+|                           | QuantType.QInt8                  |                           |
+|                           | QuantType.QUInt4                 |                           |
+|                           | QuantType.QInt4                  |                           |
++---------------------------+----------------------------------+---------------------------+
+| ExtendedQuantFormat.QDQ   | QuantType.QUInt8                 |                           |
+|                           | QuantType.QInt8                  |                           |
+|                           | ExtendedQuantType.QUInt16        |                           |
+|                           | ExtendedQuantType.QInt16         |                           |
+|                           | ExtendedQuantType.QFloat16       |                           |
+|                           | ExtendedQuantType.QBFloat16      |                           |
+|                           | ExtendedQuantType.QBFP           |                           |
+|                           | ExtendedQuantType.QMX            |                           |
+|                           | ExtendedQuantType.QUInt32        |                           |
+|                           | ExtendedQuantType.QInt32         |                           |
++---------------------------+----------------------------------+---------------------------+
 
-**Note**: For pure [UInt4, Int4, UInt8, Int8] quantization, we recommend that users
-set quant_format to QuantFormat.QDQ as it uses native
-QuantizeLinear/DequantizeLinear operations which may have offer better
-compatibility and performance.
-
-   Additionally, for UINT4 and INT4 quantization types, ONNX Runtime version 1.19.0 or later is required. Users must ensure that the ``calibration_method`` is a native ORT quantization method (MinMax, Percentile, etc.).
+**Note**: For UINT4 and INT4 quantization types, ONNX Runtime version 1.19.0 or later is required.
+Users must ensure that the ``calibration_method`` is a native ORT quantization method (MinMax, Percentile, etc.).
 
 .. raw:: html
 

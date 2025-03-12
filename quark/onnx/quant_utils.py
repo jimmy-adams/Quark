@@ -30,6 +30,17 @@ from onnxruntime import SessionOptions
 from packaging import version as pv
 from quark.version import __version__ as versions
 from quark.version import git_version as commitid
+from quark.onnx.operators.custom_ops import (
+    get_library_path,
+    _COP_DOMAIN,
+    _COP_QUANT_OP_NAME,
+    _COP_DEQUANT_OP_NAME,
+    _COP_IN_OP_NAME,
+    _COP_LSTM_OP_NAME,
+    _COP_BFP_OP_NAME,
+    _COP_MX_OP_NAME,
+    _COP_VERSION,
+)
 
 try:
     from onnx.reference.custom_element_types import float8e4m3fn
@@ -45,32 +56,26 @@ except ImportError:
     int4 = None  # type: ignore
     uint4 = None  # type: ignore
 
-try:
-    # The custom op library may not have been compiled
-    from quark.onnx.operators.custom_ops import _COP_DOMAIN
-    from quark.onnx.operators.custom_ops import get_library_path as vai_library_path
-except Exception:
-    # Try to import from original path but may raise an error when call get_library_path
-    from quark.onnx.operators.custom_ops import _COP_DOMAIN
-    vai_library_path = None  # type: ignore
-
 logger = ScreenLogger(__name__)
 
 __producer__ = "quark.onnx"
 __version__ = '{}+{}'.format(versions, commitid)
 
 VAI_DOMAIN = "ai.onnx.contrib"  # domain for vai ops that inherited from python class
-COP_DOMAIN = _COP_DOMAIN  # domain for custom ops that implemented using c api
-COP_QUANT_OP_NAME = "VitisQuantizeLinear"
-COP_DEQUANT_OP_NAME = "VitisDequantizeLinear"
 FIX_OP_NAME = "FixNeuron"
-BFPFIX_OP_NAME = "BFPFixNeuron"
-MXFIX_OP_NAME = "MXFixNeuron"
-CUSTOM_VAI_DOMAIN = "com.vai.quantize"
+
+COP_DOMAIN = _COP_DOMAIN  # domain for custom ops that implemented using c api
+COP_QUANT_OP_NAME = _COP_QUANT_OP_NAME
+COP_DEQUANT_OP_NAME = _COP_DEQUANT_OP_NAME
+COP_IN_OP_NAME = _COP_IN_OP_NAME
+COP_LSTM_OP_NAME = _COP_LSTM_OP_NAME
+COP_BFP_OP_NAME = _COP_BFP_OP_NAME
+COP_MX_OP_NAME = _COP_MX_OP_NAME
+COP_VERSION = _COP_VERSION
 
 QUANT_OP_TYPES = [QUANT_OP_NAME, COP_QUANT_OP_NAME]
 DEQUANT_OP_TYPES = [DEQUANT_OP_NAME, COP_DEQUANT_OP_NAME]
-FN_OP_TYPES = [FIX_OP_NAME, BFPFIX_OP_NAME, MXFIX_OP_NAME]
+FN_OP_TYPES = [FIX_OP_NAME, COP_BFP_OP_NAME, COP_MX_OP_NAME]
 
 HARD_SIGMOID_SCALE = (2731. / 16384.) / (1. / 6.)
 annotate_op_type = ["Conv", "Add", "MaxPool", "AveragePool", "GlobalAveragePool", "MatMul", "Gemm", "ConvTranspose"]
@@ -81,7 +86,7 @@ FIX_OP_DEFAULT_ATTRS = {
     'bit_width': 8,
     'pos': 0,
 }
-BFPFIX_OP_DEFAULT_ATTRS = {
+BFP_OP_DEFAULT_ATTRS = {
     'bfp_method': "to_bfp",
     'axis': 1,
     'bit_width': 16,
@@ -91,7 +96,7 @@ BFPFIX_OP_DEFAULT_ATTRS = {
     'sub_block_shift_bits': 1,
     'convert_to_bfloat_before_bfp': 0,
 }
-MXFIX_OP_DEFAULT_ATTRS = {
+MX_OP_DEFAULT_ATTRS = {
     'element_dtype': "int8",
     'axis': 1,
     'block_size': 32,
@@ -123,13 +128,12 @@ def is_ort_version_below(target_version: str) -> bool:
     return current_version < pv.parse(target_version)
 
 
-def register_custom_ops_library(session_options: SessionOptions) -> None:
+def register_custom_ops_library(session_options: SessionOptions, device: str = 'CPU') -> None:
     try:
-        session_options.register_custom_ops_library(vai_library_path())
-    except Exception:
-        logger.warning("Due to mismatch of dependent libraries, the custom op library "
-                       "from the pre-built wheel package failed to register with ORT. "
-                       "Please try to re-build the quark.onnx's lib in current environment.")
+        session_options.register_custom_ops_library(get_library_path(device))
+    except Exception as e:
+        logger.warning(f"Failed to register custom op library {get_library_path(device)} to ORT with {e},"
+                       "please check if the library has been compiled successfully.")
 
 
 class Int16Method(Enum):
@@ -141,7 +145,56 @@ class PowerOfTwoMethod(Enum):
     MinMSE = 1
 
 
+class ExtendedQuantType(Enum):
+    QInt8 = 1
+    QUInt8 = 2
+    QInt16 = 3
+    QUInt16 = 4
+    QInt4 = 5
+    QUInt4 = 6
+    QInt32 = 7
+    QUInt32 = 8
+    QFloat16 = 9
+    QBFloat16 = 10
+    QBFP = 11
+    QMX = 12
+
+    def __str__(self) -> str:
+        return self.name
+
+    @staticmethod
+    def from_string(t: str) -> Any:
+        try:
+            return ExtendedQuantType[t]
+        except KeyError:
+            raise ValueError()
+
+    @property
+    def tensor_type(self) -> Any:
+        if self == ExtendedQuantType.QUInt8:
+            return TensorProto.UINT8
+        if self == ExtendedQuantType.QInt8:
+            return TensorProto.INT8
+        if self == ExtendedQuantType.QUInt16:
+            return TensorProto.UINT16
+        if self == ExtendedQuantType.QInt16:
+            return TensorProto.INT16
+        if self == ExtendedQuantType.QInt32:
+            return TensorProto.INT32
+        if self == ExtendedQuantType.QUInt32:
+            return TensorProto.UINT32
+        if self == ExtendedQuantType.QFloat16:
+            return TensorProto.FLOAT16
+        if self == ExtendedQuantType.QBFloat16:
+            return TensorProto.BFLOAT16
+        if self == ExtendedQuantType.QBFP or self == ExtendedQuantType.QMX:
+            return TensorProto.UNDEFINED
+        raise ValueError(f"Unexpected value qtype={self!r}.")
+
+
+# This is a deprecated class
 class VitisQuantType(Enum):
+
     QInt8 = 1
     QUInt8 = 2
     QInt16 = 3
@@ -165,29 +218,23 @@ class VitisQuantType(Enum):
         except KeyError:
             raise ValueError()
 
-    @property
-    def tensor_type(self) -> Any:
-        if self == VitisQuantType.QUInt8:
-            return TensorProto.UINT8
-        if self == VitisQuantType.QInt8:
-            return TensorProto.INT8
-        if self == VitisQuantType.QUInt16:
-            return TensorProto.UINT16
-        if self == VitisQuantType.QInt16:
-            return TensorProto.INT16
-        if self == VitisQuantType.QInt32:
-            return TensorProto.INT32
-        if self == VitisQuantType.QUInt32:
-            return TensorProto.UINT32
-        if self == VitisQuantType.QFloat16:
-            return TensorProto.FLOAT16
-        if self == VitisQuantType.QBFloat16:
-            return TensorProto.BFLOAT16
-        if self == VitisQuantType.QBFP or self == VitisQuantType.QMX:
-            return TensorProto.UNDEFINED
-        raise ValueError(f"Unexpected value qtype={self!r}.")
+
+class ExtendedQuantFormat(Enum):
+    QOperator = 0
+    QDQ = 1
+
+    def __str__(self) -> str:
+        return self.name
+
+    @staticmethod
+    def from_string(format: str) -> Any:
+        try:
+            return VitisQuantFormat[format]
+        except KeyError:
+            raise ValueError()
 
 
+# This is a deprecated class
 class VitisQuantFormat(Enum):
     QDQ = 2
     FixNeuron = 3
@@ -308,24 +355,24 @@ def _check_type(*args: Any, zero_point_index: int = -1) -> Any:
 
 
 @log_errors
-def get_tensor_type_from_qType(quant_type: Union[QuantType, VitisQuantType]) -> int:
-    if quant_type == QuantType.QUInt8 or quant_type == VitisQuantType.QUInt8:
+def get_tensor_type_from_qType(quant_type: Union[QuantType, ExtendedQuantType]) -> int:
+    if quant_type == QuantType.QUInt8 or quant_type == ExtendedQuantType.QUInt8:
         return TensorProto.UINT8
-    if quant_type == QuantType.QInt8 or quant_type == VitisQuantType.QInt8:
+    if quant_type == QuantType.QInt8 or quant_type == ExtendedQuantType.QInt8:
         return TensorProto.INT8
-    if quant_type == QuantType.QUInt16 or quant_type == VitisQuantType.QUInt16:
+    if quant_type == QuantType.QUInt16 or quant_type == ExtendedQuantType.QUInt16:
         return TensorProto.UINT16
-    if quant_type == QuantType.QInt16 or quant_type == VitisQuantType.QInt16:
+    if quant_type == QuantType.QInt16 or quant_type == ExtendedQuantType.QInt16:
         return TensorProto.INT16
-    if quant_type == VitisQuantType.QUInt32:
+    if quant_type == ExtendedQuantType.QUInt32:
         return TensorProto.UINT32
-    if quant_type == VitisQuantType.QInt32:
+    if quant_type == ExtendedQuantType.QInt32:
         return TensorProto.INT32
-    if quant_type == VitisQuantType.QFloat16:
+    if quant_type == ExtendedQuantType.QFloat16:
         return TensorProto.FLOAT16
-    if quant_type == VitisQuantType.QBFloat16:
+    if quant_type == ExtendedQuantType.QBFloat16:
         return TensorProto.BFLOAT16
-    if quant_type == VitisQuantType.QBFP or quant_type == VitisQuantType.QMX:
+    if quant_type == ExtendedQuantType.QBFP or quant_type == ExtendedQuantType.QMX:
         return TensorProto.UNDEFINED
     raise ValueError(f"Unexpected value qtype={quant_type!r}.")
 
@@ -653,9 +700,7 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
         """
         if self.enum_data_dicts is None:
             so = ort.SessionOptions()
-            # TODO: To deal with onnxruntime_extension with ort1.17
-            # so.register_custom_ops_library(ext_lib_path())
-            # register_custom_ops_library(so)
+            # TODO: register_custom_ops_library(so)
             session = ort.InferenceSession(self._model_path, so, providers=['CPUExecutionProvider'])
             enum_data: Dict[str, np.ndarray[Any, Any]] = {}
             for input_index, input_node in enumerate(session.get_inputs()):
@@ -874,15 +919,7 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
         """
         if self.enum_data_iter is None:
             so = ort.SessionOptions()
-            try:
-                from onnxruntime_extensions import get_library_path as ext_lib_path
-                from quark.onnx.operators.custom_ops import get_library_path as vai_lib_path
-                so.register_custom_ops_library(ext_lib_path())
-                so.register_custom_ops_library(vai_lib_path())
-            except Exception:
-                logger.warning("Could not register the custom op libraries, "
-                               "since your onnxruntime is higher than 1.16.0 "
-                               "or GLIBC does not match in your environment.")
+            # TODO: register_custom_ops_library(so)
             session = ort.InferenceSession(self._model_path, so, providers=['CPUExecutionProvider'])
 
             # load data from data path
@@ -984,7 +1021,7 @@ def dump_model(model: Union[str, onnx.ModelProto],
     fn_node_pos = {}
     has_fixneuron = False
     for n in model.graph.node:
-        if n.op_type == "FixNeuron":
+        if n.op_type == FIX_OP_NAME:
             fn_node_pos[n.output[0]] = 2**int(n.attribute[1].s)
             has_fixneuron = True
     if not has_fixneuron:
@@ -1009,9 +1046,7 @@ def dump_model(model: Union[str, onnx.ModelProto],
     onnx.save(model, tmp_dump_model)
 
     so = ort.SessionOptions()
-    # TODO: To deal with onnxruntime_extension with ort1.17
-    # so.register_custom_ops_library(ext_lib_path())
-    # register_custom_ops_library(so)
+    # TODO: register_custom_ops_library(so)
     sess = ort.InferenceSession(tmp_dump_model, so, providers=['CPUExecutionProvider'])
 
     if dump_data_reader is None:
@@ -1212,12 +1247,12 @@ def get_qdq_to_remove(model: onnx.ModelProto,
     q_nodes_output_to_remove = []
     input_node_mapping = {}
     for node in model.graph.node:
-        if node.op_type in ("QuantizeLinear", "VitisQuantizeLinear") and node.input[0] in relu_input:
+        if node.op_type in QUANT_OP_TYPES and node.input[0] in relu_input:
             input_node_mapping[node.input[0]] = node.output[0]
             q_nodes_to_remove.append(node)
             q_nodes_output_to_remove.append(node.output[0])
     for node in model.graph.node:
-        if node.op_type in ("DequantizeLinear", "VitisDequantizeLinear") and node.input[0] in q_nodes_output_to_remove:
+        if node.op_type in DEQUANT_OP_TYPES and node.input[0] in q_nodes_output_to_remove:
             for k, v in input_node_mapping.items():
                 if v == node.input[0]:
                     input_node_mapping[k] = node.output[0]
@@ -2013,12 +2048,12 @@ def check_relu_like_node(model: ModelProto, node: NodeProto) -> bool:
 
 
 def print_quantize_info(model_input: str, model_output: str, calibration_data_reader: str,
-                        calibration_data_path: Union[str, None], quant_format: Union[Any, VitisQuantFormat],
+                        calibration_data_path: Union[str, None], quant_format: Union[Any, ExtendedQuantFormat],
                         input_nodes: Union[List[str], None], output_nodes: Union[List[str], None],
                         op_types_to_quantize: Union[List[str], None], extra_op_types_to_quantize: Union[List[str],
                                                                                                         None],
-                        per_channel: bool, reduce_range: bool, activation_type: Union[Any, VitisQuantType],
-                        weight_type: Union[Any, VitisQuantType], nodes_to_quantize: List[str],
+                        per_channel: bool, reduce_range: bool, activation_type: Union[Any, ExtendedQuantType],
+                        weight_type: Union[Any, ExtendedQuantType], nodes_to_quantize: List[str],
                         nodes_to_exclude: List[str], subgraphs_to_exclude: List[Tuple[List[str]]], optimize_model: bool,
                         use_external_data_format: bool, calibrate_method: Union[Any, PowerOfTwoMethod, Int16Method],
                         execution_providers: Union[List[str], None], enable_npu_cnn: bool, enable_npu_transformer: bool,
@@ -2117,7 +2152,7 @@ def print_quantize_info(model_input: str, model_output: str, calibration_data_re
 
 def print_quantize_dynamic_info(model_input: Union[str, Path, onnx.ModelProto], model_output: Union[str, Path],
                                 op_types_to_quantize: Union[List[str], None], per_channel: bool, reduce_range: bool,
-                                weight_type: Union[Any, VitisQuantType], nodes_to_quantize: List[str],
+                                weight_type: Union[Any, ExtendedQuantType], nodes_to_quantize: List[str],
                                 nodes_to_exclude: List[str], subgraphs_to_exclude: List[Tuple[List[str]]],
                                 use_external_data_format: bool, debug_mode: bool, extra_options: Dict[str,
                                                                                                       Any]) -> None:
@@ -2421,7 +2456,7 @@ def infer_custom_op_shape(model: onnx.ModelProto) -> onnx.ModelProto:
     cnt = 5
     while (need_infer):
         for node in model.graph.node:
-            if node.op_type in ['VitisQuantizeLinear', 'QuantizeLinear']:
+            if node.op_type in QUANT_OP_TYPES:
                 input_name = node.input[0]
                 zp_name = node.input[2]
                 output_name = node.output[0]
@@ -2439,7 +2474,7 @@ def infer_custom_op_shape(model: onnx.ModelProto) -> onnx.ModelProto:
                     shape_list = imap[input_name].dims
                     output_tensor = onnx.helper.make_tensor_value_info(output_name, imap[zp_name].data_type, shape_list)
                     model.graph.value_info.extend([output_tensor])
-            elif node.op_type in ['VitisDequantizeLinear', 'DequantizeLinear']:
+            elif node.op_type in DEQUANT_OP_TYPES:
                 input_name = node.input[0]
                 zp_name = node.input[2]
                 output_name = node.output[0]
@@ -2457,7 +2492,7 @@ def infer_custom_op_shape(model: onnx.ModelProto) -> onnx.ModelProto:
                     shape_list = imap[input_name].dims
                     output_tensor = onnx.helper.make_tensor_value_info(output_name, onnx.TensorProto.FLOAT, shape_list)
                     model.graph.value_info.extend([output_tensor])
-            elif node.op_type in [FIX_OP_NAME, BFPFIX_OP_NAME, MXFIX_OP_NAME]:
+            elif node.op_type in FN_OP_TYPES:
                 input_name = node.input[0]
                 output_name = node.output[0]
                 if input_name in vimap and output_name not in vimap:
@@ -2474,7 +2509,7 @@ def infer_custom_op_shape(model: onnx.ModelProto) -> onnx.ModelProto:
                     shape_list = imap[input_name].dims
                     output_tensor = onnx.helper.make_tensor_value_info(output_name, onnx.TensorProto.FLOAT, shape_list)
                     model.graph.value_info.extend([output_tensor])
-            elif node.op_type == 'VitisInstanceNormalization':
+            elif node.op_type == COP_IN_OP_NAME:
                 input_name = node.input[0]
                 output_name = node.output[0]
                 if input_name in vimap and output_name not in vimap:
@@ -2664,7 +2699,7 @@ def check_opset_version(model_path: str) -> bool:
 def check_qdq_model(model_path: str) -> bool:
     model = onnx.load(model_path)
     nodes = [node.op_type for node in model.graph.node]
-    qdq_ops = {'QuantizeLinear', 'DequantizeLinear', 'VitisQuantizeLinear', 'VitisDequantizeLinear', 'BFPFixNeuron'}
+    qdq_ops = QUANT_OP_TYPES + DEQUANT_OP_TYPES + FN_OP_TYPES
     is_qdq_model = any(op in qdq_ops for op in nodes)
     return is_qdq_model
 
@@ -2705,7 +2740,7 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
             23: 'FP4E2M1',
             40: 'BFP'
         }
-        qdq_ops = {'QuantizeLinear', 'DequantizeLinear', 'VitisQuantizeLinear', 'VitisDequantizeLinear', 'BFPFixNeuron'}
+        qdq_ops = QUANT_OP_TYPES + DEQUANT_OP_TYPES + FN_OP_TYPES
 
         op_type_with_weights_bias = [
             "MatMul", "Conv", "ConvTranspose", "Gemm", "LayerNormalization", "EmbedLayerNormalization",
@@ -2729,7 +2764,7 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
         for node in onnx_model.model.graph.node:
             if len(node.input) >= 1:
                 if node.input[0] in tensor_to_node_dict and tensor_to_node_dict[
-                        node.input[0]].op_type == 'DequantizeLinear':
+                        node.input[0]].op_type == DEQUANT_OP_NAME:
                     act_dq_data_type = 0
                     weights_dq_data_type = 0
                     bias_dq_data_type = 0
@@ -2755,7 +2790,7 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
                     nodes_quantized_info_list.append(
                         [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
                 elif len(node.input) >= 2 and node.input[1] in tensor_to_node_dict and tensor_to_node_dict[
-                        node.input[1]].op_type == 'DequantizeLinear':
+                        node.input[1]].op_type == DEQUANT_OP_NAME:
                     act_dq_data_type = 0
                     weights_dq_data_type = 0
                     bias_dq_data_type = 0
@@ -2789,7 +2824,7 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
                     nodes_quantized_info_list.append(
                         [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
                 if node.input[0] in tensor_to_node_dict and tensor_to_node_dict[
-                        node.input[0]].op_type == 'BFPFixNeuron':
+                        node.input[0]].op_type == COP_BFP_OP_NAME:
                     act_dq_node = tensor_to_node_dict[node.input[0]]
                     weights_dq_node = None
                     bias_dq_node = None
@@ -2800,16 +2835,16 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
                     act_dq_data_type = 0
                     weights_dq_data_type = 0
                     bias_dq_data_type = 0
-                    if act_dq_node is not None and act_dq_node.op_type == "BFPFixNeuron":
+                    if act_dq_node is not None and act_dq_node.op_type == COP_BFP_OP_NAME:
                         act_dq_data_type = 40
-                    if weights_dq_node is not None and weights_dq_node.op_type == "BFPFixNeuron":
+                    if weights_dq_node is not None and weights_dq_node.op_type == COP_BFP_OP_NAME:
                         weights_dq_data_type = 40
-                    if bias_dq_node is not None and bias_dq_node.op_type == "BFPFixNeuron":
+                    if bias_dq_node is not None and bias_dq_node.op_type == COP_BFP_OP_NAME:
                         bias_dq_data_type = 40
                     nodes_quantized_info_list.append(
                         [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
                 if node.input[0] in tensor_to_node_dict and tensor_to_node_dict[
-                        node.input[0]].op_type == 'VitisDequantizeLinear':
+                        node.input[0]].op_type == COP_DEQUANT_OP_NAME:
                     act_dq_node = tensor_to_node_dict[node.input[0]]
                     weights_dq_node = None
                     bias_dq_node = None
@@ -2835,7 +2870,7 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
                     nodes_quantized_info_list.append(
                         [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
                 elif len(node.input) >= 2 and node.input[1] in tensor_to_node_dict and tensor_to_node_dict[
-                        node.input[1]].op_type == 'VitisDequantizeLinear':
+                        node.input[1]].op_type == COP_DEQUANT_OP_NAME:
                     act_dq_node = None
                     weights_dq_node = None
                     bias_dq_node = None

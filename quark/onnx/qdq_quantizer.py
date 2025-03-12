@@ -34,16 +34,15 @@ from onnxruntime.quantization.quant_utils import (
 )
 
 from .quant_utils import (
-    VitisQuantFormat,
     __producer__,
     __version__,
-    VitisQuantType,
+    ExtendedQuantType,
     FIX_OP_NAME,
     FIX_OP_DEFAULT_ATTRS,
-    BFPFIX_OP_NAME,
-    BFPFIX_OP_DEFAULT_ATTRS,
-    MXFIX_OP_NAME,
-    MXFIX_OP_DEFAULT_ATTRS,
+    COP_BFP_OP_NAME,
+    BFP_OP_DEFAULT_ATTRS,
+    COP_MX_OP_NAME,
+    MX_OP_DEFAULT_ATTRS,
     VAI_DOMAIN,
     COP_DOMAIN,
     COP_QUANT_OP_NAME,
@@ -1159,7 +1158,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         per_channel (bool): Whether to perform per-channel quantization.
         reduce_range (bool): Whether to reduce the quantization range.
         mode (QuantizationMode.QLinearOps): The quantization mode to be used.
-        quant_format (Any): The format for quantization.
         static (bool): Whether to use static quantization.
         weight_qType (Any): The quantization type for weights.
         activation_qType (Any): The quantization type for activations.
@@ -1176,7 +1174,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
 
     Attributes:
         tensors_to_quantize (Dict[Any, Any]): Dictionary of tensors to be quantized.
-        quant_format (Any): The format for quantization.
         add_qdq_pair_to_weight (bool): Whether to add QDQ pair to weight (and bias).
         fold_relu (bool): Whether to fold ReLU layers.
 
@@ -1188,7 +1185,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         per_channel: bool,
         reduce_range: bool,
         mode: QuantizationMode.QLinearOps,
-        quant_format: Any,
         static: bool,
         weight_qType: Any,
         activation_qType: Any,
@@ -1208,7 +1204,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             per_channel (bool): Whether to perform per-channel quantization.
             reduce_range (bool): Whether to reduce the quantization range.
             mode (QuantizationMode.QLinearOps): The quantization mode to be used.
-            quant_format (Any): The format for quantization.
             static (bool): Whether to use static quantization.
             weight_qType (Any): The quantization type for weights.
             activation_qType (Any): The quantization type for activations.
@@ -1239,9 +1234,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             extra_options,
         )
         self.tensors_to_quantize = {}
-
-        self.quant_format = quant_format
-        assert self.quant_format == VitisQuantFormat.QDQ
 
         # We add Q/DQ pair to weight (and bias) for float16 and bfloat16 by default,
         # which is aimed to avoid failure of data persistence check.
@@ -1351,16 +1343,16 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
     '''
 
     def _fn_name_and_attrs(self, qType: Any) -> tuple[str, Dict[str, Any]]:
-        if qType == VitisQuantType.QBFP:
-            fn_name = BFPFIX_OP_NAME
-            fn_attrs = copy.deepcopy(BFPFIX_OP_DEFAULT_ATTRS)
-            # Get attributes for BFPFixNeuron
+        if qType == ExtendedQuantType.QBFP:
+            fn_name = COP_BFP_OP_NAME
+            fn_attrs = copy.deepcopy(BFP_OP_DEFAULT_ATTRS)
+            # Get attributes for custom BFP ops
             if self.extra_options is not None and "BFPAttributes" in self.extra_options:
                 fn_attrs.update(self.extra_options["BFPAttributes"])
-        elif qType == VitisQuantType.QMX:
-            fn_name = MXFIX_OP_NAME
-            fn_attrs = copy.deepcopy(MXFIX_OP_DEFAULT_ATTRS)
-            # Get attributes for MXFixNeuron
+        elif qType == ExtendedQuantType.QMX:
+            fn_name = COP_MX_OP_NAME
+            fn_attrs = copy.deepcopy(MX_OP_DEFAULT_ATTRS)
+            # Get attributes for custom MX ops
             if self.extra_options is not None and "MXAttributes" in self.extra_options:
                 fn_attrs.update(self.extra_options["MXAttributes"])
         else:
@@ -1677,7 +1669,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                     self._add_fn_pair_for_weight(initializer, tensor_info.axis, zp_type)
                 else:
                     if (zp_type is None and self.activation_qType in ONNX_BFP_QTYPES_LIST) or (
-                            zp_type is not None and zp_type in [VitisQuantType.QBFP, VitisQuantType.QMX]):
+                            zp_type is not None and zp_type in [ExtendedQuantType.QBFP, ExtendedQuantType.QMX]):
                         self._add_fn_pair_for_activation(tensor_name, '', '',
                                                          zp_type)  # BFP doesn't need scale and zero point
                         del self.tensors_to_quantize[tensor_name]
@@ -1885,7 +1877,6 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
         per_channel (bool): Whether to perform per-channel quantization.
         reduce_range (bool): Whether to reduce the quantization range.
         mode (QuantizationMode.QLinearOps): The quantization mode to be used.
-        quant_format (Any): The format for quantization.
         static (bool): Whether to use static quantization.
         weight_qType (Any): The quantization type for weights.
         activation_qType (Any): The quantization type for activations.
@@ -1903,7 +1894,6 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
     Attributes:
         int32_bias (bool): Whether to quantize bias as int32.
         is_activation_symmetric (bool): Whether to use symmetric quantization for activations.
-        quant_format (Any): The format for quantization.
         fn_type: (string): The op type of the fix neuron.
         fn_attrs (Dict[str, Any]): Attributes for BFP/MX fix neuron.
     """
@@ -1913,7 +1903,6 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
                  per_channel: bool,
                  reduce_range: bool,
                  mode: QuantizationMode.QLinearOps,
-                 quant_format: Any,
                  static: bool,
                  weight_qType: Any,
                  activation_qType: Any,
@@ -1958,21 +1947,18 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
             self.is_activation_symmetric = self.extra_options["ActivationSymmetric"]
             logger.warning("Setting ActivationSymmetric to False has no effect on BFP/MX mode")
 
-        self.quant_format = quant_format
-        assert self.quant_format in [VitisQuantFormat.BFPFixNeuron, VitisQuantFormat.MXFixNeuron]
-
-        self.fn_name = ""
-        self.fn_attrs = {}
-        if self.quant_format == VitisQuantFormat.BFPFixNeuron:
-            self.fn_name = BFPFIX_OP_NAME
-            self.fn_attrs = copy.deepcopy(BFPFIX_OP_DEFAULT_ATTRS)
-            # Get attributes for BFPFixNeuron
+        self.fn_name = COP_BFP_OP_NAME
+        self.fn_attrs = BFP_OP_DEFAULT_ATTRS
+        if weight_qType == ExtendedQuantType.QBFP and activation_qType == ExtendedQuantType.QBFP:
+            self.fn_name = COP_BFP_OP_NAME
+            self.fn_attrs = copy.deepcopy(BFP_OP_DEFAULT_ATTRS)
+            # Get attributes for custom BFP ops
             if extra_options is not None and "BFPAttributes" in extra_options:
                 self.fn_attrs.update(extra_options["BFPAttributes"])
-        else:
-            self.fn_name = MXFIX_OP_NAME
-            self.fn_attrs = copy.deepcopy(MXFIX_OP_DEFAULT_ATTRS)
-            # Get attributes for MXFixNeuron
+        elif weight_qType == ExtendedQuantType.QMX and activation_qType == ExtendedQuantType.QMX:
+            self.fn_name = COP_MX_OP_NAME
+            self.fn_attrs = copy.deepcopy(MX_OP_DEFAULT_ATTRS)
+            # Get attributes for custom MX ops
             if extra_options is not None and "MXAttributes" in extra_options:
                 self.fn_attrs.update(extra_options["MXAttributes"])
 

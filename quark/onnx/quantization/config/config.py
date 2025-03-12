@@ -10,7 +10,7 @@ from typing import Dict, Any, List, Union, Tuple
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType, QuantFormat
 
-from quark.onnx.quant_utils import (PowerOfTwoMethod, VitisQuantType, VitisQuantFormat)
+from quark.onnx.quant_utils import (PowerOfTwoMethod, ExtendedQuantType, ExtendedQuantFormat)
 
 
 @dataclass(eq=True)
@@ -32,9 +32,9 @@ class QuantizationConfig:
 
     Attributes:
         calibrate_method (Union[CalibrationMethod, PowerOfTwoMethod]): Method used for calibration. Default is CalibrationMethod.MinMax.
-        quant_format (Union[QuantFormat, VitisQuantFormat]): Format of quantization. Default is QuantFormat.QDQ.
-        activation_type (Union[QuantType, VitisQuantType]): Type of quantization for activations. Default is QuantType.QInt8.
-        weight_type (Union[QuantFormat, VitisQuantFormat]): Type of quantization for weights. Default is QuantType.QInt8.
+        quant_format (Union[QuantFormat, ExtendedQuantFormat]): Format of quantization. Default is QuantFormat.QDQ.
+        activation_type (Union[QuantType, ExtendedQuantType]): Type of quantization for activations. Default is QuantType.QInt8.
+        weight_type (Union[QuantType, ExtendedQuantType]): Type of quantization for weights. Default is QuantType.QInt8.
 
         input_nodes (List[str]): List of input nodes to be quantized. Default is an empty list.
         output_nodes (List[str]): List of output nodes to be quantized. Default is an empty list.
@@ -72,9 +72,9 @@ class QuantizationConfig:
         extra_options (Dict[str, Any]): Dictionary for additional options. Default is an empty dictionary.
     """
     calibrate_method: Union[CalibrationMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax
-    quant_format: Union[QuantFormat, VitisQuantFormat] = QuantFormat.QDQ
-    activation_type: Union[QuantType, VitisQuantType] = QuantType.QInt8
-    weight_type: Union[QuantFormat, VitisQuantFormat] = QuantType.QInt8
+    quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ
+    activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8
+    weight_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8
 
     input_nodes: List[str] = field(default_factory=list)
     output_nodes: List[str] = field(default_factory=list)

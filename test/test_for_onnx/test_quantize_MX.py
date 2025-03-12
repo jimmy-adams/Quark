@@ -21,8 +21,8 @@ from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.utils import reshape_to_blocks, get_dtype_params
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx
 
-from quark.onnx import get_library_path
-from quark.onnx import ModelQuantizer, CalibrationMethod, VitisQuantFormat, VitisQuantType
+from quark.onnx import ModelQuantizer, CalibrationMethod, ExtendedQuantFormat, ExtendedQuantType, get_library_path
+from quark.onnx.quant_utils import COP_DOMAIN, COP_MX_OP_NAME
 from quark.onnx.quantization.config.config import Config, QuantizationConfig
 from quark.shares.utils.testing_utils import use_temporary_directory
 
@@ -31,10 +31,10 @@ def create_custom_op(element_dtype: str, output_dir: str) -> None:
     graph_def = helper.make_graph(
         nodes=[
             helper.make_node(
-                "MXFixNeuron",
+                COP_MX_OP_NAME,
                 ["input"],
                 ["out"],
-                domain="com.vai.quantize",
+                domain=COP_DOMAIN,
                 # scale_dtype='e8m0',
                 element_dtype=element_dtype,
                 axis=1,
@@ -358,9 +358,9 @@ def prepare_model(output_dir):
 def prepare_config(element_dtype='int8'):
 
     quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
-                                      quant_format=VitisQuantFormat.MXFixNeuron,
-                                      activation_type=VitisQuantType.QMX,
-                                      weight_type=VitisQuantType.QMX,
+                                      quant_format=ExtendedQuantFormat.QDQ,
+                                      activation_type=ExtendedQuantType.QMX,
+                                      weight_type=ExtendedQuantType.QMX,
                                       extra_options={
                                           'ActivationSymmetric': False,  # No impact, just to improve testing coverage
                                           'MXAttributes': {

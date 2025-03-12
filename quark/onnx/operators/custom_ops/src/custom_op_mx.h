@@ -13,10 +13,6 @@
 
 #include "custom_op_mx.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 
 struct MXFixNeuronKernel {
   MXFixNeuronKernel(
@@ -67,7 +63,8 @@ struct MXFixNeuronKernel {
   int64_t rounding_mode_ = 0;
 };
 
-struct MXFixNeuron : Ort::CustomOpBase<MXFixNeuron, MXFixNeuronKernel> {
+template <const char* OpName, int OpVersion>
+struct MXFixNeuron : Ort::CustomOpBase<MXFixNeuron<OpName, OpVersion>, MXFixNeuronKernel> {
   explicit MXFixNeuron() {}
 
   void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const { 
@@ -111,7 +108,8 @@ struct MXFixNeuron : Ort::CustomOpBase<MXFixNeuron, MXFixNeuronKernel> {
   };
 #endif
 
-  const char* GetName() const { return "MXFixNeuron"; };
+  const char* GetName() const { return OpName; };
+  int GetVersion() const { return OpVersion; };
 
   const char* GetExecutionProviderType() const { 
   #ifdef USE_CUDA
@@ -142,7 +140,3 @@ struct MXFixNeuron : Ort::CustomOpBase<MXFixNeuron, MXFixNeuronKernel> {
   };
 #endif
 };
-
-#ifdef __cplusplus
-}
-#endif
