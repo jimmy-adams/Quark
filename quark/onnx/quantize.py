@@ -955,17 +955,13 @@ def quantize_static(
         from .tools.fix_shapes import fix_input_and_output_shapes, infer_all_tensors_shape, save_all_tensors_shape
         fix_name_shape = extra_options['FixShapes']
 
-        try:
-            tmp_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
-            tmp_model_path = Path(tmp_path.name).joinpath("fixed_shapes.onnx").as_posix()
-            temp_model = fix_input_and_output_shapes(model_output, fix_name_shape)
-            onnx.save(temp_model, tmp_model_path, save_as_external_data=use_external_data_format)
-            tensor_name_shape_dict = infer_all_tensors_shape(tmp_model_path, use_external_data_format)
-            model = save_all_tensors_shape(tmp_model_path, tensor_name_shape_dict)
-            onnx.save(model, model_output, save_as_external_data=use_external_data_format)
-        except Exception as e:
-            logger.warning(f"Fail to fix shapes of the quantized model beacuse {e}"
-                           "skip fixing shapes for the quantized model.")
+        tmp_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
+        tmp_model_path = Path(tmp_path.name).joinpath("fixed_shapes.onnx").as_posix()
+        temp_model = fix_input_and_output_shapes(model_output, fix_name_shape)
+        onnx.save(temp_model, tmp_model_path, save_as_external_data=use_external_data_format)
+        tensor_name_shape_dict = infer_all_tensors_shape(tmp_model_path, use_external_data_format)
+        model = save_all_tensors_shape(tmp_model_path, tensor_name_shape_dict)
+        onnx.save(model, model_output, save_as_external_data=use_external_data_format)
 
     if include_auto_mp:
         from quark.onnx.mprecision.auto_mixprecision import auto_mixprecision
