@@ -76,7 +76,10 @@ runs:
             touch testreports_history.md
           fi
           current_time=$(date "+%Y%m%d")
-          echo -e "$current_time, ${{ inputs.source_branch }}, ${{ inputs.testinfo }}, ${GITHUB_SHA} \n" >> testreports_history.md
+          # ${{ steps.get_subdir.outputs.target_subdir }} actually like 'release/0.8/testreports/nightly_torch_linux_gpu_amd'
+          quark_version=$(grep '^quark_version:' ${{ steps.get_subdir.outputs.target_subdir }}/_sources/quant_env.md.txt | cut -d ' ' -f 2)
+          echo "QUARK_VERSION=${quark_version}" >> $GITHUB_ENV
+          echo -e "$current_time, ${{ inputs.source_branch }}, ${{ inputs.testinfo }}, ${QUARK_VERSION} \n" >> testreports_history.md
           pip install pandas tabulate
           python update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }} --repo ${{ github.repository }}
           index_path=$(dirname "${{ steps.get_subdir.outputs.target_subdir }}")
@@ -89,7 +92,11 @@ runs:
           git config --local user.email "yuzho@users.noreply.github.com"
           git fetch origin
           git merge -X ours origin/${{ inputs.page_branch }}
-          git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
+          if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
+            git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${QUARK_VERSION}"
+          else
+            git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
+          fi
           git push origin ${{ inputs.page_branch }}
           git config --local --unset user.name
           git config --local --unset user.email
@@ -145,7 +152,11 @@ runs:
           git config --local user.name "yuzho"
           git config --local user.email "yuzho@users.noreply.github.com"
           git pull
-          git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
+          if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
+            git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${QUARK_VERSION}"
+          else
+            git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
+          fi
           git push origin master
           git config --local --unset user.name
           git config --local --unset user.email
