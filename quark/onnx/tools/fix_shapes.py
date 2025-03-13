@@ -21,6 +21,9 @@ from pathlib import Path
 from onnx import helper, ModelProto
 from argparse import ArgumentParser, Namespace
 from typing import Dict, Tuple, Any, List
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 def parse_input_and_output_shapes(fix_shapes: str) -> Dict[str, List[int]]:
@@ -34,7 +37,7 @@ def parse_input_and_output_shapes(fix_shapes: str) -> Dict[str, List[int]]:
         if name_shape[1].startswith('[') and name_shape[1].endswith(']'):
             shapes.append([int(dim) for dim in name_shape[1][1:-1].split(',')])
         else:
-            print(
+            logger.info(
                 "Has Error: Plase Check the input shape format. like: 'input_1:[1,224,224,3];input_2:[1,96,96,3];output_1:[1, 1000];output_2:[1,10]'"
             )
             exit(-1)
@@ -68,10 +71,10 @@ def generate_random_data(input_model_path: str) -> Dict[str, np.ndarray[Any, Any
     input_info = sess.get_inputs()
     input_data = {}
 
-    for input in input_info:
-        input_name = input.name
-        input_shape = input.shape
-        input_dtype = input.type
+    for inp in input_info:
+        input_name = inp.name
+        input_shape = inp.shape
+        input_dtype = inp.type
 
         if input_dtype == 'tensor(int8)':
             dtype = np.int8
@@ -107,14 +110,33 @@ def generate_random_data(input_model_path: str) -> Dict[str, np.ndarray[Any, Any
 
 
 def infer_all_tensors_shape(input_model_path: str, save_as_external_data: bool = False) -> Dict[str, Tuple[int]]:
-    output_list = []
     model = onnx.load(input_model_path)
+
+    original_outputs = [output.name for output in model.graph.output]
+
+    intermediate_outputs = original_outputs[:]
+
+    tensor_names = set()
     for node in model.graph.node:
-        for tensor_name in node.input:
-            if tensor_name in model.graph.input:
-                continue
-            model.graph.output.extend([onnx.ValueInfoProto(name=tensor_name)])
-            output_list.append(tensor_name)
+        for tensor_name in node.output:
+            if tensor_name not in original_outputs:
+                tensor_names.add(tensor_name)
+
+    for tensor_name in tensor_names:
+        if not any(v.name == tensor_name for v in model.graph.value_info):
+            for tensor in model.graph.initializer:
+                if tensor_name == tensor.name:
+                    dtype = tensor.date_type
+                    value_info = helper.make_tensor_value_info(tensor_name, dtype, None)
+                    model.graph.value_info.append(value_info)
+
+    for info in model.graph.value_info:
+        shape = [dim.dim_value for dim in info.type.tensor_type.shape.dim]
+        if 0 in shape:
+            intermediate_outputs.append(info.name)
+            model.graph.output.append(info)
+
+    output_list = intermediate_outputs
 
     tmp_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
     tmp_model_path = Path(tmp_path.name).joinpath("all_tensors_output.onnx").as_posix()
@@ -160,18 +182,21 @@ def parse_args() -> Namespace:
 
 
 def fix_shapes(args: Namespace) -> None:
-    tmp_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
-    tmp_model_path = Path(tmp_path.name).joinpath("fixed_shapes.onnx").as_posix()
-    if args.fix_shapes:
-        temp_model = fix_input_and_output_shapes(args.input_model_path, args.fix_shapes)
-    else:
-        temp_model = onnx.load(args.input_model_path)
-    onnx.save(temp_model, tmp_model_path, save_as_external_data=args.save_as_external_data)
+    try:
+        tmp_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
+        tmp_model_path = Path(tmp_path.name).joinpath("fixed_shapes.onnx").as_posix()
+        if args.fix_shapes:
+            temp_model = fix_input_and_output_shapes(args.input_model_path, args.fix_shapes)
+        else:
+            temp_model = onnx.load(args.input_model_path)
+        onnx.save(temp_model, tmp_model_path, save_as_external_data=args.save_as_external_data)
 
-    tensor_name_shape_dict = infer_all_tensors_shape(tmp_model_path, args.save_as_external_data)
-    model = save_all_tensors_shape(tmp_model_path, tensor_name_shape_dict)
-    onnx.save(model, args.output_model_path, save_as_external_data=args.save_as_external_data)
-    print(f"Shapes fixed model is saved at {args.output_model_path}")
+        tensor_name_shape_dict = infer_all_tensors_shape(tmp_model_path, args.save_as_external_data)
+        model = save_all_tensors_shape(tmp_model_path, tensor_name_shape_dict)
+        onnx.save(model, args.output_model_path, save_as_external_data=args.save_as_external_data)
+        logger.info(f"Shapes fixed model is saved at {args.output_model_path}")
+    except Exception as e:
+        logger.warning(f"Fail to fix shapes of the input model {args.input_model_path} beacuse {e}, ")
 
 
 if __name__ == '__main__':
