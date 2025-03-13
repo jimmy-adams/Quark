@@ -68,7 +68,7 @@ def prepare_calib_and_eval_data(data_path: str) -> Tuple[str, str]:
     os.makedirs(evaluation_data_path, exist_ok=True)
     if not os.listdir(evaluation_data_path):
         print("The extraction will take a few minutes.")
-        result = subprocess.run(["tar", "-xzf", "val_images.tar.gz", "-C", "val_data"], capture_output=True, text=True)
+        result = subprocess.run(["tar", "-xzf", data_path, "-C", "val_data"], capture_output=True, text=True)
         print(result.stdout)
     if not os.listdir(calibration_data_path):
         files = os.listdir(evaluation_data_path)
@@ -141,7 +141,7 @@ def load_loader(model_name, data_dir, batch_size, workers):
                                               pin_memory=True)
     return data_loader
 
-def quantize_timm_model(model_name: str, calibration_data_path: str, input_model_path: str, quantized_model_path: str, config_name: str) -> None:
+def quantize_timm_model(model_name: str, calibration_data_path: str, input_model_path: str, quantized_model_path: str, config_name: str, use_gpu: bool = False) -> None:
     # `dr` (Data Reader) is an instance of ResNet50DataReader, which is a utility class that
     # reads the calibration data and prepares it for the quantization process.
     data_loader = load_loader(model_name, calibration_data_path, 100, 1)
@@ -149,6 +149,10 @@ def quantize_timm_model(model_name: str, calibration_data_path: str, input_model
 
     # Get quantization configuration
     quant_config = get_default_config(config_name)
+    if "ADAROUND" in config_name or "ADAQUANT" in config_name:
+        quant_config.extra_options["FastFinetune"]["DataSize"] = 20
+        if use_gpu:
+            quant_config.extra_options["FastFinetune"]["OptimDevice"] = "cuda:0"
     config = Config(global_quant_config=quant_config)
     print(f"The configuration for quantization is {config}")
 
@@ -239,7 +243,7 @@ def main(args: argparse.Namespace) -> None:
         calibration_data_path, evaluation_data_path = prepare_calib_and_eval_data(args.data_path)
     if args.calib_data_path and args.eval_data_path:
         calibration_data_path, evaluation_data_path = args.calib_data_path, args.eval_data_path
-    quantize_timm_model(args.model_name, calibration_data_path, input_model_path, quantized_model_path, args.config)
+    quantize_timm_model(args.model_name, calibration_data_path, input_model_path, quantized_model_path, args.config, args.gpu)
     evaluate_quantized_timm_model(args.model_name, quantized_model_path, evaluation_data_path, args.gpu)
 
 def parse_args() -> Namespace:

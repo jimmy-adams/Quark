@@ -18,11 +18,22 @@ The Quark ONNX example has the following parts:
 Pip Requirements
 ----------------
 
-Install the necessary Python packages:
+Install the necessary Python packages (using CPU as default):
 
 ::
 
    python -m pip install -r requirements.txt
+
+If you want to use GPU, use the following command instead:
+
+.. code:: bash
+
+   python -m pip install -r requirements_gpu.txt
+
+.. note::
+
+   The difference between using CPU and GPU lies in whether CUDA acceleration is used during model evaluation.
+
 
 Prepare Data
 ------------
@@ -70,13 +81,27 @@ This command first generates a float model in the **models** folder. Next, it pr
 
    python quantize_timm.py --model_name mobilenetv2_100.ra_in1k --data_path val_images.tar.gz --config XINT8
 
+If you want to use GPU, use the following command instead:
+
+.. code:: bash
+
+   python quantize_timm.py --model_name mobilenetv2_100.ra_in1k --data_path val_images.tar.gz --config XINT8 --gpu
+
 If you customize the calibration data and evaluation data, please use the command below. Assume that **calib_100** and **eval_50000** are your calibration and evaluation folders, respectively.
 
 ::
 
    python quantize_timm.py --model_name mobilenetv2_100.ra_in1k --calib_data_path calib_100 --eval_data_path eval_50000 --config XINT8
 
+If you want to use GPU, use the following command instead:
 
+.. code:: bash
+
+   python quantize_timm.py --model_name mobilenetv2_100.ra_in1k --calib_data_path calib_100 --eval_data_path eval_50000 --config XINT8 --gpu
+
+.. note::
+
+   If using AdaRound or AdaQuant, utilizing a GPU will also accelerate the finetune process.
 
 
 Results
