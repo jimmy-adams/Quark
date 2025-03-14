@@ -205,8 +205,8 @@ Preparation
 
 For Llama2 models, download the HF Llama2 checkpoint. The Llama2 models checkpoint can be accessed by submitting a permission request to Meta. For additional details, see the Llama2 page on Huggingface. Upon obtaining permission, download the checkpoint to the `[llama checkpoint folder]`.
 
-Quantization & Export Scripts
------------------------------
+Quantization & Export Scripts & Import Scripts
+----------------------------------------------
 
 You can run the following Python scripts in the current path. Here we use Llama as an example.
 
@@ -226,6 +226,8 @@ Recipe 1: Evaluation of Llama Float16 Model without Quantization
 Recipe 2: FP8 (OCP fp8_e4m3) Quantization & Json_SafeTensors_Export with KV Cache
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+If you want to export the autofp8 format for use in downstream libraries such as vLLM, please add '--custom_mode fp8'.
+
 .. code-block:: bash
 
    python3 quantize_quark.py --model_dir [llama checkpoint folder] \
@@ -237,6 +239,8 @@ Recipe 2: FP8 (OCP fp8_e4m3) Quantization & Json_SafeTensors_Export with KV Cach
 
 Recipe 3: INT Weight-Only Quantization & Json_SafeTensors_Export with AWQ
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If you want to export the autoawq format, please add '--custom_mode awq'.
 
 .. code-block:: bash
 
@@ -338,6 +342,18 @@ The command above is weight-only quantization. If you want activations to be qua
                              --output_dir output_dir \
                              --quant_scheme w_mx6_a_mx6 \
                              --num_calib_data 16
+
+Recipe 9: Import Quantized Model & Evaluation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The quantized model can be imported and evaluated:
+
+.. code-block:: bash
+
+   python3 quantize_quark.py --model_dir [llama checkpoint folder] \
+                             --import_model_dir [path to quantized model] \
+                             --model_reload \
+                             --import_file_format hf_format
 
 .. note::
 
