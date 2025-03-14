@@ -134,36 +134,46 @@ class Pack_4_bits(PackMethod):
 
         to_pack = self.transpose(to_pack)
 
+        org_ndim = to_pack.ndim
+        if org_ndim == 1:
+            to_pack = to_pack.unsqueeze(0)
         if reorder:
             order_map = [0, 2, 4, 6, 1, 3, 5, 7]
         else:
             order_map = [0, 1, 2, 3, 4, 5, 6, 7]
         pack_num = 8
         if to_pack.ndim == 2:
-            packed = torch.zeros(to_pack.shape[0],
-                                 to_pack.shape[1] // pack_num,
-                                 dtype=torch.int32,
-                                 device=to_pack.device)
-            new_c = to_pack.shape[1] // pack_num
-            for c in range(new_c):
+            new_channel_num = (to_pack.shape[1] + pack_num - 1) // pack_num
+            remainder_num = to_pack.shape[1] % pack_num
+            packed = torch.zeros(to_pack.shape[0], new_channel_num, dtype=torch.int32, device=to_pack.device)
+            for c in range(new_channel_num):
                 for i in range(pack_num):
+                    # for padding
+                    if remainder_num != 0 and c + 1 == new_channel_num and i + 1 == pack_num:
+                        int4_list: list[int] = []
+                        for i in range(pack_num):
+                            # split int32 to 8 int4
+                            int4_value = (packed[0, c] >> (i * 4)) & 0xF
+                            int4_list.append(int(int4_value))
+                        int4_list[-1] = int(pack_num - remainder_num)
+                        for i, int4_value in enumerate(int4_list):  # type: ignore
+                            assert isinstance(int4_value, int)
+                            shift_value = (int4_value & 0xF) << (i * 4)
+                            packed[0, c] = torch.bitwise_or(packed[0, c], torch.tensor(shift_value, dtype=torch.int32))
+                    ##
                     # Use -3 as an example, high_position is 11111111,cause bit_or generate errors, so we can't use int4 directly
-                    packed_col = to_pack[:, c * pack_num + order_map[i]]
+                    idx = c * pack_num + order_map[i]
+                    # skip padding data
+                    if idx >= to_pack.shape[1]:
+                        continue
+                    packed_col = to_pack[:, idx]
                     if self.dtype == "int4":
                         packed_col = packed_col & 0x0F
                     packed[:, c] = torch.bitwise_or(packed[:, c], torch.bitwise_left_shift(packed_col, i * 4))
         elif to_pack.ndim == 0:
             packed = to_pack.to(torch.int32)
-        else:
-            packed = torch.zeros(to_pack.shape[0] // pack_num, dtype=torch.int32, device=to_pack.device)
-            new_c = to_pack.shape[0] // pack_num
-            for c in range(new_c):
-                for i in range(pack_num):
-                    # Use -3 as an example, high_position is 11111111,cause bit_or generate errors, so we can't use int4 directly
-                    packed_col = to_pack[c * pack_num + order_map[i]]
-                    if self.dtype == "int4":
-                        packed_col = packed_col & 0x0F
-                    packed[c] = torch.bitwise_or(packed[c], torch.bitwise_left_shift(packed_col, i * 4))
+        if org_ndim == 1:
+            packed = packed.squeeze(0)
 
         return packed
 
@@ -173,6 +183,9 @@ class Pack_4_bits(PackMethod):
 
         shifts = torch.tensor([0, 4, 8, 12, 16, 20, 24, 28], device=to_unpack.device)
         ORDER = [0, 4, 1, 5, 2, 6, 3, 7]
+        org_ndim = to_unpack.ndim
+        if org_ndim == 1:
+            to_unpack = to_unpack.unsqueeze(0)
         if to_unpack.ndim == 2:
             unpacked = (to_unpack.unsqueeze(-1) >> shifts.view(1, 1, -1)).view(to_unpack.shape[0], -1).to(torch.int8)
             if reorder:
@@ -184,17 +197,7 @@ class Pack_4_bits(PackMethod):
                 order_tensor = order_tensor.view(-1, 8)
                 order_tensor = order_tensor[:, ORDER].view(-1)
                 unpacked = unpacked[:, order_tensor]
-        elif to_unpack.ndim == 1:
-            unpacked = (to_unpack.unsqueeze(-1) >> shifts.view(1, -1)).view(-1).to(torch.int8)
-            if reorder:
-                order_tensor = torch.arange(
-                    unpacked.shape[-1],
-                    dtype=torch.int32,
-                    device=unpacked.device,
-                )
-                order_tensor = order_tensor.view(-1, 8)
-                order_tensor = order_tensor[:, ORDER].view(-1)
-                unpacked = unpacked[order_tensor]
+
         elif to_unpack.ndim == 0:
             unpacked = to_unpack
 
@@ -204,9 +207,15 @@ class Pack_4_bits(PackMethod):
         if self.dtype == "int4":
             mask = (unpacked & 0x08).bool()
             unpacked[mask] = unpacked[mask] | 0xF0
-
+        # for padding
+        if unpacked.dim() == 2 and unpacked[0][-1] != 0 and unpacked[:, -unpacked[0][-1]:].sum() == unpacked[0][-1]:
+            slice_tuple = [slice(0, x) for x in unpacked.shape]
+            slice_tuple[1] = slice(0, -unpacked[0][-1])
+            unpacked = unpacked[slice_tuple]
+        ##
+        if org_ndim == 1:
+            unpacked = unpacked.squeeze(0)
         unpacked = self.transpose(unpacked)
-
         return unpacked
 
     def transpose(self, tensor: torch.Tensor) -> torch.Tensor:
