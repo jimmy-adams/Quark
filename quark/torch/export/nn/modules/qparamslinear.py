@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Optional, List, Dict, Tuple
+from typing import Any, Optional, List, Dict, Tuple, Union
 import torch
 from torch import nn
 from torch.nn.parameter import Parameter
@@ -18,7 +18,7 @@ from quark.torch.export.constants import AWQ_LOAD_MAP, LOAD_MAP, SAVE_MAP, AWQ_S
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
 from collections import OrderedDict
 
-SCALE_MM_IS_AVAILABLE = False
+SCALED_MM_AVAILABLE_DEV: Optional[str] = None
 
 
 def normalize_e4m3fn_to_e4m3fnuz(weight: torch.Tensor,
@@ -26,6 +26,7 @@ def normalize_e4m3fn_to_e4m3fnuz(weight: torch.Tensor,
                                  weight_scale: torch.Tensor,
                                  input_scale: Optional[torch.Tensor] = None
                                  ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
+    '''normalize_e4m3fn_to_e4m3fnuz for amd gpu'''
     assert weight.dtype == torch.float8_e4m3fn
     assert qinput.dtype == torch.float8_e4m3fn
     ROCM_FP8_NAN_AS_INT = -128
@@ -217,16 +218,49 @@ class QParamsLinear(QparamsOperator):
         qparamslinear = cls(linear=linear, custom_mode=custom_mode, pack_method=pack_method, quant_config=quant_config)
         return qparamslinear
 
+    def can_use_fp8_kernel(self) -> bool:
+        '''check use_fp8_kernel or not'''
+        # pertensor only now, w and inp should be quantized
+        if SCALED_MM_AVAILABLE_DEV is None:
+            return False
+
+        if not (self.input_quantizer and self.weight_quantizer):
+            return False
+
+        input_qspec = self.input_quantizer.qspec
+        weight_qspec = self.weight_quantizer.qspec
+
+        conditions = [
+            input_qspec.dtype == Dtype.fp8_e4m3,
+            weight_qspec.dtype == Dtype.fp8_e4m3,
+            not input_qspec.is_dynamic,
+            not weight_qspec.is_dynamic,
+            input_qspec.qscheme == QSchemeType.per_tensor,
+            weight_qspec.qscheme == QSchemeType.per_tensor,
+        ]
+
+        return all(conditions)
+
     def forward(self, *args: Any, **kwargs: Any) -> torch.Tensor:
         '''
         Dequantizes quantized weight/bias, runs a linear in high precision and apply QDQ on the (input)activation/output if required.
         '''
         dtype = args[0].dtype
-        if self._custom_mode == "fp8" and SCALE_MM_IS_AVAILABLE:
-            # pertensor only
+        use_fp8_kernel = self.can_use_fp8_kernel()
+        if use_fp8_kernel:
             assert self.input_quantizer is not None
             assert self.weight_quantizer is not None
             input = args[0]
+            if self.bias is not None:
+                if dtype == torch.float32:
+                    raise ValueError("Bias is not supported when out_dtype is set to Float32")
+                if self.bias.dtype == torch.float32:
+                    # Bias must be either Half or BFloat16.
+                    bias = self.bias.to(torch.float16)
+                else:
+                    bias = self.bias.to(input.dtype)
+            else:
+                bias = None
 
             max_value = 448 if self.input_quantizer.qspec.dtype == Dtype.fp8_e4m3 else 57344
             input_2d = input.view(-1, input.shape[-1])
@@ -238,25 +272,25 @@ class QParamsLinear(QparamsOperator):
             output_shape = [*input.shape[:-1], weight.shape[1]]
             input_scale = self.input_quantizer.scale
             weight_scale = self.weight_quantizer.scale
-            assert weight_scale.numel() == 1
-            assert input_scale.numel() == 1
-            weight, qinput, weight_scale, input_scale = \
-                normalize_e4m3fn_to_e4m3fnuz(
-                            weight=weight,
-                            qinput=qinput,
-                            weight_scale=weight_scale,
-                            input_scale=input_scale)
+            if SCALED_MM_AVAILABLE_DEV == "hip":
+                weight, qinput, weight_scale, input_scale = \
+                    normalize_e4m3fn_to_e4m3fnuz(
+                                weight=weight,
+                                qinput=qinput,
+                                weight_scale=weight_scale,
+                                input_scale=input_scale)
 
-            if self.bias is not None:
-                bias = self.bias.to(input.dtype)
-            else:
-                bias = None
+            output: Union[Tuple[torch.Tensor, torch.Tensor], torch.Tensor]
+            # Both scale_a and scale_b must be float (fp32) tensors.
             output = torch._scaled_mm(qinput,
                                       weight,
                                       out_dtype=dtype,
-                                      scale_a=input_scale,
-                                      scale_b=weight_scale,
+                                      scale_a=input_scale.to(torch.float32),
+                                      scale_b=weight_scale.to(torch.float32),
                                       bias=bias)
+            # returns tuple for torch < 2.5 and a single value in torch >= 2.5
+            if type(output) is tuple and len(output) == 2:
+                output = output[0]
             quant_output: torch.Tensor = self._get_qoutput(output).to(dtype)  # type: ignore
             quant_output = quant_output.view(*output_shape)
         else:

@@ -48,17 +48,20 @@ __all__ = ["ModelExporter", "save_params", "ModelImporter"]
 logger = ScreenLogger(__name__)
 
 
-def check_scale_mm_is_available() -> bool:
-    scale_mm_is_available = False
+def check_scaled_mm_available_dev() -> Optional[str]:
+    '''
+    Determine if torch._scaled_mm is available, there are three return values, None, "hip", "cuda"
+    '''
+    scaled_mm_available_dev = None
 
     if not torch.cuda.is_available():
-        return False
+        return scaled_mm_available_dev
     if torch.version.cuda is not None:
         device = torch.device("cuda")
         compute_capability = torch.cuda.get_device_capability(device)
         major, minor = compute_capability
         if (major, minor) >= (9, 0) or (major == 8 and minor >= 9):
-            scale_mm_is_available = True
+            scaled_mm_available_dev = "cuda"
 
     elif torch.version.hip is not None:
         result = subprocess.run("rocminfo | grep -i 'gfx'", capture_output=True, text=True, shell=True)
@@ -69,16 +72,20 @@ def check_scale_mm_is_available() -> bool:
         output = result.stdout.strip()
         matches = re.findall(r"gfx(\d+)", output.lower())
 
-        scale_mm_is_available = True if len(matches) > 0 else False
+        scaled_mm_available_dev = "hip" if len(matches) > 0 else None
         for match in matches:
             version_number = int(match)
             if version_number < 940:
                 # In general, all video card models should be the same,
                 # All graphics cards must be eligible
-                scale_mm_is_available = False
+                scaled_mm_available_dev = None
                 break
-
-    return scale_mm_is_available
+        if scaled_mm_available_dev == "hip":
+            print(
+                "[Warning] When the dtype of your model is float32 and custom_mode = 'fp8', a version of torch (rocm) lower than 2.4.0 will result in calculation errors of 'torch._scaled_mm', \n"
+                "If you find that the ppl value is large, try to increase the version of torch. Besides, you should ensure your torch version matches your rocm to prevent errors."
+            )
+    return scaled_mm_available_dev
 
 
 class ModelExporter:
@@ -540,7 +547,7 @@ class ModelImporter:
         """
         This function uses the loaded state_dict and config to build the model
         """
-        quark.torch.export.nn.modules.qparamslinear.SCALE_MM_IS_AVAILABLE = check_scale_mm_is_available()
+        quark.torch.export.nn.modules.qparamslinear.SCALED_MM_AVAILABLE_DEV = check_scaled_mm_available_dev()
         if model_config.quantization_config is None:
             logger.info("This is a non-quantized model")
             return model
