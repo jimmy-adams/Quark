@@ -26,10 +26,21 @@ We start by specifying the model we want to quantize. For this PyTorch example, 
    model.eval()
    tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
 
-2. Define the data loader for calibration
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2. (Optional) Define the data loader for calibration
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-For this model, we use the ``DataLoader`` from PyTorch API with a dummy text sentence. This is used by both for weight only and dynamic quantization.
+The requirements of data loader are divided into two categories:
+
+**DataLoader not required**
+
+* Weight-only quantization (if advanced algorithms like AWQ are not used).
+* Weight and activation dynamic quantization (if advanced algorithms like AWQ are not used).
+* Advanced algorithms: Rotation.
+
+**DataLoader required**
+
+* Weight and activation static quantization.
+* Advanced algorithms: SmoothQuant, AWQ and GPTQ.
 
 .. code-block:: python
 
@@ -37,6 +48,8 @@ For this model, we use the ``DataLoader`` from PyTorch API with a dummy text sen
    text = "Hello, how are you?"
    tokenized_outputs = tokenizer(text, return_tensors="pt")
    calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
+
+Refer to :doc:`Adding Calibration Datasets <calibration_datasets>` to learn more about how to use calibration datasets efficiently.
 
 3. Set the quantization configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
