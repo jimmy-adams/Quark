@@ -1,0 +1,68 @@
+name: Coverity Scan
+on:
+ schedule:
+     - cron: "30 3 * * 3"
+ workflow_dispatch:
+jobs:
+  coverity:
+    name: Coverity for Quark
+    runs-on: [ROCm]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Assign CUDA_VISIBLE_DEVICES
+        id: assign_gpu
+        run: .github/scripts/assign_gpu.py
+
+      - name: Setup Coverity for Python
+        env:
+          CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+        run: |
+          docker run \
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -v /tools:/tools \
+          -v /proj:/proj \
+          -e PYTHON_VERSION=3.9 \
+          -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
+          -e GITHUB_RUN_NUMBER=${{ github.run_number }} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          rocm/pytorch \
+          $GITHUB_WORKSPACE/tools/ci/coverity_python_scan.sh
+
+      - name: Setup Coverity for C++
+        env:
+          CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+        run: |
+          docker run \
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -v /tools:/tools \
+          -v /proj:/proj \
+          -e PYTHON_VERSION=3.9 \
+          -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
+          -e GITHUB_RUN_NUMBER=${{ github.run_number }} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          rocm/pytorch \
+          $GITHUB_WORKSPACE/tools/ci/coverity_cpp_scan.sh
