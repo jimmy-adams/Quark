@@ -2602,6 +2602,7 @@ class ONNXQuantizedModel(object):
             logger.debug(f"output {tensor_name} of {node.name} was a isolate node")
             return None, None
 
+        # this assertion maybe uncessary, in some special cases
         assert (len(self.in_name_to_nodes[tensor_name]) == 1)
 
         q_candidate = self.in_name_to_nodes[tensor_name][0]
@@ -2663,6 +2664,9 @@ class ONNXQuantizedModel(object):
                     dq, q = self._find_node_input_qdq(node, tensor_name)
                     input_qdqs.append((dq, q))
                 node_struct['input_qdqs'] = input_qdqs
+                temp_input_dqs = [item[0] for item in input_qdqs]
+                if None in temp_input_dqs:
+                    break
 
                 output_qdqs = []
                 for tensor_name in node.output:
