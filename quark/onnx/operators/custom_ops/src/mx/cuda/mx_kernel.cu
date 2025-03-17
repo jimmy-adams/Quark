@@ -3,24 +3,17 @@
 // SPDX-License-Identifier: MIT
 //
 
+#include "bfp/cuda/bfp_kernel.h"
+#include "mx/cuda/mx_kernel.h"
 #include <stdio.h>
 #include <string>
 #include <cmath>
 #include <iostream>
-#include "bfp/cuda/bfp_kernel.h"
-#include "mx/cuda/mx_kernel.h"
-                                                                               
-#include "mx/funcs.cuh"  // Re-use the MX kernel of Quark-Torch
-
-#ifdef __HIP_PLATFORM_AMD__
-#include <hip/hip_runtime.h>
-#include <hiprand.h>
-#include <hiprand_kernel.h>
-#else
 #include <cuda.h>
 #include <curand_kernel.h>
 #include <cuda_runtime.h>
-#endif
+#include "mx/funcs.cuh"  // Re-use the MX kernel of Quark-Torch
+
 
 // Get a unsinged value of the biased exponent.
 __device__ uint32_t GetExponent_(float v) {

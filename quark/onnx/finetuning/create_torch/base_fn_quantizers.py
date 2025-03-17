@@ -15,14 +15,14 @@ library_path = os.path.split(get_library_path())[0]
 if library_path not in sys.path:
     sys.path.append(library_path)
 try:
-    import libvai_custom_op_cuda as custom_torch_ops_cuda  # type: ignore
+    import libcustom_ops_gpu as custom_torch_ops_gpu  # type: ignore
 except Exception:
-    custom_torch_ops_cuda = None
+    custom_torch_ops_gpu = None
 try:
     if platform.system().lower() == 'windows':
-        import vai_custom_op as custom_torch_ops  # type: ignore
+        import custom_ops as custom_torch_ops  # type: ignore
     else:
-        import libvai_custom_op as custom_torch_ops  # type: ignore
+        import libcustom_ops as custom_torch_ops  # type: ignore
 
 except Exception:
     custom_torch_ops = None
@@ -34,7 +34,7 @@ class BFPQuantDequantFunction(torch.autograd.Function):
     def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, bit_width: int, block_size: int, rounding_mode: int,
                 kernel_version: int) -> Any:
         if tensor.device.type == 'cuda':
-            return custom_torch_ops_cuda.bfp(tensor, bit_width, block_size, rounding_mode, kernel_version)
+            return custom_torch_ops_gpu.bfp(tensor, bit_width, block_size, rounding_mode, kernel_version)
         else:
             return custom_torch_ops.bfp(tensor, bit_width, block_size, rounding_mode, kernel_version)
 
@@ -51,8 +51,8 @@ class BFPPrimeQuantDequantFunction(torch.autograd.Function):
     def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, bit_width: int, block_size: int,
                 sub_block_size: int, sub_block_shift_bits: int, rounding_mode: int) -> Any:
         if tensor.device.type == 'cuda':
-            return custom_torch_ops_cuda.bfp_prime(tensor, bit_width, block_size, sub_block_size, sub_block_shift_bits,
-                                                   rounding_mode)
+            return custom_torch_ops_gpu.bfp_prime(tensor, bit_width, block_size, sub_block_size, sub_block_shift_bits,
+                                                  rounding_mode)
         else:
             return custom_torch_ops.bfp_prime(tensor, bit_width, block_size, sub_block_size, sub_block_shift_bits,
                                               rounding_mode)
@@ -156,7 +156,7 @@ class MXQuantDequantFunction(torch.autograd.Function):
     def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, block_size: int, ebits: int, mbits: int, emax: int,
                 max_norm: float, min_norm: float, rounding_mode: int) -> Any:
         if tensor.device.type == 'cuda':
-            return custom_torch_ops_cuda.mx(tensor, block_size, ebits, mbits, emax, max_norm, min_norm, rounding_mode)
+            return custom_torch_ops_gpu.mx(tensor, block_size, ebits, mbits, emax, max_norm, min_norm, rounding_mode)
         else:
             return custom_torch_ops.mx(tensor, block_size, ebits, mbits, emax, max_norm, min_norm, rounding_mode)
 

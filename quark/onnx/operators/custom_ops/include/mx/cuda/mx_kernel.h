@@ -2,7 +2,7 @@
 // Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 //
-#ifndef _INCLUDE_CUDA_MX_KERNEL_H__
+#ifndef _INCLUDE_CUDA_MX_KERNEL_H_
 #define _INCLUDE_CUDA_MX_KERNEL_H_
 
 void LaunchMXCUDAKernel(const float* input,

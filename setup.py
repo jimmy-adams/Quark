@@ -44,11 +44,10 @@ class CustomBdistWheel(_bdist_wheel):
             with open(record_path, 'a') as record_file:
                 library_dir = "quark/onnx/operators/custom_ops/lib"
                 library_files = [
-                    "libvai_custom_op.so",
-                    "libvai_custom_op_cuda.so",
-                    "libvai_custom_op_rocm.so",
-                    "vai_custom_op.dll",
-                    "vai_custom_op.pyd"
+                    "libcustom_ops.so",
+                    "libcustom_ops_gpu.so",
+                    "custom_ops.dll",
+                    "custom_ops.pyd"
                 ]
                 for library_file in library_files:
                     library_path = os.path.join(library_dir, library_file)

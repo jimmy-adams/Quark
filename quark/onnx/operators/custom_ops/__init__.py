@@ -6,7 +6,7 @@
 import os
 import platform
 
-from .build_vai_custom_op import compile_custom_op, get_library_path
+from .build_custom_ops import compile_library, get_library_path
 
 # All defined in custom_op_library.cc
 _COP_DOMAIN = "com.amd.quark"

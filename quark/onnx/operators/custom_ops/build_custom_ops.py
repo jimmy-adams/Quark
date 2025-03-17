@@ -20,7 +20,7 @@ logger = ScreenLogger(__name__)
 
 path = Path(__file__).parent
 folder_name = "lib"
-file_name = "libvai_custom_op"
+file_name = "libcustom_ops"
 
 
 def remove_compile_files(dir_path: str) -> None:
@@ -46,8 +46,8 @@ def is_library_file(file_path: str) -> bool:
 
 
 @log_errors
-def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str],
-                              extra_cflags: List[str]) -> Any:
+def compile_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str],
+                          extra_cflags: List[str]) -> Any:
     try:
         sources_list = [
             str(path / "src/custom_op_library.cc"),
@@ -63,7 +63,7 @@ def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cfl
         ]
         if '-DTORCH_OP' in extra_cflags:
             sources_list.append(str(path / "src/torch_ops.cc"))
-        logger.info("Starting custom_op compilation")
+        logger.info("Start compiling CPU version of custom ops library.")
         load(name=kernel_name,
              sources=sources_list,
              build_directory=compile_dir,
@@ -71,17 +71,17 @@ def compile_vai_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cfl
              extra_cflags=extra_cflags,
              extra_include_paths=[str(path / "include"), str(path / "src")],
              verbose=False)
-        logger.info("Custom_op compile success")
+        logger.info("CPU version of custom ops library compiled successfully.")
     except Exception as e:
         if isinstance(e, ImportError):
-            logger.info("Custom_op compile success")
+            logger.info("CPU version of custom ops library compiled successfully.")
         else:
-            raise RuntimeError("Custom_op compile error:" + str(e))
+            raise RuntimeError("CPU version of custom ops library compilation failed:" + str(e))
     return None
 
 
-def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str],
-                               extra_cflags: List[str]) -> Any:
+def compile_custom_op_gpu(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str],
+                          extra_cflags: List[str]) -> Any:
     extra_cflags.append("-DUSE_CUDA")
     extra_cuda_cflags.append("-DUSE_CUDA")
     try:
@@ -100,7 +100,7 @@ def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cf
         ]
         if '-DTORCH_OP' in extra_cflags:
             sources_list.append(str(path / "src/torch_ops.cc"))
-        logger.info("Starting custom_op_cuda compilation")
+        logger.info("Start compiling GPU version of custom ops library.")
         load(name=kernel_name,
              sources=sources_list,
              build_directory=compile_dir,
@@ -108,10 +108,11 @@ def compile_vai_custom_op_cuda(kernel_name: str, compile_dir: str, extra_cuda_cf
              extra_cflags=extra_cflags,
              extra_include_paths=[str(path / "include"), str(path / "src")],
              verbose=False)
-        logger.info("Custom_op_cuda compile success")
+        logger.info("GPU version of custom ops library compiled successfully.")
     except Exception as e:
-        logger.warning("Custom_op_cuda compile warning:" + str(e) + ", the custom_op will run on cpu")
-        logger.warning("Please check if the CUDA environment variables are set incorrectly.")
+        logger.warning("GPU version of custom ops library compilation failed:" + str(e) +
+                       ", the custom ops can only run on the CPU.")
+        logger.warning("Please check if the GPU environment variables are set correctly.")
     return None
 
 
@@ -121,24 +122,19 @@ def is_onnxruntime_version_greater_equal_than(target_version: str) -> bool:
 
 
 def get_platform_lib_name(device: str = "cpu") -> str:
-    assert device in ["cpu", "CPU", "cuda", "CUDA", "rocm",
-                      "ROCM"], "Valid devices are cpu/CPU or cuda/CUDA or rocm/ROCM, default is cpu."
+    assert device in ["cpu", "CPU", "gpu", "GPU", "rocm", "ROCM", "cuda",
+                      "CUDA"], "Valid devices are cpu/CPU, gpu/GPU, rocm/ROCM, and cuda/CUDA, default is cpu."
 
-    if device == "cuda" or device == "CUDA":
+    if device == "cpu" or device == "CPU":
         if platform.system().lower() == 'windows':
-            lib_name = "libvai_custom_op_cuda.pyd"
+            lib_name = file_name + ".pyd"
         else:
-            lib_name = "libvai_custom_op_cuda.so"
-    elif device == "rocm" or device == "ROCM":
-        if platform.system().lower() == 'windows':
-            lib_name = "libvai_custom_op_rocm.pyd"
-        else:
-            lib_name = "libvai_custom_op_rocm.so"
+            lib_name = file_name + ".so"
     else:
         if platform.system().lower() == 'windows':
-            lib_name = "libvai_custom_op.pyd"
+            lib_name = file_name + "_gpu.pyd"
         else:
-            lib_name = "libvai_custom_op.so"
+            lib_name = file_name + "_gpu.so"
     return lib_name
 
 
@@ -155,27 +151,25 @@ def get_library_path(device: str = "cpu") -> str:
 
     abs_lib_path = os.path.join(lib_path, lib_name)
     if not os.path.exists(abs_lib_path):
-        logger.warning(f"Lib {abs_lib_path} does NOT exist, may had not been compiled.")
+        logger.warning(f"The custom ops library {abs_lib_path} does NOT exist.")
 
     return abs_lib_path
 
 
-def compile_custom_op() -> None:
+def compile_library() -> None:
     start_time = time.time()
 
     logging.basicConfig(level=logging.INFO, force=True)
-    logger.info("Custom Op compilation start.")
+    logger.info("Checking custom ops library ...")
 
     extra_cflags = []
     include_path_prefix = "-I" + str(path)
     ort_include = "/include/onnxruntime-1.17.0/onnxruntime"
-    shared_include = "/../../../torch/kernel/hw_emulation/csrc/"
     extra_cflags.append(include_path_prefix + "/include")
     extra_cflags.append(include_path_prefix + "/src")
     extra_cflags.append(include_path_prefix + ort_include)
     extra_cflags.append(include_path_prefix + ort_include + "/core/session")
     extra_cflags.append(include_path_prefix + "/include/gsl-4.0.0")
-    extra_cflags.append(include_path_prefix + shared_include)
     if platform.system().lower() == 'linux':
         extra_cflags.append("-DTORCH_OP")
     elif platform.system().lower() == 'windows':
@@ -186,7 +180,6 @@ def compile_custom_op() -> None:
     extra_cuda_cflags.append(include_path_prefix + ort_include)
     extra_cuda_cflags.append(include_path_prefix + ort_include + "/core/session")
     extra_cuda_cflags.append(include_path_prefix + "/include/gsl-4.0.0")
-    extra_cuda_cflags.append(include_path_prefix + shared_include)
 
     try:
         abs_lib_path = get_library_path("cpu")
@@ -198,7 +191,7 @@ def compile_custom_op() -> None:
                 os.makedirs(compile_cpu_dir)
 
             # Compile the library
-            compile_vai_custom_op_cpu(file_name, str(compile_cpu_dir), extra_cuda_cflags, extra_cflags)
+            compile_custom_op_cpu(file_name, str(compile_cpu_dir), extra_cuda_cflags, extra_cflags)
 
             # Copy to the target folder
             platform_lib_name = get_platform_lib_name("cpu")
@@ -209,16 +202,16 @@ def compile_custom_op() -> None:
 
             remove_compile_files(compile_cpu_dir)
         else:
-            logger.info("The custom_op already exists.")
-            logger.debug("Please reinstall Quark if the source code of custom_op has updated.")
+            logger.info("The CPU version of custom ops library already exists.")
+            logger.debug("Please reinstall Quark if the source code of CPU version custom ops library has updated.")
 
-        # Only on not windows and enable cuda to compile custom_op
+        # Only not on Windows and device is available to compile gpu custom op
         if torch.cuda.is_available() and platform.system().lower() != 'windows':
             capability = torch.cuda.get_device_capability(0)
             arch_list = f"{capability[0]}.{capability[1]}"
             os.environ['TORCH_CUDA_ARCH_LIST'] = arch_list
 
-            abs_lib_path = get_library_path("cuda")
+            abs_lib_path = get_library_path("gpu")
             if not is_library_file(abs_lib_path):
                 compile_gpu_dir = os.path.join(str(path), "build_gpu")
 
@@ -227,26 +220,26 @@ def compile_custom_op() -> None:
                     os.makedirs(compile_gpu_dir)
 
                 # Compile the library
-                compile_vai_custom_op_cuda(file_name + "_cuda", str(compile_gpu_dir), extra_cuda_cflags, extra_cflags)
+                compile_custom_op_gpu(file_name + "_gpu", str(compile_gpu_dir), extra_cuda_cflags, extra_cflags)
 
                 # Copy to the target folder
-                platform_lib_name = get_platform_lib_name("cuda")
+                platform_lib_name = get_platform_lib_name("gpu")
                 shutil.copyfile(os.path.join(compile_gpu_dir, platform_lib_name), abs_lib_path)
 
                 remove_compile_files(compile_gpu_dir)
             else:
-                logger.info("The custom_op_cuda already exists.")
-                logger.debug("Please reinstall Quark if the source code of custom_op_cuda has updated.")
+                logger.info("The GPU version of custom ops library already exists.")
+                logger.debug("Please reinstall Quark if the source code of GPU version custom ops library has updated.")
 
     except Exception as e:
-        logger.warning(f"Compile custom_op failed: {e}")
+        logger.warning(f"Custom ops library compilation failed: {e}.")
 
-    logger.info("Custom Op compilation already complete.")
+    logger.info("Checked custom ops library.")
 
     end_time = time.time()
     execution_time = end_time - start_time
-    logger.debug("Ending the custom_op kernel compilation. Total time: {:.4f} seconds".format(execution_time))
+    logger.debug("Total time for compilation: {:.4f} seconds.".format(execution_time))
 
 
-# compile the custom_op
-compile_custom_op()
+# compile the custom ops library
+compile_library()
