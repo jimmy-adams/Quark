@@ -420,6 +420,22 @@ def quantize_static(
         topo_model.topological_sort()
         model = topo_model.model
 
+    if 'FixShapes' in extra_options:
+        from .tools.fix_shapes import fix_input_and_output_shapes, infer_all_tensors_shape, save_all_tensors_shape
+        fix_name_shape = extra_options['FixShapes']
+
+        try:
+            tmp_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
+            tmp_model_path = Path(tmp_path.name).joinpath("fixed_shapes.onnx").as_posix()
+            temp_model = fix_input_and_output_shapes(model_input, fix_name_shape)
+            onnx.save(temp_model, tmp_model_path, save_as_external_data=use_external_data_format)
+            tensor_name_shape_dict = infer_all_tensors_shape(tmp_model_path, use_external_data_format)
+            model = save_all_tensors_shape(tmp_model_path, tensor_name_shape_dict)
+            onnx.save(model, model_input, save_as_external_data=use_external_data_format)
+        except Exception as e:
+            logger.warning(f"Fail to fix shapes of the quantized model beacuse {e}"
+                           "skip fixing shapes for the quantized model.")
+
     if include_cle:
         cle_balance_method = "max"
         cle_steps = 1
@@ -950,18 +966,6 @@ def quantize_static(
         quant_model = bias_correction(model_input, model_output, use_external_data_format, cached_data_reader,
                                       activation_type, calibrate_method, extra_options)
         onnx.save(quant_model, model_output)
-
-    if 'FixShapes' in extra_options:
-        from .tools.fix_shapes import fix_input_and_output_shapes, infer_all_tensors_shape, save_all_tensors_shape
-        fix_name_shape = extra_options['FixShapes']
-
-        tmp_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
-        tmp_model_path = Path(tmp_path.name).joinpath("fixed_shapes.onnx").as_posix()
-        temp_model = fix_input_and_output_shapes(model_output, fix_name_shape)
-        onnx.save(temp_model, tmp_model_path, save_as_external_data=use_external_data_format)
-        tensor_name_shape_dict = infer_all_tensors_shape(tmp_model_path, use_external_data_format)
-        model = save_all_tensors_shape(tmp_model_path, tensor_name_shape_dict)
-        onnx.save(model, model_output, save_as_external_data=use_external_data_format)
 
     if include_auto_mp:
         from quark.onnx.mprecision.auto_mixprecision import auto_mixprecision
