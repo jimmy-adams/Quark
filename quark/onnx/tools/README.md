@@ -12,11 +12,14 @@ Since the quark.onnx tool only supports float32 models quantization currently, c
 Use the convert_fp16_to_fp32 tool to convert a float16 model to a float32 model:
 
 ```bash
-python -m pip install onnxsim
 python -m quark.onnx.tools.convert_fp16_to_fp32 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_32_ONNX_MODEL_PATH
 ```
 
-**Note**: When using convert_fp16_to_fp32 in quark.onnx, it requires onnxsim to simplify the ONNX model. Please make sure that onnxsim is installed by using 'python -m pip install onnxsim'.
+If the input model is larger than 2GB, please use this command instead.
+
+```bash
+python -m quark.onnx.tools.convert_fp16_to_fp32 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_32_ONNX_MODEL_PATH --save_as_external_data
+```
 
 ## Convert a float32 model to a float16 model
 
@@ -25,18 +28,20 @@ Since the quark.onnx tool supports both float32 and float16 models quantization 
 Use the convert_fp32_to_fp16 tool to convert a float32 model to a float16 model:
 
 ```bash
-python -m pip install onnxsim
 python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_16_ONNX_MODEL_PATH
+```
+
+If the input model is larger than 2GB, please use this command instead.
+
+```bash
+python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_16_ONNX_MODEL_PATH --save_as_external_data
 ```
 
 Use the convert_fp32_to_fp16 tool to convert a float32 model to a float16 model with inputs and outputs types maintain the float32 data type:
 
 ```bash
-python -m pip install onnxsim
 python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_16_ONNX_MODEL_PATH --keep_io_types
 ```
-
-**Note**: When using convert_fp32_to_fp16 in quark.onnx, it requires onnxsim to simplify the ONNX model. Please make sure that onnxsim is installed by using 'python -m pip install onnxsim'.
 
 ## Convert a float32 model to a bfloat16 model
 
@@ -46,6 +51,12 @@ Use the convert_fp32_to_bf16 tool to convert a float32 model to a bfloat16 model
 
 ```bash
 python -m quark.onnx.tools.convert_fp32_to_bf16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFLOAT_16_ONNX_MODEL_PATH --format $BFLOAT_FORMAT
+```
+
+If the input model is larger than 2GB, please use this command instead.
+
+```bash
+python -m quark.onnx.tools.convert_fp32_to_bf16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFLOAT_16_ONNX_MODEL_PATH --format $BFLOAT_FORMAT --save_as_external_data
 ```
 
 ## Convert a float16 model to a bfloat16 model
@@ -58,6 +69,12 @@ Use the convert_fp16_to_bf16 tool to convert a float16 model to a bfloat16 model
 python -m quark.onnx.tools.convert_fp16_to_bf16 --input $FLOAT_16_ONNX_MODEL_PATH --output $BFLOAT_16_ONNX_MODEL_PATH --format $BFLOAT_FORMAT
 ```
 
+If the input model is larger than 2GB, please use this command instead.
+
+```bash
+python -m quark.onnx.tools.convert_fp16_to_bf16 --input $FLOAT_16_ONNX_MODEL_PATH --output $BFLOAT_16_ONNX_MODEL_PATH --format $BFLOAT_FORMAT --save_as_external_data
+```
+
 ## Convert a float32 model to a bfp16 model
 
 Since there are more and more bfp16 deployment demands. We need a conversion tool to directly convert a float32 model to a bfp16 model.
@@ -68,6 +85,12 @@ Use the convert_fp32_to_bfp16 tool to convert a float32 model to a bfp16 model:
 python -m quark.onnx.tools.convert_fp32_to_bfp16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH
 ```
 
+If the input model is larger than 2GB, please use this command instead.
+
+```bash
+python -m quark.onnx.tools.convert_fp32_to_bfp16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH --save_as_external_data
+```
+
 ## Convert a float16 model to a bfp16 model
 
 Since there are more and more bfp16 deployment demands. We need a conversion tool to directly convert a float16 model to a bfp16 model.
@@ -76,6 +99,12 @@ Use the convert_fp16_to_bfp16 tool to convert a float16 model to a bfp16 model:
 
 ```bash
 python -m quark.onnx.tools.convert_fp16_to_bfp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH
+```
+
+If the input model is larger than 2GB, please use this command instead.
+
+```bash
+python -m quark.onnx.tools.convert_fp16_to_bfp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH --save_as_external_data
 ```
 
 ## Convert a NCHW input model to a NHWC model

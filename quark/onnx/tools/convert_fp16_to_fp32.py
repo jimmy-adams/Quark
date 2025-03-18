@@ -44,8 +44,9 @@ from argparse import ArgumentParser, Namespace
 
 def parse_args() -> Namespace:
     parser = ArgumentParser("float16Converter")
-    parser.add_argument("input", type=str)
-    parser.add_argument("output", type=str)
+    parser.add_argument("input", type=str, required=True)
+    parser.add_argument("output", type=str, required=True)
+    parser.add_argument('--save_as_external_data', action='store_true')
     args, _ = parser.parse_known_args()
     return args
 
@@ -61,7 +62,7 @@ def convert(args: Namespace) -> None:
         print(f"Fail to Simplify ONNX model because of {e}.")
         model_simp = model_fp32
 
-    onnx.save(model_simp, args.output)
+    onnx.save(model_simp, args.output, save_as_external_data=args.save_as_external_data)
     print(f"Convert the float16 model {args.input} to the float32 model {args.output}.")
 
 

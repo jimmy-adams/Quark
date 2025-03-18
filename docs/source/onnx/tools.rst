@@ -1,6 +1,30 @@
 Tools
 =====
 
+Convert a float32 model to a float16 model
+------------------------------------------
+
+Since the quark.onnx tool supports both float32 and float16 models quantization currently, converting a model from float32 to float16 is required when quantizing a float32 model.
+
+Use the convert_fp32_to_fp16 tool to convert a float32 model to a float16 model:
+
+.. code-block:: bash
+
+    python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_16_ONNX_MODEL_PATH
+
+If the input model is larger than 2GB, please use this command instead.
+
+.. code-block:: bash
+
+    python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_16_ONNX_MODEL_PATH --save_as_external_data
+
+Use the convert_fp32_to_fp16 tool to convert a float32 model to a float16 model with inputs and outputs types maintain the float32 data type:
+
+.. code-block:: bash
+
+    python -m quark.onnx.tools.convert_fp32_to_fp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_16_ONNX_MODEL_PATH --keep_io_types
+
+
 Convert a Float32 Model to a BFloat16 Model
 -------------------------------------------
 
@@ -18,6 +42,12 @@ Use the ``convert_fp32_to_bf16`` tool to convert a Float32 model to a BFloat16 m
 .. code-block:: bash
 
     python -m quark.onnx.tools.convert_fp32_to_bf16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFLOAT_16_ONNX_MODEL_PATH --format $BFLOAT_FORMAT
+
+If the input model is larger than 2GB, please use this command instead.
+
+.. code-block:: bash
+
+    python -m quark.onnx.tools.convert_fp32_to_bf16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFLOAT_16_ONNX_MODEL_PATH --format $BFLOAT_FORMAT --save_as_external_data
 
 Convert a Float16 Model to a BFloat16 Model
 -------------------------------------------
@@ -37,6 +67,12 @@ Use the ``convert_fp16_to_bf16`` tool to convert a Float16 model to a BFloat16 m
 
     python -m quark.onnx.tools.convert_fp16_to_bf16 --input $FLOAT_16_ONNX_MODEL_PATH --output $BFLOAT_16_ONNX_MODEL_PATH --format $BFLOAT_FORMAT
 
+If the input model is larger than 2GB, please use this command instead.
+
+.. code-block:: bash
+
+    python -m quark.onnx.tools.convert_fp16_to_bf16 --input $FLOAT_16_ONNX_MODEL_PATH --output $BFLOAT_16_ONNX_MODEL_PATH --format $BFLOAT_FORMAT --save_as_external_data
+
 Convert a Float16 Model to a Float32 Model
 ------------------------------------------
 
@@ -47,13 +83,13 @@ Float32 model:
 
 .. code-block:: bash
 
-    python -m pip install onnxsim
     python -m quark.onnx.tools.convert_fp16_to_fp32 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_32_ONNX_MODEL_PATH
 
+If the input model is larger than 2GB, please use this command instead.
 
-.. note::
+.. code-block:: bash
 
-    When using the ``convert_fp16_to_fp32`` tool in Quark ONNX, onnxsim is required to simplify the ONNX model. Ensure that onnxsim is installed by running ``python -m pip install onnxsim``
+    python -m quark.onnx.tools.convert_fp16_to_fp32 --input $FLOAT_16_ONNX_MODEL_PATH --output $FLOAT_32_ONNX_MODEL_PATH --save_as_external_data
 
 Convert a Float32 Model to a BFP16 Model
 ----------------------------------------
@@ -66,6 +102,12 @@ Use the ``convert_fp32_to_bfp16`` tool to convert a Float32 model to a BFP16 mod
 
     python -m quark.onnx.tools.convert_fp32_to_bfp16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH
 
+If the input model is larger than 2GB, please use this command instead.
+
+.. code-block:: bash
+
+    python -m quark.onnx.tools.convert_fp32_to_bfp16 --input $FLOAT_32_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH --save_as_external_data
+
 Convert a Float16 Model to a BFP16 Model
 ----------------------------------------
 
@@ -76,6 +118,12 @@ Use the ``convert_fp16_to_bfp16`` tool to convert a Float16 model to a BFP16 mod
 .. code-block:: bash
 
     python -m quark.onnx.tools.convert_fp16_to_bfp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH
+
+If the input model is larger than 2GB, please use this command instead.
+
+.. code-block:: bash
+
+    python -m quark.onnx.tools.convert_fp16_to_bfp16 --input $FLOAT_16_ONNX_MODEL_PATH --output $BFP_16_ONNX_MODEL_PATH --save_as_external_data
 
 Convert Quark extended custom ops to deprecated Vitis custom ops
 ----------------------------------------------------------------

@@ -949,6 +949,14 @@ def quantize_static(
 
             remove_qdq_between_ops(quantizer.model.model, between_ops)
 
+        if extra_options.get('BF16QDQToCast', extra_options.get('EnableVaimlBF16', False)):
+            from .tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
+            quantizer.model.model = replace_bfloat16_qdq_cast(quantizer.model.model)
+
+        if extra_options.get('EnableVaimlBF16', False):
+            from .tools.remove_bf16_cast import remove_bf16_cast
+            quantizer.model.model = remove_bf16_cast(quantizer.model.model)
+
         quantizer.model.save_model_to_file(model_output, use_external_data_format)
 
     if quantize_fp16 and use_fp32_scale:
@@ -996,18 +1004,6 @@ def quantize_static(
         from .tools.insert_clip_bfloat16_qdq import insert_clip_bfloat16_qdq
         model = insert_clip_bfloat16_qdq(model)
         onnx.save(model, model_output)
-
-    if extra_options.get('BF16QDQToCast', extra_options.get('EnableVaimlBF16', False)):
-        from .tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
-        quant_model = onnx.load(model_output)
-        quant_model = replace_bfloat16_qdq_cast(quant_model)
-        onnx.save(quant_model, model_output)
-
-    if extra_options.get('EnableVaimlBF16', False):
-        from .tools.remove_bf16_cast import remove_bf16_cast
-        quant_model = onnx.load(model_output)
-        quant_model = remove_bf16_cast(quant_model)
-        onnx.save(quant_model, model_output)
 
     # This optimization should after calibration
     convert_clip_to_relu = False

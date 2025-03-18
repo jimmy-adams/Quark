@@ -111,6 +111,8 @@ def convert(args: Namespace) -> None:
         onnx.save_model(fp32_model, fp32_input_path, save_as_external_data=args.save_as_external_data)
         config_copy = copy.deepcopy(BF16_CONFIG)
         config_copy.extra_options["UseRandomData"] = True
+        if args.save_as_external_data:
+            config_copy.use_external_data_format = True
         if args.format == "with_cast":
             config_copy.extra_options['BF16QDQToCast'] = True
         if args.format == "simulate_bf16":
