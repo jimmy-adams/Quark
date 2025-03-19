@@ -11,6 +11,7 @@ The Quark ONNX example has the following parts:
 
 -  `Pip requirements <#pip-requirements>`__
 -  `Prepare data <#prepare-data>`__
+-  `Infer the Float Model (Optional) <#infer-the-float-model-optional>`__
 -  `Provide Custom Calibration Data and Evaluation Data (Optional) <#provide-custom-calibration-data-and-evaluation-data-optional>`__
 -  `Quantization <#quantization>`__
 -  `Results <#results>`__
@@ -69,6 +70,21 @@ You can also customize the calibration data and evaluation data, the storage for
       -  ILSVRC2012_val_00001079.JPEG
       -  ILSVRC2012_val_00002663.JPEG
       -  …
+
+Infer the Float Model (Optional)
+--------------------------------
+
+You can use this command to infer the float model with evaluation data.
+
+.. code:: bash
+
+   python infer_float_timm_model.py --model_name mobilenetv2_100.ra_in1k --eval_data_path eval_data
+
+If you want to use GPU, use the following command instead:
+
+.. code:: bash
+
+   python infer_float_timm_model.py --model_name mobilenetv2_100.ra_in1k --eval_data_path eval_data --gpu
 
 Quantization
 ------------
