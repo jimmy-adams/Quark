@@ -2,7 +2,7 @@ datasets
 evaluate
 immutabledict
 langdetect
-lm-eval
+lm-eval>=0.4.8
 nltk>= 3.9.1
 numpy==1.26.4
 onnx

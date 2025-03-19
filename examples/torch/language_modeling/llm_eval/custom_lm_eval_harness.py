@@ -11,7 +11,7 @@ import json
 from transformers import AutoConfig
 from typing import Optional, Union
 
-from lm_eval import utils
+from lm_eval import evaluator
 from lm_eval.models.huggingface import HFLM
 from lm_eval.api.model import LM
 from lm_eval.models.utils import (
@@ -24,7 +24,7 @@ from onnxruntime import InferenceSession
 from quark.torch import ModelImporter
 
 
-eval_logger = utils.eval_logger
+eval_logger = evaluator.eval_logger
 
 
 """

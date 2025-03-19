@@ -9,7 +9,7 @@ import onnxruntime_genai as og
 import random
 import numpy as np
 import json
-from lm_eval.utils import (
+from lm_eval.evaluator import (
     eval_logger,
 )
 
