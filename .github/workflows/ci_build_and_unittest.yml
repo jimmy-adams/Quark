@@ -53,10 +53,6 @@ jobs:
 
   build-install-test:
     # The tests on PR commits are only run on python 3.9.
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.9"]
 
     runs-on: ROCm
     needs: prepare
@@ -111,7 +107,7 @@ jobs:
         -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
         -e TEST_TARGET=${TARGET} \
         -e BRANCH=${BRANCH} \
-        -e PYTHON_VERSION=${{ matrix.python-version }} \
+        -e PYTHON_VERSION=3.9 \
         rocm/pytorch \
         $GITHUB_WORKSPACE/tools/ci/unit_test.sh
 
