@@ -149,12 +149,20 @@ class StaticScaledRealQuantizer(RealQuantizerBase):
 
         if self.real_quantized:
             # for weight, bias
-            X = pack_method.unpack(X, self.reorder)
+            X = pack_method.unpack(
+                X, self.reorder,
+                **({
+                    "origin_packed_axis_size": self.scale.shape[-1]
+                } if self.scale.shape != torch.Size([]) else {}))
             # Some quantization schemes do not use `zero_point`, hence initialized to `None`.
             zero_point = None
 
             if hasattr(self, "zero_point") and self.zero_point is not None:
-                zero_point = pack_method.unpack(self.zero_point, self.reorder)
+                zero_point = pack_method.unpack(
+                    self.zero_point, self.reorder,
+                    **({
+                        "origin_packed_axis_size": self.scale.shape[-1]
+                    } if self.scale.shape != torch.Size([]) else {}))
 
             if self.transpose_scale:
                 # transpose_scale of bias is always false in qparamslinear.py
@@ -168,7 +176,11 @@ class StaticScaledRealQuantizer(RealQuantizerBase):
             zero_point = None
 
             if hasattr(self, "zero_point") and self.zero_point is not None:
-                zero_point = pack_method.unpack(self.zero_point, self.reorder)
+                zero_point = pack_method.unpack(
+                    self.zero_point, self.reorder,
+                    **({
+                        "origin_packed_axis_size": self.scale.shape[-1]
+                    } if self.scale.shape != torch.Size([]) else {}))
 
             if self.transpose_scale:
                 scale = self.scale.data.t().contiguous()

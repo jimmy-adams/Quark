@@ -388,7 +388,12 @@ def from_float_and_dict(float_module: nn.Module,
             assert isinstance(weight_qspec.qscheme, QSchemeType), "weight_qspec.qscheme must be QSchemeType instance"
             assert isinstance(weight_qspec.dtype, Dtype), "weight_qspec.dtype must be Dtype instance"
             pack_method = create_pack_method(qscheme=weight_qspec.qscheme.value, dtype=weight_qspec.dtype.value)
-            weight_tensor = pack_method.unpack(weight_tensor, reorder)
+            weight_tensor = pack_method.unpack(
+                weight_tensor, reorder,
+                **({
+                    "origin_packed_axis_size": weight_scale.shape[-1]
+                } if weight_scale.shape != torch.Size([]) else {}))
+
             weight_tensor = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
                 weight_qspec.dtype.value, weight_tensor, weight_scale, weight_zero_point, weight_qspec.ch_axis,
                 weight_qspec.group_size, weight_qspec.qscheme.value)

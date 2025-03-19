@@ -39,7 +39,10 @@ class PackMethod:
     def pack(self, to_pack: torch.Tensor, reorder: bool) -> torch.Tensor:
         return to_pack
 
-    def unpack(self, to_unpack: torch.Tensor, reorder: bool) -> torch.Tensor:
+    def unpack(self,
+               to_unpack: torch.Tensor,
+               reorder: bool,
+               origin_packed_axis_size: Optional[int] = None) -> torch.Tensor:
         return to_unpack
 
     def transpose(self, tensor: torch.Tensor) -> torch.Tensor:
@@ -144,24 +147,10 @@ class Pack_4_bits(PackMethod):
         pack_num = 8
         if to_pack.ndim == 2:
             new_channel_num = (to_pack.shape[1] + pack_num - 1) // pack_num
-            remainder_num = to_pack.shape[1] % pack_num
             packed = torch.zeros(to_pack.shape[0], new_channel_num, dtype=torch.int32, device=to_pack.device)
             for c in range(new_channel_num):
                 for i in range(pack_num):
-                    # for padding
-                    if remainder_num != 0 and c + 1 == new_channel_num and i + 1 == pack_num:
-                        int4_list: list[int] = []
-                        for i in range(pack_num):
-                            # split int32 to 8 int4
-                            int4_value = (packed[0, c] >> (i * 4)) & 0xF
-                            int4_list.append(int(int4_value))
-                        int4_list[-1] = int(pack_num - remainder_num)
-                        for i, int4_value in enumerate(int4_list):  # type: ignore
-                            assert isinstance(int4_value, int)
-                            shift_value = (int4_value & 0xF) << (i * 4)
-                            packed[0, c] = torch.bitwise_or(packed[0, c], torch.tensor(shift_value, dtype=torch.int32))
-                    ##
-                    # Use -3 as an example, high_position is 11111111,cause bit_or generate errors, so we can't use int4 directly
+                    # Use -3 as an example, high_position is 11111111,cause bit_or generate errors, so we can't use int4 directly                    idx = c * pack_num + order_map[i]
                     idx = c * pack_num + order_map[i]
                     # skip padding data
                     if idx >= to_pack.shape[1]:
@@ -177,7 +166,10 @@ class Pack_4_bits(PackMethod):
 
         return packed
 
-    def unpack(self, to_unpack: torch.Tensor, reorder: bool = True) -> torch.Tensor:
+    def unpack(self,
+               to_unpack: torch.Tensor,
+               reorder: bool = True,
+               origin_packed_axis_size: Optional[int] = None) -> torch.Tensor:
         if to_unpack.ndim > 2:
             raise ValueError("Unpack: Only supports tensors with dimensions not greater than 2.")
 
@@ -207,15 +199,16 @@ class Pack_4_bits(PackMethod):
         if self.dtype == "int4":
             mask = (unpacked & 0x08).bool()
             unpacked[mask] = unpacked[mask] | 0xF0
-        # for padding
-        if unpacked.dim() == 2 and unpacked[0][-1] != 0 and unpacked[:, -unpacked[0][-1]:].sum() == unpacked[0][-1]:
-            slice_tuple = [slice(0, x) for x in unpacked.shape]
-            slice_tuple[1] = slice(0, -unpacked[0][-1])
-            unpacked = unpacked[slice_tuple]
-        ##
+
         if org_ndim == 1:
             unpacked = unpacked.squeeze(0)
         unpacked = self.transpose(unpacked)
+        if origin_packed_axis_size is not None and origin_packed_axis_size != unpacked.shape[0]:
+            if unpacked.dim() == 2:
+                unpacked = unpacked[:origin_packed_axis_size, :]
+            if unpacked.dim() == 1:
+                unpacked = unpacked[:origin_packed_axis_size]
+
         return unpacked
 
     def transpose(self, tensor: torch.Tensor) -> torch.Tensor:
@@ -249,7 +242,10 @@ class Pack_8_bits(PackMethod):
         else:
             return to_pack.to(torch.int8).contiguous()
 
-    def unpack(self, to_unpack: torch.Tensor, reorder: bool) -> torch.Tensor:
+    def unpack(self,
+               to_unpack: torch.Tensor,
+               reorder: bool,
+               origin_packed_axis_size: Optional[int] = None) -> torch.Tensor:
         to_unpack = self.transpose(to_unpack)
         return to_unpack.to(torch.int32).contiguous()
 
@@ -284,7 +280,11 @@ class Pack_mx_fp4(PackMethod):
         input_shape[-1] = input_shape[-1] // 33 * 17
         return ret.reshape(input_shape).transpose(axis, -1)
 
-    def unpack(self, tensor: torch.Tensor, reorder: bool, axis: int = -1) -> torch.Tensor:
+    def unpack(self,
+               tensor: torch.Tensor,
+               reorder: bool,
+               origin_packed_axis_size: Optional[int] = None,
+               axis: int = -1) -> torch.Tensor:
         input_shape = list(tensor.shape)
         input_shape[axis], input_shape[-1] = input_shape[-1], input_shape[axis]
         tensor = tensor.transpose(axis, -1)
@@ -352,7 +352,13 @@ class Pack_mx_fp6(PackMethod):
         input_shape[-1] = input_shape[-1] // 33 * 25
         return ret.reshape(input_shape).transpose(axis, -1)
 
-    def unpack(self, tensor: torch.Tensor, reorder: bool, axis: int = -1) -> torch.Tensor:
+    def unpack(
+        self,
+        tensor: torch.Tensor,
+        reorder: bool,
+        origin_packed_axis_size: Optional[int] = None,
+        axis: int = -1,
+    ) -> torch.Tensor:
         input_shape = list(tensor.shape)
         input_shape[axis], input_shape[-1] = input_shape[-1], input_shape[axis]
         tensor = tensor.transpose(axis, -1)
@@ -401,7 +407,10 @@ class Pack_fp4(PackMethod):
         tensor = (tensor[:, :, 0] << 4) + tensor[:, :, 1]
         return tensor
 
-    def unpack(self, tensor: torch.Tensor, reorder: bool) -> torch.Tensor:
+    def unpack(self,
+               tensor: torch.Tensor,
+               reorder: bool,
+               origin_packed_axis_size: Optional[int] = None) -> torch.Tensor:
         # Unpack the 4-bit values from each byte
         tensor = tensor.reshape(-1, tensor.shape[-1])
         unpacked = torch.zeros(tensor.shape[0], tensor.shape[1] * 2, dtype=torch.uint8, device=tensor.device)

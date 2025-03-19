@@ -119,12 +119,12 @@ def test_pack_int4_tensor_of_non_integer_size():
         round_method, qscheme)
     pack_method = create_pack_method(qscheme, dtype)
     packed_tensor = pack_method.pack(w_res, reorder=False)
-    unpacked_tensor = pack_method.unpack(packed_tensor, reorder=False)
+    unpacked_tensor = pack_method.unpack(packed_tensor, reorder=False, origin_packed_axis_size=w_res.shape[0])
     assert torch.equal(w_res, unpacked_tensor.to(w_res.dtype))
 
     test_one_dim_tensor = torch.randint(-8, 7, (257,), dtype=torch.int32)
     test_packed_tensor = pack_method.pack(test_one_dim_tensor, reorder=False)
-    test_unpacked_tensor = pack_method.unpack(test_packed_tensor, reorder=False)
+    test_unpacked_tensor = pack_method.unpack(test_packed_tensor, reorder=False, origin_packed_axis_size=test_one_dim_tensor.shape[0])
     assert torch.equal(test_one_dim_tensor, test_unpacked_tensor.to(test_one_dim_tensor.dtype))
 if __name__ == "__main__":
     test_pack_unpack("per_group")
