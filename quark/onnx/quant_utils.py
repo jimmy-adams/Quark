@@ -2311,7 +2311,7 @@ def print_fp32_nodes(fp32_nodes_dict: Dict[str, int], output_model_path: str) ->
         table.add_section()
         table.add_row("Quantized model path", output_model_path)
 
-        print(
+        logger.info(
             "The operation types and their corresponding quantities of the input float model is shown in the table below."
         )
         console.print(table)
@@ -2717,7 +2717,7 @@ def check_extra_quant_op_types(model_path: str, extra_op_types_to_quantize: list
         logger.warning(f"The model does not contain the following op types: {', '.join(absent_op_types)}")
 
 
-def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
+def print_quantized_info(quantized_model_path: str, debug_mode: bool, shared_init_optypes: Optional[List[str]]) -> None:
     try:
         data_type_dict = {
             0: "",
@@ -2931,7 +2931,7 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
                 data_type_dict[node_quantized_info[3]], data_type_dict[node_quantized_info[4]]
             ])
         if debug_mode:
-            print("The quantized information for all nodes is shown in the table below.")
+            logger.info("The quantized information for all nodes is shown in the table below.")
             console.print(table)
 
         op_types_dict: Any = {}
@@ -2981,11 +2981,15 @@ def print_quantized_info(quantized_model_path: str, debug_mode: bool) -> None:
             table.add_row(op_type, act_str, weights_str, bias_str)
             quantized_data.append([op_type, act_str, weights_str, bias_str])
         if not debug_mode:
-            print("The quantized information for all operation types is shown in the table below.")
-            print(
+            logger.info("The quantized information for all operation types is shown in the table below.")
+            logger.info(
                 "The discrepancy between the operation types in the quantized model and the float model is due to the application of graph optimization."
             )
             console.print(table)
+            if shared_init_optypes is not None:
+                logger.info(
+                    "Note: Due to NPU limitations, some shared parameters in certain models may need to be duplicated, which could lead to an increase in the model size after quantization."
+                )
 
         with open('quantized_info.csv', 'w', newline='') as file:
             writer = csv.writer(file)

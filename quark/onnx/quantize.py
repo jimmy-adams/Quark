@@ -1036,7 +1036,7 @@ def quantize_static(
 
     if print_summary and fp32_nodes_dict:
         print_fp32_nodes(fp32_nodes_dict, model_output)
-        print_quantized_info(model_output, debug_mode)
+        print_quantized_info(model_output, debug_mode, shared_init_optypes)
         if not extra_options.get("UseMatMulNBits", False):
             if not check_ir_version(model_input):
                 print(
