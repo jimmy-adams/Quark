@@ -15,11 +15,11 @@
 # kindly reminder: please make sure your current env can run quark, refer to the 'Installation Guide' part in docs/source/install.rst.
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-WKSPACE_ROOT_DIR=${SCRIPT_DIR}/../
-cd ${WKSPACE_ROOT_DIR}
+WORKSPACE_ROOT_DIR=${SCRIPT_DIR}/../
+cd ${WORKSPACE_ROOT_DIR}
 # in docker environment, needs to add the current path to git safe.dir, otherwise cannot use 'diff-cover' to compare with main branch.
-if ! git config --local --get-all safe.directory | grep -q "^$WKSPACE_ROOT_DIR$"; then
-    git config --local --add safe.directory $WKSPACE_ROOT_DIR
+if ! git config --local --get-all safe.directory | grep -q "^$WORKSPACE_ROOT_DIR$"; then
+    git config --local --add safe.directory $WORKSPACE_ROOT_DIR
 fi
 test_cases=$1
 test_cases="${test_cases#*test/}"

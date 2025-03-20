@@ -1,0 +1,101 @@
+#!/bin/bash
+set -e
+set -x
+
+set_conda() {
+    python_version=${1}      # e.g., 3.9 (not 3 or 39)
+    conda_env_name=${2}      # e.g., quark_reg_ort117 for onnxruntime==1.17.0
+
+    export HOME=${WORKSPACE_ROOT_DIR}
+    conda create -y -n ${conda_env_name} python=${python_version}
+    conda init
+    source ~/.bashrc
+    conda activate ${conda_env_name}
+}
+
+install_requirements() {
+    onnxruntime_version=${1} # e.g., 1.20.1 (not 1201)
+
+    if [[ -n "${onnxruntime_version}" ]]; then
+        pip install onnxruntime==${onnxruntime_version}
+    fi
+    pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
+    pip install -r ${WORKSPACE_ROOT_DIR}/requirements.txt
+    pip install -r ${WORKSPACE_ROOT_DIR}/test/requirements.txt
+    pip install setuptools wheel
+}
+
+verify_quark_basic_import() {
+    python -c 'import torch;print(torch.cuda.is_available())'
+    python -c 'import quark'
+}
+
+verify_quark_import_with_kernel_build() {
+    python -c "import quark.torch.kernel; import quark.onnx.operators.custom_ops"
+}
+
+clean_quark_torch_extensions_cache() {
+    kernel_ext_dir="${WORKSPACE_ROOT_DIR}/.cache/torch_extensions"
+    echo "Cleaning the Quark's torch_extensions directory at ${kernel_ext_dir}"
+    rm -rf ${kernel_ext_dir}/
+    custom_ops_dir="${WORKSPACE_ROOT_DIR}/quark/onnx/operators/custom_ops/lib/custom_ops*.so"
+    echo "Cleaning the Quark's custom ops at `dirname ${custom_ops_dir}`"
+    rm -f ${kernel_ext_dir}
+}
+
+install_quark_from_current_src() {
+    # Installs quark on the already activated conda environment, if any
+    editable_build=${1,,} # e.g., true or false
+    cd ${WORKSPACE_ROOT_DIR}
+    if [[ -n "${editable_build}" && ("${editable_build}" == "1" || "${editable_build,,}" == "true" || "${editable_build,,}" == "yes") ]]; then
+        echo "Installing quark in editable mode"
+        pip install -e .
+    else
+        echo "Installing quark from locally built wheel"
+        QUARK_NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
+        pip install output_whl/*.whl
+    fi
+    export QUARK_SITE_PACKAGES_DIRECTORY=`python -c "import site; print(site.getsitepackages()[0])"`
+}
+
+install_quark_from_artifactory() {
+    branch_name=$1
+    base_url="https://xcoartifactory.xilinx.com/artifactory"
+    search_url="/api/storage"
+    base_part_url="/uai-pip-local/com/amd/quark"
+    if echo "$branch_name" | grep -q "release"; then
+        part_url="/${branch_name}"
+    else
+        part_url="/main/nightly"
+    fi
+    whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory.xilinx.com | grep -o 'amd_quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')
+    whl_with_url="${base_url}${base_part_url}${part_url}/${whlname}"
+    wget --no-check-certificate $whl_with_url
+    if [[ "$whlname" == *".whl" ]]; then
+        pip install --trusted-host xcoartifactory.xilinx.com $whlname
+    fi
+    if [[ "$whlname" == *".zip" ]]; then
+        unzip $whlname
+        zip_name=$(echo "$whlname" | sed 's/\.zip$//')
+        pip install --trusted-host xcoartifactory.xilinx.com ${zip_name}/*.whl
+    fi
+    if [[ "$whlname" == *".tar.gz" ]]; then
+        tar -zxvf $whlname
+        tar_name=$(echo "$whlname" | sed 's/\.tar\.gz$//')
+        pip install --trusted-host xcoartifactory.xilinx.com ${tar_name}/*.whl
+    fi
+    # QUARK_SITE_PACKAGES_DIRECTORY is used by CI scripts to find kernels compiled during quark import
+    export QUARK_SITE_PACKAGES_DIRECTORY=`python -c "import site; print(site.getsitepackages()[0])"`
+}
+
+if [[ -z "${PYTHON_VERSION}" ]]; then
+    echo "ERROR: The environment variable PYTHON_VERSION must be set, but is not set."
+    exit 1
+else
+    python_version=${PYTHON_VERSION}
+fi
+
+if [[ -z "${WORKSPACE_ROOT_DIR}" ]]; then
+    echo "ERROR: The environment variable WORKSPACE_ROOT_DIR must be set, but is not set."
+    exit 1
+fi

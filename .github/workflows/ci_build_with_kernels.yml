@@ -1,0 +1,74 @@
+name: Build and test Quark kernel compilation
+
+on:
+  pull_request:
+    paths:
+      - 'quark/onnx/operators/custom_ops/**'
+      - 'quark/torch/kernel/**'
+    branches:
+      - 'release/**'
+      - main
+  push:
+    branches:
+      - 'release/**'
+      - main
+
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
+jobs:
+  install-quark-and-compile-kernels-ubuntu:
+    runs-on: [Ubuntu, ROCm]
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v3
+
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+
+    - name: Assign CUDA_VISIBLE_DEVICES
+      id: assign_gpu
+      run: .github/scripts/assign_gpu.py
+
+    - name: Install Quark and validate runtime kernel compilation
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+      run: |
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
+        rocm/pytorch \
+        bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh ${GITHUB_WORKSPACE} 3.11 py311_cpu"
+  install-quark-and-compile-kernels-windows:
+    runs-on: [Windows, CPU-Only]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Quark and validate runtime kernel compilation
+        shell: cmd /C CALL {0}
+        run: |
+          cd %GITHUB_WORKSPACE%
+          tools\ci\test_kernel_build.bat C:\Users\z1aieinfra\miniconda3 ${{ github.workspace}} 3.9 py39_cpu
+      - name: Clean environment
+        if: always()
+        shell: cmd /C CALL {0}
+        run: |
+          cd %GITHUB_WORKSPACE%
+          call tools\ci\install_quark.bat unset_conda C:\Users\z1aieinfra\miniconda3 quark_reg_ort1170
+          call tools\ci\install_quark.bat clean_quark_torch_extensions_cache

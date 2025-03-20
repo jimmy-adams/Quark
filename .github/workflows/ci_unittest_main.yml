@@ -91,7 +91,7 @@ jobs:
         --group-add 2 \
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
-        -e WKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
+        -e WORKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
         -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE \
         -e COVERAGE=TRUE \
         -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
