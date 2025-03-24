@@ -749,6 +749,9 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         convert_instance_norm_to_dpu_version = False
         if "ConvertInstanceNormToDPUVersion" in self.extra_options:
             convert_instance_norm_to_dpu_version = self.extra_options["ConvertInstanceNormToDPUVersion"]
+        convert_clip_to_dpu_version = False
+        if "ConvertClipToDPUVersion" in self.extra_options:
+            convert_clip_to_dpu_version = self.extra_options["ConvertClipToDPUVersion"]
 
         self.model.model, self.nodes_to_exclude = simulate_transforms(
             self.model.model,
@@ -762,4 +765,5 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             convert_reduce_mean_to_dpu_version=convert_reduce_mean_to_dpu_version,
             convert_softmax_to_dpu_version=convert_softmax_to_dpu_version,
             convert_instance_norm_to_dpu_version=convert_instance_norm_to_dpu_version,
+            convert_clip_to_dpu_version=convert_clip_to_dpu_version,
         )

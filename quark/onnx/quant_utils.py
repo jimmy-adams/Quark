@@ -1975,7 +1975,7 @@ def get_clip_min_max(model: ModelProto, clip_node: NodeProto) -> Tuple[Optional[
     def _get_from_initializer(model: ModelProto, name: str) -> Any:
         for init in model.graph.initializer:
             if init.name == name:
-                return onnx.numpy_helper.to_array(init)
+                return onnx.numpy_helper.to_array(init).tolist()
         return None
 
     def _get_from_attribute(node: NodeProto) -> Any:

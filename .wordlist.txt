@@ -105,6 +105,7 @@ conv
 Conv
 ConvertAvgPoolToDPUVersion
 ConvertBNToConv
+ConvertClipToDPUVersion
 ConvertClipToRelu
 ConvertHardSigmoidToDPUVersion
 ConvertLeakyReluToDPUVersion
@@ -324,12 +325,12 @@ oga
 OGA
 onnx
 Onnx
-ONNX's
 OnnxExporterConfig
 onnxruntime
 ONNXRuntime
-onnxruntime's
 ONNXRuntimeError
+onnxruntime's
+ONNX's
 onnxsim
 OOM
 operatons

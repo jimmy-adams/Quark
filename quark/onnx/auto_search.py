@@ -92,6 +92,7 @@ Level2_config_keys = [
     'ConvertSigmoidToHardSigmoid',
     'ConvertHardSigmoidToDPUVersion',
     'ConvertAvgPoolToDPUVersion',
+    'ConvertClipToDPUVersion',
     'ConvertReduceMeanToDPUVersion',
     'ConvertSoftmaxToDPUVersion',
     'NPULimitationCheck',
