@@ -421,7 +421,14 @@ Quantization Configuration
       different nodes, e.g. ['Conv', 'Gemm', 'Mul'] input, only shared initializer 
       in these nodes will be duplicated. None means that skip this conversion 
       while empty list means that run this for all op_types included in the 
-      given model, default is empty list.
+      given model, default is None.
+   *  **CopyBiasInit**: (List or None) Specifies the node operation types to run 
+      duplicating bias initializer in the model for separate quantization use across 
+      different nodes, e.g. ['Conv', 'Gemm', 'Mul'] input, only shared bias initializer 
+      in these nodes will be duplicated. None means that skip this conversion 
+      while empty list means that run this for all operation types included in the 
+      given model. The default is an empty list when using quantization with float scale 
+      like A8W8 and A16W8. The default is None otherwise.
    *  **FastFinetune**: (Dictionary) A parameter used to specify the
       settings for fast finetune.
 

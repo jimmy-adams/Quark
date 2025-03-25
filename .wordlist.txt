@@ -119,6 +119,7 @@ Convs
 convsersion
 ConvTranspose
 CopySharedInit
+CopyBiasInit
 cpu
 CPUExecutionProvider
 CrossLayerEqualization
