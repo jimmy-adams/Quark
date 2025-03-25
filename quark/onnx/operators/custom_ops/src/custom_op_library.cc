@@ -65,7 +65,11 @@ struct CustomQuantizeLinear : Ort::CustomOpBase<CustomQuantizeLinear<OpName, OpV
   int GetVersion() const { return OpVersion; };
 
   const char* GetExecutionProviderType() const {
-  #ifdef USE_CUDA
+  #ifdef NO_GPU
+    return "CPUExecutionProvider";
+  #elif defined(USE_ROCM)
+    return "ROCMExecutionProvider";
+  #elif defined(USE_CUDA)
     return "CUDAExecutionProvider";
   #else
     return "CPUExecutionProvider";
@@ -131,7 +135,11 @@ struct CustomDequantizeLinear : Ort::CustomOpBase<CustomDequantizeLinear<OpName,
   int GetVersion() const { return OpVersion; };
 
   const char* GetExecutionProviderType() const {
-  #ifdef USE_CUDA
+  #ifdef NO_GPU
+    return "CPUExecutionProvider";
+  #elif defined(USE_ROCM)
+    return "ROCMExecutionProvider";
+  #elif defined(USE_CUDA)
     return "CUDAExecutionProvider";
   #else
     return "CPUExecutionProvider";

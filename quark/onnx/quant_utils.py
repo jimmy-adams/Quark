@@ -2341,7 +2341,7 @@ def inference_sub_model_with_data(input_model: onnx.ModelProto, start_node_map: 
     sub_model_output = Path(sub_model_path.name).joinpath("sub_model.onnx").as_posix()
     onnx.save_model(input_model, opt_model_output, save_as_external_data=False)
     onnx.utils.extract_model(opt_model_output, sub_model_output, start_node_tensor, end_node_tensor, False)
-    session = ort.InferenceSession(sub_model_output, providers=['CUDAExecutionProvider'])
+    session = ort.InferenceSession(sub_model_output)
     start_tensor_one_batch = {}
     end_tensor_list = []
     for key in start_tensor_map.keys():
@@ -2368,7 +2368,7 @@ def get_intermedia_output(model: onnx.ModelProto, input_feed_dict: Dict[str, Lis
     sub_model_path = tempfile.TemporaryDirectory(prefix="vai.submodel.")
     sub_model_output = Path(sub_model_path.name).joinpath("sub_model.onnx").as_posix()
     onnx.save(model, sub_model_output)
-    session = ort.InferenceSession(sub_model_output, providers=['CUDAExecutionProvider'])
+    session = ort.InferenceSession(sub_model_output)
     start_tensor_one_batch = {}
     end_tensor_list = []
     for key in input_feed_dict.keys():

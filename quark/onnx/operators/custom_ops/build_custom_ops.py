@@ -48,6 +48,7 @@ def is_library_file(file_path: str) -> bool:
 @log_errors
 def compile_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str],
                           extra_cflags: List[str]) -> Any:
+    extra_cflags.append("-DNO_GPU")  # It has a higher priority than USE_ROCM
     try:
         sources_list = [
             str(path / "src/custom_op_library.cc"),
@@ -82,8 +83,11 @@ def compile_custom_op_cpu(kernel_name: str, compile_dir: str, extra_cuda_cflags:
 
 def compile_custom_op_gpu(kernel_name: str, compile_dir: str, extra_cuda_cflags: List[str],
                           extra_cflags: List[str]) -> Any:
-    extra_cflags.append("-DUSE_CUDA")
-    extra_cuda_cflags.append("-DUSE_CUDA")
+    if torch.version.hip:
+        pass  # The macro USE_ROCM will be added by cpp_extension automaically
+    else:
+        extra_cflags.append("-DUSE_CUDA")
+        extra_cuda_cflags.append("-DUSE_CUDA")
     try:
         sources_list = [
             str(path / "src/custom_op_library.cc"),

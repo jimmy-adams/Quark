@@ -226,11 +226,20 @@ def evaluate_quantized_timm_model(model_name: str, quantized_model_path: str, ev
     sess_options = onnxruntime.SessionOptions()
     sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_ENABLE_ALL
     if use_gpu:
-        providers = ['CUDAExecutionProvider']
-        sess_options.register_custom_ops_library(get_library_path("CUDA"))
+        if 'ROCMExecutionProvider' in onnxruntime.get_available_providers():
+            device = 'ROCM'
+            providers = ['ROCMExecutionProvider']
+        elif 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
+            device = 'CUDA'
+            providers = ['CUDAExecutionProvider']
+        else:
+            device = 'CPU'
+            providers = ['CPUExecutionProvider']
+            print("Warning: GPU is not available, use CPU instead.")
     else:
+        device = 'CPU'
         providers = ['CPUExecutionProvider']
-        sess_options.register_custom_ops_library(get_library_path("CPU"))
+    sess_options.register_custom_ops_library(get_library_path(device))
     val_loader = load_loader(model_name, evaluation_data_path, 100, 1)
     f_top1, f_top5 = evaluate(quantized_model_path, sess_options, providers, val_loader, 1)
     print(f' * Prec@1 {f_top1.avg:.3f} ({100-f_top1.avg:.3f}) Prec@5 {f_top5.avg:.3f} ({100.-f_top5.avg:.3f})')

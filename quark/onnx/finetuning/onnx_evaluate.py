@@ -21,15 +21,18 @@ def create_session(onnx_model: Union[onnx.ModelProto, str]) -> onnxruntime.Infer
     :return: the created inference session
     """
     so = onnxruntime.SessionOptions()
-    # TODO: To deal with onnxruntime_extension with ort1.17
-    # so.register_custom_ops_library(ext_lib_path())
-    register_custom_ops_library(so)
+    if 'ROCMExecutionProvider' in onnxruntime.get_available_providers():
+        register_custom_ops_library(so, device='ROCM')
+    elif 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
+        register_custom_ops_library(so, device='CUDA')
+    else:
+        register_custom_ops_library(so, device='CPU')
     # Note that we disabled all the graph optimizations because we found that ort
     # turns the QDQ into QOP to accelerate the inference, but this process leads
     # to a loss of precision both for Int8 and Int16 QDQs (especially the latter).
     so.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
     model = onnx_model if isinstance(onnx_model, str) else onnx_model.SerializeToString()
-    return onnxruntime.InferenceSession(model, so, providers=['CUDAExecutionProvider', 'CPUExecutionProvider'])
+    return onnxruntime.InferenceSession(model, so)  # By default, ONNX Runtime uses GPU (when available)
 
 
 def inference_model(onnx_model: Union[onnx.ModelProto, str],

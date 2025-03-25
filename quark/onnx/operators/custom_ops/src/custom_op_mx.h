@@ -111,9 +111,13 @@ struct MXFixNeuron : Ort::CustomOpBase<MXFixNeuron<OpName, OpVersion>, MXFixNeur
   const char* GetName() const { return OpName; };
   int GetVersion() const { return OpVersion; };
 
-  const char* GetExecutionProviderType() const { 
-  #ifdef USE_CUDA
-    return "CUDAExecutionProvider"; 
+  const char* GetExecutionProviderType() const {
+  #ifdef NO_GPU
+    return "CPUExecutionProvider";
+  #elif defined(USE_ROCM)
+    return "ROCMExecutionProvider";
+  #elif defined(USE_CUDA)
+    return "CUDAExecutionProvider";
   #else
     return "CPUExecutionProvider";
   #endif

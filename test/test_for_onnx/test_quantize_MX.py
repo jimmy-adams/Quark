@@ -278,11 +278,15 @@ def verify_mx_fixneuron(output_dir: str) -> None:
             continue
 
         compare_fixed_data(output_dir, key)
-        if 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
+        if 'ROCMExecutionProvider' in onnxruntime.get_available_providers():
+            compare_fixed_data(output_dir, key, 'ROCM')
+        elif 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
             compare_fixed_data(output_dir, key, 'CUDA')
 
         compare_random_data(output_dir, key)
-        if 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
+        if 'ROCMExecutionProvider' in onnxruntime.get_available_providers():
+            compare_random_data(output_dir, key, 'ROCM')
+        elif 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
             compare_random_data(output_dir, key, 'CUDA')
 
 # ==========================================================================
@@ -390,17 +394,25 @@ def quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     return output_model_path
 
 
-def infer_quantized_model(quantized_model_path, device='cpu'):
+def infer_quantized_model(quantized_model_path, device='CPU'):
+    if device != 'CPU':
+        if 'ROCMExecutionProvider' in onnxruntime.get_available_providers():
+            device = 'ROCM'
+            providers = ['ROCMExecutionProvider']
+        elif 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
+            device = 'CUDA'
+            providers = ['CUDAExecutionProvider']
+        else:
+            device = 'CPU'
+            providers = ['CPUExecutionProvider']
+    else:
+        device = 'CPU'
+        providers = ['CPUExecutionProvider']
 
     so = onnxruntime.SessionOptions()
-    if device == 'cuda' and 'CUDAExecutionProvider' in onnxruntime.get_available_providers():
-        provider = ['CUDAExecutionProvider']
-    else:
-        device = 'cpu'
-        provider = ['CPUExecutionProvider']
     so.register_custom_ops_library(get_library_path(device))
 
-    sess = onnxruntime.InferenceSession(quantized_model_path, so, providers=provider)
+    sess = onnxruntime.InferenceSession(quantized_model_path, so, providers=providers)
 
     input_name = sess.get_inputs()[0].name
     output_name = sess.get_outputs()[0].name

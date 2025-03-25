@@ -139,17 +139,19 @@ The quantizer also supports quantizing Float32 models to MXINT8 data formats. Th
 .. code:: python
 
     import onnxruntime
-    from quark.onnx import get_library_path as vai_lib_path
+    from quark.onnx import get_library_path
 
-    # Also We can use the GPU configuration:
-    # device='cuda:0'
-    # providers = ['CUDAExecutionProvider']
-
-    device = 'cpu'
+    device = 'CPU'
     providers = ['CPUExecutionProvider']
 
+    # Also We can use the GPU configuration:
+    # device='ROCM'
+    # providers = ['ROCMExecutionProvider']
+    # device='CUDA'
+    # providers = ['CUDAExecutionProvider']
+
     sess_options = onnxruntime.SessionOptions()
-    sess_options.register_custom_ops_library(vai_lib_path(device))
+    sess_options.register_custom_ops_library(get_library_path(device))
     session = onnxruntime.InferenceSession(onnx_model_path, sess_options, providers=providers)
 
 1.5 Quantizing Float32 Models to Mixed Data Formats

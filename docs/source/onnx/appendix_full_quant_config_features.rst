@@ -126,8 +126,8 @@ Quantization Configuration
    'CPUExecutionProvider' implies that the model will be computed using
    the CPU as the execution provider. You can also set this to other
    execution providers supported by ONNX Runtime such as
-   'CUDAExecutionProvider' for GPU-based computation, if they are
-   available in your environment. The default is
+   'ROCMExecutionProvider' and 'CUDAExecutionProvider' for GPU-based computation,
+   if they are available in your environment. The default is
    ['CPUExecutionProvider'].
 *  **enable_npu_cnn**: (Boolean) This parameter is a flag that
    determines whether to generate a quantized model that is suitable for

@@ -303,8 +303,7 @@ class Subgraph(object):
         f_input_data: Dict[int, Union[NDArray[Any], List[NDArray[Any]]]] = {}
         f_output_data: Dict[int, Union[NDArray[Any], List[NDArray[Any]]]] = {}
 
-        f_session = ort.InferenceSession(augmented_fmodel_path,
-                                         providers=['CUDAExecutionProvider', 'CPUExecutionProvider'])
+        f_session = ort.InferenceSession(augmented_fmodel_path)  # By default, ONNX Runtime uses GPU (when available)
 
         for i, _ in enumerate(self.fsubgraph_input_tensor_list):
             f_input_data[i] = []
@@ -406,27 +405,31 @@ class Subgraph(object):
         q_sess_options = ort.SessionOptions()
         q_sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
 
-        onnx_infer_device = 'cpu'
+        # Assign execute providers (If GPU is available, use GPU by default)
+        onnx_infer_device = 'CPU'
         onnx_provider: Union[str, Tuple[str, Dict[str, int]]] = 'CPUExecutionProvider'
-        if self.ort_infer_device.startswith('cuda'):
-            onnx_infer_device = 'cuda'
-            dp_decive_ids = [int(i) for i in self.ort_infer_device[5:].split(',')]
-            onnx_provider = ('CUDAExecutionProvider', {'device_id': dp_decive_ids[0]})
-        elif self.ort_infer_device.startswith('cpu'):
-            onnx_infer_device = 'cpu'
-            onnx_provider = 'CPUExecutionProvider'
-        else:
-            onnx_infer_device = 'cpu'
-            onnx_provider = 'CPUExecutionProvider'
 
-        providers = ort.get_available_providers()
-        if 'CUDAExecutionProvider' not in providers:
-            onnx_infer_device = 'cpu'
-            onnx_provider = 'CPUExecutionProvider'
+        available_providers = ort.get_available_providers()
+        if 'ROCMExecutionProvider' in available_providers:
+            onnx_infer_device = 'ROCM'
+            onnx_provider = 'ROCMExecutionProvider'
+        elif 'CUDAExecutionProvider' in available_providers:
+            onnx_infer_device = 'CUDA'
+            onnx_provider = 'CUDAExecutionProvider'
+
+        if self.ort_infer_device.startswith('cuda'):
+            dp_decive_ids = [int(i) for i in self.ort_infer_device[5:].split(',')]
+            if 'ROCMExecutionProvider' in available_providers:
+                onnx_provider = ('ROCMExecutionProvider', {'device_id': dp_decive_ids[0]})
+            elif 'CUDAExecutionProvider' in available_providers:
+                onnx_provider = ('CUDAExecutionProvider', {'device_id': dp_decive_ids[0]})
+            else:
+                logger.warning("No GPU executive provider available, falling back to CPU")
 
         register_custom_ops_library(q_sess_options, onnx_infer_device)
         q_session = ort.InferenceSession(augmented_qmodel_path, q_sess_options, providers=[onnx_provider])
 
+        # Get input data
         q_input_data: Union[NDArray[Any], List[NDArray[Any]]] = []
 
         if self.dynamic_batch:
