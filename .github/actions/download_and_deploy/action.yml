@@ -28,11 +28,12 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Checkout
+    - name: Check out gh-pages
       uses: actions/checkout@v3
       with:
-        fetch-depth: 0
         ref: ${{ inputs.page_branch }}
+        path: gh-pages
+
     - name: Download artifact
       uses: actions/download-artifact@v1
       with:
@@ -64,11 +65,12 @@ runs:
         SHELLOPTS: igncr
         GITHUB_TOKEN: ${{ inputs.github_token }}
       run: |
+        cd gh-pages
         if [ -d ${{ steps.get_subdir.outputs.target_subdir }} ]; then
           rm -rf ${{ steps.get_subdir.outputs.target_subdir }}
         fi
         mkdir -p ${{ steps.get_subdir.outputs.target_subdir }}
-        tar -xf ${{ inputs.artifact_name }}/artifact.tar -C ${{ steps.get_subdir.outputs.target_subdir }}
+        tar -xf $GITHUB_WORKSPACE/${{ inputs.artifact_name }}/artifact.tar -C ${{ steps.get_subdir.outputs.target_subdir }}
         rm -rf ${{ inputs.artifact_name }}
         if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
           echo "going to write testreports_history.md"
@@ -81,28 +83,23 @@ runs:
           echo "QUARK_VERSION=${quark_version}" >> $GITHUB_ENV
           echo -e "$current_time, ${{ inputs.source_branch }}, ${{ inputs.testinfo }}, ${QUARK_VERSION} \n" >> testreports_history.md
           pip install pandas tabulate
-          python update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }} --repo ${{ github.repository }}
+          python $GITHUB_WORKSPACE/tools/ci/update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }} --repo ${{ github.repository }}
           index_path=$(dirname "${{ steps.get_subdir.outputs.target_subdir }}")
           cp update_report_table.html ${index_path}/index.html
         fi
+        git config --local user.name "yuzho"
+        git config --local user.email "yuzho@users.noreply.github.com"
         git add --all
-        if git status --porcelain | grep -q .;then
-          echo "Need to push new commit."
-          git config --local user.name "yuzho"
-          git config --local user.email "yuzho@users.noreply.github.com"
-          git fetch origin
-          git merge -X ours origin/${{ inputs.page_branch }}
-          if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
-            git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${QUARK_VERSION}"
-          else
-            git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
-          fi
-          git push origin ${{ inputs.page_branch }}
-          git config --local --unset user.name
-          git config --local --unset user.email
+        git fetch origin ${{ inputs.page_branch }}
+        git merge -X ours origin/${{ inputs.page_branch }}
+        if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
+          git commit -a --allow-empty -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${QUARK_VERSION}"
         else
-          echo "The working directory is clean. Do not need to push."
+          git commit -a --allow-empty -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${GITHUB_SHA}"
         fi
+        git push origin ${{ inputs.page_branch }}
+        git config --local --unset user.name
+        git config --local --unset user.email
 
     - name: Checkout Wiki repository
       if: github.event_name != 'pull_request'

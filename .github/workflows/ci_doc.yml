@@ -147,10 +147,10 @@ jobs:
     runs-on: [Ubuntu20.04]
     needs: build
     steps:
+      # using the actions in "./.github/actions" from current branch
       - name: Checkout
         uses: actions/checkout@v3
-        with:
-          ref: gh-pages
+
       - name: Deploy docs
         if: needs.build.outputs.result_exists == 'true'
         uses: ./.github/actions/download_and_deploy

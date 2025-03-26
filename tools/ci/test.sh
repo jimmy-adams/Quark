@@ -12,8 +12,12 @@ record_env() {
     hostname=$(hostname)
     gcc_version=$(gcc --version | head -n1)
     # cuda_version=$(nvcc --version | grep "Cuda compilation tools")
+    # in nightly whl: 0.8.1+787abaf+787abaf, in release whl: 0.8rc4+eb4094f
+    # remove the current path from sys.path, otherwise it will import quark from current path.
     quark_version=$(python -c '
 try:
+    import sys
+    sys.path = [p for p in sys.path if p != '']
     import quark
     print(f"{quark.__version__}+{quark.git_version}")
 except Exception as e:

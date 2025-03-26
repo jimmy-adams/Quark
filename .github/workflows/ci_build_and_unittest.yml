@@ -161,8 +161,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v3
-        with:
-          ref: gh-pages
       - name: (Push) Deploy cov results
         if: needs.build-install-test.outputs.result_exists == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: ./.github/actions/download_and_deploy
