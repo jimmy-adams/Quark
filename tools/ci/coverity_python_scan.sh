@@ -7,19 +7,19 @@ if [[ -z "${PYTHON_VERSION}" ]]; then
   exit 1
 fi
 
-if [[ -z "${GITHUB_WORKSPACE}" ]]; then
-  echo "ERROR: The environment variable GITHUB_WORKSPACE must be set, but is not."
+if [[ -z "${WORKSPACE_ROOT_DIR}" ]]; then
+  echo "ERROR: The environment variable WORKSPACE_ROOT_DIR must be set, but is not."
   exit 1
 fi
 
 if [[ -z "${GITHUB_RUN_NUMBER}" ]]; then
-  echo "ERROR: The environment variable GITHUB_WORKSPACE must be set, but is not."
+  echo "ERROR: The environment variable WORKSPACE_ROOT_DIR must be set, but is not."
   exit 1
 fi
 
-cd ${GITHUB_WORKSPACE}
-echo "Github Workspace: ${GITHUB_WORKSPACE}"
-source ${GITHUB_WORKSPACE}/tools/ci/coverity_install_quark.sh
+cd ${WORKSPACE_ROOT_DIR}
+echo "Github Workspace: ${WORKSPACE_ROOT_DIR}"
+source ${WORKSPACE_ROOT_DIR}/tools/ci/coverity_install_quark.sh
 
 /tools/batonroot/coverity/2024.9.1/bin/cov-configure --python --config /proj/coverity/vai_builds/coverity_config_quark_python.xml
 /tools/batonroot/coverity/2024.9.1/bin/cov-build --config /proj/coverity/vai_builds/coverity_config_quark_python.xml --dir /proj/coverity/vai_builds/idir_quark_${GITHUB_RUN_NUMBER} --no-command --fs-capture-search ./
