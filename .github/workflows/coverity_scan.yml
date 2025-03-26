@@ -36,11 +36,11 @@ jobs:
           -v /tools:/tools \
           -v /proj:/proj \
           -e PYTHON_VERSION=3.9 \
-          -e WORKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
+          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e GITHUB_RUN_NUMBER=${{ github.run_number }} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           rocm/pytorch \
-          $GITHUB_WORKSPACE/tools/ci/coverity_python_scan.sh
+          ${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh
 
       - name: Setup Coverity for C++
         env:
@@ -61,8 +61,8 @@ jobs:
           -v /tools:/tools \
           -v /proj:/proj \
           -e PYTHON_VERSION=3.9 \
-          -e WORKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
+          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e GITHUB_RUN_NUMBER=${{ github.run_number }} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           rocm/pytorch \
-          $GITHUB_WORKSPACE/tools/ci/coverity_cpp_scan.sh
+          ${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh

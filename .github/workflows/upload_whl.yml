@@ -78,14 +78,14 @@ jobs:
         --group-add 1 \
         --group-add 2 \
         -v /scratch:/scratch \
-        -e WORKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
+        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
         -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE \
         -e COVERAGE=TRUE \
         -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
         -e TEST_TARGET=all \
         -e PYTHON_VERSION="3.9" \
         rocm/pytorch \
-        $GITHUB_WORKSPACE/tools/ci/unit_test.sh
+        ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh
 
     - name: Publish artifacts
       env:

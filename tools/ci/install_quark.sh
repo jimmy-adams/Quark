@@ -27,7 +27,7 @@ install_requirements() {
 
 verify_quark_basic_import() {
     python -c 'import torch;print(torch.cuda.is_available())'
-    python -c 'import quark'
+    python -c 'import quark; print(quark.__version__)'
 }
 
 verify_quark_import_with_kernel_build() {

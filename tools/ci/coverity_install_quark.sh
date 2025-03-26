@@ -10,18 +10,19 @@ if [[ -z "${PYTHON_VERSION}" ]]; then
   exit 1
 fi
 
-if [[ -z "${GITHUB_WORKSPACE}" ]]; then
-  echo "ERROR: The environment variable GITHUB_WORKSPACE must be set, but is not."
+if [[ -z "${WORKSPACE_ROOT_DIR}" ]]; then
+  echo "ERROR: The environment variable WORKSPACE_ROOT_DIR must be set, but is not."
   exit 1
 fi
 
 if [[ -z "${GITHUB_RUN_NUMBER}" ]]; then
-  echo "ERROR: The environment variable GITHUB_WORKSPACE must be set, but is not."
+  echo "ERROR: The environment variable GITHUB_RUN_NUMBER must be set, but is not."
   exit 1
 fi
 
 run_quark_for_coverity(){
     set_conda ${PYTHON_VERSION} quark_reg_ort192 1.19.2
+    install_requirements
     install_quark_from_current_src "true"
     verify_quark_basic_import
     clean_quark_torch_extensions_cache
