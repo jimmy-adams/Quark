@@ -75,6 +75,7 @@ jobs:
         -e IMAGE_DATA_DIR=$IMAGE_DATA_DIR \
         -e DEVICE=gpu \
         -e TEST_FROM_SOURCE=${{ inputs.test_from_source }} \
+        -e PYTHON_VERSION="3.9" \
         rocm/pytorch \
         $GITHUB_WORKSPACE/tools/ci/test.sh
     - name: Check and upload testreports
@@ -136,6 +137,7 @@ jobs:
         -e IMAGE_DATA_DIR=$IMAGE_DATA_DIR \
         -e DEVICE=cpu \
         -e TEST_FROM_SOURCE=${{ inputs.test_from_source }} \
+        -e PYTHON_VERSION="3.9" \
         rocm/pytorch \
         $GITHUB_WORKSPACE/tools/ci/test.sh
     - name: Check and upload testreports
