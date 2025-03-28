@@ -196,7 +196,7 @@ jobs:
         if: needs.build-install-test.outputs.diff_result_exists == 'true' && github.event_name == 'pull_request'
         run: |
           threshold="95"
-          html_file="${{ github.head_ref }}/diff_cov/index.html"
+          html_file="gh-pages/${{ github.head_ref }}/diff_cov/index.html"
           if [[ -f $html_file ]]; then
             if grep -q "No lines with coverage information in this diff." "$html_file"; then
               echo "coverage rate does not exist"
