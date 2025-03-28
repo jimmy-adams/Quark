@@ -5,7 +5,8 @@ Quark
    :target: LICENSE
 .. image:: https://img.shields.io/badge/python-3.9%2B-green
    :target: https://www.python.org/
-
+.. image:: https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/actions/workflows/nightly_main_reg.yml/badge.svg
+   :target: https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/actions/workflows/nightly_main_reg.yml
 
 **Quark** is a comprehensive cross-platform toolkit designed to simplify and enhance the quantization of deep learning models. Supporting both PyTorch and ONNX models, Quark empowers developers to optimize their models for deployment on a wide range of hardware backends, achieving significant performance gains without compromising accuracy.
 
