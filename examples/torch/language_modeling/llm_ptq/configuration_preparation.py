@@ -14,10 +14,11 @@ from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXC
 
 from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, \
     Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, MXSpec, \
-    load_pre_optimization_config_from_file, load_quant_algo_config_from_file, RotationConfig, AWQConfig, AutoSmoothQuantConfig
+    load_pre_optimization_config_from_file, load_quant_algo_config_from_file, AWQConfig, AutoSmoothQuantConfig
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
-from customized_configuration import get_global_config, INT8_PER_TENSOR_SPEC, INT8_PER_TOKEN_DYNAMIC_SPEC, INT8_PER_TENSOR_DYNAMIC_SPEC, UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC, FP4_PER_GROUP_SYM_SPEC_DYNAMIC
+from customized_configuration import get_global_config, INT8_PER_TENSOR_SPEC, INT8_PER_TOKEN_DYNAMIC_SPEC, INT8_PER_TENSOR_DYNAMIC_SPEC, \
+    UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC, FP4_PER_GROUP_SYM_SPEC_DYNAMIC, MX_FP4_PER_GROUP_SYM_SPEC_DYNAMIC, MX_FP4_PER_GROUP_SYM_DYNAMIC_SPEC
 
 '''
 Instructions for Setting Up Quark Quantization Configuration:
@@ -56,6 +57,10 @@ UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(symmetric=False,
                                               ch_axis=1,
                                               is_dynamic=False,
                                               group_size=128).to_quantization_spec()
+MX_FP6E2M3_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp6_e2m3",
+                                       ch_axis=-1,
+                                       block_size=32,
+                                       is_dynamic=True).to_quantization_spec()
 MX_FP8_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp8_e4m3",
                                    ch_axis=-1,
                                    block_size=32,
@@ -82,6 +87,8 @@ def get_config(
     quant_algo_config_file_path: str,
     model_type: str,
     group_size_per_layer: Optional[list[tuple[str, int]]],
+    scale_format: str = 'e4m3',
+    scale_calculation_mode: str = 'even',
 ) -> Config:
 
     # Set up `global_quant_config`(required).
@@ -96,7 +103,7 @@ def get_config(
         global_quant_config = W_UINT4_PER_GROUP_CONFIG
         global_quant_config.weight.set_group_size(group_size)
     else:
-        global_quant_config = get_global_config(quant_scheme, group_size)
+        global_quant_config = get_global_config(quant_scheme, group_size, scale_format, scale_calculation_mode)
 
     # Set up `layer_quant_config` and `kv_cache_quant_config`
     layer_quant_config = {}
@@ -114,10 +121,20 @@ def get_config(
             KV_CACHE_SPEC = INT8_PER_TOKEN_DYNAMIC_SPEC
         elif kv_cache_dtype == 'uint4':
             KV_CACHE_SPEC = UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC
+        elif kv_cache_dtype == 'mx_fp6e2m3':
+            KV_CACHE_SPEC = MX_FP6E2M3_PER_GROUP_SYM_SPEC
         elif kv_cache_dtype == 'mx_fp8':
             KV_CACHE_SPEC = MX_FP8_PER_GROUP_SYM_SPEC
+        elif kv_cache_dtype == 'mx_fp4_dyn':
+            KV_CACHE_SPEC = MX_FP4_PER_GROUP_SYM_DYNAMIC_SPEC
         elif kv_cache_dtype == 'fp4_dynamic':
-            KV_CACHE_SPEC = FP4_PER_GROUP_SYM_SPEC_DYNAMIC(group_size)
+            KV_CACHE_SPEC = FP4_PER_GROUP_SYM_SPEC_DYNAMIC(group_size, scale_format, None)
+        elif kv_cache_dtype == 'mxfp4_dynamic':
+            KV_CACHE_SPEC = FP4_PER_GROUP_SYM_SPEC_DYNAMIC(group_size, "e8m0", scale_calculation_mode)
+        elif kv_cache_dtype == 'mx_fp4_dynamic':
+            KV_CACHE_SPEC = MX_FP4_PER_GROUP_SYM_SPEC_DYNAMIC(group_size, scale_calculation_mode)
+        elif kv_cache_dtype == 'mx_fp6e2m3_dynamic':
+            KV_CACHE_SPEC = MX_FP6E2M3_PER_GROUP_SYM_SPEC
 
         if model_type not in MODEL_NAME_KV_LAYERS_MAP.keys():
             raise ValueError(f"KV cache configuration of {model_type} could not be supported automaticly,"
@@ -176,7 +193,9 @@ def get_config(
     # Set up `pre_opt_config`
     pre_optimization_configs = []
     if "rotation" in pre_quantization_optimization:
-        pre_optimization_configs.append(RotationConfig())
+        pre_optimization_config_file_path = pre_optimization_config_file_path if pre_optimization_config_file_path else 'models/' + model_type + '/rotation_config.json'
+        pre_quant_opt_config = load_pre_optimization_config_from_file(pre_optimization_config_file_path)
+        pre_optimization_configs.append(pre_quant_opt_config)
     if "quarot" in pre_quantization_optimization:
         pre_optimization_config_file_path = pre_optimization_config_file_path if pre_optimization_config_file_path else 'models/' + model_type + '/quarot_config.json'
         pre_quant_opt_config = load_pre_optimization_config_from_file(pre_optimization_config_file_path)

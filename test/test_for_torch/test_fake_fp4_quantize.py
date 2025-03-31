@@ -8,9 +8,10 @@ import torch
 import torch.nn as nn
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.observer.observer import PerBlockMXObserver
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, FP4PerGroupSpec
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_dtype_params, reshape_to_blocks
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx, fake_quantize_non_mx
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 
 from quark.torch import ModelQuantizer
 from torch.utils.data import Dataset, DataLoader
@@ -67,6 +68,8 @@ def test_fp_per_group_weight_quantization_qparams(dtype, group_size, is_mx_scale
                                                 observer_cls=PerBlockMXObserver,
                                                 ch_axis=-1,
                                                 group_size=group_size,
+                                                scale_format="e8m0",
+                                                scale_calculation_mode="floor",
                                                 is_mx_scale_constraint=is_mx_scale_constraint,
                                                 is_dynamic=False)
     FP_WEIGHT_PER_GROUP_CONFIG = QuantizationConfig(weight=FP_WEIGHT_PER_GROUP_SPEC)
@@ -108,7 +111,8 @@ def test_mx_fp_per_group_scaled_fake_quantize(dtype):
                                            scale=scale,
                                            mx_element_dtype=dtype,
                                            axis=-1,
-                                           block_size=32)
+                                           block_size=32,
+                                           scale_calculation_mode="floor")
 
     assert torch.allclose(qx_scaled_fake_quantize, qx_fake_quantize_mx)
 
@@ -138,3 +142,50 @@ def test_non_mx_fp_per_group_scaled_fake_quantize(dtype, block_size):
                                                    block_size=block_size)
 
     assert torch.allclose(qx_scaled_fake_quantize, qx_fake_quantize_non_mx)
+
+
+@pytest.mark.parametrize("dtype,scale_calculation_mode", [
+    (Dtype.fp4, "even"),
+    (Dtype.fp4, "floor"),
+    (Dtype.fp4, "ceil"),
+])
+def test_mx_fp_per_group_scaled_and_non_scaled_fake_quantize(dtype, scale_calculation_mode):
+    tensor_shape = (4096, 4096)
+    x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32)
+
+    block_size, axis = 32, -1
+
+    spec = FP4PerGroupSpec(ch_axis=axis,
+                           group_size=block_size,
+                           is_mx_scale_constraint=True,
+                           scale_format="e8m0",
+                           scale_calculation_mode=scale_calculation_mode,
+                           is_dynamic=False).to_quantization_spec()
+    quantizer = ScaledFakeQuantize(spec)
+    scaled_fake_quantize = quantizer(x.clone())
+
+    non_scaled_fake_quantize = fake_quantize_mx(input_tensor=x.clone(),
+                                                axis=axis,
+                                                block_size=block_size,
+                                                mx_element_dtype=dtype,
+                                                scale_calculation_mode=scale_calculation_mode)
+
+    assert torch.allclose(scaled_fake_quantize, non_scaled_fake_quantize)
+
+
+@pytest.mark.parametrize("scale_format", [
+    ("e4m3"),
+    ("float32")
+])
+def test_fp_per_group_scale(scale_format):
+    tensor_shape = (4096, 4096)
+    x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32)
+
+    block_size, axis = 32, -1
+    spec = FP4PerGroupSpec(ch_axis=axis,
+                           group_size=block_size,
+                           is_mx_scale_constraint=False,
+                           scale_format=scale_format,
+                           is_dynamic=False).to_quantization_spec()
+    quantizer = ScaledFakeQuantize(spec)
+    quantizer(x.clone())

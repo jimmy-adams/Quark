@@ -78,6 +78,8 @@ def main(args: argparse.Namespace) -> None:
             args.quant_algo_config_file_path,
             model_type,
             args.group_size_per_layer,
+            args.scale_format,
+            args.scale_calculation_mode,
         )
 
         # 4-2. In-place replacement of model modules with quantized versions.
@@ -116,6 +118,8 @@ def main(args: argparse.Namespace) -> None:
                     args.quant_algo_config_file_path,
                     model_type,
                     args.group_size_per_layer,
+                    args.scale_format,
+                    args.scale_calculation_mode,
                 )
                 exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
 
@@ -136,6 +140,8 @@ def main(args: argparse.Namespace) -> None:
                     args.quant_algo_config_file_path,
                     model_type,
                     args.group_size_per_layer,
+                    args.scale_format,
+                    args.scale_calculation_mode,
                 )
                 exporter.export_safetensors_model(
                     model,
@@ -210,16 +216,18 @@ if __name__ == "__main__":
                             users can customize the quantization configuration according to their own needs. \
                             choices for users: [w_fp8_a_fp8, w_int4_per_channel_sym, w_uint4_per_group_asym, w_int4_per_group_sym]", default=None,
                         )
-    parser.add_argument("--kv_cache_dtype", "--kv_cache_quant_scheme", help="KV Cache dtype.", default=None, choices=["fp8", "int8_per_tensor_static", "int8_per_tensor_dynamic", "int8_per_token", "mx_fp8", "fp8_dynamic", "mx_fp6e2m3", "mx_fp6e3m2", "fp4_dynamic", None])
+    parser.add_argument("--kv_cache_dtype", "--kv_cache_quant_scheme", help="KV Cache dtype.", default=None, choices=["fp8", "fp8_dynamic", "int8_per_tensor_static", "int8_per_tensor_dynamic", "int8_per_token", "mx_fp8", "mx_fp6e2m3", "mx_fp6e2m3_dynamic", "fp4_dynamic", "mxfp4_dynamic", "mx_fp4_dynamic", None])
     parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
     parser.add_argument("--pre_quantization_optimization", help="Pre Quantization Optimization.", choices=["rotation", "smoothquant", "quarot"], action='append', default=[])
     parser.add_argument("--pre_optimization_config_file_path", help="The JSON file path of pre-optimization config.", type=str, default=None)
-    parser.add_argument("--quant_algo", help="Quantization Algorithms.", default=None, choices=["awq", "gptq", "autosmoothquant", None])
+    parser.add_argument("--quant_algo", help="Quantization Algorithms.", default=None, choices=["awq", "gptq", "autosmoothquant", "quarot", None])
     parser.add_argument("--quant_algo_config_file_path", help="The JSON file path of quantization algorithm config.", type=str, default=None)
     parser.add_argument('--exclude_layers', type=str,
                         nargs='*',  # Allows to pass a list of strings
                         default=None,  # Default is None to allow model-specific layer exclusion
                         help='List of layers to exclude from quantization. Default depends on model type. Usage: `--exclude_layers "*down_proj*" "*31.fc*" "*k_proj"`. To avoid excluding layers at all, simply use `--exclude_layers` without any argument.')
+    parser.add_argument("--scale_format", help="Scale format", default="e4m3", choices=["e4m3", "float32"])
+    parser.add_argument("--scale_calculation_mode", help="Scale calculation mode", default="even", choices=["even", "floor", "ceil"])
 
     # Argument for reloading
     parser.add_argument("--model_reload", help="safetensors or pth model reload", action="store_true")

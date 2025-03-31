@@ -398,6 +398,7 @@ class NonScaledFakeQuantize(FakeQuantizeBase):
         self.axis = quant_spec.ch_axis
         self.group_size = quant_spec.group_size
         self.is_dynamic = quant_spec.is_dynamic
+        self.scale_calculation_mode = quant_spec.scale_calculation_mode
         self.observer = self.create_observer(quant_spec, device)
 
     @staticmethod
@@ -408,7 +409,7 @@ class NonScaledFakeQuantize(FakeQuantizeBase):
         if self.is_fake_quant_enabled:
             X = quark.torch.kernel.non_scaled_fake_quantize(  # type: ignore[attr-defined]
                 X, self.dtype.value, self.mx_element_dtype.value if self.mx_element_dtype is not None else "",
-                self.axis, self.group_size)
+                self.axis, self.group_size, self.scale_calculation_mode)
         assert isinstance(X, torch.Tensor)
         return X
 

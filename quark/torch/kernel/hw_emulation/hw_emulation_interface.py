@@ -164,16 +164,20 @@ def scaled_fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Te
 
 
 quant_scope_lib.define(
-    "non_scaled_fake_quantize(Tensor input_tensor, str quant_dtype, str mx_element_dtype, int axis, int block_size) -> Tensor"
+    "non_scaled_fake_quantize(Tensor input_tensor, str quant_dtype, str mx_element_dtype, int axis, int block_size, str scale_calculation_mode) -> Tensor"
 )
 
 
 @impl(quant_scope_lib, "non_scaled_fake_quantize", "CompositeExplicitAutograd")
-def non_scaled_fake_quantize(input_tensor: torch.Tensor, quant_dtype: str, mx_element_dtype: str, axis: int,
-                             block_size: int) -> torch.Tensor:
+def non_scaled_fake_quantize(input_tensor: torch.Tensor,
+                             quant_dtype: str,
+                             mx_element_dtype: str,
+                             axis: int,
+                             block_size: int,
+                             scale_calculation_mode: str = "even") -> torch.Tensor:
     fake_quantize_funcs = {
         Dtype.bfp16.value: fake_quantize_bfp16,
-        Dtype.mx.value: fake_quantize_mx,
+        Dtype.mx.value: partial(fake_quantize_mx, scale_calculation_mode=scale_calculation_mode),
         Dtype.mx6.value: partial(fake_quantize_mx6_mx9, quant_bit=5),
         Dtype.mx9.value: partial(fake_quantize_mx6_mx9, quant_bit=8),
     }
@@ -518,7 +522,11 @@ def fake_quantize_bfp16(input_tensor: torch.Tensor, axis: int, block_size: int, 
     return output_tensor.transpose(axis, -1)
 
 
-def fake_quantize_mx(input_tensor: torch.Tensor, axis: int, block_size: int, **kwargs: Any) -> torch.Tensor:
+def fake_quantize_mx(input_tensor: torch.Tensor,
+                     axis: int,
+                     block_size: int,
+                     scale_calculation_mode: str = "even",
+                     **kwargs: Any) -> torch.Tensor:
     mx_element_dtype = kwargs["mx_element_dtype"]
     input_shape = list(input_tensor.shape)
     input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
@@ -526,7 +534,13 @@ def fake_quantize_mx(input_tensor: torch.Tensor, axis: int, block_size: int, **k
     block_x = reshape_to_blocks(input_tensor.detach(), block_size, axis)
     amax, _ = torch.max(torch.abs(block_x), dim=-1, keepdim=True)
     ebits, mbits, emax = get_dtype_params(mx_element_dtype)
-    scale = torch.pow(2, torch.floor(torch.log2(amax)) - emax)
+    if scale_calculation_mode == "floor":
+        scale = torch.pow(2, torch.floor(torch.log2(amax)) - emax)
+    elif scale_calculation_mode == "ceil":
+        scale = torch.pow(2, torch.ceil(torch.log2(amax)) - emax)
+    else:
+        from quark.torch.quantization.utils import even_round
+        scale = even_round(amax, Dtype(mx_element_dtype))
     eps = torch.finfo(torch.float32).eps
     scale = scale.masked_fill(scale == 0.0, eps)
 

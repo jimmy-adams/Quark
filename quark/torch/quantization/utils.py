@@ -216,3 +216,21 @@ def t_exponent(t: torch.Tensor) -> torch.Tensor:
         t_exp = exponent_frexp_no_exception(t)
 
         return t_exp
+
+
+def even_round(max_abs: torch.Tensor, dtype: Union[Dtype, str]) -> torch.Tensor:
+    f32_min_normal = 2**(-127 + 1)
+    eps = f32_min_normal * (max_abs == 0).type(max_abs.dtype)
+
+    nan_mask = torch.isnan(max_abs)
+    max_abs = max_abs.to(torch.float32).view(torch.int32)
+    ebits, mbits, emax = get_dtype_params(dtype)
+    val_to_add = 1 << (23 - mbits - 1)
+    mask = ((1 << (8 + 1)) - 1) << 23
+    max_abs = (max_abs + val_to_add) & mask
+    max_abs = max_abs.view(torch.float32)
+    max_abs[nan_mask] = torch.tensor(float("nan"), device=max_abs.device)
+    scale_e8m0_unbiased = torch.floor(torch.log2(max_abs + eps)) - emax
+    scale_e8m0_unbiased = torch.clamp(scale_e8m0_unbiased, min=-127, max=127)
+    scale_float = torch.pow(2, scale_e8m0_unbiased)
+    return scale_float

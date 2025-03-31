@@ -292,7 +292,7 @@ per_block_to_quantize_mx = [("int8", 1, 8), ("fp8_e4m3", 1, 8), ("fp8_e5m2", 1, 
 @pytest.mark.parametrize("element_dtype, axis, block_size", per_block_to_quantize_mx)
 def test_per_block_to_fake_quantize_mx(element_dtype, axis, block_size):
     x_orig = create_4d_tensor_with_interesting_pattern()
-    fake_quantize_mx(x_orig, axis, block_size, mx_element_dtype=element_dtype)
+    fake_quantize_mx(x_orig, axis, block_size, mx_element_dtype=element_dtype, scale_calculation_mode="floor")
 
 
 @pytest.mark.parametrize("torch_dtype,qdtype,axis,block_size,expected_output", [
@@ -321,7 +321,7 @@ def test_per_block_to_fake_quantize_mx(element_dtype, axis, block_size):
 ])
 def test_per_block_to_fake_quantize_mx6_mx9(torch_dtype, qdtype, axis, block_size, expected_output):
     x_orig = create_4d_tensor_with_interesting_pattern().to(torch_dtype)
-    output_tensor = torch.ops.quark.non_scaled_fake_quantize(x_orig, qdtype, "", axis, block_size)
+    output_tensor = torch.ops.quark.non_scaled_fake_quantize(x_orig, qdtype, "", axis, block_size, "floor")
     assert torch.all(torch.isclose(output_tensor, expected_output))
 
 
@@ -611,7 +611,8 @@ def test_fake_quantize_mx(quark_mx_dtype):
                          scale=scale,
                          mx_element_dtype=mx_element_dtype,
                          axis=axis,
-                         block_size=block_size)
+                         block_size=block_size,
+                         scale_calculation_mode="floor")
 
 quark_supported_elem_dtype = {
     "fp8_e4m3": Dtype.fp8_e4m3,
@@ -645,7 +646,8 @@ def test_compare_quark_ao_mx_repo(elem_dtype):
                                            scale=scale,
                                            mx_element_dtype=mx_element_dtype,
                                            axis=axis,
-                                           block_size=block_size)
+                                           block_size=block_size,
+                                           scale_calculation_mode="floor")
     torchao_result = result[elem_dtype]["torchao_result"]
     MX_result = result[elem_dtype]["MX_result"]
 

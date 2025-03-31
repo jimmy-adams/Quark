@@ -201,7 +201,8 @@ def compare_fixed_data(output_dir: str, elem_dtype: str, device_type: str = 'CPU
                                            scale=scale,
                                            mx_element_dtype=mx_element_dtype,
                                            axis=axis,
-                                           block_size=block_size)
+                                           block_size=block_size,
+                                           scale_calculation_mode="floor")
 
     torchao_result = result[elem_dtype]["torchao_result"]
     MX_result = result[elem_dtype]["MX_result"]
@@ -246,7 +247,8 @@ def compare_random_data(output_dir: str, elem_dtype: str, device_type: str = 'CP
                                            scale=scale,
                                            mx_element_dtype=mx_element_dtype,
                                            axis=axis,
-                                           block_size=block_size)
+                                           block_size=block_size,
+                                           scale_calculation_mode="floor")
 
     # Inference ONNX model and verify the results
     so = onnxruntime.SessionOptions()

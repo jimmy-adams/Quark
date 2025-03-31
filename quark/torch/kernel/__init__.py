@@ -188,13 +188,19 @@ scaled_fake_quantize = ScaledFakeQuantizeFunction.apply
 class NonScaledFakeQuantizeFunction(Function):
 
     @staticmethod
-    def forward(ctx: Any, input_tensor: torch.Tensor, quant_dtype: str, mx_element_dtype: str, axis: int,
-                block_size: int) -> torch.Tensor:
+    def forward(ctx: Any,
+                input_tensor: torch.Tensor,
+                quant_dtype: str,
+                mx_element_dtype: str,
+                axis: int,
+                block_size: int,
+                scale_calculation_mode: str = "even") -> torch.Tensor:
         return ops.quark.non_scaled_fake_quantize(input_tensor=input_tensor,
                                                   quant_dtype=quant_dtype,
                                                   mx_element_dtype=mx_element_dtype,
                                                   axis=axis,
-                                                  block_size=block_size)
+                                                  block_size=block_size,
+                                                  scale_calculation_mode=scale_calculation_mode)
 
     @staticmethod
     def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:

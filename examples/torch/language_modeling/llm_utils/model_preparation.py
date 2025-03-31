@@ -55,6 +55,7 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "qwen2moe": ["lm_head", "*.gate", "*.shared_expert_gate"],
         "qwen2": ["lm_head"],
         "qwen": ["lm_head"],
+        "qwq": ["lm_head"],
         "chatglm": ["transformer.output_layer"],
         "phi3": ["lm_head"],
         "phi": ["lm_head"],

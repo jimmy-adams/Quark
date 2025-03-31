@@ -4,6 +4,8 @@
 #
 
 from __future__ import annotations
+import quark.torch.kernel  # noqa
+
 from typing import Tuple, TYPE_CHECKING, Any, cast, Optional
 from abc import ABC, abstractmethod
 import torch.nn as nn
@@ -13,7 +15,7 @@ if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType, ScaleType
 from quark.torch.quantization.nn.utils import check_min_max_valid
-from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params, t_exponent
+from quark.torch.quantization.utils import calculate_qmin_qmax, reshape_to_blocks, get_dtype_params, t_exponent, even_round
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.shares.utils.import_utils import is_torch_greater_or_equal_2_5
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int  # type: ignore
@@ -350,6 +352,8 @@ class PerBlockMXObserver(ObserverBase):
         self.eps = eps
         self.is_dynamic = qspec.is_dynamic
         self.amax = torch.tensor(0.0, dtype=torch.float)
+        self.scale_format = qspec.scale_format
+        self.scale_calculation_mode = qspec.scale_calculation_mode
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         block_x = reshape_to_blocks(x_orig, self.block_size, self.axis)
@@ -365,28 +369,46 @@ class PerBlockMXObserver(ObserverBase):
         return x_orig
 
     def calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
-        if self.qspec.dtype == Dtype.mx and self.mx_element_dtype is not None:
-            _, _, emax = get_dtype_params(self.mx_element_dtype)
-            scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - emax)
-            scale = scale.masked_fill(scale == 0.0, self.eps)
-            scale = scale
-            zero_point = torch.zeros_like(scale)
-        elif self.qspec.dtype.value.startswith("fp") and self.qspec.qscheme == QSchemeType.per_group:
-            if self.qspec.is_mx_scale_constraint:
-                _, _, emax = get_dtype_params(self.qspec.dtype)
+        if self.scale_format == "e8m0":
+            dtype = self.qspec.dtype if self.qspec.mx_element_dtype is None else self.qspec.mx_element_dtype
+            _, _, emax = get_dtype_params(dtype)
+            if self.scale_calculation_mode is None or self.scale_calculation_mode == "even":
+                scale = even_round(self.amax, dtype)
+            elif self.scale_calculation_mode == "floor":
                 scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - emax)
                 scale = scale.masked_fill(scale == 0.0, self.eps)
-                scale = scale
-                zero_point = torch.zeros_like(scale)
-            else:
-                _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
-                scale = torch.div(self.amax, quant_max)
+            elif self.scale_calculation_mode == "ceil":
+                scale = torch.pow(2, torch.ceil(torch.log2(self.amax)) - emax)
                 scale = scale.masked_fill(scale == 0.0, self.eps)
-                scale = scale
-                zero_point = torch.zeros_like(scale)
+            else:
+                raise ValueError(f"Unsupported scale_calculation_mode: {self.scale_calculation_mode}")
+            zero_point = torch.zeros_like(scale)
+        elif self.scale_format == "e4m3":
+            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
+            scale = torch.div(self.amax, quant_max)
+            scale = scale.masked_fill(scale == 0.0, self.eps)
+
+            # two-level scale
+            orginal_dtype = scale.dtype
+            local_amax = self.amax.float()
+            elem_format_max = quant_max
+            global_amax = self.amax.max().float()
+            scale_format_max = 448.0  # FP8E4M3 scale
+            local_unscale = local_amax / elem_format_max
+            two_level_scale = scale_format_max * (elem_format_max / global_amax)
+            scale = (local_unscale * two_level_scale).to(torch.float8_e4m3fn).float() / two_level_scale
+            scale = scale.to(orginal_dtype)
+
+            zero_point = torch.zeros_like(scale)
+        elif self.scale_format == "float32":
+            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
+            scale = torch.div(self.amax, quant_max)
+            scale = scale.masked_fill(scale == 0.0, self.eps)
+            zero_point = torch.zeros_like(scale)
         else:
             # TODO: there is no test covering this case.
             scale = t_exponent(self.amax)  # pragma: no cover
+            zero_point = torch.zeros_like(scale)
 
         scale = scale.to(self.scale_torch_dtype)
         return scale, zero_point
@@ -401,6 +423,62 @@ class PerBlockMXObserver(ObserverBase):
         """Resets the min/max values."""
         self.min_val = torch.tensor(float("inf"))
         self.max_val = torch.tensor(float("-inf"))
+
+
+class PerBlockMXDiffsObserver(PerBlockMXObserver):
+
+    def __init__(self,
+                 qspec: QuantizationSpec,
+                 device: Optional[torch.device] = None,
+                 eps: float = torch.finfo(torch.float32).eps,
+                 scope: int = 1) -> None:
+        super().__init__(qspec=qspec, device=device, eps=eps)
+        diffs_adopted = (self.qspec.dtype == Dtype.mx and self.mx_element_dtype is not None) or \
+            (self.qspec.dtype.value.startswith("fp") and self.qspec.qscheme == QSchemeType.per_group and self.qspec.is_mx_scale_constraint)
+        assert diffs_adopted, "Diffs method is only supported for MX and per-group FP types with mx_scale_constraint"
+        self.quant_min, self.quant_max = calculate_qmin_qmax(self.qspec.dtype)
+        self.round_method = getattr(self.qspec.round_method, "value", None)
+        self.qscheme_str_name = getattr(self.qspec.qscheme, "value", None)
+        self.scope = scope
+        self.mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
+        self.mx_dtype = self.mx_element_dtype if self.mx_element_dtype is not None else self.qspec.dtype
+
+    def calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
+        _, _, emax = get_dtype_params(self.mx_dtype)
+        init_scale = torch.ceil(torch.log2(self.amax)) - emax
+        best_scale = init_scale.clone()
+
+        block_x = reshape_to_blocks(self.last_x, self.block_size, self.axis)
+        best_diffs = torch.full(init_scale.shape, float('inf'), device=self.last_x.device)
+
+        for scale_offset in range(0, -self.scope - 1, -1):
+            test_scales = init_scale + scale_offset
+            scale_factors = torch.pow(2.0, test_scales)
+            zero_points = torch.zeros_like(scale_factors)
+
+            # Quantize entire tensor at once using per-group quantization
+            quantized = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+                self.dtype.value, self.last_x, scale_factors, zero_points.to(torch.int), self.axis, self.block_size,
+                self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name, self.mx_element_dtype_value)
+            block_quantized = reshape_to_blocks(quantized, self.block_size, self.axis)
+
+            # Calculate MSE for all blocks at once
+            diffs = torch.sum((block_x - block_quantized)**2, dim=-1)
+
+            # Update best_scale only where new diff is better
+            better_mask = diffs < best_diffs
+            best_scale = torch.where(better_mask, test_scales, best_scale)
+            best_diffs = torch.minimum(diffs, best_diffs)
+
+        self.scale = torch.pow(2.0, torch.tensor(best_scale, device=self.amax.device))
+        self.scale = self.scale.masked_fill(self.scale == 0.0, self.eps)
+        self.zero_point = torch.zeros_like(self.scale)
+        return self.scale, self.zero_point
+
+    def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        # Store input for diffs calculation
+        self.last_x = x_orig.detach()
+        return super().forward(x_orig)
 
 
 class PerBlockBFPObserver(ObserverBase):
@@ -841,7 +919,7 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
 OBSERVER_CLASSES = {
     PlaceholderObserver, UniformScalingObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerBlockMXObserver,
     PerBlockBFPObserver, PerGroupMinMaxObserver, PerTensorHistogramObserver, PerTensorPercentileObserver,
-    PerTensorMSEObserver, PerTensorHistogramObserverPro
+    PerTensorMSEObserver, PerTensorHistogramObserverPro, PerBlockMXDiffsObserver
 }
 
 OBSERVER_MAP = {observer_cls.__name__: observer_cls for observer_cls in OBSERVER_CLASSES}

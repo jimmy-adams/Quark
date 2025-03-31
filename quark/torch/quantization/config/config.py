@@ -9,7 +9,7 @@ import torch.nn as nn
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, asdict
 from typing import Union, Optional, Dict, List, Type, Any, cast, TypeVar
-from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXObserver, PlaceholderObserver, \
+from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXObserver, PerBlockMXDiffsObserver, PlaceholderObserver, \
     PerTensorMinMaxObserver, PerTensorHistogramObserver, PerTensorMSEObserver, PerTensorPercentileObserver, \
     PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver, PerTensorHistogramObserverPro, OBSERVER_MAP
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth, ZeroPointType
@@ -667,6 +667,8 @@ class FP8E5M2PerGroupSpec(DataTypeSpec):
 class FP4PerGroupSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
+    scale_format: Optional[str] = "e4m3"
+    scale_calculation_mode: Optional[str] = None
     round_method: Optional[str] = None
     ch_axis: Optional[int] = None
     is_dynamic: Optional[bool] = None
@@ -678,6 +680,8 @@ class FP4PerGroupSpec(DataTypeSpec):
                                 observer_cls=PerBlockMXObserver,
                                 symmetric=self.symmetric,
                                 scale_type=get_scale_type(self.scale_type),
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode,
                                 round_method=get_round_method(self.round_method),
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
@@ -706,6 +710,8 @@ class MXSpec(DataTypeSpec):
     ch_axis: int = -1
     block_size: int = 32
     is_dynamic: bool = True
+    scale_format: Optional[str] = "e8m0"
+    scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.mx,
@@ -715,7 +721,9 @@ class MXSpec(DataTypeSpec):
                                 ch_axis=self.ch_axis,
                                 group_size=self.block_size,
                                 is_dynamic=self.is_dynamic,
-                                round_method=RoundType.half_even)
+                                round_method=RoundType.half_even,
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode)
 
 
 @dataclass
@@ -724,6 +732,8 @@ class MXFP8E4M3PerGroupSpec(DataTypeSpec):
     is_dynamic: Optional[bool] = None
     group_size: Optional[int] = None
     is_mx_scale_constraint: Optional[bool] = True
+    scale_format: Optional[str] = "e8m0"
+    scale_calculation_mode: Optional[str] = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp8_e4m3,
@@ -731,6 +741,8 @@ class MXFP8E4M3PerGroupSpec(DataTypeSpec):
                                 symmetric=None,
                                 scale_type=ScaleType.float,
                                 round_method=RoundType.half_even,
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode,
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,
@@ -744,6 +756,8 @@ class MXFP8E5M2PerGroupSpec(DataTypeSpec):
     is_dynamic: Optional[bool] = None
     group_size: Optional[int] = None
     is_mx_scale_constraint: Optional[bool] = True
+    scale_format: Optional[str] = "e8m0"
+    scale_calculation_mode: Optional[str] = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp8_e5m2,
@@ -751,6 +765,8 @@ class MXFP8E5M2PerGroupSpec(DataTypeSpec):
                                 symmetric=None,
                                 scale_type=ScaleType.float,
                                 round_method=RoundType.half_even,
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode,
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,
@@ -764,6 +780,8 @@ class MXFP4PerGroupSpec(DataTypeSpec):
     is_dynamic: Optional[bool] = None
     group_size: Optional[int] = None
     is_mx_scale_constraint: Optional[bool] = True
+    scale_format: Optional[str] = "e8m0"
+    scale_calculation_mode: Optional[str] = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp4,
@@ -771,6 +789,32 @@ class MXFP4PerGroupSpec(DataTypeSpec):
                                 symmetric=None,
                                 scale_type=ScaleType.float,
                                 round_method=RoundType.half_even,
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode,
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size,
+                                is_mx_scale_constraint=self.is_mx_scale_constraint)
+
+
+@dataclass
+class MXFP4PerGroupDiffsSpec(DataTypeSpec):
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+    is_mx_scale_constraint: Optional[bool] = True
+    scale_format: Optional[str] = "e8m0"
+    scale_calculation_mode: Optional[str] = "even"
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.fp4,
+                                observer_cls=PerBlockMXDiffsObserver,
+                                symmetric=None,
+                                scale_type=ScaleType.float,
+                                round_method=RoundType.half_even,
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode,
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,
@@ -873,6 +917,10 @@ class QuantizationSpec:
 
     scale_type: Optional[ScaleType] = None
 
+    scale_format: Optional[str] = None
+
+    scale_calculation_mode: Optional[str] = None
+
     qat_spec: Optional[QATSpec] = None
     ###################################################################################################
     # Quantization Specification for Dtype in [MX]
@@ -906,6 +954,8 @@ class QuantizationSpec:
             "symmetric": self.symmetric,
             "round_method": self.round_method.name if self.round_method is not None else None,
             "scale_type": self.scale_type.name if self.scale_type is not None else None,
+            "scale_format": self.scale_format,
+            "scale_calculation_mode": self.scale_calculation_mode,
             "mx_element_dtype": self.mx_element_dtype.name if self.mx_element_dtype is not None else None,
             "observer_cls": self.observer_cls.__name__ if self.observer_cls is not None else None
         }
@@ -942,6 +992,16 @@ class QuantizationSpec:
         else:
             scale_type = None
 
+        if config_dict.get("scale_format", None) is not None:
+            scale_format = config_dict["scale_format"]
+        else:
+            scale_format = None
+
+        if config_dict.get("scale_calculation_mode", None) is not None:
+            scale_calculation_mode = config_dict["scale_calculation_mode"]
+        else:
+            scale_calculation_mode = None
+
         # TODO: Deprecate legacy configuration.
         # Accomodate the legacy (quark<1.0) export which used custom keys.
         is_dynamic = config_dict["is_dynamic"] if "is_dynamic" in config_dict else config_dict["dynamic"]
@@ -971,6 +1031,8 @@ class QuantizationSpec:
                    symmetric=symmetric,
                    round_method=round_method,
                    scale_type=scale_type,
+                   scale_format=scale_format,
+                   scale_calculation_mode=scale_calculation_mode,
                    mx_element_dtype=mx_element_dtype,
                    observer_cls=observer_cls)  # type: ignore[arg-type]
 
