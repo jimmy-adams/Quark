@@ -64,7 +64,7 @@ For full instructions to install AMD Quark from Python wheels or ZIP files, refe
 3. You can then build and install AMD Quark, and its dependencies, which are detailed in [requirements.txt](requirements.txt), by running:
 
 ```shell
-git clone --recursive https://gitenterprise.com/AMDNeuralOpt/Quark
+git clone --recursive https://github.com/AMD/Quark
 cd Quark
 
 # [Optional] run git submodule if you are updating an existing Quark repository

@@ -2,9 +2,9 @@
 
 ### Avoid hard-coding PyTorch devices
 
-Instead, we should make use of the `torch_device` variable (https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/40bafbfd6edbd8752c252e63edab9bfab24a9e5d/quark/shares/utils/testing_utils.py#L16). This one is by default initialized to "cpu" device, and in case a GPU is available, is set to "cuda" device. This is useful as tests as this one can be run independently of the device, and may support other devices in the future as well.
+Instead, we should make use of the `torch_device` variable defined at [quark/shares/utils/testing_utils.py](/quark/shares/utils/testing_utils.py#L16-L41). This one is by default initialized to "cpu" device, and in case a GPU is available, is set to "cuda" device. This is useful as tests as this one can be run independently of the device, and may support other devices in the future as well.
 
-Tests that use `torch_device` but can only be run on GPU can be skipped on CPU with the `@require_torch_cuda` decorator ([example](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/c19002898492825f24ae7d56ad6cc8320b0c7b97/test/test_for_torch/test_lsq_FakeQuantize.py#L34)).
+Tests that use `torch_device` but can only be run on GPU can be skipped on CPU with the `@require_torch_cuda` decorator as shown at [example](/test/test_for_torch/test_lsq_FakeQuantize.py#L34).
 
 ### Do not leave artifacts behind
 

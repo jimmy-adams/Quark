@@ -39,6 +39,6 @@ The results of the evaluation on the full ImageNet-1k validation dataset (50k im
 | w_int8_a_int8_per_tensor_sym | 75.804   |
 
 * `w_int8_per_tensor_sym`: Weight-only quantization, symmetric, per tensor, narrow range.
-* `w_int8_a_int8_per_tensor_sym`: on top of the above weight quantization, the inputs of [supported layers](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/quark/torch/extensions/brevitas/api.py#L190) are quantized, with per tensor symmetric quantization, no narrow range.
+* `w_int8_a_int8_per_tensor_sym`: on top of the above weight quantization, the inputs of [supported layers](/quark/torch/extensions/brevitas/api.py#L190) are quantized, with per tensor symmetric quantization, no narrow range.
 
 Note that in these evaluations we use torchvision checkpoints for resnet rather than Transformers' [microsoft/resnet-50](https://huggingface.co/microsoft/resnet-50) which proved to be more sensitive to quantization.

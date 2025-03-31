@@ -15,7 +15,6 @@ from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 from unittest.mock import patch, Mock
 
 
-# To address https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues/2030
 # We simulate GPU-less devices
 def test_check_scaled_mm_available_dev():
     with patch("torch.cuda.is_available", return_value=False):
