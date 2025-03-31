@@ -74,7 +74,7 @@ def _is_share_obs_or_fq_op(n: Node) -> bool:
     return n.target in [
         ops.aten.permute.default, ops.aten.permute_copy.default, ops.aten.squeeze.dim, ops.aten.squeeze_copy.dim,
         ops.aten.view_copy.default, ops.aten.view.default, ops.aten.slice_copy.Tensor, ops.aten.flatten.using_ints,
-        ops.aten.transpose.int, ops.aten.contiguous.default
+        ops.aten.transpose.int, ops.aten.contiguous.default, ops.aten.dropout.default
     ]
     # ops.aten.cat.default, ops.aten.concat.default, # TODO may remove
 
@@ -438,22 +438,21 @@ def _annotate_layernorm(
         layer_norm_node = node
         input_qspec_map: Dict[Node, Optional[QuantizationSpec]] = {}
         input_act = layer_norm_node.args[0]
+        partition = [layer_norm_node]
         assert isinstance(input_act, Node)
         if qspec := get_input_act_qspec(quantization_config):
             input_qspec_map[input_act] = qspec
 
         weight_node = layer_norm_node.args[2]
-        assert isinstance(weight_node, Node)
-        if qspec := get_weight_qspec(quantization_config):
-            input_qspec_map[weight_node] = qspec
+        if isinstance(weight_node, Node) and get_weight_qspec(quantization_config):
+            input_qspec_map[weight_node] = get_weight_qspec(quantization_config)
+            partition.append(weight_node)
 
         bias_node = layer_norm_node.args[3]
-        assert isinstance(bias_node, Node)
-        if qspec := get_bias_qspec(quantization_config):
-            input_qspec_map[bias_node] = qspec
+        if isinstance(bias_node, Node) and get_bias_qspec(quantization_config):
+            input_qspec_map[bias_node] = get_bias_qspec(quantization_config)
+            partition.append(bias_node)
 
-        # add input, weight, bias
-        partition = [layer_norm_node, weight_node, bias_node]
         if _is_annotated(partition) or any(_is_skip_quant_node(node) for node in partition):
             continue
 

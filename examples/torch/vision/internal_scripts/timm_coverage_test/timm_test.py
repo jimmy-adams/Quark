@@ -8,12 +8,11 @@ import torch.optim
 import torch.fx
 from PIL import Image
 import timm  # version 1.0.7
-from torch._export import capture_pre_autograd_graph
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
-
+# from torch._export import capture_pre_autograd_graph
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -56,16 +55,19 @@ def main():
     transforms = timm.data.create_transform(**data_config, is_training=False)
     input_sample = transforms(img).unsqueeze(0)
     input_sample = input_sample.to(device)
-    model.to(device)
+    model = model.to(device).eval()
+    output = model(input_sample)
 
     can_quant = False
     try:
-        graph_model = capture_pre_autograd_graph(model.eval(), (input_sample, ))
+        # graph_model = capture_pre_autograd_graph(model.eval(), (input_sample, ))
+        graph_model = torch.export.export_for_training(model.eval(), (input_sample, )).module()
         logger.info("Get graph module successfully." + model_name)
-        output = model(input_sample)
         graph_out = graph_model(input_sample)
         if torch.allclose(output, graph_out, atol=1e-5):
             can_quant = True
+            output = None
+            torch.cuda.empty_cache()
     except Exception as e:
         graph_model = None
         logger.exception(f"Pytorch internal (capture graph) error: {str(model_name)}")

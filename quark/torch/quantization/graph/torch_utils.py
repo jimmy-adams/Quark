@@ -24,6 +24,7 @@ NOTE for better development, all ops type check should be here
 QUANT_CONV_WITH_BN = (QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d)
 QUANT_CONV_WO_BN = (QuantLinear, QuantConv2d, QuantConvTranspose2d)
 QUANT_CONV_LIKE_MODULE = QUANT_CONV_WITH_BN + QUANT_CONV_WO_BN
+_STRATEGY_SHIFT_CUT_MODULE = (QuantizedConvBatchNorm2d, QuantLinear, QuantConv2d)  # used for AdjustShiftCutQOPass
 QUANT_ADAPTIVEAVGPOOL2D = (QuantAdaptiveAvgPool2d, )
 QUANT_AVGPOOL2D = (QuantAvgPool2d, )
 QUANT_LEAKY_RELU = (QuantLeakyReLU, )
@@ -106,7 +107,7 @@ def is_linear_node(node: torch.fx.Node) -> bool:
 
 
 def is_conv_like_node(node: torch.fx.Node) -> bool:
-    return node.target in LINEAR_OPS + CONV1D_OPS + CONV2D_OPS + CONV3D_OPS
+    return node.target in LINEAR_OPS + CONV1D_OPS + CONV2D_OPS + CONV3D_OPS + CONVTRANSPOSE2D_OPS
 
 
 def is_call_module_node(node: torch.fx.Node) -> bool:

@@ -69,7 +69,7 @@ for key in "${!MODEL_WEIGHT[@]}"; do
     quant_rst=./quant_result
     # Run PTQ&QAT
     log_file="${log_dir}/${model_name}.log"
-    cmd="python3 quantize.py --save_dir=$quant_rst --model_name=$model_name --pretrained=$pre_train_weight --data_dir=$IMAGE_DATA_DIR --qat > ${log_file} 2>&1"
+    cmd="python3 quantize.py --save_dir=$quant_rst --model_name=$model_name --pretrained=$pre_train_weight --data_dir=$IMAGE_DATA_DIR --qat --early_stop > ${log_file} 2>&1"
     echo "cmd"$cmd
     echo ${cmd} |tee ${log_file}
     eval ${cmd}

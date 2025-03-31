@@ -15,7 +15,7 @@ from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
-__all__ = ["QuantAvgPool2d"]
+__all__ = ["QuantAvgPool2d", "QuantAdaptiveAvgPool2d"]
 
 
 class QuantAvgPool2d(nn.AvgPool2d, QuantMixin):

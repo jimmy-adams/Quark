@@ -11,11 +11,13 @@ from quark.torch.quantization.graph.optimization.pre_quant.replace_conv_bn_to_qt
 from quark.torch.quantization.graph.optimization.pre_quant.replace_convtranspose2d_to_qtconvtranspose2d import replace_convtranspose2d_qtconvtranspose2d
 from quark.torch.quantization.graph.optimization.pre_quant.replace_transposeconv_bn_to_qt_model import replace_transposeconv2dbn_quantconv_module
 from quark.torch.quantization.graph.optimization.pre_quant.fold_bn_after_concat import fold_bn_after_concat
+from quark.torch.quantization.graph.optimization.pre_quant.replace_silu_2_sigmoid_mul import replace_silu_ndoe
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_pre_qt_pass
 from quark.torch.quantization.graph.optimization.pre_quant.convert_scalars_to_attrs import convert_scalars_to_attrs
 from quark.torch.quantization.graph.optimization.pre_quant.modify_reshape_param import modify_reshape_param
 # post quant optimization
 from quark.torch.quantization.graph.torch_utils import MAX_POOL_2D_OP, AVG_POOL_2D_OP, ADAPTIVE_AVG_POOL_OP, SLICE_OP
+from quark.torch.quantization.nn.modules import QuantAdaptiveAvgPool2d, QuantAvgPool2d
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_post_qt_pass
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassManager
 from quark.shares.utils.log import ScreenLogger
@@ -38,20 +40,22 @@ def trans_opsfunc_2_quant_module(model: torch.fx.GraphModule) -> torch.fx.GraphM
     # 0: [ops.aten.conv2d -> ops.aten.cudnn_batch_norm] -> QuantizedConvBatchNorm2d
     # TODO further refin 1.if CLE etc. con + bn -> qconv 2. IF NO FOLD: conv + vn -> QuantizedConvBatchNorm2d
     model = replace_conv2dbn_quantizedconv_module(model)
-    # 1: [ops.aten.conv_transpose2d -> ops.aten.cudnn_batch_norm] -> QuantConvTransposeBatchNorm2d
+    # 1. [ops.aten.conv_transpose2d -> ops.aten.cudnn_batch_norm] -> QuantConvTransposeBatchNorm2d
     model = replace_transposeconv2dbn_quantconv_module(model)
-    # 2: [multi ops.aten{conv, transposeconv} -> cat-> bn] to [multi ops.aten{conv, transposeconv} -> cat ->]
+    # 2. [multi ops.aten{conv, transposeconv} -> cat-> bn] to [multi ops.aten{conv, transposeconv} -> cat ->]
     model = fold_bn_after_concat(model)
-    # 3: [ops.aten.linear] -> QuantLinear
+    # 3. [ops.aten.linear] -> QuantLinear
     model = replace_linear_qtlinear(model)
-    # 4: [ops.aten.conv2d] -> QuantConv2d
+    # 4. [ops.aten.conv2d] -> QuantConv2d
     model = replace_conv2d_qtconv2d(model)
-    # 5: [ops.aten.conv_transpose2d] -> QuantConvTranspose2d
+    # 5. [ops.aten.conv_transpose2d] -> QuantConvTranspose2d
     model = replace_convtranspose2d_qtconvtranspose2d(model)
-    # 6 change ops.aten,reshape param
+    # 6. change ops.aten,reshape param
     model = modify_reshape_param(model)
-    # 7 convert scatal to tensor attrs
+    # 7. convert scatal to tensor attrs
     model = convert_scalars_to_attrs(model)
+    # 8. convert silu -> x * sigmoid(x)
+    model = replace_silu_ndoe(model)
     return model
 
 
@@ -107,21 +111,29 @@ def apply_post_hw_constrain_passes(model: torch.fx.GraphModule) -> torch.fx.Grap
     # 3. Align Pool's input & output quantizer (quark/onnx/refine.py: align_pool)
     pass_manager.add_pass(
         opt_post_qt_pass.AlignSingleInOutOpScaleQOPass([MAX_POOL_2D_OP, AVG_POOL_2D_OP, ADAPTIVE_AVG_POOL_OP]))
-    # TODO manager.align_pad() NOTE not used for YOLO-NAS
+    pass_manager.add_pass(
+        opt_post_qt_pass.AlignSingleInOutModuleScaleQOPass((  # type: ignore[arg-type]
+            QuantAvgPool2d,
+            QuantAdaptiveAvgPool2d,
+        )))
+
+    # TODO manager.align_pad()
+    # pass_manager.add_pass(opt_post_qt_pass.AlignSingleInOutOpScaleQOPass([torch.ops.aten.pad.default]))
+
     # 4. Align slice's op input & output quantizer (quark/onnx/refine.py: align_slice)
     pass_manager.add_pass(opt_post_qt_pass.AlignSingleInOutOpScaleQOPass([SLICE_OP]))
     # 5. Align (quark/onnx/refine.py: adjust_shift_read)
     pass_manager.add_pass(opt_post_qt_pass.AdjustShiftReadQOPass())
     # 6. Align (quark/onnx/refine.py: adjust_shift_write)
-    # pass_manager.add_pass(opt_post_qt_pass.AdjustShiftWriteQOPass())
+    pass_manager.add_pass(opt_post_qt_pass.AdjustShiftWriteQOPass())
     # 7. Align (quark/onnx/refine.py: adjust_shift_cut)
-    # pass_manager.add_pass(opt_post_qt_pass.AdjustShiftCutQOPass())
+    pass_manager.add_pass(opt_post_qt_pass.AdjustShiftCutQOPass())
     # 8. Align (quark/onnx/refine.py: adjust_shift_bias)
-    # pass_manager.add_pass(opt_post_qt_pass.AdjustShiftBiasQOPass())
+    pass_manager.add_pass(opt_post_qt_pass.AdjustShiftBiasQOPass())
     # 8. Align (quark/onnx/refine.py: adjust_hard_sigmoid)
-    # pass_manager.add_pass(opt_post_qt_pass.AdjustHardSigmoidQOPass())
+    pass_manager.add_pass(opt_post_qt_pass.AdjustHardSigmoidQOPass())
     # 9. Align (quark/onnx/refine.py: adjust_shift_swish)
-    # pass_manager.add_pass(opt_post_qt_pass.AdjustShiftSwishQOPass()
+    pass_manager.add_pass(opt_post_qt_pass.AdjustShiftSwishQOPass())
     # 10. Align (quark/onnx/simulate_dpu.py: convert_hard_sigmoid_to_dpu_version)
     pass_manager.add_pass(opt_post_qt_pass.ConvertHardSigmoidDpuVersionQOPass())
 

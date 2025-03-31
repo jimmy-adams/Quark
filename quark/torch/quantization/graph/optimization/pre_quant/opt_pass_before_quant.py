@@ -569,7 +569,7 @@ class SplitLargeKernelPoolQOPass(OptPassBase):
                 avgpool_node.meta["val"] = fake_mode.from_tensor(torch.randn([batch, channel] + out_tensor_shape,
                                                                              device=tensor_device),
                                                                  static_shapes=True)
-                input_node.replace_all_uses_with(avgpool_node)
+                adaptive_pool_node.update_arg(0, avgpool_node)
                 avgpool_node.update_arg(0, input_node)
 
         if count_replace_num:

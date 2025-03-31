@@ -253,7 +253,7 @@ class PerTensorPowOf2MinMaxObserver(PerTensorMinMaxObserver):
 
         dr = max_val_pos - min_val_neg
         dq = quant_max - quant_min
-        scale = dr / dq
+        scale = dr / dq if dr != 0 else torch.tensor(1.0, dtype=torch.float32)
         assert scale > 0, "scale should larger than 0, please check"
         zero_point = torch.tensor(quant_min - min_val_neg / scale).to(dtype=torch.int32)
 
