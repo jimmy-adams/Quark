@@ -24,7 +24,7 @@ from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer
 def main(args: argparse.Namespace) -> None:
     # 1. Define original model
     print("\n[INFO]: Loading model ...")
-    model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu, args.model_attn_implementation)
+    model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu, args.multi_device, args.model_attn_implementation)
     prepare_for_moe_quant(model)
 
     model_type = get_model_type(model)
@@ -45,7 +45,7 @@ def main(args: argparse.Namespace) -> None:
     elif args.model_reload:
         print(f"\nRestore quantized model from {args.import_file_format} file ...")
 
-        importer = ModelImporter(model_info_dir=args.import_model_dir, saved_format=args.import_file_format)
+        importer = ModelImporter(model_info_dir=args.import_model_dir, saved_format=args.import_file_format, multi_device=args.multi_device)
         model = importer.import_model_info(model)
 
         args.skip_quantization = True
@@ -53,7 +53,7 @@ def main(args: argparse.Namespace) -> None:
     # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
     print("\n[INFO]: Loading dataset ...")
     # When the model is small, accelerate will place it on the last device
-    main_device = model.device if args.multi_gpu else args.device
+    main_device = model.device if args.multi_gpu or args.multi_device else args.device
     calib_dataloader = get_calib_dataloader(dataset_name=args.dataset,
                                             processor=processor if multimodal else None,
                                             tokenizer=tokenizer,
@@ -83,7 +83,7 @@ def main(args: argparse.Namespace) -> None:
         )
 
         # 4-2. In-place replacement of model modules with quantized versions.
-        quantizer = ModelQuantizer(quant_config)
+        quantizer = ModelQuantizer(quant_config, args.multi_device)
         model = quantizer.quantize_model(model, calib_dataloader)
 
     # 5. (Optional) Model freeze
@@ -191,6 +191,10 @@ if __name__ == "__main__":
     parser.add_argument("--device", help="Device for running the quantizer", default="cuda", choices=["cuda", "cpu"])
     parser.add_argument("--multi_gpu", action='store_true')
     parser.add_argument("--model_attn_implementation", help="The attention implementation to use in the model", default="eager", choices=["eager", "sdpa", "flash_attention_2"])
+    parser.add_argument("--multi_device",
+                        action="store_true",
+                        help="we allow you to use this mode to run a model quantization that exceeds the size of your gpu memory if you use args.multi_gpu and still run into OOM "
+                             "now it only supports thr common quantization without algorithms, please note that this can lead to very slow quantization.")
 
     # Argument for calibration dataset
     parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark", "HuggingFaceH4/ultrachat_200k", "ScienceQA"])

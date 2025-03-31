@@ -13,7 +13,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import Config, QuantizationConfig, AWQConfig, SmoothQuantConfig, RotationConfig, QuaRotConfig, \
     Float16Spec, Bfloat16Spec, FP8E4M3PerTensorSpec, FP8E5M2PerTensorSpec, Int4PerTensorSpec, Int4PerChannelSpec, Int4PerGroupSpec, \
-    Uint4PerGroupSpec, Uint8PerGroupSpec, Int8PerTensorSpec, AutoSmoothQuantConfig
+    Uint4PerGroupSpec, Uint8PerGroupSpec, Int8PerTensorSpec, AutoSmoothQuantConfig, Int2PerGroupSpec
 from quark.torch.quantization.observer.observer import PerTensorPercentileObserver, PerTensorMSEObserver
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.testing_utils import torch_device
@@ -30,6 +30,14 @@ BFLOAT16_SPEC = Bfloat16Spec().to_quantization_spec()
 FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
 
 FP8_E5M2_PER_TENSOR_SPEC = FP8E5M2PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
+
+
+INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(symmetric=False,
+                                            scale_type="float",
+                                            round_method="half_even",
+                                            ch_axis=1,
+                                            is_dynamic=False,
+                                            group_size=128).to_quantization_spec()
 
 INT4_PER_TENSOR_SPEC = Int4PerTensorSpec(observer_method="min_max",
                                          symmetric=True, scale_type="float",
@@ -95,6 +103,8 @@ DEFAULT_W_FP8E5M2_A_FP8E5M2_OFP8E5M2_PER_TENSOR_CONFIG = QuantizationConfig(inpu
                                                                             output_tensors=FP8_E5M2_PER_TENSOR_SPEC)
 
 # Per tensor config
+DEFAULT_W_INT2_PER_GROUP_CONFIG = QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
+
 DEFAULT_W_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSOR_SPEC)
 
 DEFAULT_W_INT4_BIAS_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSOR_SPEC, bias=INT4_PER_TENSOR_SPEC)
@@ -190,6 +200,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
 
 
 @pytest.mark.parametrize("quant_config", [
+    (DEFAULT_W_INT2_PER_GROUP_CONFIG),
     (DEFAULT_FLOAT16_CONFIG),
     (DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG),
     (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG),

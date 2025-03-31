@@ -12,6 +12,9 @@ from quark.torch.export.constants import FAKE_QUANTIZED_LOAD_MAP, SAVE_MAP
 from quark.torch.quantization.config.config import QuantizationConfig
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.constants import INT_QUANT_DTYPES
+from quark.shares.utils.import_utils import is_accelerate_available
+if is_accelerate_available():
+    from accelerate.hooks import AlignDevicesHook, add_hook_to_module
 
 logger = ScreenLogger(__name__)
 
@@ -59,10 +62,34 @@ class QuantLinear(nn.Linear, QuantMixin):
         if device is None:
             device = float_module.weight.device
 
+        # for multi_device
+        buffer_device = device
+        quark_hook = None
+        if hasattr(float_module, "_hf_hook"):
+            # if quant_linear.weight.data = weight_tensor.to(float_module.weight.device)
+            # Originally there was a value, but when it was created because it was created based on the device of the original module,
+            # then all these buffers of the offloaded module would be kicked to the meta and then these values are lost.
+
+            # Note: on the other hand， due to the difference between cuda and cpu hardware architecture and calculation precision,
+            # it will lead to the difference in the last few bits of the value obtained from the calculation.
+            # So get the buffer to the right device in the first place.
+            hook = float_module._hf_hook
+            # Default of hook.offload_buffers is False, we can't actually offload scale and zero, which would cause their values to be lost, unless you write them in weight_map.
+            quark_hook = AlignDevicesHook(execution_device=hook.execution_device,
+                                          offload=hook.offload,
+                                          io_same_device=hook.io_same_device,
+                                          weights_map=hook.weights_map,
+                                          offload_buffers=hook.offload_buffers,
+                                          place_submodules=hook.place_submodules,
+                                          skip_keys=hook.skip_keys,
+                                          tied_params_map=hook.tied_params_map)
+            if buffer_device == torch.device("meta"):
+                buffer_device = float_module._hf_hook.execution_device
+
         bias = False if (float_module.bias is None) and (reload is False or bias_tensor is None) else True
         quant_linear = cls(float_module.in_features,
                            float_module.out_features,
-                           device,
+                           buffer_device,
                            bias,
                            layer_quant_config,
                            reload=reload)
@@ -75,6 +102,9 @@ class QuantLinear(nn.Linear, QuantMixin):
             quant_linear.bias.data = bias_tensor.to(device)
         else:
             quant_linear.bias = float_module.bias
+        # for multi_device
+        if quark_hook is not None:
+            add_hook_to_module(quant_linear, quark_hook)
         return quant_linear
 
     def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:

@@ -20,6 +20,7 @@ from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.safetensors import _load_weights_from_safetensors
 from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec
 from quark.shares.utils.testing_utils import require_accelerate, require_torch_multi_gpu
+import quark
 
 import tempfile
 from typing import Optional, List
@@ -135,12 +136,99 @@ def test_load_multi_device(weight_format: str):
                 else:
                     raise RuntimeError("should not go here")
 
+@pytest.mark.parametrize("qscheme", [
+    pytest.param(qscheme, id=str(qscheme)) for qscheme in [QSchemeType.per_tensor, QSchemeType.per_channel, QSchemeType.per_group]
+])
+@pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
+def test_int2_import_export(qscheme: QSchemeType, weight_format: str):
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      INT4
+    '''
+    model_id = "facebook/opt-125m"
+    qscheme_to_observer = {
+        QSchemeType.per_tensor: PerTensorMinMaxObserver,
+        QSchemeType.per_channel: PerChannelMinMaxObserver,
+        QSchemeType.per_group: PerGroupMinMaxObserver,
+    }
+    qscheme_to_ch_axis = {
+        QSchemeType.per_tensor: None,
+        QSchemeType.per_channel: 0,
+        QSchemeType.per_group: 1,
+    }
+    quant_spec = QuantizationSpec(dtype=Dtype.int2,
+                                  qscheme=qscheme,
+                                  observer_cls=qscheme_to_observer[qscheme],
+                                  symmetric=True,
+                                  scale_type=ScaleType.float,
+                                  round_method=RoundType.half_even,
+                                  is_dynamic=False,
+                                  ch_axis=qscheme_to_ch_axis[qscheme],
+                                  group_size=8 if qscheme == QSchemeType.per_group else None)
+
+    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+
+    quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False, device_map=None)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        export_config = ExporterConfig(json_export_config=JsonExporterConfig(weight_format=weight_format))
+
+        model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
+        model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+
+        quant_model(INPUT_IDS).to_tuple()
+
+        with torch.no_grad():
+            ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+        for device in ["meta", torch_device]:
+            config = AutoConfig.from_pretrained(model_id)
+            with torch.device(device):
+                original_model = AutoModelForCausalLM.from_config(config)
+
+            # Used for later comparison.
+            model_state_dict = _load_weights_from_safetensors(tmpdir)
+
+            importer = ModelImporter(tmpdir, saved_format="safetensors")
+            q_model = importer.import_model_info(original_model)
+            q_model = q_model.eval()
+
+            q_model_state_dict = q_model.state_dict()
+
+            if weight_format == "real_quantized":
+                for key in model_state_dict.keys():
+                    assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
+                    assert model_state_dict[key].shape == q_model_state_dict[key].shape
+
+            for _, param in q_model.named_parameters():
+                assert param.device != "meta"
+            for _, param in q_model.named_buffers():
+                assert param.device != "meta"
+
+            if device == "meta":
+                q_model = q_model.to(torch_device)
+
+            with torch.no_grad():
+                outputs = q_model(INPUT_IDS).to_tuple()
+
+            for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                if torch_device.type == "cpu":
+                    assert torch.equal(ref_output, output)
+                else:
+                    assert torch.allclose(output, ref_output, atol=1e-4)
+
 
 @pytest.mark.parametrize("qscheme", [
     pytest.param(qscheme, id=str(qscheme)) for qscheme in [QSchemeType.per_tensor, QSchemeType.per_channel, QSchemeType.per_group]
 ])
 @pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
 def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      INT4
+    '''
     model_id = "facebook/opt-125m"
     qscheme_to_observer = {
         QSchemeType.per_tensor: PerTensorMinMaxObserver,
@@ -213,25 +301,37 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
                 else:
                     assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
-@pytest.mark.parametrize("weight_format", [
-    pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
+@pytest.mark.parametrize("qscheme", [
+    pytest.param(qscheme, id=str(qscheme)) for qscheme in [QSchemeType.per_tensor, QSchemeType.per_channel, QSchemeType.per_group]
 ])
-def test_int8_import(weight_format: str):
+@pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
+def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
     '''
     Test Features:
         Import Format:            Json-safetensors
         Quantization Method:      INT8
     '''
-    INT8_PER_TENSER_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                            qscheme=QSchemeType.per_tensor,
-                                            observer_cls=PerTensorMinMaxObserver,
-                                            symmetric=True,
-                                            scale_type=ScaleType.float,
-                                            round_method=RoundType.half_even,
-                                            is_dynamic=False)
+    qscheme_to_observer = {
+        QSchemeType.per_tensor: PerTensorMinMaxObserver,
+        QSchemeType.per_channel: PerChannelMinMaxObserver,
+        QSchemeType.per_group: PerGroupMinMaxObserver,
+    }
+    qscheme_to_ch_axis = {
+        QSchemeType.per_tensor: None,
+        QSchemeType.per_channel: 0,
+        QSchemeType.per_group: 1,
+    }
+    quant_spec = QuantizationSpec(dtype=Dtype.int8,
+                                  qscheme=qscheme,
+                                  observer_cls=qscheme_to_observer[qscheme],
+                                  symmetric=True,
+                                  scale_type=ScaleType.float,
+                                  round_method=RoundType.half_even,
+                                  is_dynamic=False,
+                                  ch_axis=qscheme_to_ch_axis[qscheme],
+                                  group_size=8 if qscheme == QSchemeType.per_group else None)
 
-    INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT8_PER_TENSER_SPEC, input_tensors=INT8_PER_TENSER_SPEC, output_tensors=INT8_PER_TENSER_SPEC, bias=INT8_PER_TENSER_SPEC)
-    quant_config = Config(global_quant_config=INT8_PER_TENSOR_CONFIG)
+    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
 
     EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
@@ -404,13 +504,14 @@ def test_fp8_inp_weight_out_import(weight_format: str):
 
                 importer = ModelImporter(tmpdir, saved_format="safetensors")
                 q_model = importer.import_model_info(original_model)
-
                 for _, param in q_model.named_parameters():
                     assert param.device != "meta"
                 for _, param in q_model.named_buffers():
                     assert param.device != "meta"
 
                 q_model = q_model.eval()
+                # scaled_mm has exclusive tests, only naive mode is tested here.
+                quark.torch.export.nn.modules.qparamslinear.SCALED_MM_AVAILABLE_DEV = None
 
                 if device == "meta":
                     q_model = q_model.to(torch_device)
@@ -490,6 +591,8 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str], weight_format: str):
 
                     importer = ModelImporter(tmpdir, saved_format="safetensors")
                     q_model = importer.import_model_info(original_model)
+                    # scaled_mm has exclusive tests, only naive mode is tested here.
+                    quark.torch.export.nn.modules.qparamslinear.SCALED_MM_AVAILABLE_DEV = None
 
                     for _, param in q_model.named_parameters():
                         assert param.device != "meta"

@@ -370,6 +370,27 @@ class Uint4PerGroupSpec(DataTypeSpec):
 
 
 @dataclass
+class Int2PerGroupSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.int2,
+                                observer_cls=PerGroupMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size)
+
+
+@dataclass
 class Int4PerTensorSpec(DataTypeSpec):
     observer_method: Optional[str] = None
     symmetric: Optional[bool] = None

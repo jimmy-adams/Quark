@@ -120,7 +120,9 @@ class StaticScaledRealQuantizer(RealQuantizerBase):
                     self.zero_point = torch.nn.Parameter(torch.empty((), device=self.device, dtype=quant_torch_dtype),
                                                          requires_grad=False)
 
-            if self.qspec.qscheme == QSchemeType.per_group and self.qspec.dtype in [Dtype.int4, Dtype.uint4]:
+            if self.qspec.qscheme == QSchemeType.per_group and self.qspec.dtype in [
+                    Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.int2
+            ]:
                 self.transpose_scale = True
             else:
                 self.transpose_scale = False
@@ -230,7 +232,7 @@ class StaticScaledRealQuantizer(RealQuantizerBase):
 
     # Try to transpose scale
     def maybe_transpose_scale(self) -> None:
-        if getattr(self.qspec.dtype, "value", None) in ["int8", "uint8", "int4", "uint4"]:
+        if getattr(self.qspec.dtype, "value", None) in ["int8", "uint8", "int4", "uint4", "int2"]:
             if self.scale.ndim > 2:
                 raise ValueError("Only supports self.scale with dimensions not greater than 2.")
             if getattr(self.qspec.qscheme, "value", None) == "per_group":

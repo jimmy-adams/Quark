@@ -195,8 +195,6 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             self.update_buffer('zero_point', _zero_point, X.device)
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
-        assert not torch.isnan(X).any().item(), "input tensor X contains NaN!"
-
         # Do observation
         if self.is_observer_enabled:
             self.observer(X.detach())
@@ -219,8 +217,8 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                     X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
                         self.dtype.value,
                         X,
-                        self.scale,
-                        self.zero_point.to(torch.float),
+                        self.scale.to(X.device),
+                        self.zero_point.to(torch.float).to(X.device),
                         self.ch_axis,
                         self.group_size,
                         self.quant_min,
@@ -233,8 +231,8 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                     X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
                         self.dtype.value,
                         X,
-                        self.scale,
-                        self.zero_point.to(torch.int),
+                        self.scale.to(X.device),
+                        self.zero_point.to(torch.int).to(X.device),
                         self.ch_axis,
                         self.group_size,
                         self.quant_min,
@@ -306,7 +304,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         freezed_fake_quantize_model = FreezedScaledFakeQuantize(self.dtype, self.quant_spec)
         if self.dtype in [
                 Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
-                Dtype.mx9, Dtype.fp4
+                Dtype.mx9, Dtype.fp4, Dtype.int2
         ]:
             freezed_fake_quantize_model.register_buffer('scale', self.scale, persistent=not self.is_dynamic)
 

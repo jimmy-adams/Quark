@@ -13,7 +13,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP, MODEL_NAME_Q_LAYERS_MAP
 
 from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, \
-    Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, MXSpec, \
+    Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int2PerGroupSpec, MXSpec, \
     load_pre_optimization_config_from_file, load_quant_algo_config_from_file, AWQConfig, AutoSmoothQuantConfig
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
@@ -61,6 +61,12 @@ MX_FP6E2M3_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp6_e2m3",
                                        ch_axis=-1,
                                        block_size=32,
                                        is_dynamic=True).to_quantization_spec()
+INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(symmetric=False,
+                                            scale_type="float",
+                                            round_method="half_even",
+                                            ch_axis=1,
+                                            is_dynamic=False,
+                                            group_size=128).to_quantization_spec()
 MX_FP8_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp8_e4m3",
                                    ch_axis=-1,
                                    block_size=32,
@@ -71,6 +77,7 @@ W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_
 W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
 W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
 W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+W_INT2_PER_GROUP_CONFIG = QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
 
 
 # Step 3: Set up the overall `Config` for the model.
@@ -101,6 +108,9 @@ def get_config(
         global_quant_config.weight.set_group_size(group_size)
     elif quant_scheme == 'w_uint4_per_group_asym':
         global_quant_config = W_UINT4_PER_GROUP_CONFIG
+        global_quant_config.weight.set_group_size(group_size)
+    elif quant_scheme == 'w_int2_per_group_asym':
+        global_quant_config = W_INT2_PER_GROUP_CONFIG
         global_quant_config.weight.set_group_size(group_size)
     else:
         global_quant_config = get_global_config(quant_scheme, group_size, scale_format, scale_calculation_mode)
@@ -248,7 +258,7 @@ def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, mode
     elif quant_algo == 'autosmoothquant':
         default_algo_config_file = 'models/' + model_type + '/autosmoothquant_config.json'
     elif quant_algo == 'gptq':
-        assert quant_scheme in ['w_uint4_per_group_asym', 'w_uint4_per_channel_asym']  # GPTQ is only tested with uint4_per_group and w_uint4_per_channel_asym quantization in Quark
+        assert quant_scheme in ['w_uint4_per_group_asym', 'w_uint4_per_channel_asym', "w_int2_per_group_asym"]  # GPTQ is only tested with specific schemes
         default_algo_config_file = 'models/' + model_type + '/gptq_config.json'
     quant_algo_config_file_path = quant_algo_config_file_path if quant_algo_config_file_path else default_algo_config_file
     if os.path.exists(quant_algo_config_file_path):

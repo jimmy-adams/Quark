@@ -30,6 +30,7 @@ def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_met
     testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
 
     metrics = []
+    main_device = model.device
 
     # eval kv_cache ppl
     if args.use_ppl_eval_for_kv_cache:

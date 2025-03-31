@@ -134,6 +134,7 @@ def scaled_fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Te
                          axis: int, group_size: int, quant_min: float, quant_max: float, round_mode: int, qscheme: str,
                          mx_element_dtype: str) -> torch.Tensor:
     fake_quantizers = {
+        Dtype.int2.value: fake_quantize_int,
         Dtype.int4.value: fake_quantize_int,
         Dtype.uint4.value: fake_quantize_int,
         Dtype.int8.value: fake_quantize_int,
@@ -677,6 +678,7 @@ def scaled_real_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Te
                          axis: int, group_size: int, quant_min: float, quant_max: float, round_mode: int,
                          qscheme: str) -> torch.Tensor:
     real_quantizers = {
+        Dtype.int2.value: real_quantize_int,
         Dtype.int4.value: real_quantize_int,
         Dtype.uint4.value: real_quantize_int,
         Dtype.int8.value: real_quantize_int,
@@ -998,6 +1000,7 @@ quant_scope_lib.define(
 def dequantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
                group_size: int, qscheme: str) -> torch.Tensor:
     dequantizers = {
+        Dtype.int2.value: dequantize_int,
         Dtype.int4.value: dequantize_int,
         Dtype.uint4.value: dequantize_int,
         Dtype.int8.value: dequantize_int,

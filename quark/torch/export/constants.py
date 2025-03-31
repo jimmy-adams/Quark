@@ -23,6 +23,24 @@ LOAD_MAP = {
     "output_scale": "output_quantizer.scale",
     "output_zero_point": "output_quantizer.zero_point"
 }
+REVERSE_AWQ_LOAD_MAP = {
+    "weight": "qweight",
+    "bias": "bias",
+    "weight_quantizer.scale": "scales",
+    "weight_quantizer.zero_point": "qzeros"
+}
+REVERSE_LOAD_MAP = {
+    "weight": "weight",
+    "weight_quantizer.scale": "weight_scale",
+    "weight_quantizer.zero_point": "weight_zero_point",
+    "bias": "bias",
+    "bias_quantizer.scale": "bias_scale",
+    "bias_quantizer.zero_point": "bias_zero_point",
+    "input_quantizer.scale": "input_scale",
+    "input_quantizer.zero_point": "input_zero_point",
+    "output_quantizer.scale": "output_scale",
+    "output_quantizer.zero_point": "output_zero_point"
+}
 FAKE_QUANTIZED_LOAD_MAP = {
     "weight": "weight",
     "weight_scale": "_weight_quantizer.scale",

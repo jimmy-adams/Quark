@@ -73,10 +73,14 @@ class QParamsLinear(QparamsOperator):
                            reorder: bool,
                            quant_config: Optional[QuantizationConfig] = None) -> None:
         if isinstance(linear, QuantLinear) and quant_config is None:
-            self.weight: torch.nn.Parameter = torch.nn.Parameter(linear.weight)
-            self.bias: Optional[torch.nn.Parameter] = linear.bias if linear.bias is not None else None
-
-            device = linear.weight.device
+            if linear.weight.device != torch.device("meta"):
+                self.weight: torch.nn.Parameter = torch.nn.Parameter(linear.weight)  # Keep it in the CPU.
+                self.bias: Optional[torch.nn.Parameter] = linear.bias if linear.bias is not None else None
+                device = linear.weight.device
+            else:  # we can copy it directly, don't care device because just export.
+                self.weight = linear._hf_hook.weights_map["weight"].data
+                self.bias = linear._hf_hook.weights_map["bias"].data if linear.bias is not None else None
+                device = linear._hf_hook.execution_device
 
             # We always pass `torch.float32` as `float_dtype` for now, meaning that
             # initialized scales will always be in float32, even if serialized in float16.

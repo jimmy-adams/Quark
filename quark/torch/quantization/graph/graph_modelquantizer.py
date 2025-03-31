@@ -52,9 +52,9 @@ FxGraphQuantizer defines the overall quantization pipeline,
 
 class FxGraphQuantizer(ModelQuantizer):
 
-    def __init__(self, config: Config) -> None:
+    def __init__(self, config: Config, multi_device: bool = False) -> None:
 
-        super().__init__(config)  # in init will check the config automatically
+        super().__init__(config, multi_device=multi_device)  # in init will check the config automatically
 
     # Step 1 prepare the fx graph module
     def _prepare_fx_model(

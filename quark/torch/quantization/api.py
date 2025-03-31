@@ -25,6 +25,7 @@ from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFak
 from quark.torch.quantization.utils import deep_compare
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo, add_algorithm_config_by_model
+from quark.torch.algorithm.utils.utils import clear_memory
 import logging
 from quark.torch.quantization.nn.modules import QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantEmbedding, QuantEmbeddingBag
 from quark.torch.utils.pack import create_pack_method
@@ -59,12 +60,13 @@ class ModelQuantizer:
 
     """
 
-    def __init__(self, config: Config) -> None:
+    def __init__(self, config: Config, multi_device: bool = False) -> None:
         self.config = config
         self.is_all_dynamic: Optional[bool] = None
         self.is_weight_only: Optional[bool] = None
         self.is_act_dynamic: Optional[bool] = None
         self._is_accelerate: Optional[bool] = None
+        self.multi_device: bool = multi_device
         self.init_config()
 
     def set_logging_level(self) -> None:
@@ -167,12 +169,13 @@ class ModelQuantizer:
     def _check_model_device(self, model: nn.Module) -> None:
         # using accelerate cause, device can not be cpu or disk, temporarily
         if hasattr(model, 'hf_device_map'):
-            for _, layer_device in model.hf_device_map.items():
-                if layer_device == "cpu" or layer_device == "disk":
-                    raise MemoryError(
-                        f"Out of memory. The available GPU memory is insufficient to load the entire model. Portions of the model have been assigned to '{layer_device}', "
-                        "but Quark does not support loading models simultaneously across GPU, CPU and disk. Please consider freeing up resources or reducing memory usage."
-                    )
+            if not self.multi_device:
+                for _, layer_device in model.hf_device_map.items():
+                    if layer_device == "cpu" or layer_device == "disk":
+                        # TODO: We should handle this for customers.
+                        raise MemoryError(
+                            "Out of memory. The available GPU memory is insufficient to load the entire model. You can try adding '--multi_device' "
+                        )
 
             self._is_accelerate = True
         else:
@@ -248,6 +251,9 @@ class ModelQuantizer:
     ) -> nn.Module:
         return apply_advanced_quant_algo(model, self.config, self._is_accelerate, dataloader)
 
+    # when using multi_device, you must add it here or offload will fail.
+    # The gpu memory used for gradients cannot be cleaned up by torch.cuda.empty_cache()
+    @torch.no_grad()
     def _do_calibration(
         self,
         model: nn.Module,
@@ -265,15 +271,28 @@ class ModelQuantizer:
                     module.disable_fake_quant()
 
             # Simply run through the observers to set min_val, max_val, scale and zero_point buffers for the weight and bias.
-            for module in tqdm(model.modules()):
+            named_modules = dict(model.named_modules(remove_duplicate=False))
+            for name, module in tqdm(named_modules.items()):
                 if isinstance(module, QuantMixin):
                     if module._weight_quantizer is not None and isinstance(module._weight_quantizer, ScaledFakeQuantize) \
                             and module._weight_quantizer.scale.numel() == 1 and module._weight_quantizer.scale.item() == 1:
-                        _ = module.get_quant_weight(module.weight)
+                        # This condition prevents layers that have already been quantized from being quantized again.
+                        if module.weight.device == torch.device("meta"):
+                            weight = module._hf_hook.weights_map["weight"].data
+                            weight = module.get_quant_weight(weight.to(module._hf_hook.execution_device))
+                            del weight
+                        else:
+                            _ = module.get_quant_weight(module.weight)
                     if module._bias_quantizer is not None and isinstance(module._bias_quantizer, ScaledFakeQuantize) \
                             and module._bias_quantizer.scale.numel() == 1 and module._bias_quantizer.scale.item() == 1:
-                        _ = module.get_quant_bias(module.bias)
-
+                        if module.bias.device == torch.device("meta"):
+                            bias = module._hf_hook.weights_map["bias"].data
+                            _ = module.get_quant_bias(bias.to(module._hf_hook.execution_device))
+                            del bias
+                        else:
+                            _ = module.get_quant_bias(module.bias)
+                    torch.cuda.empty_cache()
+            clear_memory()
             logger.info("Weight calibration end.")
         else:
             logger.info("Calibration start.")
@@ -290,7 +309,7 @@ class ModelQuantizer:
                 else:
                     with torch.no_grad():
                         model(data)
-                torch.cuda.empty_cache()
+            clear_memory()
             logger.info("Calibration end.")
         logger.info("Model quantization has been completed.")
 

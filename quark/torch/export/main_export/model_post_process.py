@@ -62,6 +62,7 @@ class ModelPostProcessor:
                 if isinstance(module, QuantLinear):
                     self._name_module_map[name] = module
                     module.register_buffer('export_enabled', torch.tensor([1], dtype=torch.uint8))
+                    # w b at cpu, scale zero_point at gpu
                     export_linear = QParamsLinear.from_module(
                         module,
                         self.custom_mode,

@@ -103,6 +103,8 @@ class Dtype(Enum):
             return torch.float8_e5m2
         elif self.value == "fp8_e4m3":
             return torch.float8_e4m3fn
+        elif self.value == "int2":
+            return torch.int32  # need to optimize
         elif self.value in ["int4", "uint4"]:
             return torch.int32  # Packing of uint4/int4 data is always done on torch.int32.
         elif self.value in ["int2", "fp6_e3m2", "fp6_e2m3", "mx", "mx6", "mx9"]:

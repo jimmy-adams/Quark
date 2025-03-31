@@ -37,11 +37,13 @@ from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
 import quark.torch.export.nn.modules.qparamslinear
 
-from quark.shares.utils.import_utils import is_transformers_available
+from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available
 from quark.torch.export.safetensors import export_hf_model, import_hf_model
 
 if is_transformers_available():
     from transformers import PreTrainedModel
+if is_accelerate_available():
+    from accelerate.hooks import AlignDevicesHook, add_hook_to_module
 
 __all__ = ["ModelExporter", "save_params", "ModelImporter"]
 
@@ -474,11 +476,11 @@ class ModelImporter:
     Args:
         model_info_dir (str): The target import directory.
         saved_format (str, defaults to `"quark_format"`): Specifies the format to load from. This can be `"quark_format"` or `"hf_format"` (or `"safetensors"`).
-
+        multi_device (bool): Whether or not to use gpu + cpu mode to import models via "accelerate".
     """
     SUPPORTED_FORMATS = ["quark_format", "hf_format", "safetensors"]
 
-    def __init__(self, model_info_dir: str, saved_format: str = "quark_format") -> None:
+    def __init__(self, model_info_dir: str, saved_format: str = "quark_format", multi_device: bool = False) -> None:
         self.model_info_dir = model_info_dir
 
         if saved_format not in self.SUPPORTED_FORMATS:
@@ -487,6 +489,7 @@ class ModelImporter:
             )
 
         self.saved_format = saved_format
+        self.multi_device = multi_device
         self.model_config = self.get_model_config()
 
         if self.model_config.weight_format == "fake_quantized":
@@ -648,5 +651,20 @@ def _map_to_quark(model: nn.Module, quantization_config: Config, pack_method: st
                 pack_method,
                 quant_config=layer_quantization_config,
             )
-
+            # for multi_device, hook can offer info.
+            if hasattr(float_module, "_hf_hook"):
+                hook = float_module._hf_hook
+                quark_hook = AlignDevicesHook(execution_device=hook.execution_device,
+                                              offload=hook.offload,
+                                              io_same_device=hook.io_same_device,
+                                              weights_map=hook.weights_map,
+                                              offload_buffers=hook.offload_buffers,
+                                              place_submodules=hook.place_submodules,
+                                              skip_keys=hook.skip_keys,
+                                              tied_params_map=hook.tied_params_map)
+                add_hook_to_module(qparams_linear, quark_hook)
             set_op_by_name(model, op_name, qparams_linear)
+            float_module.to("meta")
+            del float_module
+            # You have to add this func to lower the peak memory.
+            torch.cuda.empty_cache()

@@ -90,7 +90,7 @@ def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[b
         if isinstance(quantization_spec, QuantizationSpec):
             if quantization_spec.dtype in [
                     Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx,
-                    Dtype.mx6, Dtype.mx9, Dtype.fp4
+                    Dtype.mx6, Dtype.mx9, Dtype.fp4, Dtype.int2
             ] and quantization_spec.is_dynamic is False:
                 is_dynamic = False
             if field.name in ["input_tensors", "output_tensors"

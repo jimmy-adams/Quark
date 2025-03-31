@@ -13,7 +13,7 @@ from torch.amp.grad_scaler import GradScaler
 from torch.optim.adamw import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from torch.utils.data import DataLoader
-from quark.torch.algorithm.utils.module import move_to_device, get_dtype
+from quark.torch.algorithm.utils.module import move_to_device, get_dtype, get_device
 from quark.torch.algorithm.utils.utils import TensorData, clear_memory
 
 from quark.shares.utils.log import ScreenLogger
@@ -41,7 +41,8 @@ def block_forward(layer: nn.Module, module_kwargs: Dict[str, Any], num_batches: 
                   layer_inputs: List[torch.Tensor], fp_layer_outputs: List[torch.Tensor],
                   cache_examples_on_gpu: bool) -> List[torch.Tensor]:
 
-    layer = move_to_device(layer, device)
+    if get_device(layer) != torch.device("meta"):
+        layer = move_to_device(layer, device)
     for j in range(num_batches):
         layer_input = move_to_device(layer_inputs[j], device)
         layer_output = block_batch_forward(layer, module_kwargs, layer_input, device)

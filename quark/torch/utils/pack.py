@@ -91,7 +91,9 @@ class PackMethod:
 
             group_size = quantization_spec.group_size
             if quantization_spec.ch_axis in [1, -1]:
-                if not legacy and quantization_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]:
+                if not legacy and quantization_spec.dtype in [
+                        Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.int2
+                ]:
                     scale_shape = (in_features // group_size, out_features)
                 elif legacy and custom_mode == "awq":
                     scale_shape = (in_features // group_size, out_features)
@@ -123,6 +125,41 @@ class PackMethod:
                                                                            custom_mode=custom_mode)
 
         return packed_tensor_shape, scale_shape, zero_point_shape
+
+
+# TODO：Implement the pack func @hongwei
+class Pack_2_bits(PackMethod):
+
+    def __init__(self, qscheme: Optional[str], dtype: str) -> None:
+        super().__init__(qscheme, dtype)
+
+    def pack(self, to_pack: torch.Tensor, reorder: bool) -> torch.Tensor:
+        to_pack = self.transpose(to_pack)  # per_group quantization transposes the weight.
+        return to_pack
+
+    def unpack(self,
+               to_unpack: torch.Tensor,
+               reorder: bool,
+               origin_packed_axis_size: Optional[int] = None) -> torch.Tensor:
+        to_unpack = self.transpose(to_unpack)
+        return to_unpack
+
+    def transpose(self, tensor: torch.Tensor) -> torch.Tensor:
+        if tensor.ndim > 2:
+            raise ValueError("Only supports tensors with dimensions not greater than 2.")
+        if self.qscheme == "per_group":  # pragma: no cover
+            tensor = tensor.t().contiguous()
+        return tensor
+
+    def _infer_tensor_shape(self, unpacked_shape: Tuple[int, ...]) -> Tuple[int, ...]:
+        out_features, in_features = unpacked_shape
+
+        if self.qscheme == "per_group":
+            shape = (in_features, out_features)
+        else:
+            shape = (out_features, in_features)
+
+        return shape
 
 
 class Pack_4_bits(PackMethod):
@@ -255,6 +292,16 @@ class Pack_8_bits(PackMethod):
         if self.qscheme == "per_group":  # pragma: no cover
             tensor = tensor.t().contiguous()
         return tensor
+
+    def _infer_tensor_shape(self, unpacked_shape: Tuple[int, ...]) -> Tuple[int, ...]:
+        out_features, in_features = unpacked_shape
+
+        if self.qscheme == "per_group":
+            shape = (in_features, out_features)
+        else:
+            shape = (out_features, in_features)
+
+        return shape
 
 
 class Pack_mx_fp4(PackMethod):
@@ -433,6 +480,8 @@ class Pack_fp4(PackMethod):
 def create_pack_method(qscheme: Optional[str], dtype: str, mx_element_dtype: Optional[str] = None) -> PackMethod:
     if dtype == "int4" or dtype == "uint4":
         return Pack_4_bits(qscheme, dtype)
+    elif dtype == "int2":
+        return Pack_2_bits(qscheme, dtype)
     elif dtype == "int8" or dtype == "uint8":
         return Pack_8_bits(qscheme, dtype)
     elif dtype == "mx" and mx_element_dtype == "fp4":
