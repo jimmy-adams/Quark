@@ -827,6 +827,8 @@ class MX6Spec(DataTypeSpec):
     ch_axis: int = -1
     block_size: int = 32
     is_dynamic: bool = True
+    scale_format: Optional[str] = "e8m0"
+    scale_calculation_mode: Optional[str] = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.mx6,
@@ -835,7 +837,9 @@ class MX6Spec(DataTypeSpec):
                                 ch_axis=self.ch_axis,
                                 group_size=self.block_size,
                                 is_dynamic=self.is_dynamic,
-                                round_method=RoundType.half_even)
+                                round_method=RoundType.half_even,
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode)
 
 
 @dataclass(eq=True)
@@ -843,6 +847,8 @@ class MX9Spec(DataTypeSpec):
     ch_axis: int = -1
     block_size: int = 32
     is_dynamic: bool = True
+    scale_format: Optional[str] = "e8m0"
+    scale_calculation_mode: Optional[str] = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.mx9,
@@ -851,7 +857,9 @@ class MX9Spec(DataTypeSpec):
                                 ch_axis=self.ch_axis,
                                 group_size=self.block_size,
                                 is_dynamic=self.is_dynamic,
-                                round_method=RoundType.half_even)
+                                round_method=RoundType.half_even,
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode)
 
 
 @dataclass

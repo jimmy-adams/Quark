@@ -239,7 +239,7 @@ def create_4d_tensor_with_interesting_pattern():
 def test_per_block_simple_scale():
     element_dtype = "fp8_e4m3"
 
-    spec = MXSpec(mx_element_dtype=element_dtype, ch_axis=1).to_quantization_spec()
+    spec = MXSpec(mx_element_dtype=element_dtype, ch_axis=1, scale_calculation_mode="floor").to_quantization_spec()
     observer = PerBlockMXObserver(qspec=spec)
 
     a = torch.zeros(10, 10)
