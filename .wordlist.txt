@@ -457,6 +457,7 @@ ROIs
 RoundType
 rst
 RuntimeException
+Ryzen
 safetensors
 SaveTensorHistFig
 ScaleType
