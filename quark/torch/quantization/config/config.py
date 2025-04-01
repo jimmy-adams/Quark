@@ -887,6 +887,8 @@ class MX9Spec(DataTypeSpec):
 class BFP16Spec(DataTypeSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
+    scale_format: Optional[str] = "e8m0"
+    scale_calculation_mode: Optional[str] = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.bfp16,
@@ -897,7 +899,9 @@ class BFP16Spec(DataTypeSpec):
                                 ch_axis=self.ch_axis,
                                 scale_type=ScaleType.float,
                                 group_size=8,
-                                round_method=RoundType.half_even)
+                                round_method=RoundType.half_even,
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode)
 
 
 @dataclass(eq=True)
