@@ -3,6 +3,7 @@ AAWS
 acc
 AccTarget
 AccuracyLevel
+ActivationBitWidth
 ActivationScaled
 ActivationSymmetric
 ActOrder
@@ -249,6 +250,8 @@ Kligys
 KV
 layernorm
 LayerNorm
+LayerWiseMethod
+LayerWisePercentile
 Leaderboard
 LeakyRelu
 LearningRate
@@ -260,6 +263,8 @@ lm
 LogPeriod
 LRAdjust
 LSQ
+LWPMetric
+mae
 Matmul
 MatMul
 MatMulConstBOnly
@@ -291,6 +296,7 @@ ModelQuantizer
 moe
 MostCommon
 MSBuild
+mse
 MSE
 Mul
 mx
@@ -349,6 +355,7 @@ params
 PerBlockBFPObserver
 PerBlockMXObserver
 PercDamp
+PercentileCandidates
 perceptron
 PerChannel
 PerChannelMinMaxObserver
