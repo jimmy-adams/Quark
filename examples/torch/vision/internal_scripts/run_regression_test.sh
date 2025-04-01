@@ -45,6 +45,8 @@ else
     echo "quark import successful!"
 fi
 
+pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
+
 TOTAL_TIME=0
 echo "Regression Working Path: $(pwd)"
 
@@ -82,3 +84,5 @@ for key in "${!MODEL_WEIGHT[@]}"; do
     # rm -rf $quant_rst
 done
 echo "${TOTAL_TIME}" |tee -a ${log_dir}/vision_total_time.log
+
+pip install torch==2.3.0+rocm6.0 torchvision==0.18.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
