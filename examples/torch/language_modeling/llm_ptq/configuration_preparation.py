@@ -18,7 +18,8 @@ from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTenso
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
 from customized_configuration import get_global_config, INT8_PER_TENSOR_SPEC, INT8_PER_TOKEN_DYNAMIC_SPEC, INT8_PER_TENSOR_DYNAMIC_SPEC, \
-    UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC, FP4_PER_GROUP_SYM_SPEC_DYNAMIC, MX_FP4_PER_GROUP_SYM_SPEC_DYNAMIC, MX_FP4_PER_GROUP_SYM_DYNAMIC_SPEC
+    UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC, FP4_PER_GROUP_SYM_SPEC, MX_FP4_SYM_SPEC, FP6_E2M3_PER_GROUP_SYM_SPEC, MX_FP6_E2M3_SYM_SPEC, \
+    FP6_E3M2_PER_GROUP_SYM_SPEC, MX_FP6_E3M2_SYM_SPEC
 
 '''
 Instructions for Setting Up Quark Quantization Configuration:
@@ -57,10 +58,6 @@ UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(symmetric=False,
                                               ch_axis=1,
                                               is_dynamic=False,
                                               group_size=128).to_quantization_spec()
-MX_FP6E2M3_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp6_e2m3",
-                                       ch_axis=-1,
-                                       block_size=32,
-                                       is_dynamic=True).to_quantization_spec()
 INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(symmetric=False,
                                             scale_type="float",
                                             round_method="half_even",
@@ -131,20 +128,26 @@ def get_config(
             KV_CACHE_SPEC = INT8_PER_TOKEN_DYNAMIC_SPEC
         elif kv_cache_dtype == 'uint4':
             KV_CACHE_SPEC = UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC
-        elif kv_cache_dtype == 'mx_fp6e2m3':
-            KV_CACHE_SPEC = MX_FP6E2M3_PER_GROUP_SYM_SPEC
         elif kv_cache_dtype == 'mx_fp8':
             KV_CACHE_SPEC = MX_FP8_PER_GROUP_SYM_SPEC
-        elif kv_cache_dtype == 'mx_fp4_dyn':
-            KV_CACHE_SPEC = MX_FP4_PER_GROUP_SYM_DYNAMIC_SPEC
-        elif kv_cache_dtype == 'fp4_dynamic':
-            KV_CACHE_SPEC = FP4_PER_GROUP_SYM_SPEC_DYNAMIC(group_size, scale_format, None)
-        elif kv_cache_dtype == 'mxfp4_dynamic':
-            KV_CACHE_SPEC = FP4_PER_GROUP_SYM_SPEC_DYNAMIC(group_size, "e8m0", scale_calculation_mode)
-        elif kv_cache_dtype == 'mx_fp4_dynamic':
-            KV_CACHE_SPEC = MX_FP4_PER_GROUP_SYM_SPEC_DYNAMIC(group_size, scale_calculation_mode)
-        elif kv_cache_dtype == 'mx_fp6e2m3_dynamic':
-            KV_CACHE_SPEC = MX_FP6E2M3_PER_GROUP_SYM_SPEC
+        elif kv_cache_dtype == 'fp4_per_group':
+            KV_CACHE_SPEC = FP4_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True)
+        elif kv_cache_dtype == 'mxfp4':
+            KV_CACHE_SPEC = FP4_PER_GROUP_SYM_SPEC(group_size, "e8m0", scale_calculation_mode, True)
+        elif kv_cache_dtype == 'mx_fp4':
+            KV_CACHE_SPEC = MX_FP4_SYM_SPEC(group_size, scale_calculation_mode, True)
+        elif kv_cache_dtype == 'fp6e2m3_per_group':
+            KV_CACHE_SPEC = FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True)
+        elif kv_cache_dtype == 'mxfp6e2m3':
+            KV_CACHE_SPEC = FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, "e8m0", scale_calculation_mode, True)
+        elif kv_cache_dtype == 'mx_fp6e2m3':
+            KV_CACHE_SPEC = MX_FP6_E2M3_SYM_SPEC(group_size, scale_calculation_mode, True)
+        elif kv_cache_dtype == 'fp6e3m2_per_group':
+            KV_CACHE_SPEC = FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True)
+        elif kv_cache_dtype == 'mxfp6e3m2':
+            KV_CACHE_SPEC = FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, "e8m0", scale_calculation_mode, True)
+        elif kv_cache_dtype == 'mx_fp6e3m2':
+            KV_CACHE_SPEC = MX_FP6_E3M2_SYM_SPEC(group_size, scale_calculation_mode, True)
 
         if model_type not in MODEL_NAME_KV_LAYERS_MAP.keys():
             raise ValueError(f"KV cache configuration of {model_type} could not be supported automaticly,"

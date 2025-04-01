@@ -333,7 +333,9 @@ class PerBlockMXObserver(ObserverBase):
                  eps: float = torch.finfo(torch.float32).eps) -> None:
         super().__init__(qspec=qspec, device=device)
         self.qspec = qspec
-        assert self.qspec.dtype in [Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.fp4, Dtype.fp8_e4m3, Dtype.fp8_e5m2]
+        assert self.qspec.dtype in [
+            Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.fp4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp6_e2m3, Dtype.fp6_e3m2
+        ]
         assert qspec.group_size is not None
         assert qspec.ch_axis is not None
         if self.qspec.dtype == Dtype.mx:

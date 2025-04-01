@@ -605,6 +605,8 @@ class FP8E4M3PerChannelSpec(DataTypeSpec):
 class FP8E4M3PerGroupSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
+    scale_format: Optional[str] = "e4m3"
+    scale_calculation_mode: Optional[str] = None
     round_method: Optional[str] = None
     ch_axis: Optional[int] = None
     is_dynamic: Optional[bool] = None
@@ -616,6 +618,8 @@ class FP8E4M3PerGroupSpec(DataTypeSpec):
                                 observer_cls=PerBlockMXObserver,
                                 symmetric=self.symmetric,
                                 scale_type=get_scale_type(self.scale_type),
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode,
                                 round_method=get_round_method(self.round_method),
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
@@ -665,6 +669,8 @@ class FP8E5M2PerChannelSpec(DataTypeSpec):
 class FP8E5M2PerGroupSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
+    scale_format: Optional[str] = "e4m3"
+    scale_calculation_mode: Optional[str] = None
     round_method: Optional[str] = None
     ch_axis: Optional[int] = None
     is_dynamic: Optional[bool] = None
@@ -676,6 +682,8 @@ class FP8E5M2PerGroupSpec(DataTypeSpec):
                                 observer_cls=PerBlockMXObserver,
                                 symmetric=self.symmetric,
                                 scale_type=get_scale_type(self.scale_type),
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode,
                                 round_method=get_round_method(self.round_method),
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
@@ -698,6 +706,60 @@ class FP4PerGroupSpec(DataTypeSpec):
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp4,
+                                observer_cls=PerBlockMXObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode,
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size,
+                                is_mx_scale_constraint=self.is_mx_scale_constraint)
+
+
+@dataclass
+class FP6E2M3PerGroupSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    scale_format: Optional[str] = "e4m3"
+    scale_calculation_mode: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+    is_mx_scale_constraint: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.fp6_e2m3,
+                                observer_cls=PerBlockMXObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                scale_format=self.scale_format,
+                                scale_calculation_mode=self.scale_calculation_mode,
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size,
+                                is_mx_scale_constraint=self.is_mx_scale_constraint)
+
+
+@dataclass
+class FP6E3M2PerGroupSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    scale_format: Optional[str] = "e4m3"
+    scale_calculation_mode: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+    is_mx_scale_constraint: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.fp6_e3m2,
                                 observer_cls=PerBlockMXObserver,
                                 symmetric=self.symmetric,
                                 scale_type=get_scale_type(self.scale_type),
