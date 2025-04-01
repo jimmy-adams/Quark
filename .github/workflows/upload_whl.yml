@@ -17,7 +17,33 @@ on:
         default: false
 
 jobs:
+  parse_workflow_input:
+    outputs:
+      must_overwrite_wheel: ${{ steps.get_overwrite_wheel.outputs.must_overwrite_wheel }}
+      must_update_docs_only: ${{ steps.get_update_docs_only.outputs.must_update_docs_only }}
+    runs-on: [ Ubuntu ]
+    steps:
+    - name: Validate workflow arguments
+      run: |
+        if [[ ${{ inputs.overwrite_wheel || false }} == true && ${{ inputs.update_docs_only || false }} == true ]]; then
+          echo "The workflow overwrite_wheel and update_docs_only cannot be both set to True at the same time."
+          exit 1
+        fi
+    - name: Select whether to overwrite Quark's wheel package
+      id: get_overwrite_wheel
+      run: |
+        echo "must_overwrite_wheel=${{ inputs.overwrite_wheel || false }}" >> $GITHUB_OUTPUT
+        echo "Setting must_overwrite_wheel=$(grep 'must_overwrite_wheel' $GITHUB_OUTPUT)"
+    - name: Select whether to deploy documentation, only
+      id: get_update_docs_only
+      run: |
+        echo "must_update_docs_only=${{ inputs.update_docs_only || false }}" >> $GITHUB_OUTPUT
+        echo "Setting must_update_docs_only=$(grep 'must_update_docs_only' $GITHUB_OUTPUT)"
+
   build_and_upload:
+    if: ${{ needs.parse_workflow_input.outputs.must_update_docs_only == 'false' }}
+    needs:
+      - parse_workflow_input
     runs-on: ROCm
     steps:
     - name: Check out source code
@@ -31,13 +57,6 @@ jobs:
         python-version: '>=3.9 <3.13'
         check-latest: true
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-
-    - name: Validate workflow arguments
-      run: |
-        if [[ ${{ inputs.overwrite_wheel || false }} == true && ${{ inputs.update_docs_only || false }} == true ]]; then
-          echo "The workflow overwrite_wheel and update_docs_only cannot be both set to True at the same time."
-          exit 1
-        fi
 
     - name: Assign CUDA_VISIBLE_DEVICES
       id: assign_gpu
@@ -67,14 +86,13 @@ jobs:
           QUARK_RELEASE=TRUE python setup.py sdist bdist_wheel -d output_whl
         else
           echo "Quark CI only build and upload main and release branches or tags!"
-          # exit 1
+          exit 1
         fi
 
     - name: Unit test to validate generated wheel
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
       # each push on release branch will trigger unit tests, so skip the unit tests here.
-      # if: ${{ startsWith(github.ref_name, 'release/') == false }}
-      if: false
+      if: ${{ startsWith(github.ref_name, 'release/') == false }}
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
@@ -101,7 +119,6 @@ jobs:
         ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh
 
     - name: Publish artifacts binaries
-      if: ${{ ! inputs.update_docs_only || false }}
       env:
         REPO_ROOT: uai-pip-local/com/amd/quark
         ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
@@ -133,8 +150,10 @@ jobs:
         jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
 
   publish_docs:  # doc is compiled here because readthedocs.com doe not have access to source-code to use autoapi
+    needs:
+      - parse_workflow_input
     runs-on: [ Ubuntu20.04 ]
-    # if: ${{ startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' }}
+    if: ${{ startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' }}
     steps:
     - name: Check out Quark source code
       uses: actions/checkout@v3
