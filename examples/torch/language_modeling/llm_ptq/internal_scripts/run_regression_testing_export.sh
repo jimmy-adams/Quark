@@ -294,11 +294,11 @@ for cfg in ${NEW_OPT_CFGS[@]};do
     elif [[ $cfg == "w_int8_per_tensor_percentile" ]]; then
         OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int8_per_tensor_percentile --num_calib_data 128"
     elif [[ $cfg == "w_mx_fp4_per_group_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mx_fp4_per_group_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mxfp4 --num_calib_data 128"
     elif [[ $cfg == "w_mx_fp6_e2m3_per_group_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mx_fp6_e2m3_per_group_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mx_fp6_e2m3_sym --num_calib_data 128"
     elif [[ $cfg == "w_mx_fp6_e3m2_per_group_sym" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mx_fp6_e3m2_per_group_sym --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mx_fp6_e3m2_sym --num_calib_data 128"
     elif [[ $cfg == "w_mx_int8_per_group_sym" ]]; then
         OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mx_int8_per_group_sym --num_calib_data 128"
     elif [[ $cfg == "w_uint4_per_channel_asym" ]]; then
