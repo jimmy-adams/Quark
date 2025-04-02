@@ -11,7 +11,7 @@ import itertools
 
 # This script is only used for windows cpu test now.
 
-wkspace_root_dir = os.environ.get('WKSPACE_ROOT_DIR')
+wkspace_root_dir = os.environ.get('WORKSPACE_ROOT_DIR')
 pretrained_model_dir = os.environ.get('PRETRAINED_MODEL_DIR')
 script_dir = os.path.dirname(os.path.abspath(__file__))
 if wkspace_root_dir:

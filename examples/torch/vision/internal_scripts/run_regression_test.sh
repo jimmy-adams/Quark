@@ -5,9 +5,9 @@
 #!/bin/bash
 # set -e
 
-if [ -n "$WKSPACE_ROOT_DIR" ]; then
-    cd ${WKSPACE_ROOT_DIR}/examples/torch/vision
-    log_dir=${WKSPACE_ROOT_DIR}/logs_regression_test
+if [ -n "$WORKSPACE_ROOT_DIR" ]; then
+    cd ${WORKSPACE_ROOT_DIR}/examples/torch/vision
+    log_dir=${WORKSPACE_ROOT_DIR}/logs_regression_test
 else
     SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
     cd ${SCRIPT_DIR}/../

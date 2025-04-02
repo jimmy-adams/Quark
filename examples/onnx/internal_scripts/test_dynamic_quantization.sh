@@ -1,7 +1,7 @@
 #!/bin/bash
 set -x
-if [ -n "$WKSPACE_ROOT_DIR" ]; then
-    log_dir=${WKSPACE_ROOT_DIR}/logs_regression_test
+if [ -n "$WORKSPACE_ROOT_DIR" ]; then
+    log_dir=${WORKSPACE_ROOT_DIR}/logs_regression_test
 else
     SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
     log_dir=${SCRIPT_DIR}/../../../logs_regression_test

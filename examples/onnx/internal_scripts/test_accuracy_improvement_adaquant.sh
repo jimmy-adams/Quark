@@ -7,8 +7,8 @@ fi
 if [ ! -n "$Validation_DATA_DIR" ]; then
     Validation_DATA_DIR="/group/modelzoo/test_dataset/Imagenet/val"
 fi
-if [ -n "$WKSPACE_ROOT_DIR" ]; then
-    log_dir=${WKSPACE_ROOT_DIR}/logs_regression_test
+if [ -n "$WORKSPACE_ROOT_DIR" ]; then
+    log_dir=${WORKSPACE_ROOT_DIR}/logs_regression_test
 else
     SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
     log_dir=${SCRIPT_DIR}/../../../logs_regression_test
