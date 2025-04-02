@@ -257,7 +257,7 @@ LeakyRelu
 LearningRate
 len
 lin
-LLaMA
+Llama
 llm
 lm
 LogPeriod
