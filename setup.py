@@ -47,7 +47,7 @@ class CustomBdistWheel(_bdist_wheel):
                     "libcustom_ops.so",
                     "libcustom_ops_gpu.so",
                     "custom_ops.dll",
-                    "custom_ops.pyd"
+                    "custom_ops_gpu.dll"
                 ]
                 for library_file in library_files:
                     library_path = os.path.join(library_dir, library_file)

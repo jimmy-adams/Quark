@@ -3,12 +3,9 @@
 # SPDX-License-Identifier: MIT
 #
 
-import os
-import platform
-
 from .build_custom_ops import compile_library, get_library_path
 
-# All defined in custom_op_library.cc
+# ORT custom ops defined in custom_op_library.cc
 _COP_DOMAIN = "com.amd.quark"
 _COP_QUANT_OP_NAME = "ExtendedQuantizeLinear"
 _COP_DEQUANT_OP_NAME = "ExtendedDequantizeLinear"
