@@ -66,3 +66,24 @@ jobs:
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           rocm/pytorch \
           ${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh
+          
+  NotifyTeams:
+    name: Notify Teams
+    runs-on: [ROCm]
+    needs: coverity
+    if: always()  # Ensures notification is sent even if Coverity fails
+    steps:
+      - name: Send Teams Notification
+        uses: actions-ext/neonidian-teams-notify-build-status@v4
+        with:
+          webhookUrl: ${{ secrets.COVERITY_CHANNEL_WEBHOOK }}
+          title: "Quark Coverity Scan - ${{ needs.coverity.result == 'success' && 'SUCCESS' || 'FAILURE' }}"
+          titleBackgroundColor: ${{ needs.coverity.result == 'success' && 'green' || 'red' }}
+          message: |
+            
+            **Run Number:** ${{ github.run_number }}
+            
+            **Build Details:** [View Build Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+            
+            **Branch:** ${{ github.head_ref || github.ref_name }}
+
