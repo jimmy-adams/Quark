@@ -19,6 +19,7 @@ from quark.torch.quantization.observer.lsq_observer import LSQObserver
 from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver
 from quark.torch.quantization.utils import get_num_bits
 from quark.torch.quantization.config.type import ZeroPointType
+from torch.distributed._tensor.experimental import implicit_replication
 
 
 class RealQuantizerBase(ABC, nn.Module):
@@ -171,9 +172,10 @@ class StaticScaledRealQuantizer(RealQuantizerBase):
                 scale = self.scale.data.t().contiguous()
             else:
                 scale = self.scale
-            X = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
-                self.qspec.dtype.value, X, scale, zero_point, self.qspec.ch_axis, self.qspec.group_size,
-                self.qspec.qscheme.value)  # type: ignore[union-attr]
+            with implicit_replication():
+                X = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
+                    self.qspec.dtype.value, X, scale, zero_point, self.qspec.ch_axis, self.qspec.group_size,
+                    self.qspec.qscheme.value)  # type: ignore[union-attr]
         else:
             zero_point = None
 
@@ -188,18 +190,19 @@ class StaticScaledRealQuantizer(RealQuantizerBase):
                 scale = self.scale.data.t().contiguous()
             else:
                 scale = self.scale
-            X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                self.qspec.dtype.value,
-                X,
-                scale,
-                zero_point,
-                self.qspec.ch_axis,
-                self.qspec.group_size,
-                self.quant_min,
-                self.quant_max,
-                getattr(self.qspec.round_method, "value", None),
-                self.qspec.qscheme.value,  # type: ignore[union-attr]
-                None)
+            with implicit_replication():
+                X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+                    self.qspec.dtype.value,
+                    X,
+                    scale,
+                    zero_point,
+                    self.qspec.ch_axis,
+                    self.qspec.group_size,
+                    self.quant_min,
+                    self.quant_max,
+                    getattr(self.qspec.round_method, "value", None),
+                    self.qspec.qscheme.value,  # type: ignore[union-attr]
+                    None)
         return X
 
     def to_real_quantize_params(self, param: torch.Tensor) -> torch.Tensor:

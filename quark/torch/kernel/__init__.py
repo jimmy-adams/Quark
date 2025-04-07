@@ -25,6 +25,7 @@
 
 import os
 import torch
+import warnings
 from torch.library import Library, impl
 from types import ModuleType
 from typing import Any, List, Optional
@@ -36,6 +37,18 @@ from typing import Any, Union
 from torch.onnx._internal import jit_utils
 from torch.onnx import errors, symbolic_helper
 import torch._C._onnx as _C_onnx
+from torch.distributed._tensor.placement_types import DTensorSpec
+from torch.distributed._tensor import distribute_tensor, DTensor, Replicate, Shard
+
+try:
+    from torch.distributed._tensor.experimental import register_sharding
+    register_sharding_exist = True
+except ImportError as e:
+    register_sharding_exist = False
+    warnings.warn(
+        "Quark tensor parallelism requires PyTorch >= 2.5 because `register_sharding` "
+        "was only introduced in PyTorch 2.5. "
+        "Please upgrade PyTorch to 2.5 or later to enable full functionality.", UserWarning)
 
 
 class QuantE4M3Function(Function):
@@ -103,6 +116,40 @@ dequant_fp8_e5m2 = DequantE5M2Function.apply
 
 
 class ScaledFakeQuantizeFunction(Function):
+    if register_sharding_exist:
+
+        @register_sharding(ops.quark.scaled_fake_quantize.default)
+        def custom_scale_fake_quantize_sharding(
+            ctx: Any,
+            quant_dtype: str,
+            inputs: torch.Tensor,
+            scale: torch.Tensor,
+            zero_point: Optional[torch.Tensor],
+            axis: Optional[int],
+            group_size: Optional[int],
+            quant_min: Union[int, float],
+            quant_max: Union[int, float],
+            round_mode: Optional[int],
+            qscheme: Optional[str],
+        ):
+            dim = 1
+
+            acceptable_shardings = []
+
+            acceptable_shardings.append((
+                [Shard(dim)],
+                [Shard(dim), Replicate(), Replicate()],
+            ))
+
+            for sharding_dim in range(inputs.ndim):
+                if sharding_dim != dim:
+                    all_sharded = (
+                        [Shard(sharding_dim)],
+                        [Shard(sharding_dim), Replicate(), Replicate()],
+                    )
+                    acceptable_shardings.append(all_sharded)
+
+            return acceptable_shardings
 
     @staticmethod
     def forward(ctx: Any, quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor,
@@ -216,6 +263,40 @@ non_scaled_fake_quantize = NonScaledFakeQuantizeFunction.apply
 
 
 class ScaledRealQuantizeFunction(Function):
+    if register_sharding_exist:
+
+        @register_sharding(ops.quark.scaled_real_quantize.default)
+        def custom_scale_real_quantize_sharding(
+            ctx: Any,
+            quant_dtype: str,
+            inputs: torch.Tensor,
+            scale: torch.Tensor,
+            zero_point: Optional[torch.Tensor],
+            axis: Optional[int],
+            group_size: Optional[int],
+            quant_min: Union[int, float],
+            quant_max: Union[int, float],
+            round_mode: Optional[int],
+            qscheme: Optional[str],
+        ):
+            dim = 1
+
+            acceptable_shardings = []
+
+            acceptable_shardings.append((
+                [Shard(dim)],
+                [Shard(dim), Replicate(), Replicate()],
+            ))
+
+            for sharding_dim in range(inputs.ndim):
+                if sharding_dim != dim:
+                    all_sharded = (
+                        [Shard(sharding_dim)],
+                        [Shard(sharding_dim), Replicate(), Replicate()],
+                    )
+                    acceptable_shardings.append(all_sharded)
+
+            return acceptable_shardings
 
     @staticmethod
     def forward(ctx: Any, quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: Union[torch.Tensor,
@@ -258,6 +339,28 @@ non_scaled_real_quantize = NonScaledRealQuantizeFunction.apply
 
 
 class DeQuantizeFunction(Function):
+    if register_sharding_exist:
+
+        @register_sharding(ops.quark.dequantize.default)
+        def custom_dequantize_sharding(quant_dtype: str, inputs: DTensorSpec, scale: DTensorSpec,
+                                       zero_point: DTensorSpec, axis: int, group_size: int, qscheme: str):
+            dim = 0
+
+            acceptable_shardings = []
+            acceptable_shardings.append((
+                [Shard(dim)],
+                [Shard(dim), Replicate(), Replicate()],
+            ))
+
+            for sharding_dim in range(inputs.ndim):
+                if sharding_dim != dim:
+                    all_sharded = (
+                        [Shard(sharding_dim)],
+                        [Shard(sharding_dim), Replicate(), Replicate()],
+                    )
+                    acceptable_shardings.append(all_sharded)
+
+            return acceptable_shardings
 
     @staticmethod
     def forward(ctx: Any, quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: Union[torch.Tensor,

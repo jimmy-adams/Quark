@@ -20,7 +20,7 @@ import re
 from functools import partial
 
 from quark.shares.utils.log import ScreenLogger, log_errors
-from quark.torch.quantization.utils import set_op_by_name
+from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.utils import preprocess_import_info
 from quark.torch.quantization.nn.modules import QuantLinear
@@ -36,9 +36,10 @@ from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
 import quark.torch.export.nn.modules.qparamslinear
-
 from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available
 from quark.torch.export.safetensors import export_hf_model, import_hf_model
+from torch.distributed._tensor import distribute_tensor, Replicate, DTensor
+from quark.torch.utils.device import TPDeviceManager, e4m3fn_to_e4m3fnuz
 
 if is_transformers_available():
     from transformers import PreTrainedModel
@@ -535,6 +536,7 @@ class ModelImporter:
             model_state_dict = self.get_model_state_dict()
             model = self._build_model(model, self.model_config, model_state_dict)
             model.load_state_dict(model_state_dict)
+            model = self._convert_model(model, self.model_config, model_state_dict)
             logger.info("quark_format(pth_json) quantized model imported successfully.")
         elif self.saved_format in ["safetensors", "hf_format"]:
             model = import_hf_model(model_importer=self, model=model, model_info_dir=self.model_info_dir)
@@ -628,6 +630,24 @@ class ModelImporter:
 
         return model
 
+    def _convert_model(self, model: nn.Module, model_config: PretrainedConfig,
+                       model_state_dict: Dict[str, Any]) -> nn.Module:
+        """
+        This function uses the loaded state_dict and config to build the model
+        """
+        if model_config.quantization_config is None:
+            return model
+        custom_mode = model_config.quantization_config["quant_method"]
+        assert custom_mode in ["fp8", "awq", "quark"]
+        if custom_mode != "fp8":
+            return model
+
+        if self.is_real_quantized_mode and torch.version.hip is not None:
+            logger.info("In-place fp8 e4m3fn to e4m3fnuz conversion start.")
+            _convert_e4m3fn_to_e4m3fnuz(model)
+
+        return model
+
 
 def _map_to_quark(model: nn.Module, quantization_config: Config, pack_method: str, custom_mode: str) -> None:
     """
@@ -668,3 +688,64 @@ def _map_to_quark(model: nn.Module, quantization_config: Config, pack_method: st
             del float_module
             # You have to add this func to lower the peak memory.
             torch.cuda.empty_cache()
+
+
+def _convert_e4m3fn_to_e4m3fnuz(model: nn.Module) -> None:
+    """
+    Convert a model with QParamsLinear layers with fp8 weights to hip supported fp8 format.>
+
+    Parameters:
+        model (torch.nn.Module): An instance of the original not-quantized model. This model may be on `meta` device, or may have random weights.
+    """
+    if TPDeviceManager._tp_mesh is None:
+        return
+
+    named_modules = dict(model.named_modules(remove_duplicate=False))
+    for module_name, float_module in tqdm(named_modules.items()):
+        if isinstance(float_module, QParamsLinear):
+            qparams_linear = get_op_by_name(model, module_name)
+            # Use DTensor to speed up the conversion
+            placements = [Replicate()]
+            dweight = distribute_tensor(qparams_linear.weight.data.to(torch.float16),
+                                        device_mesh=TPDeviceManager._tp_mesh,
+                                        placements=placements)
+            dwscale = distribute_tensor(qparams_linear.weight_quantizer.scale.data,
+                                        device_mesh=TPDeviceManager._tp_mesh,
+                                        placements=placements)
+            dweight, dwscale = e4m3fn_to_e4m3fnuz(dweight, dwscale)
+
+            # Not always need to copy to CPU, if the GPU memory is enough, this step can be skip to save time.
+            if type(dweight) == DTensor and type(dwscale) == DTensor:
+                dweight = dweight.to_local().to('cpu')
+                dwscale = dwscale.to_local().to('cpu')
+
+            qparams_linear.weight = torch.nn.Parameter(dweight)
+            qparams_linear.weight_quantizer.scale = torch.nn.Parameter(dwscale)
+            set_op_by_name(model, module_name, qparams_linear)
+
+
+def _move_quantizer_to_dict(model: nn.Module) -> None:
+    """
+    Move the model's QParamsLinear quantizer to a dict which will work will tp
+
+    Parameters:
+        model (torch.nn.Module): An instance of the original not-quantized model. This model may be on `meta` device, or may have random weights.
+    """
+    dict_name = "_quant_dict"
+    quantizer_names = ["weight_quantizer", "input_quantizer", "output_quantizer", "bias_quantizer"]
+    named_modules = dict(model.named_modules(remove_duplicate=False))
+
+    for module_name, float_module in tqdm(named_modules.items()):
+        # If the current object have the quantizer specified as input names, update it to Nine and save to the dict.
+        if isinstance(float_module, (torch.nn.Linear, torch.nn.Module)):
+            if hasattr(float_module, dict_name):
+                qdict = {}
+                for quantizer_name in quantizer_names:
+                    if hasattr(float_module, quantizer_name):
+                        quantizer = getattr(float_module, quantizer_name, None)
+                        if quantizer is not None:
+                            qdict[quantizer_name] = quantizer
+                            setattr(float_module, quantizer_name, None)
+
+                if len(qdict) > 0:
+                    setattr(float_module, dict_name, qdict)

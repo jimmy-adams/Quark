@@ -135,6 +135,7 @@ def import_hf_model(
             torch.cuda.empty_cache()
 
     model.load_state_dict(checkpoint_weights, assign=True)
+    model = model_importer._convert_model(model, model_config, model_state_dict)
 
     logger.info("hf_format quantized model imported successfully.")
     return model  # type: ignore [no-any-return]

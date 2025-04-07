@@ -40,6 +40,12 @@ unit_test() {
             pip install accelerate
             pytest -s --cov-config=setup.cfg --cov=../quark/torch --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_torch/ -m "accelerate_test"
 
+            pip install --pre torch torchvision --index-url https://download.pytorch.org/whl/nightly/rocm6.2
+            pip install transformers==4.49.0
+            pip install importlib-metadata
+            export CUDA_VISIBLE_DEVICES=6,7
+            pytest -s --cov-config=setup.cfg --cov=../quark/torch --cov=../quark/shares --cov-append test_for_torch/ -m "tp_test"
+
             mv .coverage .coverage_torch
         fi
         if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then

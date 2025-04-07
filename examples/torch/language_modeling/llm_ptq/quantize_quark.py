@@ -7,12 +7,14 @@ import sys
 import os
 from pathlib import Path
 import torch
+import warnings
 import argparse
-from transformers import AutoProcessor
 
 from quark.torch import ModelQuantizer, ModelImporter, ModelExporter, load_params, save_params
 
 from configuration_preparation import get_config, get_export_config
+from quark.torch.export.api import _move_quantizer_to_dict
+from quark.torch.utils.device import TPDeviceManager
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -24,7 +26,18 @@ from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer
 def main(args: argparse.Namespace) -> None:
     # 1. Define original model
     print("\n[INFO]: Loading model ...")
-    model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu, args.multi_device, args.model_attn_implementation)
+
+    # We currently use CPU memory to load large models because GPU memory is typically smaller.
+    # The model will be dispatched to different GPUs based on the total number of GPUs specified by torchrun --nproc-per-node.
+    # TODO:
+    # The current method results in high CPU memory consumption due to multiple copies of the same model.
+    # We plan to address this in the future by implementing a more efficient way to dispatch the model to devices.
+    if args.use_tp:
+        device = "cpu"
+    else:
+        device = args.device
+
+    model, model_dtype = get_model(args.model_dir, args.data_type, device, args.multi_gpu, args.multi_device, args.model_attn_implementation)
     prepare_for_moe_quant(model)
 
     model_type = get_model_type(model)
@@ -36,6 +49,9 @@ def main(args: argparse.Namespace) -> None:
             export_dir = Path(args.output_dir)
             export_dir.mkdir(parents=True, exist_ok=True)
             processor.save_pretrained(args.output_dir)
+
+    if args.use_tp:
+        TPDeviceManager.tp_mesh_init()
 
     # 2. (Optional) Reload quantized model
     if args.params_load:
@@ -49,6 +65,21 @@ def main(args: argparse.Namespace) -> None:
         model = importer.import_model_info(model)
 
         args.skip_quantization = True
+
+    if args.use_tp:
+        if TPDeviceManager._tp_mesh is not None:
+            _move_quantizer_to_dict(model.model)
+
+            device = TPDeviceManager._device
+            tp_mesh = TPDeviceManager._tp_mesh
+
+            model.tensor_parallel(tp_mesh)
+            model.to(device)
+        else:
+            warnings.warn(
+                "Quark tensor parallelism is not initialized properly. Please check the torchrun settings.",
+                UserWarning)
+            return
 
     # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
     print("\n[INFO]: Loading dataset ...")
@@ -183,6 +214,8 @@ def main(args: argparse.Namespace) -> None:
         print("\n[INFO]: Evaluating ...")
         eval_model(args, model, main_device, save_metrics_to_csv=args.save_metrics_to_csv, output_dir=args.metrics_output_dir, multimodal=multimodal)
 
+    if args.use_tp:
+        TPDeviceManager.tp_cleanup()
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -271,6 +304,7 @@ if __name__ == "__main__":
     parser.add_argument("--fp8_attention_quant", action="store_true", help="Enable fp8 attention quantization")
     parser.add_argument("--use_mlperf_rouge", action="store_true")
     parser.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
+    parser.add_argument("--use_tp", action="store_true", help="Enable tensor parallelism exclusively for model evaluation.")
 
     args = parser.parse_args()
 

@@ -17,6 +17,8 @@ from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.export.constants import AWQ_LOAD_MAP, LOAD_MAP, SAVE_MAP, AWQ_SAVE_MAP
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
 from collections import OrderedDict
+from torch.distributed._tensor import distribute_tensor, DTensor, Replicate
+from quark.torch.utils.device import e4m3fn_to_e4m3fnuz
 
 SCALED_MM_AVAILABLE_DEV: Optional[str] = None
 
@@ -45,10 +47,10 @@ def normalize_e4m3fn_to_e4m3fnuz(weight: torch.Tensor,
     return weight, qinput, weight_scale, input_scale
 
 
-class QparamsOperator(torch.nn.Module):
+class QparamsOperator(torch.nn.Linear):
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
+    def __init__(self, in_features: int, out_features: int, bias: bool) -> None:
+        super(QparamsOperator, self).__init__(in_features, out_features, bias)
         self.weight_quantizer: Optional[RealQuantizerBase] = None
         self.bias_quantizer: Optional[RealQuantizerBase] = None
         self.input_quantizer: Optional[RealQuantizerBase] = None
@@ -62,11 +64,13 @@ class QParamsLinear(QparamsOperator):
                  custom_mode: str,
                  pack_method: Optional[str] = "reorder",
                  quant_config: Optional[QuantizationConfig] = None):
-        super().__init__()
+        bias = True if linear.bias is not None else False
+        super().__init__(linear.in_features, linear.out_features, bias)
 
         reorder = True if pack_method == "reorder" else False
         self._custom_mode: str = custom_mode
         self._init_qparamlinear(linear, reorder, quant_config)
+        self._quant_dict = None
 
     def _init_qparamlinear(self,
                            linear: nn.Linear,
@@ -75,7 +79,7 @@ class QParamsLinear(QparamsOperator):
         if isinstance(linear, QuantLinear) and quant_config is None:
             if linear.weight.device != torch.device("meta"):
                 self.weight: torch.nn.Parameter = torch.nn.Parameter(linear.weight)  # Keep it in the CPU.
-                self.bias: Optional[torch.nn.Parameter] = linear.bias if linear.bias is not None else None
+                self.bias = linear.bias
                 device = linear.weight.device
             else:  # we can copy it directly, don't care device because just export.
                 self.weight = torch.nn.Parameter(linear._hf_hook.weights_map["weight"].data)
@@ -251,10 +255,9 @@ class QParamsLinear(QparamsOperator):
         Dequantizes quantized weight/bias, runs a linear in high precision and apply QDQ on the (input)activation/output if required.
         '''
         dtype = args[0].dtype
+        output: Union[torch.Tensor, Tuple[torch.Tensor, torch.Tensor]]
         use_fp8_kernel = self.can_use_fp8_kernel()
         if use_fp8_kernel:
-            assert self.input_quantizer is not None
-            assert self.weight_quantizer is not None
             input = args[0]
             if self.bias is not None:
                 if dtype == torch.float32:
@@ -267,35 +270,89 @@ class QParamsLinear(QparamsOperator):
             else:
                 bias = None
 
-            max_value = 448 if self.input_quantizer.qspec.dtype == Dtype.fp8_e4m3 else 57344
-            input_2d = input.view(-1, input.shape[-1])
-            input_2d = input_2d / self.input_quantizer.scale
-            input_2d = torch.clamp(input_2d, min=-max_value, max=max_value)
-            qinput = input_2d.to(self.input_quantizer.qspec.dtype.to_torch_packed_dtype())
+            if not isinstance(input, DTensor):
+                assert self.input_quantizer is not None
+                assert self.weight_quantizer is not None
 
-            weight = self.weight.t()
-            output_shape = [*input.shape[:-1], weight.shape[1]]
-            input_scale = self.input_quantizer.scale
-            weight_scale = self.weight_quantizer.scale
-            if SCALED_MM_AVAILABLE_DEV == "hip":
-                weight, qinput, weight_scale, input_scale = \
-                    normalize_e4m3fn_to_e4m3fnuz(
-                                weight=weight,
-                                qinput=qinput,
-                                weight_scale=weight_scale,
-                                input_scale=input_scale)
+                max_value = 448 if self.input_quantizer.qspec.dtype == Dtype.fp8_e4m3 else 57344
+                input_2d = input.view(-1, input.shape[-1])
+                input_2d = input_2d / self.input_quantizer.scale
+                input_2d = torch.clamp(input_2d, min=-max_value, max=max_value)
+                qinput = input_2d.to(self.input_quantizer.qspec.dtype.to_torch_packed_dtype())
 
-            output: Union[Tuple[torch.Tensor, torch.Tensor], torch.Tensor]
-            # Both scale_a and scale_b must be float (fp32) tensors.
-            output = torch._scaled_mm(qinput,
-                                      weight,
-                                      out_dtype=dtype,
-                                      scale_a=input_scale.to(torch.float32),
-                                      scale_b=weight_scale.to(torch.float32),
-                                      bias=bias)
-            # returns tuple for torch < 2.5 and a single value in torch >= 2.5
-            if type(output) is tuple and len(output) == 2:
-                output = output[0]
+                weight = self.weight.t()
+                output_shape = [*input.shape[:-1], weight.shape[1]]
+                input_scale = self.input_quantizer.scale
+                weight_scale = self.weight_quantizer.scale
+                if SCALED_MM_AVAILABLE_DEV == "hip":
+                    weight, qinput, weight_scale, input_scale = \
+                        normalize_e4m3fn_to_e4m3fnuz(
+                                    weight=weight,
+                                    qinput=qinput,
+                                    weight_scale=weight_scale,
+                                    input_scale=input_scale)
+
+                # Both scale_a and scale_b must be float (fp32) tensors.
+                output = torch._scaled_mm(qinput,
+                                          weight,
+                                          out_dtype=dtype,
+                                          scale_a=input_scale.to(torch.float32),
+                                          scale_b=weight_scale.to(torch.float32),
+                                          bias=bias)
+                # returns tuple for torch < 2.5 and a single value in torch >= 2.5
+                if type(output) is tuple and len(output) == 2:
+                    output = output[0]
+            else:
+                assert self._quant_dict is not None
+                if self.input_quantizer is None:
+                    self.input_quantizer = self._quant_dict['input_quantizer']
+                if self.weight_quantizer is None:
+                    self.weight_quantizer = self._quant_dict['weight_quantizer']
+
+                assert self.input_quantizer is not None
+                assert self.weight_quantizer is not None
+
+                input_scale = self.input_quantizer.scale
+                weight_scale = self.weight_quantizer.scale
+
+                # Distribute the tensor to create a DTensor
+                if not isinstance(input_scale, DTensor):
+                    input_scale = distribute_tensor(input_scale.to(torch.float32),
+                                                    device_mesh=input.device_mesh,
+                                                    placements=[Replicate()])
+                    self.input_quantizer.scale = input_scale
+
+                if not isinstance(weight_scale, DTensor):
+                    weight_scale = distribute_tensor(weight_scale.to(torch.float32),
+                                                     device_mesh=input.device_mesh,
+                                                     placements=[Replicate()])
+                    self.weight_quantizer.scale = weight_scale
+
+                max_value = 448 if self.input_quantizer.qspec.dtype == Dtype.fp8_e4m3 else 57344
+                input_2d = input.view(-1, input.shape[-1])
+                input_2d = input_2d / input_scale
+                input_2d = torch.clamp(input_2d, min=-max_value, max=max_value)
+                qinput = input_2d.to(self.input_quantizer.qspec.dtype.to_torch_packed_dtype())
+
+                weight = self.weight
+                weight = weight.permute(1, 0)
+
+                output_shape = [*input.shape[:-1], weight.shape[1]]
+                if SCALED_MM_AVAILABLE_DEV == "hip":
+                    qinput, input_scale = e4m3fn_to_e4m3fnuz(tensor=qinput, tensor_scale=input_scale)
+
+                output = torch._scaled_mm(qinput,
+                                          weight,
+                                          out_dtype=dtype,
+                                          scale_a=input_scale,
+                                          scale_b=weight_scale,
+                                          bias=None)
+                if type(output) is tuple and len(output) == 2:
+                    output = output[0]
+
+                if self.bias is not None:
+                    output = output + bias
+
             quant_output: torch.Tensor = self._get_qoutput(output).to(dtype)  # type: ignore
             quant_output = quant_output.view(*output_shape)
         else:
@@ -310,32 +367,48 @@ class QParamsLinear(QparamsOperator):
         return quant_output
 
     def _get_qweight(self, x: Parameter) -> torch.Tensor:
-        if self.weight_quantizer is not None:
-            x = self.weight_quantizer(x.data)
+        weight_quantizer = self.weight_quantizer
+        if self._quant_dict is not None:
+            weight_quantizer = self._quant_dict['weight_quantizer']
+
+        if weight_quantizer is not None:
+            x = weight_quantizer(x.data)
             assert isinstance(x, torch.Tensor)
             return x
         else:
             return x.data
 
     def _get_qbias(self, x: Optional[Parameter]) -> Optional[torch.Tensor]:
-        if self.bias_quantizer is not None and x is not None:
-            x = self.bias_quantizer(x.data)
+        bias_quantizer = self.bias_quantizer
+        if self._quant_dict is not None and 'bias_quantizer' in self._quant_dict:
+            bias_quantizer = self._quant_dict['bias_quantizer']
+
+        if bias_quantizer is not None and x is not None:
+            x = bias_quantizer(x.data)
             assert isinstance(x, torch.Tensor)
             return x
         else:
             return x.data if x is not None else x
 
     def _get_qinput(self, x: torch.Tensor) -> torch.Tensor:
-        if self.input_quantizer is not None:
-            x = self.input_quantizer(x)
+        input_quantizer = self.input_quantizer
+        if self._quant_dict is not None and 'input_quantizer' in self._quant_dict:
+            input_quantizer = self._quant_dict['input_quantizer']
+
+        if input_quantizer is not None:
+            x = input_quantizer(x)
             assert isinstance(x, torch.Tensor)
             return x
         else:
             return x
 
     def _get_qoutput(self, x: torch.Tensor) -> torch.Tensor:
-        if self.output_quantizer is not None:
-            x = self.output_quantizer(x)
+        output_quantizer = self.output_quantizer
+        if self._quant_dict is not None and 'output_quantizer' in self._quant_dict:
+            output_quantizer = self._quant_dict['output_quantizer']
+
+        if output_quantizer is not None:
+            x = output_quantizer(x)
             assert isinstance(x, torch.Tensor)
             return x
         else:

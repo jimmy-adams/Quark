@@ -66,7 +66,7 @@ jobs:
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           rocm/pytorch \
           ${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh
-          
+
   NotifyTeams:
     name: Notify Teams
     runs-on: [ROCm]
@@ -80,10 +80,9 @@ jobs:
           title: "Quark Coverity Scan - ${{ needs.coverity.result == 'success' && 'SUCCESS' || 'FAILURE' }}"
           titleBackgroundColor: ${{ needs.coverity.result == 'success' && 'green' || 'red' }}
           message: |
-            
-            **Run Number:** ${{ github.run_number }}
-            
-            **Build Details:** [View Build Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-            
-            **Branch:** ${{ github.head_ref || github.ref_name }}
 
+            **Run Number:** ${{ github.run_number }}
+
+            **Build Details:** [View Build Details](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+            **Branch:** ${{ github.head_ref || github.ref_name }}
