@@ -147,19 +147,13 @@ Windows
 
 When installing on Windows, `Visual Studio <https://visualstudio.microsoft.com/vs/community/>`_ is required,
 with Visual Studio 2022 being the minimum required version.
-During the compilation process, you can either use the *Developer Command Prompt*, or manually add paths to environment variables.
+During the compilation process, you can either use the *Developer Command Prompt*, or add paths to environment variables.
 
-When installing Visual Studio, ensure that you include the *Developer Command Prompt* in the installation.
-You can access it through Visual Studio by selecting *Tools > Command Line > Developer Command Line*,
-or as a profile tab in the *Windows Terminal* application, installed through the *Microsoft Store*.
+When installing Visual Studio, ensure that you choose the *Desktop development with C++* workload.
 
-Alternatively, if you do not wish to use the *Developer Command Prompt*, you can also manually add tool paths to ``PATH`` environment variable.
-The tools ``cl.exe``, ``MSBuild.exe``, and ``link.exe`` from Visual Studio are used.
-These programs can be found in the Visual Studio installation directory.
-In the *Edit Environment Variables* window, click *New*, 
-and then paste the path to the folder containing the ``cl.exe``, ``link.exe``, and ``MSBuild.exe`` files.
-Click *OK* on all of the windows to apply the changes.
-
+Alternatively, if you prefer not to use the *Developer Command Prompt*, you may set paths to the build tools by running the
+`developer command file <https://learn.microsoft.com/en-us/cpp/build/building-on-the-command-line?view=msvc-170#developer_command_file_locations>`_
+from your existing command prompt or within a batch file.
 
 Linux
 """""
