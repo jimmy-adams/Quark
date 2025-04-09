@@ -55,7 +55,8 @@ Official releases of AMD Quark are available on PyPI https://pypi.org/project/am
 pip install amd-quark
 ```
 
-For full instructions to install AMD Quark from Python wheels or ZIP files, refer to our [🛠️Installation Guide](https://quark.docs.amd.com/latest/install.html). The Installation Guide also contains verification steps that apply to building from source.
+> [!NOTE]\
+> For full instructions to install AMD Quark from Python wheels or ZIP files, refer to our [🛠️Installation Guide](https://quark.docs.amd.com/latest/install.html). The Installation Guide also contains verification steps that apply to building from source.
 
 ### Installing from Source
 
