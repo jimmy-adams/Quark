@@ -1,4 +1,4 @@
-name: regression test
+name: (Reusable) Regression test
 
 on:
   workflow_call:
@@ -7,17 +7,12 @@ on:
         required: true
         type: string
         default: "main"
-        description: which branch to run regression test cases.
-      trigger:
-        required: true
-        type: string
-        default: "workflow_dispatch"
-        description: if it is workflow_dispatch, will build and install package from source.
+        description: Branch to run regression tests on.
       caller_name:
         required: true
         type: string
-        description: it is called by which workflow.
-      test_from_source:
+        description: Name of caller workflow.
+      is_test_from_source:
         description: 'Tests Quark from source code instead of installing from Artifactory'
         type: string
         required: true
@@ -30,19 +25,18 @@ permissions:
 jobs:
   ROCm:
     runs-on: [ MI210 ]
-    timeout-minutes: 720  # defautl is 360
+    timeout-minutes: 720  # default is 360
     steps:
     - name: Checkout quark
       uses: actions/checkout@v3
       with:
         ref: ${{ inputs.branch }}
-        fetch-depth: 50
     - name: Set python
       uses: actions/setup-python@v4
       with:
         python-version: '3.9'
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-    - name: Assign CUDA_VISIBLE_DEVICES
+    - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
       id: assign_gpu
       run: .github/scripts/assign_gpu.py
     - name: Run ROCm Regression Tests
@@ -65,19 +59,15 @@ jobs:
         --group-add 2 \
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
-        -e WORKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
-        -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE \
-        -e HF_DATASETS_CACHE=$GITHUB_WORKSPACE \
-        -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
-        -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR \
-        -e BRANCH=${{ inputs.branch }} \
-        -e TRIGGER=${{ inputs.trigger }} \
-        -e IMAGE_DATA_DIR=$IMAGE_DATA_DIR \
+        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+        -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
+        -e IMAGE_DATA_DIR=${IMAGE_DATA_DIR} \
         -e DEVICE=gpu \
-        -e TEST_FROM_SOURCE=${{ inputs.test_from_source }} \
-        -e PYTHON_VERSION="3.9" \
+        -e TEST_FROM_SOURCE=${{ inputs.is_test_from_source }} \
         rocm/pytorch \
-        $GITHUB_WORKSPACE/tools/ci/test.sh
+        ${GITHUB_WORKSPACE}/tools/ci/test.sh 3.9 ${GITHUB_WORKSPACE} ${{ inputs.branch }}
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
@@ -128,18 +118,14 @@ jobs:
         --group-add 2 \
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
-        -e WORKSPACE_ROOT_DIR=$GITHUB_WORKSPACE \
-        -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE \
-        -e HF_DATASETS_CACHE=$GITHUB_WORKSPACE \
-        -e PRETRAINED_MODEL_DIR=$PRETRAINED_MODEL_DIR \
-        -e BRANCH=${{ inputs.branch }} \
-        -e TRIGGER=${{ inputs.trigger }} \
-        -e IMAGE_DATA_DIR=$IMAGE_DATA_DIR \
+        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+        -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
+        -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
+        -e IMAGE_DATA_DIR=${IMAGE_DATA_DIR} \
         -e DEVICE=cpu \
-        -e TEST_FROM_SOURCE=${{ inputs.test_from_source }} \
-        -e PYTHON_VERSION="3.9" \
+        -e TEST_FROM_SOURCE=${{ inputs.is_test_from_source }} \
         rocm/pytorch \
-        $GITHUB_WORKSPACE/tools/ci/test.sh
+        ${GITHUB_WORKSPACE}/tools/ci/test.sh 3.9 ${GITHUB_WORKSPACE} ${{ inputs.branch }}
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
@@ -160,10 +146,3 @@ jobs:
         deploy_type: testreports
         github_token: ${{ secrets.GITHUB_TOKEN }}
         testinfo: nightly_onnx_linux_cpu_amd
-
-  # cuda:
-  #   runs-on: [ H100 ]
-  #   steps:
-  #   - name: Run Nvidia GPU Regresion Test
-  #   - name: Check and upload testreports
-  #   - name: Deploy testreports

@@ -19,47 +19,47 @@ permissions:
   id-token: write
 
 jobs:
-  get_branch:
+  select_branch_to_test:
     runs-on: [ Ubuntu20.04 ]
     outputs:
-      branch_to_run: ${{ steps.get_names.outputs.branch_to_run }}
-      is_test_from_source: ${{ steps.test_from_source.outputs.is_test_from_source }}
+      selected_branch_name: ${{ steps.select_branch_for_regression.outputs.selected_branch_name }}
+      is_test_from_source: ${{ steps.check_test_from_source.outputs.is_test_from_source }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
       - name: Get Manually triggered Branch name
-        id: manual_triggered
+        id: select_branch_from_workflow_dispatch
         if:  ${{ github.event_name }} == "workflow_dispatch"
         run: |
-            echo "::set-output name=manual_branch::${{ github.ref_name }}"
+            echo "workflow_dispatch_branch_name=${{ github.ref_name }}" >> ${GITHUB_OUTPUT}
+            echo "Branch to run regression: ${{ github.ref_name }}"
       - name: Select whether to test Quark from Source or Artifactory
-        id: test_from_source
+        id: check_test_from_source
         run: |
           if [[ ${{ github.event_name }} == "workflow_run" ]]; then
             # Use workflow input to select build from source or artifactory
-            echo "is_test_from_source=false" >> $GITHUB_OUTPUT
+            echo "is_test_from_source=false" >> ${GITHUB_OUTPUT}
           else
-            echo "is_test_from_source=${{ inputs.test_from_source }}" >> $GITHUB_OUTPUT
+            echo "is_test_from_source=${{ inputs.test_from_source }}" >> ${GITHUB_OUTPUT}
           fi
-          echo "Is test from source? $(grep 'is_test_from_source' $GITHUB_OUTPUT)"
+          echo "Is test from source? $(grep 'is_test_from_source' ${GITHUB_OUTPUT})"
       - name: Checkout repository
         uses: actions/checkout@v3
         with:
-          fetch-depth: 0
           ref: gh-pages
-      - name: Check if updated
-        id: get_names
+      - name: Check whether main branch has changed since last regression
+        id: select_branch_for_regression
         run: |
           if [[ ${{ github.event_name }} == "workflow_run" ]]; then
             commit_id=$(git rev-parse origin/main)
             workflow_conclusion="${{ github.event.workflow_run.conclusion }}"
             if [[ ${workflow_conclusion} == "success" ]]; then
-              echo "today's packaging successed, so continue to run regression tests."
-              if grep -q "linux_gpu_amd, $commit_id" $GITHUB_WORKSPACE/testreports_history.md; then
-                echo "This commit in main '$commit_id' has testreports."
+              echo "today's packaging succeeded, so continue to run regression tests."
+              if grep -q "linux_gpu_amd, ${commit_id}" ${GITHUB_WORKSPACE}/testreports_history.md; then
+                echo "This commit in main '${commit_id}' has testreports."
                 branch_name=''
               else
-                echo "This commit in main '$commit_id' does not have testreports, needs to run regression."
+                echo "This commit in main '${commit_id}' does not have testreports, needs to run regression."
                 branch_name='main'
               fi
             else
@@ -67,45 +67,42 @@ jobs:
               branch_name=''
             fi
           else
-            branch_name="${{ steps.manual_triggered.outputs.manual_branch }}"
+            branch_name="${{ steps.select_branch_from_workflow_dispatch.outputs.workflow_dispatch_branch_name }}"
           fi
-          echo $branch_name
-          echo "::set-output name=branch_to_run::$branch_name"
-
-  check_permission:
+          echo "Branch to run regression: ${branch_name}"
+          echo "selected_branch_name=${branch_name}" >> ${GITHUB_OUTPUT}
+  check_run_authorization:
     runs-on: [ Ubuntu20.04 ]
-    needs: get_branch
+    needs: select_branch_to_test
     outputs:
-      permitted: ${{ steps.check_permission.outputs.permitted }}
+      is_user_authorized: ${{ steps.check_run_authorization.outputs.is_user_authorized }}
     steps:
     - name: Check Manual User Permission
-      id: check_permission
+      id: check_run_authorization
       if: github.event_name == 'workflow_dispatch'
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
-        # $GITHUB_TOKEN cannot access github teams members api
+        # ${GITHUB_TOKEN} cannot access github teams members api
         # team_url="https://gitenterprise.xilinx.com/api/v3/orgs/AMDNeuralOpt/teams/quark-managers/members"
-        # curl -H "Authorization: token $GITHUB_TOKEN" ${team_url} --insecure  https://gitenterprise.xilinx.com
-        # users_in_team=$(curl -H "Authorization: token $GITHUB_TOKEN" ${team_url} --insecure  https://gitenterprise.xilinx.com | grep -o '"login": *"[^"]*"' | sed 's/"login": *"//;s/"//')
-        users_in_team="xniu, luow, sptiwari, tfernand, thpereir"
-        echo $users_in_team
-        permitted="false"
-        if [[ " ${users_in_team[@]} " =~ " ${{ github.actor }} " ]] || [[ "${{ github.actor }}" == "yuzho" ]] || [[ "${{ github.actor }}" == "xinlithu" ]] || [[ "${{ github.actor }}" == "yuliang" ]]; then
-          echo "this manual user can start regression"
-          permitted="true"
+        # curl -H "Authorization: token ${GITHUB_TOKEN}" ${team_url} --insecure  https://gitenterprise.xilinx.com
+        # users_in_team=$(curl -H "Authorization: token ${GITHUB_TOKEN}" ${team_url} --insecure  https://gitenterprise.xilinx.com | grep -o '"login": *"[^"]*"' | sed 's/"login": *"//;s/"//')
+        users_in_team="xniu,luow,sptiwari,tfernand,thpereir,yuzho,xinlithu,yuliang"
+        echo "Authorized users: ${users_in_team}"
+        is_user_authorized="false"
+        if [[ "${users_in_team[@]}" =~ "${{ github.actor }}" ]]; then
+          echo "User ${{ github.actor }} can start regression."
+          is_user_authorized="true"
         fi
-        echo "permitted=${permitted}" >> $GITHUB_OUTPUT
-        echo "Is permitted? $(grep 'permitted' $GITHUB_OUTPUT)"
-
-  regression:
+        echo "is_user_authorized=${is_user_authorized}" >> ${GITHUB_OUTPUT}
+        echo "Is user ${{ github.actor }} authorized to run regression? $(grep 'is_user_authorized' ${GITHUB_OUTPUT})"
+  run-regression:
     needs:
-      - get_branch
-      - check_permission
+      - select_branch_to_test
+      - check_run_authorization
     uses: ./.github/workflows/_reg-test.yml
-    if: (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && needs.check_permission.outputs.permitted == 'true')) && needs.get_branch.outputs.branch_to_run != ''
+    if: (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && needs.check_run_authorization.outputs.is_user_authorized == 'true')) && needs.select_branch_to_test.outputs.selected_branch_name != ''
     with:
-      branch: ${{ needs.get_branch.outputs.branch_to_run }}
-      trigger: ${{ github.event_name }}
+      branch: ${{ needs.select_branch_to_test.outputs.selected_branch_name }}
       caller_name: ${{ github.workflow }}
-      test_from_source: "${{ needs.get_branch.outputs.is_test_from_source }}"
+      is_test_from_source: "${{ needs.select_branch_to_test.outputs.is_test_from_source }}"

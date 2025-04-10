@@ -1,0 +1,65 @@
+name: (Reusable) Build and test Quark for python compatibility verification
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        required: true
+        type: string
+        description: "Python version (e.g. 3.9)"
+      onnxruntime-version:
+        required: true
+        type: string
+        description: "ONNX Runtime version (e.g. 1.17.0)"
+      test-quark-component:
+        required: true
+        type: string
+        description: "Quark component to test. One of 'torch', 'onnx', 'all'"
+      with-code-coverage:
+        required: true
+        type: boolean
+        description: "Enable code coverage when selected"
+      branch-name:
+        required: true
+        type: string
+        description: "Branch to build and test Quark"
+
+jobs:
+  run-test:
+    runs-on: ROCm
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v3
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ inputs.python-version }}
+        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+    - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
+      id: assign_gpu
+      run: .github/scripts/assign_gpu.py
+    - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }} and python ${{ inputs.python-version }}
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+      run: |
+        echo "ONNX Runtime: ${{ inputs.onnxruntime-version }}"
+        echo "Python: ${{ inputs.python-version }}"
+
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        rocm/pytorch \
+        ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ inputs.python-version }} ${GITHUB_WORKSPACE} ${{ inputs.onnxruntime-version }} ${{ inputs.test-quark-component }} ${{ inputs.with-code-coverage }} ${{ inputs.branch-name }}

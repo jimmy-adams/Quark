@@ -13,5 +13,4 @@
 /tools @luow @zhaofeng @AMDNeuralOpt/quark_infra_team
 /.github @luow @AMDNeuralOpt/quark_infra_team
 /test/test_for_torch @meng @zhaofeng @kewang2 @luow @AMDNeuralOpt/quark_infra_team
-/test/run_all_test.sh @AMDNeuralOpt/quark_infra_team
 /test/test_for_torch/extensions/brevitas @luow @tcostiga @agerdela @bowenbao @AMDNeuralOpt/quark_infra_team

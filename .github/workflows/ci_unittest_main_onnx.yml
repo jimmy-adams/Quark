@@ -1,0 +1,39 @@
+name: Quark ONNX - Build and test Quark for python compatibility verification
+
+on:
+  push:
+    branches:
+      - 'release/**'
+      - 'main'
+    paths:
+      - 'quark/onnx/**'
+      - 'quark/shares/**'
+      - 'quark/__init__.py'
+      - 'test/test_for_onnx/**'
+      - 'test/install_requirements.sh'
+      - 'test/requirements.txt'
+      - 'test/setup.cfg'
+      - 'pyproject.toml'
+      - 'requirements.txt'
+      - 'setup.py'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
+jobs:
+  test-quark-onnx:
+    strategy:
+      fail-fast: true
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12"]
+        onnxruntime-version: ["1.17.0", "1.18.0", "1.19.0"]
+
+    uses: ./.github/workflows/_ci_unittest_main.yml
+    with:
+      python-version: ${{ matrix.python-version }}
+      onnxruntime-version: ${{ matrix.onnxruntime-version }}
+      test-quark-component: 'onnx'
+      with-code-coverage: false
+      branch-name: ${{ github.ref_name }}

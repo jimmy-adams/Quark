@@ -29,9 +29,9 @@ jobs:
         id: get_current_branch
         shell: bash
         run: |
-          echo "::set-output name=branch_name::${{ github.ref_name }}"
+          echo "branch_name=${{ github.ref_name }}" >> ${GITHUB_OUTPUT}
           commit_id=$(git rev-parse HEAD)
-          echo "::set-output name=commit_id::$commit_id"
+          echo "commit_id=${commit_id}" >> ${GITHUB_OUTPUT}
       - name: Checkout repository
         uses: actions/checkout@v3
         with:
@@ -42,19 +42,19 @@ jobs:
         run: |
           if [[ ${{ github.event_name }} == "schedule" ]]; then
             commit_id=${{ steps.get_current_branch.outputs.commit_id }}
-            if grep -q "windows_cpu_amd, $commit_id" $GITHUB_WORKSPACE/testreports_history.md; then
-              echo "This commit '$commit_id' has testreports."
+            if grep -q "windows_cpu_amd, ${commit_id}" ${GITHUB_WORKSPACE}/testreports_history.md; then
+              echo "This commit '${commit_id}' has testreports."
               branch_to_run=''
             else
-              echo "This commit '$commit_id' does not have testreports, so will run regression."
+              echo "This commit '${commit_id}' does not have testreports, so will run regression."
               branch_to_run=${{ steps.get_current_branch.outputs.branch_name }}
             fi
           else
             echo "Manually triggered, will run regression."
             branch_to_run=${{ steps.get_current_branch.outputs.branch_name }}
           fi
-          echo $branch_to_run
-          echo "::set-output name=branch_to_run::${branch_to_run}"
+          echo ${branch_to_run}
+          echo "branch_to_run=${branch_to_run}" >> ${GITHUB_OUTPUT}
 
   test:
     runs-on: [ AMDNeuralOpt_win ]

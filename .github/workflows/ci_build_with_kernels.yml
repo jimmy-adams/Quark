@@ -7,12 +7,11 @@ on:
       - 'quark/torch/kernel/**'
     branches:
       - 'release/**'
-      - main
+      - 'main'
   push:
     branches:
       - 'release/**'
-      - main
-
+      - 'main'
   workflow_dispatch:
 
 concurrency:
@@ -25,16 +24,14 @@ jobs:
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
-
     - name: Set python
       uses: actions/setup-python@v4
       with:
         python-version: '3.11'
-
-    - name: Assign CUDA_VISIBLE_DEVICES
+        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+    - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
       id: assign_gpu
       run: .github/scripts/assign_gpu.py
-
     - name: Install Quark and validate runtime kernel compilation
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}

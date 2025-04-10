@@ -1,49 +1,31 @@
 name: CI Code linting
 
-# Controls when the workflow will run
 on:
-  push:
-    branches:
-      - 'release/**'
-      - main
   pull_request:
     branches:
       - 'release/**'
-      - main
-    types:  # default: opened, synchronize, reopened
-      - opened
-      - reopened
-      - ready_for_review
-      - synchronize
+      - 'main'
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event_name == 'workflow_dispatch' }}
   cancel-in-progress: true
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
   linting-with-pre-commit:
-    # The type of runner that the job will run on
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
     runs-on:
       group: enterpriseRunnerGroupAllOrgs
       labels: Ubuntu-20.04
-
-    # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
     - name: Checkout code
       uses: actions/checkout@v3
-
     - name: Set up python
       uses: actions/setup-python@v4
       with:
         python-version: '3.9'
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-
     - name: Install dependencies
       run: pip install pre-commit
-
     - name: Pre-commit check
       run: |
         pre-commit run --show-diff-on-failure --color=always --all-files

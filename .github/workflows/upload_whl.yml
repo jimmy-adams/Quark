@@ -1,4 +1,4 @@
-name: Build and Upload Package
+name: Publish Quark package and documentation
 
 on:
   schedule:
@@ -16,8 +16,12 @@ on:
         required: true
         default: false
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
-  parse_workflow_input:
+  parse_workflow_inputs:
     outputs:
       must_overwrite_wheel: ${{ steps.get_overwrite_wheel.outputs.must_overwrite_wheel }}
       must_update_docs_only: ${{ steps.get_update_docs_only.outputs.must_update_docs_only }}
@@ -32,49 +36,41 @@ jobs:
     - name: Select whether to overwrite Quark's wheel package
       id: get_overwrite_wheel
       run: |
-        echo "must_overwrite_wheel=${{ inputs.overwrite_wheel || false }}" >> $GITHUB_OUTPUT
-        echo "Setting must_overwrite_wheel=$(grep 'must_overwrite_wheel' $GITHUB_OUTPUT)"
+        echo "must_overwrite_wheel=${{ inputs.overwrite_wheel || false }}" >> ${GITHUB_OUTPUT}
+        echo "Setting must_overwrite_wheel=$(grep 'must_overwrite_wheel' ${GITHUB_OUTPUT})"
     - name: Select whether to deploy documentation, only
       id: get_update_docs_only
       run: |
-        echo "must_update_docs_only=${{ inputs.update_docs_only || false }}" >> $GITHUB_OUTPUT
-        echo "Setting must_update_docs_only=$(grep 'must_update_docs_only' $GITHUB_OUTPUT)"
-
-  build_and_upload:
-    if: ${{ needs.parse_workflow_input.outputs.must_update_docs_only == 'false' }}
+        echo "must_update_docs_only=${{ inputs.update_docs_only || false }}" >> ${GITHUB_OUTPUT}
+        echo "Setting must_update_docs_only=$(grep 'must_update_docs_only' ${GITHUB_OUTPUT})"
+  build_and_publish_binaries:
+    if: ${{ needs.parse_workflow_inputs.outputs.must_update_docs_only == 'false' }}
     needs:
-      - parse_workflow_input
+      - parse_workflow_inputs
     runs-on: ROCm
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
-      with:
-        fetch-depth: 50
-
     - name: Set python
       uses: actions/setup-python@v4
       with:
         python-version: '>=3.9 <3.13'
         check-latest: true
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-
-    - name: Assign CUDA_VISIBLE_DEVICES
+    - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
       id: assign_gpu
       run: .github/scripts/assign_gpu.py
-
     - name: Setup JFrog CLI
       uses: actions-ext/setup-jfrog-cli@v3.5.3
       env:
         JF_URL: ${{ vars.JF_URL }}
         JF_USER: ${{ secrets.JF_USER }}
         JF_PASSWORD: ${{ secrets.JF_PASSWORD }}
-
     - name: Install dependencies
       run: |
         pip install --upgrade pip
         pip install setuptools wheel
-
-    - name: Build wheel for ${{ github.ref_name }}
+    - name: Build wheel for branch ${{ github.ref_name }}
       run: |
         if [[ ${{ github.ref_name }} == 'main' ]]; then
           echo "Building quark nightly package using main branch"
@@ -88,7 +84,6 @@ jobs:
           echo "Quark CI only build and upload main and release branches or tags!"
           exit 1
         fi
-
     - name: Unit test to validate generated wheel
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
       # each push on release branch will trigger unit tests, so skip the unit tests here.
@@ -109,15 +104,10 @@ jobs:
         --group-add 1 \
         --group-add 2 \
         -v /scratch:/scratch \
-        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
         -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE \
-        -e COVERAGE=TRUE \
         -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
-        -e TEST_TARGET=all \
-        -e PYTHON_VERSION="3.9" \
         rocm/pytorch \
-        ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh
-
+        ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh 3.9 ${GITHUB_WORKSPACE} 1.17.0 all true ${{ github.ref_name }}
     - name: Publish artifacts binaries
       env:
         REPO_ROOT: uai-pip-local/com/amd/quark
@@ -148,10 +138,9 @@ jobs:
         echo "Uploading ${ARTIFACTORY_DIR}/${wheel_file} and ${ARTIFACTORY_DIR}/${zip_file}"
         jf rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
         jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
-
   publish_docs:  # doc is compiled here because readthedocs.com doe not have access to source-code to use autoapi
     needs:
-      - parse_workflow_input
+      - parse_workflow_inputs
     runs-on: [ Ubuntu20.04 ]
     if: ${{ startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' }}
     steps:
@@ -160,7 +149,6 @@ jobs:
     - name: Check out github.com/amd/quark-documentation
       uses: actions/checkout@v3
       with:
-        fetch-depth: 0
         github-server-url: https://github.com/
         repository: amd/quark-documentation
         path: quark-documentation

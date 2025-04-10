@@ -53,7 +53,7 @@ runs:
           target_subdir="${target_subdir}/${{ inputs.testinfo }}"
         fi
         echo $target_subdir
-        echo "::set-output name=target_subdir::$target_subdir"
+        echo "target_subdir=${target_subdir}" >> ${GITHUB_OUTPUT}
     - name: Set python
       if: ${{ inputs.deploy_type == 'testreports' }}
       uses: actions/setup-python@v4
@@ -70,7 +70,7 @@ runs:
           rm -rf ${{ steps.get_subdir.outputs.target_subdir }}
         fi
         mkdir -p ${{ steps.get_subdir.outputs.target_subdir }}
-        tar -xf $GITHUB_WORKSPACE/${{ inputs.artifact_name }}/artifact.tar -C ${{ steps.get_subdir.outputs.target_subdir }}
+        tar -xf ${GITHUB_WORKSPACE}/${{ inputs.artifact_name }}/artifact.tar -C ${{ steps.get_subdir.outputs.target_subdir }}
         rm -rf ${{ inputs.artifact_name }}
         if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
           echo "going to write testreports_history.md"
@@ -80,10 +80,10 @@ runs:
           current_time=$(date "+%Y%m%d")
           # ${{ steps.get_subdir.outputs.target_subdir }} actually like 'release/0.8/testreports/nightly_torch_linux_gpu_amd'
           quark_version=$(grep '^quark_version:' ${{ steps.get_subdir.outputs.target_subdir }}/_sources/quant_env.md.txt | cut -d ' ' -f 2)
-          echo "QUARK_VERSION=${quark_version}" >> $GITHUB_ENV
+          echo "QUARK_VERSION=${quark_version}" >> ${GITHUB_ENV}
           echo -e "$current_time, ${{ inputs.source_branch }}, ${{ inputs.testinfo }}, ${QUARK_VERSION} \n" >> testreports_history.md
           pip install pandas tabulate
-          python $GITHUB_WORKSPACE/tools/ci/update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }} --repo ${{ github.repository }}
+          python ${GITHUB_WORKSPACE}/tools/ci/update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }} --repo ${{ github.repository }}
           index_path=$(dirname "${{ steps.get_subdir.outputs.target_subdir }}")
           cp update_report_table.html ${index_path}/index.html
         fi

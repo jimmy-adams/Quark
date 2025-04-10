@@ -1,8 +1,14 @@
-name: Coverity Scan
+name: Quark Coverity scan
+
 on:
  schedule:
      - cron: "30 3 * * 3"
  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.schedule }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
 jobs:
   coverity:
     name: Coverity for Quark
@@ -12,11 +18,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-
-      - name: Assign CUDA_VISIBLE_DEVICES
+      - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
         id: assign_gpu
         run: .github/scripts/assign_gpu.py
-
       - name: Setup Coverity for Python
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
@@ -35,17 +39,16 @@ jobs:
           -v /scratch:/scratch \
           -v /tools:/tools \
           -v /proj:/proj \
-          -e PYTHON_VERSION=3.9 \
-          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
-          -e GITHUB_RUN_NUMBER=${{ github.run_number }} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           rocm/pytorch \
-          ${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh
-
+          ${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh 3.9 ${GITHUB_WORKSPACE} ${{ github.run_number }}
       - name: Setup Coverity for C++
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
         run: |
+          # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
+          # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of
+          (cd /proj/coverity; cd /proj/aiebuilds)
           docker run \
           --rm \
           --network=host \
@@ -60,12 +63,9 @@ jobs:
           -v /scratch:/scratch \
           -v /tools:/tools \
           -v /proj:/proj \
-          -e PYTHON_VERSION=3.9 \
-          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
-          -e GITHUB_RUN_NUMBER=${{ github.run_number }} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           rocm/pytorch \
-          ${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh
+          ${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh 3.9 ${GITHUB_WORKSPACE} ${{ github.run_number }}
 
   NotifyTeams:
     name: Notify Teams

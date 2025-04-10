@@ -26,20 +26,22 @@ runs:
           COMMITTERS=$(git log --since="48 hours ago" --pretty=format:"%ae" | sort | uniq)
           CC_TO="wei.luo@amd.com, xinjun.niu@amd.com, Chao.Li@amd.com, xin.li01@amd.com, yuzho@amd.com, Thiago.FernandesCrepaldi@amd.com"
         fi
-        if [ $(echo "$COMMITTERS" | wc -l) -eq 1 ]; then
-          echo "::set-output name=committers::$COMMITTERS"
+        if [ $(echo "${COMMITTERS}" | wc -l) -eq 1 ]; then
+          echo "committers=${COMMITTERS}" >> ${GITHUB_OUTPUT}
         else
-          echo "::set-output name=committers::$(echo "$COMMITTERS" | tr '\n' ',')"
+          echo "committers=$(echo "${COMMITTERS}" | tr '\n' ',')" >> ${GITHUB_OUTPUT}
         fi
-        echo "::set-output name=cc_to::$CC_TO"
+        echo "cc_to=${CC_TO}" >> ${GITHUB_OUTPUT}
     - name: Send email to committers
       shell: bash
       run: |
-        if [ -f "$GITHUB_WORKSPACE/tools/ci/_docs_build/html/index.html" ]; then
-          cp $GITHUB_WORKSPACE/tools/ci/_docs_build/html/index.html $GITHUB_WORKSPACE/index.html
-          sed -i '/Result Overview/,$!d' $GITHUB_WORKSPACE/index.html
-          sed -i '/LogFiles/,$d' $GITHUB_WORKSPACE/index.html
-          mutt -s "${{ inputs.subject }}" -e "set content_type=text/html" -c "${{ steps.get_committers.outputs.cc_to }}" -F /proj/xcohdstaff7/yuzho/env/muttrc.config -- "${{ steps.get_committers.outputs.committers }}"  < $GITHUB_WORKSPACE/index.html
+        if [ -f "${GITHUB_WORKSPACE}/tools/ci/_docs_build/html/index.html" ]; then
+          cp ${GITHUB_WORKSPACE}/tools/ci/_docs_build/html/index.html ${GITHUB_WORKSPACE}/index.html
+          sed -i '/Result Overview/,${!d}' ${GITHUB_WORKSPACE}/index.html
+          sed -i '/LogFiles/,${d}' ${GITHUB_WORKSPACE}/index.html
+          mutt -v || (sudo apt update && sudo apt install -y mutt)
+          msmtp --version || (sudo apt update && sudo apt install -y msmtp)
+          mutt -s "${{ inputs.subject }}" -e "set content_type=text/html" -c "${{ steps.get_committers.outputs.cc_to }}" -F /proj/xcohdstaff7/yuzho/env/muttrc.config -- "${{ steps.get_committers.outputs.committers }}"  < ${GITHUB_WORKSPACE}/index.html
         else
-          echo "$GITHUB_WORKSPACE/tools/ci/_docs_build/html/index.html dose not exsit."
+          echo "${GITHUB_WORKSPACE}/tools/ci/_docs_build/html/index.html dose not exist."
         fi

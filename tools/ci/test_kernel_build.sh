@@ -4,21 +4,19 @@ set -x
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-workspace_dir=${1}
+workspace_root_dir=${1}
 python_version=${2}
 extension_subdir=${3}
 
-if [[ -z "${workspace_dir}" ]]; then
-    echo "ERROR: The INPUT workspace_dir must be set, but is not set."
+if [[ -z "${workspace_root_dir}" ]]; then
+    echo "ERROR: The INPUT workspace_root_dir must be set, but is not set."
     exit 1
 fi
-export WORKSPACE_ROOT_DIR=${workspace_dir}
 
 if [[ -z "${python_version}" ]]; then
     echo "ERROR: The INPUT python_version must be set, but is not set."
     exit 1
 fi
-export PYTHON_VERSION=${python_version}
 
 if [[ -z "${extension_subdir}" ]]; then
     echo "ERROR: The INPUT extension_subdir must be set, but is not set."
@@ -26,11 +24,11 @@ if [[ -z "${extension_subdir}" ]]; then
 fi
 
 # Common functions needed by the script
-source ${HERE}/install_quark.sh
+source ${HERE}/install_quark.sh ${python_version} ${workspace_root_dir}
 
 check_kernel_binaries() {
     kernel_ext_dir="${HOME}/.cache/torch_extensions/${extension_subdir}/kernel_ext"
-    libcustom_ops_dir="${workspace_dir}/quark/onnx/operators/custom_ops/lib"
+    libcustom_ops_dir="${workspace_root_dir}/quark/onnx/operators/custom_ops/lib"
     file -E ${kernel_ext_dir}/kernel_ext.so && echo "found kernel_ext.so at ${kernel_ext_dir}" || ( echo "NOT found kernel_ext.so at ${kernel_ext_dir}" && exit 1 )
     file -E ${libcustom_ops_dir}/libcustom_ops.so && echo "found libcustom_ops.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops.so at ${libcustom_ops_dir}" && exit 1 )
     file -E ${libcustom_ops_dir}/libcustom_ops_gpu.so && echo "found libcustom_ops_gpu.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops_gpu.so at ${libcustom_ops_dir}" && exit 1 )
@@ -38,9 +36,9 @@ check_kernel_binaries() {
 }
 
 # Set-up env for quark with ORT 1.17.0
-set_conda ${python_version} quark_reg_ort1170
-install_requirements 1.17.0
-install_quark_from_current_src "false"
+set_conda ${python_version} quark_reg_ort1170 ${workspace_root_dir}
+install_requirements 1.17.0 ${workspace_root_dir}
+install_quark_from_current_src "false" ${workspace_root_dir}
 verify_quark_basic_import
 clean_quark_torch_extensions_cache
 verify_quark_import_with_kernel_build

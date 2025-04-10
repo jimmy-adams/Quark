@@ -2,7 +2,7 @@
 
 set HERE=%~dp0
 set conda_dir=%1
-set workspace_dir=%2
+set workspace_root_dir=%2
 set python_version=%3
 set extension_subdir=%4
 
@@ -14,11 +14,11 @@ if "%conda_dir%"=="" (
 @REM rem Make sure conda is on the PATH
 @REM set PATH=%conda_dir%\Scripts;%conda_dir%\condabin;%PATH%
 
-if "%workspace_dir%"=="" (
-    echo "ERROR: The INPUT workspace_dir must be set, but is not set."
+if "%workspace_root_dir%"=="" (
+    echo "ERROR: The INPUT workspace_root_dir must be set, but is not set."
     exit /b 1
 )
-set WORKSPACE_ROOT_DIR=%workspace_dir%
+set WORKSPACE_ROOT_DIR=%workspace_root_dir%
 
 if "%python_version%"=="" (
     echo "ERROR: The INPUT python_version must be set, but is not set."
@@ -32,7 +32,7 @@ if "%extension_subdir%"=="" (
 )
 
 echo "conda_dir: %conda_dir%"
-echo "workspace_dir: %workspace_dir%"
+echo "workspace_root_dir: %workspace_root_dir%"
 echo "python_version: %python_version%"
 echo "extension_subdir: %extension_subdir%"
 

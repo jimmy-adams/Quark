@@ -1,30 +1,50 @@
 #!/bin/bash
+
 set -e
 set -x
+THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-if [[ -z "${PYTHON_VERSION}" ]]; then
-  echo "ERROR: The environment variable PYTHON_VERSION must be set, but is not."
-  exit 1
+python_version=${1}
+if [[ -z "${python_version}" ]]; then
+    echo "ERROR: The input python_version must be set, but is not set."
+    exit 1
 fi
 
-if [[ -z "${WORKSPACE_ROOT_DIR}" ]]; then
-  echo "ERROR: The environment variable WORKSPACE_ROOT_DIR must be set, but is not."
-  exit 1
+workspace_root_dir=${2}
+if [[ -z "${workspace_root_dir}" ]]; then
+    echo "ERROR: The input workspace_root_dir must be set, but is not set."
+    exit 1
 fi
 
-if [[ -z "${GITHUB_RUN_NUMBER}" ]]; then
-  echo "ERROR: The environment variable WORKSPACE_ROOT_DIR must be set, but is not."
-  exit 1
+github_run_number=${3}
+if [[ -z "${github_run_number}" ]]; then
+    echo "ERROR: The input github_run_number must be set, but is not set."
+    exit 1
 fi
 
-cd ${WORKSPACE_ROOT_DIR}
-echo "Github Workspace: ${WORKSPACE_ROOT_DIR}"
-source ${WORKSPACE_ROOT_DIR}/tools/ci/coverity_install_quark.sh
+source ${THIS_DIR}/install_quark.sh ${python_version} \
+                                    ${workspace_root_dir}
+cd ${workspace_root_dir}
+echo "Github Workspace: ${workspace_root_dir}"
+source ${workspace_root_dir}/tools/ci/coverity_install_quark.sh ${python_version} \
+                                                                ${workspace_root_dir} \
+                                                                ${github_run_number}
 
-/tools/batonroot/coverity/2024.9.1/bin/cov-configure --python --config /proj/coverity/vai_builds/coverity_config_quark_python.xml
-/tools/batonroot/coverity/2024.9.1/bin/cov-build --config /proj/coverity/vai_builds/coverity_config_quark_python.xml --dir /proj/coverity/vai_builds/idir_quark_${GITHUB_RUN_NUMBER} --no-command --fs-capture-search ./
+/tools/batonroot/coverity/2024.9.1/bin/cov-configure --python \
+                                                     --config /proj/coverity/vai_builds/coverity_config_quark_python.xml
+/tools/batonroot/coverity/2024.9.1/bin/cov-build --config /proj/coverity/vai_builds/coverity_config_quark_python.xml \
+                                                 --dir /proj/coverity/vai_builds/idir_quark_${github_run_number} \
+                                                 --no-command \
+                                                 --fs-capture-search ./
 
-chmod -R 777 /proj/coverity/vai_builds/idir_quark_${GITHUB_RUN_NUMBER}
+chmod -R 777 /proj/coverity/vai_builds/idir_quark_${github_run_number}
 
-/tools/batonroot/coverity/2024.9.1/bin/cov-analyze --dir /proj/coverity/vai_builds/idir_quark_${GITHUB_RUN_NUMBER} -j 4 --all
-/tools/batonroot/coverity/2024.9.1/bin/cov-commit-defects --dir /proj/coverity/vai_builds/idir_quark_${GITHUB_RUN_NUMBER} --host xsjcoverity02 --dataport 9090 --auth-key-file /proj/aiebuilds/IPU/Coverity/z1aieinfra/auth-key2.txt --stream quark_python --description quark_python_${GITHUB_RUN_NUMBER}
+/tools/batonroot/coverity/2024.9.1/bin/cov-analyze --dir /proj/coverity/vai_builds/idir_quark_${github_run_number} \
+                                                   -j 4 \
+                                                   --all
+/tools/batonroot/coverity/2024.9.1/bin/cov-commit-defects --dir /proj/coverity/vai_builds/idir_quark_${github_run_number} \
+                                                          --host xsjcoverity02 \
+                                                          --dataport 9090 \
+                                                          --auth-key-file /proj/aiebuilds/IPU/Coverity/z1aieinfra/auth-key2.txt \
+                                                          --stream quark_python \
+                                                          --description quark_python_${github_run_number}

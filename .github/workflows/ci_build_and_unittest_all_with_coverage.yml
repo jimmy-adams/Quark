@@ -1,0 +1,93 @@
+name: Quark Torch + ONNX - Build and Test with Code Coverage
+
+on:
+  push:  # Needed by code coverage upload
+    branches:
+      - 'release/**'
+      - 'main'
+    paths:
+      - 'quark/**'
+      - 'test/**'
+      - 'pyproject.toml'
+      - 'requirements.txt'
+      - 'setup.py'
+  pull_request:
+    branches:
+      - 'release/**'
+      - 'main'
+    paths:
+      - 'quark/**'
+      - 'test/**'
+      - 'pyproject.toml'
+      - 'requirements.txt'
+      - 'setup.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test-with-coverage:
+    strategy:
+      fail-fast: true
+      matrix:
+        python-version: ["3.12"]
+        onnxruntime-version: ["1.19.0"]
+    uses: ./.github/workflows/_ci_build_and_unittest.yml
+    with:
+        python-version: ${{ matrix.python-version }}
+        onnxruntime-version: ${{ matrix.onnxruntime-version }}
+        test-quark-component: 'all'
+        with-code-coverage: true
+        branch-name: ${{ github.head_ref || github.ref_name }}
+
+  upload-code-coverage:
+    runs-on: [Ubuntu20.04]
+    needs:
+      - build-and-test-with-coverage
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+      - name: Deploy diff cov results
+        uses: ./.github/actions/download_and_deploy
+        with:
+          artifact_name: ${{ github.run_id }}_ci_diff_cov_result
+          source_branch: ${{ github.head_ref }}
+          deploy_type: diff_cov
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Add comment with code coverage URL
+        run: |
+          comment_body="The coverage difference between this PR with ${{ github.event.pull_request.base.ref }} is: https://pages.gitenterprise.xilinx.com/${{ github.repository }}/${{ github.head_ref }}/diff_cov"
+          comment_link="https://gitenterprise.xilinx.com/api/v3/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
+          get_comment_result=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" ${comment_link})
+          if echo "${get_comment_result}" | grep -q "${comment_body}"; then
+            echo "This PR already has this comment. ${comment_body}"
+          else
+            echo "This PR does not have this comment. So make comment now."
+            curl -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -X POST -d "{\"body\":\"${comment_body}\"}" "${comment_link}"
+          fi
+      - name: Check code coverage rate
+        run: |
+          threshold="95"
+          html_file="gh-pages/${{ github.head_ref }}/diff_cov/index.html"
+          if [[ -f ${html_file} ]]; then
+            if grep -q "No lines with coverage information in this diff." "${html_file}"; then
+              echo "WARNING: Coverage rate not found. Threshold check will be skipped!"
+              echo "         This is expected if the Pull Request or commit does not change source-code, but only examples and documentation!"
+              echo "         If source-code and/or tests were added/updated, this might be a bug. Please report!"
+            else
+              coverage=$(grep -oP '<li><b>Coverage</b>: \K[0-9]+' "${html_file}")
+              echo "Code coverage found: ${coverage}"
+              if [[ -n "${coverage}" && "${coverage}" -lt "${threshold}" ]]; then
+                echo "The diff coverage rate ${coverage}% is lower than ${threshold}%. You need to add unit test to on the updated files to increase code coverage to at least ${threshold}%!"
+                exit 1
+              fi
+            fi
+          fi

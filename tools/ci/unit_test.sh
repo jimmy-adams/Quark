@@ -1,37 +1,73 @@
 #!/bin/bash
 set -e
 set -x
+THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-if [[ -z "${PYTHON_VERSION}" ]]; then
-    echo "ERROR: The environment variable PYTHON_VERSION must be set in order to run unit_test.sh, but is not set."
+python_version=${1}
+if [[ -z "${python_version}" ]]; then
+    echo "ERROR: The input python_version must be set, but is not set."
     exit 1
-else
-    python_version=${PYTHON_VERSION}
+fi
+
+workspace_root_dir=${2}
+if [[ -z "${workspace_root_dir}" ]]; then
+    echo "ERROR: The input workspace_root_dir must be set, but is not set."
+    exit 1
+fi
+
+onnxruntime_version=${3}
+if [[ -z "${onnxruntime_version}" ]]; then
+    echo "ERROR: The input onnxruntime_version must be set, but is not set."
+    exit 1
+fi
+
+test_quark_component=${4,,}
+if [[ -z "${test_quark_component}" ]]; then
+    echo "ERROR: The input test_quark_component must be set, but is not set."
+    exit 1
+fi
+
+run_code_coverage=${5,,}
+if [[ -z "${run_code_coverage}" ]]; then
+    echo "ERROR: The input run_code_coverage must be set, but is not set."
+    exit 1
+fi
+
+branch=${6,,}
+if [[ -z "${run_code_coverage}" ]]; then
+    echo "ERROR: The input branch must be set, but is not set."
+    exit 1
 fi
 
 # Common functions needed by the unit test script
-source ${HERE}/install_quark.sh
+source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir}
 
 verify_envs() {
-    [ -n "$WORKSPACE_ROOT_DIR" ] || WORKSPACE_ROOT_DIR="${HERE}/../../"
-    [ -n "$BRANCH" ] || BRANCH="main"
-    [ -n "$TEST_TARGET" ] || TEST_TARGET="all"
-    echo "WORKSPACE_ROOT_DIR in unit_test.sh is: $WORKSPACE_ROOT_DIR"
-    echo "COVERAGE in unit_test.sh is: $COVERAGE"
-    echo "TEST_TARGET in unit_test.sh is: $TEST_TARGET"
-    echo "CUDA_VISIBLE_DEVICES in unit_test.sh is: $CUDA_VISIBLE_DEVICES"
+    # In the CI under the docker image based on ubuntu 20.04, we need to link
+    # gcov to build `onnxoptimizer` package that does not release a pre-built wheel
+    # for python 3.12 (otherwise getting `undefined reference to `__gcov_init'`).
+    # On a local env under ubuntu 24.04 there is no issue, so it is really env-specific here.
+    if [[ "${python_version}" == "3.12" ]]; then
+        echo "Python 3.12 detected, updating LDFLAGS for gcov"
+        export LDFLAGS="-fprofile-arcs"
+    fi
+    echo "CUDA_VISIBLE_DEVICES in unit_test.sh is: ${CUDA_VISIBLE_DEVICES}"
 }
 
 unit_test() {
+    conda_env_name=${1}
+    if [[ -z "${conda_env_name}" ]]; then
+        echo "ERROR: The input conda_env_name must be set, but is not set."
+        exit 1
+    fi
+
     export HF_HOME="./"
-    cd ${WORKSPACE_ROOT_DIR}/test
-    conda activate quark_reg_ort1170
+    cd ${workspace_root_dir}/test
+    conda activate ${conda_env_name}
     ./install_requirements.sh
-    if [ "$COVERAGE" == "TRUE" ]; then
-        echo "Running unit test with COVERAGE=$COVERAGE in multi ort envs..."
-        if [[ "$TEST_TARGET" == "torch" || "$TEST_TARGET" == "all" ]]; then
+    if [[ -n "${run_code_coverage}" && ( "${run_code_coverage}" == "1" || "${run_code_coverage,,}" == "true" || "${run_code_coverage,,}" == "yes" ) ]]; then
+        echo "Running unit test with coverage test on conda environment ${conda_env_name}..."
+        if [[ "${test_quark_component}" == "torch" || "${test_quark_component}" == "all" ]]; then
             # Make sure the CI actually runs tests on GPU.
             python -c "import torch; assert torch.cuda.is_available();"
             pytest -s --cov-config=setup.cfg --cov=../quark/torch --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_torch/
@@ -40,110 +76,138 @@ unit_test() {
             pip install accelerate
             pytest -s --cov-config=setup.cfg --cov=../quark/torch --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_torch/ -m "accelerate_test"
 
+            # TODO: (xiaoyu12) Move this to tools/ci/install_quark.sh or a test requirements.txt
             pip install --pre torch torchvision --index-url https://download.pytorch.org/whl/nightly/rocm6.2
             pip install transformers==4.49.0
             pip install importlib-metadata
+
+            # TODO: (xiaoyu12) This causes flaky failures (OOM) as multiple CI tests can run in the same GPU device.
+            #       Our CI assigns CUDA_VISIBLE_DEVICES to load balance GPU utilization and allow multiple CI jobs per server
             export CUDA_VISIBLE_DEVICES=6,7
             pytest -s --cov-config=setup.cfg --cov=../quark/torch --cov=../quark/shares --cov-append test_for_torch/ -m "tp_test"
 
             mv .coverage .coverage_torch
-        fi
-        if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
-            pytest -s --cov-config=setup.cfg --cov=../quark/onnx --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_onnx/
-            conda activate quark_reg_ort1180
-            pytest -s --cov-config=setup.cfg --cov=../quark/onnx --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_onnx/
-            conda activate quark_reg_ort1190
+        elif [[ "${test_quark_component}" == "onnx" || "${test_quark_component}" == "all" ]]; then
             pytest -s --cov-config=setup.cfg --cov=../quark/onnx --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_onnx/
             mv .coverage .coverage_onnx
+        else
+            echo "Invalid test_quark_component (${test_quark_component})."
+            exit 1
         fi
     else
-        echo "Running unit test without coverage test in multi ort envs..."
-        if [[ "$TEST_TARGET" == "torch" ]]; then
+        echo "Running unit test without coverage test on conda environment ${conda_env_name}..."
+        if [[ "${test_quark_component}" == "torch" ]]; then
             pytest -s test_for_torch/
-        elif [[ "$TEST_TARGET" == "onnx" ]]; then
+        elif [[ "${test_quark_component}" == "onnx" ]]; then
             pytest -s test_for_onnx/
-            conda activate quark_reg_ort1180
-            pytest -s test_for_onnx/
-            conda activate quark_reg_ort1190
-            pytest -s test_for_onnx/
-        elif [[ "$TEST_TARGET" == "all" ]]; then
+        elif [[ "${test_quark_component}" == "all" ]]; then
             pytest -s
+        else
+            echo "Invalid test_quark_component (${test_quark_component})."
+            exit 1
         fi
     fi
 }
 
-combine_cov_rage() {
-    # get '.coverage_onnx' or '.coverage_torch' file from gh-pages branch, then combine coverage
-    cd ${WORKSPACE_ROOT_DIR}/test
-    target_subdir=$([ "$BRANCH" == "main" ] && echo "coverage" || echo "$BRANCH/coverage")
-    if [[ "$TEST_TARGET" == "torch" ]]; then
-        [ -f "${WORKSPACE_ROOT_DIR}/gh-pages_branch/${target_subdir}/.coverage_onnx" ] && cp ${WORKSPACE_ROOT_DIR}/gh-pages_branch/${target_subdir}/.coverage_onnx ./
-    elif [[ "$TEST_TARGET" == "onnx" ]]; then
-        [ -f "${WORKSPACE_ROOT_DIR}/gh-pages_branch/${target_subdir}/.coverage_torch" ] && cp ${WORKSPACE_ROOT_DIR}/gh-pages_branch/${target_subdir}/.coverage_torch ./
+generate_code_coverage() {
+    echo "Generating code coverage report for '${test_quark_component}' quark component(s) on branch ${branch}..."
+
+    if [[ "${test_quark_component}" != "torch" && "${test_quark_component}" != "onnx" && "${test_quark_component}" != "all"  ]]; then
+        echo "Invalid test_quark_component (${test_quark_component})."
+        exit 1
     fi
+
+    # Code coverage must be done from within test folder
+    cd ${workspace_root_dir}/test
+
+    # When computing coverage for one quark API (e.g. onnx or torch), try to copy cache for the other components from gh-pages branch
+    target_subdir="$([ "${branch}" == "main" ] && echo "coverage" || echo "${branch}/coverage")"
+    if [[ "${test_quark_component}" == "torch" ]]; then
+        if [[ -f "${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_onnx" ]]; then
+            echo "Copying coverage cache from ${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_onnx"
+            cp ${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_onnx ./
+        else
+            echo "${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_onnx not found..."
+        fi
+    elif [[ "${test_quark_component}" == "onnx" ]]; then
+        if [[ -f "${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_torch" ]]; then
+            echo "Copying coverage cache from ${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_torch"
+            cp ${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_torch ./
+        else
+            echo "${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_torch not found..."
+        fi
+    else
+        echo "Skipping copy from ${workspace_root_dir}/gh-pages_branch/${target_subdir} because both onnx and torch coverage will be generated."
+    fi
+
+    # Combine Quark ONNX and Quark Torch report, if applicable
     if [[ -f .coverage_torch && -f .coverage_onnx ]]; then
-        echo "start to combine coverage report with .coverage_torch and .coverage_onnx"
+        echo "Combine code coverage report with .coverage_torch and .coverage_onnx"
         coverage combine --rcfile=setup.cfg --keep .coverage_torch .coverage_onnx
     else
-        echo "do not have .coverage_torch or .coverage_onnx, trying to generate .coverage with all the current .coverage files"
-        coverage combine --rcfile=setup.cfg --keep .coverage*
+        echo "Either or both .coverage_torch or .coverage_onnx were not found. Generating coverage with all the local .coverage_* files."
+        [[ -f .coverage_torch ]] || echo "   .coverage_torch NOT found."
+        [[ -f .coverage_onnx ]] || echo "   .coverage_onnx NOT found."
+        coverage combine --rcfile=setup.cfg --keep .coverage_*  # .coverage is renamed to .coverage_onnx or .coverage_torch in previous steps
     fi
+
+    # Generate HTML code coverage
     coverage html --rcfile=setup.cfg -d htmlcov
-    # update .coverage_torch and .coverage_onnx to gh-pages for next use
+
+    ## Update .coverage_torch and .coverage_onnx to gh-pages for next use
     cp .coverage_* ./htmlcov/
-    [ -f "./htmlcov/.gitignore" ] && rm ./htmlcov/.gitignore
-    # caculate coverage rate of quark/torch and quark/onnx
-    if [[ "$TEST_TARGET" == "torch" || "$TEST_TARGET" == "all" ]]; then
-        coverage html --include="../quark/torch/*" -d coverage_torch
+
+    # Removing .gitignore to allow upload to gh-branches in next steps
+    rm -f ./htmlcov/.gitignore
+
+    ## Calculate coverage rate of quark/torch and/or quark/onnx
+    if [[ "${test_quark_component}" == "torch" || "${test_quark_component}" == "all" ]]; then
+        coverage html --include="../quark/torch/*,../quark/shares/*" -d coverage_torch
     fi
-    if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
-        coverage html --include="../quark/onnx/*" -d coverage_onnx
+    if [[ "${test_quark_component}" == "onnx" || "${test_quark_component}" == "all" ]]; then
+        coverage html --include="../quark/onnx/*,../quark/shares/*" -d coverage_onnx
     fi
+
+    # Generate XML code coverage needed for diff-cover in next steps
     coverage xml
+
+    # Update auto generated HTML files with coverage rate for both quark/torch and/or quark/onnx
+    if [[ -f htmlcov/index.html && -f htmlcov/class_index.html && -f htmlcov/function_index.html && -f coverage_torch/index.html && -f coverage_onnx/index.html ]]; then
+        coverage_torch=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_torch/index.html)
+        coverage_onnx=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_onnx/index.html)
+        echo "Coverage of quark/torch: ${coverage_torch}"
+        echo "Coverage of quark/onnx: ${coverage_onnx}"
+        sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/index.html
+        sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">${coverage_torch}</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">${coverage_onnx}</span>\n</h2>" htmlcov/index.html
+        sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/class_index.html
+        sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">${coverage_torch}</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">${coverage_onnx}</span>\n</h2>" htmlcov/class_index.html
+        sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/function_index.html
+        sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">${coverage_torch}</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">${coverage_onnx}</span>\n</h2>" htmlcov/function_index.html
+    else
+        echo "Something went wrong. Code coverage files not found!"
+        exit 1
+    fi
 }
 
-# In the CI under the docker image based on ubuntu 20.04, we need to link
-# gcov to build `onnxoptimizer` package that does not release a pre-built wheel
-# for python 3.12 (otherwise getting `undefined reference to `__gcov_init'`).
-# On a local env under ubuntu 24.04 there is no issue, so it is really env-specific here.
-if [[ "$python_version" == "3.12" ]]; then
-    export LDFLAGS="-fprofile-arcs"
-fi
-
 verify_envs
+conda_env_name="quark_reg_ort${onnxruntime_version//./}"
 
-# Set-up env for quark with ORT 1.17.0
-set_conda ${python_version} quark_reg_ort1170
-install_requirements 1.17.0
-if [ "$COVERAGE"=="TRUE" ]; then
-    install_quark_from_current_src "true"
+# Set-up env for quark with ORT ${onnxruntime_version}
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir}
+install_requirements ${onnxruntime_version} ${workspace_root_dir}
+if [[ -n "${run_code_coverage}" && ("${run_code_coverage}" == "1" || "${run_code_coverage}" == "true" || "${run_code_coverage}" == "yes") ]]; then
+    install_quark_from_current_src "true" ${workspace_root_dir}
 else
-    install_quark_from_current_src "false"
+    install_quark_from_current_src "false" ${workspace_root_dir}
 fi
 verify_quark_basic_import
 
-if [[ "$TEST_TARGET" == "onnx" || "$TEST_TARGET" == "all" ]]; then
-    # Set-up env for quark with ORT 1.18.0
-    set_conda ${python_version} quark_reg_ort1180
-    install_requirements 1.18.0
-    if [ "$COVERAGE"=="TRUE" ]; then
-        install_quark_from_current_src "true"
-    else
-        install_quark_from_current_src "false"
-    fi
-    verify_quark_basic_import
-
-    # Set-up env for quark with ORT 1.19.0
-    set_conda ${python_version} quark_reg_ort1190
-    install_requirements 1.19.0
-    if [ "$COVERAGE"=="TRUE" ]; then
-        install_quark_from_current_src "true"
-    else
-        install_quark_from_current_src "false"
-    fi
-    verify_quark_basic_import
-fi
-
 clean_quark_torch_extensions_cache
-unit_test
-combine_cov_rage
+# Need to precompile torch cpp ext to enable parallel testing
+# Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
+verify_quark_import_with_kernel_build
+unit_test ${conda_env_name}
+
+if [[ -n "${run_code_coverage}" && ( "${run_code_coverage}" == "1" || "${run_code_coverage,,}" == "true" || "${run_code_coverage,,}" == "yes" ) ]]; then
+    generate_code_coverage
+fi

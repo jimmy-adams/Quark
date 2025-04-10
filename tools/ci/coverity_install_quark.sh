@@ -1,28 +1,32 @@
 #!/bin/bash
+
 set -e
 set -x
+THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source ${HERE}/install_quark.sh
-
-if [[ -z "${PYTHON_VERSION}" ]]; then
-  echo "ERROR: The environment variable PYTHON_VERSION must be set, but is not."
-  exit 1
+python_version=${1}
+if [[ -z "${python_version}" ]]; then
+    echo "ERROR: The input python_version must be set, but is not set."
+    exit 1
 fi
 
-if [[ -z "${WORKSPACE_ROOT_DIR}" ]]; then
-  echo "ERROR: The environment variable WORKSPACE_ROOT_DIR must be set, but is not."
-  exit 1
+workspace_root_dir=${2}
+if [[ -z "${workspace_root_dir}" ]]; then
+    echo "ERROR: The input workspace_root_dir must be set, but is not set."
+    exit 1
 fi
 
-if [[ -z "${GITHUB_RUN_NUMBER}" ]]; then
-  echo "ERROR: The environment variable GITHUB_RUN_NUMBER must be set, but is not."
-  exit 1
+github_run_number=${3}
+if [[ -z "${github_run_number}" ]]; then
+    echo "ERROR: The input github_run_number must be set, but is not set."
+    exit 1
 fi
+
+source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir}
 
 run_quark_for_coverity(){
-    set_conda ${PYTHON_VERSION} quark_reg_ort192 1.19.2
-    install_requirements
+    set_conda ${python_version} quark_reg_ort192 ${workspace_root_dir}
+    install_requirements 1.19.2 ${workspace_root_dir}
     install_quark_from_current_src "true"
     verify_quark_basic_import
     clean_quark_torch_extensions_cache

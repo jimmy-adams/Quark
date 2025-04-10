@@ -1,0 +1,105 @@
+name: (Reusable) Quark build and test
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        required: true
+        type: string
+        description: "Python version (e.g. 3.9)"
+      onnxruntime-version:
+        required: true
+        type: string
+        description: "ONNX Runtime version (e.g. 1.17.0)"
+      test-quark-component:
+        required: true
+        type: string
+        description: "Quark component to test. One of 'torch', 'onnx', 'all'"
+      with-code-coverage:
+        required: true
+        type: boolean
+        description: "Enable code coverage when selected"
+      branch-name:
+        required: true
+        type: string
+        description: "Branch to build and test Quark"
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ROCm
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v3
+      with:
+        fetch-depth: 0
+    - name: Check out .coverage files
+      if: ${{ inputs.with-code-coverage }}
+      uses: actions/checkout@v3
+      with:
+        ref: gh-pages
+        path: gh-pages_branch
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ inputs.python-version }}
+        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+    - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
+      id: assign_gpu
+      run: .github/scripts/assign_gpu.py
+    - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }} and Python ${{ inputs.python-version }}
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+      run: |
+        echo "Python: ${{ inputs.python-version }}"
+        echo "ONNX Runtime: ${{ inputs.onnxruntime-version }}"
+        echo "Test Quark component: ${{ inputs.test-quark-component }}"
+        echo "Enable code coverage: ${{ inputs.with-code-coverage }}"
+        echo "Branch: ${{ inputs.branch-name }}"
+        echo "Github Workspace: ${GITHUB_WORKSPACE}"
+        echo "HUGGINGFACE_HUB_CACHE: ${HUGGINGFACE_HUB_CACHE}"
+        echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES}"
+
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        rocm/pytorch \
+        ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ inputs.python-version }} ${GITHUB_WORKSPACE} ${{ inputs.onnxruntime-version }} ${{ inputs.test-quark-component}} ${{ inputs.with-code-coverage }} ${{ inputs.branch-name }}
+    - name: Upload code coverage result
+      if: ${{ inputs.with-code-coverage && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      id: check_and_upload_cov
+      uses: ./.github/actions/check_and_upload
+      with:
+        upload_path: ./test/htmlcov
+        artifact_name: ${{ github.run_id }}_ci_cov_result
+    - name: Generate code coverage diff against remotes/origin/${{ github.event.pull_request.base.ref }} branch
+      if: ${{ inputs.with-code-coverage && github.event_name == 'pull_request' }}
+      run: |
+        pip install diff-cover
+        mkdir diff_cov_result
+        if [ -f test/coverage.xml ]; then
+          echo "Found local code test/coverage.xml. Running diff-cover"
+          diff-cover --compare-branch remotes/origin/${{ github.event.pull_request.base.ref }} --html-report diff_cov_result/index.html test/coverage.xml
+        else
+          echo "Not found local code coverage test/coverage.xml. Skipping diff-cover!"
+        fi
+    - name: Upload coverage diff result
+      if: ${{ inputs.with-code-coverage && github.event_name == 'pull_request' && hashFiles('./diff_cov_result') }}
+      id: check_and_upload_diff_cov
+      uses: ./.github/actions/check_and_upload
+      with:
+        upload_path: ./diff_cov_result
+        artifact_name: ${{ github.run_id }}_ci_diff_cov_result

@@ -87,7 +87,6 @@ being merged.
 
 ```bash
 ./test/install_requirements.sh
-./test/run_all_test.sh
 ```
 
 If you add a new feature or fix a bug that was not detected by existing tests, please add related unit test cases in
@@ -334,38 +333,6 @@ wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/co
 
 pip install amd_quark*.whl
 ```
-
-## CI Workflow
-
-**Supported environment:**
-
-* Python: 3.9
-* Operating System: Linux (Ubuntu 20.04), Windows (Windows 11 Enterprise)
-* Compute Platform: ROCm (6.1), CPU (AMD EPYC)
-
-> **Note**: Only CPU is supported on Windows.
-
-**CI Checks Triggered by PRs on `release/*` branches or `main` branch:**
-
-| Action                | Event                        | Related scripts                                | Avg. Time |
-|-----------------------|------------------------------|------------------------------------------------|-----------|
-| CI Code linting       | check code format            |.pre-commit-config.yaml                         | 2min      |
-| CI Docs               | build and deploy docs        | ./docs/build.sh                                | 2min      |
-| CI Build and UnitTest | build whl and run unit tests | ./tools/ci/unit_test.sh ./test/run_all_test.sh | 9min      |
-
-**CI Checks Triggered by PRs on `release/*` branch:**
-
-| Action                      | Event                                                            | Related scripts                                                   | Avg. Time |
-|-----------------------------|------------------------------------------------------------------|-------------------------------------------------------------------|-----------|
-| CI Release Build and Upload | build whl, install whl, run unit test, upload whl to artifactory |./tools/packaging.sh ./tools/ci/unit_test.sh ./test/run_all_test.sh| 10min     |
-
-**CI Nightly builds**:
-
-| Action                            | Event                                                                                                                                       | Related scripts                                                                                                                                             | Avg. Time |
-|-----------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
-| Nightly Main Build Upload and Reg | build whl, install whl, run unit test, upload whl to artifactory, run regression test of main branch, send mail notify, deploy test reports | ./tools/packaging.sh, ./tools/ci/unit_test.sh, ./test/run_all_test.sh, ./tools/ci/test.sh, internal_scripts in ./examples, ./tools/ci/analyze_reg_result.py | 3.5h      |
-| Nightly Release Reg               | run regression test of release/* branch, send mail notify, deploy test reports                                                              | ./tools/ci/test.sh, internal_scripts in ./examples, ./tools/ci/analyze_reg_result.py                                                                        | 3.5h      |
-
 ## WiKi
 
 The Quark [Wiki page](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki) provides extra information,
