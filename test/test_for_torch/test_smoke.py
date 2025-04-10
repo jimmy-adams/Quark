@@ -590,12 +590,49 @@ def test_smoke_smooth_quant_and_awq_quantization():
     quant_config.algo_config = set_config_for_awq_or_smooth(quant_config.algo_config)
     quantize_model(quant_config)
 
+def set_config_for_rotation_quarot():
+    scaling_layers = {
+        "first_layer": [
+            {
+                "prev_modules": ["model.embed_tokens"],
+                "norm_module": "model.layers.layer_id.input_layernorm",
+                "next_modules": ["model.layers.layer_id.self_attn.q_proj", "model.layers.layer_id.self_attn.k_proj", "model.layers.layer_id.self_attn.v_proj"]
+            },
+            {
+                "prev_modules": ["model.layers.layer_id.self_attn.o_proj"],
+                "norm_module": "model.layers.layer_id.post_attention_layernorm",
+                "next_modules": ["model.layers.layer_id.mlp.up_proj", "model.layers.layer_id.mlp.gate_proj"]
+            }
+        ],
+        "middle_layers": [
+            {
+                "prev_modules": ["model.layers.pre_layer_id.mlp.down_proj"],
+                "norm_module": "model.layers.layer_id.input_layernorm",
+                "next_modules": ["model.layers.layer_id.self_attn.q_proj", "model.layers.layer_id.self_attn.k_proj", "model.layers.layer_id.self_attn.v_proj"]
+            },
+            {
+                "prev_modules": ["model.layers.layer_id.self_attn.o_proj"],
+                "norm_module": "model.layers.layer_id.post_attention_layernorm",
+                "next_modules": ["model.layers.layer_id.mlp.up_proj", "model.layers.layer_id.mlp.gate_proj"]
+            }
+        ],
+        "last_layer": [
+            {
+                "prev_modules": ["model.layers.layer_id.mlp.down_proj"],
+                "norm_module": "model.norm",
+                "next_modules": ["lm_head"]
+            }
+        ]
+    }
+    return scaling_layers
+
 def test_smoke_rotation():
     '''
     Test Features:
         Pre-Quant Optimization:   Rotation
     '''
-    rotation_config = RotationConfig(scaling_layers= [{"prev_modules": ["model.embed_tokens"], "norm_module": "model.layers.0.input_layernorm", "next_modules": ["model.layers.0.self_attn.q_proj", "model.layers.0.self_attn.k_proj", "model.layers.0.self_attn.v_proj"]}, {"prev_modules": ["model.layers.0.self_attn.o_proj"], "norm_module": "model.layers.0.post_attention_layernorm", "next_modules": ["model.layers.0.mlp.up_proj", "model.layers.0.mlp.gate_proj"]}])  # type: ignore
+    rotation_config = RotationConfig(scaling_layers=set_config_for_rotation_quarot(),
+                                     model_decoder_layers="model.layers")
 
     quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
                           pre_quant_opt_config=[rotation_config,],
@@ -608,7 +645,7 @@ def test_smoke_quarot():
     Test Features:
         Pre-Quant Optimization:   QuaRot
     '''
-    quarot_config = QuaRotConfig(scaling_layers= [{"prev_modules": ["model.embed_tokens"], "norm_module": "model.layers.0.input_layernorm", "next_modules": ["model.layers.0.self_attn.q_proj", "model.layers.0.self_attn.k_proj", "model.layers.0.self_attn.v_proj"]}, {"prev_modules": ["model.layers.0.self_attn.o_proj"], "norm_module": "model.layers.0.post_attention_layernorm", "next_modules": ["model.layers.0.mlp.up_proj", "model.layers.0.mlp.gate_proj"]}],
+    quarot_config = QuaRotConfig(scaling_layers=set_config_for_rotation_quarot(),
                                  backbone="model",
                                  model_decoder_layers="model.layers",
                                  v_proj="self_attn.v_proj",

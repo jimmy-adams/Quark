@@ -1256,7 +1256,8 @@ class RotationConfig(PreQuantOptConfig):
     """
     name: str = "rotation"
     random: bool = False
-    scaling_layers: List[Dict[str, str]] = field(default_factory=list)
+    model_decoder_layers: str = field(default_factory=str)
+    scaling_layers: Dict[str, List[Dict[str, str]]] = field(default_factory=dict)
 
 
 @dataclass
@@ -1284,7 +1285,7 @@ class QuaRotConfig(RotationConfig):
     name: str = "quarot"
     random: bool = False
     random2: bool = False
-    scaling_layers: List[Dict[str, str]] = field(default_factory=list)
+    scaling_layers: Dict[str, List[Dict[str, str]]] = field(default_factory=dict)
     online_had: bool = True
     optimized_rotation_path: Optional[str] = None
     kv_cache_quant: bool = True
