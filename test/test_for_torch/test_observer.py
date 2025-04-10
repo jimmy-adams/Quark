@@ -7,7 +7,9 @@ import pytest
 import torch
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
 from quark.torch.quantization import QuantizationSpec, Int8PerTensorSpec, Uint4PerTensorSpec, MXSpec
-from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerTensorHistogramObserver, PerTensorPercentileObserver, PerBlockMXObserver, PerBlockBFPObserver, PerTensorPowOf2MinMaxObserver
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, \
+    PerTensorHistogramObserver, PerTensorPercentileObserver, PerBlockMXObserver, PerBlockBFPObserver, \
+    PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver
 
 
 def test_calculate_int_quant_params():
@@ -120,6 +122,7 @@ def test_PerTensorPercentileObserver():
     x_after_observer = observer(x_orig)
     assert torch.equal(x_orig, x_after_observer)
 
+
 @pytest.mark.parametrize("observer_cls", [
     (PerBlockMXObserver),
     (PerBlockBFPObserver),
@@ -176,6 +179,37 @@ def test_PerTensorPowOf2MinMaxObserver():
             count += 1
 
 
+def test_PerTensorPowOf2MinMSEObserver():
+    dtype = [Dtype.int8, Dtype.uint8]
+    symmetric = [True, False]
+    count = 0
+    scale_ = torch.tensor(1 / (2**3))
+
+    zp_list = [torch.tensor(0), torch.tensor(128), torch.tensor(-42), torch.tensor(85)]
+    for each_symmetric in symmetric:
+        for each_dtype in dtype:
+            POF2_INT8_PER_TENSOR_MSE_SPEC = QuantizationSpec(dtype=each_dtype,
+                                                             qscheme=QSchemeType.per_tensor,
+                                                             observer_cls=PerTensorPowOf2MinMSEObserver,
+                                                             symmetric=each_symmetric,
+                                                             scale_type=ScaleType.float,
+                                                             round_method=RoundType.half_even,
+                                                             is_dynamic=False)
+
+            observer = PerTensorPowOf2MinMSEObserver(POF2_INT8_PER_TENSOR_MSE_SPEC)
+            x_orig_1 = torch.Tensor([-4, -2.1, 0.1, 2.0, 3.9, 7.9, 8.1])
+            x_orig_2 = torch.Tensor([-4.1, -1.9, -0.1, 2.1, 4.1, 7.99, 7.85])
+            x_after_observer_1 = observer(x_orig_1)
+            x_after_observer_2 = observer(x_orig_2)
+            assert torch.equal(x_orig_1, x_after_observer_1) and torch.equal(x_orig_2, x_after_observer_2)
+            assert torch.allclose(observer.max_val, torch.Tensor([8.1]), atol=1e-6)
+            assert torch.allclose(observer.min_val, torch.Tensor([-4.1]), atol=1e-6)
+            powof2_scale, zp = observer.calculate_int_quant_params(observer.min_val, observer.max_val)
+            assert torch.equal(powof2_scale, scale_)
+            assert torch.equal(zp, zp_list[count])
+            count += 1
+
+
 if __name__ == "__main__":
     torch.cuda.empty_cache()
     test_calculate_int_quant_params()
@@ -185,4 +219,5 @@ if __name__ == "__main__":
     test_PerTensorPercentileObserver()
     test_reset_state()
     test_PerTensorPowOf2MinMaxObserver()
+    test_PerTensorPowOf2MinMSEObserver()
     torch.cuda.empty_cache()

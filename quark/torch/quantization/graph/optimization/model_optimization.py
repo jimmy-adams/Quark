@@ -11,7 +11,7 @@ from quark.torch.quantization.graph.optimization.pre_quant.replace_conv_bn_to_qt
 from quark.torch.quantization.graph.optimization.pre_quant.replace_convtranspose2d_to_qtconvtranspose2d import replace_convtranspose2d_qtconvtranspose2d
 from quark.torch.quantization.graph.optimization.pre_quant.replace_transposeconv_bn_to_qt_model import replace_transposeconv2dbn_quantconv_module
 from quark.torch.quantization.graph.optimization.pre_quant.fold_bn_after_concat import fold_bn_after_concat
-from quark.torch.quantization.graph.optimization.pre_quant.replace_silu_2_sigmoid_mul import replace_silu_ndoe
+from quark.torch.quantization.graph.optimization.pre_quant.replace_silu_2_sigmoid_mul import replace_silu_node
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_pre_qt_pass
 from quark.torch.quantization.graph.optimization.pre_quant.convert_scalars_to_attrs import convert_scalars_to_attrs
 from quark.torch.quantization.graph.optimization.pre_quant.modify_reshape_param import modify_reshape_param
@@ -55,7 +55,7 @@ def trans_opsfunc_2_quant_module(model: torch.fx.GraphModule) -> torch.fx.GraphM
     # 7. convert scatal to tensor attrs
     model = convert_scalars_to_attrs(model)
     # 8. convert silu -> x * sigmoid(x)
-    model = replace_silu_ndoe(model)
+    model = replace_silu_node(model)
     return model
 
 

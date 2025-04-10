@@ -158,7 +158,6 @@ class TinyModel(nn.Module):
 
 def test_annotation():
     torch.cuda.empty_cache()
-    from torch._export import capture_pre_autograd_graph
     from quark.torch.quantization.graph.processor import processor
     batch_shape = [4, 3, 56, 56]
     model = TinyModel().eval().to(torch_device)
@@ -247,7 +246,7 @@ def test_annotation_element_arithmetic(tmpdir: str):
     float_model = TinyMathArithmeticModel().to(torch_device).eval()
     example_inputs = (torch.ones(1, 3, 20, 20).to(torch_device), )
     fp_out = float_model(example_inputs[0])
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
@@ -323,7 +322,8 @@ def test_annotation_without_grad_skip_quant():
     float_model = TinyPartQuantModel().to(torch_device).eval()
     example_inputs = (torch.ones(1, 3, 32, 32).to(torch_device), )
     out_put = float_model(example_inputs[0])
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model , example_inputs).module()
+
     quantizer = ModelQuantizer(quant_config)
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
     quantized_model(example_inputs[0])
@@ -368,8 +368,7 @@ def test_avg_pooling_annotation(tmpdir: str):
     quant_inputs = {"x" + str(index): value for index, value in enumerate(example_inputs)}
 
     fp_out = float_model(*example_inputs)
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     assert fx_contains_op_num(graph_model, is_avg_pool2d_node) == 2
     assert fx_contains_op_num(graph_model, is_adaptive_avg_pool2d_node) == 4
@@ -426,7 +425,7 @@ def test_max_pooling_annotation(tmpdir: str):
     quant_inputs = {"x" + str(index): value for index, value in enumerate(example_inputs)}
 
     fp_out = float_model(*example_inputs)
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     assert fx_contains_op_num(graph_model, is_max_pool2d_node) == 2
     out1 = graph_model.eval()(*example_inputs)
@@ -473,7 +472,7 @@ def test_sum_annotation(tmpdir: str):
     example_inputs = (torch.rand(2, 3, 10, 10).to(torch_device),)
 
     fp_out = float_model(example_inputs[0])
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     assert fx_contains_op_num(graph_model, is_sum_node) == 1
     out1 = graph_model.eval()(*example_inputs)
@@ -543,7 +542,7 @@ def test_hardtanh_annotation(tmpdir: str):
     example_inputs = (torch.rand(2, 3, 10, 10).to(torch_device),)
 
     fp_out = float_model(example_inputs[0])
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     out1 = graph_model.eval()(*example_inputs)
     assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, out1)])

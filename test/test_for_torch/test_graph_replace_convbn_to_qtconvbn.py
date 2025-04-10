@@ -10,6 +10,7 @@ import torch.nn as nn
 
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch import ModelQuantizer
+from torch.fx import GraphModule
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
 from quark.torch.quantization.graph.optimization.pre_quant.replace_transposeconv_bn_to_qt_model import replace_transposeconv2dbn_quantconv_module
@@ -21,6 +22,13 @@ from quark.shares.utils.testing_utils import torch_device
 
 from quark.shares.utils.testing_utils import use_temporary_directory
 from pathlib import Path
+
+def fx_contain_module_num(model: GraphModule, target_module: torch.nn.Module) -> int:
+    count = 0
+    for module in model.modules():
+        if isinstance(module, target_module):
+            count += 1
+    return count
 
 # init config
 INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
@@ -267,7 +275,6 @@ def test_replace_convbn_to_qt_convnb():
     from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
     from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
     model = resnet18(pretrained=None).to(torch_device).eval()
-
     count_conv2d, count_bn2d, count_linear = 0, 0, 0
     for module in model.modules():
         if isinstance(module, nn.Conv2d):
@@ -282,17 +289,13 @@ def test_replace_convbn_to_qt_convnb():
     graph_model = capture_pre_autograd_graph(model, example_inputs)
     replace_conv2dbn_quantizedconv_module(graph_model)
     replace_linear_qtlinear(graph_model)
-    model_out = model(example_inputs[0])
-    count_quantconvbn2d, count_quantlinear = 0, 0
     for module in graph_model.modules():
         if isinstance(module, QuantizedConvBatchNorm2d):
             module.eval()
-            count_quantconvbn2d += 1
-        if isinstance(module, QuantLinear):
-            count_quantlinear += 1
+    model_out = model(example_inputs[0])
     graph_out = graph_model(example_inputs[0])
-    assert count_conv2d == count_bn2d and count_bn2d == count_quantconvbn2d, "replace conv bn number not equal"
-    assert count_linear == count_quantlinear, "replace linear number not equal"
+    assert fx_contain_module_num(graph_model, QuantizedConvBatchNorm2d) == count_bn2d and count_conv2d == count_bn2d, "replace conv bn number not equal"
+    assert fx_contain_module_num(graph_model, QuantLinear) == count_linear, "replace linear number not equal"
     assert torch.allclose(model_out, graph_out, atol=1e-5), "float model's out diffs vs graph model's out"
     torch.cuda.empty_cache()
 
@@ -404,13 +407,11 @@ def test_transposebn_2_uantConvTransposeBatchNorm2d_strategy(tmpdir: str):
     # ========== test using hardware constrain ===============
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
     opt_graph = replace_transposeconv2dbn_quantconv_module(graph_model)
-    count_QuantConvTransposeBatchNorm2d_count = 0
     for module in opt_graph.modules():
         if isinstance(module, QuantConvTransposeBatchNorm2d):
-            count_QuantConvTransposeBatchNorm2d_count += 1
             module.freeze_bn_stats()
     out2 = opt_graph(*example_inputs)
-    assert count_QuantConvTransposeBatchNorm2d_count == 2
+    assert fx_contain_module_num(opt_graph, QuantConvTransposeBatchNorm2d) == 2
     assert torch.allclose(out1, out2, atol=1e-7)
 
     # ========small network quantization no quant config=====
@@ -427,11 +428,8 @@ def test_transposebn_2_uantConvTransposeBatchNorm2d_strategy(tmpdir: str):
     quantizer = ModelQuantizer(quant_config)
     graph_model = capture_pre_autograd_graph(float_model.eval(), example_inputs)
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
-    count_quantizer = 0
-    for module in quantized_model.modules():
-        if isinstance(module, ScaledFakeQuantize):
-            count_quantizer += 1
-    assert count_quantizer == 24, "The total quantizer in this model should be 24"
+    assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 24, "The total quantizer in this model should be 24"
+
     opt_graph_module = quantizer.freeze(quantized_model.eval())
     opt_graph_module(*example_inputs)
     torch.onnx.export(opt_graph_module, example_inputs[0], tmpdir + "/transposebn.onnx")
@@ -441,6 +439,6 @@ def test_transposebn_2_uantConvTransposeBatchNorm2d_strategy(tmpdir: str):
 if __name__ == "__main__":
     torch.cuda.empty_cache()
     test_replace_convbn_to_qt_convnb()
-    test_quant_res18_and_export()
-    test_transposebn_2_uantConvTransposeBatchNorm2d_strategy()
+    # test_quant_res18_and_export()
+    # test_transposebn_2_uantConvTransposeBatchNorm2d_strategy()
     torch.cuda.empty_cache()

@@ -13,6 +13,8 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPool2d, QuantAvgPool2d
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
+from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMSEObserver
+
 from quark.shares.utils.log import ScreenLogger
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
 logger = ScreenLogger(__name__)
@@ -294,6 +296,21 @@ def _active_bn_(model: torch.fx.GraphModule, enable: bool = True) -> None:
 # QAT
 # During train, enable observer update
 # During eval, disable observer update
+def _clear_all_observered_tensor(model: torch.fx.GraphModule) -> None:
+    observer_num, need_clear_count = 0, 0
+    for module in model.modules():
+        if isinstance(module, ScaledFakeQuantize) and isinstance(module.observer, PerTensorPowOf2MinMSEObserver):
+            if len(module.observer.original_tensor) != 0:
+                module.observer.original_tensor = []
+                need_clear_count += 1
+            observer_num += 1
+    if need_clear_count != 0:
+        out_log = 'Total find: {} PerTensorPowOf2MinMSEObserver, clear {} of thems observed tensors'.format(
+            observer_num, need_clear_count)
+        logger.info(out_log)
+    return
+
+
 def _enable_observer(model: torch.fx.GraphModule, enable: bool = True) -> None:
     for module in model.modules():
         if isinstance(module, ScaledFakeQuantize):
@@ -333,6 +350,7 @@ def _move_exported_model_to_eval(model: torch.fx.GraphModule) -> torch.fx.GraphM
     from quark.torch.quantization.graph.optimization.activate_dropout import ActivateDropoutNode
     _active_bn_(model=model, enable=False)
     _enable_observer(model=model, enable=False)
+    _clear_all_observered_tensor(model=model)
     _enable_fake_quant(model=model, enable=True)
     model = ActivateDropoutNode().apply(model, False)
     return model
@@ -348,6 +366,7 @@ def _move_exported_model_to_train(model: torch.fx.GraphModule) -> torch.fx.Graph
     from quark.torch.quantization.graph.optimization.activate_dropout import ActivateDropoutNode
     _active_bn_(model=model, enable=True)
     _enable_observer(model=model, enable=True)
+    _clear_all_observered_tensor(model=model)
     _enable_fake_quant(model=model, enable=True)
     model = ActivateDropoutNode().apply(model, True)
     return model
@@ -374,7 +393,6 @@ def allow_exported_model_train_eval(model: torch.fx.GraphModule) -> torch.fx.Gra
 
     def _eval(self: torch.fx.GraphModule) -> torch.fx.GraphModule:
         original_eval()
-        _move_exported_model_to_eval(self)
         return self
 
     original_train = model.train  # PyTorch default train()

@@ -86,6 +86,9 @@ We conducted several experiments on some classic models. The table below summari
    * - ResNet-18
      - PTQ: Float Scale
      - 69.08 / 88.65
+   * - ResNet-18
+     - PTQ: MSE Observer, (Pow-of-2 Scale)
+     - 68.90 / 88.65
    * - MobileNet-V2 (Torchvision)
      - Original Float Model
      - 71.87 / 90.29
@@ -95,6 +98,9 @@ We conducted several experiments on some classic models. The table below summari
    * - MobileNet-V2
      - PTQ: Float Scale
      - 65.74 / 86.62
+   * - MobileNet-V2
+     - PTQ: MSE Observer, (Pow-of-2 Scale)
+     - 61.56 / 83.456
 
 The above experiment scripts can be found at: ``./examples/torch/vision/quantize.py``
 

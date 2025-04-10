@@ -16,7 +16,7 @@ from quark.torch import ModelQuantizer
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.nn.modules import QuantLeakyReLU, QuantLinear, QuantConv2d, QuantConvTranspose2d, \
     QuantAdaptiveAvgPool2d, QuantAvgPool2d, QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
-from quark.torch.quantization.graph.optimization.pre_quant.replace_silu_2_sigmoid_mul import replace_silu_ndoe
+from quark.torch.quantization.graph.optimization.pre_quant.replace_silu_2_sigmoid_mul import replace_silu_node
 from quark.torch.quantization.graph.processor.processor import _pre_quant_optimize
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
@@ -25,7 +25,7 @@ from quark.torch.quantization.graph.torch_utils import is_avg_pool2d_node, is_cl
     _is_split_with_size_node, _is_sample_split_node, is_sigmoid_node, is_hardsigmoid_node, \
     is_silu_node, is_hardswish_node, is_mul_node, QUANT_CONV_WITH_BN
 from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
-from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMaxObserver
+from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_after_qt
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_befor_qt
 from quark.torch.quantization.graph.optimization.pre_quant.fold_bn_after_concat import fold_bn_after_concat
@@ -262,6 +262,19 @@ def test_torch_module_used_over_once_optim_strategy(tmpdir: str):
     test torch model that if one submodel that contain parameter used over once
     , test code will show how the fx graph model is optimized for better deployment.
     '''
+    INT8_PER_TENSOR_MSE_POW2_SPEC = QuantizationSpec(dtype=Dtype.int8,
+                                                     qscheme=QSchemeType.per_tensor,
+                                                     observer_cls=PerTensorPowOf2MinMSEObserver,
+                                                     symmetric=True,
+                                                     scale_type=ScaleType.float,
+                                                     round_method=RoundType.half_even,
+                                                     is_dynamic=False)
+    powof2_mse_tensor_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_MSE_POW2_SPEC,
+                                                  output_tensors=INT8_PER_TENSOR_MSE_POW2_SPEC,
+                                                  weight=INT8_PER_TENSOR_MSE_POW2_SPEC,
+                                                  bias=INT8_PER_TENSOR_MSE_POW2_SPEC)
+    mse_pow2_config = Config(global_quant_config=powof2_mse_tensor_config, quant_mode=QuantizationMode.fx_graph_mode)
+
     torch.cuda.empty_cache()
     float_model = TinyShareWeightModel().to(torch_device).eval()
     example_inputs = (torch.rand(1, 3, 15, 15).to(torch_device), )
@@ -297,7 +310,7 @@ def test_torch_module_used_over_once_optim_strategy(tmpdir: str):
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
-    for each_quant_config in [emp_quant_config, quant_config]:
+    for each_quant_config in [mse_pow2_config, emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
@@ -1664,13 +1677,13 @@ def test_torch_adjust_shift_read_strategy(tmpdir: str):
                 quantized_model = quantizer.quantize_model(**input_args)
                 assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [7, 0]
                 if fx_contain_module_num(quantized_model, ScaledFakeQuantize):
-                    quantized_model.fake_quantizer_1.scale.fill_(1 / 2**1)
+                    quantized_model.fake_quantizer_2.scale.fill_(1 / 2**1)
                     quantized_model.fake_quantizer_3.scale.fill_(1 / 2**10)
-                    scale_1 = quantized_model.fake_quantizer_1.scale.item()
+                    scale_1 = quantized_model.fake_quantizer_2.scale.item()
                     scale_3 = quantized_model.fake_quantizer_3.scale.item()
                     assert abs(math.log2(scale_1) - math.log2(scale_3)) == 9
                     opt_graph = opt_module(quantized_model)
-                    new_scale_1 = opt_graph.fake_quantizer_1.scale.item()
+                    new_scale_1 = opt_graph.fake_quantizer_2.scale.item()
                     new_scale_3 = opt_graph.fake_quantizer_3.scale.item()
                     assert abs(math.log2(new_scale_1) - math.log2(new_scale_3)) == 7
                     opt_graph.fake_quantizer_1 = nn.Identity()
@@ -1775,7 +1788,6 @@ def test_torch_adjust_shift_write_strategy(tmpdir: str):
     torch.cuda.empty_cache()
 
 
-
 class TinyAdjustShiftCutModel(nn.Module):
 
     def __init__(self):
@@ -1786,7 +1798,6 @@ class TinyAdjustShiftCutModel(nn.Module):
         self.pool = nn.AvgPool2d(3, 3)
         proj = torch.linspace(0, 7, 8).reshape([1, 8, 1, 1])
         self.register_buffer("proj_conv", proj, persistent=False)
-
 
     def forward(self, x):
         x = self.conv(x)  # input, weight, bias
@@ -1852,7 +1863,6 @@ def test_torch_adjust_shift_cut_strategy(tmpdir: str):
     torch.cuda.empty_cache()
 
 
-
 class TinyAdjustShiftBiasModel(nn.Module):
 
     def __init__(self):
@@ -1865,7 +1875,6 @@ class TinyAdjustShiftBiasModel(nn.Module):
         bias = torch.tensor([1.0], dtype=torch.float32)
         self.register_buffer("proj_conv", proj, persistent=False)
         self.register_buffer("bias", bias, persistent=False)
-
 
     def forward(self, x):
         x = self.conv(x)  # input, weight, bias
@@ -1998,8 +2007,6 @@ def test_torch_adjust_hard_sigmoid_strategy(tmpdir: str):
     torch.cuda.empty_cache()
 
 
-
-
 class TinyAdjustShiftSwishModel(nn.Module):
 
     def __init__(self):
@@ -2018,7 +2025,7 @@ class TinyAdjustShiftSwishModel(nn.Module):
         x = x2 * x  # out
         x = self.avgpool(x)  # out
         x3 = self.sigmoid(x)  # out
-        x3 = torch.nn.functional.relu(x3)   # out
+        x3 = torch.nn.functional.relu(x3)  # out
         x = x * x3  # out
         return x
 
@@ -2078,15 +2085,13 @@ def test_torch_adjust_shift_swishd_strategy(tmpdir: str):
     torch.cuda.empty_cache()
 
 
-
-
-
-
 '''
 post quant optimize strategy
 After quantization, ConvertHardSigmoidDpuVersionQOPass
 Convert HardSigmoid to DPU version.
 '''
+
+
 class TinySigmoidModel(nn.Module):
 
     def __init__(self):
@@ -2151,6 +2156,8 @@ def test_torch_convert_hard_sigmoid_dpu_strategy(tmpdir: str):
 '''
 Befor quant strategy: silu -> x * sigmoid(x)
 '''
+
+
 class TinySiLUModel(nn.Module):
 
     def __init__(self):
@@ -2175,7 +2182,7 @@ def test_torch_convert_silu_strategy(tmpdir: str):
     graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     gp_out = graph_model(*example_inputs)
     assert torch.allclose(fp_out, gp_out)
-    opt_graph_model = replace_silu_ndoe(graph_model)
+    opt_graph_model = replace_silu_node(graph_model)
     opt_out = opt_graph_model(*example_inputs)
     assert torch.allclose(gp_out, opt_out)
     # ========== test quant pipeline===============

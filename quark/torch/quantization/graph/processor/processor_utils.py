@@ -312,7 +312,7 @@ def _annotate_quantized_convbn_2d_act(
             continue
         act_node = n
         maybe_quant_conv_node = n.args[0]
-        if not isinstance(maybe_quant_conv_node, Node):
+        if (not isinstance(maybe_quant_conv_node, Node)) or (len(maybe_quant_conv_node.users) > 1):
             continue
         if not _is_call_module_qt_conv_node(gm, maybe_quant_conv_node):
             continue
@@ -479,7 +479,8 @@ def _annotate_conv_act(
             continue
         act_node = n
         maybe_conv_node = n.args[0]
-        if (not isinstance(maybe_conv_node, Node) or (not is_conv_like_node(maybe_conv_node))):
+        if (not isinstance(maybe_conv_node, Node) or (len(maybe_conv_node.users) > 1)
+                or (not is_conv_like_node(maybe_conv_node))):
             continue
         conv_node = maybe_conv_node
 

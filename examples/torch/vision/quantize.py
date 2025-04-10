@@ -16,7 +16,7 @@ import torchvision.transforms as transforms
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config, TQTSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode, TQTThresholdInitMeth
-from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerTensorPowOf2MinMaxObserver
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerTensorPowOf2MinMSEObserver, PerTensorPowOf2MinMaxObserver
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
 # from torch._export import capture_pre_autograd_graph
@@ -31,7 +31,8 @@ parser.add_argument('--pretrained', default=None, help='Pre trained model weight
 parser.add_argument('--qat', action="store_true", help='Perform QAT to further improve accuracy.')
 parser.add_argument('--tqt', action="store_true", help='Perform TQT to further improve accuracy.')
 parser.add_argument('--lsq', action="store_true", help='Perform LSQ to further improve accuracy.')
-parser.add_argument('--non_overflow', action="store_true", help='Perform non overflow quantizer to perform QAT.')
+parser.add_argument('--non_overflow', action="store_true", help='Perform non overflow quantizer to perform PTQ/QAT.')
+parser.add_argument('--mse_powof2', action="store_true", help='Perform mse_powof2 quantizer to perform PTQ/QAT.')
 parser.add_argument('--early_stop', action="store_true", help='During training whether to early stop.')
 parser.add_argument('--early_stop_step', default=2, type=int, help='Condition to early stop.')
 parser.add_argument('--workers', default=4, type=int, help='Number of data loading workers to be used.')
@@ -137,14 +138,7 @@ def prepare_data_loaders(data_path):
     normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
     traindir = os.path.join(data_path, 'train')
     valdir = os.path.join(data_path, 'validation')
-    dataset = datasets.ImageFolder(
-        traindir,
-        transforms.Compose([
-            transforms.RandomResizedCrop(224),
-            transforms.RandomHorizontalFlip(),
-            transforms.ToTensor(),
-            normalize,
-        ]))
+
     dataset_test = datasets.ImageFolder(
         valdir,
         transforms.Compose([
@@ -153,18 +147,24 @@ def prepare_data_loaders(data_path):
             transforms.ToTensor(),
             normalize,
         ]))
-
-    data_loader = torch.utils.data.DataLoader(dataset,
-                                              batch_size=args.train_batch_size,
-                                              shuffle=True,
-                                              num_workers=args.workers,
-                                              pin_memory=True)
-
     data_loader_test = torch.utils.data.DataLoader(dataset_test,
                                                    batch_size=args.val_batch_size,
                                                    shuffle=False,
                                                    num_workers=args.workers,
                                                    pin_memory=True)
+    dataset = datasets.ImageFolder(
+        traindir,
+        transforms.Compose([
+            transforms.RandomResizedCrop(224),
+            transforms.RandomHorizontalFlip(),
+            transforms.ToTensor(),
+            normalize,
+        ]))
+    data_loader = torch.utils.data.DataLoader(dataset,
+                                              batch_size=args.train_batch_size,
+                                              shuffle=True,
+                                              num_workers=args.workers,
+                                              pin_memory=True)
 
     return data_loader, data_loader_test
 
@@ -419,7 +419,7 @@ def main():
 
     # Init dummy input, dataset, float model
     example_inputs = (torch.rand(args.train_batch_size, 3, 224, 224).to(device), )
-    calib_loader = prepare_calib_dataset(args.data_dir, device, calib_length=args.val_batch_size * 10)
+    calib_loader = prepare_calib_dataset(args.data_dir, device, calib_length=args.val_batch_size * 2)
     train_loader, val_loader = prepare_data_loaders(args.data_dir)
     float_model = load_model(args.model_name).to(device)
     criterion = nn.CrossEntropyLoss().to(device)
@@ -491,6 +491,29 @@ def main():
                                           output_tensors=INT8_PER_TENSOR_SPEC,
                                           weight=INT8_PER_TENSOR_SPEC,
                                           bias=INT8_PER_TENSOR_SPEC)
+    elif args.mse_powof2:
+        INT8_PER_WEIGHT_TENSOR_SPEC = QuantizationSpec(
+            dtype=Dtype.int8,
+            qscheme=QSchemeType.per_tensor,
+            observer_cls=PerTensorPowOf2MinMSEObserver,
+            symmetric=True,
+            scale_type=ScaleType.float,
+            round_method=RoundType.half_even,
+            is_dynamic=False)
+
+        INT8_PER_ACTIVTION_TENSOR_SPEC = QuantizationSpec(
+            dtype=Dtype.uint8,
+            qscheme=QSchemeType.per_tensor,
+            observer_cls=PerTensorPowOf2MinMSEObserver,
+            symmetric=True,
+            scale_type=ScaleType.float,
+            round_method=RoundType.half_even,
+            is_dynamic=False)
+
+        quant_config = QuantizationConfig(input_tensors=INT8_PER_ACTIVTION_TENSOR_SPEC,
+                                          output_tensors=INT8_PER_ACTIVTION_TENSOR_SPEC,
+                                          weight=INT8_PER_WEIGHT_TENSOR_SPEC,
+                                          bias=INT8_PER_WEIGHT_TENSOR_SPEC)
     else:
         quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
                                           output_tensors=INT8_PER_TENSOR_SPEC,
