@@ -18,7 +18,7 @@ from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, P
 from quark.torch import ModelExporter, ModelImporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.safetensors import _load_weights_from_safetensors
-from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec
+from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec, FP8E4M3PerTensorSpec, Int4PerChannelSpec
 from quark.shares.utils.testing_utils import require_accelerate, require_torch_multi_gpu
 import quark
 
@@ -454,7 +454,6 @@ def test_awq_import(weight_format: str):
 
                     with torch.no_grad():
                         outputs = q_model(INPUT_IDS).to_tuple()
-
                     for ref_output, output in zip(ref_outputs[0], outputs[0]):
                         if torch_device.type == "cpu":
                             assert torch.equal(ref_output, output)
@@ -668,7 +667,6 @@ def test_gptq_import(weight_format: str):
                         assert torch.equal(ref_output, output)
                     else:
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
-
 
 @use_temporary_directory
 def test_non_quantized_import(tmpdir: str):
@@ -906,6 +904,7 @@ def test_wmxfp4_afp8_export(weight_format: str):
             with torch.no_grad():
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
+
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -930,6 +929,134 @@ def test_wfp4_afp8_import(weight_format: str):
                                          weight=MX_SEPERATED_FP4_PER_GROUP_SYM_SPEC)
 
     quant_config = Config(global_quant_config=W_MXFP4_A_MXFP8, exclude=EXCLUDE_LAYERS)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with torch.inference_mode():
+            quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
+            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+
+            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
+            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+
+            quant_model(INPUT_IDS).to_tuple()
+
+            with torch.no_grad():
+                ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+            for device in ["meta", torch_device]:
+                config = AutoConfig.from_pretrained(MODEL_DIR)
+                with torch.device(device):
+                    original_model = AutoModelForCausalLM.from_config(config)
+
+                importer = ModelImporter(tmpdir, saved_format="safetensors")
+                q_model = importer.import_model_info(original_model)
+
+                q_model = q_model.eval()
+
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
+
+                with torch.no_grad():
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+
+
+@pytest.mark.parametrize("weight_format", [
+    pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
+])
+@retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU with max abs diff ~0.1.
+def test_wnvfp4_anvfp4_import(weight_format: str):
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      wnvfp4_anvfp4
+    '''
+    NV_FP4_SPEC = [MXFP4PerGroupSpec(ch_axis=-1,
+                                     group_size=16,
+                                     is_mx_scale_constraint=False,
+                                     is_dynamic=False).to_quantization_spec(),
+                   FP8E4M3PerTensorSpec(observer_method="min_max",
+                                        is_dynamic=False,
+                                        is_scale_quant=True).to_quantization_spec()]
+
+    NV_FP4_SPEC_DYNAMIC = [MXFP4PerGroupSpec(ch_axis=-1,
+                                             group_size=16,
+                                             is_mx_scale_constraint=False,
+                                             is_dynamic=True).to_quantization_spec(),
+                           FP8E4M3PerTensorSpec(observer_method="min_max",
+                                                is_dynamic=True,
+                                                is_scale_quant=True).to_quantization_spec()]
+
+    EXCLUDE_LAYERS = ["lm_head"]
+    W_NVFP4_A_NVFP4 = QuantizationConfig(input_tensors=NV_FP4_SPEC_DYNAMIC,
+                                         weight=NV_FP4_SPEC)
+
+    quant_config = Config(global_quant_config=W_NVFP4_A_NVFP4, exclude=EXCLUDE_LAYERS)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with torch.inference_mode():
+            quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
+            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+
+            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
+            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+
+            quant_model(INPUT_IDS).to_tuple()
+
+            with torch.no_grad():
+                ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+            for device in ["meta", torch_device]:
+                config = AutoConfig.from_pretrained(MODEL_DIR)
+                with torch.device(device):
+                    original_model = AutoModelForCausalLM.from_config(config)
+
+                importer = ModelImporter(tmpdir, saved_format="safetensors")
+                q_model = importer.import_model_info(original_model)
+
+                q_model = q_model.eval()
+
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
+
+                with torch.no_grad():
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+
+
+@pytest.mark.parametrize("weight_format", [
+    pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
+])
+@retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU with max abs diff ~0.1.
+def test_wfp8_int4perchannel_afp8_import(weight_format: str):
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      wfp8_int4perchannel_afp8
+    '''
+    FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max",
+                                               is_dynamic=False).to_quantization_spec()
+    INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(symmetric=True,
+                                               scale_type="float",
+                                               round_method="half_even",
+                                               ch_axis=0,
+                                               is_dynamic=False).to_quantization_spec()
+    FP8_INT4_PER_CHANNEL_SPEC = [FP8_PER_TENSOR_SPEC, INT4_PER_CHANNEL_SPEC]
+
+    EXCLUDE_LAYERS = ["lm_head"]
+    W_FP8_A_INT4_PER_CHANNEL = QuantizationConfig(weight=FP8_INT4_PER_CHANNEL_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
+
+    quant_config = Config(global_quant_config=W_FP8_A_INT4_PER_CHANNEL, exclude=EXCLUDE_LAYERS)
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)

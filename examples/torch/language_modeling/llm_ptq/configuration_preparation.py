@@ -7,10 +7,9 @@ import sys
 import os
 import argparse
 import copy
-from typing import Optional
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP, MODEL_NAME_Q_LAYERS_MAP
+from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP, MODEL_NAME_Q_LAYERS_MAP, MOE_MODEL_NAME_EXPERTS_LAYERS_MAP
 
 from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, \
     Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int2PerGroupSpec, MXSpec, \
@@ -78,22 +77,21 @@ W_INT2_PER_GROUP_CONFIG = QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
 
 
 # Step 3: Set up the overall `Config` for the model.
-def get_config(
-    quant_scheme: str,
-    group_size: int,
-    model_dir: str,
-    kv_cache_dtype: Optional[str],
-    fp8_attention_quant: bool,
-    exclude_layers: Optional[str],
-    pre_quantization_optimization: Optional[str],
-    pre_optimization_config_file_path: str,
-    quant_algo: Optional[str],
-    quant_algo_config_file_path: str,
-    model_type: str,
-    group_size_per_layer: Optional[list[tuple[str, int]]],
-    scale_format: str = 'e4m3',
-    scale_calculation_mode: str = 'even',
-) -> Config:
+def get_config(args: argparse.Namespace, model_type: str) -> Config:
+    quant_scheme = args.quant_scheme
+    group_size = args.group_size
+    model_dir = args.model_dir
+    kv_cache_dtype = args.kv_cache_dtype
+    fp8_attention_quant = args.fp8_attention_quant
+    moe_experts_second_step_config = args.moe_experts_second_step_config
+    exclude_layers = args.exclude_layers
+    pre_quantization_optimization = args.pre_quantization_optimization
+    pre_optimization_config_file_path = args.pre_optimization_config_file_path
+    quant_algo = args.quant_algo
+    quant_algo_config_file_path = args.quant_algo_config_file_path
+    group_size_per_layer = args.group_size_per_layer
+    scale_format = args.scale_format
+    scale_calculation_mode = args.scale_calculation_mode
 
     # Set up `global_quant_config`(required).
     if quant_scheme == 'w_fp8_a_fp8':
@@ -185,6 +183,25 @@ def get_config(
                                                                output_tensors=attn_qspec)
     else:
         attn_qspec = None
+
+    #  Add MoE experts second step quantization configuration
+    if moe_experts_second_step_config is not None:
+        assert moe_experts_second_step_config in ['w_int4_per_channel_sym'], \
+            "Currently, only w_int4_per_channel_sym is supported for MoE experts second step quantization, " \
+            "please add the MoE experts second step quantization configuration in quantize_quark.py"
+
+        assert model_type in MOE_MODEL_NAME_EXPERTS_LAYERS_MAP.keys(), \
+            f"Currently, {model_type} is not supported for MoE experts second step quantization, " \
+            f"please add {model_type} model in MOE_MODEL_NAME_EXPERTS_LAYERS_MAP"
+
+        if moe_experts_second_step_config == 'w_int4_per_channel_sym':
+            second_step_quant_config = INT4_PER_CHANNEL_SPEC
+
+        experts_layers_name = MOE_MODEL_NAME_EXPERTS_LAYERS_MAP[model_type]
+        for layer_name in experts_layers_name:
+            layer_quant_config[layer_name] = QuantizationConfig(input_tensors=global_quant_config.input_tensors,
+                                                                weight=[global_quant_config.weight, second_step_quant_config],
+                                                                output_tensors=global_quant_config.output_tensors)
 
     # Set up `exclude`
     if "c4ai-command-r-08-2024" in model_dir.lower():  # no quantization for particular layer

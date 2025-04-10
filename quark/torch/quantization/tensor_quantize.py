@@ -33,12 +33,14 @@ class FakeQuantizeBase(ABC, nn.Module):
 
     fake_quant_enabled: torch.Tensor
     observer_enabled: torch.Tensor
+    is_dynamic: Optional[bool] = None
 
     def __init__(self, quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
         """Set fake_quant_enabled and observer_enabled."""
         super().__init__()
 
         self.quant_spec = quant_spec
+        self.is_dynamic = quant_spec.is_dynamic
 
         # fake_quant_enabled and observer_enabled are buffers to support their
         # replication in DDP. Data type is uint8 because Multi-GPU does not support
@@ -103,9 +105,21 @@ class FakeQuantizeBase(ABC, nn.Module):
         setattr(self, buffer_name, buffer)
 
     @staticmethod  # type: ignore
-    def get_fake_quantize(quant_spec: QuantizationSpec,
+    def get_fake_quantize(quant_spec: Union[QuantizationSpec, List[QuantizationSpec]],
                           device: Optional[torch.device] = None,
-                          **kwargs) -> 'FakeQuantizeBase':
+                          **kwargs) -> Union['FakeQuantizeBase', 'SequentialQuantize']:
+        # Handle list of specs for sequential quantization
+        if isinstance(quant_spec, list):
+            return SequentialQuantize(quant_specs=quant_spec, device=device)
+            # quantizers: List[FakeQuantizeBase] = []
+            # quantizer = None
+            # for spec in quant_spec:
+            #     quantizer = FakeQuantizeBase.get_fake_quantize(spec, device, **kwargs)
+            #     assert isinstance(quantizer, FakeQuantizeBase), "quantizer should be a FakeQuantizeBase instance"
+            #     quantizers.append(quantizer)
+            # return SequentialQuantize(*quantizers)
+
+        # Handle single spec case
         if quant_spec.dtype in [Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.bfp16]:
             return NonScaledFakeQuantize(quant_spec=quant_spec, device=device)
         else:
@@ -136,6 +150,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         self.round_method = getattr(quant_spec.round_method, "value", None)
         self.scale_type = quant_spec.scale_type
         self._num_bits = get_num_bits(quant_spec.dtype)
+        self.is_scale_quant = quant_spec.is_scale_quant
 
         self.scale_torch_dtype = None
         if self.scale_type in [ScaleType.float32, ScaleType.float16, ScaleType.bfloat16]:
@@ -153,11 +168,12 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         self.observer = self.create_observer(quant_spec, device)
         self.verify_observer(quant_spec, self.observer)
 
+        persistent = (not self.is_dynamic) or (self.is_scale_quant and self.qscheme == QSchemeType.per_tensor)
         self.register_buffer('scale',
                              torch.tensor(1.0, dtype=self.scale_torch_dtype, device=device),
-                             persistent=not self.is_dynamic)
+                             persistent=persistent)
 
-        persistent = not self.is_dynamic and self.dtype in INT_QUANT_DTYPES
+        persistent = persistent and self.dtype in INT_QUANT_DTYPES
         if self.zero_point_type == ZeroPointType.float32:
             self.register_buffer('zero_point',
                                  torch.tensor(0.0, dtype=torch.float, device=device),
@@ -306,9 +322,10 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                 Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
                 Dtype.mx9, Dtype.fp4, Dtype.int2
         ]:
-            freezed_fake_quantize_model.register_buffer('scale', self.scale, persistent=not self.is_dynamic)
+            persistent = (not self.is_dynamic) or (self.is_scale_quant and self.qscheme == QSchemeType.per_tensor)
+            freezed_fake_quantize_model.register_buffer('scale', self.scale, persistent=persistent)
 
-            persistent = not self.is_dynamic and self.dtype in INT_QUANT_DTYPES
+            persistent = persistent and self.dtype in INT_QUANT_DTYPES
             freezed_fake_quantize_model.register_buffer('zero_point', self.zero_point, persistent=persistent)
 
         freezed_fake_quantize_model.qscheme = self.qscheme
@@ -320,6 +337,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         freezed_fake_quantize_model.quant_max = getattr(self, 'quant_max', None)
         freezed_fake_quantize_model.mx_element_dtype = self.mx_element_dtype
         freezed_fake_quantize_model.zero_point_type = self.zero_point_type
+        freezed_fake_quantize_model.is_scale_quant = self.is_scale_quant
         freezed_fake_quantize_model.quant_spec = self.quant_spec
         return freezed_fake_quantize_model
 
@@ -331,9 +349,12 @@ class FreezedScaledFakeQuantize(nn.Module):
     def __init__(self, dtype: Dtype, quant_spec: QuantizationSpec) -> None:
         super(FreezedScaledFakeQuantize, self).__init__()
         self.zero_point_type: Optional[ZeroPointType] = quant_spec.zero_point_type
-        self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float))
 
-        persistent = not quant_spec.is_dynamic and quant_spec.dtype in INT_QUANT_DTYPES
+        persistent = (not quant_spec.is_dynamic) or (quant_spec.is_scale_quant
+                                                     and quant_spec.qscheme == QSchemeType.per_tensor)
+        self.register_buffer('scale', torch.tensor([1.0], dtype=torch.float), persistent=persistent)
+
+        persistent = persistent and quant_spec.dtype in INT_QUANT_DTYPES
         if self.zero_point_type == ZeroPointType.float32:
             self.register_buffer('zero_point', torch.tensor([0.0], dtype=torch.float), persistent=persistent)
         else:
@@ -349,6 +370,7 @@ class FreezedScaledFakeQuantize(nn.Module):
         self.group_size: Optional[int] = None
         self.round_method: Optional[int] = None
         self.mx_element_dtype: Optional[Dtype] = None
+        self.is_scale_quant: bool = False
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
         mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
@@ -397,6 +419,7 @@ class NonScaledFakeQuantize(FakeQuantizeBase):
         self.group_size = quant_spec.group_size
         self.is_dynamic = quant_spec.is_dynamic
         self.scale_calculation_mode = quant_spec.scale_calculation_mode
+        self.is_scale_quant = quant_spec.is_scale_quant
         self.observer = self.create_observer(quant_spec, device)
 
     @staticmethod
@@ -413,3 +436,179 @@ class NonScaledFakeQuantize(FakeQuantizeBase):
 
     def to_freezed_module(self) -> nn.Module:
         return self
+
+
+class SequentialQuantize(nn.Sequential):
+    """A sequential container for  :class:`FakeQuantizeBase` modules.
+
+    This modules is used to quantize a tensor in multiple formats sequentially. It takes as input
+    a list of quantization specifications and containerize them similar to :class:`torch.nn.Sequential`.
+
+    Args:
+        quant_specs (List[QuantizationSpec]): List of quantization specifications.
+        device (Optional[torch.device]): Device to run the quantization on.
+
+    """
+    is_dynamic: Optional[bool] = None
+
+    def __init__(self, quant_specs: List[QuantizationSpec], device: Optional[torch.device] = None) -> None:
+        """Initialize SequentialQuantize module."""
+        quantizers = [FakeQuantizeBase.get_fake_quantize(spec, device) for spec in quant_specs]
+        assert not any(not isinstance(q, FakeQuantizeBase)
+                       for q in quantizers), ("All quantizers must be a FakeQuantizeBase.")
+        super().__init__(*quantizers)
+
+        # the is_dynamic configuration of all quantizers should be the same
+        assert all(quantizer.is_dynamic == quantizers[0].is_dynamic for quantizer in quantizers), \
+            "The is_dynamic configuration of all quantizers should be the same"
+        assert all(not isinstance(quantizer, NonScaledFakeQuantize) for quantizer in quantizers), \
+            "NonScaledFakeQuantize is not supported in SequentialQuantize currently"
+        assert all(not isinstance(quantizer.observer, (TQTObserver, LSQObserver)) for quantizer in quantizers), \
+            "TQTObserver and LSQObserver are not supported in SequentialQuantize currently"
+        assert all((not quantizer.zero_point_type == ZeroPointType.float32) for quantizer in quantizers), \
+            "Float32 zero point is not supported in SequentialQuantize currently"
+
+        self.is_dynamic = quantizers[0].is_dynamic
+
+    def disable_fake_quant(self) -> None:
+        for module in self:
+            if isinstance(module, FreezedScaledFakeQuantize):
+                continue
+            module.disable_fake_quant()
+
+    def enable_observer(self, enabled: bool = True) -> None:
+        for module in self:
+            if isinstance(module, FreezedScaledFakeQuantize):
+                continue
+            module.enable_observer(enabled)
+
+    @property
+    def is_observer_enabled(self) -> bool:
+        return any(
+            (not isinstance(module, FreezedScaledFakeQuantize)) and module.is_observer_enabled for module in self)
+
+    @property
+    def is_fake_quant_enabled(self) -> bool:
+        return any(isinstance(module, FreezedScaledFakeQuantize) or module.is_fake_quant_enabled for module in self)
+
+    # store the config of the is_observer_enabled status of each module
+    def get_observer_enabled_config(self) -> List[Optional[bool]]:
+        return [
+            module.is_observer_enabled if not isinstance(module, FreezedScaledFakeQuantize) else None for module in self
+        ]
+
+    # store the config of the is_fake_quant_enabled status of each module
+    def get_fake_quant_enabled_config(self) -> List[Optional[bool]]:
+        return [
+            module.is_fake_quant_enabled if not isinstance(module, FreezedScaledFakeQuantize) else None
+            for module in self
+        ]
+
+    # restore the config of the is_fake_quant_enabled status of each module
+    def restore_fake_quant_enabled_config(self, config: List[Optional[bool]]) -> None:
+        for module, enabled in zip(self, config):
+            if isinstance(module, FreezedScaledFakeQuantize):
+                continue
+            module.enable_fake_quant(enabled)
+
+    # check the class contains at least two tensor quantizers
+    def contains_at_least_two_tensor_quantizers(self) -> bool:
+        tensor_quantizers = [module for module in self if module.is_scale_quant is False]
+        return len(tensor_quantizers) >= 2
+
+    def forward(self, X: torch.Tensor) -> torch.Tensor:
+        """Forward pass for sequential quantization."""
+        # Observer mode
+        if self.is_observer_enabled:
+            fake_quant_enabled_config = self.get_fake_quant_enabled_config()
+            self.disable_fake_quant()
+
+            previous_tensor_quantizer = None
+            quant_x = X.clone() if self.contains_at_least_two_tensor_quantizers() else X
+
+            for module_index, module in enumerate(self):
+                if module.is_scale_quant:
+                    self._validate_scale_quantizer(module_index)
+                    module(self[module_index - 1].scale)
+                else:
+                    quant_x = self._process_tensor_quantizer(module_index, module, previous_tensor_quantizer, quant_x,
+                                                             X.dtype)
+                    previous_tensor_quantizer = module
+
+            if self.contains_at_least_two_tensor_quantizers():
+                del quant_x
+            self.restore_fake_quant_enabled_config(fake_quant_enabled_config)
+
+        # Fake quantization mode
+        if self.is_fake_quant_enabled:
+            # Forward quantization
+            X = self._apply_forward_quantization(X)
+            # Reverse dequantization
+            X = self._apply_reverse_dequantization(X)
+
+        return X
+
+    def _validate_scale_quantizer(self, module_index: int) -> None:
+        """Validate scale quantizer configuration."""
+        assert module_index > 0, "Scale quantizer could not be the first one"
+        previous_module = self[module_index - 1]
+        assert hasattr(previous_module, 'scale'), "Previous module must have scale attribute"
+        assert isinstance(previous_module, ScaledFakeQuantize), "Previous module must be ScaledFakeQuantize"
+        assert previous_module.qscheme_str_name == "per_group", "Only per_group scheme supported"
+        assert not previous_module.is_scale_quant, "Previous module cannot be scale quantizer"
+
+    def _process_tensor_quantizer(self, module_index: int, module: Any, previous_quantizer: Any, x: torch.Tensor,
+                                  target_dtype: torch.dtype) -> torch.Tensor:
+        """Process tensor quantizer and apply quantization."""
+        if previous_quantizer is None:
+            module(x)
+            return x
+
+        if self[module_index - 1].is_scale_quant:
+            prev_module = self[module_index - 1]
+            previous_quantizer.scale = self._apply_scale_quantization(previous_quantizer, prev_module)
+
+        x = self._apply_tensor_quantization(previous_quantizer, x, target_dtype)
+        module(x)
+        return x
+
+    def _apply_forward_quantization(self, X: torch.Tensor) -> torch.Tensor:
+        """Apply forward quantization to input tensor."""
+        x_dtype = X.dtype
+        for module_index, module in enumerate(self):
+            if not module.is_scale_quant:
+                if module_index < len(self) - 1 and self[module_index + 1].is_scale_quant:
+                    next_module = self[module_index + 1]
+                    module.scale = self._apply_scale_quantization(module, next_module)
+                X = self._apply_tensor_quantization(module, X, x_dtype)
+        return X
+
+    def _apply_reverse_dequantization(self, X: torch.Tensor) -> torch.Tensor:
+        """Apply reverse dequantization to input tensor."""
+        x_dtype = X.dtype
+        for module in reversed(self):
+            if not module.is_scale_quant:
+                X = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
+                    module.dtype.value, X, module.scale,
+                    module.zero_point.to(torch.int) if module.zero_point is not None else None, module.ch_axis,
+                    module.group_size, module.qscheme_str_name)
+        return X.to(x_dtype)
+
+    def _apply_scale_quantization(self, source_module: Any, scale_module: Any) -> torch.Tensor:
+        """Apply scale quantization between modules."""
+        result = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+            scale_module.dtype.value, source_module.scale, scale_module.scale,
+            scale_module.zero_point.to(torch.int) if scale_module.zero_point is not None else None,
+            scale_module.ch_axis, scale_module.group_size, scale_module.quant_min, scale_module.quant_max,
+            scale_module.round_method, scale_module.qscheme_str_name, None)
+        assert isinstance(result, torch.Tensor)  # Runtime check to ensure correct type
+        return result
+
+    def _apply_tensor_quantization(self, module: Any, x: torch.Tensor, target_dtype: torch.dtype) -> torch.Tensor:
+        """Apply tensor quantization using module parameters."""
+        x = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
+            module.dtype.value, x, module.scale,
+            module.zero_point.to(torch.int) if module.zero_point is not None else None, module.ch_axis,
+            module.group_size, module.quant_min, module.quant_max, module.round_method, module.qscheme_str_name)
+        assert isinstance(x, torch.Tensor)  # Runtime check to ensure correct type
+        return x.to(target_dtype)

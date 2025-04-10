@@ -21,7 +21,7 @@ from quark.torch.quantization.graph.processor.pre_check_befor_quant import check
 from quark.torch.quantization.graph.processor.processor import post_quant_optimize
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, NonScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, NonScaledFakeQuantize, SequentialQuantize
 from quark.torch.quantization.utils import deep_compare
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo, add_algorithm_config_by_model
@@ -274,23 +274,33 @@ class ModelQuantizer:
             named_modules = dict(model.named_modules(remove_duplicate=False))
             for name, module in tqdm(named_modules.items()):
                 if isinstance(module, QuantMixin):
-                    if module._weight_quantizer is not None and isinstance(module._weight_quantizer, ScaledFakeQuantize) \
-                            and module._weight_quantizer.scale.numel() == 1 and module._weight_quantizer.scale.item() == 1:
-                        # This condition prevents layers that have already been quantized from being quantized again.
-                        if module.weight.device == torch.device("meta"):
-                            weight = module._hf_hook.weights_map["weight"].data
-                            weight = module.get_quant_weight(weight.to(module._hf_hook.execution_device))
-                            del weight
-                        else:
-                            _ = module.get_quant_weight(module.weight)
-                    if module._bias_quantizer is not None and isinstance(module._bias_quantizer, ScaledFakeQuantize) \
-                            and module._bias_quantizer.scale.numel() == 1 and module._bias_quantizer.scale.item() == 1:
-                        if module.bias.device == torch.device("meta"):
-                            bias = module._hf_hook.weights_map["bias"].data
-                            _ = module.get_quant_bias(bias.to(module._hf_hook.execution_device))
-                            del bias
-                        else:
-                            _ = module.get_quant_bias(module.bias)
+                    if module._weight_quantizer is not None and isinstance(module._weight_quantizer,
+                                                                           (ScaledFakeQuantize, SequentialQuantize)):
+                        weight_quantizers: Union[List[ScaledFakeQuantize], SequentialQuantize] = [
+                            module._weight_quantizer
+                        ] if isinstance(module._weight_quantizer, ScaledFakeQuantize) else module._weight_quantizer
+                        if all(quantizer.scale.numel() == 1 and quantizer.scale.item() == 1
+                               for quantizer in weight_quantizers):
+                            # This condition prevents layers that have already been quantized from being quantized again.
+                            if module.weight.device == torch.device("meta"):
+                                weight = module._hf_hook.weights_map["weight"].data
+                                weight = module.get_quant_weight(weight.to(module._hf_hook.execution_device))
+                                del weight
+                            else:
+                                _ = module.get_quant_weight(module.weight)
+                    if module._bias_quantizer is not None and isinstance(module._bias_quantizer,
+                                                                         (ScaledFakeQuantize, SequentialQuantize)):
+                        bias_quantizers: Union[List[ScaledFakeQuantize], SequentialQuantize] = [
+                            module._bias_quantizer
+                        ] if isinstance(module._bias_quantizer, ScaledFakeQuantize) else module._bias_quantizer
+                        if all(quantizer.scale.numel() == 1 and quantizer.scale.item() == 1
+                               for quantizer in bias_quantizers):
+                            if module.bias.device == torch.device("meta"):
+                                bias = module._hf_hook.weights_map["bias"].data
+                                _ = module.get_quant_bias(bias.to(module._hf_hook.execution_device))
+                                del bias
+                            else:
+                                _ = module.get_quant_bias(module.bias)
                     torch.cuda.empty_cache()
             clear_memory()
             logger.info("Weight calibration end.")
@@ -324,7 +334,9 @@ class ModelQuantizer:
         else:
             for name, module in model.named_modules():
                 if isinstance(module, ScaledFakeQuantize):
-                    if module.is_dynamic:  # For dynamic quantization, observer should be enable and update qparam every time.
+                    if module.is_dynamic and not (
+                            module.is_scale_quant and module.qscheme == QSchemeType.per_tensor
+                    ):  # For dynamic quantization, observer should be enable and update qparam every time.
                         module.enable_observer()
                         module.enable_fake_quant()
                     else:
@@ -376,6 +388,7 @@ def get_name_and_info(model_info: Dict[str, Any], parent_key: str = "") -> Itera
             continue
 
 
+# TODO: This function is only used in load_params, add support for SequentialQuantize later
 def from_float_and_dict(float_module: nn.Module,
                         quant_info: Dict[str, Any],
                         param_dict: Dict[str, torch.Tensor],
@@ -441,6 +454,7 @@ def from_float_and_dict(float_module: nn.Module,
     return quant_module
 
 
+# TODO: add support for SequentialQuantize later
 @log_errors
 def load_params(model: Optional[nn.Module] = None,
                 json_path: str = "",

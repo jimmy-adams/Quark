@@ -10,7 +10,6 @@ import json
 from torch import nn
 from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available, is_safetensors_available
-from quark.torch.export.constants import FAKE_QUANTIZED_LOAD_MAP
 from tqdm import tqdm
 
 if TYPE_CHECKING and is_transformers_available():
@@ -65,27 +64,6 @@ def import_hf_model(
         _untie_parameters(model, checkpoint_weights)
     # The module here is qparamlinear, the float module has been removed, the internal weight is already a quantized dtype like fp8 and is assigned to each GPU or meta by device.
     model_state_dict = model.state_dict()
-
-    # In case a model is reloaded from a fake quantized (QDQ) checkpoint, the quantized model using `QuantLinear` QDQ layer does not have state dict
-    # keys mapping one to one to the checkpoint keys.
-    # (e.g. `_input_quantizer.scale` in the model and `input_scale` in the checkpoint).
-    #
-    # When loading the quantized checkpoint in the quantized model, we use
-    # `assign=True` to support loading into a model on meta device.
-    #
-    # In case the quantized model is not on meta device, we thus need to set
-    # the quantized weights from the checkpoint on the correct device,
-    # and thus we need matching keys between the checkpoint keys
-    # Below, as the loaded quantized model needs to be loaded on the original
-    # model device, we need matching parameter keys between the checkpoint
-    # and the quantized model.
-    if not model_importer.is_real_quantized_mode:
-        for param_name in list(model_state_dict.keys()):
-            for checkpoint_param_subkey, instance_subkey in FAKE_QUANTIZED_LOAD_MAP.items():
-                if instance_subkey in param_name:
-                    checkpoint_param_name = param_name.replace(instance_subkey, checkpoint_param_subkey)
-
-                    model_state_dict[checkpoint_param_name] = model_state_dict.pop(param_name)
 
     # In case we are loading the quantized weights into a model that is not on meta device,
     # we re-use the original device the weights were placed on, as `assign=True` is used later.

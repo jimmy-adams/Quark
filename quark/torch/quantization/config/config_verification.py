@@ -85,33 +85,56 @@ def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
 def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[bool, bool, bool]:
     is_dynamic = True  # TODO: remove it
     is_weight_only = True
+
     for field in fields(QuantizationConfig):
         quantization_spec = getattr(quantization_config, field.name)
-        if isinstance(quantization_spec, QuantizationSpec):
-            if quantization_spec.dtype in [
-                    Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp6_e3m2,
-                    Dtype.fp6_e2m3, Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.fp4, Dtype.int2
-            ] and quantization_spec.is_dynamic is False:
-                is_dynamic = False
-            if field.name in ["input_tensors", "output_tensors"
-                              ] and quantization_spec.dtype not in [Dtype.float16, Dtype.bfloat16]:
+        if isinstance(quantization_spec, (QuantizationSpec, list)):
+            specs_to_check = [quantization_spec] if isinstance(quantization_spec,
+                                                               QuantizationSpec) else quantization_spec
+            for spec in specs_to_check:
+                if not isinstance(spec, QuantizationSpec):
+                    continue
+                if spec.dtype in [
+                        Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2,
+                        Dtype.fp6_e3m2, Dtype.fp6_e2m3, Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.fp4, Dtype.int2
+                ] and spec.is_dynamic is False:
+                    is_dynamic = False
+            if field.name in ["input_tensors", "output_tensors"] and spec.dtype not in [Dtype.float16, Dtype.bfloat16]:
                 is_weight_only = False
 
-    if is_weight_only:
-        is_act_dynamic = False
-    else:
+    if not is_weight_only:
+        is_input_dynamic = True
+        is_output_dynamic = True
         if quantization_config.input_tensors is not None:
-            is_act_dynamic = True if quantization_config.input_tensors.is_dynamic else False
+            specs = [quantization_config.input_tensors] \
+                if isinstance(quantization_config.input_tensors, QuantizationSpec) \
+                else quantization_config.input_tensors
+            # check whether the configurations list contains scale quantization and the quant qscheme is per_tensor
+            is_any_scale_per_tensor = any(spec.is_scale_quant and spec.qscheme == QSchemeType.per_tensor
+                                          for spec in specs if isinstance(spec, QuantizationSpec))
+            is_all_dynamic = all(spec.is_dynamic for spec in specs if isinstance(spec, QuantizationSpec))
+            is_input_dynamic = (not is_any_scale_per_tensor) and is_all_dynamic
 
         if quantization_config.output_tensors is not None:
-            is_act_dynamic = True if quantization_config.output_tensors.is_dynamic else False
+            specs = [quantization_config.output_tensors] \
+                if isinstance(quantization_config.output_tensors, QuantizationSpec) \
+                else quantization_config.output_tensors
+            is_any_scale_per_tensor = any(spec.is_scale_quant and spec.qscheme == QSchemeType.per_tensor
+                                          for spec in specs if isinstance(spec, QuantizationSpec))
+            is_all_dynamic = all(spec.is_dynamic for spec in specs if isinstance(spec, QuantizationSpec))
+            is_output_dynamic = (not is_any_scale_per_tensor) and is_all_dynamic
+
+        is_act_dynamic = is_input_dynamic and is_output_dynamic
+    else:
+        is_act_dynamic = False
 
     return is_dynamic, is_weight_only, is_act_dynamic
 
 
 def check_and_adjust_quant_config(quantization_config: QuantizationConfig) -> QuantizationConfig:
     assert isinstance(quantization_config, QuantizationConfig), "Only support check on 'QuantizationConfig'"
-    if quantization_config.input_tensors is not None:
+    if quantization_config.input_tensors is not None and isinstance(quantization_config.input_tensors,
+                                                                    QuantizationSpec):
         if quantization_config.input_tensors.qscheme == QSchemeType.per_group and quantization_config.input_tensors.group_size is not None and quantization_config.input_tensors.group_size > 0:
             if not quantization_config.input_tensors.is_dynamic:
                 logger.warning(
@@ -121,7 +144,8 @@ def check_and_adjust_quant_config(quantization_config: QuantizationConfig) -> Qu
                 input_quant_config_copied.is_dynamic = True
                 quantization_config.input_tensors = input_quant_config_copied
                 del input_quant_config_copied
-    if quantization_config.output_tensors is not None:
+    if quantization_config.output_tensors is not None and isinstance(quantization_config.output_tensors,
+                                                                     QuantizationSpec):
         if quantization_config.output_tensors.qscheme == QSchemeType.per_group and quantization_config.output_tensors.group_size is not None and quantization_config.output_tensors.group_size > 0:
             if not quantization_config.output_tensors.is_dynamic:
                 logger.warning(

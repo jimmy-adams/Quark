@@ -27,14 +27,14 @@ from quark.torch.quantization.nn.modules import QuantLinear
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
 from quark.torch.export.config.config import JsonExporterConfig, ExporterConfig
 from quark.torch.quantization.config.config import Config, QuantizationSpec
-from quark.torch.quantization.config.type import QuantizationMode
+from quark.torch.quantization.config.type import QuantizationMode, QSchemeType
 from quark.torch.quantization.model_transformation import prepare_for_attention_quant
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.main_export.model_post_process import ModelPostProcessor
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
-from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
+from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer, get_real_quantizer
 import quark.torch.export.nn.modules.qparamslinear
 from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available
 from quark.torch.export.safetensors import export_hf_model, import_hf_model
@@ -133,7 +133,7 @@ class ModelExporter:
                                                            pack_method="reorder")
                 export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
                 exporter = ModelExporter(config=export_config, export_dir=export_path)
-                quant_config = get_config(args.quant_scheme, args.group_size, args.model_dir, args.kv_cache_dtype, args.fp8_attention_quant, args.exclude_layers, args.pre_quantization_optimization, args.pre_optimization_config_file_path, args.quant_algo, args.quant_algo_config_file_path, model_type)
+                quant_config = get_config(args, model_type)
                 exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
 
         Note:
@@ -575,15 +575,20 @@ class ModelImporter:
 
         if quantization_config.softmax_quant_spec is not None:
             if self.is_real_quantized_mode:
-                get_quantize = partial(RealQuantizerBase.from_fake_quantizer,
+                get_quantize = partial(get_real_quantizer,
                                        quantizer=None,
                                        reorder=False,
                                        real_quantized=False,
                                        float_dtype=torch.float32)
-                get_quantize = cast(Callable[[QuantizationSpec], Union[FakeQuantizeBase, RealQuantizerBase]],
-                                    get_quantize)
+                get_quantize = cast(
+                    Callable[[Union[QuantizationSpec, list[QuantizationSpec]]],
+                             Union[FakeQuantizeBase, RealQuantizerBase, SequentialQuantize, SequentialRealQuantizer]],
+                    get_quantize)
             else:
-                get_quantize = FakeQuantizeBase.get_fake_quantize
+                get_quantize = cast(
+                    Callable[[Union[QuantizationSpec, list[QuantizationSpec]]],
+                             Union[FakeQuantizeBase, RealQuantizerBase, SequentialQuantize, SequentialRealQuantizer]],
+                    FakeQuantizeBase.get_fake_quantize)
             prepare_for_attention_quant(model, quantization_config, get_quantize)
 
         if self.is_real_quantized_mode:
@@ -612,12 +617,18 @@ class ModelImporter:
 
                     # TODO: add other types of modules, will del "original save_param and load_params in quantize_quark.py"
                     quant_module = QuantLinear.from_float(float_module, layer_quantization_config, device=device)
+                    # In import flow, we need to modify the state_dict format, so we add the "export_enabled" flag to control the flow.
+                    quant_module.register_buffer('export_enabled',
+                                                 torch.tensor([1], dtype=torch.uint8),
+                                                 persistent=False)
                     set_op_by_name(model, name, quant_module)
             # enable observer and fake quant for dynamic quantization
             named_modules = dict(model.named_modules(remove_duplicate=False))
             for name, module in model.named_modules():
                 if isinstance(module, ScaledFakeQuantize):
-                    if module.is_dynamic:  # For dynamic quantization, observer should be enable and update qparam every time.
+                    if module.is_dynamic and not (
+                            module.is_scale_quant and module.qscheme == QSchemeType.per_tensor
+                    ):  # For dynamic quantization, observer should be enable and update qparam every time.
                         module.enable_observer()
                         module.enable_fake_quant()
                     else:

@@ -53,8 +53,7 @@ class PackMethod:
                                       quantization_spec: QuantizationSpec,
                                       legacy: bool = False,
                                       custom_mode: str = "quark") -> Tuple[Tuple[int, ...], Tuple[int, ...]]:
-        (out_features, in_features) = unpacked_shape
-
+        shape_list = list(unpacked_shape)
         if quantization_spec.qscheme == QSchemeType.per_tensor:
             zero_point_shape: Tuple[int, ...] = ()
             # TODO: del here safely
@@ -65,43 +64,35 @@ class PackMethod:
             #     scale_shape = ()
             scale_shape: Tuple[int, ...] = ()
         elif quantization_spec.qscheme == QSchemeType.per_channel:
-            if quantization_spec.ch_axis == 0:
-                scale_shape = (out_features, )
-
-                if out_features % self.qparams_per_item != 0:
-                    raise ValueError(
-                        f"out_features={out_features} is not divisible by the packing size qparams_per_item={self.qparams_per_item}. Please open an issue."
-                    )
-
-                zero_point_shape = (out_features // self.qparams_per_item, )
-            else:  # pragma: no cover
-                scale_shape = (in_features, )
-
-                if in_features % self.qparams_per_item != 0:
-                    raise ValueError(
-                        f"in_features={in_features} is not divisible by the packing size qparams_per_item={self.qparams_per_item}. Please open an issue."
-                    )
-
-                zero_point_shape = (in_features // self.qparams_per_item, )
+            axis = quantization_spec.ch_axis
+            assert axis is not None, "ch_axis should be specified for per_channel quantization"
+            scale_shape = (shape_list[axis], )
+            if shape_list[axis] % self.qparams_per_item != 0:
+                raise ValueError(
+                    f"shape_list[axis]={shape_list[axis]} is not divisible by the packing size qparams_per_item={self.qparams_per_item}. Please open an issue."
+                )
+            zero_point_shape = (shape_list[axis] // self.qparams_per_item, )
         elif quantization_spec.qscheme == QSchemeType.per_group:
             if quantization_spec.group_size is None:
                 raise ValueError(
                     "The group_size should be specified in the quantization config when using qscheme=QSchemeType.per_group. Got group_size=None."
                 )
-
+            if len(shape_list) != 2:
+                raise ValueError(
+                    "Per-group quantization is only supported for 2D tensors. Got a tensor with shape {shape_list}.")
             group_size = quantization_spec.group_size
             if quantization_spec.ch_axis in [1, -1]:
                 if not legacy and quantization_spec.dtype in [
                         Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.int2
                 ]:
-                    scale_shape = (in_features // group_size, out_features)
+                    scale_shape = (shape_list[-1] // group_size, shape_list[0])
                 elif legacy and custom_mode == "awq":
-                    scale_shape = (in_features // group_size, out_features)
+                    scale_shape = (shape_list[-1] // group_size, shape_list[0])
                 else:  # pragma: no cover
                     # PR #1070 added a transpose for the scale for uint4/int4 data types, whenever using per-group quantization.
                     # Before quark==1.0, only custom AWQ models used to transpose the scale.
-                    scale_shape = (out_features, in_features // group_size)
-                zero_point_shape = (in_features // group_size, out_features // self.qparams_per_item)
+                    scale_shape = (shape_list[0], shape_list[-1] // group_size)
+                zero_point_shape = (shape_list[-1] // group_size, shape_list[0] // self.qparams_per_item)
             else:
                 raise NotImplementedError(
                     f"Packed shape inference for per group quantization with `ch_axis={quantization_spec.ch_axis}` is not implemented in Quark. Please open an issue."
@@ -256,14 +247,12 @@ class Pack_4_bits(PackMethod):
         return tensor
 
     def _infer_tensor_shape(self, unpacked_shape: Tuple[int, ...]) -> Tuple[int, ...]:
-        out_features, in_features = unpacked_shape
-
+        shape_list = list(unpacked_shape)
         if self.qscheme == "per_group":
-            shape = (in_features, out_features // self.qparams_per_item)
-        else:
-            shape = (out_features, in_features // self.qparams_per_item)
-
-        return shape
+            # reverse the first dimennsion number to the last dimension number
+            shape_list[0], shape_list[-1] = shape_list[-1], shape_list[0]
+        shape_list[-1] = shape_list[-1] // self.qparams_per_item
+        return tuple(shape_list)
 
 
 class Pack_8_bits(PackMethod):

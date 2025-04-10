@@ -96,26 +96,11 @@ def main(args: argparse.Namespace) -> None:
     # 4. Quantization
     if not args.skip_quantization:
         # 4-1. Set quantization configuration
-        quant_config = get_config(
-            args.quant_scheme,
-            args.group_size,
-            args.model_dir,
-            args.kv_cache_dtype,
-            args.fp8_attention_quant,
-            args.exclude_layers,
-            args.pre_quantization_optimization,
-            args.pre_optimization_config_file_path,
-            args.quant_algo,
-            args.quant_algo_config_file_path,
-            model_type,
-            args.group_size_per_layer,
-            args.scale_format,
-            args.scale_calculation_mode,
-        )
-
+        quant_config = get_config(args, model_type)
         # 4-2. In-place replacement of model modules with quantized versions.
         quantizer = ModelQuantizer(quant_config, args.multi_device)
         model = quantizer.quantize_model(model, calib_dataloader)
+        args.exclude_layers = quantizer.config.exclude
 
     # 5. (Optional) Model freeze
     if not args.skip_quantization and (args.model_export is not None or args.params_save or args.torch_compile):
@@ -136,44 +121,14 @@ def main(args: argparse.Namespace) -> None:
                 raise ValueError("To export the quark_format format, you must use 'args.custom_mode=quark'")
             print("\n[INFO]: Exporting quark native json and pth...")
             with torch.no_grad():
-                quant_config = get_config(
-                    args.quant_scheme,
-                    args.group_size,
-                    args.model_dir,
-                    args.kv_cache_dtype,
-                    args.fp8_attention_quant,
-                    args.exclude_layers,
-                    args.pre_quantization_optimization,
-                    args.pre_optimization_config_file_path,
-                    args.quant_algo,
-                    args.quant_algo_config_file_path,
-                    model_type,
-                    args.group_size_per_layer,
-                    args.scale_format,
-                    args.scale_calculation_mode,
-                )
+                quant_config = get_config(args, model_type)
                 exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
 
         # Export option 2: hugging-face safetensors format
         if "hf_format" in args.model_export:
             print("\n[INFO]: Exporting hugging face format safetensors...")
             with torch.no_grad():
-                quant_config = get_config(
-                    args.quant_scheme,
-                    args.group_size,
-                    args.model_dir,
-                    args.kv_cache_dtype,
-                    args.fp8_attention_quant,
-                    quantizer.config.exclude,
-                    args.pre_quantization_optimization,
-                    args.pre_optimization_config_file_path,
-                    args.quant_algo,
-                    args.quant_algo_config_file_path,
-                    model_type,
-                    args.group_size_per_layer,
-                    args.scale_format,
-                    args.scale_calculation_mode,
-                )
+                quant_config = get_config(args, model_type)
                 exporter.export_safetensors_model(
                     model,
                     quant_config=quant_config,
@@ -266,6 +221,10 @@ if __name__ == "__main__":
     parser.add_argument("--scale_format", help="Scale format", default="e4m3", choices=["e4m3", "float32"])
     parser.add_argument("--scale_calculation_mode", help="Scale calculation mode", default="even", choices=["even", "floor", "ceil"])
 
+    # Argument for custom quantization
+    parser.add_argument("--fp8_attention_quant", action="store_true", help="Enable fp8 attention quantization")
+    parser.add_argument("--moe_experts_second_step_config", help="The second step quantization config for MoE experts weights.", type=str, default=None, choices=["w_int4_per_channel_sym"])
+
     # Argument for reloading
     parser.add_argument("--model_reload", help="safetensors or pth model reload", action="store_true")
     parser.add_argument("--import_model_dir", help="directory of hf or quark model")
@@ -301,7 +260,6 @@ if __name__ == "__main__":
     parser.add_argument("--num_eval_data", help="Number of samples for evaluation. The default value is -1, which means the entire dataset is used for evaluation.", type=int, default=-1)
     parser.add_argument("--num_fewshot", type=int, default=None, metavar="N", help="Number of examples in few-shot context")
     parser.add_argument("--apply_chat_template", action="store_true", help="Providing `--apply_chat_template` without an argument will apply the default chat template to the prompt.")
-    parser.add_argument("--fp8_attention_quant", action="store_true", help="Enable fp8 attention quantization")
     parser.add_argument("--use_mlperf_rouge", action="store_true")
     parser.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
     parser.add_argument("--use_tp", action="store_true", help="Enable tensor parallelism exclusively for model evaluation.")

@@ -75,6 +75,11 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "instella": ["lm_head"],
 }
 
+MOE_MODEL_NAME_EXPERTS_LAYERS_MAP = {
+    "deepseek": ["*.mlp.experts.*"],
+    "grok": ["*.moe_block.experts.*"]
+}
+
 MODEL_NAME_PATTERN_MAP = {
         "Mllama": "mllama",
         "Llama": "llama",

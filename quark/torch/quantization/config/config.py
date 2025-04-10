@@ -254,41 +254,66 @@ class QuantizationConfig:
     """
     A data class that specifies quantization configurations for different components of a module, allowing hierarchical control over how each tensor type is quantized.
 
-    :param Optional[QuantizationSpec] input_tensors: Input tensors quantization specification. If None, following the hierarchical quantization setup. e.g. If the input_tensors in layer_type_quant_config is None, the configuration from global_quant_config will be used instead. Defaults to None. If None in global_quant_config, input_tensors are not quantized.
-    :param Optional[QuantizationSpec] output_tensors: Output tensors quantization specification. Defaults to None. If None, the same as above.
-    :param Optional[QuantizationSpec] weight: The weights tensors quantization specification. Defaults to None. If None, the same as above.
-    :param Optional[QuantizationSpec] bias: The bias tensors quantization specification. Defaults to None. If None, the same as above.
+    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] input_tensors: Input tensors quantization specification. If None, following the hierarchical quantization setup. e.g. If the input_tensors in layer_type_quant_config is None, the configuration from global_quant_config will be used instead. Defaults to None. If None in global_quant_config, input_tensors are not quantized.
+    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] output_tensors: Output tensors quantization specification. Defaults to None. If None, the same as above.
+    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] weight: The weights tensors quantization specification. Defaults to None. If None, the same as above.
+    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] bias: The bias tensors quantization specification. Defaults to None. If None, the same as above.
     :param Optional[DeviceType] target_device: Configuration specifying the target device (e.g., CPU, GPU, IPU) for the quantized model.
-
     """
 
-    input_tensors: Optional[QuantizationSpec] = None
+    input_tensors: Optional[Union[QuantizationSpec, List[QuantizationSpec]]] = None
 
-    output_tensors: Optional[QuantizationSpec] = None
+    output_tensors: Optional[Union[QuantizationSpec, List[QuantizationSpec]]] = None
 
-    weight: Optional[QuantizationSpec] = None
+    weight: Optional[Union[QuantizationSpec, List[QuantizationSpec]]] = None
 
-    bias: Optional[QuantizationSpec] = None
+    bias: Optional[Union[QuantizationSpec, List[QuantizationSpec]]] = None
 
     target_device: Optional[DeviceType] = None
 
     def to_dict(self) -> Dict[str, Any]:
         from quark.torch.quantization.config.config_verification import check_and_adjust_quant_config
         self = check_and_adjust_quant_config(self)
+
+        def convert_spec_to_dict(
+            spec: Optional[Union[QuantizationSpec, List[QuantizationSpec]]]
+        ) -> Optional[Union[Dict[str, Any], List[Dict[str, Any]]]]:
+            if spec is None:
+                return None
+            elif isinstance(spec, list):
+                return [s.to_dict() for s in spec]
+            else:
+                return spec.to_dict()
+
         return {
-            "input_tensors": self.input_tensors.to_dict() if self.input_tensors is not None else None,
-            "output_tensors": self.output_tensors.to_dict() if self.output_tensors is not None else None,
-            "weight": self.weight.to_dict() if self.weight is not None else None,
-            "bias": self.bias.to_dict() if self.bias is not None else None,
+            "input_tensors": convert_spec_to_dict(self.input_tensors),
+            "output_tensors": convert_spec_to_dict(self.output_tensors),
+            "weight": convert_spec_to_dict(self.weight),
+            "bias": convert_spec_to_dict(self.bias),
             "target_device": self.target_device.value if self.target_device is not None else None
         }
 
     @classmethod
     def from_dict(cls, quantization_config: Dict[str, Any]) -> QuantizationConfig:
-        input_tensors = QuantizationSpec.from_dict(quantization_config["input_tensors"])
-        output_tensors = QuantizationSpec.from_dict(quantization_config["output_tensors"])
-        weight = QuantizationSpec.from_dict(quantization_config["weight"])
-        bias = QuantizationSpec.from_dict(quantization_config["bias"])
+
+        def convert_dict_to_spec(
+            config: Optional[Union[Dict[str, Any], List[Dict[str, Any]]]]
+        ) -> Optional[Union[QuantizationSpec, List[QuantizationSpec]]]:
+            if config is None:
+                return None
+            elif isinstance(config, list):
+                specs = [QuantizationSpec.from_dict(c) for c in config]
+                assert all(spec is not None for spec in specs), \
+                    "all quantization specs must be valid (not None)"
+                # Cast to remove Optional after we've verified no None values exist
+                return cast(List[QuantizationSpec], specs)
+            else:
+                return QuantizationSpec.from_dict(config)
+
+        input_tensors = convert_dict_to_spec(quantization_config["input_tensors"])
+        output_tensors = convert_dict_to_spec(quantization_config["output_tensors"])
+        weight = convert_dict_to_spec(quantization_config["weight"])
+        bias = convert_dict_to_spec(quantization_config["bias"])
 
         # TODO: Deprecate legacy configuration.
         # Legacy (quark<1.0) saved quantization_config does not have the key `"target_device"`.
@@ -571,6 +596,7 @@ class FP8E4M3PerTensorSpec(DataTypeSpec):
     scale_type: Optional[str] = None
     round_method: Optional[str] = None
     is_dynamic: Optional[bool] = None
+    is_scale_quant: bool = False
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp8_e4m3,
@@ -579,7 +605,8 @@ class FP8E4M3PerTensorSpec(DataTypeSpec):
                                 scale_type=get_scale_type(self.scale_type),
                                 round_method=get_round_method(self.round_method),
                                 qscheme=QSchemeType.per_tensor,
-                                is_dynamic=self.is_dynamic)
+                                is_dynamic=self.is_dynamic,
+                                is_scale_quant=self.is_scale_quant)
 
 
 @dataclass
@@ -981,6 +1008,7 @@ class QuantizationSpec:
     :param Optional[RoundType] round_method: The rounding method during quantization, such as half_even. If None, it defers to a higher-level or default method. Default is None.
     :param Optional[ScaleType] scale_type: Defines the scale type to be used for quantization, like power of two or float. If None, it defers to a higher-level setting or uses a default method. Default is None.
     :param Optional[Dtype] mx_element_dtype: Defines the data type to be used for the element type when using mx datatypes, the shared scale effectively uses FP8 E8M0.
+    :param Optional[bool] is_scale_quant: Indicates whether this spec is for quantizing scales rather than tensors. Default is False.
     """
 
     ###################################################################################################
@@ -1024,6 +1052,10 @@ class QuantizationSpec:
     # Quantization zero point Specification for Dtype
     zero_point_type: Optional[ZeroPointType] = ZeroPointType.int32
 
+    ###################################################################################################
+    # Indicates whether this spec is for quantizing scales rather than tensors
+    is_scale_quant: bool = False
+
     def __post_init__(self) -> None:
         self._verify_config()
 
@@ -1052,7 +1084,8 @@ class QuantizationSpec:
             "scale_format": self.scale_format,
             "scale_calculation_mode": self.scale_calculation_mode,
             "mx_element_dtype": self.mx_element_dtype.name if self.mx_element_dtype is not None else None,
-            "observer_cls": self.observer_cls.__name__ if self.observer_cls is not None else None
+            "observer_cls": self.observer_cls.__name__ if self.observer_cls is not None else None,
+            "is_scale_quant": self.is_scale_quant
         }
 
     @classmethod
@@ -1117,19 +1150,23 @@ class QuantizationSpec:
             # quark<1.0 used not to save the `observer_cls` in `QuantizationSpec.to_dict()`.
             observer_cls = PlaceholderObserver
 
-        return cls(dtype=dtype,
-                   is_dynamic=is_dynamic,
-                   qscheme=qscheme,
-                   ch_axis=ch_axis,
-                   group_size=group_size,
-                   is_mx_scale_constraint=is_mx_scale_constraint,
-                   symmetric=symmetric,
-                   round_method=round_method,
-                   scale_type=scale_type,
-                   scale_format=scale_format,
-                   scale_calculation_mode=scale_calculation_mode,
-                   mx_element_dtype=mx_element_dtype,
-                   observer_cls=observer_cls)  # type: ignore[arg-type]
+        is_scale_quant = config_dict.get("is_scale_quant", False)
+
+        return cls(
+            dtype=dtype,
+            is_dynamic=is_dynamic,
+            qscheme=qscheme,
+            ch_axis=ch_axis,
+            group_size=group_size,
+            is_mx_scale_constraint=is_mx_scale_constraint,
+            symmetric=symmetric,
+            round_method=round_method,
+            scale_type=scale_type,
+            scale_format=scale_format,
+            scale_calculation_mode=scale_calculation_mode,
+            mx_element_dtype=mx_element_dtype,
+            observer_cls=observer_cls,  # type: ignore[arg-type]
+            is_scale_quant=is_scale_quant)
 
 
 @dataclass

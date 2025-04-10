@@ -149,6 +149,8 @@ def get_weight_qspec(quantization_config: Optional[QuantizationConfig]) -> Optio
         return None
     if quantization_config.weight is None:
         return None
+    assert isinstance(quantization_config.weight, QuantizationSpec), \
+        "weight quantization spec should be a QuantizationSpec instance"
     quantization_spec: QuantizationSpec = quantization_config.weight
     return quantization_spec
 
@@ -158,6 +160,8 @@ def get_bias_qspec(quantization_config: Optional[QuantizationConfig]) -> Optiona
         return None
     if quantization_config.bias is None:
         return None
+    assert isinstance(quantization_config.bias, QuantizationSpec), \
+        "bias quantization spec should be a QuantizationSpec instance"
     quantization_spec: QuantizationSpec = quantization_config.bias
     return quantization_spec
 
@@ -167,6 +171,8 @@ def get_input_act_qspec(quantization_config: Optional[QuantizationConfig]) -> Op
         return None
     if quantization_config.input_tensors is None:
         return None
+    assert isinstance(quantization_config.input_tensors, QuantizationSpec), \
+        "input quantization spec should be a QuantizationSpec instance"
     quantization_spec: QuantizationSpec = quantization_config.input_tensors
     return quantization_spec
 
@@ -176,6 +182,8 @@ def get_output_act_qspec(quantization_config: Optional[QuantizationConfig]) -> O
         return None
     if quantization_config.output_tensors is None:
         return None
+    assert isinstance(quantization_config.output_tensors, QuantizationSpec), \
+        "output quantization spec should be a QuantizationSpec instance"
     quantization_spec: QuantizationSpec = quantization_config.output_tensors
     return quantization_spec
 

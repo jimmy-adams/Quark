@@ -104,3 +104,14 @@ def check_supported_model_and_config(model: torch.fx.GraphModule, config: Config
         raise NotImplementedError(
             "Quark quantizer in graph mode does not support non-flattened graphs that use `call_module` nodes within the graph, but the provided graph contains `call_module` nodes. Please use a flattened graph, typically obtained with `torch.export.export` (reference: https://pytorch.org/docs/stable/export.html), or please open an issue."
         )
+
+    if config.global_quant_config is not None:
+        global_quant_config = config.global_quant_config
+        quant_specs = [
+            global_quant_config.input_tensors, global_quant_config.output_tensors, global_quant_config.weight,
+            global_quant_config.bias
+        ]
+        if any(isinstance(spec, list) for spec in quant_specs):
+            raise NotImplementedError(
+                "Quark quantizer in graph mode does not support sequence of quantization specs, but got a list of quantization specs in global quant config. Please use eager mode quantization for now."
+            )

@@ -24,7 +24,9 @@ def _create_fakequantize_from_qspec(quantization_spec: Optional[QuantizationSpec
     """
     assert quantization_spec is not None
     assert isinstance(quantization_spec, QuantizationSpec)
-    return FakeQuantizeBase.get_fake_quantize(quantization_spec)
+    quantizer = FakeQuantizeBase.get_fake_quantize(quantization_spec)
+    assert isinstance(quantizer, FakeQuantizeBase), "quantizer should be a FakeQuantizeBase instance"
+    return quantizer
 
 
 def _get_node_to_fakequantize_map(

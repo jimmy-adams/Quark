@@ -3,20 +3,20 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Optional, List, Dict, Tuple, Union
+from typing import Any, Optional, List, Dict, Tuple, Union, cast
 import torch
+import re
 from torch import nn
 from torch.nn.parameter import Parameter
 from torch.nn import functional as F
 import torch.version
-from quark.torch.quantization.config.config import QuantizationConfig
+from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.utils.pack import create_pack_method
 from quark.torch.quantization.config.type import QSchemeType
-from quark.torch.export.constants import AWQ_LOAD_MAP, LOAD_MAP, SAVE_MAP, AWQ_SAVE_MAP
-from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase
-from collections import OrderedDict
+from quark.torch.export.constants import AWQ_LOAD_MAP, AWQ_SAVE_MAP
+from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer, get_real_quantizer
 from torch.distributed._tensor import distribute_tensor, DTensor, Replicate
 from quark.torch.utils.device import e4m3fn_to_e4m3fnuz
 
@@ -47,17 +47,17 @@ def normalize_e4m3fn_to_e4m3fnuz(weight: torch.Tensor,
     return weight, qinput, weight_scale, input_scale
 
 
-class QparamsOperator(torch.nn.Linear):
+class QparamsOperator(torch.nn.Module):
 
-    def __init__(self, in_features: int, out_features: int, bias: bool) -> None:
-        super(QparamsOperator, self).__init__(in_features, out_features, bias)
-        self.weight_quantizer: Optional[RealQuantizerBase] = None
-        self.bias_quantizer: Optional[RealQuantizerBase] = None
-        self.input_quantizer: Optional[RealQuantizerBase] = None
-        self.output_quantizer: Optional[RealQuantizerBase] = None
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.weight_quantizer: Union[RealQuantizerBase, SequentialRealQuantizer, None] = None
+        self.bias_quantizer: Union[RealQuantizerBase, SequentialRealQuantizer, None] = None
+        self.input_quantizer: Union[RealQuantizerBase, SequentialRealQuantizer, None] = None
+        self.output_quantizer: Union[RealQuantizerBase, SequentialRealQuantizer, None] = None
 
 
-class QParamsLinear(QparamsOperator):
+class QParamsLinear(torch.nn.Linear, QparamsOperator):
 
     def __init__(self,
                  linear: nn.Linear,
@@ -65,7 +65,7 @@ class QParamsLinear(QparamsOperator):
                  pack_method: Optional[str] = "reorder",
                  quant_config: Optional[QuantizationConfig] = None):
         bias = True if linear.bias is not None else False
-        super().__init__(linear.in_features, linear.out_features, bias)
+        super(QParamsLinear, self).__init__(linear.in_features, linear.out_features, bias)
 
         reorder = True if pack_method == "reorder" else False
         self._custom_mode: str = custom_mode
@@ -76,140 +76,172 @@ class QParamsLinear(QparamsOperator):
                            linear: nn.Linear,
                            reorder: bool,
                            quant_config: Optional[QuantizationConfig] = None) -> None:
+        """Initialize QParamsLinear from either a QuantLinear or nn.Linear module.
+
+        Args:
+            linear: Input linear module (QuantLinear or nn.Linear)
+            reorder: Whether to reorder parameters
+            quant_config: Optional quantization configuration
+        """
         if isinstance(linear, QuantLinear) and quant_config is None:
-            if linear.weight.device != torch.device("meta"):
-                self.weight: torch.nn.Parameter = torch.nn.Parameter(linear.weight)  # Keep it in the CPU.
-                self.bias = linear.bias
-                device = linear.weight.device
-            else:  # we can copy it directly, don't care device because just export.
-                self.weight = torch.nn.Parameter(linear._hf_hook.weights_map["weight"].data)
-                self.bias = torch.nn.Parameter(
-                    linear._hf_hook.weights_map["bias"].data) if linear.bias is not None else None
-                device = linear._hf_hook.execution_device
-
-            # We always pass `torch.float32` as `float_dtype` for now, meaning that
-            # initialized scales will always be in float32, even if serialized in float16.
-            # Although suboptimal, in case float32 scales are used and the pre-loaded model is in float16,
-            # we can not rely on e.g. `linear.weight.dtype`, as later on `load_state_dict` would load fp32 scales
-            # into fp16 instanciated parameters.
-            float_dtype = torch.float32
-
-            if linear.weight_qspec is not None and linear.weight_quantizer is not None:
-                self.weight_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=linear.weight_qspec,
-                                                                              quantizer=linear.weight_quantizer,
-                                                                              reorder=reorder,
-                                                                              real_quantized=True,
-                                                                              device=device,
-                                                                              float_dtype=float_dtype)
-
-            if linear.bias_qspec is not None and linear.bias_quantizer is not None:
-                self.bias_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=linear.bias_qspec,
-                                                                            quantizer=linear.bias_quantizer,
-                                                                            reorder=reorder,
-                                                                            real_quantized=True,
-                                                                            device=device,
-                                                                            float_dtype=float_dtype)
-
-            if linear.input_qspec is not None and linear.input_quantizer is not None:
-                self.input_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=linear.input_qspec,
-                                                                             quantizer=linear.input_quantizer,
-                                                                             reorder=reorder,
-                                                                             real_quantized=False,
-                                                                             device=device,
-                                                                             float_dtype=float_dtype)
-
-            if linear.output_qspec is not None and linear.output_quantizer is not None:
-                self.output_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=linear.output_qspec,
-                                                                              quantizer=linear.output_quantizer,
-                                                                              reorder=reorder,
-                                                                              real_quantized=False,
-                                                                              device=device,
-                                                                              float_dtype=float_dtype)
-            self._real_quantize()
+            self._init_from_quantlinear(linear, reorder)
         elif isinstance(linear, nn.Linear) and quant_config is not None:
-            device = linear.weight.device
-            float_dtype = torch.float32
-            in_features = linear.in_features
-            out_features = linear.out_features
-
-            if linear.bias is not None:
-                self.bias = torch.nn.Parameter(torch.empty((out_features, ), device=device, dtype=float_dtype),
-                                               requires_grad=False)
-            else:
-                self.bias = None
-
-            # create weight, scale, zeropoint and initialize weight quantized parameters with correct shape, dtype.
-            # TODO: weight uses infer_packed_shape func , what about sacle zeropoint
-            if quant_config.weight is not None:
-                if quant_config.weight.is_dynamic:
-                    raise ValueError(
-                        "Dynamic quantization is not supported for weight in `QParamsLinear`, got quant_config.weight.is_dynamic=True."
-                    )
-                quant_torch_dtype = quant_config.weight.dtype.to_torch_packed_dtype()
-                pack_method = create_pack_method(
-                    qscheme=quant_config.weight.qscheme.value,  # type: ignore[union-attr]
-                    dtype=quant_config.weight.dtype.value)
-
-                # Retrieve the quantized weight shape. For example, int4/uint4 does packing on torch.int32.
-                weight_shape, scale_shape, zero_point_shape = pack_method.infer_packed_shape(
-                    unpacked_shape=(out_features, in_features),
-                    quantization_spec=quant_config.weight,
-                    legacy=False,
-                    custom_mode=self._custom_mode)
-
-                self.weight = torch.nn.Parameter(torch.empty(weight_shape, device=device, dtype=quant_torch_dtype),
-                                                 requires_grad=False)
-                self.weight_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=quant_config.weight,
-                                                                              quantizer=None,
-                                                                              reorder=reorder,
-                                                                              real_quantized=True,
-                                                                              device=device,
-                                                                              scale_shape=scale_shape,
-                                                                              zero_point_shape=zero_point_shape,
-                                                                              float_dtype=float_dtype)
-            else:
-                self.weight = torch.nn.Parameter(torch.empty((out_features, in_features),
-                                                             device=device,
-                                                             dtype=float_dtype),
-                                                 requires_grad=False)
-
-            # Initialize bias quantized parameters with correct shape, dtype.
-            if quant_config.bias is not None:
-                assert (quant_config.bias.qscheme == QSchemeType.per_tensor or quant_config.bias.is_dynamic), \
-                    "Reloading a quantized model using QParamsLinear with the bias quantized per channel or per group is not supported."
-                self.bias_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=quant_config.bias,
-                                                                            quantizer=None,
-                                                                            reorder=reorder,
-                                                                            real_quantized=True,
-                                                                            device=device,
-                                                                            float_dtype=float_dtype)
-                if hasattr(self.bias_quantizer, "transpose_scale"):
-                    # bias need not transpose_scale
-                    self.bias_quantizer.transpose_scale = False  # type: ignore
-
-            # Initialize input quantized parameters with correct shape, dtype.
-            if quant_config.input_tensors is not None:
-                assert (quant_config.input_tensors.qscheme == QSchemeType.per_tensor or quant_config.input_tensors.is_dynamic), \
-                    "Reloading a quantized model using QParamsLinear with the input static quantized per channel or per group is not supported. Please open an issue."
-                self.input_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=quant_config.input_tensors,
-                                                                             quantizer=None,
-                                                                             reorder=reorder,
-                                                                             real_quantized=False,
-                                                                             device=device,
-                                                                             float_dtype=float_dtype)
-
-            # Initialize output quantized parameters with correct shape, dtype.
-            if quant_config.output_tensors is not None:
-                assert (quant_config.output_tensors.qscheme == QSchemeType.per_tensor or quant_config.output_tensors.is_dynamic), \
-                    "Reloading a quantized model using QParamsLinear with the output static quantized per channel or per group is not supported. Please open an issue."
-                self.output_quantizer = RealQuantizerBase.from_fake_quantizer(qspec=quant_config.output_tensors,
-                                                                              quantizer=None,
-                                                                              reorder=reorder,
-                                                                              real_quantized=False,
-                                                                              device=device,
-                                                                              float_dtype=float_dtype)
+            self._init_from_linear(linear, reorder, quant_config)
         else:
             raise ValueError(f"Unsupported module type: {type(linear)}")
+
+    def _init_from_quantlinear(self, linear: QuantLinear, reorder: bool) -> None:
+        if linear.weight.device != torch.device("meta"):
+            self.weight: torch.nn.Parameter = torch.nn.Parameter(linear.weight)  # Keep it in the CPU.
+            self.bias = linear.bias if linear.bias is not None else None
+            device = linear.weight.device
+        else:  # we can copy it directly, don't care device because just export.
+            self.weight = torch.nn.Parameter(linear._hf_hook.weights_map["weight"].data)
+            self.bias = torch.nn.Parameter(
+                linear._hf_hook.weights_map["bias"].data) if linear.bias is not None else None
+            device = linear._hf_hook.execution_device
+
+        float_dtype = torch.float32
+
+        # Initialize quantizers if they exist
+        quantizer_configs = [("weight", linear.weight_qspec, linear.weight_quantizer, True),
+                             ("bias", linear.bias_qspec, linear.bias_quantizer, True),
+                             ("input", linear.input_qspec, linear.input_quantizer, False),
+                             ("output", linear.output_qspec, linear.output_quantizer, False)]
+
+        for name, qspec, quantizer, real_quantized in quantizer_configs:
+            if qspec is not None and quantizer is not None:
+                setattr(
+                    self, f"{name}_quantizer",
+                    get_real_quantizer(qspec=qspec,
+                                       quantizer=quantizer,
+                                       reorder=reorder,
+                                       real_quantized=real_quantized,
+                                       device=device,
+                                       float_dtype=float_dtype))
+        self._real_quantize()
+
+    def _init_from_linear(self, linear: nn.Linear, reorder: bool, quant_config: QuantizationConfig) -> None:
+        device = linear.weight.device
+        float_dtype = torch.float32
+        in_features = linear.in_features
+        out_features = linear.out_features
+
+        # Initialize bias
+        if linear.bias is not None:
+            self.bias = torch.nn.Parameter(torch.empty((out_features, ), device=device, dtype=float_dtype),
+                                           requires_grad=False)
+        else:
+            self.bias = None
+
+        # Initialize weight and weight quantizer
+        if quant_config.weight is not None:
+            weight_configs = [quant_config.weight] if not isinstance(quant_config.weight, list) else quant_config.weight
+            assert all(weight_spec.is_dynamic is not True for weight_spec in weight_configs), \
+                "Dynamic quantization is not supported for weight in `QParamsLinear`, " \
+                "got quant_config.weight.is_dynamic=True."
+            self._init_weight_quantizer(linear, quant_config.weight, reorder, device, float_dtype)
+        else:
+            self.weight = torch.nn.Parameter(torch.empty((out_features, in_features), device=device, dtype=float_dtype),
+                                             requires_grad=False)
+
+        # Initialize other quantizers
+        self._init_other_quantizers(quant_config, reorder, device, float_dtype)
+
+    def _init_weight_quantizer(self, linear: nn.Linear, weight_spec: Union[QuantizationSpec, List[QuantizationSpec]],
+                               reorder: bool, device: torch.device, float_dtype: torch.dtype) -> None:
+        weight_specs = [weight_spec] if not isinstance(weight_spec, list) else weight_spec
+
+        weight_shapes: List[Tuple[int, ...]] = []
+        scale_shapes: List[Tuple[int, ...]] = []
+        zero_point_shapes: List[Tuple[int, ...]] = []
+        quant_torch_dtypes: List[torch.dtype] = []
+        last_tensor_quantizer_index = 0
+        for i, spec in enumerate(weight_specs):
+            # record the index of the last tensor quantizer
+            if not spec.is_scale_quant:
+                last_tensor_quantizer_index = i
+            quant_torch_dtype = spec.dtype.to_torch_packed_dtype()
+            pack_method = create_pack_method(
+                qscheme=spec.qscheme.value,  # type: ignore[union-attr]
+                dtype=spec.dtype.value)
+
+            # for scale quant, the quantized tensor is the scale tensor of the previous quantizer
+            # so we need to get the scale shape of the previous quantizer
+            unpacked_shape = (linear.out_features,
+                              linear.in_features) if not spec.is_scale_quant else scale_shapes[i - 1]
+            weight_shape, scale_shape, zero_point_shape = pack_method.infer_packed_shape(unpacked_shape=unpacked_shape,
+                                                                                         quantization_spec=spec,
+                                                                                         legacy=False,
+                                                                                         custom_mode=self._custom_mode)
+            weight_shapes.append(weight_shape)
+            scale_shapes.append(scale_shape)
+            zero_point_shapes.append(zero_point_shape)
+            quant_torch_dtypes.append(quant_torch_dtype)
+        # the quantized weight shape is determined by the last tensor quantizer
+        weight_shape = weight_shapes[last_tensor_quantizer_index]
+        quant_torch_dtype = quant_torch_dtypes[last_tensor_quantizer_index]
+        self.weight = torch.nn.Parameter(torch.empty(weight_shape, device=device, dtype=quant_torch_dtype),
+                                         requires_grad=False)
+
+        s_shape: Union[Tuple[int, ...], List[Tuple[int, ...]]] = scale_shapes[0] if isinstance(
+            weight_spec, QuantizationSpec) else scale_shapes
+        zp_shape: Union[Tuple[int, ...], List[Tuple[int, ...]]] = zero_point_shapes[0] if isinstance(
+            weight_spec, QuantizationSpec) else zero_point_shapes
+        self.weight_quantizer: Union[RealQuantizerBase,
+                                     SequentialRealQuantizer] = get_real_quantizer(qspec=weight_spec,
+                                                                                   quantizer=None,
+                                                                                   reorder=reorder,
+                                                                                   real_quantized=True,
+                                                                                   device=device,
+                                                                                   scale_shape=s_shape,
+                                                                                   zero_point_shape=zp_shape,
+                                                                                   float_dtype=float_dtype)
+
+    def _init_other_quantizers(self, quant_config: QuantizationConfig, reorder: bool, device: torch.device,
+                               float_dtype: torch.dtype) -> None:
+        # Define quantizer configurations
+        quantizer_specs = {
+            'bias': {
+                'spec': quant_config.bias,
+                'real_quantized': True
+            },
+            'input': {
+                'spec': quant_config.input_tensors,
+                'real_quantized': False
+            },
+            'output': {
+                'spec': quant_config.output_tensors,
+                'real_quantized': False
+            }
+        }
+
+        for name, config in quantizer_specs.items():
+            spec = config['spec']
+            spec = cast(Optional[Union[QuantizationSpec, List[QuantizationSpec]]], spec)
+            if spec is not None:
+                # Validate quantization scheme
+                error_msg = (f"Reloading a quantized model using QParamsLinear with the {name} "
+                             "static quantized per channel or per group is not supported. "
+                             "Please open an issue.")
+
+                specs: List[QuantizationSpec] = [spec] if not isinstance(spec, list) else spec
+                assert all(spec.qscheme == QSchemeType.per_tensor or spec.is_dynamic for spec in specs), error_msg
+
+                # Create quantizer
+                quantizer = get_real_quantizer(qspec=spec,
+                                               quantizer=None,
+                                               reorder=reorder,
+                                               real_quantized=bool(config["real_quantized"]),
+                                               device=device,
+                                               float_dtype=float_dtype)
+
+                # Handle transpose_scale for bias quantizer
+                if name == "bias" and hasattr(quantizer, "transpose_scale"):
+                    quantizer.transpose_scale = False  # type: ignore
+
+                # Set the quantizer
+                setattr(self, f"{name}_quantizer", quantizer)
 
     @classmethod
     def from_module(
@@ -418,6 +450,7 @@ class QParamsLinear(QparamsOperator):
         '''
         Calls `_to_real_quantize_params` to do weight and bias real quantization on low-bit datatypes, and calls `pack_qinfo` to do scale and zero_point packing.
         '''
+        # the order of maybe_transpose_scale and pack_zero_point could not be changed
         self._to_real_quantize_params()
         self.pack_qinfo()
 
@@ -425,12 +458,12 @@ class QParamsLinear(QparamsOperator):
         '''
         Calls `to_real_quantize_params` of real_quantizer to do weight and bias real quantization on low-bit datatypes
         '''
-        if self.weight_quantizer is not None and self.weight_quantizer.qspec.is_dynamic is False:
+        if self.weight_quantizer is not None and self.weight_quantizer.is_dynamic is False:
             w_res = self.weight_quantizer.to_real_quantize_params(self.weight)
             self.weight = nn.Parameter(w_res, requires_grad=False)
 
         # Replaces the high-precision fake quantized bias (QDQ) by a low-precision bias.
-        if self.bias is not None and self.bias_quantizer is not None and self.bias_quantizer.qspec.is_dynamic is False:
+        if self.bias is not None and self.bias_quantizer is not None and self.bias_quantizer.is_dynamic is False:
             b_res = self.bias_quantizer.to_real_quantize_params(self.bias)
             self.bias = nn.Parameter(b_res, requires_grad=False)
 
@@ -438,95 +471,75 @@ class QParamsLinear(QparamsOperator):
         '''
         Calls `RealQuantizer.pack_zero_point`` and `RealQuantizer.maybe_transpose_scale` to do scale, zero_point packing if required.
         '''
-        if self.weight_quantizer is not None:
-            self.weight_quantizer.pack_zero_point()
-            self.weight_quantizer.maybe_transpose_scale()
-        if self.bias_quantizer is not None:
-            self.bias_quantizer.pack_zero_point()
-            self.bias_quantizer.maybe_transpose_scale()
-        if self.input_quantizer is not None:
-            self.input_quantizer.pack_zero_point()
-            self.input_quantizer.maybe_transpose_scale()
-        if self.output_quantizer is not None:
-            self.output_quantizer.pack_zero_point()
-            self.output_quantizer.maybe_transpose_scale()
+        quantizers_names = ["weight_quantizer", "bias_quantizer", "input_quantizer", "output_quantizer"]
+        for name in quantizers_names:
+            quantizer = getattr(self, f"{name}", None)
+            if quantizer is not None:
+                # the order of maybe_transpose_scale and pack_zero_point could not be changed
+                quantizer.maybe_transpose_scale()
+                quantizer.pack_zero_point()
 
     def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:
         # Save scale, zeropoint of realquantizer directly at the qparamlinear level.
         # Since the recursive call of `state_dict`, Overloading `_save_to_state_dict` can not prevent real_quantizer from calling its `_save_to_state_dict`.
-        if self._custom_mode == "awq":
-            name_map = AWQ_SAVE_MAP
-        elif self._custom_mode == "fp8" or self._custom_mode == "quark":
-            name_map = SAVE_MAP
-        else:
-            raise ValueError(f"Not supported custom_mode{self._custom_mode}")
+        destination = super().state_dict(*args, destination=destination, prefix=prefix, keep_vars=keep_vars)
+        params_names = [
+            "weight_quantizer.*scale", "bias_quantizer.*scale", "input_quantizer.*scale", "output_quantizer.*scale"
+        ]
+        for param_name in params_names:
+            # find all keys that both contains prefix string and param_name, param_name is a regex
+            keys = [key for key in destination.keys() if re.match(prefix + param_name, key)]
+            if len(keys) == 0:
+                continue
+            index_keys = [key.split(".")[-2] for key in keys]
+            if len(keys) == 1 and not index_keys[0].isdigit():
+                tensor_name = index_keys[0].split("_")[-2]
+                destination[prefix + tensor_name + "_" + "scale"] = destination[keys[0]]
+                # replace the last "scale" in keys[0] with "zero_point"
+                zero_point_key = keys[0].rsplit(".", 1)[0] + ".zero_point"
+                if zero_point_key in destination:
+                    destination[prefix + tensor_name + "_" + "zero_point"] = destination[zero_point_key]
+                    del destination[zero_point_key]
+                del destination[keys[0]]
+            elif all(index_key.isdigit() for index_key in index_keys):
+                # sort keys by index_keys from small to large
+                keys = [x for _, x in sorted(zip(index_keys, keys), key=lambda pair: pair[0])]
+                tensor_name = keys[0].split(".")[-3].split("_")[-2]
+                for i, key in enumerate(keys):
+                    if i == 0:
+                        suffix = ""
+                    else:
+                        suffix = "_" + str(i + 1)
+                    destination[prefix + tensor_name + "_" + "scale" + suffix] = destination[key]
+                    # replace the last "scale" in key with "zero_point"
+                    zero_point_key = key.rsplit(".", 1)[0] + ".zero_point"
+                    if zero_point_key in destination:
+                        destination[prefix + tensor_name + "_" + "zero_point" + suffix] = destination[zero_point_key]
+                        del destination[zero_point_key]
+                    del destination[key]
 
-        if destination is None:  # pragma: no cover
-            destination = OrderedDict()
-            destination._metadata = OrderedDict()
-        # seperate scale from tensor when mx
-        is_mx_export = self.weight_quantizer is not None and self.weight_quantizer.qspec.dtype.value == "mx"
-        if self.weight_quantizer is not None and is_mx_export:
+        if self._custom_mode == "awq":
+            for quark_name, awq_name in AWQ_SAVE_MAP.items():
+                for key in list(destination.keys()):
+                    if (prefix + quark_name) == key:
+                        destination[prefix + awq_name] = destination[key]
+                        del destination[key]
+
+        is_mx_export = self.weight_quantizer is not None and \
+            not isinstance(self.weight_quantizer, SequentialRealQuantizer) and \
+            self.weight_quantizer.qspec.dtype.value == "mx"
+        if is_mx_export:
+            assert self.weight_quantizer.qspec.mx_element_dtype is not None, \
+                "mx_element_dtype should not be None"
             mx_element_dtype = self.weight_quantizer.qspec.mx_element_dtype.value
             reshape_shape = 17 if mx_element_dtype == "fp4" else 25
             scale_weight_shape = list(self.weight.shape)
             scale_weight = self.weight.reshape(-1, reshape_shape)
             scale = scale_weight[:, :1].reshape(scale_weight_shape[0], -1).contiguous()
             weight = scale_weight[:, 1:].reshape(scale_weight_shape[0], -1).contiguous()
+            destination[prefix + "weight"] = weight
+            destination[prefix + "weight_scale"] = 2**scale.view(torch.int8).to(torch.float32)
 
-            destination[prefix + name_map["weight"]] = weight
-            destination[prefix + name_map["weight_scale"]] = 2**scale.view(torch.int8).to(torch.float32)
-
-        if self.weight is not None and not is_mx_export:
-            destination[prefix + name_map["weight"]] = self.weight if keep_vars else self.weight.detach()
-        if self.bias is not None:
-            destination[prefix + "bias"] = self.bias if keep_vars else self.bias.detach()
-
-        # scales and zero_points
-        if self.weight_quantizer is not None and self.weight_quantizer.qspec.is_dynamic is False and not is_mx_export:
-            if hasattr(self.weight_quantizer, "scale") and self.weight_quantizer.scale is not None:
-                destination[prefix + name_map[
-                    "weight_scale"]] = self.weight_quantizer.scale if keep_vars else self.weight_quantizer.scale.detach(
-                    )
-            if hasattr(self.weight_quantizer, "zero_point") and self.weight_quantizer.zero_point is not None:
-                destination[prefix + name_map[
-                    "weight_zero_point"]] = self.weight_quantizer.zero_point if keep_vars else self.weight_quantizer.zero_point.detach(
-                    )
-
-        # TODO: Does bias get special treatment in awq cases?
-        if self.bias_quantizer is not None and self.bias_quantizer.qspec.is_dynamic is False:
-            if self.bias_quantizer.scale is not None:
-                destination[
-                    prefix +
-                    "bias_scale"] = self.bias_quantizer.scale if keep_vars else self.bias_quantizer.scale.detach()
-            if self.bias_quantizer.zero_point is not None:
-                destination[
-                    prefix +
-                    "bias_zero_point"] = self.bias_quantizer.zero_point if keep_vars else self.bias_quantizer.zero_point.detach(
-                    )
-        if self.input_quantizer is not None and self.input_quantizer.qspec.is_dynamic is False:
-            if self.input_quantizer.scale is not None:
-                destination[
-                    prefix +
-                    "input_scale"] = self.input_quantizer.scale if keep_vars else self.input_quantizer.scale.detach()
-            if self.input_quantizer.zero_point is not None:
-                destination[
-                    prefix +
-                    "input_zero_point"] = self.input_quantizer.zero_point if keep_vars else self.input_quantizer.zero_point.detach(
-                    )
-        if self.output_quantizer is not None and self.output_quantizer.qspec.is_dynamic is False:
-            if self.output_quantizer.scale is not None:
-                destination[
-                    prefix +
-                    "output_scale"] = self.output_quantizer.scale if keep_vars else self.output_quantizer.scale.detach(
-                    )
-            if self.output_quantizer.zero_point is not None:
-                destination[
-                    prefix +
-                    "output_zero_point"] = self.output_quantizer.zero_point if keep_vars else self.output_quantizer.zero_point.detach(
-                    )
-        if hasattr(self, "weight_scale1") and self.weight_scale1 is not None:
-            destination[prefix + "weight_scale1"] = self.weight_scale1 if keep_vars else self.weight_scale1.detach()
         return destination
 
     def _load_from_state_dict(
@@ -539,26 +552,52 @@ class QParamsLinear(QparamsOperator):
         unexpected_keys: List[str],
         error_msgs: List[str],
     ) -> None:
-        if self._custom_mode == "awq":
-            rename_map = AWQ_LOAD_MAP
-        else:
-            rename_map = LOAD_MAP
-        keys = list(state_dict.keys())
+        scale_quantizer_map = {
+            "weight_scale*": "weight_quantizer",
+            "bias_scale*": "bias_quantizer",
+            "input_scale*": "input_quantizer",
+            "output_scale*": "output_quantizer"
+        }
+        for scale_key, quantizer_name in scale_quantizer_map.items():
+            keys = [key for key in state_dict.keys() if re.match(prefix + scale_key, key)]
+            if len(keys) == 0:
+                continue
+            # Sort: non-numbered keys first, then numbered keys by numerical order
+            # for example, if keys is ["weight_scale_1", "weight_scale_2", "weight_scale"],
+            # the sorted keys should be ["weight_scale", "weight_scale_1", "weight_scale_2"]
+            sorted_keys = sorted(keys, key=lambda x: int(x.split("_")[-1]) if x.split("_")[-1].isdigit() else 0)
+            quantizer = getattr(self, quantizer_name, None)
+            if quantizer is not None:
+                if isinstance(quantizer, RealQuantizerBase):
+                    real_key = prefix + quantizer_name + ".scale"
+                    state_dict[real_key] = state_dict[sorted_keys[0]]
+                    del state_dict[sorted_keys[0]]
+                    zero_point_key = prefix + sorted_keys[0].split(".")[-1].replace("scale", "zero_point")
+                    if zero_point_key in state_dict and getattr(quantizer, "zero_point", None) is not None:
+                        real_zero_point_key = prefix + quantizer_name + ".zero_point"
+                        state_dict[real_zero_point_key] = state_dict[zero_point_key]
+                        del state_dict[zero_point_key]
+                elif isinstance(quantizer, SequentialRealQuantizer):
+                    key_index = 0
+                    for i, module in enumerate(quantizer):
+                        real_key = prefix + quantizer_name + "." + str(i) + ".scale"
+                        if getattr(module, "scale", None) is not None and module.has_static_scale():
+                            state_dict[real_key] = state_dict[sorted_keys[key_index]]
+                            del state_dict[sorted_keys[key_index]]
+                            zero_point_key = prefix + sorted_keys[key_index].split(".")[-1].replace(
+                                "scale", "zero_point")
+                            if zero_point_key in state_dict and getattr(module, "zero_point", None) is not None:
+                                real_zero_point_key = prefix + quantizer_name + "." + str(i) + ".zero_point"
+                                state_dict[real_zero_point_key] = state_dict[zero_point_key]
+                                del state_dict[zero_point_key]
+                            key_index += 1
 
-        for name in keys:
-            full_name = name
-            # is None represent common custom_mode
-            to_remap = name[len(prefix):]
-            if rename_map is not None and to_remap in rename_map:
-                suffix = rename_map[to_remap]
-                full_name = prefix + suffix
-            param = state_dict[name]
-            # Backward compatibility: loading 1-dim tensor from 0.3.* to version 0.4+
-            if ("scale" in name or "zero_point" in name) and param.ndim == 0 and param.ndim == 1:
-                param = param[0]
-            if full_name != name:
-                state_dict[full_name] = param
-                del state_dict[name]
+        if self._custom_mode == "awq":
+            for quark_name, awq_name in AWQ_LOAD_MAP.items():
+                keys = [key for key in state_dict.keys() if (prefix + quark_name) == key]
+                for key in keys:
+                    state_dict[prefix + awq_name] = state_dict[key]
+                    del state_dict[key]
 
         super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
                                       error_msgs)  # type: ignore
