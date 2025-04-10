@@ -1,13 +1,10 @@
 # Contributing to Quark
 
-Welcome to the Quark project! We're excited to have you on board and look forward to your contributions.
-This document is designed to give you a clear understanding of the project's development process and how you can
-contribute effectively.
+Welcome to the Quark project! We're excited to have you on board and look forward to your contributions. This document is designed to give you a clear understanding of the project's development process and how you can contribute effectively.
 
 ## Developing Quark
 
-Although Quark is not available publicly, you can still contribute to Quark as Team Member who can work directly
-on the repo or as an external contributor through a Github fork.
+Although Quark is not available publicly, you can still contribute to Quark as Team Member who can work directly on the repo or as an external contributor through a Github fork.
 
 ### Setup the development environment
 
@@ -23,10 +20,7 @@ git submodule update --init --recursive
 
 **Get the Source Code as an external contributor:**
 
-External contributors don't have write permission on Quark, so you will need to fork the Quark project on your
-GitHub account and follow the instructions at
-[Connecting to GitHub with SSH](https://docs.github.com/en/authentication/connecting-to-github-with-ssh) to setup
-your SSH authentication credentials.
+External contributors don't have write permission on Quark, so you will need to fork the Quark project on your GitHub account and follow the instructions at [Connecting to GitHub with SSH](https://docs.github.com/en/authentication/connecting-to-github-with-ssh) to setup your SSH authentication credentials.
 
 ```bash
 git clone --recursive https://gitenterprise.xilinx.com/USERNAME/Quark
@@ -52,8 +46,7 @@ We highly recommend installing an [Anaconda](https://docs.anaconda.com/anaconda/
 pip install -r requirements.txt
 ```
 
-Please refer to our [Installation Guide](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs/install.html)
-for more information.
+Please refer to our [Installation Guide](https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs/install.html) for more information.
 
 **Create your own branch and build Quark:**
 
@@ -66,14 +59,11 @@ pip install -e .
 
 ### Develop in your branch
 
-At this point you are all set to start coding. Once you are done, there are a couple extra steps before you can create
-a Pull Request:
+At this point you are all set to start coding. Once you are done, there are a couple extra steps before you can create a Pull Request:
 
 #### Code linting
 
-Once you are done, run code linting to properly format the code and perform static analysis on the code.
-Linting is also executed in the CI when you open a pull request and will prevent the PR from being merged with any
-unformatted code.
+Once you are done, run code linting to properly format the code and perform static analysis on the code. Linting is also executed in the CI when you open a pull request and will prevent the PR from being merged with any unformatted code.
 
 ```bash
 ./tools/pre_commit.sh
@@ -81,29 +71,23 @@ unformatted code.
 
 #### Run unit tests
 
-Run the unit tests before pushing the PR to save time and CI resources.
-The tests are also executed in the CI when you open a pull request and will prevent PRs with failing tests from
-being merged.
+Run the unit tests before pushing the PR to save time and CI resources. The tests are also executed in the CI when you open a pull request and will prevent PRs with failing tests from being merged.
 
 ```bash
 ./test/install_requirements.sh
 ```
 
-If you add a new feature or fix a bug that was not detected by existing tests, please add related unit test cases in
-`./test/`. The CI checks code coverage and will prevent the PR from being merged if the coverage drops from 95%.
+If you add a new feature or fix a bug that was not detected by existing tests, please add related unit test cases in `./test/`. The CI checks code coverage and will prevent the PR from being merged if the coverage drops from **95%**.
 
 #### Update documentation
 
-Documents must be updated if you've added or changed APIs, so that other users will know how to use new APIs according
-to docs.
+Documents must be updated if you've added or changed APIs, so that other users will know how to use new APIs according to docs.
 
-For more details about how to write, build and preview the documents, please refer to
-[Writing documentation](#writing-documentation).
+For more details about how to write, build and preview the documents, please refer to [Writing documentation](#writing-documentation).
 
 #### Update your branch
 
-Quark code might have changed from the moment you started your branch. Rebase to the main branch regularly during
-development and before pushing the Pull Request.
+Quark code might have changed from the moment you started your branch. Rebase to the main branch regularly during development and before pushing the Pull Request.
 
 **Rebase as a Quark team member:**
 
@@ -130,8 +114,7 @@ git push -u origin a-new-branch-name
 
 #### Create a Pull Request
 
-Go to Quark Github page and click on *Pull Requests* tab, then *New Pull Request* and select your branch before
-clicking on *Create Pull Request*.
+Go to Quark Github page and click on *Pull Requests* tab, then *New Pull Request* and select your branch before clicking on *Create Pull Request*.
 
 **Summarize your contribution in the pull request title and description:**
 
@@ -143,11 +126,9 @@ Example: *\[feat\]\[export\]: Support internal format for quantized model*
 
 #### CI Checks
 
-Each Pull Request triggers several CI checks, including code builds, unit test,
-code linting, Markdown linting, spelling, document generation, etc.
+Each Pull Request triggers several CI checks, including code builds, unit test, code linting, Markdown linting, spelling, document generation, etc.
 
-Some checks are **optional**, while others are **required**.
-If any *required* CI check fails, the merge will be blocked until you fix the issues.
+Some checks are **optional**, while others are **required**. If any *required* CI check fails, the merge will be blocked until you fix the issues.
 
 Each check generate:
 
@@ -155,17 +136,14 @@ Each check generate:
 * Code coverage reports (a URL is posted as a comment in the PR)
 * Document preview (a URL is posted as a comment in the PR)
 
-For more information about CI, please refer to [CI Workflow](#ci-workflow)
-
 ##### Debugging CI warnings and errors
 
 The PR can raise warnings and/errors that must be addressed. Below is a summary of the main ones:
 
 **Needs Rebase:**
 
-If you see "This branch is out-of-date with the base branch" in the PR status, it means the target branch of your PR has
-been updated after you created the PR. Please use "Update with rebase" instead of "Update branch" or
-"Update with merge commit".
+If you see "This branch is out-of-date with the base branch" in the PR status, it means the target branch of your PR has been updated after you created the PR.
+Please use "Update with rebase" instead of "Update branch" or "Update with merge commit".
 
 **Needs Reviewers:**
 
@@ -173,47 +151,34 @@ Each PR must be reviewed by at least one other code owner. Please refer to `./CO
 
 **Diff Coverage rate:**
 
-Automatic code coverage analysis is performed for each PR.
-Your PR will receive a comment, which contains a link to the coverage report.
-It shows the coverage rate of your new code by unit test cases in `./test/*`.
+Automatic code coverage analysis is performed for each PR. Your PR will receive a comment, which contains a link to the coverage report. It shows the coverage rate of your new code by unit test cases in `./test/*`.
 
-If the diff coverage rate is lower than **95%**, the CI check will fail and you will need to add unit test cases to
-increase coverage again.
+If the diff coverage rate is lower than **95%**, the CI check will fail and you will need to add unit test cases to increase coverage again.
 
 **Markdown linting:**
 
-Automatic [Markdown](https://wikipedia.org/wiki/Markdown) and [CommonMark](https://commonmark.org/) linting are
-performed for each PR. When an issue is found in any Markdown files,
-the check will fail until you fix the issue.
+Automatic [Markdown](https://wikipedia.org/wiki/Markdown) and [CommonMark](https://commonmark.org/) linting are performed for each PR. When an issue is found in any Markdown files, the check will fail until you fix the issue.
 
-The current linter used for Markdown is `markdownlint`, which uses the
-[following rules](https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md).
+The current linter used for Markdown is `markdownlint`, which uses the [following rules](https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md).
 
-`markdownlint` can also be installed and run locally using the
-[markdownlint extension](https://marketplace.visualstudio.com/items?itemName=DavidAnson.vscode-markdownlint) on
-[Visual Studio Code](https://code.visualstudio.com/Download).
+`markdownlint` can also be installed and run locally using the [markdownlint extension](https://marketplace.visualstudio.com/items?itemName=DavidAnson.vscode-markdownlint) on [Visual Studio Code](https://code.visualstudio.com/Download).
 
-For more information, please refer to [markdownlint](https://github.com/DavidAnson/markdownlint),
-[markdownlint-cli2](<https://github.com/DavidAnson/markdownlint-cli2>) and
-[markdownlint-cli2-action](https://github.com/DavidAnson/markdownlint-cli2-action>).
+For more information, please refer to [markdownlint](https://github.com/DavidAnson/markdownlint), [markdownlint-cli2](<https://github.com/DavidAnson/markdownlint-cli2>) and [markdownlint-cli2-action](https://github.com/DavidAnson/markdownlint-cli2-action>).
 
 **Spelling:**
 
-Code and documentation spelling is performed for eah PR. When a spelling or
-unknown word/acronym is detected, the CI check will fail.
+Code and documentation spelling is performed for eah PR. When a spelling or unknown word/acronym is detected, the CI check will fail.
 
 ***Spelling errors***
 View the “Details” for a spell check and fix the misspelled words.
 
 ***New words or Acronyms***
-Spell check may flag errors if it does not recognize a word.
-The reason could be that the word is not familiar to the dictionary used or an unfamiliar acronym.
+Spell check may flag errors if it does not recognize a word. The reason could be that the word is not familiar to the dictionary used or an unfamiliar acronym.
 
 To get spell check to recognize this word, add it to the `.wordlist.txt` file, located at the root of the project.
 
 ***Special keywords***
-If the word is not meant to be a dictionary word (see the Keyword examples below),
-but is still valid technical terminology, wrap the word with the backtick (`) key.
+If the word is not meant to be a dictionary word (see the Keyword examples below), but is still valid technical terminology, wrap the word with the backtick (`) key.
 
 ***Keyword examples***
 
@@ -222,26 +187,19 @@ but is still valid technical terminology, wrap the word with the backtick (`) ke
 * Code blocks
 * Names of executables or binaries
 
-The spellcheck configuration is maintained at `.spellcheck.yaml`.
-For more information, please refer to [PySpelling](https://facelessuser.github.io/pyspelling/>)
-and [spellcheck-github-actions](https://github.com/rojopolis/spellcheck-github-actions>).
+The spellcheck configuration is maintained at `.spellcheck.yaml`. For more information, please refer to [PySpelling](https://facelessuser.github.io/pyspelling/>) and [spellcheck-github-actions](https://github.com/rojopolis/spellcheck-github-actions>).
 
 **Code Merging:**
 
-After the steps above, the Quark team will review and eventually approve your PR. You can merge now.
-Please use the "Squash and Merge strategy" to reduce the number of commits and keep the history clean.
+After the steps above, the Quark team will review and eventually approve your PR. You can merge now. Please use the "Squash and Merge strategy" to reduce the number of commits and keep the history clean.
 
-If your code is merged into `main` or `release/*` branches, you will receive a regression test result by email.
-If the regression test has errors related to your code, please fix it.
-
-For more information about regression test, please refer to [CI Workflow](#ci-workflow)
+If your code is merged into `main` or `release/*` branches, you will receive a regression test result by email. If the regression test has errors related to your code, please fix it.
 
 ## Writing documentation
 
 **Documentation format:**
 
-Quark uses [reStructuredText and Sphinx](https://www.sphinx-doc.org/en/master/usage/restructuredtext/index.html) as its
-markup language. Thus, ensure that the newly added documentation files are in ".rst" format.
+Quark uses [reStructuredText and Sphinx](https://www.sphinx-doc.org/en/master/usage/restructuredtext/index.html) as its markup language. Thus, ensure that the newly added documentation files are in ".rst" format.
 
 ### Building documentation
 
@@ -265,9 +223,7 @@ By default, `sphinx-build` do not fail the build when warnings are raised, and a
 Common issues are headings length not matching the heading title, *.rst pages not being included by any table of content, etc.
 You can set the `QUARK_DOC_FAIL_ON_WARNING=1` environment variable to fail the documentation build when warnings are raised.
 
-The documentation builds both documentation pages under the ``./docs`` folder, but also the API pages based on Quark's
-source code. The latter can take several minutes to build. In case you don't need to preview the API documentation,
-users can run ``QUARK_SKIP_DOC_AUTOAPI=1 ./build.sh``, which will greatly reduce the build time.
+The documentation builds both documentation pages under the ``./docs`` folder, but also the API pages based on Quark's source code. The latter can take several minutes to build. In case you don't need to preview the API documentation, users can run ``QUARK_SKIP_DOC_AUTOAPI=1 ./build.sh``, which will greatly reduce the build time.
 
 ## Branching strategy
 
@@ -333,10 +289,10 @@ wget --no-check-certificate "https://xcoartifactory/artifactory/uai-pip-local/co
 
 pip install amd_quark*.whl
 ```
+
 ## WiKi
 
-The Quark [Wiki page](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki) provides extra information,
-including the official documentation page, code coverage reports and regression test report.
+The Quark [Wiki page](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki) provides extra information, including the official documentation page, code coverage reports and regression test report.
 
 **Documentation:**
 
@@ -344,26 +300,22 @@ Quark documentation page includes the installation guide, user guide, API refere
 
 **Coverage**:
 
-The coverage test report shows the coverage of all code by unit test cases. If you have any concerns about the coverage
-for a specific code file, you can click on that file, and the uncovered sections will be highlighted in red.
+The coverage test report shows the coverage of all code by unit test cases. If you have any concerns about the coverage for a specific code file, you can click on that file, and the uncovered sections will be highlighted in red.
 
 **Test Reports**:
 
-The regression test report of Quark includes an overview, detailed information and the regression environment
-with all log files.
+The regression test report of Quark includes an overview, detailed information and the regression environment with all log files.
 
 For more information, please refer to [wiki](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/wiki)
 
 ## Issues
 
-If you find a bug in the code/documentation, would like to request a new feature or any other inquiry,
-please [open an issue](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues/new/choose).
+If you find a bug in the code/documentation, would like to request a new feature or any other inquiry, please [open an issue](https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/issues/new/choose).
 The more information you provide, the faster we can resolve the issue.
 
 ## License
 
-By contributing to Quark, you agree that your contributions will be licensed under the terms specified in the `LICENSE`
-file located in the root directory of this source tree.
+By contributing to Quark, you agree that your contributions will be licensed under the terms specified in the `LICENSE` file located in the root directory of this source tree.
 
 <!--
 ## License

@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint-md:
+  lint-md-with-markdownlint:
     name: "Markdown"
     runs-on: Ubuntu
     steps:
@@ -45,7 +45,7 @@ jobs:
         uses: actions-ext/DavidAnson-markdownlint-cli2-action@v10.0.1
         with:
           globs: "**/*.md"
-  spelling:
+  spelling-with-spellcheck:
     name: "Spelling"
     runs-on: Ubuntu
     steps:
