@@ -360,7 +360,6 @@ class ModelExporter:
                                           quant_config=quant_config,
                                           custom_mode=custom_mode,
                                           add_export_info_for_hf=True)
-
             export_hf_model(model=model, export_dir=self.export_dir, **kwargs)
 
         # The export_func replaces some of the model's submodules and modifies the contents of the config, so restore them.

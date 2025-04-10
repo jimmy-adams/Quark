@@ -107,7 +107,7 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
 
 
 @torch.no_grad()
-def task_eval(model: nn.Module, tokenizer: AutoTokenizer, batch_size: int = 1, max_batch_size: Optional[int] = None, tasks: Optional[List[str]] = None, num_fewshot: Optional[int] = None, apply_chat_template: bool = False, device: Optional[str] = 'cuda', multimodal: bool = False) -> None:
+def task_eval(model: nn.Module, tokenizer: AutoTokenizer, batch_size: int = 1, max_batch_size: Optional[int] = None, tasks: Optional[List[str]] = None, num_fewshot: Optional[int] = None, apply_chat_template: bool = False, device: Optional[str] = 'cuda', multimodal: bool = False, output_path: Optional[str] = None) -> None:
     import sys
     from typing import Optional, Type
     from lm_eval.__main__ import cli_evaluate, setup_parser
@@ -121,7 +121,6 @@ def task_eval(model: nn.Module, tokenizer: AutoTokenizer, batch_size: int = 1, m
         return model_obj
 
     HFLM.create_from_arg_obj = classmethod(create_from_arg_obj)
-
     parser = setup_parser()
     parser.set_defaults(
                         model='hf-multimodal' if multimodal else 'hf',
@@ -131,6 +130,7 @@ def task_eval(model: nn.Module, tokenizer: AutoTokenizer, batch_size: int = 1, m
                         tasks=tasks,
                         num_fewshot=num_fewshot,
                         apply_chat_template=apply_chat_template,
+                        output_path=output_path
                        )
     temp_args = sys.argv
     sys.argv = [sys.argv[0]]

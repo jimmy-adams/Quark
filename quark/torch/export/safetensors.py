@@ -35,7 +35,6 @@ def export_hf_model(model: "PreTrainedModel",
     '''
 
     logger.info("Start exporting huggingface_format quantized model ...")
-
     # Save model to safetensors.
     model.save_pretrained(export_dir)
 

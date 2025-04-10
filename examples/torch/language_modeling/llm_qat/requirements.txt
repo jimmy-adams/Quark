@@ -1,3 +1,4 @@
 accelerate
 datasets
-transformers
+importlib_metadata
+transformers>=4.48.3
