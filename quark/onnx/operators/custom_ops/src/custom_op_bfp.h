@@ -4,9 +4,10 @@
 //
 #pragma once
 
-#include "core/session/onnxruntime_cxx_api.h"
-#include "core/session/onnxruntime_c_api.h"
-
+#include "onnxruntime_c_api.h"
+#define ORT_API_MANUAL_INIT
+#include "onnxruntime_cxx_api.h"
+#undef ORT_API_MANUAL_INIT
 
 struct Buffer {
   Buffer(size_t size);
@@ -16,7 +17,6 @@ struct Buffer {
 private:
   char* data_;
 };
-
 
 struct BFPFixNeuronKernel {
   BFPFixNeuronKernel(

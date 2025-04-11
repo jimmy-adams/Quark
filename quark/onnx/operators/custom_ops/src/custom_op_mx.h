@@ -2,16 +2,18 @@
 // Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 //
+
 #pragma once
 
-#include "core/session/onnxruntime_cxx_api.h"
-#include "core/session/onnxruntime_c_api.h"
+#include "onnxruntime_c_api.h"
+#define ORT_API_MANUAL_INIT
+#include "onnxruntime_cxx_api.h"
+#undef ORT_API_MANUAL_INIT
+
 #ifdef USE_CUDA
 #include "cuda_runtime.h"
 #include "cuda_runtime_api.h"
 #endif
-
-#include "custom_op_mx.h"
 
 
 struct MXFixNeuronKernel {

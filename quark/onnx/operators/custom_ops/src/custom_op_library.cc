@@ -47,9 +47,9 @@ static const int c_OpVersion = 1;
 
 
 template <const char* OpName, int OpVersion>
-struct CustomQuantizeLinear : Ort::CustomOpBase<CustomQuantizeLinear<OpName, OpVersion>, vai_q::KernelCustomQuantizeLinear> {
+struct CustomQuantizeLinear : Ort::CustomOpBase<CustomQuantizeLinear<OpName, OpVersion>, quark_onnx::KernelCustomQuantizeLinear> {
   void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const {
-    return std::make_unique<vai_q::KernelCustomQuantizeLinear>(api, info).release();
+    return std::make_unique<quark_onnx::KernelCustomQuantizeLinear>(api, info).release();
   };
 #if ORT_API_VERSION >= 17
   // This is for adapting to onnxruntime_cxx_api.h in ORT 1.17.0 (and higher)
@@ -117,9 +117,9 @@ struct CustomQuantizeLinear : Ort::CustomOpBase<CustomQuantizeLinear<OpName, OpV
 };
 
 template <const char* OpName, int OpVersion>
-struct CustomDequantizeLinear : Ort::CustomOpBase<CustomDequantizeLinear<OpName, OpVersion>, vai_q::KernelCustomDequantizeLinear> {
+struct CustomDequantizeLinear : Ort::CustomOpBase<CustomDequantizeLinear<OpName, OpVersion>, quark_onnx::KernelCustomDequantizeLinear> {
   void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const {
-    return std::make_unique<vai_q::KernelCustomDequantizeLinear>(api, info).release();
+    return std::make_unique<quark_onnx::KernelCustomDequantizeLinear>(api, info).release();
   };
 #if ORT_API_VERSION >= 17
   // This is for adapting to onnxruntime_cxx_api.h in ORT 1.17.0 (and higher)
@@ -187,9 +187,9 @@ struct CustomDequantizeLinear : Ort::CustomOpBase<CustomDequantizeLinear<OpName,
 };
 
 template <const char* OpName, int OpVersion>
-struct CustomInstanceNormalization : Ort::CustomOpBase<CustomInstanceNormalization<OpName, OpVersion>, vai_q::KernelCustomInstanceNormalization> {
+struct CustomInstanceNormalization : Ort::CustomOpBase<CustomInstanceNormalization<OpName, OpVersion>, quark_onnx::KernelCustomInstanceNormalization> {
   void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const {
-    return std::make_unique<vai_q::KernelCustomInstanceNormalization>(api, info).release();
+    return std::make_unique<quark_onnx::KernelCustomInstanceNormalization>(api, info).release();
   };
 #if ORT_API_VERSION >= 17
   // This is for adapting to onnxruntime_cxx_api.h in ORT 1.17.0 (and higher)
@@ -231,9 +231,9 @@ struct CustomInstanceNormalization : Ort::CustomOpBase<CustomInstanceNormalizati
 };
 
 template <const char* OpName, int OpVersion>
-struct CustomLSTM : Ort::CustomOpBase<CustomLSTM<OpName, OpVersion>, vai_q::KernelCustomLSTM> {
+struct CustomLSTM : Ort::CustomOpBase<CustomLSTM<OpName, OpVersion>, quark_onnx::KernelCustomLSTM> {
   void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const {
-    return std::make_unique<vai_q::KernelCustomLSTM>(api, info).release();
+    return std::make_unique<quark_onnx::KernelCustomLSTM>(api, info).release();
   };
 #if ORT_API_VERSION >= 17
   // This is for adapting to onnxruntime_cxx_api.h in ORT 1.17.0 (and higher)
