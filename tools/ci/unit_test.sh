@@ -21,28 +21,35 @@ if [[ -z "${onnxruntime_version}" ]]; then
     exit 1
 fi
 
-test_quark_component=${4,,}
+torch_version=${4}
+if [[ -z "${torch_version}" ]]; then
+    echo "ERROR: The input torch_version must be set, but is not set."
+    exit 1
+fi
+
+test_quark_component=${5,,}
 if [[ -z "${test_quark_component}" ]]; then
     echo "ERROR: The input test_quark_component must be set, but is not set."
     exit 1
 fi
 
-run_code_coverage=${5,,}
+run_code_coverage=${6,,}
 if [[ -z "${run_code_coverage}" ]]; then
     echo "ERROR: The input run_code_coverage must be set, but is not set."
     exit 1
 fi
 
-branch=${6,,}
+branch=${7,,}
 if [[ -z "${run_code_coverage}" ]]; then
     echo "ERROR: The input branch must be set, but is not set."
     exit 1
 fi
 
 # Common functions needed by the unit test script
+source ${THIS_DIR}/utils.sh
 source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir}
 
-verify_envs() {
+configure_env_vars() {
     # In the CI under the docker image based on ubuntu 20.04, we need to link
     # gcov to build `onnxoptimizer` package that does not release a pre-built wheel
     # for python 3.12 (otherwise getting `undefined reference to `__gcov_init'`).
@@ -51,7 +58,8 @@ verify_envs() {
         echo "Python 3.12 detected, updating LDFLAGS for gcov"
         export LDFLAGS="-fprofile-arcs"
     fi
-    echo "CUDA_VISIBLE_DEVICES in unit_test.sh is: ${CUDA_VISIBLE_DEVICES}"
+    echo "LDFLAGS=${LDFLAGS}"
+    echo "CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
 }
 
 unit_test() {
@@ -64,31 +72,68 @@ unit_test() {
     export HF_HOME="./"
     cd ${workspace_root_dir}/test
     conda activate ${conda_env_name}
-    ./install_requirements.sh
     if [[ -n "${run_code_coverage}" && ( "${run_code_coverage}" == "1" || "${run_code_coverage,,}" == "true" || "${run_code_coverage,,}" == "yes" ) ]]; then
         echo "Running unit test with coverage test on conda environment ${conda_env_name}..."
         if [[ "${test_quark_component}" == "torch" || "${test_quark_component}" == "all" ]]; then
             # Make sure the CI actually runs tests on GPU.
-            python -c "import torch; assert torch.cuda.is_available();"
-            pytest -s --cov-config=setup.cfg --cov=../quark/torch --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_torch/
+            if [[ $(count_cuda_visible_devices) -eq 0 ]]; then
+                echo "ERROR: At least one GPU is required to run unit tests."
+                exit 1
+            else
+                python -c "import torch; assert torch.cuda.is_available();"
+            fi
 
-            # Run accelerate tests separately, as `accelerate` is not a dependency of Quark.
-            pip install accelerate
-            pytest -s --cov-config=setup.cfg --cov=../quark/torch --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_torch/ -m "accelerate_test"
+            # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
+            echo "Running PyTorch tests which require at most 1 GPU..."
+            pytest -s \
+                   --cov-config=setup.cfg \
+                   --cov=../quark/torch \
+                   --cov=../quark/shares \
+                   --cov=../quark/__init__.py \
+                   --cov-append \
+                   -m "not require_dual_gpu" \
+                   test_for_torch/
 
-            # TODO: (xiaoyu12) Move this to tools/ci/install_quark.sh or a test requirements.txt
-            pip install --pre torch torchvision --index-url https://download.pytorch.org/whl/nightly/rocm6.2
-            pip install transformers==4.49.0
-            pip install importlib-metadata
-
-            # TODO: (xiaoyu12) This causes flaky failures (OOM) as multiple CI tests can run in the same GPU device.
-            #       Our CI assigns CUDA_VISIBLE_DEVICES to load balance GPU utilization and allow multiple CI jobs per server
-            export CUDA_VISIBLE_DEVICES=6,7
-            pytest -s --cov-config=setup.cfg --cov=../quark/torch --cov=../quark/shares --cov-append test_for_torch/ -m "tp_test"
+            # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
+            if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
+                echo "Running PyTorch tests which require at least 2 GPUs..."
+                pytest -s \
+                       --cov-config=setup.cfg \
+                       --cov=../quark/torch \
+                       --cov=../quark/shares \
+                       --cov=../quark/__init__.py \
+                       --cov-append \
+                       -m "require_dual_gpu" \
+                       test_for_torch/
+            else
+                echo "Skipping PyTorch tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
+            fi
 
             mv .coverage .coverage_torch
         elif [[ "${test_quark_component}" == "onnx" || "${test_quark_component}" == "all" ]]; then
-            pytest -s --cov-config=setup.cfg --cov=../quark/onnx --cov=../quark/shares --cov=../quark/__init__.py --cov-append test_for_onnx/
+            echo "Running ONNX tests which require at most 1 GPU..."
+            pytest -s \
+                   --cov-config=setup.cfg \
+                   --cov=../quark/onnx \
+                   --cov=../quark/shares \
+                   --cov=../quark/__init__.py \
+                   --cov-append \
+                   -m "not require_dual_gpu" \
+                   test_for_onnx/
+            # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
+            if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
+                echo "Running ONNX tests which require at least 2 GPUs..."
+                pytest -s \
+                       --cov-config=setup.cfg \
+                       --cov=../quark/onnx \
+                       --cov=../quark/shares \
+                       --cov=../quark/__init__.py \
+                       --cov-append \
+                       -m "require_dual_gpu" \
+                       test_for_onnx/
+            else
+                echo "Skipping ONNX tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
+            fi
             mv .coverage .coverage_onnx
         else
             echo "Invalid test_quark_component (${test_quark_component})."
@@ -97,11 +142,43 @@ unit_test() {
     else
         echo "Running unit test without coverage test on conda environment ${conda_env_name}..."
         if [[ "${test_quark_component}" == "torch" ]]; then
-            pytest -s test_for_torch/
+            # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
+            echo "Running PyTorch tests which require at most 1 GPU..."
+            pytest -s \
+                -m "not require_dual_gpu" \
+                test_for_torch/
+
+            if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
+                # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
+                echo "Running PyTorch tests which require at least 2 GPUs..."
+                pytest -s \
+                    -m "require_dual_gpu" \
+                    test_for_torch/
+            else
+                echo "Skipping PyTorch tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
+            fi
         elif [[ "${test_quark_component}" == "onnx" ]]; then
-            pytest -s test_for_onnx/
+            echo "Running ONNX tests which require at most 1 GPU..."
+            pytest -s -m "not require_dual_gpu" test_for_onnx/
+            # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
+            if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
+                echo "Running ONNX tests which require at least 2 GPUs..."
+                pytest -s -m "require_dual_gpu" test_for_onnx/
+            else
+                echo "Skipping ONNX tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
+            fi
         elif [[ "${test_quark_component}" == "all" ]]; then
-            pytest -s
+            echo "Running ONNX and PyTorch tests which require at most 1 GPU..."
+            # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
+            pytest -s -m "not require_dual_gpu"
+
+            if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
+                # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
+                echo "Running ONNX and PyTorch tests which require at least 2 GPUs..."
+                pytest -s -m "require_dual_gpu"
+            else
+                echo "Skipping ONNX and PyTorch tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
+            fi
         else
             echo "Invalid test_quark_component (${test_quark_component})."
             exit 1
@@ -189,12 +266,12 @@ generate_code_coverage() {
     fi
 }
 
-verify_envs
-conda_env_name="quark_reg_ort${onnxruntime_version//./}"
+configure_env_vars
+conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
 
 # Set-up env for quark with ORT ${onnxruntime_version}
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir}
-install_requirements ${onnxruntime_version} ${workspace_root_dir}
+# set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version>
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version}
 if [[ -n "${run_code_coverage}" && ("${run_code_coverage}" == "1" || "${run_code_coverage}" == "true" || "${run_code_coverage}" == "yes") ]]; then
     install_quark_from_current_src "true" ${workspace_root_dir}
 else

@@ -57,9 +57,12 @@ jobs:
         python-version: '>=3.9 <3.13'
         check-latest: true
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-    - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
-      id: assign_gpu
-      run: .github/scripts/assign_gpu.py
+    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_cuda_gpus
+      run: |
+        ids = $(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
     - name: Setup JFrog CLI
       uses: actions-ext/setup-jfrog-cli@v3.5.3
       env:
@@ -89,7 +92,7 @@ jobs:
       # each push on release branch will trigger unit tests, so skip the unit tests here.
       if: ${{ startsWith(github.ref_name, 'release/') == false }}
       env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+        CUDA_VISIBLE_DEVICES: ${{ steps.assign_single_gpu.outputs.CUDA_VISIBLE_DEVICES }}
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
       run: |
         docker run \
@@ -107,7 +110,7 @@ jobs:
         -e HUGGINGFACE_HUB_CACHE=$HUGGINGFACE_HUB_CACHE \
         -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
         rocm/pytorch \
-        ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh 3.9 ${GITHUB_WORKSPACE} 1.17.0 all true ${{ github.ref_name }}
+        ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh 3.9 ${GITHUB_WORKSPACE} 1.17.0 2.5.1 all true ${{ github.ref_name }}
     - name: Publish artifacts binaries
       env:
         REPO_ROOT: uai-pip-local/com/amd/quark

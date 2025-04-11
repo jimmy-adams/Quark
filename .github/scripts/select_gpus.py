@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
 
+import argparse
+import logging
 import os
 import re
 import subprocess
+from typing import List, Optional
 
-def set_output(name: str, val: str) -> None:
-    # if the version of runner is higher than 2.297.0, will use 'GITHUB_OUTPUT', otherwise it will use 'set-output name'.
-    # more details: https://github.blog/changelog/2022-10-11-github-actions-deprecating-save-state-and-set-output-commands/
-    if os.getenv("GITHUB_OUTPUT"):
-        with open(str(os.getenv("GITHUB_OUTPUT")), "a") as env:
-            print(f"{name}={val}", file=env)
-    else:
-        print(f"::set-output name={name}::{val}")
 
 def get_rocm_device_count() -> int:
     """Parses the output of `rocm-smi --alldevices` using a regex and returns the number of ROCm devices.
@@ -63,10 +58,10 @@ def get_rocm_device_count() -> int:
         return len(matches)
 
     except Exception as e:
-        print(
+        logger.warning(
             "rocm-smi command not found. If this server has AMD GPU hardware, make sure the driver is installed and rocm-smi is in your PATH."
         )
-        print(f"Detail: {e}")
+        logger.debug(f"Detail: {e}")
     return 0
 
 
@@ -99,11 +94,29 @@ def get_nvidia_device_count() -> int:
         return len(matches)
 
     except Exception as e:
-        print(
+        logger.warning(
             "nvidia-smi command not found. If this server has NVIDIA GPU hardware, make sure the driver is installed and nvidia-smi is in your PATH."
         )
-        print(f"Detail: {e}")
+        logger.debug(f"Detail: {e}")
     return 0
+
+
+def get_gpu_count() -> int:
+    """Returns the number of GPUs for either AMD or NVidia hardware."""
+
+    gpu_count = get_rocm_device_count()
+    if gpu_count == 0:
+        gpu_count = get_nvidia_device_count()
+    return gpu_count
+
+def get_stride(required_gpus: int, gpu_count: Optional[int] = None) -> int:
+    """Returns the stride based on the required_gpus and gpu_count.
+
+    When gpu_count is not specified, the system is queried to fetch GPU count.
+    The stride is truncated to int when gpu_count is not divisible by required_gpus.
+    """
+    gpu_count = gpu_count or get_gpu_count()
+    return int(gpu_count / required_gpus)
 
 
 def get_gpu_id_from_runner_name() -> str:
@@ -139,32 +152,97 @@ def get_gpu_id_from_runner_name() -> str:
 
     return gpu_id
 
-def generate_CUDA_VISIVLE_DEVICES_value() -> int:
-    """Generate the CUDA_VISIBLE_DEVICES value to be set by the caller as environment variable.
 
-    When there are no GPUs, -1 is returned.
+def generate_gpu_ids(required_gpus: int, stride: Optional[int] = 1) -> List[int]:
+    """Generate the #required_gpus number of GPU ID values to be set by the caller as CUDA_VISIBLE_DEVICE environment variable.
+
+    When there are no GPUs, [] is returned.
     When the GPU ID is higher than GPU Count, the modulo is used to compute the proper GPU ID with 'gpu_id % gpu_count'.
     When the GPU ID is lower than GPU Count, the modulo is used to compute the proper GPU ID with 'gpu_id -1'.
+
+    Args:
+        required_gpus: Number of required GPUs to assign.
+        stride: When required_gpus>1, stride is added for each next GPU ID that is required.
+    Returns:
+        A list of GPU IDs. It can be an empty list or up to required_gpus number of GPU IDs.
     """
+
+    stride = stride or 1
+
+    # Get GPU system info
     gpu_count = get_rocm_device_count()
     if gpu_count == 0:
         gpu_count = get_nvidia_device_count()
+    logger.info(f"Detected {gpu_count} GPU devices.")
 
+    # Get Github Runner info
     gpu_id = get_gpu_id_from_runner_name()
+    logger.info(f"Current device id by runner name is {gpu_id}.")
 
-
+    # Basic input validation
     if gpu_count == 0:
-        print("WARNING: No GPU was detected. Returning -1 as GPU ID")
-        return -1
-    elif gpu_id >= gpu_count:
-        print(f"WARNING: The detected GPU ID {gpu_id} is higher than the GPU count {gpu_count}."
-              f"Returning CUDA_VISIBLE_DEVICES={gpu_id % gpu_count} modulo {gpu_id % gpu_count} as GPU ID.")
+        logger.info("WARNING: No GPU was detected. Returning []")
+        return []
+    if gpu_count < required_gpus:
+        logger.info(
+            f"WARNING: The detected GPU count {gpu_count} is lower than the required GPU count {required_gpus}."
+        )
+
+    # Assign GPU IDs
+    gpu_ids = []
+    while len(gpu_ids) < required_gpus:
         gpu_id = gpu_id % gpu_count
-    else:
-        print(f"WARNING: The detected GPU ID {gpu_id} is lower than the GPU count {gpu_count}."
-              f"Returning CUDA_VISIBLE_DEVICES={gpu_id} modulo {gpu_id} as GPU ID.")
-    return gpu_id
+        if gpu_id in gpu_ids and len(gpu_ids) < required_gpus:
+            logger.info(
+                f"WARNING: It was possible to assign only {len(gpu_ids)} out of {required_gpus} requested GPU IDs."
+            )
+            break
+        else:
+            gpu_ids.append(gpu_id)
+            gpu_id += stride
+
+    return gpu_ids
+
 
 if __name__ == "__main__":
-    device_id = generate_CUDA_VISIVLE_DEVICES_value()
-    set_output("CUDA_VISIBLE_DEVICES", str(device_id) if device_id > -1 else "")
+    log_level = os.environ.get("LOG_LEVEL", "WARNING").upper()
+    logger = logging.getLogger(__name__)
+    logging.basicConfig(level=log_level)
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--required-gpus",
+        help="Number of GPU devices that is required to be assigned. Required for actions 'generate_gpu_ids' and 'get_stride'.",
+        required=False,
+        type=int,
+        default=1,
+    )
+    parser.add_argument(
+        "--stride",
+        help="Stride to find the next GPU device when multiple GPUs are required to be assigned. Optional for action 'generate_gpu_ids'.",
+        required=False,
+        type=int,
+        default=1,
+    )
+    parser.add_argument(
+        "--action",
+        help="Select which action this script will execute. One of ",
+        required=False,
+        choices=["get_gpu_count", "generate_gpu_ids", "get_stride"],
+        default="generate_gpu_ids",
+    )
+    args = parser.parse_args()
+
+    # This script is typically used by shell scripts which depends on the value being printed as string
+    # NOTE: The stdout will be used as return value by the caller, so this script should only print the expected result.
+    #       That means the default log level for production must be WARNING so that nothing is printed but the expected result.
+    if args.action == "get_gpu_count":
+        gpu_count = get_gpu_count()
+        print(gpu_count)
+    elif args.action == "get_stride":
+        gpu_count = get_gpu_count()
+        stride = get_stride(required_gpus=args.required_gpus)
+        print(stride)
+    elif args.action == "generate_gpu_ids":
+        gpu_ids = generate_gpu_ids(required_gpus=args.required_gpus, stride=args.stride)
+        print(",".join(map(str, gpu_ids)))

@@ -5,6 +5,10 @@ on:
     branches:
       - 'release/**'
       - 'main'
+    paths:
+      - 'quark/**'
+      - 'docs/**'
+      - '**.rst'
   pull_request:
     branches:
       - 'release/**'

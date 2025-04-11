@@ -208,9 +208,10 @@ def test_load_multi_device(working_dir: str, weight_format: str):
             model_exporter = ModelExporter(config=export_config, export_dir=working_dir)
             model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
 
+@pytest.mark.tensor_parallel
 class TestTensorParallel(TestCasePlus):
     @require_torch_multi_gpu
-    @pytest.mark.tp_test
+    @pytest.mark.require_dual_gpu
     def test_tp(self, num_devices = 2):
         num_devices = num_devices if num_devices < torch.cuda.device_count() else torch.cuda.device_count()
         '''
@@ -220,7 +221,8 @@ class TestTensorParallel(TestCasePlus):
             ids = ids + str(i) if len(ids) == 0 else ids + "," + str(i)
         os.system(f"export CUDA_VISIBLE_DEVICES={ids}")
         '''
-        os.system("echo $CUDA_VISIBLE_DEVICES")
+        cuda_visible_devices = os.getenv("CUDA_VISIBLE_DEVICES", "")
+        logger.info(f"test_tp CUDA_VISIBLE_DEVICES=${cuda_visible_devices}")
 
         distributed_args = f"""--nproc_per_node={num_devices}
             --master_port={get_torch_dist_unique_port()}

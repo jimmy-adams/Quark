@@ -36,11 +36,11 @@ echo "workspace_root_dir: %workspace_root_dir%"
 echo "python_version: %python_version%"
 echo "extension_subdir: %extension_subdir%"
 
-call %HERE%\install_quark.bat set_conda %conda_dir% %python_version% quark_reg_ort1170 || exit /b 1
+call %HERE%\install_quark.bat set_conda %conda_dir% %python_version% quark_reg_py311_onnxruntime1170_torch231 || exit /b 1
 call %HERE%\install_quark.bat install_requirements 1.17.0 || exit /b 1
 call %HERE%\install_quark.bat install_quark_from_current_src "false" || exit /b 1
 call %HERE%\install_quark.bat verify_quark_basic_import || exit /b 1
 call %HERE%\install_quark.bat clean_quark_torch_extensions_cache || exit /b 1
 call %HERE%\install_quark.bat verify_quark_import_with_kernel_build || exit /b 1
 call %HERE%\install_quark.bat check_kernel_binaries %extension_subdir% || exit /b 1
-call %HERE%\install_quark.bat unset_conda %conda_dir% quark_reg_ort1170 || exit /b 1
+call %HERE%\install_quark.bat unset_conda %conda_dir% quark_reg_py311_onnxruntime1170_torch231 || exit /b 1

@@ -1,10 +1,15 @@
 name: Clean out-of-date code coverage deployments
 
 on:
+  # NOTE: pull_request trigger for cleanup must match ci_doc.yml's pull_request triggers
   pull_request:
     branches:
       - 'release/**'
       - 'main'
+    paths:
+      - 'quark/**'
+      - 'docs/**'
+      - '**.rst'
     types:
       - closed
 

@@ -8,10 +8,6 @@ on:
     branches:
       - 'release/**'
       - 'main'
-  push:
-    branches:
-      - 'release/**'
-      - 'main'
   workflow_dispatch:
 
 concurrency:
@@ -29,12 +25,15 @@ jobs:
       with:
         python-version: '3.11'
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-    - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
-      id: assign_gpu
-      run: .github/scripts/assign_gpu.py
+    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_cuda_gpus
+      run: |
+        ids = $(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
     - name: Install Quark and validate runtime kernel compilation
       env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+        CUDA_VISIBLE_DEVICES: ${{ steps.assign_single_gpu.outputs.CUDA_VISIBLE_DEVICES }}
       run: |
         docker run \
         --rm \
@@ -67,5 +66,5 @@ jobs:
         shell: cmd /C CALL {0}
         run: |
           cd %GITHUB_WORKSPACE%
-          call tools\ci\install_quark.bat unset_conda C:\Users\z1aieinfra\miniconda3 quark_reg_ort1170
+          call tools\ci\install_quark.bat unset_conda C:\Users\z1aieinfra\miniconda3 quark_reg_py311_onnxruntime1170_torch231
           call tools\ci\install_quark.bat clean_quark_torch_extensions_cache

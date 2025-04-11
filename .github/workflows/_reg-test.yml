@@ -36,12 +36,15 @@ jobs:
       with:
         python-version: '3.9'
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-    - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
-      id: assign_gpu
-      run: .github/scripts/assign_gpu.py
+    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_cuda_gpus
+      run: |
+        ids = $(.github/scripts/select_gpus.py --required-gpus 1  --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
     - name: Run ROCm Regression Tests
       env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/

@@ -6,13 +6,14 @@ on:
       - 'release/**'
       - 'main'
     paths:
+      - '.github/**'  # TODO (tfernand) remove before 2318 is merged
       - 'quark/onnx/**'
       - 'quark/shares/**'
       - 'quark/__init__.py'
       - 'test/test_for_onnx/**'
-      - 'test/install_requirements.sh'
       - 'test/requirements.txt'
       - 'test/setup.cfg'
+      - 'test/unit_test.sh'
       - 'pyproject.toml'
       - 'requirements.txt'
       - 'setup.py'
@@ -29,10 +30,13 @@ jobs:
       matrix:
         python-version: ["3.9"]
         onnxruntime-version: ["1.17.0", "1.18.0", "1.19.0"]
+        torch-version: ["2.5.1"]
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
       python-version: ${{ matrix.python-version }}
       onnxruntime-version: ${{ matrix.onnxruntime-version }}
+      torch-version: ${{ matrix.torch-version }}
       test-quark-component: 'onnx'
       with-code-coverage: false
       branch-name: ${{ github.head_ref }}
+      required-cuda-devices: 1

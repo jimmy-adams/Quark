@@ -18,27 +18,30 @@ fi
 
 set_conda() {
     python_version=${1}      # e.g., 3.9 (not 3 or 39)
-    conda_env_name=${2}      # e.g., quark_reg_ort117 for onnxruntime==1.17.0
+    conda_env_name=${2}      # e.g., quark_reg_py39_onnxruntime1170_torch251 for python 3.9, onnxruntime 1.17.0 and torch 2.5.1
     workspace_root_dir=${3}  # e.g., /root/github/quark
+    onnxruntime_version=${4} # e.g., 1.17.0
+    torch_version=${5}       # e.g., 2.5.1 or 2.6
 
     export HOME=${workspace_root_dir}
     conda create -y -n ${conda_env_name} python=${python_version}
     conda init
     source ~/.bashrc
     conda activate ${conda_env_name}
-}
 
-install_requirements() {
-    onnxruntime_version=${1} # e.g., 1.20.1 (not 1201)
-    root_dir=${2:-${workspace_root_dir}}  # /root/github/quark
-
-
-    if [[ -n "${onnxruntime_version}" ]]; then
-        pip install onnxruntime==${onnxruntime_version}
+    # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
+    if [[ ${torch_version} == "2.5.1" ]]; then
+        pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
+    elif [[ ${torch_version} == "2.6.0" ]]; then
+        pip install torch~=2.6.0 torchvision --index-url https://download.pytorch.org/whl/rocm6.2.4
+    else
+        echo "Invalid pytorch version ${torch_version}"
+        exit 1
     fi
-    pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
-    pip install -r ${root_dir}/requirements.txt
-    pip install -r ${root_dir}/test/requirements.txt
+    pip install onnxruntime==${onnxruntime_version}
+
+    pip install -r ${workspace_root_dir}/requirements.txt
+    pip install -r ${workspace_root_dir}/test/requirements.txt
     pip install setuptools wheel
 }
 

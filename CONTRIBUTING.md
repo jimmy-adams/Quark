@@ -74,7 +74,7 @@ Once you are done, run code linting to properly format the code and perform stat
 Run the unit tests before pushing the PR to save time and CI resources. The tests are also executed in the CI when you open a pull request and will prevent PRs with failing tests from being merged.
 
 ```bash
-./test/install_requirements.sh
+pip install -r ./test/requirements.txt
 ```
 
 If you add a new feature or fix a bug that was not detected by existing tests, please add related unit test cases in `./test/`. The CI checks code coverage and will prevent the PR from being merged if the coverage drops from **95%**.

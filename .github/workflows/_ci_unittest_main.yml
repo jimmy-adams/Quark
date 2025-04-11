@@ -11,6 +11,10 @@ on:
         required: true
         type: string
         description: "ONNX Runtime version (e.g. 1.17.0)"
+      torch-version:
+        required: true
+        type: string
+        description: "PyTorch version (e.g. 2.5.1)"
       test-quark-component:
         required: true
         type: string
@@ -23,10 +27,14 @@ on:
         required: true
         type: string
         description: "Branch to build and test Quark"
+      required-cuda-devices:
+        required: true
+        type: number
+        description: "Number of GPUs required to run the test. 0 means CPU only."
 
 jobs:
   run-test:
-    runs-on: ROCm
+    runs-on: [ROCm, "${{ inputs.required-cuda-devices }}_gpu_count" ]
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
@@ -35,12 +43,16 @@ jobs:
       with:
         python-version: ${{ inputs.python-version }}
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-    - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
-      id: assign_gpu
-      run: .github/scripts/assign_gpu.py
-    - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }} and python ${{ inputs.python-version }}
+    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_cuda_gpus
+      run: |
+        stride=$(.github/scripts/select_gpus.py --required-gpus ${{ inputs.required-cuda-devices }} --action get_stride)
+        ids = $(.github/scripts/select_gpus.py --required-gpus ${{ inputs.required-cuda-devices }} --stride ${stride}  --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+    - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }}, Python ${{ inputs.python-version }} and Torch ${{ inputs.torch-version }} (${{ inputs.required-cuda-devices }} GPUs)
       env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
       run: |
         echo "ONNX Runtime: ${{ inputs.onnxruntime-version }}"
@@ -62,4 +74,4 @@ jobs:
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         rocm/pytorch \
-        ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ inputs.python-version }} ${GITHUB_WORKSPACE} ${{ inputs.onnxruntime-version }} ${{ inputs.test-quark-component }} ${{ inputs.with-code-coverage }} ${{ inputs.branch-name }}
+        ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ inputs.python-version }} ${GITHUB_WORKSPACE} ${{ inputs.onnxruntime-version }} ${{ inputs.torch-version }} ${{ inputs.test-quark-component }} ${{ inputs.with-code-coverage }} ${{ inputs.branch-name }}

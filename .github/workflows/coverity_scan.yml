@@ -18,12 +18,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Assign CUDA_VISIBLE_DEVICES environment variable to server
-        id: assign_gpu
-        run: .github/scripts/assign_gpu.py
+      - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+        id: select_cuda_gpus
+        run: |
+          ids = $(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+          echo "Selected GPU IDs: ${ids}"
+          echo "ids=${ids}" >> ${GITHUB_OUTPUT}
       - name: Setup Coverity for Python
         env:
-          CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+          CUDA_VISIBLE_DEVICES: ${{ steps.assign_single_gpu.outputs.CUDA_VISIBLE_DEVICES }}
         run: |
           docker run \
           --rm \
@@ -44,7 +47,7 @@ jobs:
           ${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh 3.9 ${GITHUB_WORKSPACE} ${{ github.run_number }}
       - name: Setup Coverity for C++
         env:
-          CUDA_VISIBLE_DEVICES: ${{ steps.assign_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+          CUDA_VISIBLE_DEVICES: ${{ steps.assign_single_gpu.outputs.CUDA_VISIBLE_DEVICES }}
         run: |
           # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
           # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of

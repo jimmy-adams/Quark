@@ -22,11 +22,15 @@ if [[ -z "${github_run_number}" ]]; then
     exit 1
 fi
 
+onnxruntime_version="1.19.2"
+torch_version="2.5.1"
+
 source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir}
 
 run_quark_for_coverity(){
-    set_conda ${python_version} quark_reg_ort192 ${workspace_root_dir}
-    install_requirements 1.19.2 ${workspace_root_dir}
+    # set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version>
+    conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
+    set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version}
     install_quark_from_current_src "true"
     verify_quark_basic_import
     clean_quark_torch_extensions_cache

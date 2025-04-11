@@ -149,7 +149,7 @@ def generate_config():
             f.write(json.dumps(parameterized_pair_config))
 
 
-@pytest.mark.gpu_test
+@pytest.mark.gpu_test  # TODO (tfernand): What is this all about? Many tests require GPU and have no gpu_test marker
 def test_compare_generate_config_with_golden_config():
     generate_config()
     golden_config_dir = "golden_config_dir"

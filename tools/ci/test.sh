@@ -72,10 +72,11 @@ set_conda_for_regression() {
     fi
 
     export HOME=${workspace_root_dir}
-    conda create -y -n quark_reg python=${python_version}
+    quark_env_name="quark_reg_py${python_version//./}_onnxruntime1201_torch230 python=${python_version}"
+    conda create -y -n ${quark_env_name}
     conda init
     source ~/.bashrc
-    conda activate quark_reg
+    conda activate ${quark_env_name}
     pip install torch==2.3.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
     pip install torchvision==0.18.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
     pip install -r ${workspace_root_dir}/requirements.txt
