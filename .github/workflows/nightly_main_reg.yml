@@ -2,7 +2,7 @@ name: Nightly Main Reg
 
 on:
   workflow_run:
-    workflows: ["Build and Upload Package"]
+    workflows: ["Publish Quark package and documentation"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
