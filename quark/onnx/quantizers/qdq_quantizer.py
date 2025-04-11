@@ -98,6 +98,11 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
         self.int32_bias = True if extra_options is None or "Int32Bias" not in extra_options else extra_options[
             "Int32Bias"]
 
+        self.int16_bias = False if extra_options is None or "Int16Bias" not in extra_options else extra_options[
+            "Int16Bias"]
+        if self.int16_bias:
+            self.int32_bias = True
+
         # weights-only quantization switch
         self.weights_only = False if extra_options is None or "WeightsOnly" not in extra_options else extra_options[
             "WeightsOnly"]
@@ -561,6 +566,10 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
             self.int32_bias = True
         if extra_options is not None and "Int32Bias" in extra_options:
             self.int32_bias = extra_options["Int32Bias"]
+        if extra_options is not None and "Int16Bias" in extra_options:
+            self.int16_bias = extra_options["Int16Bias"]
+            if self.int16_bias:
+                self.int32_bias = True
         if self.int32_bias and (self.weight_qType in ONNX_BFP_QTYPES_LIST
                                 or self.activation_qType in ONNX_BFP_QTYPES_LIST):
             self.int32_bias = False  # Cannot meet the requirement of bias_scale = input_scale * weight_scale

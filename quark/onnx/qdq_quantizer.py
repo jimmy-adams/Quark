@@ -120,6 +120,12 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
         self.int32_bias = True if extra_options is None or "Int32Bias" not in extra_options else extra_options[
             "Int32Bias"]
 
+        self.int16_bias = False if extra_options is None or "Int16Bias" not in extra_options else extra_options[
+            "Int16Bias"]
+
+        if self.int16_bias:
+            self.int32_bias = True
+
         # weights-only quantization switch
         self.weights_only = False if "WeightsOnly" not in extra_options else extra_options["WeightsOnly"]
 
@@ -313,6 +319,10 @@ class QDQNPUTransformerQuantizer(QDQQuantizer):
         )
         self.int32_bias = True if extra_options is None or "Int32Bias" not in extra_options else extra_options[
             "Int32Bias"]
+        self.int16_bias = False if extra_options is None or "Int16Bias" not in extra_options else extra_options[
+            "Int16Bias"]
+        if self.int16_bias:
+            self.int32_bias = True
 
     def quantize_bias_tensor(self, bias_name: str, input_name: str, weight_name: str, beta: float = 1.0) -> None:
         weight = find_by_name(bias_name, self.model.initializer())
@@ -513,6 +523,10 @@ class VitisQDQQuantizer(VitisONNXQuantizer):
             self.int32_bias = True
         if extra_options is not None and "Int32Bias" in extra_options:
             self.int32_bias = extra_options["Int32Bias"]
+        if extra_options is not None and "Int16Bias" in extra_options:
+            self.int16_bias = extra_options["Int16Bias"]
+            if self.int16_bias:
+                self.int32_bias = True
         if self.int32_bias and (self.weight_qType in ONNX_BFP_QTYPES_LIST
                                 or self.activation_qType in ONNX_BFP_QTYPES_LIST):
             self.int32_bias = False  # Cannot meet the requirement of bias_scale = input_scale * weight_scale
@@ -1946,6 +1960,12 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
         if extra_options is not None and "Int32Bias" in extra_options and extra_options["Int32Bias"]:
             self.int32_bias = extra_options["Int32Bias"]
             logger.warning("Will not quantize Bias since do not support Int32Bias in BFP/MX mode")
+
+        if extra_options is not None and "Int16Bias" in extra_options and extra_options["Int16Bias"]:
+            self.int16_bias = extra_options["Int16Bias"]
+            if self.int16_bias:
+                self.int32_bias = True
+            logger.warning("Will not quantize Bias since do not support Int16Bias in BFP/MX mode")
 
         self.is_activation_symmetric = True
         if self.extra_options is not None and "ActivationSymmetric" in self.extra_options and not self.extra_options[

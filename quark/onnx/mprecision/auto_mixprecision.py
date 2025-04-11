@@ -452,6 +452,9 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
     no_shared = extra_options.get('AutoMixprecision', {}).get('NoInputQDQShared', True)
     auto_mix_use_fast_ft = extra_options.get('AutoMixprecision', {}).get('AutoMixUseFastFT', False)
     int32_bias = extra_options.get("Int32Bias", True)
+    int16_bias = extra_options.get("Int16Bias", False)
+    if int16_bias:
+        int32_bias = True
     dual_quant_nodes = extra_options.get('AutoMixprecision', {}).get('DualQuantNodes', False)
 
     if dual_quant_nodes:
@@ -484,9 +487,14 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
     if int32_bias:
         bias_type = ExtendedQuantType.QInt32
 
+    if int16_bias:
+        bias_type = ExtendedQuantType.QInt16
+
     if bias_target_quant_type is None and int32_bias:
         bias_target_quant_type = ExtendedQuantType.QInt32
-    elif bias_target_quant_type is None and not int32_bias:
+    elif bias_target_quant_type is None and int16_bias:
+        bias_target_quant_type = ExtendedQuantType.QInt16
+    elif bias_target_quant_type is None and not (int32_bias or int16_bias):
         bias_target_quant_type = weight_target_quant_type
 
     if target_quant_type is None:

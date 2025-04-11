@@ -538,6 +538,7 @@ S16S16_MIXED_S8S8_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod
                                               extra_options={
                                                   'Percentile': 99.9999,
                                                   'Int32Bias': False,
+                                                  'Int16Bias': False,
                                                   'AutoMixprecision': {
                                                       'ActTargetQuantType': QuantType.QInt8,
                                                       'WeightTargetQuantType': QuantType.QInt8,

@@ -206,6 +206,8 @@ Quantization Configuration
       data type; if false, it will have the same data type as weight. The
       default is False when enable_npu_cnn is True. Otherwise the
       default is True.
+   -  **Int16Bias**: (Boolean) If True, bias will be quantized in int16
+      data type; The default is False.
    -  **RemoveInputInit**: (Boolean) If True, initializer in graph
       inputs will be removed because it will not be treated as constant
       value/weight. This may prevent some of the graph optimizations,

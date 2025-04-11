@@ -1065,6 +1065,16 @@ def quantize_static(
 
         onnx.save(model, model_output)
 
+    if extra_options.get("Int16Bias", False):
+        from .tools.convert_bias_int32_to_int16 import convert_bias_int32_to_int16
+
+        try:
+            model, _ = convert_bias_int32_to_int16(model)
+            onnx.save(model, model_output, save_as_external_data=use_external_data_format)
+        except Exception as e:
+            logger.warning(f"Failed to convert bias from int32 to int16 beacuse {e}"
+                           "skip converting bias from int32 to int16.")
+
     if print_summary and fp32_nodes_dict:
         print_fp32_nodes(fp32_nodes_dict, model_output)
         print_quantized_info(model_output, debug_mode, shared_init_optypes)

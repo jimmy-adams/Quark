@@ -68,6 +68,12 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
             self.int32_bias = extra_options["Int32Bias"]
             logger.warning("Will not quantize Bias since do not support Int32Bias in BFP/MX mode")
 
+        if extra_options is not None and "Int16Bias" in extra_options and extra_options["Int16Bias"]:
+            self.int16_bias = extra_options["Int16Bias"]
+            if self.int16_bias:
+                self.int32_bias = True
+            logger.warning("Will not quantize Bias since do not support Int16Bias in BFP/MX mode")
+
         self.is_activation_symmetric = True
         if "ActivationSymmetric" in self.extra_options and not self.extra_options["ActivationSymmetric"]:
             self.is_activation_symmetric = self.extra_options["ActivationSymmetric"]

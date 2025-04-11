@@ -6,7 +6,7 @@ Convert a float32 model to a float16 model
 
 Since the quark.onnx tool supports both float32 and float16 models quantization currently, converting a model from float32 to float16 is required when quantizing a float32 model.
 
-Use the convert_fp32_to_fp16 tool to convert a float32 model to a float16 model:
+Use the ``convert_fp32_to_fp16`` tool to convert a float32 model to a float16 model:
 
 .. code-block:: bash
 
@@ -78,7 +78,7 @@ Convert a Float16 Model to a Float32 Model
 
 Because the AMD Quark ONNX tool only supports Float32 models quantization currently, converting a model from Float16 to Float32 is required when quantizing a Float16 model.
 
-Use the ``convert_fp16_to_fp32 tool`` to convert a Float16 model to a
+Use the ``convert_fp16_to_fp32`` tool to convert a Float16 model to a
 Float32 model:
 
 .. code-block:: bash
@@ -202,7 +202,7 @@ Evaluate accuracy between baseline and quantized results folders
 
 We often need to compare the differences in output images before and after quantization. Currently, we support four metrics: cosine similarity, L2 loss, PSNR, and VMAF, as well as three formats: JPG, PNG, and NPY.
 
-Use the evaluate tool:
+Use the ``evaluate`` tool:
 
 .. code-block:: bash
 
@@ -228,8 +228,19 @@ Assign Shapes for All Tensors in A Given Model
 
 An onnx model may be missing the shape of some tensors. So we provide a tool that automatically assigns the correct shape to all tensors, regardless of whether the input model is a float model or a QDQ model.
 
-Use the fix_shapes tool:
+Use the ``fix_shapes`` tool:
 
 .. code-block:: bash
 
     python -m quark.onnx.tools.fix_shapes --input_model_path [INPUT_MODEL_PATH] --output_model_path [OUTPUT_MODEL_PATH]
+
+Convert the Int32 Bias of the Quantized Model to Int16
+------------------------------------------------------
+
+The bias in a quantized model may need to be int16 instead of int32 in some cases. So we provide a tool that converts the int32 bias of a quantized model to int16.
+
+Use the ``convert_bias_int32_to_int16`` tool:
+
+.. code-block:: bash
+
+    python -m quark.onnx.tools.convert_bias_int32_to_int16 --input_model_path [INPUT_MODEL_PATH] --output_model_path [OUTPUT_MODEL_PATH]
