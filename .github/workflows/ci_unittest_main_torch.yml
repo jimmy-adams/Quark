@@ -6,7 +6,6 @@ on:
       - 'release/**'
       - 'main'
     paths:
-      - '.github/**'  # TODO (tfernand) remove before 2318 is merged
       - 'quark/torch/**'
       - 'quark/shares/**'
       - 'quark/__init__.py'

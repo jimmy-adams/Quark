@@ -39,7 +39,7 @@ jobs:
     - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_cuda_gpus
       run: |
-        ids = $(.github/scripts/select_gpus.py --required-gpus 1  --action generate_gpu_ids)
+        ids=$(.github/scripts/select_gpus.py --required-gpus 1  --action generate_gpu_ids)
         echo "Selected GPU IDs: ${ids}"
         echo "ids=${ids}" >> ${GITHUB_OUTPUT}
     - name: Run ROCm Regression Tests

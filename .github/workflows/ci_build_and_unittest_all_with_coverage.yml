@@ -16,7 +16,6 @@ on:
       - 'release/**'
       - 'main'
     paths:
-      - '.github/**'  # TODO (tfernand) remove before 2318 is merged
       - 'quark/**'
       - 'test/**'
       - 'pyproject.toml'

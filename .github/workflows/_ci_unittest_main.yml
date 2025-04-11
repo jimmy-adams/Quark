@@ -47,7 +47,7 @@ jobs:
       id: select_cuda_gpus
       run: |
         stride=$(.github/scripts/select_gpus.py --required-gpus ${{ inputs.required-cuda-devices }} --action get_stride)
-        ids = $(.github/scripts/select_gpus.py --required-gpus ${{ inputs.required-cuda-devices }} --stride ${stride}  --action generate_gpu_ids)
+        ids=$(.github/scripts/select_gpus.py --required-gpus ${{ inputs.required-cuda-devices }} --stride ${stride}  --action generate_gpu_ids)
         echo "Selected GPU IDs: ${ids}"
         echo "ids=${ids}" >> ${GITHUB_OUTPUT}
     - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }}, Python ${{ inputs.python-version }} and Torch ${{ inputs.torch-version }} (${{ inputs.required-cuda-devices }} GPUs)
