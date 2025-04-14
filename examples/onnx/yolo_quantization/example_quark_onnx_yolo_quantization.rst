@@ -31,7 +31,7 @@ If you want to use GPU, use the following command instead:
 
    bash env.sh
    pip uninstall onnxruntime
-   pip uninstall onnxruntime-tpu
+   pip uninstall onnxruntime-gpu
    pip install onnxruntime-gpu==1.18.1
 
 .. note::
@@ -81,13 +81,17 @@ You can use this command to infer the float model with evaluation data.
 
 .. code:: bash
 
-   python infer_float_yolonas_model.py --model_name yolo_nas_s --eval_data_path [EVAL_DATA]
+
+   python infer_float_yolo_model.py --model_name yolo_nas_s --eval_data_path [EVAL_DATA]
+
 
 If you want to use GPU, use the following command instead:
 
 .. code:: bash
 
-   python infer_float_yolonas_model.py --model_name yolo_nas_s --eval_data_path [EVAL_DATA] --gpu
+
+   python infer_float_yolo_model.py --model_name yolo_nas_s --eval_data_path [EVAL_DATA] --gpu
+
 
 Quantization
 ------------
@@ -98,25 +102,32 @@ This command first generates a float model in the **models** folder. Next, it pr
 
 .. code:: bash
 
-   python quantize_yolonas.py --model_name yolo_nas_s --calib_data_path [CALIB_DATA_PATH] --eval_data_path [EVAL_DATA] --config XINT8
+
+   python quantize_yolo.py --model_name yolo_nas_s --calib_data_path [CALIB_DATA_PATH] --eval_data_path [EVAL_DATA] --config XINT8
+
 
 If you want to use GPU, use the following command instead:
 
 .. code:: bash
 
-   python quantize_yolonas.py --model_name yolo_nas_s --calib_data_path [CALIB_DATA_PATH] --eval_data_path [EVAL_DATA] --config XINT8 --gpu
+
+   python quantize_yolo.py --model_name yolo_nas_s --calib_data_path [CALIB_DATA_PATH] --eval_data_path [EVAL_DATA] --config XINT8 --gpu
+
 
 If you customize the calibration data and evaluation data, please use the command below.
 
 .. code:: bash
 
-   python quantize_yolonas.py --model_name yolo_nas_s --calib_data_path [CALIB_DATA_PATH] --eval_data_path [CUSTOME_EVAL_DATA] --config XINT8
+
+   python quantize_yolo.py --model_name yolo_nas_s --calib_data_path [CALIB_DATA_PATH] --eval_data_path [CUSTOME_EVAL_DATA] --config XINT8
+
 
 If you want to use GPU, use the following command instead:
 
 .. code:: bash
 
-   python quantize_timm.py --model_name yolo_nas_s --calib_data_path [CALIB_DATA_PATH] --eval_data_path [CUSTOME_EVAL_DATA] --config XINT8 --gpu
+   python quantize_yolo.py --model_name yolo_nas_s --calib_data_path [CALIB_DATA_PATH] --eval_data_path [CUSTOME_EVAL_DATA] --config XINT8 --gpu
+
 
 .. note::
 
