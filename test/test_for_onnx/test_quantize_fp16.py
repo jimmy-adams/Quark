@@ -7,7 +7,7 @@ import unittest
 import torch
 import torch.nn as nn
 import numpy as np
-import onnxruntime
+import onnxruntime as ort
 import copy
 from onnx import helper, TensorProto
 from onnxruntime.quantization import CalibrationDataReader
@@ -183,7 +183,10 @@ def quantize_static(quantizer, input_model_path, output_model_path, data_reader)
 
 
 def infer_quantized_model(quantized_model_path, input_tensor):
-    sess = onnxruntime.InferenceSession(quantized_model_path)
+    # Disabling ORT Graph Optimization to achieve reproducible golden numbers across different servers
+    so = ort.SessionOptions()
+    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+    sess = ort.InferenceSession(quantized_model_path, sess_options=so)
     input_name = sess.get_inputs()[0].name
     output_name = sess.get_outputs()[0].name
     output = sess.run([output_name], {input_name: input_tensor})
@@ -221,7 +224,7 @@ class TestTensorQuantize(unittest.TestCase):
         elif is_ort_version_below("1.18.0"):
             golden = np.array([[-0.5093]], dtype=np.float16)
         else:
-            golden = np.array([[0.]], dtype=np.float16)
+            golden = np.array([[-0.5093]], dtype=np.float16)
         self.assertEqual(output, golden)
 
     @use_temporary_directory
@@ -236,7 +239,7 @@ class TestTensorQuantize(unittest.TestCase):
         elif is_ort_version_below("1.18.0"):
             golden = np.array([[-0.5093]], dtype=np.float16)
         else:
-            golden = np.array([[0.]], dtype=np.float16)
+            golden = np.array([[-0.5093]], dtype=np.float16)
         self.assertEqual(output, golden)
 
     @use_temporary_directory

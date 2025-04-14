@@ -4,7 +4,7 @@
 #
 import unittest
 import numpy as np
-import onnxruntime
+import onnxruntime as ort
 import copy
 from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
@@ -27,7 +27,7 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.29879457, 0.79916527, 0.02905061, 0.20115725]]]]).astype(np.float32)
 
 output_tensor = np.array([[
-    0.14102472, 0.72527003, -0.7118391, -0.78570914, 0.3290577, 0.42978963, 0.17460203, 0.8864411, -0.03357732, -0.7454164
+    0.14102472, 0.72527003, -0.7118391, -0.78570914, 0.26861852, 0.42978963, 0.11416287, 0.8864411, -0.17460203, -0.7454164
 ]]).astype(np.float32)
 
 
@@ -75,7 +75,10 @@ def quantize_static(quantizer, input_model_path, output_model_path, data_reader)
 
 
 def infer_quantized_model(quantized_model_path):
-    sess = onnxruntime.InferenceSession(quantized_model_path)
+    # Disabling ORT Graph Optimization to achieve reproducible golden numbers across different servers
+    so = ort.SessionOptions()
+    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+    sess = ort.InferenceSession(quantized_model_path, sess_options=so)
     input_name = sess.get_inputs()[0].name
     output_name = sess.get_outputs()[0].name
     input_data = input_tensor
