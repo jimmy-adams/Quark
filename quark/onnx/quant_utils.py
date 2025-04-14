@@ -13,7 +13,6 @@ import math
 import numpy as np
 import onnx
 import os
-import sys
 import csv
 from typing import Any, Union, Tuple, List, Dict, Optional, Iterator
 from onnx import onnx_pb as onnx_proto
@@ -1410,12 +1409,12 @@ def compute_scale_zp(rmin: np.ndarray[Any, Any],
     rmax = np.maximum(rmax, np.array(0, dtype=rmax.dtype))
 
     # Ensure that rmax-rmin is less than or equal to sys.float_info.max
-    if rmin == -np.inf:
+    if rmin == -np.inf or rmin < -np.finfo(np.float32).max / 2:
         logger.warning("rmin is set to -inf, replacing with a very small value.")
-        rmin = np.full_like(rmin, -sys.float_info.max / 2)
-    if rmax == np.inf:
+        rmin = np.full_like(rmin, -np.finfo(np.float32).max / 2)
+    if rmax == np.inf or rmax > np.finfo(np.float32).max / 2:
         logger.warning("rmax is set to inf, replacing with a very large value.")
-        rmax = np.full_like(rmax, sys.float_info.max / 2)
+        rmax = np.full_like(rmax, np.finfo(np.float32).max / 2)
 
     if symmetric:
         absmax = np.maximum(np.abs(rmin), np.abs(rmax))
@@ -1498,12 +1497,12 @@ def compute_scale_zp_fp(rmin: np.ndarray[Any, Any],
     rmax = np.maximum(rmax, np.array(0, dtype=rmax.dtype))
 
     # Ensure that rmax-rmin is less than or equal to sys.float_info.max
-    if rmin == -np.inf:
+    if rmin == -np.inf or rmin < -np.finfo(np.float32).max / 2:
         logger.warning("rmin is set to -inf, replacing with a very small value.")
-        rmin = np.full_like(rmin, -sys.float_info.max / 2)
-    if rmax == np.inf:
+        rmin = np.full_like(rmin, -np.finfo(np.float32).max / 2)
+    if rmax == np.inf or rmax > np.finfo(np.float32).max / 2:
         logger.warning("rmax is set to inf, replacing with a very large value.")
-        rmax = np.full_like(rmax, sys.float_info.max / 2)
+        rmax = np.full_like(rmax, np.finfo(np.float32).max / 2)
 
     if symmetric:
         absmax = np.maximum(np.abs(rmin), np.abs(rmax))
