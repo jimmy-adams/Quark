@@ -13,7 +13,7 @@
                 "next_modules": ["model.layers.layer_id.mlp.up_proj", "model.layers.layer_id.mlp.gate_proj"]
             }
         ],
-        "middle_module":[
+        "middle_layers":[
             {
                 "prev_modules": ["model.layers.pre_layer_id.mlp.down_proj"],
                 "norm_module": "model.layers.layer_id.input_layernorm",
