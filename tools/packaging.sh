@@ -10,7 +10,7 @@ if [ -n "${QUARK_NIGHTLY}" ]; then
     echo "Building nightly wheel..."
     QUARK_NIGHTLY=${QUARK_NIGHTLY} python setup.py bdist_wheel --dist-dir ${temp_dir}
     tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
-elif [ -n "$QUARK_RELEASE" ]; then
+elif [ -n "${QUARK_RELEASE}" ]; then
     echo "Building release wheel..."
     QUARK_RELEASE=${QUARK_RELEASE} python setup.py bdist_wheel --dist-dir ${temp_dir}
     tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
@@ -22,7 +22,7 @@ fi
 
 wheel_file=$(ls ${temp_dir}/*.whl)
 base_name=$(basename ${wheel_file} .whl)
-tar_base_name=$(echo $base_name | grep -oP ${tar_base_name_regex})
+tar_base_name=$(echo ${base_name} | grep -oP ${tar_base_name_regex})
 
 target_dir=${tar_base_name}
 mkdir -p ${target_dir}

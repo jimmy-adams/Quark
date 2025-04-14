@@ -46,9 +46,9 @@ fi
 #verify cuda and quark
 python -c 'import torch;print(torch.cuda.is_available())'
 python -c 'import quark'
-echo "HUGGINGFACE_HUB_CACHE in run_regression_test_export.sh is: $HUGGINGFACE_HUB_CACHE"
+echo "HUGGINGFACE_HUB_CACHE in run_regression_test_export.sh is: ${HUGGINGFACE_HUB_CACHE}"
 echo "HF_DATASETS_CACHE in run_regression_test_export.sh is: $HF_DATASETS_CACHE"
-echo "CUDA_VISIBLE_DEVICES in run_regression_test_export.sh is: $CUDA_VISIBLE_DEVICES"
+echo "CUDA_VISIBLE_DEVICES in run_regression_test_export.sh is: ${CUDA_VISIBLE_DEVICES}"
 
 # install pkgs from llm_ptq
 pip install -r requirements.txt

@@ -143,9 +143,9 @@ jobs:
           comment_body="The doc preview of this PR is: https://pages.gitenterprise.xilinx.com/${{ github.repository }}/${{ needs.build-docs.outputs.branch_name }}/docs"
           comment_link="https://gitenterprise.xilinx.com/api/v3/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments"
           get_comment_result=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" ${comment_link})
-          if echo "$get_comment_result" | grep -q "$comment_body"; then
-            echo "This PR already has this comment. $comment_body"
+          if echo "${get_comment_result}" | grep -q "${comment_body}"; then
+            echo "This PR already has this comment. ${comment_body}"
           else
-            echo "This PR does not have this comment. So make comment now. $comment_body"
-            curl -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -X POST -d "{\"body\":\"$comment_body\"}" "$comment_link"
+            echo "This PR does not have this comment. So make comment now. ${comment_body}"
+            curl -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -X POST -d "{\"body\":\"${comment_body}\"}" "${comment_link}"
           fi

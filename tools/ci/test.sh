@@ -49,9 +49,9 @@ except Exception as e:
 
 del_torch_in_requirements() {
     find "${workspace_root_dir}" -type f -name "requirements.txt" | while read file; do
-        if grep -Eq '^(torch|torchvision)$' "$file"; then
-            echo "Removing lines containing only 'torch' or 'torchvision' from $file"
-            sed -i -e '/^torch$/d' -e '/^torchvision$/d' "$file"
+        if grep -Eq '^(torch|torchvision)$' "${file}"; then
+            echo "Removing lines containing only 'torch' or 'torchvision' from ${file}"
+            sed -i -e '/^torch$/d' -e '/^torchvision$/d' "${file}"
         fi
     done
 }
@@ -91,7 +91,7 @@ verify_envs() {
     echo "CUDA_VISIBLE_DEVICES in test.sh is: ${CUDA_VISIBLE_DEVICES}"
     echo "PRETRAINED_MODEL_DIR in test.sh is: ${PRETRAINED_MODEL_DIR}"
     echo "IMAGE_DATA_DIR in test.sh is: ${IMAGE_DATA_DIR}"
-    echo "DEVICE in test.sh is: $DEVICE"
+    echo "DEVICE in test.sh is: ${DEVICE}"
     echo "TEST_FROM_SOURCE in test.sh is: ${TEST_FROM_SOURCE}"
 }
 

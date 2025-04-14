@@ -26,7 +26,7 @@ jobs:
           echo "ids=${ids}" >> ${GITHUB_OUTPUT}
       - name: Setup Coverity for Python
         env:
-          CUDA_VISIBLE_DEVICES: ${{ steps.assign_single_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+          CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         run: |
           docker run \
           --rm \
@@ -47,7 +47,7 @@ jobs:
           ${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh 3.9 ${GITHUB_WORKSPACE} ${{ github.run_number }}
       - name: Setup Coverity for C++
         env:
-          CUDA_VISIBLE_DEVICES: ${{ steps.assign_single_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+          CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         run: |
           # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
           # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of

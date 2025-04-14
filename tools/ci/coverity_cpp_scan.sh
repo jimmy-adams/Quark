@@ -23,8 +23,8 @@ fi
 
 cd ${workspace_root_dir}
 export TORCH_EXTENSIONS_DIR=/tmp/torch_extensions_${github_run_number}
-mkdir -p $TORCH_EXTENSIONS_DIR
-chmod 777 $TORCH_EXTENSIONS_DIR
+mkdir -p ${TORCH_EXTENSIONS_DIR}
+chmod 777 ${TORCH_EXTENSIONS_DIR}
 /tools/batonroot/coverity/2024.9.1/bin/cov-configure --template \
                                                      --compiler clang++-17 \
                                                      --comptype gcc \

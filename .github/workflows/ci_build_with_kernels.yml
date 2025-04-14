@@ -33,7 +33,7 @@ jobs:
         echo "ids=${ids}" >> ${GITHUB_OUTPUT}
     - name: Install Quark and validate runtime kernel compilation
       env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.assign_single_gpu.outputs.CUDA_VISIBLE_DEVICES }}
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
       run: |
         docker run \
         --rm \
@@ -48,7 +48,7 @@ jobs:
         --group-add 2 \
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
-        -e CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         rocm/pytorch \
         bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh ${GITHUB_WORKSPACE} 3.11 py311_cpu"
   install-quark-and-compile-kernels-windows:

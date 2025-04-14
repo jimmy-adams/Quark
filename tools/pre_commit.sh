@@ -2,17 +2,17 @@
 
 function clean_cache() {
     echo "Cleaning the pre-commit cache directory..."
-    rm -rf "$PRE_COMMIT_HOME"
+    rm -rf "${PRE_COMMIT_HOME}"
     echo "Cache cleaned."
 }
 
 set -e
 
 cache_dir="$(pwd)/.pre-commit-cache"
-mkdir -p "$cache_dir"
+mkdir -p "${cache_dir}"
 
-export PRE_COMMIT_HOME="$cache_dir"
-echo "PRE_COMMIT_HOME set to $PRE_COMMIT_HOME"
+export PRE_COMMIT_HOME="${cache_dir}"
+echo "PRE_COMMIT_HOME set to ${PRE_COMMIT_HOME}"
 
 if [ "$1" == "clean" ]; then
     clean_cache

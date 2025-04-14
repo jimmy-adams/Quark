@@ -52,7 +52,7 @@ runs:
         if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
           target_subdir="${target_subdir}/${{ inputs.testinfo }}"
         fi
-        echo $target_subdir
+        echo ${target_subdir}
         echo "target_subdir=${target_subdir}" >> ${GITHUB_OUTPUT}
     - name: Set python
       if: ${{ inputs.deploy_type == 'testreports' }}
@@ -81,7 +81,7 @@ runs:
           # ${{ steps.get_subdir.outputs.target_subdir }} actually like 'release/0.8/testreports/nightly_torch_linux_gpu_amd'
           quark_version=$(grep '^quark_version:' ${{ steps.get_subdir.outputs.target_subdir }}/_sources/quant_env.md.txt | cut -d ' ' -f 2)
           echo "QUARK_VERSION=${quark_version}" >> ${GITHUB_ENV}
-          echo -e "$current_time, ${{ inputs.source_branch }}, ${{ inputs.testinfo }}, ${QUARK_VERSION} \n" >> testreports_history.md
+          echo -e "${current_time}, ${{ inputs.source_branch }}, ${{ inputs.testinfo }}, ${QUARK_VERSION} \n" >> testreports_history.md
           pip install pandas tabulate
           python ${GITHUB_WORKSPACE}/tools/ci/update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }} --repo ${{ github.repository }}
           index_path=$(dirname "${{ steps.get_subdir.outputs.target_subdir }}")
@@ -130,16 +130,16 @@ runs:
           wiki_line_starts="- [Coverage]"
           page_url="${page_base_url}/${{ steps.get_subdir.outputs.target_subdir }}"
         fi
-        echo $page_url
+        echo ${page_url}
         wiki_line="${wiki_line_starts}(${page_url})"
-        echo $wiki_line
-        if ! grep -q "## ${{ inputs.source_branch }}" $home_md; then
-          echo -e "\n## ${{ inputs.source_branch }}\n" >> $home_md
+        echo ${wiki_line}
+        if ! grep -q "## ${{ inputs.source_branch }}" ${home_md}; then
+          echo -e "\n## ${{ inputs.source_branch }}\n" >> ${home_md}
         fi
-        if ! grep -q "$page_url" $home_md; then
+        if ! grep -q "${page_url}" ${home_md}; then
           escaped_branch_line=$(echo "## ${{ inputs.source_branch }}" | sed 's/[\/&]/\\&/g')
-          sed -i "/${escaped_branch_line}/ a${wiki_line}" $home_md
-          cat $home_md
+          sed -i "/${escaped_branch_line}/ a${wiki_line}" ${home_md}
+          cat ${home_md}
         fi
         cd wiki
         git status

@@ -17,9 +17,9 @@ fi
 #verify cuda and quark
 python -c 'import torch;print(torch.cuda.is_available())'
 python -c 'import quark'
-echo "HUGGINGFACE_HUB_CACHE in $0 is: $HUGGINGFACE_HUB_CACHE"
+echo "HUGGINGFACE_HUB_CACHE in $0 is: ${HUGGINGFACE_HUB_CACHE}"
 echo "HF_DATASETS_CACHE in $0 is: $HF_DATASETS_CACHE"
-echo "CUDA_VISIBLE_DEVICES in $0 is: $CUDA_VISIBLE_DEVICES"
+echo "CUDA_VISIBLE_DEVICES in $0 is: ${CUDA_VISIBLE_DEVICES}"
 
 if [ ! -d "$log_dir" ]; then
     mkdir -p "$log_dir"
