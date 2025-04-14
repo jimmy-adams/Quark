@@ -15,7 +15,7 @@ import numpy as np
 from onnx import numpy_helper
 from typing import Tuple
 from argparse import ArgumentParser, Namespace
-
+from quark.onnx.tools.convert_opset_version import convert_opset_version
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -32,6 +32,19 @@ def parse_args() -> Namespace:
 
 
 def convert_bias_int32_to_int16(model: onnx.ModelProto) -> Tuple[onnx.ModelProto, bool]:
+    opset_version = model.opset_import[0].version
+    if opset_version < 21:
+        model = convert_opset_version(model, 21)
+    opset_version = model.opset_import[0].version
+    if opset_version == 21:
+        logger.info(
+            "The opset version of the model has been automatically upgraded to 21; otherwise, ONNXRuntime can not infer models with int16 bias."
+        )
+    elif opset_version < 21:
+        logger.warning(
+            "Please upgrade the opset version of the model to 21 or higher; otherwise, ONNXRuntime can not infer models with int16 bias."
+        )
+
     flag = False
 
     tensor_to_producer_dict = {}
