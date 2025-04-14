@@ -72,8 +72,8 @@ set_conda_for_regression() {
     fi
 
     export HOME=${workspace_root_dir}
-    quark_env_name="quark_reg_py${python_version//./}_onnxruntime1201_torch230 python=${python_version}"
-    conda create -y -n ${quark_env_name}
+    quark_env_name="quark_reg_py${python_version//./}_onnxruntime1201_torch230"
+    conda create -y -n ${quark_env_name} python=${python_version}
     conda init
     source ~/.bashrc
     conda activate ${quark_env_name}
