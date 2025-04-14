@@ -265,13 +265,13 @@ def split_config_levels(input_config: Dict[str, Any]) -> Tuple[Dict[str, Any], D
     return temp_level1_space_config, temp_level2_space_config, temp_level3_space_config
 
 
-def buildin_eval_func(onnx_path: str, data_reader: Any, save_path: str = '', save_prefix: str = "iter_x_") -> str:
+def buildin_eval_func(onnx_path: str, data_loader: Any, save_path: str = '', save_prefix: str = "iter_x_") -> str:
     """
-    Buildin evalation function using data_reader
+    Buildin evalation function using data_loader
 
     Args:
         onnx_path: onnx model path that will excute evalution, it can be  either float porint or quantized onnx model
-        data_reader: user defined data_reader
+        data_loader: user defined data_loader
         save_path: path used to save the output result
         save_prefix: prefix string used to name the saved output
 
@@ -292,7 +292,7 @@ def buildin_eval_func(onnx_path: str, data_reader: Any, save_path: str = '', sav
     so.register_custom_ops_library(get_library_path(device))
     ort_session = ort.InferenceSession(onnx_path, so, providers=providers)
 
-    for excute_idx, data in enumerate(data_reader):
+    for excute_idx, data in enumerate(data_loader):
         output = ort_session.run(None, data)
         excute_idx += 1
         if save_path is not None:
@@ -856,7 +856,10 @@ class AutoSearch():
         else:
             self.quantized_model_output = self.evaluator(temp_output_path)
 
-        self.logger.info(f"config_index:{self.iterations}")
+        if self.auto_search_config.search_evaluator is None:
+            self.logger.info(f"config_index:{self.iterations}")
+        else:
+            self.logger.info(f"config_index:{self.iterations}, custom metric:{self.quantized_model_output}")
         self.logger.info(f"config: {one_config}")
         self.logger.info(f"quantized time consumed:{quantize_time_consumed}s")
 
@@ -916,6 +919,7 @@ class AutoSearch():
                                                     save_prefix=prefix)
         else:
             self.base_model_output = self.evaluator(self.model_input)
+            self.logger.info(f"float model baseline metric:{self.base_model_output}")
 
         # step 3: use sampler to sample the configs
         all_configs = self.sampler(all_configs)

@@ -81,3 +81,9 @@ ONNX Examples in AMD Quark for This Release
    :maxdepth: 1
 
    Hugging Face TIMM Quantization <hugging_face_timm_quantization>
+
+.. toctree::
+   :caption: Yolo_nas and Yolox Models
+   :maxdepth: 1
+
+   Yolo_nas and Yolox Quantization <example_quark_onnx_yolo_quantization>

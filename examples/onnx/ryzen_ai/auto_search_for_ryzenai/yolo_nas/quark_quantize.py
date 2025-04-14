@@ -247,7 +247,7 @@ class CalibrationDataReader:
             return None
 
 
-class ImageDataReader(CalibrationDataReader):
+class ImageDataReader():
 
     def __init__(self, calibration_image_folder: str, model_path: str, data_size: int = 100, batch_size: int = 1):
         self.enum_data = None
