@@ -119,7 +119,7 @@ def setup_kv_cache_config(config: Config, named_modules: Dict[str, nn.Module],
 
 
 def prepare_for_attention_quant(
-    model: nn.Module, config: Config, get_quantize: Callable[[Union[QuantizationSpec, list[QuantizationSpec]]],
+    model: nn.Module, config: Config, get_quantize: Callable[[str, Union[QuantizationSpec, list[QuantizationSpec]]],
                                                              Union[FakeQuantizeBase, RealQuantizerBase,
                                                                    SequentialQuantize, SequentialRealQuantizer]]
 ) -> None:
@@ -133,7 +133,7 @@ def prepare_for_attention_quant(
             logger.info("Add a quantize node to the output of each torch.nn.functional.softmax.")
             for name, module in model.named_modules():
                 if name.endswith('attn') or name.endswith('attention'):
-                    module.prob_quantizer = get_quantize(config.softmax_quant_spec)
+                    module.prob_quantizer = get_quantize("output", config.softmax_quant_spec)
                     assert isinstance(module.prob_quantizer, (FakeQuantizeBase, RealQuantizerBase)), \
                         "module.prob_quantizer only supports FakeQuantizeBase or RealQuantizerBase instance currently"
 

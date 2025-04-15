@@ -581,7 +581,7 @@ class ModelImporter:
                                        real_quantized=False,
                                        float_dtype=torch.float32)
                 get_quantize = cast(
-                    Callable[[Union[QuantizationSpec, list[QuantizationSpec]]],
+                    Callable[[str, Union[QuantizationSpec, list[QuantizationSpec]]],
                              Union[FakeQuantizeBase, RealQuantizerBase, SequentialQuantize, SequentialRealQuantizer]],
                     get_quantize)
             else:

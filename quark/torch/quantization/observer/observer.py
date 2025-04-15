@@ -4,13 +4,13 @@
 #
 
 from __future__ import annotations
-import quark.torch.kernel  # noqa
 
 from typing import Tuple, TYPE_CHECKING, Any, cast, Optional, List
 from abc import ABC, abstractmethod
 import torch.nn as nn
 import torch
 from torch.ao.quantization import HistogramObserver
+import quark.torch.kernel  # noqa
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType, ScaleType
@@ -98,6 +98,8 @@ class UniformScalingObserver(ObserverBase):
         self.qscheme = qspec.qscheme
         self.is_dynamic = qspec.is_dynamic
         self.zero_point_type = qspec.zero_point_type
+        self.scale_format = qspec.scale_format
+        self.scale_calculation_mode = qspec.scale_calculation_mode
 
         self.register_buffer("min_val", torch.tensor(float("inf"), device=device), persistent=False)
         self.register_buffer("max_val", torch.tensor(float("-inf"), device=device), persistent=False)
@@ -113,6 +115,11 @@ class UniformScalingObserver(ObserverBase):
         r"""Calculates the quantization parameters."""
         if self.dtype in [Dtype.fp8_e4m3, Dtype.fp8_e5m2]:
             return self.calculate_fp8_quant_parameters(min_val, max_val)
+        elif self.dtype in [Dtype.fp6_e3m2, Dtype.fp6_e2m3]:
+            # TODO
+            pass
+        elif self.dtype == Dtype.fp4:
+            return self.calculate_fp4_quant_parameters(min_val, max_val)
         else:
             return self.calculate_int_quant_params(min_val, max_val)
 
@@ -171,6 +178,57 @@ class UniformScalingObserver(ObserverBase):
         _, max_norm = calculate_qmin_qmax(self.dtype)
         scale = amax / max_norm
         return scale.to(self.scale_torch_dtype), zero_point
+
+    def calculate_fp4_quant_parameters(self, min_val: torch.Tensor,
+                                       max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        # TODO: reduce redundancy with calculate_qparams in PerBlockMXObserver, need to re-design
+        min_val_neg = torch.min(min_val, torch.zeros_like(min_val))
+        max_val_pos = torch.max(max_val, torch.zeros_like(max_val))
+
+        amax = torch.maximum(torch.abs(min_val_neg), torch.abs(max_val_pos))
+        _, _, emax = get_dtype_params(self.dtype)
+        _, quant_max = calculate_qmin_qmax(self.dtype)
+
+        if self.scale_format == "e8m0":
+            if self.scale_calculation_mode is None or self.scale_calculation_mode == "even":
+                scale = even_round(amax, self.dtype)
+            elif self.scale_calculation_mode == "floor":
+                scale = torch.pow(2, torch.floor(torch.log2(amax)) - emax)
+                scale = scale.masked_fill(scale == 0.0, self.eps)
+            elif self.scale_calculation_mode == "ceil":
+                scale = torch.pow(2, torch.ceil(torch.log2(amax)) - emax)
+                scale = scale.masked_fill(scale == 0.0, self.eps)
+            else:
+                raise ValueError(f"Unsupported scale_calculation_mode: {self.scale_calculation_mode}")
+            zero_point = torch.zeros_like(scale)
+        elif self.scale_format == "e4m3":
+            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
+            scale = torch.div(self.amax, quant_max)
+            scale = scale.masked_fill(scale == 0.0, self.eps)
+
+            # two-level scale
+            orginal_dtype = scale.dtype
+            local_amax = amax.float()
+            elem_format_max = quant_max
+            global_amax = amax.max().float()
+            scale_format_max = 448.0  # FP8E4M3 scale
+            local_unscale = local_amax / elem_format_max
+            two_level_scale = scale_format_max * (elem_format_max / global_amax)
+            scale = (local_unscale * two_level_scale).to(torch.float8_e4m3fn).float() / two_level_scale
+            scale = scale.to(orginal_dtype)
+
+            zero_point = torch.zeros_like(scale)
+        elif self.scale_format == "float32":
+            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
+            scale = torch.div(amax, quant_max)
+            scale = scale.masked_fill(scale == 0.0, self.eps)
+            zero_point = torch.zeros_like(scale)
+        else:
+            # TODO: there is no test covering this case.
+            scale = t_exponent(self.amax)  # pragma: no cover
+            zero_point = torch.zeros_like(scale)
+
+        return scale.masked_fill(scale == 0.0, torch.finfo(torch.float32).eps).to(self.scale_torch_dtype), zero_point
 
     def extra_repr(self) -> str:
         return f"min_val={self.min_val}, max_val={self.max_val}"
@@ -395,6 +453,16 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
         self.max_val = self.max_val.to(input_origin_type)
         return x_orig
 
+    def reset_state(self) -> None:
+        self.reset_min_max_vals()
+
+    def reset_min_max_vals(self) -> None:  # TODO
+        """Resets the min/max values."""
+        if not hasattr(self, "min_val") or not hasattr(self, "max_val"):
+            raise AttributeError("PerChannelMinMaxObserver has no attribute 'min_val' or 'max_val'.")
+        self.min_val = torch.tensor(float("inf"))
+        self.max_val = torch.tensor(float("-inf"))
+
 
 class PerBlockMXObserver(ObserverBase):
 
@@ -437,8 +505,9 @@ class PerBlockMXObserver(ObserverBase):
         if self.is_dynamic:
             self.amax = amax
         else:
+            if self.amax.shape != amax.shape and self.amax.dim() > 0:
+                self.amax = torch.tensor(0.0, dtype=torch.float32)
             self.amax = torch.max(self.amax, amax)
-
         return x_orig
 
     def calculate_qparams(self) -> Tuple[torch.Tensor, torch.Tensor]:
@@ -493,9 +562,10 @@ class PerBlockMXObserver(ObserverBase):
         self.reset_min_max_vals()
 
     def reset_min_max_vals(self) -> None:
-        """Resets the min/max values."""
-        self.min_val = torch.tensor(float("inf"))
-        self.max_val = torch.tensor(float("-inf"))
+        """Resets the amax values."""
+        if not hasattr(self, "amax"):
+            raise AttributeError("PerBlockMXObserver has no attribute 'amax'.")
+        self.amax = torch.tensor(float(0.0))
 
 
 class PerBlockMXDiffsObserver(PerBlockMXObserver):

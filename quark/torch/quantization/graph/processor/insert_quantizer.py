@@ -19,12 +19,12 @@ logger = ScreenLogger(__name__)
 # NOTE: QuantizedConvBatchNorm2d and QuantConvTransposeBatchNorm2d has more parameters
 
 
-def _create_fakequantize_from_qspec(quantization_spec: Optional[QuantizationSpec]) -> FakeQuantizeBase:
+def _create_fakequantize_from_qspec(quant_obj: str, quantization_spec: Optional[QuantizationSpec]) -> FakeQuantizeBase:
     """ Create fake quantize objects based on quantization spec
     """
     assert quantization_spec is not None
     assert isinstance(quantization_spec, QuantizationSpec)
-    quantizer = FakeQuantizeBase.get_fake_quantize(quantization_spec)
+    quantizer = FakeQuantizeBase.get_fake_quantize(quant_obj, quantization_spec)
     assert isinstance(quantizer, FakeQuantizeBase), "quantizer should be a FakeQuantizeBase instance"
     return quantizer
 
@@ -38,7 +38,7 @@ def _get_node_to_fakequantize_map(
     for edge_or_node, qspec in edge_or_node_to_qspec.items():
         group_id = edge_or_node_to_group_id[edge_or_node]
         if group_id not in group_id_to_fakequantize_map:
-            group_id_to_fakequantize_map[group_id] = _create_fakequantize_from_qspec(qspec)
+            group_id_to_fakequantize_map[group_id] = _create_fakequantize_from_qspec("", qspec)
         node_to_fakequantize_map[edge_or_node] = group_id_to_fakequantize_map[group_id]
 
     return node_to_fakequantize_map
@@ -59,7 +59,7 @@ def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
                                                                             quantized_mod.__class__.__name__))
         else:
             quantized_mod._weight_quantizer = _create_fakequantize_from_qspec(
-                node.meta["weight_quantizer_quant_config"]).to(model_device)
+                "weight", node.meta["weight_quantizer_quant_config"]).to(model_device)
 
         # insert quantizer for BIAS
         if quantized_mod.bias is not None or (isinstance(quantized_mod, QUANT_CONV_WITH_BN)
@@ -69,7 +69,7 @@ def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
                                                                               quantized_mod.__class__.__name__))
             else:
                 quantized_mod._bias_quantizer = _create_fakequantize_from_qspec(
-                    node.meta["bias_quantizer_quant_config"]).to(model_device)
+                    "bias", node.meta["bias_quantizer_quant_config"]).to(model_device)
         else:  # if has no bias
             logger.warning("None: {}'s ({}) has no bias".format(node.name, quantized_mod.__class__.__name__))
     return
