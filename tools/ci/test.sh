@@ -77,12 +77,13 @@ set_conda_for_regression() {
     conda init
     source ~/.bashrc
     conda activate ${quark_env_name}
-    pip install torch==2.3.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
-    pip install torchvision==0.18.0+rocm6.0 -f https://download.pytorch.org/whl/torch_stable.html
+    pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
     pip install -r ${workspace_root_dir}/requirements.txt
     pip install -r ${workspace_root_dir}/test/requirements.txt
     pip install setuptools wheel
     pip install transformers==4.43.2
+    # torch ver 2.5.1 test onnx cpu need this package
+    conda install 'libstdcxx-ng>=12.2.0' -c conda-forge -y
 }
 
 verify_envs() {
