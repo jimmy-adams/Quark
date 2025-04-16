@@ -171,6 +171,7 @@ EnableSubgraph
 EnableVaimlBF
 EnableVaimlBF16
 enum
+EP
 eval
 EvaluateFunction
 ExcludeIndices
