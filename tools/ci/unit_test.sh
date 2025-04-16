@@ -40,7 +40,7 @@ if [[ -z "${run_code_coverage}" ]]; then
 fi
 
 branch=${7,,}
-if [[ -z "${run_code_coverage}" ]]; then
+if [[ -z "${branch}" ]]; then
     echo "ERROR: The input branch must be set, but is not set."
     exit 1
 fi

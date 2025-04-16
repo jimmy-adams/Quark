@@ -28,6 +28,9 @@ jobs:
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         run: |
+          # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
+          # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of
+          (cd /proj/coverity; cd /proj/aiebuilds)
           docker run \
           --rm \
           --network=host \
@@ -43,8 +46,7 @@ jobs:
           -v /tools:/tools \
           -v /proj:/proj \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          rocm/pytorch \
-          ${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh 3.9 ${GITHUB_WORKSPACE} ${{ github.run_number }}
+          rocm/pytorch bash -c "${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh 3.9 ${GITHUB_WORKSPACE} ${{ github.run_number }}"
       - name: Setup Coverity for C++
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
@@ -67,8 +69,7 @@ jobs:
           -v /tools:/tools \
           -v /proj:/proj \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          rocm/pytorch \
-          ${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh 3.9 ${GITHUB_WORKSPACE} ${{ github.run_number }}
+          rocm/pytorch bash -c "${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh 3.9 ${GITHUB_WORKSPACE} ${{ github.run_number }}"
 
   NotifyTeams:
     name: Notify Teams

@@ -20,16 +20,27 @@ goto exit
     set conda_dir=%~1
     set python_version=%~2
     set conda_env_name=%~3
+    set onnxruntime_version=%~4
+    set torch_version=%~5
+
+    echo "conda_dir: %conda_dir%"
+    echo "conda_env_name: %conda_env_name%"
+    echo "python_version: %python_version%"
+    echo "onnxruntime_version: %onnxruntime_version%"
+    echo "torch_version: %torch_version%"
 
     set conda_bin="%conda_dir%\condabin\conda.bat"
     echo "Creating conda environment %conda_env_name% with Python %python_version%..."
-    call %conda_bin% create -y -n %conda_env_name% python=%python_version%
+    call %conda_bin% create --override-channels -c conda-forge -y -n %conda_env_name% python=%python_version%
 
     echo "Initializing conda installation..."
     call %conda_bin% init
 
     echo "Activating conda environment %conda_env_name%..."
     call %conda_bin% activate %conda_env_name%
+
+    echo "Installing requirements"
+    call :install_requirements %onnxruntime_version% %torch_version%
     goto :eof
 
 :unset_conda
@@ -59,15 +70,16 @@ goto exit
     goto :eof
 
 :install_requirements
-    rem Function to install the requirements for the project. Takes one argument: onnxruntime_version
+    rem Function to install the requirements for the project. Takes 2 arguments: onnxruntime_version and torch_version
     rem When onnxruntime_version is not provided, onnxruntime is not installed
 
-    rem `shift` must be called to remove the first argument (function name within this script) from %*
-    shift
+    rem `shift` is not called because this function is called from other functions
     echo "Calling %*"
 
     set onnxruntime_version=%~1
-    pip install torch==2.3.1+cpu -f https://download.pytorch.org/whl/torch_stable.html
+    set torch_version=%~2
+
+    pip install torch==%torch_version%+cpu -f https://download.pytorch.org/whl/torch_stable.html
     pip install -r requirements.txt
     pip install -r test\requirements.txt
     pip install setuptools wheel

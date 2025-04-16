@@ -325,18 +325,12 @@ class ModelQuantizer:
 
         # step5[optional]: do evaluation, turn on quantize
         if (self.config.algo_config) and self.config.algo_config.name in ['gptq'] and hasattr(
-                self.config.algo_config, "static_groups") and self.config.algo_config.static_groups is False:
-            logger.warning(
-                "Dynamic groups in GPTQ (static_groups=false) does not support FakeQuantize for export, turn off FakeQuantize for weight while keeping open FakeQuantize for activation in order to run evaluations."
-            )
+                self.config.algo_config, "static_groups"
+        ) and self.config.algo_config.static_groups is False:  # Dynamic group in GPTQ does not support FakeQuantize and exporting, turn off the FakeQuantize
             for module in model.modules():
                 if isinstance(module, ScaledFakeQuantize):
-                    if module.quant_obj == "weight":
-                        module.disable_observer()
-                        module.disable_fake_quant()
-                    else:
-                        module.enable_observer()
-                        module.enable_fake_quant()
+                    module.disable_observer()
+                    module.disable_fake_quant()
         else:
             for name, module in model.named_modules():
                 if isinstance(module, ScaledFakeQuantize):

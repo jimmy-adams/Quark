@@ -38,6 +38,8 @@ def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seqlen: int, devi
 
     return batch_inps
 
+
+
 def get_wikitext2(tokenizer: PreTrainedTokenizer,
                   nsamples: int,
                   seqlen: int,
@@ -62,6 +64,7 @@ def get_wikitext2(tokenizer: PreTrainedTokenizer,
     batch_inps = torch.cat([sample['input_ids'] for sample in traindataset], dim=0)
     return batch_inps
 
+
 def get_calib_dataloader_for_benchmark(dataset_name: str = "pileval_for_awq_benchmark",
                                        tokenizer: AutoTokenizer = None,
                                        batch_size: int = 1,
@@ -82,6 +85,7 @@ def get_calib_dataloader_for_benchmark(dataset_name: str = "pileval_for_awq_benc
                                                                              shuffle=False, drop_last=True)  # type: ignore
 
     return calib_dataloader
+
 
 def get_calib_dataloader_to_tensor(dataset_name: str = "cnn_dailymail",
                                    tokenizer: AutoTokenizer = None,
@@ -110,6 +114,7 @@ def get_calib_dataloader_to_tensor(dataset_name: str = "cnn_dailymail",
     calib_dataloader = DataLoader(batch_encoded, batch_size=batch_size, shuffle=shuffle, drop_last=True)
 
     return calib_dataloader
+
 
 def get_calib_dataloader_to_dict(dataset_name: str = "cnn_dailymail",
                                  tokenizer: AutoTokenizer = None,

@@ -89,8 +89,14 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        rocm/pytorch \
-        ${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ inputs.python-version }} ${GITHUB_WORKSPACE} ${{ inputs.onnxruntime-version }} ${{ inputs.torch-version }} ${{ inputs.test-quark-component}} ${{ inputs.with-code-coverage }} ${{ inputs.branch-name }}
+        rocm/pytorch bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+                              ${{ inputs.python-version }} \
+                              ${GITHUB_WORKSPACE} \
+                              ${{ inputs.onnxruntime-version }} \
+                              ${{ inputs.torch-version }} \
+                              ${{ inputs.test-quark-component}} \
+                              ${{ inputs.with-code-coverage }} \
+                              ${{ inputs.branch-name }}"
     - name: Upload code coverage result
       if: ${{ inputs.with-code-coverage && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
       id: check_and_upload_cov

@@ -1387,9 +1387,9 @@ class GPTQConfig(AlgoConfig):
     :param str model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model. Default is None.
     """
     name: str = "gptq"
-    block_size: int = 128
     damp_percent: float = 0.01
     desc_act: bool = True
     static_groups: bool = True
+    true_sequential: bool = True
     inside_layer_modules: List[str] = field(default_factory=list)
     model_decoder_layers: str = field(default_factory=str)

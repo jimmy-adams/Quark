@@ -15,14 +15,10 @@ from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTenso
     Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int2PerGroupSpec, MXSpec, \
     load_pre_optimization_config_from_file, load_quant_algo_config_from_file, AWQConfig, AutoSmoothQuantConfig
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
-from quark.shares.utils.log import ScreenLogger
 
 from customized_configuration import get_global_config, INT8_PER_TENSOR_SPEC, INT8_PER_TOKEN_DYNAMIC_SPEC, INT8_PER_TENSOR_DYNAMIC_SPEC, \
     UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC, FP4_PER_GROUP_SYM_SPEC, MX_FP4_SYM_SPEC, FP6_E2M3_PER_GROUP_SYM_SPEC, MX_FP6_E2M3_SYM_SPEC, \
     FP6_E3M2_PER_GROUP_SYM_SPEC, MX_FP6_E3M2_SYM_SPEC
-
-logger = ScreenLogger(__name__)
-
 
 '''
 Instructions for Setting Up Quark Quantization Configuration:
@@ -282,8 +278,7 @@ def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, mode
     elif quant_algo == 'autosmoothquant':
         default_algo_config_file = 'models/' + model_type + '/autosmoothquant_config.json'
     elif quant_algo == 'gptq':
-        if quant_scheme not in ['w_uint4_per_group_asym', 'w_uint4_per_channel_asym', 'w_mxfp4_a_mxfp4_sym']:
-            logger.warning(f"GPTQ is only tested with uint4_per_group, w_uint4_per_channel_asym, and w_mxfp4_a_mxfp4_sym quantization in Quark, be careful to apply GPTQ on {quant_scheme}.")
+        assert quant_scheme in ['w_uint4_per_group_asym', 'w_uint4_per_channel_asym', "w_int2_per_group_asym"]  # GPTQ is only tested with specific schemes
         default_algo_config_file = 'models/' + model_type + '/gptq_config.json'
     quant_algo_config_file_path = quant_algo_config_file_path if quant_algo_config_file_path else default_algo_config_file
     if os.path.exists(quant_algo_config_file_path):

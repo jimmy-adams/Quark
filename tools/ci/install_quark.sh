@@ -24,7 +24,7 @@ set_conda() {
     torch_version=${5}       # e.g., 2.5.1 or 2.6
 
     export HOME=${workspace_root_dir}
-    conda create -y -n ${conda_env_name} python=${python_version}
+    conda create -y --override-channels -c conda-forge -n ${conda_env_name} python=${python_version}
     conda init
     source ~/.bashrc
     conda activate ${conda_env_name}

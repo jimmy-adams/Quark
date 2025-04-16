@@ -35,11 +35,10 @@ class FakeQuantizeBase(ABC, nn.Module):
     observer_enabled: torch.Tensor
     is_dynamic: Optional[bool] = None
 
-    def __init__(self, quant_obj: str, quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
+    def __init__(self, quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
         """Set fake_quant_enabled and observer_enabled."""
         super().__init__()
 
-        self.quant_obj = quant_obj
         self.quant_spec = quant_spec
         self.is_dynamic = quant_spec.is_dynamic
 
@@ -106,8 +105,7 @@ class FakeQuantizeBase(ABC, nn.Module):
         setattr(self, buffer_name, buffer)
 
     @staticmethod  # type: ignore
-    def get_fake_quantize(quant_obj: str,
-                          quant_spec: QuantizationSpec,
+    def get_fake_quantize(quant_spec: Union[QuantizationSpec, List[QuantizationSpec]],
                           device: Optional[torch.device] = None,
                           **kwargs) -> Union['FakeQuantizeBase', 'SequentialQuantize']:
         # Handle list of specs for sequential quantization
@@ -123,9 +121,9 @@ class FakeQuantizeBase(ABC, nn.Module):
 
         # Handle single spec case
         if quant_spec.dtype in [Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.bfp16]:
-            return NonScaledFakeQuantize(quant_obj=quant_obj, quant_spec=quant_spec, device=device)
+            return NonScaledFakeQuantize(quant_spec=quant_spec, device=device)
         else:
-            return ScaledFakeQuantize(quant_obj=quant_obj, quant_spec=quant_spec, device=device, **kwargs)
+            return ScaledFakeQuantize(quant_spec=quant_spec, device=device, **kwargs)
 
 
 class ScaledFakeQuantize(FakeQuantizeBase):
@@ -134,15 +132,11 @@ class ScaledFakeQuantize(FakeQuantizeBase):
 
     def __init__(
             self,
-            quant_obj: str,
             quant_spec: QuantizationSpec,
             device: Optional[torch.device] = None,
             **kwargs: Any,  # TODO: Delete kwargs here
     ) -> None:
-        super().__init__(quant_obj, quant_spec, device)
-
-        # which object ScaledFakeQuantize is applied
-        self.quant_obj = quant_obj
+        super().__init__(quant_spec, device)
 
         # Set properties with Quant Config
         self.dtype = quant_spec.dtype
@@ -213,8 +207,6 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             _scale, _zero_point = qparams
             assert not torch.isnan(_scale).any().item(), "scale contains NaN!"
             assert not torch.isnan(_zero_point).any().item(), "zero_point contains NaN!"
-            if self.quant_obj == "weight":
-                pass
             self.update_buffer('scale', _scale, X.device)
             self.update_buffer('zero_point', _zero_point, X.device)
 
@@ -418,10 +410,9 @@ class FreezedScaledFakeQuantize(nn.Module):
 
 class NonScaledFakeQuantize(FakeQuantizeBase):
 
-    def __init__(self, quant_obj: str, quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
-        super().__init__(quant_obj, quant_spec, device)
+    def __init__(self, quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
+        super().__init__(quant_spec, device)
 
-        self.quant_obj = quant_obj
         self.dtype = quant_spec.dtype
         self.mx_element_dtype = quant_spec.mx_element_dtype
         self.axis = quant_spec.ch_axis

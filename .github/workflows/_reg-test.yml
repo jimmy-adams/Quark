@@ -69,8 +69,7 @@ jobs:
         -e IMAGE_DATA_DIR=${IMAGE_DATA_DIR} \
         -e DEVICE=gpu \
         -e TEST_FROM_SOURCE=${{ inputs.is_test_from_source }} \
-        rocm/pytorch \
-        ${GITHUB_WORKSPACE}/tools/ci/test.sh 3.9 ${GITHUB_WORKSPACE} ${{ inputs.branch }}
+        rocm/pytorch bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.9 ${GITHUB_WORKSPACE} ${{ inputs.branch }}"
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
@@ -127,8 +126,7 @@ jobs:
         -e IMAGE_DATA_DIR=${IMAGE_DATA_DIR} \
         -e DEVICE=cpu \
         -e TEST_FROM_SOURCE=${{ inputs.is_test_from_source }} \
-        rocm/pytorch \
-        ${GITHUB_WORKSPACE}/tools/ci/test.sh 3.9 ${GITHUB_WORKSPACE} ${{ inputs.branch }}
+        rocm/pytorch bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.9 ${GITHUB_WORKSPACE} ${{ inputs.branch }}"
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload

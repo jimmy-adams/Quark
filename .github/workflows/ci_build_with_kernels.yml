@@ -16,6 +16,12 @@ concurrency:
 
 jobs:
   install-quark-and-compile-kernels-ubuntu:
+    strategy:
+      fail-fast: true
+      matrix:
+        python-version: ["3.11"]
+        onnxruntime-version: ["1.17.0"]
+        torch-version: ["2.5.1"]
     runs-on: [Ubuntu, ROCm]
     steps:
     - name: Check out source code
@@ -23,7 +29,7 @@ jobs:
     - name: Set python
       uses: actions/setup-python@v4
       with:
-        python-version: '3.11'
+        python-version: ${{ matrix.python-version }}
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
     - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_cuda_gpus
@@ -35,6 +41,10 @@ jobs:
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
       run: |
+        python_version=${{ matrix.python-version }}
+        onnxruntime_version=${{ matrix.onnxruntime-version }}
+        torch_version=${{ matrix.torch-version }}
+        conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
         docker run \
         --rm \
         --network=host \
@@ -49,9 +59,14 @@ jobs:
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        rocm/pytorch \
-        bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh ${GITHUB_WORKSPACE} 3.11 py311_cpu"
+        rocm/pytorch bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh ${GITHUB_WORKSPACE} ${conda_env_name} ${{ matrix.python-version }} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} py${python_version//./}_cpu"
   install-quark-and-compile-kernels-windows:
+    strategy:
+      fail-fast: true
+      matrix:
+        python-version: ["3.11"]
+        onnxruntime-version: ["1.17.0"]
+        torch-version: ["2.3.1"]
     runs-on: [Windows, CPU-Only]
     steps:
       - name: Checkout
@@ -60,11 +75,33 @@ jobs:
         shell: cmd /C CALL {0}
         run: |
           cd %GITHUB_WORKSPACE%
-          tools\ci\test_kernel_build.bat C:\Users\z1aieinfra\miniconda3 ${{ github.workspace}} 3.9 py39_cpu
+          set python_version=${{ matrix.python-version }}
+          set onnxruntime_version=${{ matrix.onnxruntime-version }}
+          set torch_version=${{ matrix.torch-version }}
+          set workspace_root_dir=${{ github.workspace }}
+          set conda_dir=C:\Users\z1aieinfra\miniconda3
+          set extension_subdir=quark_reg_py%python_version:.=%
+          set conda_env_name=quark_reg_py%python_version:.=%
+          set conda_env_name=%conda_env_name%_onnxruntime%onnxruntime_version:.=%
+          set conda_env_name=%conda_env_name%_torch%torch_version:.=%
+          echo "conda_dir: %conda_dir%"
+          echo "workspace_root_dir: %workspace_root_dir%"
+          echo "conda_env_name: %conda_env_name%"
+          echo "python_version: %python_version%"
+          echo "onnxruntime_version: %onnxruntime_version%"
+          echo "torch_version: %torch_version%"
+          echo "extension_subdir: %extension_subdir%"
+          tools\ci\test_kernel_build.bat %conda_dir% %workspace_root_dir% %conda_env_name% %python_version% %onnxruntime_version% %torch_version% py%python_version:.=%_cpu
       - name: Clean environment
         if: always()
         shell: cmd /C CALL {0}
         run: |
+          set python_version=${{ matrix.python-version }}
+          set onnxruntime_version=${{ matrix.onnxruntime-version }}
+          set torch_version=${{ matrix.torch-version }}
+          set conda_env_name=quark_reg_py%python_version:.=%
+          set conda_env_name=%conda_env_name%_onnxruntime%onnxruntime_version:.=%
+          set conda_env_name=%conda_env_name%_torch%torch_version:.=%
           cd %GITHUB_WORKSPACE%
-          call tools\ci\install_quark.bat unset_conda C:\Users\z1aieinfra\miniconda3 quark_reg_py311_onnxruntime1170_torch231
+          call tools\ci\install_quark.bat unset_conda C:\Users\z1aieinfra\miniconda3 %conda_env_name%
           call tools\ci\install_quark.bat clean_quark_torch_extensions_cache
