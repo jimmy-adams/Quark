@@ -52,7 +52,7 @@ jobs:
         required-cuda-devices: 2
 
   upload-code-coverage:
-    runs-on: [Ubuntu20.04]
+    runs-on: [Ubuntu]
     needs:
       - build-and-test-with-coverage
     steps:

@@ -13,9 +13,7 @@ concurrency:
 
 jobs:
   lint-code-with-pre-commit:
-    runs-on:
-      group: enterpriseRunnerGroupAllOrgs
-      labels: Ubuntu-20.04
+    runs-on: [Ubuntu]
     steps:
     - name: Checkout code
       uses: actions/checkout@v3
@@ -31,7 +29,7 @@ jobs:
         pre-commit run --show-diff-on-failure --color=always --all-files
   lint-md-with-markdownlint:
     name: "Markdown"
-    runs-on: Ubuntu
+    runs-on: [Ubuntu]
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -45,7 +43,7 @@ jobs:
           globs: "**/*.md"
   spelling-with-spellcheck:
     name: "Spelling"
-    runs-on: Ubuntu
+    runs-on: [Ubuntu]
     steps:
       - name: Checkout code
         uses: actions/checkout@v3

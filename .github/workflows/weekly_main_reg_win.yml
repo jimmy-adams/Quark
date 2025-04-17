@@ -18,8 +18,7 @@ defaults:
 jobs:
   check_if_updated:
     runs-on:
-      group: enterpriseRunnerGroupAllOrgs
-      labels: Ubuntu-20.04
+      labels: Ubuntu
     outputs:
       branch_to_run: ${{ steps.check_test_history.outputs.branch_to_run }}
     steps:
@@ -57,7 +56,7 @@ jobs:
           echo "branch_to_run=${branch_to_run}" >> ${GITHUB_OUTPUT}
 
   test:
-    runs-on: [ AMDNeuralOpt_win ]
+    runs-on: [AMDNeuralOpt_win]
     # needs: check_if_updated
     timeout-minutes: 720  # defautl is 360
     # if: needs.check_if_updated.outputs.branch_to_run !=''
@@ -170,7 +169,7 @@ jobs:
 
   # Deployment job
   deploy:
-    runs-on: [Ubuntu20.04]
+    runs-on: [Ubuntu]
     needs:
       # - get_updated_branch
       - test

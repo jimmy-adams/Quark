@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   select_branch_to_test:
-    runs-on: [ Ubuntu20.04 ]
+    runs-on: [Ubuntu]
     outputs:
       selected_branch_name: ${{ steps.select_branch_for_regression.outputs.selected_branch_name }}
       is_test_from_source: ${{ steps.check_test_from_source.outputs.is_test_from_source }}
@@ -72,7 +72,7 @@ jobs:
           echo "Branch to run regression: ${branch_name}"
           echo "selected_branch_name=${branch_name}" >> ${GITHUB_OUTPUT}
   check_run_authorization:
-    runs-on: [ Ubuntu20.04 ]
+    runs-on: [Ubuntu]
     needs: select_branch_to_test
     outputs:
       is_user_authorized: ${{ steps.check_run_authorization.outputs.is_user_authorized }}

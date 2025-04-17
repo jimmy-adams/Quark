@@ -25,7 +25,7 @@ jobs:
     outputs:
       must_overwrite_wheel: ${{ steps.get_overwrite_wheel.outputs.must_overwrite_wheel }}
       must_update_docs_only: ${{ steps.get_update_docs_only.outputs.must_update_docs_only }}
-    runs-on: [ Ubuntu ]
+    runs-on: [Ubuntu]
     steps:
     - name: Validate workflow arguments
       run: |
@@ -47,7 +47,7 @@ jobs:
     if: ${{ needs.parse_workflow_inputs.outputs.must_update_docs_only == 'false' }}
     needs:
       - parse_workflow_inputs
-    runs-on: ROCm
+    runs-on: [ROCm]
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
@@ -143,7 +143,7 @@ jobs:
   publish_docs:  # doc is compiled here because readthedocs.com doe not have access to source-code to use autoapi
     needs:
       - parse_workflow_inputs
-    runs-on: [ Ubuntu20.04 ]
+    runs-on: [Ubuntu]
     if: ${{ startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' }}
     steps:
     - name: Check out Quark source code

@@ -37,7 +37,7 @@ concurrency:
 jobs:
   lint-md-with-markdownlint:
     name: "Markdown"
-    runs-on: Ubuntu
+    runs-on: [Ubuntu]
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -51,7 +51,7 @@ jobs:
           globs: "**/*.md"
   spelling-with-spellcheck:
     name: "Spelling"
-    runs-on: Ubuntu
+    runs-on: [Ubuntu]
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -69,7 +69,7 @@ jobs:
         run: |
           echo "Please check for spelling mistakes or add them to '.wordlist.txt' in the root of this project."
   build-docs:
-    runs-on: [Ubuntu20.04]
+    runs-on: [Ubuntu]
     outputs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}
     steps:
@@ -122,7 +122,7 @@ jobs:
 
   # Deployment job
   deploy-docs:
-    runs-on: [Ubuntu20.04]
+    runs-on: [Ubuntu]
     needs: build-docs
     steps:
       # using the actions in "./.github/actions" from current branch
