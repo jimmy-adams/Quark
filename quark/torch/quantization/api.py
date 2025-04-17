@@ -100,37 +100,36 @@ class ModelQuantizer:
             nn.Module: The quantized version of the input model. This model is now optimized for inference with reduced size and potentially improved
             performance on targeted devices.
 
-        **Examples**:
+        Examples:
 
-            .. code-block:: python
+        .. code-block:: python
+            # Model & Data preparation
+            from transformers import AutoModelForCausalLM, AutoTokenizer
+            model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+            model.eval()
+            tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
+            from quark.torch.quantization.config.config import Config
+            from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
+            from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
+            DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
+                                                        observer_cls=PerGroupMinMaxObserver,
+                                                        symmetric=False,
+                                                        scale_type=ScaleType.float,
+                                                        round_method=RoundType.half_even,
+                                                        qscheme=QSchemeType.per_group,
+                                                        ch_axis=1,
+                                                        is_dynamic=False,
+                                                        group_size=128)
+            DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
+            quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
+            from torch.utils.data import DataLoader
+            text = "Hello, how are you?"
+            tokenized_outputs = tokenizer(text, return_tensors="pt")
+            calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
 
-                # Model & Data preparation
-                from transformers import AutoModelForCausalLM, AutoTokenizer
-                model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
-                model.eval()
-                tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
-                from quark.torch.quantization.config.config import Config
-                from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
-                from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
-                DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
-                                                            observer_cls=PerGroupMinMaxObserver,
-                                                            symmetric=False,
-                                                            scale_type=ScaleType.float,
-                                                            round_method=RoundType.half_even,
-                                                            qscheme=QSchemeType.per_group,
-                                                            ch_axis=1,
-                                                            is_dynamic=False,
-                                                            group_size=128)
-                DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
-                quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
-                from torch.utils.data import DataLoader
-                text = "Hello, how are you?"
-                tokenized_outputs = tokenizer(text, return_tensors="pt")
-                calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
-
-                from quark.torch import ModelQuantizer
-                quantizer = ModelQuantizer(quant_config)
-                quant_model = quantizer.quantize(model, calib_dataloader)
+            from quark.torch import ModelQuantizer
+            quantizer = ModelQuantizer(quant_config)
+            quant_model = quantizer.quantize(model, calib_dataloader)
 
         """
         logger.info(f"Quantizing with the quantization configuration:\n{self.config}")
@@ -476,21 +475,18 @@ def load_params(model: Optional[nn.Module] = None,
     Returns:
         nn.Module: The reloaded quantized version of the input model.
 
-    **Examples**:
+    Examples:
 
-        .. code-block:: python
+    .. code-block:: python
+        # eager mode:
+        from quark.torch import load_params
+        model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)
 
-            # eager mode:
-            from quark.torch import load_params
-            model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)
+        # fx_graph mode:
+        from quark.torch.quantization.api import load_params
+        model = load_params(pth_path=model_file_path, quant_mode=QuantizationMode.fx_graph_mode)
 
-        .. code-block:: python
-
-            # fx_graph mode:
-            from quark.torch.quantization.api import load_params
-            model = load_params(pth_path=model_file_path, quant_mode=QuantizationMode.fx_graph_mode)
-
-    Note:
+    **Note**:
         This function does not support dynamic quantization for now.
     """
 

@@ -121,22 +121,22 @@ class ModelExporter:
 
         Returns:
             None
-        **Examples**:
 
-            .. code-block:: python
+        Examples:
 
-                # default exporting:
-                export_path = "./output_dir"
-                from quark.torch import ModelExporter
-                from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
-                NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
-                                                           pack_method="reorder")
-                export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
-                exporter = ModelExporter(config=export_config, export_dir=export_path)
-                quant_config = get_config(args, model_type)
-                exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
+        .. code-block:: python
+            # default exporting:
+            export_path = "./output_dir"
+            from quark.torch import ModelExporter
+            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
+            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
+                                                       pack_method="reorder")
+            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
+            exporter = ModelExporter(config=export_config, export_dir=export_path)
+            quant_config = get_config(args, model_type)
+            exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
 
-        Note:
+        **Note**:
             Currently, default exporting quark format (json + pth).
         """
 
@@ -262,17 +262,16 @@ class ModelExporter:
         Returns:
             None
 
-        **Examples**:
+        Examples:
 
-            .. code-block:: python
+        .. code-block:: python
+            from quark.torch import ModelExporter
+            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+            export_config = ExporterConfig(json_export_config=JsonExporterConfig())
+            exporter = ModelExporter(config=export_config, export_dir=export_path)
+            exporter.export_onnx_model(model, input_args)
 
-                from quark.torch import ModelExporter
-                from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-                export_config = ExporterConfig(json_export_config=JsonExporterConfig())
-                exporter = ModelExporter(config=export_config, export_dir=export_path)
-                exporter.export_onnx_model(model, input_args)
-
-        Note:
+        **Note**:
             Mix quantization of int4/uint4 and int8/uint8 is not supported currently.
             In other words, if the model contains both quantized nodes of uint4/int4 and uint8/int8, this function cannot be used to export the ONNX graph.
         """
@@ -310,17 +309,16 @@ class ModelExporter:
         Returns:
             None
 
-        **Examples**:
+        Examples:
 
-            .. code-block:: python
+        .. code-block:: python
+            from quark.torch import ModelExporter
+            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+            export_config = ExporterConfig(json_export_config=JsonExporterConfig())
+            exporter = ModelExporter(config=export_config, export_dir=export_path)
+            exporter.export_gguf_model(model, tokenizer_path, model_type)
 
-                from quark.torch import ModelExporter
-                from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-                export_config = ExporterConfig(json_export_config=JsonExporterConfig())
-                exporter = ModelExporter(config=export_config, export_dir=export_path)
-                exporter.export_gguf_model(model, tokenizer_path, model_type)
-
-        Note:
+        **Note**:
             Currently, only support asymetric int4 per_group weight-only quantization, and the group_size must be 32.
             Supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
         """
@@ -418,23 +416,20 @@ def save_params(model: nn.Module,
     Returns:
         None
 
-    **Examples**:
+    Examples:
 
-        .. code-block:: python
+    .. code-block:: python
+        # eager mode:
+        from quark.torch import save_params
+        save_params(model, model_type=model_type, export_dir="./save_dir")
 
-            # eager mode:
-            from quark.torch import save_params
-            save_params(model, model_type=model_type, export_dir="./save_dir")
-
-        .. code-block:: python
-
-            # fx_graph mode:
-            from quark.torch.export.api import save_params
-            save_params(model,
-                        model_type=model_type,
-                        args=example_inputs,
-                        export_dir="./save_dir",
-                        quant_mode=QuantizationMode.fx_graph_mode)
+        # fx_graph mode:
+        from quark.torch.export.api import save_params
+        save_params(model,
+                    model_type=model_type,
+                    args=example_inputs,
+                    export_dir="./save_dir",
+                    quant_mode=QuantizationMode.fx_graph_mode)
     """
     logger.info("Start saving parameters of quantized model ...")
     export_dir = Path(export_dir)
@@ -520,14 +515,12 @@ class ModelImporter:
         Returns:
             model: Model with quantized weights and modules.
 
-        **Examples**:
+        Examples:
 
-            .. code-block:: python
-
-                from quark.torch import ModelImporter
-
-                model_importer = ModelImporter(model_info_dir="./import_model_dir")
-                model = importer.import_model_info(model)
+        .. code-block:: python
+            from quark.torch import ModelImporter
+            model_importer = ModelImporter(model_info_dir="./import_model_dir")
+            model = importer.import_model_info(model)
 
         """
         if self.saved_format == "quark_format":
