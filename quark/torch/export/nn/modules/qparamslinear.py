@@ -450,7 +450,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         '''
         Calls `_to_real_quantize_params` to do weight and bias real quantization on low-bit datatypes, and calls `pack_qinfo` to do scale and zero_point packing.
         '''
-        # the order of maybe_transpose_scale and pack_zero_point could not be changed
+        # the order of maybe_convert_and_transpose_scale and pack_zero_point could not be changed
         self._to_real_quantize_params()
         self.pack_qinfo()
 
@@ -469,14 +469,14 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
 
     def pack_qinfo(self) -> None:
         '''
-        Calls `RealQuantizer.pack_zero_point`` and `RealQuantizer.maybe_transpose_scale` to do scale, zero_point packing if required.
+        Calls `RealQuantizer.pack_zero_point`` and `RealQuantizer.maybe_convert_and_transpose_scale` to do scale, zero_point packing if required.
         '''
         quantizers_names = ["weight_quantizer", "bias_quantizer", "input_quantizer", "output_quantizer"]
         for name in quantizers_names:
             quantizer = getattr(self, f"{name}", None)
             if quantizer is not None:
-                # the order of maybe_transpose_scale and pack_zero_point could not be changed
-                quantizer.maybe_transpose_scale()
+                # the order of maybe_convert_and_transpose_scale and pack_zero_point could not be changed
+                quantizer.maybe_convert_and_transpose_scale()
                 quantizer.pack_zero_point()
 
     def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:
@@ -538,7 +538,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
             scale = scale_weight[:, :1].reshape(scale_weight_shape[0], -1).contiguous()
             weight = scale_weight[:, 1:].reshape(scale_weight_shape[0], -1).contiguous()
             destination[prefix + "weight"] = weight
-            destination[prefix + "weight_scale"] = 2**scale.view(torch.int8).to(torch.float32)
+            destination[prefix + "weight_scale"] = scale.view(torch.uint8)
 
         return destination
 

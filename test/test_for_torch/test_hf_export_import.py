@@ -978,6 +978,7 @@ def test_wnvfp4_anvfp4_import(weight_format: str):
     '''
     NV_FP4_SPEC = [MXFP4PerGroupSpec(ch_axis=-1,
                                      group_size=16,
+                                     scale_format = "float32",
                                      is_mx_scale_constraint=False,
                                      is_dynamic=False).to_quantization_spec(),
                    FP8E4M3PerTensorSpec(observer_method="min_max",
@@ -986,6 +987,7 @@ def test_wnvfp4_anvfp4_import(weight_format: str):
 
     NV_FP4_SPEC_DYNAMIC = [MXFP4PerGroupSpec(ch_axis=-1,
                                              group_size=16,
+                                             scale_format = "float32",
                                              is_mx_scale_constraint=False,
                                              is_dynamic=True).to_quantization_spec(),
                            FP8E4M3PerTensorSpec(observer_method="min_max",

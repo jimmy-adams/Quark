@@ -42,7 +42,7 @@ class RealQuantizerBase(ABC, nn.Module):
         pass
 
     @abstractmethod
-    def maybe_transpose_scale(self) -> None:
+    def maybe_convert_and_transpose_scale(self) -> None:
         pass
 
     @abstractmethod
@@ -126,6 +126,10 @@ class StaticRealQuantizer(RealQuantizerBase, ABC):
             scale = self.scale.data.t().contiguous()
         else:
             scale = self.scale
+
+        if getattr(self.qspec, "scale_format", None) == "e8m0":
+            scale = 2**scale.view(torch.int8).to(self.float_dtype)
+
         return scale, zero_point
 
     def has_static_scale(self) -> bool:
@@ -244,8 +248,11 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
         if getattr(self, "zero_point", None) is not None and self.qspec and hasattr(self.qspec, "dtype"):
             self.zero_point: torch.Tensor = self.pack_method.pack(self.zero_point, self.reorder)
 
-    # Try to transpose scale
-    def maybe_transpose_scale(self) -> None:
+    # Try to convert scale to int8 and transpose scale
+    def maybe_convert_and_transpose_scale(self) -> None:
+        if getattr(self.qspec, "scale_format", None) == "e8m0":
+            self.scale = torch.log2(self.scale).round().to(torch.int8).view(torch.uint8).contiguous()
+
         if getattr(self.qspec.dtype, "value", None) in ["int8", "uint8", "int4", "uint4", "int2"]:
             if self.scale.ndim > 2:
                 raise ValueError("Only supports self.scale with dimensions not greater than 2.")
@@ -290,7 +297,7 @@ class StaticNonScaledRealQuantizer(StaticRealQuantizer):
     def pack_zero_point(self) -> None:
         pass
 
-    def maybe_transpose_scale(self) -> None:
+    def maybe_convert_and_transpose_scale(self) -> None:
         pass
 
 
@@ -411,7 +418,7 @@ class DynamicScaledQuantizer(RealQuantizerBase):
     def pack_zero_point(self) -> None:
         pass
 
-    def maybe_transpose_scale(self) -> None:
+    def maybe_convert_and_transpose_scale(self) -> None:
         pass
 
 
@@ -464,15 +471,15 @@ class SequentialRealQuantizer(nn.Sequential):
         for module in self:
             module.pack_zero_point()
 
-    def maybe_transpose_scale(self) -> None:
+    def maybe_convert_and_transpose_scale(self) -> None:
         for i, module in enumerate(self):
             if not module.is_scale_quant:
                 if i < len(self) - 1 and self[i + 1].is_scale_quant and not self.is_dynamic:
                     # if the scale quantizer of current module exists, use the scale quantizer
                     # to real quantize the scale of current module
                     module.scale = self[i + 1].to_real_quantize_params(module.scale)
-                    self[i + 1].maybe_transpose_scale()
-                module.maybe_transpose_scale()
+                    self[i + 1].maybe_convert_and_transpose_scale()
+                module.maybe_convert_and_transpose_scale()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass through all quantizers in sequence.
