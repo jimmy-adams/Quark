@@ -72,7 +72,7 @@ set_conda_for_regression() {
     fi
 
     export HOME=${workspace_root_dir}
-    quark_env_name="quark_reg_py${python_version//./}_onnxruntime1201_torch230"
+    quark_env_name="quark_reg_py${python_version//./}_onnxruntime1201_torch251"
     conda create --override-channels -c conda-forge -y -n ${quark_env_name} python=${python_version}
     conda init
     source ~/.bashrc
@@ -83,7 +83,7 @@ set_conda_for_regression() {
     pip install setuptools wheel
     pip install transformers==4.43.2
     # torch ver 2.5.1 test onnx cpu need this package
-    conda install 'libstdcxx-ng>=12.2.0' -c conda-forge -y
+    conda install --override-channels -c conda-forge -y 'libstdcxx-ng>=12.2.0'
 }
 
 verify_envs() {
