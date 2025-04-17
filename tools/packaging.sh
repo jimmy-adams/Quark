@@ -6,13 +6,13 @@ mkdir -p ${temp_dir}
 
 echo "Building Quark wheel package..."
 
-if [ -n "${QUARK_NIGHTLY}" ]; then
-    echo "Building nightly wheel..."
-    QUARK_NIGHTLY=${QUARK_NIGHTLY} python setup.py bdist_wheel --dist-dir ${temp_dir}
-    tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
-elif [ -n "${QUARK_RELEASE}" ]; then
+if [[ -n "${QUARK_RELEASE}" && ( "${QUARK_RELEASE}" == "1" || "${QUARK_RELEASE,,}" == "true" || "${QUARK_RELEASE,,}" == "yes" ) ]]; then
     echo "Building release wheel..."
     QUARK_RELEASE=${QUARK_RELEASE} python setup.py bdist_wheel --dist-dir ${temp_dir}
+    tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
+elif [[ -n "${QUARK_NIGHTLY}" && ( "${QUARK_NIGHTLY}" == "1" || "${QUARK_NIGHTLY,,}" == "true" || "${QUARK_NIGHTLY,,}" == "yes" ) ]]; then
+    echo "Building nightly wheel..."
+    QUARK_NIGHTLY=${QUARK_NIGHTLY} python setup.py bdist_wheel --dist-dir ${temp_dir}
     tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
 else
     echo "Building regular wheel..."
