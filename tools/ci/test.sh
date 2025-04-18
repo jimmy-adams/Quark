@@ -141,6 +141,18 @@ if [[ -n "${TEST_FROM_SOURCE}" && ("${TEST_FROM_SOURCE}" == "1" || "${TEST_FROM_
 else
     install_quark_from_artifactory ${branch}
 fi
+
+# One could not print(quark.__version__) when there is a folder named "quark" under ${workspace_root_dir}
+if [[ -d "${workspace_root_dir}/quark" ]]; then
+    parent_dir="$(dirname "${workspace_root_dir}")"
+    echo "Found 'quark' directory under '${workspace_root_dir}', changing to parent directory: ${parent_dir}"
+    cd "${parent_dir}" || {
+        echo "ERROR: Failed to cd into '${parent_dir}'."
+        exit 1
+    }
+    echo "Changed directory to: $(pwd)"
+fi
+
 verify_quark_basic_import
 clean_quark_torch_extensions_cache
 # Need to precompile torch cpp ext to enable parallel testing
