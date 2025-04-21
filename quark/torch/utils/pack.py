@@ -466,6 +466,68 @@ class Pack_fp4(PackMethod):
         return tuple(shape_list)
 
 
+class Pack_fp6(PackMethod):
+
+    def __init__(self, qscheme: Optional[str], dtype: str, e_bits: int, m_bits: int) -> None:
+        super().__init__(qscheme, dtype)
+        self.e_bits = e_bits
+        self.m_bits = m_bits
+
+    def pack(self, tensor: torch.Tensor, reorder: bool) -> torch.Tensor:
+        input_shape = list(tensor.shape)
+        fp6_ebias = (1 << (self.e_bits - 1)) - 1
+        tensor = (tensor / (2.0**(127 - fp6_ebias))).view(torch.int32)
+        fp6_mbias = 23 - self.m_bits
+        tensor = ((tensor >> fp6_mbias) & 0x1f) + ((tensor >> 26) & 0x20)
+        tensor = tensor.to(torch.uint8)
+
+        tensor = tensor.reshape(-1, 8, 4)
+        tensor_2bit = (tensor >> 4) & 0b11
+        tensor_2bit = _pack(tensor_2bit, 2)
+
+        tensor_4bit = tensor & 0b1111
+        tensor_4bit = _pack(tensor_4bit, 4)
+        tensor = torch.cat([tensor_2bit, tensor_4bit], dim=-1).reshape(-1, 24)
+        input_shape[-1] = input_shape[-1] // 4 * 3
+        return tensor.reshape(input_shape)
+
+    def unpack(
+        self,
+        tensor: torch.Tensor,
+        reorder: bool,
+        origin_packed_axis_size: Optional[int] = None,
+    ) -> torch.Tensor:
+        input_shape = list(tensor.shape)
+        tensor = tensor.reshape(-1, 8, 3)
+
+        # Unpack 2-bit and 4-bit portions
+        tensor_2bit = tensor[:, :, :1].reshape(-1, 8)
+        tensor_4bit = tensor[:, :, 1:].reshape(-1, 16)
+
+        tensor_2bit = _unpack(tensor_2bit, 2)
+        tensor_4bit = _unpack(tensor_4bit, 4)
+
+        # Combine unpacked values
+        unpacked = torch.zeros(tensor_2bit.shape[0], 32, dtype=torch.uint8, device=tensor.device)
+        unpacked = ((tensor_2bit << 4) & 0x30) | (tensor_4bit & 0x0F)
+
+        # Convert back to float32 with proper scaling
+        fp6_ebias = (1 << (self.e_bits - 1)) - 1
+        fp6_mbias = 23 - self.m_bits
+        unpacked = unpacked.to(torch.int32)
+        unpacked = ((unpacked & 0x1f) << fp6_mbias) | ((unpacked & 0x20) << 26)
+        unpacked = unpacked.view(torch.float32) * (2.0**(127 - fp6_ebias))
+
+        # Apply scale and reshape
+        input_shape[-1] = input_shape[-1] * 4 // 3
+        return unpacked.reshape(input_shape)
+
+    def _infer_tensor_shape(self, unpacked_shape: Tuple[int, ...]) -> Tuple[int, ...]:
+        shape_list = list(unpacked_shape)
+        shape_list[-1] = shape_list[-1] // 4 * 3
+        return tuple(shape_list)
+
+
 def create_pack_method(qscheme: Optional[str], dtype: str, mx_element_dtype: Optional[str] = None) -> PackMethod:
     if dtype == "int4" or dtype == "uint4":
         return Pack_4_bits(qscheme, dtype)
@@ -481,5 +543,9 @@ def create_pack_method(qscheme: Optional[str], dtype: str, mx_element_dtype: Opt
         return Pack_mx_fp6(qscheme, dtype, e_bits, m_bits)
     elif dtype == "fp4":
         return Pack_fp4(qscheme, dtype)
+    elif dtype in ["fp6_e2m3", "fp6_e3m2"]:
+        element_dtype = Dtype(dtype)
+        e_bits, m_bits, _ = get_dtype_params(element_dtype)
+        return Pack_fp6(qscheme, dtype, e_bits, m_bits)
     else:
         return PackMethod(qscheme, dtype)

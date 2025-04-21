@@ -240,6 +240,7 @@ if __name__ == "__main__":
     parser.add_argument("--torch_compile", help="Model torch compile", action="store_true")
     parser.add_argument("--pack_method", type=str, help="Pack method for awq_export", default="reorder", choices=["order", "reorder"])
     parser.add_argument("--output_dir", default="exported_model")
+
     parser.add_argument("--weight_matrix_merge", help="Whether to merge weight matrix when dump llm-specific quantized model", action='store_true')
     parser.add_argument("--export_weight_format", type=str, help="Whether to export weights compressed or uncompressed", default="real_quantized", choices=["fake_quantized", "real_quantized"])
 

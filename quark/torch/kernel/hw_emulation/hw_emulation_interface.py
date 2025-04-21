@@ -689,7 +689,9 @@ def scaled_real_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Te
         Dtype.fp8_e5m2.value: real_quantize_fp8_e5m2,
         Dtype.bfloat16.value: real_quantize_with_dtype_convert,
         Dtype.float16.value: real_quantize_with_dtype_convert,
-        Dtype.fp4.value: real_quantize_fp4_per_group
+        Dtype.fp4.value: real_quantize_fp4_fp6_per_group,
+        Dtype.fp6_e2m3.value: real_quantize_fp4_fp6_per_group,
+        Dtype.fp6_e3m2.value: real_quantize_fp4_fp6_per_group
     }
 
     if quant_dtype not in real_quantizers:
@@ -950,12 +952,12 @@ real_quantize_fp8_e5m2_per_channel_with_scale = partial(real_quantize_fp8_per_ch
                                                         max_value=57344)
 
 
-def real_quantize_fp4_per_group(input_tensor: torch.Tensor, scale: torch.Tensor, axis: int, group_size: int,
-                                **kwargs: Any) -> torch.Tensor:
+def real_quantize_fp4_fp6_per_group(input_tensor: torch.Tensor, scale: torch.Tensor, axis: int, group_size: int,
+                                    quant_dtype: Optional[str], **kwargs: Any) -> torch.Tensor:
     input_shape = list(input_tensor.shape)
     input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
 
-    ebits, mbits = 2, 1
+    ebits, mbits, _ = get_dtype_params(quant_dtype)
     eps = torch.finfo(torch.float32).eps
     scale = scale.masked_fill(scale == 0.0, eps)
 
@@ -1011,7 +1013,9 @@ def dequantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero
         Dtype.fp8_e5m2.value: dequantize_fp8,
         Dtype.bfloat16.value: dequantize_with_dtype_convert,
         Dtype.float16.value: dequantize_with_dtype_convert,
-        Dtype.fp4.value: dequantize_fp4_per_group
+        Dtype.fp4.value: dequantize_fp4_fp6_per_group,
+        Dtype.fp6_e2m3.value: dequantize_fp4_fp6_per_group,
+        Dtype.fp6_e3m2.value: dequantize_fp4_fp6_per_group
     }
 
     if quant_dtype not in dequantizers:
@@ -1147,8 +1151,8 @@ def dequantize_fp8_per_channel_with_scale(inputs: torch.Tensor, scale: torch.Ten
     return res.contiguous()
 
 
-def dequantize_fp4_per_group(inputs: torch.Tensor, scale: torch.Tensor, axis: int, group_size: int,
-                             **kwargs: Any) -> torch.Tensor:
+def dequantize_fp4_fp6_per_group(inputs: torch.Tensor, scale: torch.Tensor, axis: int, group_size: int,
+                                 **kwargs: Any) -> torch.Tensor:
     input_shape = list(inputs.shape)
     input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
 

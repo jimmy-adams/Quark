@@ -18,7 +18,7 @@ from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, P
 from quark.torch import ModelExporter, ModelImporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.safetensors import _load_weights_from_safetensors
-from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec, FP8E4M3PerTensorSpec, Int4PerChannelSpec
+from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec, FP8E4M3PerTensorSpec, Int4PerChannelSpec, FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec
 from quark.shares.utils.testing_utils import require_accelerate, require_torch_multi_gpu
 import quark
 
@@ -965,6 +965,130 @@ def test_wfp4_afp8_import(weight_format: str):
                     else:
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
+
+@pytest.mark.parametrize("weight_format", [
+    pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
+])
+@retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU with max abs diff ~0.1.
+def test_wfp6_e2m3_afp6_e2m3_import(weight_format: str):
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      wfp6_e2m3_afp6_e2m3
+    '''
+
+    def FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format="e8m0", scale_calculation_mode="even", is_dynamic=True):
+        return FP6E2M3PerGroupSpec(ch_axis=-1,
+                                   group_size=group_size,
+                                   is_mx_scale_constraint=False,
+                                   scale_format=scale_format,
+                                   scale_calculation_mode=scale_calculation_mode,
+                                   is_dynamic=is_dynamic).to_quantization_spec()
+    EXCLUDE_LAYERS = ["lm_head"]
+    global_quant_config = QuantizationConfig(input_tensors=FP6_E2M3_PER_GROUP_SYM_SPEC(32, "e8m0", "even", True),
+                                             weight=FP6_E2M3_PER_GROUP_SYM_SPEC(32, "e8m0", "even", False))
+    quant_config = Config(global_quant_config=global_quant_config, exclude=EXCLUDE_LAYERS)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with torch.inference_mode():
+            quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
+            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+
+            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
+            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+
+            quant_model(INPUT_IDS).to_tuple()
+
+            with torch.no_grad():
+                ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+            for device in ["meta", torch_device]:
+                config = AutoConfig.from_pretrained(MODEL_DIR)
+                with torch.device(device):
+                    original_model = AutoModelForCausalLM.from_config(config)
+
+                importer = ModelImporter(tmpdir, saved_format="safetensors")
+                q_model = importer.import_model_info(original_model)
+
+                q_model = q_model.eval()
+
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
+
+                with torch.no_grad():
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+
+test_wfp6_e2m3_afp6_e2m3_import("real_quantized")
+test_wfp6_e2m3_afp6_e2m3_import("fake_quantized")
+
+@pytest.mark.parametrize("weight_format", [
+    pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
+])
+@retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU with max abs diff ~0.1.
+def test_wfp6_e3m2_afp6_e3m2_import(weight_format: str):
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      wfp6_e3m2_afp6_e3m2
+    '''
+
+    def FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format="e8m0", scale_calculation_mode="even", is_dynamic=True):
+        return FP6E3M2PerGroupSpec(ch_axis=-1,
+                                   group_size=group_size,
+                                   is_mx_scale_constraint=False,
+                                   scale_format=scale_format,
+                                   scale_calculation_mode=scale_calculation_mode,
+                                   is_dynamic=is_dynamic).to_quantization_spec()
+    EXCLUDE_LAYERS = ["lm_head"]
+    global_quant_config = QuantizationConfig(input_tensors=FP6_E3M2_PER_GROUP_SYM_SPEC(32, "e8m0", "even", True),
+                                             weight=FP6_E3M2_PER_GROUP_SYM_SPEC(32, "e8m0", "even", False))
+    quant_config = Config(global_quant_config=global_quant_config, exclude=EXCLUDE_LAYERS)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with torch.inference_mode():
+            quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
+            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+
+            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
+            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+
+            quant_model(INPUT_IDS).to_tuple()
+
+            with torch.no_grad():
+                ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+            for device in ["meta", torch_device]:
+                config = AutoConfig.from_pretrained(MODEL_DIR)
+                with torch.device(device):
+                    original_model = AutoModelForCausalLM.from_config(config)
+
+                importer = ModelImporter(tmpdir, saved_format="safetensors")
+                q_model = importer.import_model_info(original_model)
+
+                q_model = q_model.eval()
+
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
+
+                with torch.no_grad():
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+
+test_wfp6_e3m2_afp6_e3m2_import("real_quantized")
+test_wfp6_e3m2_afp6_e3m2_import("fake_quantized")
 
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
