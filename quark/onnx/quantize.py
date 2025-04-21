@@ -1013,6 +1013,16 @@ def quantize_static(
                                   extra_options)
         onnx.save(model, model_output)
 
+    if extra_options.get("Int16Bias", False):
+        from .tools.convert_bias_int32_to_int16 import convert_bias_int32_to_int16
+
+        try:
+            model, _ = convert_bias_int32_to_int16(model)
+            onnx.save(model, model_output, save_as_external_data=use_external_data_format)
+        except Exception as e:
+            logger.warning(f"Failed to convert bias from int32 to int16 beacuse {e}"
+                           "skip converting bias from int32 to int16.")
+
     if include_fast_ft:
         from quark.onnx.finetuning.fast_finetune import fast_finetune
         cached_data_reader.reset_iter()
@@ -1064,16 +1074,6 @@ def quantize_static(
         model = save_and_reload_model_with_shape_infer(model)
 
         onnx.save(model, model_output)
-
-    if extra_options.get("Int16Bias", False):
-        from .tools.convert_bias_int32_to_int16 import convert_bias_int32_to_int16
-
-        try:
-            model, _ = convert_bias_int32_to_int16(model)
-            onnx.save(model, model_output, save_as_external_data=use_external_data_format)
-        except Exception as e:
-            logger.warning(f"Failed to convert bias from int32 to int16 beacuse {e}"
-                           "skip converting bias from int32 to int16.")
 
     if print_summary and fp32_nodes_dict:
         print_fp32_nodes(fp32_nodes_dict, model_output)

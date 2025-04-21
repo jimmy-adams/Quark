@@ -207,9 +207,11 @@ Quantization Configuration
       default is False when enable_npu_cnn is True. Otherwise the
       default is True.
    -  **Int16Bias**: (Boolean) If True, bias will be quantized in int16
-      data type; The default is False. **Note**: ONNXRuntime only supports
+      data type; The default is False. **Note**: 1. ONNXRuntime only supports
       Int16 Bias inference when the opset version is 21 or higher, so please 
-      ensure that the input model's opset version is 21 or higher.
+      ensure that the input model's opset version is 21 or higher. 2. It is 
+      recommended to use this together with ADAROUND and its UpdateBias parameter; 
+      otherwise, the quantized model with Int16 bias may suffer from poor accuracy.
    -  **RemoveInputInit**: (Boolean) If True, initializer in graph
       inputs will be removed because it will not be treated as constant
       value/weight. This may prevent some of the graph optimizations,

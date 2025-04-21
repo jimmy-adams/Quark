@@ -12,9 +12,10 @@ Convert the quantized model with int32 bias to one with int16 bias.
 import onnx
 import onnxruntime
 import numpy as np
-from onnx import numpy_helper
 from typing import Tuple
 from argparse import ArgumentParser, Namespace
+from onnx import numpy_helper
+from onnxruntime.quantization.onnx_model import ONNXModel
 from quark.onnx.tools.convert_opset_version import convert_opset_version
 from quark.shares.utils.log import ScreenLogger
 
@@ -52,14 +53,15 @@ def convert_bias_int32_to_int16(model: onnx.ModelProto) -> Tuple[onnx.ModelProto
         for output in node.output:
             tensor_to_producer_dict[output] = node
 
-    for node in model.graph.node:
+    onnx_model = ONNXModel(model)
+    for node in onnx_model.model.graph.node:
         if node.op_type in [
                 "Conv", "ConvTranspose", "Gemm", "LayerNormalization", "InstanceNormalization", "BatchNormalization"
         ] and len(node.input) > 2:
             if node.input[2] in tensor_to_producer_dict:
                 bias_dq_node = tensor_to_producer_dict[node.input[2]]
                 if len(bias_dq_node.input) == 3:
-                    for init in model.graph.initializer:
+                    for init in onnx_model.model.graph.initializer:
                         if init.name == bias_dq_node.input[0] or init.name == bias_dq_node.input[2]:
                             if init.data_type == 6:
                                 int32_tensor = numpy_helper.to_array(init)
@@ -67,7 +69,9 @@ def convert_bias_int32_to_int16(model: onnx.ModelProto) -> Tuple[onnx.ModelProto
                                 new_init = numpy_helper.from_array(int16_tensor, name=init.name)
                                 init.CopyFrom(new_init)
                                 flag = True
-    return model, flag
+    onnx_model.clean_initializers()
+    onnx_model.topological_sort()
+    return onnx_model.model, flag
 
 
 if __name__ == '__main__':

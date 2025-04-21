@@ -212,6 +212,7 @@ python -m quark.onnx.tools.fix_shapes --input_model_path [INPUT_MODEL_PATH] --ou
 ## Convert the Int32 Bias of the Quantized Model to Int16
 
 The bias in a quantized model may need to be int16 instead of int32 in some cases. So we provide a tool that converts the int32 bias of a quantized model to int16.
+**Note**: 1. ONNXRuntime only supports Int16 Bias inference when the opset version is 21 or higher, so please ensure that the input model's opset version is 21 or higher. 2. It is recommended to use the parameter **Int16Bias** together with **ADAROUND** and its **UpdateBias**; otherwise, the quantized model with Int16 bias may suffer from poor accuracy.
 
 Use the `convert_bias_int32_to_int16` tool:
 
