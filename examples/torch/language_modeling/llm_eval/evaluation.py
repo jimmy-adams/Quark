@@ -27,15 +27,16 @@ def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_met
     testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
     tokenizer = AutoTokenizer.from_pretrained(args.model_dir, trust_remote_code=True,)
 
-    testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
+    if args.num_eval_data != -1 and not args.use_mlperf_rouge:
+        testenc = tokenizer("\n\n".join(testdata['text'][:args.num_eval_data]), return_tensors='pt')
+    else:
+        testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
 
     metrics = []
     main_device = model.device
 
     # eval kv_cache ppl
     if args.use_ppl_eval_for_kv_cache:
-        if args.num_eval_data != -1:
-            testenc = tokenizer("\n\n".join(testdata['text'][:args.num_eval_data]), return_tensors='pt')
         ppl_eval_for_kv_cache(model, testenc, args.ppl_eval_for_kv_cache_context_size,
                               args.ppl_eval_for_kv_cache_sample_size, args.ppl_eval_for_kv_cache_patch_size,
                               main_device)
