@@ -37,7 +37,7 @@ try:
     import sys
     sys.path = [p for p in sys.path if p != '']
     import quark
-    print(f'{quark.__version__}+{quark.git_version}')
+    print(f'{quark.__version__}+{quark.version.git_version}')
 except Exception as e:
     print('unknown')
 ")
