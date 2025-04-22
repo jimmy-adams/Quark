@@ -241,11 +241,11 @@ The bias in a quantized model may need to be int16 instead of int32 in some case
 
 .. note::
 
-1. ONNXRuntime only supports Int16 Bias inference when the opset version is 21 or higher, so please ensure that the input model's opset version is 21 or higher.
+    1. ONNXRuntime only supports Int16 Bias inference when the opset version is 21 or higher, so please ensure that the input model's opset version is 21 or higher.
 
 .. note::
 
-2. It is recommended to use the parameter **Int16Bias** together with **ADAROUND** and its **UpdateBias**; otherwise, the quantized model with Int16 bias may suffer from poor accuracy.
+    2. It is recommended to use the parameter **Int16Bias** together with **ADAROUND** or **ADAQUANT**; otherwise, the quantized model with Int16 bias may suffer from poor accuracy.
 
 Use the ``convert_bias_int32_to_int16`` tool:
 
