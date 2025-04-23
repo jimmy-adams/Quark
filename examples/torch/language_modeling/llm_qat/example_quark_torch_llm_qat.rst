@@ -23,6 +23,7 @@ Preparation
 -----------
 
 Please install the required packages before running QAT by executing ``pip install -r requirements.txt``. To evaluate the model, install the necessary dependencies by running ``pip install -r ../llm_eval/requirements.txt``.
+If an NCCL timeout error occurs while saving the model during the program's execution, you can try installing the accelerate==1.4.0 version to resolve it.
 
 (Optional) For LLM models, download the Hugging Face checkpoint.
 
@@ -134,8 +135,8 @@ Results on Phi-3-mini-4k-instruct
 +------------------+----------------------+----------------------------+-------+------------+
 
 
-Results on ChatGLM-6B
-~~~~~~~~~~~~~~~~~~~~~
+Results on ChatGLM3-6B
+~~~~~~~~~~~~~~~~~~~~~~
 
 +------------------+----------------------+----------------------------+-------+------------+
 | Model Name       | Wikitext PPL (Quark) | Wikitext PPL (LLM harness) | MMLU  | Winogrande |
@@ -144,18 +145,6 @@ Results on ChatGLM-6B
 +------------------+----------------------+----------------------------+-------+------------+
 | QAT Trainer      |  9.84                | 29.97                      | 49.36 | 65.50      |
 +------------------+----------------------+----------------------------+-------+------------+
-
-
-Results on Phi-3-mini-4k-instruct (Comparing Original Quark QAT Version and Trainer QAT Version)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-+------------------+----------------------------+-------+------------+
-| Model Name       | Wikitext PPL (LLM harness) | MMLU  | Winogrande |
-+==================+============================+=======+============+
-| Original QAT     |  11.51                     | 65.98 | 72.77      |
-+------------------+----------------------------+-------+------------+
-| QAT Trainer      |  11.51                     | 65.97 | 73.24      |
-+------------------+----------------------------+-------+------------+
 
 
 

@@ -77,6 +77,8 @@ TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 SECONDS=0
 log_file=${log_dir}/llm_qat_${model_name}_finetune.log
 output_dir="./quantized_model/chatglm_6b"
+rm -rf "$output_dir"
+
 NUM_GPUS=4
 BATCH_SIZE_PER_GPU=2
 TOTAL_BATCH_SIZE=32
