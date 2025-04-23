@@ -4,10 +4,11 @@
 #
 
 import pytest
+from functools import reduce
 import torch
 import torch.nn as nn
 from quark.torch.quantization.config.type import Dtype, QSchemeType
-from quark.torch.quantization.observer.observer import PerBlockMXObserver
+from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver, PerBlockMXObserver
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, FP4PerGroupSpec
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_dtype_params, reshape_to_blocks
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx, fake_quantize_non_mx
@@ -48,6 +49,61 @@ class MyDataset(Dataset):
 def is_power_of_two(tensor):
     log2_values = torch.log2(tensor)
     return torch.all(log2_values == log2_values.round())
+
+
+
+@pytest.mark.parametrize("dtype,dim,scale_format,scale_calculation_mode", [
+    (Dtype.fp4, 0, "e8m0", "even"),
+    (Dtype.fp4, 0, "e8m0", "floor"),
+    (Dtype.fp4, 0, "e8m0", "ceil"),
+    (Dtype.fp4, 0, "e4m3", ""),
+    (Dtype.fp4, 0, "float32", ""),
+    (Dtype.fp4, -1, "e8m0", "even"),
+    (Dtype.fp4, -1, "e8m0", "floor"),
+    (Dtype.fp4, -1, "e8m0", "ceil"),
+    (Dtype.fp4, -1, "e4m3", ""),
+    (Dtype.fp4, -1, "float32", ""),
+    (Dtype.fp4, -2, "e8m0", "even"),
+    (Dtype.fp4, -2, "e8m0", "floor"),
+    (Dtype.fp4, -2, "e8m0", "ceil"),
+    (Dtype.fp4, -2, "e4m3", ""),
+    (Dtype.fp4, -2, "float32", ""),
+
+])
+def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_calculation_mode):
+    if len(scale_calculation_mode) == 0:
+        scale_calculation_mode = None
+
+    tensor_shape = (4096, 4096)
+    x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32)
+
+    fp4_per_channel_spec = QuantizationSpec(dtype=dtype,
+                                            qscheme=QSchemeType.per_channel,
+                                            observer_cls=PerChannelMinMaxObserver,
+                                            ch_axis=dim,
+                                            scale_format=scale_format,
+                                            scale_calculation_mode=scale_calculation_mode,
+                                            is_dynamic=False)
+    quantizer_per_channel = ScaledFakeQuantize(fp4_per_channel_spec)
+    fp4_per_channel_scaled_fake_quantize = quantizer_per_channel(x.clone())
+
+    fp4_per_group_spec = QuantizationSpec(dtype=dtype,
+                                          qscheme=QSchemeType.per_group,
+                                          observer_cls=PerBlockMXObserver,
+                                          group_size=tensor_shape[-1],
+                                          ch_axis=dim,
+                                          scale_format=scale_format,
+                                          scale_calculation_mode=scale_calculation_mode,
+                                          is_dynamic=False)
+    quantizer_per_group = ScaledFakeQuantize(fp4_per_group_spec)
+    fp4_per_group_scaled_fake_quantize = quantizer_per_group(x.transpose(0, 1).clone())
+    fp4_per_group_scaled_fake_quantize = fp4_per_group_scaled_fake_quantize.transpose(0, 1)
+
+    if scale_format == "e8m0":
+        diff = fp4_per_channel_scaled_fake_quantize - fp4_per_group_scaled_fake_quantize
+        assert (torch.count_nonzero(diff).item() / reduce(lambda x, y: x * y, tensor_shape)) < 0.1
+    else:
+        assert torch.allclose(fp4_per_channel_scaled_fake_quantize, fp4_per_group_scaled_fake_quantize)
 
 
 @pytest.mark.parametrize("dtype,group_size,is_mx_scale_constraint", [
@@ -122,7 +178,7 @@ def test_mx_fp_per_group_scaled_fake_quantize(dtype):
     (Dtype.fp4, 16),
     (Dtype.fp4, 32)
 ])
-def test_non_mx_fp_per_group_scaled_fake_quantize(dtype, block_size):
+def test_non_mx_fp4_per_group_scaled_fake_quantize(dtype, block_size):
     tensor_shape = (4096, 4096)
     x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32)
 
@@ -133,7 +189,7 @@ def test_non_mx_fp_per_group_scaled_fake_quantize(dtype, block_size):
     scale = torch.div(amax, quant_max)
     zero_point = torch.zeros_like(scale, dtype=torch.int32)
 
-    qx_scaled_fake_quantize = ops.quark.scaled_fake_quantize(dtype.value, x.clone(), scale, zero_point, -1, block_size, quant_min, quant_max,
+    qx_scaled_fake_quantize = ops.quark.scaled_fake_quantize(dtype.value, x.clone().unsqueeze(0), scale, zero_point, -1, block_size, quant_min, quant_max,
                                                              0, QSchemeType.per_group.value, 'None')
 
     qx_fake_quantize_non_mx = fake_quantize_non_mx(input_tensor=x.clone(),
@@ -149,7 +205,7 @@ def test_non_mx_fp_per_group_scaled_fake_quantize(dtype, block_size):
     (Dtype.fp4, "floor"),
     (Dtype.fp4, "ceil"),
 ])
-def test_mx_fp_per_group_scaled_and_non_scaled_fake_quantize(dtype, scale_calculation_mode):
+def test_mx_fp4_per_group_scaled_and_non_scaled_fake_quantize(dtype, scale_calculation_mode):
     tensor_shape = (4096, 4096)
     x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32)
 
@@ -177,7 +233,7 @@ def test_mx_fp_per_group_scaled_and_non_scaled_fake_quantize(dtype, scale_calcul
     ("e4m3"),
     ("float32")
 ])
-def test_fp_per_group_scale(scale_format):
+def test_fp4_per_group_scale(scale_format):
     tensor_shape = (4096, 4096)
     x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32)
 

@@ -12,6 +12,7 @@ from transformers import PreTrainedTokenizer, AutoTokenizer, AutoProcessor, defa
 from PIL import Image
 from tqdm import tqdm
 
+
 def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seqlen: int, device: Optional[str], seed: int = 0) -> DataLoader[torch.Tensor]:
     dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation").shuffle(seed=seed)
 
@@ -37,7 +38,6 @@ def get_pileval(tokenizer: PreTrainedTokenizer, nsamples: int, seqlen: int, devi
     batch_inps = torch.cat(train_dataset, dim=0)
 
     return batch_inps
-
 
 
 def get_wikitext2(tokenizer: PreTrainedTokenizer,
@@ -172,6 +172,7 @@ def get_calib_dataloader_to_dict(dataset_name: str = "cnn_dailymail",
 
     return calib_dataloader
 
+
 def get_ultrachat(dataset_name: str = "HuggingFaceH4/ultrachat_200k",
                   tokenizer: AutoTokenizer = None,
                   batch_size: int = 1,
@@ -206,6 +207,7 @@ def get_ultrachat(dataset_name: str = "HuggingFaceH4/ultrachat_200k",
     calib_dataloader: DataLoader[List[Dict[str, torch.Tensor]]] = DataLoader(traindataset, batch_size=None,
                                                                              shuffle=False)  # type: ignore
     return calib_dataloader
+
 
 def get_calib_dataloader(
         dataset_name: str, processor: AutoProcessor = None, **kwargs: Any
@@ -286,6 +288,7 @@ def get_trainer_dataset(path, subset, tokenizer, max_train_samples, max_eval_sam
         train_dataset=train_dataset, data_collator=default_data_collator, eval_dataset=eval_dataset
     )
 
+
 def get_dataset(path, subset, tokenizer, seqlen):
     if path in ['wikitext']:
         text = load_dataset(path=path, name='wikitext-2-raw-v1', split=subset)
@@ -304,6 +307,7 @@ def get_dataset(path, subset, tokenizer, seqlen):
     dataset = TensorDataset(sample)
     return dataset
 
+
 def get_loader(path, subset, tokenizer, seqlen=1024, num_batch=-1, batch_size=1, shuffle=False):
     dataset = get_dataset(path, subset, tokenizer, seqlen)
     data_size = len(dataset)
@@ -316,10 +320,12 @@ def get_loader(path, subset, tokenizer, seqlen=1024, num_batch=-1, batch_size=1,
     data_loader = DataLoader(dataset, batch_size=batch_size, shuffle=shuffle)
     return data_loader
 
+
 # for VLM
 def image_parser(image_file, sep=','):
     out = image_file.split(sep)
     return out
+
 
 def load_image(image_file):
     if image_file.startswith("http") or image_file.startswith("https"):
@@ -329,12 +335,14 @@ def load_image(image_file):
         image = Image.open(image_file).convert("RGB")
     return image
 
+
 def load_images(image_files):
     out = []
     for image_file in image_files:
         image = load_image(image_file)
         out.append(image)
     return out
+
 
 def get_scienceqa(dataset_name: str = "ScienceQA_VAL",
                   processor: AutoProcessor = None,
@@ -373,6 +381,7 @@ def get_scienceqa(dataset_name: str = "ScienceQA_VAL",
 
     calib_dataloader: DataLoader[List[BatchFeature]] = DataLoader(traindataset, batch_size=None, shuffle=False)
     return calib_dataloader
+
 
 def message_to_promptimg(message, dataset=None):
     num_images = len([x for x in message if x['type'] == 'image'])

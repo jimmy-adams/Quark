@@ -275,7 +275,6 @@ def FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format="e8m0", scale_calculati
                                scale_calculation_mode=scale_calculation_mode,
                                is_dynamic=is_dynamic).to_quantization_spec()
 
-
 # BFloat16 config
 BFP16_PER_GROUP_SYM_SPEC = BFP16Spec(is_dynamic=True, ch_axis=-1).to_quantization_spec()
 

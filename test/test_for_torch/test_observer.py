@@ -126,6 +126,7 @@ def test_PerTensorPercentileObserver():
 @pytest.mark.parametrize("observer_cls", [
     (PerBlockMXObserver),
     (PerBlockBFPObserver),
+    (PerChannelMinMaxObserver),
 ])
 def test_reset_state(observer_cls):
     if observer_cls is PerBlockMXObserver:
@@ -138,11 +139,33 @@ def test_reset_state(observer_cls):
                                 group_size=8,
                                 is_dynamic=True,
                                 round_method=RoundType.half_even)
+    elif observer_cls is PerChannelMinMaxObserver:
+        spec = QuantizationSpec(dtype=Dtype.fp4,
+                                observer_cls=PerChannelMinMaxObserver,
+                                qscheme=QSchemeType.per_channel,
+                                ch_axis=-1,
+                                is_dynamic=False,
+                                round_method=RoundType.half_even)
 
     observer = observer_cls(qspec=spec)
     observer.reset_state()
-    assert torch.equal(observer.min_val, torch.tensor(float("inf")))
-    assert torch.equal(observer.max_val, torch.tensor(float("-inf")))
+    if observer_cls is PerBlockMXObserver:
+        assert torch.equal(observer.amax, torch.tensor(float(0.0)))
+        del observer.amax
+        with pytest.raises(AttributeError):
+            observer.reset_state()
+
+    if observer_cls is PerBlockBFPObserver:
+        assert torch.equal(observer.min_val, torch.tensor(float("inf")))
+        assert torch.equal(observer.max_val, torch.tensor(float("-inf")))
+
+    if observer_cls is PerChannelMinMaxObserver:
+        assert torch.equal(observer.min_val, torch.tensor(float("inf")))
+        assert torch.equal(observer.max_val, torch.tensor(float("-inf")))
+        del observer.min_val
+        del observer.max_val
+        with pytest.raises(AttributeError):
+            observer.reset_state()
 
 
 def test_PerTensorPowOf2MinMaxObserver():

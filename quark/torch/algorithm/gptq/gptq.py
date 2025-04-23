@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 import math
+import copy
+from collections import OrderedDict
 import os
 import time
 from typing import Any, Callable, List, Optional, Tuple, cast, TYPE_CHECKING
@@ -76,7 +78,9 @@ class GPTQ:
                 round_method=self.original_qspec.round_method,  # useless for perchannel
                 ch_axis=0,
                 is_dynamic=self.original_qspec.is_dynamic,
-                mx_element_dtype=self.original_qspec.mx_element_dtype)
+                mx_element_dtype=self.original_qspec.mx_element_dtype,
+                scale_format=self.original_qspec.scale_format,
+                scale_calculation_mode=self.original_qspec.scale_calculation_mode)
             # Due to the difference between cuda and cpu hardware architecture and calculation precision,
             # it will lead to the difference in the last few bits of the value obtained from the calculation,
             # this difference will be amplified by the calculation method of GPTQ, you should keep the consistency of the device.
@@ -285,10 +289,10 @@ class GptqProcessor(BaseAlgoProcessor):
 
     def __init__(self, model: nn.Module, quant_algo_config: GPTQConfig, data_loader: DataLoader[torch.Tensor]) -> None:
         self.model = model
+        self.block_size = quant_algo_config.block_size
         self.damp_percent = quant_algo_config.damp_percent
         self.act_order = quant_algo_config.desc_act
         self.static_groups = quant_algo_config.static_groups
-        self.true_sequential = quant_algo_config.true_sequential
         self.inside_layer_modules = quant_algo_config.inside_layer_modules
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
         self.data_loader = data_loader
@@ -316,8 +320,16 @@ class GptqProcessor(BaseAlgoProcessor):
             full = get_named_quant_linears(layer)
             assert self.inside_layer_modules is not None
             inside_layer_modules: List[str] = self.inside_layer_modules
-            if not self.true_sequential:
-                inside_layer_modules = [''.join(self.inside_layer_modules)]
+
+            full_copy = OrderedDict()
+            for key, value in full.items():
+                if key.endswith(".module"):
+                    new_key = key[:-len(".module")]
+                else:
+                    new_key = key
+                full_copy[new_key] = value
+            assert sorted(list(full_copy.keys())) == sorted(inside_layer_modules)
+            full = copy.copy(full_copy)
 
             for names in inside_layer_modules:
                 # subset = {names: full[names]}
@@ -350,7 +362,8 @@ class GptqProcessor(BaseAlgoProcessor):
                 for name in subset:
 
                     logger.info(f'Quantizing {name} in layer {i + 1}/{len(self.modules)}...')
-                    g_idx = gptq[name].fasterquant(percdamp=self.damp_percent,
+                    g_idx = gptq[name].fasterquant(blocksize=self.block_size,
+                                                   percdamp=self.damp_percent,
                                                    group_size=subset[name]._weight_quantizer.group_size,
                                                    actorder=self.act_order,
                                                    static_groups=self.static_groups,
