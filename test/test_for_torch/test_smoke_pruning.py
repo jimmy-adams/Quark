@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+import pytest
 import sys
 import random
 import torch
@@ -86,11 +87,15 @@ def llm_pruning_model(quant_config, dtype, model_name="Qwen/Qwen1.5-0.5B", multi
 
     return pruned_model
 
-
-def test_smoke_osscar():
+@pytest.mark.gpu_test
+@pytest.mark.parametrize("dtype", (torch.float16, torch.bfloat16, torch.float32))
+def test_smoke_osscar(dtype):
     '''
         Pruning Algorithm: OSSCAR
     '''
+
+    if not torch.cuda.is_available() and dtype in (torch.float16, torch.bfloat16):
+        pytest.skip(f"This test with dtype {dtype} requires GPU support!")
 
     mlp_module = SimpleMLP(hidden_size, intermediate_size)
 
@@ -128,5 +133,4 @@ def test_smoke_osscar():
         epochs=1,
     )
 
-    for dtype in [torch.float16, torch.bfloat16, torch.float32]:
-        llm_pruning_model(pruning_config, dtype)
+    llm_pruning_model(pruning_config, dtype)
