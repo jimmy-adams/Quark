@@ -25,7 +25,7 @@ permissions:
 jobs:
   ROCm:
     runs-on: [MI210]
-    timeout-minutes: 720  # default is 360
+    timeout-minutes: 960  # default is 360
     steps:
     - name: Checkout quark
       uses: actions/checkout@v3
@@ -94,7 +94,7 @@ jobs:
   # docker server on cpu runner has some problem, so now use rocm server to run cpu cases
   CPU:
     runs-on: [MI210]
-    timeout-minutes: 720
+    timeout-minutes: 960
     steps:
     - name: Checkout quark
       uses: actions/checkout@v3
