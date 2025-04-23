@@ -76,6 +76,7 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
 }
 
 MOE_MODEL_NAME_EXPERTS_LAYERS_MAP = {
+    "llama4": ["*feed_forward.experts*", "*feed_forward.shared_expert*"],
     "deepseek": ["*.mlp.experts.*"],
     "grok": ["*.moe_block.experts.*"]
 }

@@ -327,6 +327,84 @@ class QuantizationConfig:
                    target_device=target_device)
 
 
+@dataclass
+class TwoStageSpec(ConfigBase):
+    """
+    A data class that specifies two-stage quantization configurations for different components of a module,
+    allowing hierarchical control over how each tensor type is quantized.
+    """
+    first_stage: Union[DataTypeSpec, QuantizationSpec]
+    second_stage: Union[DataTypeSpec, QuantizationSpec]
+
+    @abstractmethod
+    def to_quantization_spec(self) -> List[QuantizationSpec]:
+        pass
+
+
+@dataclass
+class ProgressiveSpec(TwoStageSpec):
+    """
+    A data class that specifies a progressive quantization specification for a tensor.
+    The first stage quantizes the input tensor, while the second stage quantizes the output from the first stage.
+
+    For example, to progressively quantize a float16 tensor:
+    1. First quantize it to fp8_e4m3 using fp8_e4m3 per-tensor quantization, get a fp8_e4m3 tensor
+    2. Then quantize the fp8_e4m3 tensor to int4 using int4 per-channel quantization, get a int4 tensor
+
+    The configuration for this example would be:
+
+    .. code-block:: python
+        quant_spec = ProgressiveSpec(
+            first_stage=FP8E4M3PerTensorSpec(observer_method="min_max",
+                                             is_dynamic=False),
+            second_stage=Int4PerChannelSpec(symmetric=False,
+                                            scale_type="float",
+                                            round_method="half_even",
+                                            ch_axis=0,
+                                            is_dynamic=False)
+        ).to_quantization_spec()
+    """
+
+    def to_quantization_spec(self) -> List[QuantizationSpec]:
+        return [
+            self.first_stage.to_quantization_spec() if isinstance(self.first_stage, DataTypeSpec) else self.first_stage,
+            self.second_stage.to_quantization_spec()
+            if isinstance(self.second_stage, DataTypeSpec) else self.second_stage
+        ]
+
+
+@dataclass
+class ScaleQuantSpec(TwoStageSpec):
+    """
+    A data class that specifies a two-stage quantization process for scale quantization.
+
+    The quantization happens in two stages:
+    1. First stage quantizes the input tensor itself
+    2. Second stage quantizes the scale values from the first stage quantization
+
+    For example, given a float16 tensor:
+    1. First quantize the tensor to fp4_e2m1 using fp4_e2m1 per-group quantization, producing a fp4_e2m1 tensor with float16 scale values
+    2. Then quantize those float16 scale values to fp8_e4m3 using fp8_e4m3 per-tensor quantization
+
+    The configuration for this example would be:
+
+    .. code-block:: python
+        quant_spec = ScaleQuantSpec(
+            first_stage=FP4PerGroupSpec(group_size=16, is_dynamic=False),
+            second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False)
+        ).to_quantization_spec()
+    """
+
+    def to_quantization_spec(self) -> List[QuantizationSpec]:
+        second_stage_spec = self.second_stage.to_quantization_spec() if isinstance(self.second_stage,
+                                                                                   DataTypeSpec) else self.second_stage
+        second_stage_spec.is_scale_quant = True
+        return [
+            self.first_stage.to_quantization_spec() if isinstance(self.first_stage, DataTypeSpec) else self.first_stage,
+            second_stage_spec
+        ]
+
+
 class DataTypeSpec(ConfigBase):
 
     @abstractmethod
@@ -596,7 +674,6 @@ class FP8E4M3PerTensorSpec(DataTypeSpec):
     scale_type: Optional[str] = None
     round_method: Optional[str] = None
     is_dynamic: Optional[bool] = None
-    is_scale_quant: bool = False
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp8_e4m3,
@@ -605,8 +682,7 @@ class FP8E4M3PerTensorSpec(DataTypeSpec):
                                 scale_type=get_scale_type(self.scale_type),
                                 round_method=get_round_method(self.round_method),
                                 qscheme=QSchemeType.per_tensor,
-                                is_dynamic=self.is_dynamic,
-                                is_scale_quant=self.is_scale_quant)
+                                is_dynamic=self.is_dynamic)
 
 
 @dataclass
@@ -630,24 +706,21 @@ class FP8E4M3PerChannelSpec(DataTypeSpec):
 
 @dataclass
 class FP8E4M3PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    scale_format: Optional[str] = "e4m3"
+    scale_format: Optional[str] = "float32"
     scale_calculation_mode: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
+    ch_axis: Optional[int] = -1
     is_dynamic: Optional[bool] = None
     group_size: Optional[int] = None
-    is_mx_scale_constraint: Optional[bool] = None
+    is_mx_scale_constraint: Optional[bool] = False
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp8_e4m3,
                                 observer_cls=PerBlockMXObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
+                                symmetric=None,
+                                scale_type=ScaleType.float,
                                 scale_format=self.scale_format,
                                 scale_calculation_mode=self.scale_calculation_mode,
-                                round_method=get_round_method(self.round_method),
+                                round_method=RoundType.half_even,
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,
@@ -694,24 +767,21 @@ class FP8E5M2PerChannelSpec(DataTypeSpec):
 
 @dataclass
 class FP8E5M2PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    scale_format: Optional[str] = "e4m3"
+    scale_format: Optional[str] = "float32"
     scale_calculation_mode: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
+    ch_axis: Optional[int] = -1
     is_dynamic: Optional[bool] = None
     group_size: Optional[int] = None
-    is_mx_scale_constraint: Optional[bool] = None
+    is_mx_scale_constraint: Optional[bool] = False
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp8_e5m2,
                                 observer_cls=PerBlockMXObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
+                                symmetric=None,
+                                scale_type=ScaleType.float,
                                 scale_format=self.scale_format,
                                 scale_calculation_mode=self.scale_calculation_mode,
-                                round_method=get_round_method(self.round_method),
+                                round_method=RoundType.half_even,
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,
@@ -721,24 +791,21 @@ class FP8E5M2PerGroupSpec(DataTypeSpec):
 
 @dataclass
 class FP4PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    scale_format: Optional[str] = "e4m3"
+    scale_format: Optional[str] = "float32"
     scale_calculation_mode: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
+    ch_axis: Optional[int] = -1
     is_dynamic: Optional[bool] = None
     group_size: Optional[int] = None
-    is_mx_scale_constraint: Optional[bool] = None
+    is_mx_scale_constraint: Optional[bool] = False
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp4,
                                 observer_cls=PerBlockMXObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
+                                symmetric=None,
+                                scale_type=ScaleType.float,
                                 scale_format=self.scale_format,
                                 scale_calculation_mode=self.scale_calculation_mode,
-                                round_method=get_round_method(self.round_method),
+                                round_method=RoundType.half_even,
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,
@@ -748,12 +815,9 @@ class FP4PerGroupSpec(DataTypeSpec):
 
 @dataclass
 class FP6E2M3PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    scale_format: Optional[str] = "e4m3"
+    scale_format: Optional[str] = "float32"
     scale_calculation_mode: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
+    ch_axis: Optional[int] = -1
     is_dynamic: Optional[bool] = None
     group_size: Optional[int] = None
     is_mx_scale_constraint: Optional[bool] = None
@@ -761,11 +825,11 @@ class FP6E2M3PerGroupSpec(DataTypeSpec):
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp6_e2m3,
                                 observer_cls=PerBlockMXObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
+                                symmetric=None,
+                                scale_type=ScaleType.float,
                                 scale_format=self.scale_format,
                                 scale_calculation_mode=self.scale_calculation_mode,
-                                round_method=get_round_method(self.round_method),
+                                round_method=RoundType.half_even,
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,
@@ -775,12 +839,9 @@ class FP6E2M3PerGroupSpec(DataTypeSpec):
 
 @dataclass
 class FP6E3M2PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    scale_format: Optional[str] = "e4m3"
+    scale_format: Optional[str] = "float32"
     scale_calculation_mode: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
+    ch_axis: Optional[int] = -1
     is_dynamic: Optional[bool] = None
     group_size: Optional[int] = None
     is_mx_scale_constraint: Optional[bool] = None
@@ -788,11 +849,11 @@ class FP6E3M2PerGroupSpec(DataTypeSpec):
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp6_e3m2,
                                 observer_cls=PerBlockMXObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
+                                symmetric=None,
+                                scale_type=ScaleType.float,
                                 scale_format=self.scale_format,
                                 scale_calculation_mode=self.scale_calculation_mode,
-                                round_method=get_round_method(self.round_method),
+                                round_method=RoundType.half_even,
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,

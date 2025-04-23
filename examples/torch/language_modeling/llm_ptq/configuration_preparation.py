@@ -12,7 +12,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP, MODEL_NAME_Q_LAYERS_MAP, MOE_MODEL_NAME_EXPERTS_LAYERS_MAP
 
 from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, \
-    Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int2PerGroupSpec, MXSpec, \
+    Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int2PerGroupSpec, MXSpec, ProgressiveSpec, \
     load_pre_optimization_config_from_file, load_quant_algo_config_from_file, AWQConfig, AutoSmoothQuantConfig
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
@@ -195,12 +195,12 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
             f"please add {model_type} model in MOE_MODEL_NAME_EXPERTS_LAYERS_MAP"
 
         if moe_experts_second_step_config == 'w_int4_per_channel_sym':
-            second_step_quant_config = INT4_PER_CHANNEL_SPEC
+            weight_quant_spec = ProgressiveSpec(first_stage=global_quant_config.weight, second_stage=INT4_PER_CHANNEL_SPEC)
 
         experts_layers_name = MOE_MODEL_NAME_EXPERTS_LAYERS_MAP[model_type]
         for layer_name in experts_layers_name:
             layer_quant_config[layer_name] = QuantizationConfig(input_tensors=global_quant_config.input_tensors,
-                                                                weight=[global_quant_config.weight, second_step_quant_config],
+                                                                weight=weight_quant_spec.to_quantization_spec(),
                                                                 output_tensors=global_quant_config.output_tensors)
 
     # Set up `exclude`

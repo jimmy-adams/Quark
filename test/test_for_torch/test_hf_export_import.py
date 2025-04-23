@@ -18,7 +18,8 @@ from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, P
 from quark.torch import ModelExporter, ModelImporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.safetensors import _load_weights_from_safetensors
-from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec, FP8E4M3PerTensorSpec, Int4PerChannelSpec, FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec
+from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec, FP8E4M3PerTensorSpec, Int4PerChannelSpec, \
+                                     FP4PerGroupSpec, ScaleQuantSpec, FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec
 from quark.shares.utils.testing_utils import require_accelerate, require_torch_multi_gpu
 import quark
 
@@ -1025,8 +1026,6 @@ def test_wfp6_e2m3_afp6_e2m3_import(weight_format: str):
                     else:
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
-test_wfp6_e2m3_afp6_e2m3_import("real_quantized")
-test_wfp6_e2m3_afp6_e2m3_import("fake_quantized")
 
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
@@ -1087,42 +1086,32 @@ def test_wfp6_e3m2_afp6_e3m2_import(weight_format: str):
                     else:
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
-test_wfp6_e3m2_afp6_e3m2_import("real_quantized")
-test_wfp6_e3m2_afp6_e3m2_import("fake_quantized")
 
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
 @retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU with max abs diff ~0.1.
-def test_wnvfp4_anvfp4_import(weight_format: str):
+def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str):
     '''
     Test Features:
         Import Format:            Json-safetensors
-        Quantization Method:      wnvfp4_anvfp4
+        Quantization Method:      w_fp4_per_group_fp8_per_tensor_scale_a_fp4_per_group_fp8_per_tensor_scale
     '''
-    NV_FP4_SPEC = [MXFP4PerGroupSpec(ch_axis=-1,
-                                     group_size=16,
-                                     scale_format = "float32",
-                                     is_mx_scale_constraint=False,
-                                     is_dynamic=False).to_quantization_spec(),
-                   FP8E4M3PerTensorSpec(observer_method="min_max",
-                                        is_dynamic=False,
-                                        is_scale_quant=True).to_quantization_spec()]
+    FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(group_size=16, is_dynamic=False),
+        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False)
+    ).to_quantization_spec()
 
-    NV_FP4_SPEC_DYNAMIC = [MXFP4PerGroupSpec(ch_axis=-1,
-                                             group_size=16,
-                                             scale_format = "float32",
-                                             is_mx_scale_constraint=False,
-                                             is_dynamic=True).to_quantization_spec(),
-                           FP8E4M3PerTensorSpec(observer_method="min_max",
-                                                is_dynamic=True,
-                                                is_scale_quant=True).to_quantization_spec()]
+    FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(group_size=16, is_dynamic=True),
+        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=True)
+    ).to_quantization_spec()
 
     EXCLUDE_LAYERS = ["lm_head"]
-    W_NVFP4_A_NVFP4 = QuantizationConfig(input_tensors=NV_FP4_SPEC_DYNAMIC,
-                                         weight=NV_FP4_SPEC)
+    W_FP4_A_FP4_SCALE_FP8_CONFIG = QuantizationConfig(input_tensors=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC,
+                                                      weight=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC)
 
-    quant_config = Config(global_quant_config=W_NVFP4_A_NVFP4, exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=W_FP4_A_FP4_SCALE_FP8_CONFIG, exclude=EXCLUDE_LAYERS)
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)

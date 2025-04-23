@@ -84,10 +84,9 @@ class StaticRealQuantizer(RealQuantizerBase, ABC):
         self.transpose_scale: bool = False
         self.scale_shape = scale_shape
         self.zero_point_shape = zero_point_shape
-        self.pack_method = create_pack_method(
-            qscheme=self.qspec.qscheme.value,  # type: ignore[union-attr]
-            dtype=self.qspec.dtype.value,
-            mx_element_dtype=self.qspec.mx_element_dtype.value if self.qspec.mx_element_dtype is not None else None)
+        self.pack_method = create_pack_method(qscheme=getattr(self.qspec.qscheme, "value", None),
+                                              dtype=self.qspec.dtype.value,
+                                              mx_element_dtype=getattr(self.qspec.mx_element_dtype, "value", None))
 
         if self.qspec.qscheme == QSchemeType.per_group and self.qspec.dtype in [
                 Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.int2

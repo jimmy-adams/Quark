@@ -9,7 +9,7 @@ import torch
 from torch import ops
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
 from quark.torch.quantization.config.config import QuantizationSpec
-from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, PerBlockMXObserver
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, SequentialQuantize
 from quark.torch.kernel import quant_fp8_e4m3, dequant_fp8_e4m3, quant_fp8_e5m2, dequant_fp8_e5m2
 from quark.shares.utils.testing_utils import torch_device
@@ -136,7 +136,7 @@ def test_fp8_qdq_functions(quant_func, dequant_func, qdq_op, scale):
     assert torch.all(torch.isclose(wd, wr))
 
 
-def process_nvfp4_quantize(quantization_spec, device, scale1, scale2):
+def process_fp4_per_group_fp8_per_tensor_scale_quantize(quantization_spec, device, scale1, scale2):
 
     fake_quantize = SequentialQuantize(quantization_spec, device)
     # fake_quantize.observer_enabled = torch.tensor([1], dtype=torch.uint8)
@@ -162,26 +162,14 @@ def process_nvfp4_quantize(quantization_spec, device, scale1, scale2):
     assert torch.equal(output_tensor, golden_tensor)
 
 
-def test_nvfp4_quantize():
-    DEFAULT_FP4_PER_GROUP_SYM_SPEC = QuantizationSpec(dtype=Dtype.fp4,
-                                                      observer_cls=PerBlockMXObserver,
-                                                      symmetric=None,
-                                                      scale_type=ScaleType.float,
-                                                      round_method=RoundType.half_even,
-                                                      qscheme=QSchemeType.per_group,
-                                                      ch_axis=-1,
-                                                      is_dynamic=False,
-                                                      group_size=5,
-                                                      is_mx_scale_constraint=False)
-    DEFAULT_FP8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                                       qscheme=QSchemeType.per_tensor,
-                                                       observer_cls=PerTensorMinMaxObserver,
-                                                       symmetric=True,
-                                                       scale_type=ScaleType.float,
-                                                       round_method=RoundType.half_even,
-                                                       is_dynamic=False,
-                                                       is_scale_quant=True)
-    DEFAULT_NVFP4_PER_GROUP_SYM_SPEC = [DEFAULT_FP4_PER_GROUP_SYM_SPEC, DEFAULT_FP8_PER_TENSOR_SYM_SPEC]
+def test_fp4_per_group_fp8_per_tensor_scale_quantize():
+    from quark.torch.quantization import ScaleQuantSpec, FP4PerGroupSpec, FP8E4M3PerTensorSpec
+
+    FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(group_size=5, is_dynamic=False),
+        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False)
+    ).to_quantization_spec()
+
     scale1 = torch.tensor([[4.0624, 5.7138],
                            [7.5172, 9.7354],
                            [6.5853, 2.2768],
@@ -193,7 +181,7 @@ def test_nvfp4_quantize():
                            [1.2345, 3.5421],
                            [0.5751, 5.7524]])
     scale2 = torch.tensor([13.3567])
-    process_nvfp4_quantize(DEFAULT_NVFP4_PER_GROUP_SYM_SPEC, torch_device, scale1, scale2)
+    process_fp4_per_group_fp8_per_tensor_scale_quantize(FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC, torch_device, scale1, scale2)
 
 
 def process_fp8_int4_perchannel_quantize(quantization_spec, device, scale1, scale2, zero_point2):
@@ -230,6 +218,7 @@ def process_fp8_int4_perchannel_quantize(quantization_spec, device, scale1, scal
 
 
 def test_fp8_int4_perchannel_quantize():
+    from quark.torch.quantization import ProgressiveSpec
     DEFAULT_FP8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
                                                        qscheme=QSchemeType.per_tensor,
                                                        observer_cls=PerTensorMinMaxObserver,
@@ -246,8 +235,12 @@ def test_fp8_int4_perchannel_quantize():
                                                          ch_axis=0,
                                                          is_dynamic=False)
 
-    DEFAULT_NVFP4_PER_GROUP_SYM_SPEC = [DEFAULT_FP8_PER_TENSOR_SYM_SPEC, DEFAULT_INT4_PER_CHANNEL_SYM_SPEC]
+    FP4_PER_TENSOR_INT4_PER_CHANNEL_SPEC = ProgressiveSpec(
+        first_stage=DEFAULT_FP8_PER_TENSOR_SYM_SPEC,
+        second_stage=DEFAULT_INT4_PER_CHANNEL_SYM_SPEC
+    ).to_quantization_spec()
+
     scale1 = torch.tensor([13.3567])
     scale2 = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
     zero_point2 = torch.tensor([0])
-    process_fp8_int4_perchannel_quantize(DEFAULT_NVFP4_PER_GROUP_SYM_SPEC, torch_device, scale1, scale2, zero_point2)
+    process_fp8_int4_perchannel_quantize(FP4_PER_TENSOR_INT4_PER_CHANNEL_SPEC, torch_device, scale1, scale2, zero_point2)

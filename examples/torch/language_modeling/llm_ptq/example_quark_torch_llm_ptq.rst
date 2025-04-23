@@ -343,16 +343,16 @@ The command above is weight-only quantization. If you want activations to be qua
                              --quant_scheme w_mx6_a_mx6 \
                              --num_calib_data 16
 
-Recipe 9: NVFP4 Quantization
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Recipe 9: Two-Stage Quantization: 1st Stage FP4 Per-Group & 2nd Stage FP8 Per-Tensor for Scale of 1st Stage
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Quark now supports the datatype NVFP4. Use the following command to quantize the model to datatype NVFP4:
+Quark now supports the two-stage quantization scheme. The first stage is FP4 Per-Group and the second stage is FP8 Per-Tensor quantization for scale of 1st Stage.
 
   .. code-block:: bash
 
     python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                               --output_dir output_dir \
-                              --quant_scheme w_nvfp4 \
+                              --quant_scheme w_fp4_scale_fp8 \
                               --num_calib_data 16
 
 The command above is weight-only quantization. If you want activations to be quantized as well, use the command below:
@@ -361,7 +361,7 @@ The command above is weight-only quantization. If you want activations to be qua
 
    python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                              --output_dir output_dir \
-                             --quant_scheme w_nvfp4_a_nvfp4 \
+                             --quant_scheme w_fp4_a_fp4_scale_fp8 \
                              --num_calib_data 16
 
 Recipe 10: MOE Model Experts Weights Second Step Quantization
