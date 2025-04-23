@@ -20,6 +20,21 @@ from quark.onnx import auto_search
 
 
 class AutoSearchConfig_Default:
+    # for s8s8 & s16s8 aaws/asws
+    search_space: dict[str, any] = {
+        "calibrate_method": [CalibrationMethod.MinMax, CalibrationMethod.Percentile],
+        "activation_type": [QuantType.QInt8, QuantType.QInt16,],
+        "weight_type": [QuantType.QInt8,],
+        "include_cle": [False],
+        "include_fast_ft": [False],
+        "extra_options": {
+            'ActivationSymmetric': [True, False],
+            'WeightSymmetric': [True],
+            "CalibMovingAverage": [False, True],
+            "CalibMovingAverageConstant": [0.01],
+        }
+    }
+
     # for s8s8 aaws/asws
     search_space_s8s8: dict[str, any] = {
         "calibrate_method": [CalibrationMethod.MinMax, CalibrationMethod.Percentile],
