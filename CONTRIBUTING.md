@@ -40,7 +40,7 @@ If you are installing from source, you will need:
 * Install ONNX Runtime >= 1.17.0, <=1.20.1
 * Install ONNX Runtime Extensions >= 0.4.2
 
-We highly recommend installing an [Anaconda](https://docs.anaconda.com/anaconda/install/)  environment.
+We recommend installing Quark on a [Miniforge](https://github.com/conda-forge/miniforge) environment and the steps below will show how to do it, but you can also try [Miniconda](https://www.anaconda.com/docs/getting-started/miniconda/install) or [Anaconda](https://www.anaconda.com/docs/getting-started/anaconda/install).
 
 ```bash
 pip install -r requirements.txt

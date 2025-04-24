@@ -279,6 +279,7 @@ MicroeXponents
 Microscaling
 microsoft
 Miniconda
+Miniforge
 minimalistic
 mininum
 MinMax

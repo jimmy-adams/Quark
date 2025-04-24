@@ -8,12 +8,16 @@ If this is your first time setting up Quark, and want to try it out, this sectio
 that will run on a laptop without a GPU.
 When you are comfortable with the basic concepts you can come back to the following sections on this page for more advanced set up options.
 
-The suggested installation of AMD Quark is in a Python environment such as `Miniconda <https://docs.anaconda.com/miniconda/>`_.
+The suggested installation of AMD Quark is in a Python environment such as `Miniforge <https://github.com/conda-forge/miniforge>`_, but you can also use [Miniconda](https://www.anaconda.com/docs/getting-started/miniconda/install) or [Anaconda](https://www.anaconda.com/docs/getting-started/anaconda/install).
 You can then create an environment for Quark and its dependencies with:
 
 .. code-block:: bash
 
-   conda create -n AMD_Quark python=3.12
+   wget -O Miniforge3.sh "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
+   bash Miniforge3.sh -b -p "${HOME}/conda"
+   rm Miniforge3.sh
+   source "${HOME}/conda/etc/profile.d/conda.sh"
+   conda create -y -n AMD_Quark python=3.12
    conda activate AMD_Quark
 
 You may then use ``pip`` to install Quark from PyPI, and all dependencies.
@@ -21,7 +25,7 @@ You may then use ``pip`` to install Quark from PyPI, and all dependencies.
 .. note::
 
    On Windows it is common for developers to use a Linux environment with *WSL* (Windows Subsystem for Linux), by installing Ubuntu *via* the Microsoft Store.
-   In that case Linux installation instructions apply, and Miniconda is installed on Ubuntu.
+   In that case Linux installation instructions apply, and Miniforge is installed on Ubuntu.
    We suggest you do this for your first installation of Quark.
    It is also possible to install Quark on Windows directly.
    To do so, make sure to install the required dependencies as outlined in `Advanced Installation <#advanced>`_.
@@ -65,11 +69,11 @@ Install Python
 
 Python 3.9, 3.10, 3.11 or 3.12 is required. *Python 3.13 is not currently supported* by Quark's dependencies.
 
-On all platforms we recommend installing Python with an environment such as `Miniconda <https://docs.anaconda.com/miniconda/>`_,
+On all platforms we recommend installing Python with an environment such as `Miniforge <https://github.com/conda-forge/miniforge>`_,
 which will simplify installation of dependencies.
 
 .. note::
-   
+
    On Windows consider adding Conda to your ``PATH`` in the install options,
    which will let you activate your environments easily, from within the *Developer Command Prompt*.
 
@@ -89,7 +93,7 @@ Verify your Python version is one of those supported with:
 
 You should see the version number returned e.g. ``Python 3.12.9``, which is fine.
 
-If you are using an Anaconda-based environment, such as Miniconda,
+If you are using an conda-based environment, such as Miniforge,
 we recommend that you install the following dependencies with ``pip install``.
 
 
@@ -240,7 +244,7 @@ Installation Verification (Optional)
 Verify the installation by running:
 
 .. code-block:: bash
-   
+
    python -c "import quark"
 
 If no error is reported, then the installation was successful.
