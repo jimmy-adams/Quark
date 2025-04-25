@@ -751,7 +751,11 @@ class AutoSearch():
 
         self.evaluator = self.build_evaluator()
         self.quantizer = self.build_quantize_instance()
-        self.all_configs = self.build_all_configs(search_space_config=self.auto_search_config.search_space)
+        search_space_config = None
+        if hasattr(self.auto_search_config, "search_space"):
+            search_space_config = self.auto_search_config.search_space
+        if search_space_config is not None:
+            self.all_configs = self.build_all_configs(search_space_config=search_space_config)
 
         # search stop conditions initilization
         self.iterations = 0
