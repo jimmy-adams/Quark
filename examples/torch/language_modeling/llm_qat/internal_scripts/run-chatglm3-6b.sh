@@ -5,6 +5,23 @@
 #!/bin/bash
 # set -e
 
+IFS=',' read -r -a devices <<< "$CUDA_VISIBLE_DEVICES"
+
+gpu1=${devices[0]:-}
+gpu2=${devices[1]:-}
+gpu3=${devices[2]:-}
+gpu4=${devices[3]:-}
+
+if [[ -z "$gpu1" || -z "$gpu2" || -z "$gpu3" || -z "$gpu4" ]]; then
+  echo "Error: test need 4 card for finetune and 1 card for other test on MI210 or MI250, but CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES not fit"
+  exit 1
+fi
+
+echo "gpu1=$gpu1"
+echo "gpu2=$gpu2"
+echo "gpu3=$gpu3"
+echo "gpu4=$gpu4"
+
 if [ -n "$WORKSPACE_ROOT_DIR" ]; then
     cd ${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_qat
     log_dir=${WORKSPACE_ROOT_DIR}/logs_regression_test
@@ -18,11 +35,24 @@ mkdir -p $log_dir
 # torch in rocm
 TORCH_VERSION=$(python -c "import torch; print(torch.__version__.split('+')[0])")
 
-if [[ $(echo "$TORCH_VERSION >= 2.6.0" | bc -l) -ne 1 ]]; then
-    echo "Current torch version is $TORCH_VERSION, run script need at least torch 2.6 , installing..."
+python - <<EOF
+from packaging import version
+import sys
+
+torch_version = version.parse("$TORCH_VERSION")
+required_version = version.parse("2.6.0")
+
+if torch_version < required_version:
+    print(f"Current torch version is {torch_version}, run script need at least torch 2.6, installing...")
+    sys.exit(1)
+EOF
+
+if [ $? -eq 1 ]; then
     pip uninstall -y torchvision torch
     pip install torch==2.6.0+rocm6.1 --extra-index-url https://download.pytorch.org/whl
     conda list torch
+else
+    echo "No need to install torch 2.6.0"
 fi
 
 # for evaluate steps
@@ -59,7 +89,7 @@ EVAL_OUTPUT_PATH=./${model_name}_${EVAL_TASK//,/_}_non_quantized_eval_results
 SECONDS=0
 EVAL_BATCH=4
 log_file=${log_dir}/llm_qat_${model_name}_test_bf16.log
-export CUDA_VISIBLE_DEVICES=4
+export CUDA_VISIBLE_DEVICES=${gpu1}
 python main.py \
         --model ${MODEL_DIR} \
         --output_dir $finetune_checkpoint \
@@ -89,7 +119,7 @@ NUM_EPOCHS=5
 LR=2e-5
 MAX_SEQ_LEN=512
 
-CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch --num_processes=${NUM_GPUS} main.py \
+CUDA_VISIBLE_DEVICES=${gpu1},${gpu2},${gpu3},${gpu4} accelerate launch --num_processes=${NUM_GPUS} main.py \
                      --fsdp "full_shard auto_wrap" \
                      --fsdp_config ${FSDP_CONFIG} \
                      --model ${MODEL_DIR} \
@@ -116,7 +146,7 @@ TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 SECONDS=0
 log_file=${log_dir}/llm_qat_${model_name}_test_finetuned.log
 EVAL_BATCH=4
-export CUDA_VISIBLE_DEVICES=5
+export CUDA_VISIBLE_DEVICES=${gpu1}
 EVAL_TASK=mmlu_management
 EVAL_OUTPUT_PATH=./${model_name}_${EVAL_TASK//,/_}_quantized_eval_results
 python main.py \
@@ -132,11 +162,12 @@ python main.py \
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" | tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
-
+# cleaning dirs and files
+rm -fr ./finetune_checkpoint/ ./quantized_model/ ./THUDM_chatglm3_6b_*_quantized_eval_results/
 
 echo 'Recovery env for torch'
 pip uninstall -y torch
-pip install 'torch==2.3.0+rocm6.0' 'torchvision==0.18.0+rocm6.0' --extra-index-url https://download.pytorch.org/whl/rocm6.0
+pip install 'torch==2.5.1+rocm6.2' 'torchvision==0.20.1+rocm6.2' --extra-index-url https://download.pytorch.org/whl/
 conda list torch
 
 date -ud @${TOTAL_TIME} "+Time elapsed: %H:%M:%S" | tee -a ${log_dir}/llm_qat_${model_name}_total_time.log
