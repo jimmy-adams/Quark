@@ -92,6 +92,7 @@ unit_test() {
                    --cov=../quark/__init__.py \
                    --cov-append \
                    -m "not require_dual_gpu" \
+                   --durations=0 \
                    test_for_torch/
 
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
@@ -104,6 +105,7 @@ unit_test() {
                        --cov=../quark/__init__.py \
                        --cov-append \
                        -m "require_dual_gpu" \
+                       --durations=0 \
                        test_for_torch/
             else
                 echo "Skipping PyTorch tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
@@ -119,6 +121,7 @@ unit_test() {
                    --cov=../quark/__init__.py \
                    --cov-append \
                    -m "not require_dual_gpu" \
+                   --durations=0 \
                    test_for_onnx/
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
@@ -130,6 +133,7 @@ unit_test() {
                        --cov=../quark/__init__.py \
                        --cov-append \
                        -m "require_dual_gpu" \
+                       --durations=0 \
                        test_for_onnx/
             else
                 echo "Skipping ONNX tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
@@ -146,6 +150,7 @@ unit_test() {
             echo "Running PyTorch tests which require at most 1 GPU..."
             pytest -s \
                 -m "not require_dual_gpu" \
+                --durations=0 \
                 test_for_torch/
 
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
@@ -153,29 +158,30 @@ unit_test() {
                 echo "Running PyTorch tests which require at least 2 GPUs..."
                 pytest -s \
                     -m "require_dual_gpu" \
+                    --durations=0 \
                     test_for_torch/
             else
                 echo "Skipping PyTorch tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
         elif [[ "${test_quark_component}" == "onnx" ]]; then
             echo "Running ONNX tests which require at most 1 GPU..."
-            pytest -s -m "not require_dual_gpu" test_for_onnx/
+            pytest -s -m "not require_dual_gpu" --durations=0 test_for_onnx/
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 echo "Running ONNX tests which require at least 2 GPUs..."
-                pytest -s -m "require_dual_gpu" test_for_onnx/
+                pytest -s -m "require_dual_gpu" --durations=0 test_for_onnx/
             else
                 echo "Skipping ONNX tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
         elif [[ "${test_quark_component}" == "all" ]]; then
             echo "Running ONNX and PyTorch tests which require at most 1 GPU..."
             # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
-            pytest -s -m "not require_dual_gpu"
+            pytest -s -m "not require_dual_gpu" --durations=0
 
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
                 echo "Running ONNX and PyTorch tests which require at least 2 GPUs..."
-                pytest -s -m "require_dual_gpu"
+                pytest -s -m "require_dual_gpu" --durations=0
             else
                 echo "Skipping ONNX and PyTorch tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
