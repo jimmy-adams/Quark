@@ -268,6 +268,10 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         if not (self.input_quantizer and self.weight_quantizer):
             return False
 
+        if isinstance(self.input_quantizer, SequentialRealQuantizer) or isinstance(self.weight_quantizer,
+                                                                                   SequentialRealQuantizer):
+            return False
+
         input_qspec = self.input_quantizer.qspec
         weight_qspec = self.weight_quantizer.qspec
 
