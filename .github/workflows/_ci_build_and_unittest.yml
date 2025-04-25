@@ -89,6 +89,7 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        -e QUARK_DEBUG_NAN=1 \
         rocm/pytorch bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
                               ${{ inputs.python-version }} \
                               ${GITHUB_WORKSPACE} \

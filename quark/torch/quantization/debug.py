@@ -29,6 +29,21 @@ logger = ScreenLogger(__name__)
 
 SAVE_ACTIVATIONS_HISTOGRAM = os.environ.get("QUARK_DEBUG_ACT_HIST", None) == "1"
 DEBUG_INPUT_PICKLE = os.environ.get("QUARK_DEBUG_INPUT_PICKLE", None)
+DEBUG_NAN = os.environ.get("QUARK_DEBUG_NAN", None)
+
+
+def assert_no_nan(tensor: torch.Tensor, message: str) -> None:
+    """
+    Asserts that the tensor does not contain any NaN value. If it does, it will raise a `AssertionError` with the given message.
+
+    Only does the assertion if the environment variable `QUARK_DEBUG_NAN` is set to `1`. This is useful to avoid the overhead of checking for NaNs in production code.
+
+    Args:
+        tensor (torch.Tensor): The tensor to check for NaNs.
+        message (str): The message to display in the `AssertionError` if the tensor contains NaNs.
+    """
+    if DEBUG_NAN:
+        torch._assert_async(~torch.isnan(tensor).any(), message)
 
 
 def weight_stats_hook(module: FakeQuantizeBase, args: Tuple[Any, ...], output: torch.Tensor, module_name: str,
