@@ -62,27 +62,56 @@ def test_pack_unpack(qscheme):
     else:
         raise ValueError("ValueError of Unpack is not raised")
 
-def test_pack_unpack_fp4():
+@pytest.mark.parametrize("ndim", [pytest.param(ndim, id=f"ndim={ndim}") for ndim in [2, 3]])
+@pytest.mark.parametrize("ch_axis", [pytest.param(ch_axis, id=f"ch_axis={ch_axis}") for ch_axis in [-1, 0, 1, -2]])
+def test_pack_unpack_fp4(ndim: int, ch_axis: int):
     qscheme = "per_group"
     dtype = "fp4"
-    ch_axis = 1
     group_size = 32
     round_method = 8
     quant_min = -6
     quant_max = 6
 
-    param = torch.rand(256, 256) * 10 - 5
-    scale = torch.ones(256, 8, 1).to(torch.float32)
-    zero_point = torch.zeros(256, 8, 1).to(torch.int32)
+    shape = [256 // 2**i for i in range(ndim)]
+    param = torch.rand(shape) * 10 - 5
+
+    ch_axis_plus = ch_axis
+    if ch_axis < 0:
+        ch_axis_plus = ndim + ch_axis
+
+    scale_shape = [256 // 2**i for i in range(ndim)]
+    scale_shape[ch_axis_plus] = 256 // 2**ch_axis_plus // group_size
+    scale_shape = scale_shape[:ch_axis_plus + 1] + [1] + scale_shape[ch_axis_plus + 1:]
+
+    scale = torch.ones(scale_shape).to(torch.float32)
+    zero_point = torch.zeros(scale_shape).to(torch.int32)
 
     w_res = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
         dtype, param, scale, zero_point, ch_axis, group_size, quant_min, quant_max,
         round_method, qscheme)
 
+    assert w_res.shape == param.shape
+
     pack_method = create_pack_method(qscheme, dtype)
+
     packed_tensor = pack_method.pack(w_res, reorder=False)
+    assert tuple(packed_tensor.shape) == (*w_res.shape[:-1], w_res.shape[-1] // 2)
+
     unpacked_tensor = pack_method.unpack(packed_tensor, reorder=False)
+
     assert torch.equal(w_res, unpacked_tensor)
+
+    w_res_dequant = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
+        dtype,
+        unpacked_tensor,
+        scale,
+        zero_point,
+        ch_axis,
+        group_size,
+        qscheme
+    )
+
+    assert torch.equal(w_res, w_res_dequant)
 
 @pytest.mark.parametrize("mx_element_dtype", [
     "fp4", "fp6_e2m3", "fp6_e3m2"
@@ -126,5 +155,3 @@ def test_pack_int4_tensor_of_non_integer_size():
     test_packed_tensor = pack_method.pack(test_one_dim_tensor, reorder=False)
     test_unpacked_tensor = pack_method.unpack(test_packed_tensor, reorder=False, origin_packed_axis_size=test_one_dim_tensor.shape[0])
     assert torch.equal(test_one_dim_tensor, test_unpacked_tensor.to(test_one_dim_tensor.dtype))
-if __name__ == "__main__":
-    test_pack_unpack("per_group")

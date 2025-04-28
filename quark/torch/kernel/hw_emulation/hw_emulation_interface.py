@@ -29,6 +29,58 @@ __all__ = [
     "dequant_fp8_e5m2", "quant_fp8_e5m2_with_scale", "dequant_fp8_e5m2_with_scale", "scaled_fake_quantize"
 ]
 
+
+def prepare_inputs_per_group(inputs: torch.Tensor, scale: torch.Tensor, axis: int, group_size: int):
+    """
+    Ensures that the inputs and scale have the following shapes:
+
+    * ``scale``: [-1, inputs.size(axis) // group_size, 1]
+    * ``inputs```: [-1, inputs.size(axis) // group_size, group_size]
+
+    For example, the input:
+    * ``inputs`` of shape (256, 128, 64)
+    * ``scale`` of shape (256, 4, 64)
+    * ``axis=1``
+    * ``group_size=32``
+
+    gives ``inputs`` of shape (256 * 128, 4, 32)
+          ``scale`` of shape (256 * 128, 4, 1)
+
+    Passing the argument ``scales`` with the broadcasting dimension already present is accepted, for example:
+
+    * ``inputs`` of shape (256, 128, 64)
+    * ``scale`` of shape (8, 1, 128, 64)
+    * ``axis=0``
+    * ``group_size=32``
+
+    gives ``inputs`` of shape (128 * 64, 8, 32)
+          ``scale`` of shape (128 * 64, 8, 1)
+    """
+    inputs_ndim = inputs.ndim
+    inputs = inputs.to(torch.float32)
+    scale = scale.to(torch.float32)
+
+    inputs = reshape_to_blocks(inputs, group_size, axis)
+
+    # `reshape_to_blocks` reshapes to a 3D tensor [-1, axis_size // group_size, group_size].
+    # For the scale, the `1` dimension should be the last. Remove the dim from
+    # the scale tensor if it is already present.
+    # `axis_positive` axis is expected to be of dimension `axis_size // group_size`.
+    if scale.dim() == inputs_ndim + 1:
+        axis_positive = (inputs_ndim + axis) % inputs_ndim
+        scale = scale.squeeze(axis_positive + 1)
+
+    # Move the group dimension to the end: [..., inputs.size(axis) // group_size, 1].
+    scale = scale.transpose(axis, -1)
+    scale = scale.unsqueeze(-1)
+
+    # Finally, merge all dimensions except the end [inputs.size(axis) // group_size, 1].
+    if scale.dim() > inputs.dim():
+        scale = scale.reshape(-1, scale.shape[-2], scale.shape[-1])
+
+    return inputs, scale
+
+
 # namespace
 quant_scope_lib = Library("quark", "DEF")
 
@@ -338,6 +390,7 @@ def fake_quantize_fp4_fp6_per_group_with_scale(input_tensor: torch.Tensor, scale
                                                group_size: int, quant_dtype: Optional[str],
                                                **kwargs: Any) -> torch.Tensor:
     input_shape = list(input_tensor.shape)
+
     input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
 
     ebits, mbits, _ = get_dtype_params(quant_dtype)
@@ -360,11 +413,20 @@ def fake_quantize_fp4_fp6_per_group_with_scale(input_tensor: torch.Tensor, scale
         scale = scale.unsqueeze(-1)
 
     input_tensor = input_tensor / scale
+
     output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(input_tensor.contiguous(), ebits, mbits, quant_max, 0)
     output_tensor *= scale
 
-    output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
+    # We can not simply reshape to `(output_tensor.size(0), -1)` because
+    # in some cases the first dimension may be 0-sized, resulting in
+    # the error `cannot reshape tensor of 0 elements into shape [0, -1]`.
+    # This is e.g. the case with mixtral and qwen2_moe before
+    # https://github.com/huggingface/transformers/pull/32429,
+    # i.e. with transformers<=4.51.
+    output_tensor = output_tensor.reshape(output_tensor.size(0), output_tensor.shape[1:].numel())
+
     output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape).to(input_dtype)
+
     if scale.dim() > output_tensor.dim():
         scale = scale.squeeze(-1)
     return output_tensor.transpose(axis, -1)
@@ -979,12 +1041,8 @@ def real_quantize_fp4_fp6_per_group(input_tensor: torch.Tensor, scale: torch.Ten
     scale = scale.masked_fill(scale == 0.0, eps)
 
     input_dtype = input_tensor.dtype
-    input_tensor = input_tensor.to(torch.float32)
-    scale = scale.to(torch.float32)
 
-    input_tensor = reshape_to_blocks(input_tensor, group_size, axis)
-    if scale.dim() < input_tensor.dim():
-        scale = scale.unsqueeze(-1)
+    input_tensor, scale = prepare_inputs_per_group(input_tensor, scale, axis, group_size)
 
     max_exp = pow(2.0, ebits) - 1
     offset_exp = pow(2.0, ebits - 1) - 1
@@ -997,8 +1055,6 @@ def real_quantize_fp4_fp6_per_group(input_tensor: torch.Tensor, scale: torch.Ten
     output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape)
 
     input_tensor = input_tensor.to(input_dtype)
-    if scale.dim() > output_tensor.dim():
-        scale = scale.squeeze(-1)
 
     return output_tensor.transpose(axis, -1)
 
@@ -1020,6 +1076,17 @@ quant_scope_lib.define(
 @impl(quant_scope_lib, "dequantize", "CompositeExplicitAutograd")
 def dequantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
                group_size: int, qscheme: str) -> torch.Tensor:
+    """
+    Dequantizes the unpacked tensor ``inputs`` using the quantization parameters ``scale`` and ``zero_point``.
+
+    In case ``qscheme="per_group"``, ``axis`` indicates the dimension for which the quantization parameters ``scale`` and ``zero_point`` are shared per group of ``group_size``.
+
+    In this case, an example of valid input is:
+    * ``inputs`` of shape (256, 128, 64)
+    * ``scale`` of shape (256, 128, 2)
+    * ``axis=-1``
+    * ``group_size=32``.
+    """
     dequantizers = {
         Dtype.int2.value: dequantize_int,
         Dtype.int4.value: dequantize_int,
@@ -1174,16 +1241,14 @@ def dequantize_fp4_fp6_per_group(inputs: torch.Tensor, scale: torch.Tensor, axis
     input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
 
     inputs_dtype = inputs.dtype
-    inputs = inputs.to(torch.float32)
-    scale = scale.to(torch.float32)
 
-    inputs = reshape_to_blocks(inputs, group_size, axis)
-    if scale.dim() < inputs.dim():
-        scale = scale.unsqueeze(-1)
+    inputs, scale = prepare_inputs_per_group(inputs, scale, axis, group_size)
+
     outputs = inputs * scale
 
     outputs = outputs.reshape(outputs.size(0), -1)
     outputs = outputs[:, :input_shape[-1]].reshape(input_shape).to(inputs_dtype)
+
     if scale.dim() > outputs.dim():
         scale = scale.squeeze(-1)
 

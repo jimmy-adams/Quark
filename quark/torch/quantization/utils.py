@@ -177,7 +177,9 @@ def reshape_to_blocks(x: torch.Tensor, block_size: int, axis: int) -> torch.Tens
 
     x = x.transpose(axis, -1)
     x = x.reshape(-1, x.size(-1))
+
     x, _ = pad_to_blocks(x, block_size)
+
     return x.reshape(x.size(0), x.size(1) // block_size, block_size)
 
 

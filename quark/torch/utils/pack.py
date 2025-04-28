@@ -438,9 +438,9 @@ class Pack_fp4(PackMethod):
         tensor = ((tensor >> 22) & 0x07) + ((tensor >> 28) & 0x08)
         tensor = tensor.to(torch.uint8)
 
-        tensor = tensor.reshape(-1, input_shape[-1] // 2, 2)
+        tensor = tensor.reshape(*input_shape[:-1], input_shape[-1] // 2, 2)
         # Bitwise shift and add using torch operations
-        tensor = (tensor[:, :, 0] << 4) + tensor[:, :, 1]
+        tensor = (tensor[..., 0] << 4) + tensor[..., 1]
         return tensor
 
     def unpack(self,
@@ -448,6 +448,8 @@ class Pack_fp4(PackMethod):
                reorder: bool,
                origin_packed_axis_size: Optional[int] = None) -> torch.Tensor:
         # Unpack the 4-bit values from each byte
+        original_shape = tensor.shape[:-1]
+
         tensor = tensor.reshape(-1, tensor.shape[-1])
         unpacked = torch.zeros(tensor.shape[0], tensor.shape[1] * 2, dtype=torch.uint8, device=tensor.device)
         unpacked[:, ::2] = (tensor >> 4) & 0x0F  # Extract high 4 bits
@@ -457,6 +459,9 @@ class Pack_fp4(PackMethod):
         unpacked = unpacked.to(torch.int32)
         unpacked = ((unpacked & 0x07) << 22) | ((unpacked & 0x08) << 28)
         unpacked = unpacked.view(torch.float32) * (2.0**(127 - 1))
+
+        # Restore the original (-2, -3, ...) dimensions (if any)
+        unpacked = unpacked.reshape(*original_shape, unpacked.shape[-1])
 
         return unpacked
 
