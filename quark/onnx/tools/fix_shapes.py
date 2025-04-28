@@ -146,6 +146,14 @@ def save_all_tensors_shape(input_model_path: str, tensor_name_shape_dict: Dict[s
     return model
 
 
+def find_nms(model: ModelProto) -> List[str]:
+    nms_node_names = []
+    for node in model.graph.node:
+        if node.op_type == "NonMaxSuppression":
+            nms_node_names.append(node.name)
+    return nms_node_names
+
+
 def parse_args() -> Namespace:
     parser = ArgumentParser("FixShapes")
     parser.add_argument("--input_model_path", type=str, required=True)
@@ -174,8 +182,12 @@ def fix_shapes(args: Namespace) -> None:
 
         tensor_name_shape_dict = infer_all_tensors_shape(tmp_model_path, args.save_as_external_data)
         model = save_all_tensors_shape(tmp_model_path, tensor_name_shape_dict)
+        nms_node_names = find_nms(model)
         onnx.save(model, args.output_model_path, save_as_external_data=args.save_as_external_data)
         logger.info(f"Shapes fixed model is saved at {args.output_model_path}")
+        for nms_node_name in nms_node_names:
+            logger.warning(
+                f"The shapes of the nodes following NMS {nms_node_name} should remain dynamic and should not be fixed.")
     except Exception as e:
         logger.warning(f"Fail to fix shapes of the input model {args.input_model_path} beacuse {e}, ")
 
