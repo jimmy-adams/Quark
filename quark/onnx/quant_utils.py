@@ -3237,20 +3237,29 @@ def match_exclude_subgraphs(input_model_path: Union[str, Path, ModelProto],
                             subgraphs: List[Tuple[List[str]]]) -> List[str]:
 
     def _dfs(node: NodeProto, exclude_nodes_list: List[str], start_nodes_list: List[str],
-             output2node_dict: Dict[str, NodeProto]) -> None:
+             output2node_dict: Dict[str, NodeProto], model_input_names_list: List[str], visited: List[str]) -> None:
         exclude_nodes_list.append(node.name)
-        for input_ in node.input:
-            if input_ not in output2node_dict:
+        for inp in node.input:
+            if inp in model_input_names_list:
+                visited.append(inp)
+                return
+            if inp in visited:
+                return
+            if inp not in output2node_dict:
+                return
+            if output2node_dict[inp].name in start_nodes_list:
+                visited.append(inp)
+                exclude_nodes_list.append(output2node_dict[inp].name)
                 return
             else:
-                if output2node_dict[input_].name in start_nodes_list:
-                    exclude_nodes_list.append(output2node_dict[input_].name)
-                    return
-                else:
-                    exclude_nodes_list.append(node.name)
-                    _dfs(output2node_dict[input_], exclude_nodes_list, start_nodes_list, output2node_dict)
+                exclude_nodes_list.append(node.name)
+                visited.append(inp)
+                _dfs(output2node_dict[inp], exclude_nodes_list, start_nodes_list, output2node_dict,
+                     model_input_names_list, visited)
 
     model = onnx.load(input_model_path)
+
+    model_input_names_list = [inp.name for inp in model.graph.input]
 
     name2node_dict = {}
     for node in model.graph.node:
@@ -3258,6 +3267,7 @@ def match_exclude_subgraphs(input_model_path: Union[str, Path, ModelProto],
 
     onnx_model = ONNXModel(model)
     output2node_dict = onnx_model.output_name_to_node()
+    visited: List[str] = []
 
     exclude_nodes_list: List[str] = []
     for subgraph in subgraphs:
@@ -3268,7 +3278,12 @@ def match_exclude_subgraphs(input_model_path: Union[str, Path, ModelProto],
         exclude_nodes_list.extend(end_nodes_list)
         for end_node_name in end_nodes_list:
             father_node = name2node_dict[end_node_name]
-            _dfs(father_node, exclude_nodes_list, start_nodes_list, output2node_dict)
+            _dfs(father_node, exclude_nodes_list, start_nodes_list, output2node_dict, model_input_names_list, visited)
+    for input_name in model_input_names_list:
+        if input_name in visited:
+            raise ValueError(
+                f"Please verify that the value of parameter subgraphs_to_exclude {subgraphs} is valid by ensuring that its start and end nodes form a closed subgraph."
+            )
     exclude_nodes_list = list(set(exclude_nodes_list))
     return exclude_nodes_list
 
