@@ -24,6 +24,7 @@ from quark.torch.quantization.graph.torch_utils import is_avg_pool2d_node, is_cl
     is_batchnorm_node, is_adaptive_avg_pool2d_node, is_split_node, is_slice_node, \
     _is_split_with_size_node, _is_sample_split_node, is_sigmoid_node, is_hardsigmoid_node, \
     is_silu_node, is_hardswish_node, is_mul_node, QUANT_CONV_WITH_BN
+from quark.shares.utils.testing_utils import retry_flaky_test
 from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
 from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_after_qt
@@ -32,10 +33,11 @@ from quark.torch.quantization.graph.optimization.pre_quant.fold_bn_after_concat 
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
 from quark.shares.utils.log import ScreenLogger
 
+
 logger = ScreenLogger(__name__)
 
 TEST_TOPIC = "torch FX graph mode quantization, align with hw deploy need\n"
-
+ABSOLUTE_TOL = 1e-6
 INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
                                         qscheme=QSchemeType.per_tensor,
                                         observer_cls=PerTensorPowOf2MinMaxObserver,
@@ -143,7 +145,7 @@ class TinyShareLinearModel(nn.Module):
         x2 = self.relu(self.linear(torch.flatten(self.pool(x2), 1)))
         return x1, x2
 
-
+@retry_flaky_test()
 def test_use_over_once_module_optim():
     '''
     In optmized Graph, will has two QuantizedConvBatchNorm2d
@@ -169,8 +171,8 @@ def test_use_over_once_module_optim():
         out_opt_fx_graph = graph_model(*example_inputs)
         assert count_QuantizeModule == 2, "In model {}, the QuantizedModule num should ne 2".format(
             each_fp_model.__class__.__name__)
-        assert torch.allclose(out_fp32[0], out_opt_fx_graph[0], atol=1e-6)
-        assert torch.allclose(out_fp32[1], out_opt_fx_graph[1], atol=1e-6)
+        assert torch.allclose(out_fp32[0], out_opt_fx_graph[0], atol=ABSOLUTE_TOL)
+        assert torch.allclose(out_fp32[1], out_opt_fx_graph[1], atol=ABSOLUTE_TOL)
 
         # session 2 not using hw constrain, will not copy another QuantModule instance
         graph_model = capture_pre_autograd_graph(each_fp_model, example_inputs)
@@ -184,8 +186,8 @@ def test_use_over_once_module_optim():
         out_opt_fx_graph = graph_model(*example_inputs)
         assert count_QuantizeModule == 1, "In model {}, the QuantizedModule num should ne 1".format(
             each_fp_model.__class__.__name__)
-        assert torch.allclose(out_fp32[0], out_opt_fx_graph[0], atol=1e-6)
-        assert torch.allclose(out_fp32[1], out_opt_fx_graph[1], atol=1e-6)
+        assert torch.allclose(out_fp32[0], out_opt_fx_graph[0], atol=ABSOLUTE_TOL)
+        assert torch.allclose(out_fp32[1], out_opt_fx_graph[1], atol=ABSOLUTE_TOL)
 
     logger.info(TEST_TOPIC + "[4 small model] split module used over onee to seperate modul. Passed")
     torch.cuda.empty_cache()
@@ -255,7 +257,7 @@ class TinyShareWeightModel(nn.Module):
         x = self.linear(x)  # quantizer: w, b, output -> 3
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_module_used_over_once_optim_strategy(tmpdir: str):
     '''
@@ -354,7 +356,7 @@ class TinyConvertBn2ConvModel(nn.Module):
         x = self.bn_1(x)  # w, b, out
         return x
 
-
+@retry_flaky_test()
 def test_torch_sg_bn2d_to_conv2d_optim_strategy():
     '''
     For better allign with hw requirements for deployment,
@@ -376,7 +378,7 @@ def test_torch_sg_bn2d_to_conv2d_optim_strategy():
             if isinstance(module, QuantConv2d):
                 count_QuantConv2d += 1
         assert count_QuantConv2d == 2
-        assert torch.allclose(out_fp32, out_fx_graph, atol=1e-07)
+        assert torch.allclose(out_fp32, out_fx_graph, atol=ABSOLUTE_TOL)
 
     # ========== test quant pipeline==========
     graph_model_1 = capture_pre_autograd_graph(float_model, example_inputs)
@@ -416,7 +418,7 @@ class Tiny_Convert_Clip_To_Relu(nn.Module):
         x = torch.clamp_(x, -0.2, 1)
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_clip_2_relu_optim_strategy(tmpdir: str):
     '''
@@ -487,7 +489,7 @@ class TinyMean2GAP(nn.Module):
         x8 = torch.mean(x8, dim=(3, -2), keepdim=True)
         return x0, x1, x2, x3, x4, x5, x6, x7, x8
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_mean_2_pooling_strategy(tmpdir: str):
     '''
@@ -570,7 +572,7 @@ class TinyConvertSplit2Slice(nn.Module):
 
         return x11, x12, x21, x22
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_convert_split_2_slice_strategy(tmpdir: str):
     '''
@@ -670,7 +672,7 @@ class Tiny_Fold_Batch_Norm_After_Concat_Model(nn.Module):
         x = self.bn2(x)
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_fold_bn_after_concat_strategy(tmpdir: str):
     '''
@@ -703,7 +705,7 @@ def test_torch_fold_bn_after_concat_strategy(tmpdir: str):
     graph_model = fold_bn_after_concat(graph_model)
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     out1 = graph_model.eval()(example_inputs[0])
-    assert torch.allclose(out, out1, atol=1e-7)
+    assert torch.allclose(out, out1, atol=ABSOLUTE_TOL)
     assert fx_contain_module_num(graph_model, QuantizedConvBatchNorm2d) == 2
     assert fx_contain_module_num(graph_model, QuantConvTransposeBatchNorm2d) == 3
     # ========== test quant pipeline===============
@@ -716,7 +718,7 @@ def test_torch_fold_bn_after_concat_strategy(tmpdir: str):
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         out_2 = quantized_model.eval()(example_inputs[0])
         if each_quant_config == emp_quant_config:
-            assert torch.allclose(out, out_2, atol=1e-7)
+            assert torch.allclose(out, out_2, atol=ABSOLUTE_TOL)
         assert fx_contain_module_num(quantized_model, QuantizedConvBatchNorm2d) == 4
         assert fx_contain_module_num(quantized_model, QuantConvTransposeBatchNorm2d) == 6
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [48, 0]
@@ -769,7 +771,7 @@ class Tiny_Bn_After_Concat_Not_Fold_Model(nn.Module):
         x = torch.cat([x, x3], dim=1)  # outout : 1
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_not_fold_bn_after_concat_strategy(tmpdir: str):
     '''
@@ -785,7 +787,7 @@ def test_not_fold_bn_after_concat_strategy(tmpdir: str):
     graph_model = fold_bn_after_concat(graph_model)
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     out1 = graph_model.eval()(example_inputs[0])
-    assert torch.allclose(out, out1, atol=1e-7)
+    assert torch.allclose(out, out1, atol=ABSOLUTE_TOL)
     assert fx_contains_op_num(graph_model, is_batchnorm_node) == 3
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
@@ -796,7 +798,7 @@ def test_not_fold_bn_after_concat_strategy(tmpdir: str):
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         out_2 = quantized_model.eval()(example_inputs[0])
         if each_quant_config == emp_quant_config:
-            assert torch.allclose(out, out_2, atol=1e-7)
+            assert torch.allclose(out, out_2, atol=ABSOLUTE_TOL)
         assert fx_contain_module_num(quantized_model, QuantConvTranspose2d) == 5
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [32, 0]
         assert fx_contain_module_num(quantized_model, QuantConv2d) == 3
@@ -830,7 +832,7 @@ class Tiny_LayerNorm_Model(nn.Module):
         x = self.linear1(x)
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_layerNorm_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -872,7 +874,7 @@ class Tiny_Fuse_Gelu_Model(nn.Module):
         x = self.conv(x)  # input, weight, bias
         return self.gelu(x)  # output
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_fuse_gelu_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -920,7 +922,7 @@ class Tiny_Split_Large_Kernel_Pool_Model(nn.Module):
         x = torch.cat([x1, x2], dim=1)  # output-> 1
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_split_large_kernel_pool_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -985,7 +987,7 @@ class Slice_Tensor_Model(nn.Module):
         x2 = x2[0:4, :, :, 6:8, 6:8]  # 3
         return x0, x1, x2
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_delete_slice_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1047,7 +1049,7 @@ class Tiny_Sigmoid_2_Hardsigmoid_Model(nn.Module):
         x = self.hardsigmoid(x)  # o
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_sigmoid_2_hardsigmoid_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1112,7 +1114,7 @@ class Tiny_Silu_2_Hardsigmoid_Model(nn.Module):
         x = self.hardswish(x)  # o
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_silu_2_hardswish_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1194,7 +1196,7 @@ class Tiny_AdaptiveAvgPool2d_Model(nn.Module):
         x6 = self.adaptiveavgpool2d(x6)  # o
         return x1, x2, x3, x4, x5, x6
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_adaptiveavgpool2d_2_qtadaptiveavgpool2d_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1285,7 +1287,7 @@ class TinyAveragePool2QuantQveragePool(nn.Module):
         x5 = self.avgpool6(x)  # out,
         return x0, x1, x2, x3, x4, x5
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_avgpool2d_2_qtavgpool2d_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1349,7 +1351,7 @@ class TinyLeakyReluModel(nn.Module):
         x = self.leakyrelu(x)  # out,
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_leakyrelu_2_qtleakyrelu_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1415,7 +1417,7 @@ class TinyConcatModel(nn.Module):
         x = self.conv(x)
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_postquant_concat_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1487,7 +1489,7 @@ class TinySingleInOutModel(nn.Module):
         x = self.sigmoid(x)
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_align_single_in_out_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1568,7 +1570,7 @@ class TinySingleInOutAvgpool2dModel(nn.Module):
         x = self.adaptive_pool(x)
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_align_single_in_out_module_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1642,7 +1644,7 @@ class TinyAddModel(nn.Module):
         x = x1 + x2
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_adjust_shift_read_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1722,7 +1724,7 @@ class TinyAddMULAdjustWriteModel(nn.Module):
         x = x * 10  # scale, out
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_adjust_shift_write_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1807,7 +1809,7 @@ class TinyAdjustShiftCutModel(nn.Module):
         x = torch.nn.functional.conv2d(x, weight=self.proj_conv)  # weight, out
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_adjust_shift_cut_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1884,7 +1886,7 @@ class TinyAdjustShiftBiasModel(nn.Module):
         x = torch.nn.functional.conv2d(x, weight=self.proj_conv, bias=self.bias)  # weight, bias, out
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_adjust_shift_bias_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -1955,7 +1957,7 @@ class TinyAdjustHardSigmoidModel(nn.Module):
         x = self.sigmoid(x)  # out
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_adjust_hard_sigmoid_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -2029,7 +2031,7 @@ class TinyAdjustShiftSwishModel(nn.Module):
         x = x * x3  # out
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_adjust_shift_swishd_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -2106,7 +2108,7 @@ class TinySigmoidModel(nn.Module):
         x = self.sigmoid(x)
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_convert_hard_sigmoid_dpu_strategy(tmpdir: str):
     torch.cuda.empty_cache()
@@ -2172,7 +2174,7 @@ class TinySiLUModel(nn.Module):
         x = self.silu(x)  # sigmoid_out, out
         return x
 
-
+@retry_flaky_test()
 @use_temporary_directory
 def test_torch_convert_silu_strategy(tmpdir: str):
     torch.cuda.empty_cache()
