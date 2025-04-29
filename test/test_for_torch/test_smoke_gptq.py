@@ -12,7 +12,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, GPTQConfig, Int2PerGroupSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
-from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver, PerGroupMinMaxObserver
+from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockMXObserver
 from quark.shares.utils.testing_utils import torch_device
 
 INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(symmetric=False,
@@ -58,6 +58,21 @@ DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
 
 DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 
+def MX_FP4_SPEC(is_dynamic):
+    return QuantizationSpec(dtype=Dtype.fp4,
+                            observer_cls=PerBlockMXObserver,
+                            symmetric=None,
+                            scale_type=ScaleType.float,
+                            scale_format="e8m0",
+                            scale_calculation_mode="even",
+                            round_method=RoundType.half_even,
+                            qscheme=QSchemeType.per_group,
+                            group_size=32,
+                            ch_axis=0,
+                            is_dynamic=is_dynamic,
+                            is_mx_scale_constraint=True)
+
+DEFAULT_W_MXFP4_A_MXFP4_KV_MXFP4_CONFIG = QuantizationConfig(input_tensors=MX_FP4_SPEC(True), weight=MX_FP4_SPEC(False), output_tensors=MX_FP4_SPEC(True))
 
 # Per channel GPTQ Config.
 PERCHANNEL_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG, algo_config=GPTQConfig())
@@ -65,10 +80,11 @@ PERCHANNEL_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_C
 # Per channel GPTQ Config by group_size == -1.
 PERGROUP_GPTQ_NEG_ONE_GROUPSIZE_CONFIG = Config(global_quant_config=DEFAULT_GPTQ_NEG_ONE_GROUPSIZE_CONFIG, algo_config=GPTQConfig())
 
-
-
 # Per group dynamic group GPTQ Config.
 PERGROUP_DYNAMIC_GROUP_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig(static_groups=False))
+
+# MX FP4 dynamic group GPTQ Config.
+MXFP4_DYNAMIC_GROUP_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_MXFP4_A_MXFP4_KV_MXFP4_CONFIG, algo_config=GPTQConfig(static_groups=False))
 
 # Default GPTQ Config
 DEFAULT_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig())
@@ -127,13 +143,14 @@ def test_smoke_gptq_quantization():
     '''
         Quant Algorithm:          GPTQ
     '''
-    for quant_config in [DEFAULT_GPTQ_CONFIG, PERCHANNEL_GPTQ_CONFIG, PERGROUP_GPTQ_NEG_ONE_GROUPSIZE_CONFIG, PERGROUP_DYNAMIC_GROUP_GPTQ_CONFIG]:
+    for quant_config in [DEFAULT_GPTQ_CONFIG, PERCHANNEL_GPTQ_CONFIG, PERGROUP_GPTQ_NEG_ONE_GROUPSIZE_CONFIG, PERGROUP_DYNAMIC_GROUP_GPTQ_CONFIG, MXFP4_DYNAMIC_GROUP_GPTQ_CONFIG]:
         quant_config.algo_config.inside_layer_modules = ["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"]
         quant_config.algo_config.model_decoder_layers = "model.decoder.layers"
         quant_config.algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
         quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
         quantize_model(quant_config)
         # quantize_model(quant_config, multi_gpu=True) # TODO: uncomment after ROCM support multi-GPU
+
 def test_smoke_gptq_multi_device_quantization():
     '''
         Quant Algorithm:          GPTQ

@@ -21,7 +21,7 @@ from quark.torch.quantization.graph.processor.pre_check_befor_quant import check
 from quark.torch.quantization.graph.processor.processor import post_quant_optimize
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, NonScaledFakeQuantize, SequentialQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, NonScaledFakeQuantize, SequentialQuantize, enable_or_disable_quantizer
 from quark.torch.quantization.utils import deep_compare
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo, add_algorithm_config_by_model
@@ -324,12 +324,21 @@ class ModelQuantizer:
 
         # step5[optional]: do evaluation, turn on quantize
         if (self.config.algo_config) and self.config.algo_config.name in ['gptq'] and hasattr(
-                self.config.algo_config, "static_groups"
-        ) and self.config.algo_config.static_groups is False:  # Dynamic group in GPTQ does not support FakeQuantize and exporting, turn off the FakeQuantize
-            for module in model.modules():
-                if isinstance(module, ScaledFakeQuantize):
-                    module.disable_observer()
-                    module.disable_fake_quant()
+                self.config.algo_config, "static_groups") and self.config.algo_config.static_groups is False:
+            logger.warning(
+                "Dynamic groups in GPTQ (static_groups=false) does not support FakeQuantize for export, turn off FakeQuantize for weight while keeping open FakeQuantize for activation in order to run evaluations."
+            )
+            named_modules = dict(model.named_modules(remove_duplicate=False))
+            for _, module in tqdm(named_modules.items()):
+                if isinstance(module, QuantMixin):
+                    if module._weight_quantizer is not None:
+                        enable_or_disable_quantizer(module._weight_quantizer, enable=False)
+
+                    if module._input_quantizer is not None:
+                        enable_or_disable_quantizer(module._input_quantizer, enable=True)
+
+                    if module._output_quantizer is not None:
+                        enable_or_disable_quantizer(module._output_quantizer, enable=True)
         else:
             for name, module in model.named_modules():
                 if isinstance(module, ScaledFakeQuantize):

@@ -612,3 +612,16 @@ class SequentialQuantize(nn.Sequential):
             module.group_size, module.quant_min, module.quant_max, module.round_method, module.qscheme_str_name)
         assert isinstance(x, torch.Tensor)  # Runtime check to ensure correct type
         return x.to(target_dtype)
+
+
+def enable_or_disable_quantizer(quantizer: Union[FakeQuantizeBase, SequentialQuantize],
+                                enable: Optional[bool] = False) -> None:
+    quantizers = [quantizer] if isinstance(quantizer, ScaledFakeQuantize) else quantizer
+    assert isinstance(quantizers, list)
+    for _quantizer in quantizers:
+        if enable:
+            _quantizer.enable_observer()
+            _quantizer.enable_fake_quant()
+        else:
+            _quantizer.disable_observer()
+            _quantizer.disable_fake_quant()
