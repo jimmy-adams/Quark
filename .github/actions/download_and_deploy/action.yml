@@ -79,8 +79,10 @@ runs:
           fi
           current_time=$(date "+%Y%m%d")
           # ${{ steps.get_subdir.outputs.target_subdir }} actually like 'release/0.8/testreports/nightly_torch_linux_gpu_amd'
-          quark_version=$(grep '^quark_version:' ${{ steps.get_subdir.outputs.target_subdir }}/_sources/quant_env.md.txt | cut -d ' ' -f 2)
-          echo "QUARK_VERSION=${quark_version}" >> ${GITHUB_ENV}
+          QUARK_VERSION=$(awk -F+ '/^quark_version:/{print $NF}' ${{ steps.get_subdir.outputs.target_subdir }}/_sources/quant_env.md.txt)
+          # parse to full sha
+          QUARK_VERSION=$(git rev-parse ${QUARK_VERSION})
+          echo "QUARK_VERSION=${QUARK_VERSION}" | tee -a ${GITHUB_ENV}
           echo -e "${current_time}, ${{ inputs.source_branch }}, ${{ inputs.testinfo }}, ${QUARK_VERSION} \n" >> testreports_history.md
           pip install pandas tabulate
           python ${GITHUB_WORKSPACE}/tools/ci/update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }} --repo ${{ github.repository }}
