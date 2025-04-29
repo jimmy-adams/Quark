@@ -155,3 +155,24 @@ def test_pack_int4_tensor_of_non_integer_size():
     test_packed_tensor = pack_method.pack(test_one_dim_tensor, reorder=False)
     test_unpacked_tensor = pack_method.unpack(test_packed_tensor, reorder=False, origin_packed_axis_size=test_one_dim_tensor.shape[0])
     assert torch.equal(test_one_dim_tensor, test_unpacked_tensor.to(test_one_dim_tensor.dtype))
+
+
+def test_pack_fp4_little_endian():
+    qscheme = "per_group"
+    dtype = "fp4"
+    pack_method = create_pack_method(qscheme, dtype)
+    tensor = torch.tensor([[0.5, 1.0, 1.5, 2.0],
+                           [3.0, 4.0, 6.0, 0.5]], dtype=torch.float32)
+    packed_tensor = pack_method.pack(tensor, reorder=False)
+    golden_tensor = torch.tensor([[0x21, 0x43], [0x65, 0x17]], dtype=torch.uint8)
+    assert torch.equal(packed_tensor, golden_tensor)
+
+def test_unpack_fp4_little_endian():
+    qscheme = "per_group"
+    dtype = "fp4"
+    pack_method = create_pack_method(qscheme, dtype)
+    tensor = torch.tensor([[0x21, 0x43], [0x65, 0x17]], dtype=torch.uint8)
+    unpacked_tensor = pack_method.unpack(tensor, reorder=False)
+    golden_tensor = torch.tensor([[0.5, 1.0, 1.5, 2.0],
+                                  [3.0, 4.0, 6.0, 0.5]], dtype=torch.float32)
+    assert torch.equal(unpacked_tensor, golden_tensor)

@@ -310,7 +310,10 @@ class Pack_mx_fp4(PackMethod):
         element_part = element_part.to(torch.uint8)
 
         element_part = element_part.reshape(-1, 16, 2)
-        element_part = (element_part[:, :, 0] << 4) + element_part[:, :, 1]
+        # using little endian to pack the element_part,
+        # for example, there is a torch.tensor([0x1, 0x2, 0x3, 0x4])
+        # the packed tensor result should be torch.tensor([0x21, 0x43])
+        element_part = (element_part[:, :, 1] << 4) + element_part[:, :, 0]
         ret = torch.cat([scale_part, element_part], dim=-1)
 
         input_shape[-1] = input_shape[-1] // 33 * 17
@@ -333,8 +336,11 @@ class Pack_mx_fp4(PackMethod):
                                element_part.shape[1] * 2,
                                dtype=torch.uint8,
                                device=tensor.device)
-        unpacked[:, ::2] = (element_part >> 4) & 0x0F  # Extract high 4 bits
-        unpacked[:, 1::2] = element_part & 0x0F  # Extract low 4 bits
+        # using little endian to unpack the element_part,
+        # for example, there is a torch.tensor([0x21, 0x43])
+        # the unpacked tensor result should be torch.tensor([0x1, 0x2, 0x3, 0x4])
+        unpacked[:, 1::2] = (element_part >> 4) & 0x0F  # Extract high 4 bits
+        unpacked[:, ::2] = element_part & 0x0F  # Extract low 4 bits
 
         # Convert back to int32 and restore the original scaling
         unpacked = unpacked.to(torch.int32)
@@ -439,8 +445,10 @@ class Pack_fp4(PackMethod):
         tensor = tensor.to(torch.uint8)
 
         tensor = tensor.reshape(*input_shape[:-1], input_shape[-1] // 2, 2)
-        # Bitwise shift and add using torch operations
-        tensor = (tensor[..., 0] << 4) + tensor[..., 1]
+        # using little endian to pack the element_part,
+        # for example, there is a torch.tensor([0x1, 0x2])
+        # the packed tensor result should be torch.tensor([0x21])
+        tensor = (tensor[..., 1] << 4) + tensor[..., 0]
         return tensor
 
     def unpack(self,
@@ -452,8 +460,11 @@ class Pack_fp4(PackMethod):
 
         tensor = tensor.reshape(-1, tensor.shape[-1])
         unpacked = torch.zeros(tensor.shape[0], tensor.shape[1] * 2, dtype=torch.uint8, device=tensor.device)
-        unpacked[:, ::2] = (tensor >> 4) & 0x0F  # Extract high 4 bits
-        unpacked[:, 1::2] = tensor & 0x0F  # Extract low 4 bits
+        # using little endian to unpack the element_part,
+        # for example, there is a torch.tensor([0x21])
+        # the unpacked tensor result should be torch.tensor([0x1, 0x2])
+        unpacked[:, 1::2] = (tensor >> 4) & 0x0F  # Extract high 4 bits
+        unpacked[:, ::2] = tensor & 0x0F  # Extract low 4 bits
 
         # Convert back to int32 and restore the original scaling
         unpacked = unpacked.to(torch.int32)
