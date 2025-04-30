@@ -72,6 +72,14 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         self._init_qparamlinear(linear, reorder, quant_config)
         self._quant_dict = None
 
+    # In the original __init__ function of torch.nn.Linear,
+    # the reset_parameters function is called, which takes up a lot of time.
+    # This is the reason why inplace ops replacement is slow.
+    # Therefore, overload this function in this class to skip the parameter
+    # allocation operation, reducing the time of inplace ops replacement.
+    def reset_parameters(self) -> None:
+        pass
+
     def _init_qparamlinear(self,
                            linear: nn.Linear,
                            reorder: bool,
