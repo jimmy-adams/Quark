@@ -75,6 +75,10 @@ def is_torch_greater_or_equal_2_5() -> bool:
     return version.parse(_torch_version) >= version.parse("2.5")
 
 
+def is_torch_greater_or_equal_2_7() -> bool:
+    return version.parse(_torch_version) >= version.parse("2.7")
+
+
 def is_accelerate_available() -> bool:  # pragma: no cover
     return _accelerate_available
 

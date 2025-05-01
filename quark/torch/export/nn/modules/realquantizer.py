@@ -128,7 +128,7 @@ class StaticRealQuantizer(RealQuantizerBase, ABC):
             scale = self.scale
 
         if getattr(self.qspec, "scale_format", None) == "e8m0":
-            scale = 2**scale.view(torch.int8).to(self.float_dtype)
+            scale = 2**(scale.view(torch.uint8).to(torch.int16) - 127).to(self.float_dtype)
 
         return scale, zero_point
 
@@ -251,7 +251,7 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
     # Try to convert scale to int8 and transpose scale
     def maybe_convert_and_transpose_scale(self) -> None:
         if getattr(self.qspec, "scale_format", None) == "e8m0":
-            self.scale = torch.log2(self.scale).round().to(torch.int8).view(torch.uint8).contiguous()
+            self.scale = (torch.log2(self.scale).round().to(torch.int16).clamp(-127, 127) + 127).to(torch.uint8)
 
         if getattr(self.qspec.dtype, "value", None) in ["int8", "uint8", "int4", "uint4", "int2"]:
             if self.scale.ndim > 2:
