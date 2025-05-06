@@ -227,12 +227,20 @@ def even_round(max_abs: torch.Tensor, dtype: Union[Dtype, str]) -> torch.Tensor:
     eps = f32_min_normal * (max_abs == 0).type(max_abs.dtype)
 
     nan_mask = torch.isnan(max_abs)
-
     max_abs = max_abs.to(torch.float32).view(torch.int32)
     ebits, mbits, emax = get_dtype_params(dtype)
+
+    # Rounding strategy between [2**n, 2**(n+1)]:
+    # x in [2**n, 2**n *(1 + 0.5 + 0.25)[ => round to 2**n
+    # x in [2**n * 1.75, 2**(n + 1)] => round to 2**(n+1)
+    #
+    # `val_to_add` overflows on the exponent bits in case we round up.
     val_to_add = 1 << (23 - mbits - 1)
-    mask = ((1 << (8 + 1)) - 1) << 23
-    max_abs = (max_abs + val_to_add) & mask
+
+    # Mask for the 9 leftmost bits (1 sign, 8 exponent) of the float32 representation.
+    fp32_sign_exponent_mask = ((1 << (8 + 1)) - 1) << 23
+
+    max_abs = (max_abs + val_to_add) & fp32_sign_exponent_mask
     max_abs = max_abs.view(torch.float32)
 
     max_abs.masked_fill_(nan_mask, float("nan"))
