@@ -15,6 +15,11 @@ on:
         type: boolean
         required: true
         default: false
+      upload_wheel_only:
+        description: 'Only deploys a new version of the wheel package, keeping the documentation unchanged'
+        type: boolean
+        required: true
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
@@ -25,6 +30,7 @@ jobs:
     outputs:
       must_overwrite_wheel: ${{ steps.get_overwrite_wheel.outputs.must_overwrite_wheel }}
       must_update_docs_only: ${{ steps.get_update_docs_only.outputs.must_update_docs_only }}
+      must_upload_wheel_only: ${{ steps.get_upload_wheel_only.outputs.must_upload_wheel_only }}
     runs-on: [Ubuntu]
     steps:
     - name: Validate workflow arguments
@@ -43,6 +49,11 @@ jobs:
       run: |
         echo "must_update_docs_only=${{ inputs.update_docs_only || false }}" >> ${GITHUB_OUTPUT}
         echo "Setting must_update_docs_only=$(grep 'must_update_docs_only' ${GITHUB_OUTPUT})"
+    - name: Select whether to upload the wheel package, only
+      id: get_upload_wheel_only
+      run: |
+        echo "must_upload_wheel_only=${{ inputs.upload_wheel_only || false }}" >> ${GITHUB_OUTPUT}
+        echo "Setting must_upload_wheel_only=$(grep 'must_upload_wheel_only' ${GITHUB_OUTPUT})"
   build_and_publish_binaries:
     if: ${{ needs.parse_workflow_inputs.outputs.must_update_docs_only == 'false' }}
     needs:
@@ -141,10 +152,10 @@ jobs:
         jf rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
         jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
   publish_docs:  # doc is compiled here because readthedocs.com doe not have access to source-code to use autoapi
+    if: ${{ needs.parse_workflow_inputs.outputs.must_upload_wheel_only == 'false' && ( startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' )}}
     needs:
       - parse_workflow_inputs
     runs-on: [Ubuntu]
-    if: ${{ startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' }}
     steps:
     - name: Check out Quark source code
       uses: actions/checkout@v3
