@@ -207,8 +207,8 @@ Download and unzip 📥*amd_quark-\*.zip*, which has a wheel package in it.
 You can also download the wheel package 📥*amd_quark-\*.whl* directly.
 We strongly recommend downloading the ZIP file, as it includes examples compatible with the wheel package version.
 
-- `📥amd_quark.zip release_version (recommended) <https://www.xilinx.com/bin/public/openDownload?filename=amd_quark-@version@.zip>`__
-- `📥amd_quark.whl release_version <https://www.xilinx.com/bin/public/openDownload?filename=amd_quark-@version@-py3-none-any.whl>`__
+- `📥amd_quark.zip release_version (recommended) <https://download.amd.com/opendownload/Quark/amd_quark-@version@.zip>`__
+- `📥amd_quark.whl release_version <https://download.amd.com/opendownload/Quark/amd_quark-@version@-py3-none-any.whl>`__
 
 Directory Structure of the zip file:
 
@@ -290,7 +290,8 @@ Previous Versions of AMD Quark
 
 **Note**: The following links are for older versions of AMD Quark, before the package distribution name was renamed to ``amd-quark``.
 
--  `quark_0.8rc3.zip <https://www.xilinx.com/bin/public/openDownload?filename=amd_quark-0.8rc3.zip>`__
+-  `quark_0.8.1.zip <https://download.amd.com/opendownload/Quark/amd_quark-0.8.1.zip>`__
+-  `quark_0.8.zip <https://www.xilinx.com/bin/public/openDownload?filename=amd_quark-0.8.zip>`__
 -  `quark_0.7.zip <https://www.xilinx.com/bin/public/openDownload?filename=amd_quark-0.7.zip>`__
 -  `quark_0.6.0.zip <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.6.0.zip>`__
 -  `quark_0.5.1.zip <https://www.xilinx.com/bin/public/openDownload?filename=quark-0.5.1+88e60b456.zip>`__
