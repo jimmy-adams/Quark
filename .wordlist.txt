@@ -143,6 +143,7 @@ densenet
 dequant
 dequantization
 dequantize
+dequantizing
 DeQuantize
 DequantizeLinear
 DeQuantizeLinear
@@ -153,6 +154,7 @@ dir
 dll
 DLRM
 dm
+Dn
 DNNs
 docstring
 dpu
@@ -222,6 +224,7 @@ GPTQConfig
 GPTQParams
 GptqProcessor
 gpu
+granularities
 GroupSize
 Hadamard
 hpcai
@@ -239,6 +242,7 @@ information
 inp
 InstanceNorm
 InstanceNormalization
+iofc
 isQuantType
 iter
 itisQuantType
@@ -419,6 +423,7 @@ QuantizeLinear
 quantizer
 Quantizers
 quantizes
+quantization's
 QuantLinear
 quants
 QuantType
@@ -433,6 +438,7 @@ randint
 RandomDataReader
 RandomDataReaderInputDataRange
 RandomDataReaderInputShape
+RBb
 RConfigPath
 README
 REALQ
@@ -476,7 +482,9 @@ SmoothQuantProcessor
 SpaceToDepth
 SPDX
 SpinQuant
+spliting
 SplitLargeKernelPool
+sqrt
 stateful
 str
 subblock
@@ -535,6 +543,9 @@ VitisQuantFormat
 VitisQuantizeLinear
 VitisQuantType
 VMAF
+Wb
+WB
+WBb
 WeightScaled
 WeightsOnly
 WeightsSymmetric

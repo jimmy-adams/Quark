@@ -7,25 +7,37 @@ Supported Data Types
 Summary Table
 ~~~~~~~~~~~~~
 
-+---------------------+
-| Supported Data Types|
-+=====================+
-| Int4 / Uint4        |
-+---------------------+
-| Int8 / Uint8        |
-+---------------------+
-| Int16 / Uint16      |
-+---------------------+
-| Int32 / Uint32      |
-+---------------------+
-| Float16             |
-+---------------------+
-| BFloat16            |
-+---------------------+
-| BFP16               |
-+---------------------+
-| MXINT8              |
-+---------------------+
++------------------------------------------------------------------------------+
+| Supported Data Types                                                         |
++==============================================================================+
+| Int4 / UInt4                                                                 |
++------------------------------------------------------------------------------+
+| Int8 / UInt8                                                                 |
++------------------------------------------------------------------------------+
+| Int16 / UInt16                                                               |
++------------------------------------------------------------------------------+
+| Int32 / UInt32                                                               |
++------------------------------------------------------------------------------+
+| Float16                                                                      |
++------------------------------------------------------------------------------+
+| BFloat16                                                                     |
++------------------------------------------------------------------------------+
+| BFP16                                                                        |
++------------------------------------------------------------------------------+
+| MX4 / MX6 / MX9                                                              |
++------------------------------------------------------------------------------+
+| MXFP8(E5M2) / MXFP8(E4M3) / MXFP6(E3M2) / MXFP6(E2M3) / MXFP4(E2M1) / MXINT8 |
++------------------------------------------------------------------------------+
+
+You can see in the table there are many non integer data types that onnxruntime official operators do not support. In order to support these new features, we have developed several custom operators using onnxruntime's custom operation C APIs. Here are these ops and their specifications:
+
+**ExtendedQuantizeLinear** - :doc:`specification <custom_operators/ExtendedQuantizeLinear>`
+
+**ExtendedDequantizeLinear** - :doc:`specification <custom_operators/ExtendedDequantizeLinear>`
+
+**BFPQuantizeDequantize** - :doc:`specification <custom_operators/BFPQuantizeDequantize>`
+
+**MXQuantizeDequantize** - :doc:`specification <custom_operators/MXQuantizeDequantize>`
 
 .. note::
 
@@ -290,3 +302,21 @@ Table: List of Quark ONNX Supported Quantized Ops
 +-----------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 | Where                 |                                                                                                                                                                                                           |
 +-----------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+
+.. toctree::
+   :hidden:
+   :maxdepth: 1
+
+   ExtendedQuantizeLinear <custom_operators/ExtendedQuantizeLinear.rst>
+   ExtendedDequantizeLinear <custom_operators/ExtendedDequantizeLinear.rst>
+   ExtendedInstanceNormalization <custom_operators/ExtendedInstanceNormalization.rst>
+   ExtendedLSTM <custom_operators/ExtendedLSTM.rst>
+   BFPQuantizeDequantize <custom_operators/BFPQuantizeDequantize.rst>
+   MXQuantizeDequantize <custom_operators/MXQuantizeDequantize.rst>
+
+.. raw:: html
+
+   <!--
+   ## License
+   Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+   -->
