@@ -2209,6 +2209,8 @@ def test_torch_convert_silu_strategy(tmpdir: str):
                     'dataloader': [example_inputs[0]]
                 }
                 quantized_model = quantizer.quantize_model(**input_args)
+                quantized_model.train()
+                quantized_model.eval()
                 assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [6, 0]
                 onnx_dir = tmpdir + "/module_x_mul_sigmoid.onnx"
                 torch.onnx.export(quantized_model, example_inputs, onnx_dir)

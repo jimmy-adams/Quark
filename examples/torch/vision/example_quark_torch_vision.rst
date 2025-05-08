@@ -229,3 +229,4 @@ Below we share a list of recipies that about the vision task.
 
    example_quark_fx_image_classification.rst
    sample_yolo_nas_quant.rst
+   sample_yolo_x_tiny_quant.rst

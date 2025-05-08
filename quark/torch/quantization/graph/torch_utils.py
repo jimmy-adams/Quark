@@ -281,7 +281,7 @@ def is_mul_node(n: torch.fx.Node) -> bool:
 # ------------------------QAT -----------------
 # During train, enable bn update
 # During eval, disable bn update
-def _active_bn_(model: torch.fx.GraphModule, enable: bool = True) -> None:
+def _active_bn(model: torch.fx.GraphModule, enable: bool = True) -> None:
     for module in model.modules():
         if isinstance(module, QUANT_CONV_WITH_BN):
             if enable is True:
@@ -348,7 +348,7 @@ def _move_exported_model_to_eval(model: torch.fx.GraphModule) -> torch.fx.GraphM
     QAT users should call this before performing inference on the model.
     """
     from quark.torch.quantization.graph.optimization.activate_dropout import ActivateDropoutNode
-    _active_bn_(model=model, enable=False)
+    _active_bn(model=model, enable=False)
     _enable_observer(model=model, enable=False)
     _clear_all_observered_tensor(model=model)
     _enable_fake_quant(model=model, enable=True)
@@ -364,7 +364,7 @@ def _move_exported_model_to_train(model: torch.fx.GraphModule) -> torch.fx.Graph
     QAT users should call this before performing training on the model.
     """
     from quark.torch.quantization.graph.optimization.activate_dropout import ActivateDropoutNode
-    _active_bn_(model=model, enable=True)
+    _active_bn(model=model, enable=True)
     _enable_observer(model=model, enable=True)
     _clear_all_observered_tensor(model=model)
     _enable_fake_quant(model=model, enable=True)
