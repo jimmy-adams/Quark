@@ -37,5 +37,5 @@ jobs:
       torch-version: ${{ matrix.torch-version }}
       test-quark-component: 'torch'
       with-code-coverage: false
-      branch-name: ${{ github.head_ref }}
+      branch-name: ${{ github.head_ref || github.ref_name }}
       required-cuda-devices: 1
