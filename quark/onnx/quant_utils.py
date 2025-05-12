@@ -3245,17 +3245,16 @@ def match_exclude_subgraphs(input_model_path: Union[str, Path, ModelProto],
                 return
             if inp in visited:
                 return
-            if inp not in output2node_dict:
-                return
-            if output2node_dict[inp].name in start_nodes_list:
-                visited.append(inp)
-                exclude_nodes_list.append(output2node_dict[inp].name)
-                return
-            else:
-                exclude_nodes_list.append(node.name)
-                visited.append(inp)
-                _dfs(output2node_dict[inp], exclude_nodes_list, start_nodes_list, output2node_dict,
-                     model_input_names_list, visited)
+            if inp in output2node_dict:
+                if output2node_dict[inp].name in start_nodes_list:
+                    visited.append(inp)
+                    exclude_nodes_list.append(output2node_dict[inp].name)
+                    return
+                else:
+                    exclude_nodes_list.append(node.name)
+                    visited.append(inp)
+                    _dfs(output2node_dict[inp], exclude_nodes_list, start_nodes_list, output2node_dict,
+                         model_input_names_list, visited)
 
     model = onnx.load(input_model_path)
 
