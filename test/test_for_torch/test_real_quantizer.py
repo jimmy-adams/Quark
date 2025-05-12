@@ -5,8 +5,9 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, 
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver
 from quark.torch.quantization import FP4PerGroupSpec, FP8E4M3PerTensorSpec, MXFP4PerGroupSpec
 from quark.torch.export.nn.modules.realquantizer import SequentialRealQuantizer, StaticScaledRealQuantizer
+from quark.testing import skip_if_no_gpu
 
-
+@skip_if_no_gpu
 def test_fp4_per_group_fp8_per_tensor_scale_real_quantize():
     fp4_real_quantizer = StaticScaledRealQuantizer(
         qspec=FP4PerGroupSpec(group_size=5, is_dynamic=False).to_quantization_spec(),
@@ -72,6 +73,7 @@ def test_fp4_per_group_fp8_per_tensor_scale_real_quantize():
 
     assert torch.equal(output_tensor, golden_tensor)
 
+@skip_if_no_gpu
 def test_fp8_int4_perchannel_quantize():
     DEFAULT_FP8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
                                                        qscheme=QSchemeType.per_tensor,
@@ -146,6 +148,7 @@ def test_fp8_int4_perchannel_quantize():
 
     assert torch.equal(output_tensor, golden_tensor)
 
+@skip_if_no_gpu
 def test_e8m0_scale_pack_unpack():
     fp4_e8m0_quantizer = StaticScaledRealQuantizer(
         qspec=MXFP4PerGroupSpec(group_size=5, is_dynamic=False, ch_axis=-1).to_quantization_spec(),

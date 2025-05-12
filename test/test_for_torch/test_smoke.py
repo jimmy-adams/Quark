@@ -20,6 +20,8 @@ from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelExporter
 from quark.torch import save_params, load_params
 from quark.shares.utils.testing_utils import use_temporary_directory
+from quark.testing import slow_test
+
 import tempfile
 
 # Quant_Spec
@@ -534,6 +536,7 @@ def test_smoke_smooth_quant_quantization():
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
+@slow_test
 def test_smoke_awq_quantization():
     '''
     Test Features:
@@ -546,6 +549,7 @@ def test_smoke_awq_quantization():
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
+@slow_test
 def test_smoke_autosmoothquant_quantization():
     '''
     Test Features:
@@ -576,6 +580,7 @@ def test_smoke_autosmoothquant_quantization():
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
+@slow_test
 def test_smoke_smooth_quant_and_awq_quantization():
     '''
     Test Features:

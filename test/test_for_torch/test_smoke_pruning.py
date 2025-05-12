@@ -17,6 +17,7 @@ from quark.torch.pruning.config import Config, OSSCARConfig, BlockwiseTuningConf
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch.algorithm.utils.module import get_dtype
 from quark.torch.pruning.model_transformation import prune_layer
+from quark.testing import skip_if_no_gpu, slow_test
 
 sys.path.append("..")
 
@@ -87,7 +88,8 @@ def llm_pruning_model(quant_config, dtype, model_name="Qwen/Qwen1.5-0.5B", multi
 
     return pruned_model
 
-@pytest.mark.gpu_test
+@slow_test
+@skip_if_no_gpu
 @pytest.mark.parametrize("dtype", (torch.float16, torch.bfloat16, torch.float32))
 def test_smoke_osscar(dtype):
     '''

@@ -21,6 +21,8 @@ from quark.torch.export.safetensors import _load_weights_from_safetensors
 from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec, FP8E4M3PerTensorSpec, Int4PerChannelSpec, \
                                      FP4PerGroupSpec, ScaleQuantSpec, FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec
 from quark.shares.utils.testing_utils import require_accelerate, require_torch_multi_gpu
+from quark.testing import slow_test
+
 import quark
 
 import tempfile
@@ -220,6 +222,7 @@ def test_int2_import_export(qscheme: QSchemeType, weight_format: str):
                     assert torch.allclose(output, ref_output, atol=1e-4)
 
 
+@slow_test
 @pytest.mark.parametrize("qscheme", [
     pytest.param(qscheme, id=str(qscheme)) for qscheme in [QSchemeType.per_tensor, QSchemeType.per_channel, QSchemeType.per_group]
 ])
@@ -379,6 +382,7 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
+@slow_test
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -613,6 +617,7 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str], weight_format: str):
                             else:
                                 assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
+@slow_test
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -684,6 +689,7 @@ def test_non_quantized_import(tmpdir: str):
         model_config.config_dict["quantization_config"] = None
         _ = importer._build_model(original_model, model_config, model_state_dict)
 
+@slow_test
 @use_temporary_directory
 def test_dbrx_import(tmpdir: str):
     '''
@@ -764,7 +770,7 @@ def test_dbrx_import(tmpdir: str):
         q_model = q_model.to(torch_device)
 
 
-
+@slow_test
 @use_temporary_directory
 def test_custom_mode_export(tmpdir: str):
     # AWQ model.

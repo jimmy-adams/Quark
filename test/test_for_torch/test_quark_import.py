@@ -20,7 +20,7 @@ from quark.torch import ModelExporter, ModelImporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory, retry_flaky_test
-
+from quark.testing import slow_test
 
 model_dir = "facebook/opt-125m"
 torch.manual_seed(42)
@@ -63,6 +63,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
 
     return quant_model
 
+@slow_test
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -152,6 +153,7 @@ def test_int4_import(qscheme: QSchemeType, weight_format: str):
             else:
                 assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
+@slow_test
 @use_temporary_directory
 def test_awq_import(tmpdir: str):
     '''
@@ -432,6 +434,7 @@ def test_int8_import(weight_format: str):
                 else:
                     assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
+@slow_test
 @use_temporary_directory
 def test_gptq_import(tmpdir: str):
     '''

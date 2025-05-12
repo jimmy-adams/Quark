@@ -14,6 +14,7 @@ from quark.torch.quantization.config.config import Config, QuantizationSpec, Qua
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockMXObserver
 from quark.shares.utils.testing_utils import torch_device
+from quark.testing import slow_test
 
 INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(symmetric=False,
                                             scale_type="float",
@@ -139,6 +140,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     return quant_model
 
 
+@slow_test
 def test_smoke_gptq_quantization():
     '''
         Quant Algorithm:          GPTQ
@@ -151,6 +153,7 @@ def test_smoke_gptq_quantization():
         quantize_model(quant_config)
         # quantize_model(quant_config, multi_gpu=True) # TODO: uncomment after ROCM support multi-GPU
 
+@slow_test
 def test_smoke_gptq_multi_device_quantization():
     '''
         Quant Algorithm:          GPTQ

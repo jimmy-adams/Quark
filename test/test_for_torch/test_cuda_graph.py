@@ -5,7 +5,10 @@
 import torch
 from quark.torch.export.nn.modules import realquantizer
 from quark.torch.quantization import FP4PerGroupSpec
+from quark.testing import skip_if_no_gpu
 
+
+@skip_if_no_gpu
 def test_realquantizer():
     torch.manual_seed(42)
 

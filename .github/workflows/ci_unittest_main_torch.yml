@@ -42,3 +42,4 @@ jobs:
       with-code-coverage: false
       branch-name: ${{ github.ref_name }}
       required-cuda-devices: 1
+      include-slow-tests: "0"

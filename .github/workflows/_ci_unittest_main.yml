@@ -31,6 +31,11 @@ on:
         required: true
         type: number
         description: "Number of GPUs required to run the test. 0 means CPU only."
+      include-slow-tests:
+        required: false
+        default: "0"
+        type: string
+        description: "Run tests marked with `@quark.testing.slow_test` when set to '1'. Skip slow tests otherwise."
 
 jobs:
   run-test:
@@ -57,7 +62,11 @@ jobs:
       run: |
         echo "ONNX Runtime: ${{ inputs.onnxruntime-version }}"
         echo "Python: ${{ inputs.python-version }}"
-
+        echo "Include slow tests: ${{ inputs.include-slow-tests }}"
+        include_slow_tests_env_var_arg=""
+        if [[ "${{ inputs.include-slow-tests }}" == "1" ]]; then
+          include_slow_tests_env_var_arg="-e QUARK_TEST_WITH_SLOW=1 "
+        fi
         docker run \
         --rm \
         --network=host \
@@ -73,7 +82,8 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        rocm/pytorch bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+        ${include_slow_tests_env_var_arg} \
+        rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
                               ${{ inputs.python-version }} \
                               ${GITHUB_WORKSPACE} \
                               ${{ inputs.onnxruntime-version }} \

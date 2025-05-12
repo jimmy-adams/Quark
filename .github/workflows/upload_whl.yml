@@ -120,7 +120,8 @@ jobs:
         -v /scratch:/scratch \
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        rocm/pytorch bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh 3.9 ${GITHUB_WORKSPACE} 1.17.0 2.5.1 all true ${{ github.ref_name }}"
+        -e QUARK_TEST_WITH_SLOW="0" \
+        rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh 3.9 ${GITHUB_WORKSPACE} 1.17.0 2.5.1 all true ${{ github.ref_name }}"
     - name: Publish artifacts binaries
       env:
         REPO_ROOT: uai-pip-local/com/amd/quark

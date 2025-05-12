@@ -31,6 +31,16 @@ on:
         required: true
         type: number
         description: "Number of GPUs required to run the test. 0 means CPU only."
+      include-slow-tests:
+        required: false
+        default: "0"
+        type: string
+        description: "Run tests marked with `@quark.testing.slow_test` when set to '1'. Skip slow tests otherwise."
+      debug:
+        required: false
+        default: "0"
+        type: string
+        description: "Enable debug mode. For ROCM servers, must be one of 0 (default) through 4 and will set AMD_LOG_LEVEL accordingly."
 
   workflow_dispatch:
 
@@ -73,7 +83,11 @@ jobs:
         echo "Github Workspace: ${GITHUB_WORKSPACE}"
         echo "HUGGINGFACE_HUB_CACHE: ${HUGGINGFACE_HUB_CACHE}"
         echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES}"
-
+        echo "Include slow tests: ${{ inputs.include-slow-tests }}"
+        include_slow_tests_env_var_arg=""
+        if [[ "${{ inputs.include-slow-tests }}" == "1" ]]; then
+          include_slow_tests_env_var_arg="-e QUARK_TEST_WITH_SLOW=1 "
+        fi
         docker run \
         --rm \
         --network=host \
@@ -90,14 +104,16 @@ jobs:
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e QUARK_DEBUG_NAN=1 \
-        rocm/pytorch bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+        ${include_slow_tests_env_var_arg} \
+        rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
                               ${{ inputs.python-version }} \
                               ${GITHUB_WORKSPACE} \
                               ${{ inputs.onnxruntime-version }} \
                               ${{ inputs.torch-version }} \
                               ${{ inputs.test-quark-component}} \
                               ${{ inputs.with-code-coverage }} \
-                              ${{ inputs.branch-name }}"
+                              ${{ inputs.branch-name }} \
+                              ${{ inputs.debug }}"
     - name: Upload code coverage result
       if: ${{ inputs.with-code-coverage && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
       id: check_and_upload_cov

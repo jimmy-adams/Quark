@@ -20,3 +20,5 @@ try:
     from .version import __version__  # type: ignore[unused-ignore, import-not-found]
 except ImportError:
     __version__ = 'unknown'
+
+import quark.testing  # type: ignore[unused-ignore, import-not-found]

@@ -45,6 +45,18 @@ if [[ -z "${branch}" ]]; then
     exit 1
 fi
 
+# For HIP
+#   LOG_NONE    = 0 (default)
+#   LOG_ERROR   = 1
+#   LOG_WARNING = 2
+#   LOG_INFO    = 3
+#   LOG_DEBUG   = 4
+# For CUDA: TBD
+debug=${8,,}
+if [[ -z ${debug} ]]; then
+    echo "INFO: The input debug was not set (debug=${debug}), so let's not enable debug..."
+fi
+
 # Common functions needed by the unit test script
 source ${THIS_DIR}/utils.sh
 source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir}
@@ -80,7 +92,25 @@ unit_test() {
                 echo "ERROR: At least one GPU is required to run unit tests."
                 exit 1
             else
-                python -c "import torch; assert torch.cuda.is_available();"
+                python -c "import torch; print(f\"torch.cuda.is_available()={torch.cuda.is_available()}\n\"); \
+                           print(f\"torch.version.cuda={torch.version.cuda}\" if torch.version.cuda else f\"torch.version.hip={torch.version.hip}\n\"); \
+                           print(f\"torch.cuda.device_count()={torch.cuda.device_count()}\n\"); \
+                           print(f\"torch.cuda.get_arch_list()={torch.cuda.get_arch_list()}\n\"); \
+                           props=[f\"torch.cuda.get_device_properties({i})={torch.cuda.get_device_properties(i)}\" \
+                                for i in range(torch.cuda.device_count())]; print(*(i for i in props), sep='\n');"
+                hip_version=$(python -c "import torch; print(torch.version.hip if torch.version.hip else '')")
+                cuda_version=$(python -c "import torch; print(torch.version.cuda if torch.version.cuda else '')")
+                if [[ -n ${debug} ]]; then
+                    if [[ -n "${hip_version}" ]]; then
+                        echo "Setting AMD_LOG_LEVEL=${debug}..."
+                        export AMD_LOG_LEVEL=${debug}
+                    elif [[ -n "${cuda_version}" ]]; then
+                        # TODO: Set env var to debug CUDA
+                        echo "TODO: CUDA debug mode not implemented yet"
+                    fi
+                else
+                    echo "Debug mode is disabled ${debug}..."
+                fi
             fi
 
             # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
@@ -113,6 +143,8 @@ unit_test() {
 
             mv .coverage .coverage_torch
         elif [[ "${test_quark_component}" == "onnx" || "${test_quark_component}" == "all" ]]; then
+            # TODO: Enable $debug mode for ONNX part based on input ${debug}
+
             echo "Running ONNX tests which require at most 1 GPU..."
             pytest -s \
                    --cov-config=setup.cfg \
@@ -146,6 +178,32 @@ unit_test() {
     else
         echo "Running unit test without coverage test on conda environment ${conda_env_name}..."
         if [[ "${test_quark_component}" == "torch" ]]; then
+
+            if [[ $(count_cuda_visible_devices) -eq 0 ]]; then
+                echo "ERROR: At least one GPU is required to run unit tests."
+                exit 1
+            else
+                python -c "import torch; print(f\"torch.cuda.is_available()={torch.cuda.is_available()}\n\"); \
+                           print(f\"torch.version.cuda={torch.version.cuda}\" if torch.version.cuda else f\"torch.version.hip={torch.version.hip}\n\"); \
+                           print(f\"torch.cuda.device_count()={torch.cuda.device_count()}\n\"); \
+                           print(f\"torch.cuda.get_arch_list()={torch.cuda.get_arch_list()}\n\"); \
+                           props=[f\"torch.cuda.get_device_properties({i})={torch.cuda.get_device_properties(i)}\" \
+                                for i in range(torch.cuda.device_count())]; print(*(i for i in props), sep='\n');"
+                hip_version=$(python -c "import torch; print(torch.version.hip if torch.version.hip else '')")
+                cuda_version=$(python -c "import torch; print(torch.version.cuda if torch.version.cuda else '')")
+                if [[ -n ${debug} ]]; then
+                    if [[ -n "${hip_version}" ]]; then
+                        echo "Setting AMD_LOG_LEVEL=${debug}..."
+                        export AMD_LOG_LEVEL=${debug}
+                    elif [[ -n "${cuda_version}" ]]; then
+                        # TODO: Set env var to debug CUDA
+                        echo "TODO: CUDA debug mode not implemented yet"
+                    fi
+                else
+                    echo "Debug mode is disabled ${debug}..."
+                fi
+            fi
+
             # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
             echo "Running PyTorch tests which require at most 1 GPU..."
             pytest -s \
@@ -164,6 +222,8 @@ unit_test() {
                 echo "Skipping PyTorch tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
         elif [[ "${test_quark_component}" == "onnx" ]]; then
+            # TODO: Enable $debug mode for ONNX part based on input ${debug}
+
             echo "Running ONNX tests which require at most 1 GPU..."
             pytest -s -m "not require_dual_gpu" --durations=0 test_for_onnx/
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
@@ -175,6 +235,31 @@ unit_test() {
             fi
         elif [[ "${test_quark_component}" == "all" ]]; then
             echo "Running ONNX and PyTorch tests which require at most 1 GPU..."
+            if [[ $(count_cuda_visible_devices) -eq 0 ]]; then
+                echo "ERROR: At least one GPU is required to run unit tests."
+                exit 1
+            else
+                python -c "import torch; print(f\"torch.cuda.is_available()={torch.cuda.is_available()}\n\"); \
+                           print(f\"torch.version.cuda={torch.version.cuda}\" if torch.version.cuda else f\"torch.version.hip={torch.version.hip}\n\"); \
+                           print(f\"torch.cuda.device_count()={torch.cuda.device_count()}\n\"); \
+                           print(f\"torch.cuda.get_arch_list()={torch.cuda.get_arch_list()}\n\"); \
+                           props=[f\"torch.cuda.get_device_properties({i})={torch.cuda.get_device_properties(i)}\" \
+                                for i in range(torch.cuda.device_count())]; print(*(i for i in props), sep='\n');"
+                hip_version=$(python -c "import torch; print(torch.version.hip if torch.version.hip else '')")
+                cuda_version=$(python -c "import torch; print(torch.version.cuda if torch.version.cuda else '')")
+                if [[ -n ${debug} ]]; then
+                    if [[ -n "${hip_version}" ]]; then
+                        echo "Setting AMD_LOG_LEVEL=${debug}..."
+                        export AMD_LOG_LEVEL=${debug}
+                    elif [[ -n "${cuda_version}" ]]; then
+                        # TODO: Set env var to debug CUDA
+                        echo "TODO: CUDA debug mode not implemented yet"
+                    fi
+                else
+                    echo "Debug mode is disabled ${debug}..."
+                fi
+            fi
+
             # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
             pytest -s -m "not require_dual_gpu" --durations=0
 
