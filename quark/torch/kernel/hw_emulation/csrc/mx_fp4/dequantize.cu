@@ -33,36 +33,54 @@ __device__ float_type upcast_fp4_to_fp16_or_bf16(uint8_t val) {
 
 template<typename float_type, typename scale_type, uint32_t half_exp_bits, uint32_t half_mantissa_bits, uint32_t half_exp_bias>
 __global__ void dq_uint8_mxfp4_to_half_kernel(uint8_t* inp, scale_type* scales, float_type* out) {
-    // One thread handles two output values.
-    // Thus, 16 threads handle one group.
+    // One thread handles 8 output values.
+    // Thus, 4 threads handle one group.
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
 
-    uint8_t elem = inp[idx];
+    float_type out_thread[8];
+    uint8_t elems[4];
 
-    float_type scale_half = e8m0_to_half<float_type, scale_type>(scales[idx / 16]);
+    reinterpret_cast<float*>(elems)[0] = reinterpret_cast<float*>(inp)[idx];
 
-    // Tensor packed as [elem0, elem1], but the logical order is [elem1, elem0].
-    uint8_t elem0 = elem >> 4;
-    uint8_t elem1 = elem & 0xF;
+    float_type scale_half = e8m0_to_half<float_type, scale_type>(scales[idx / 4]);
 
-    float_type elem0_half = upcast_fp4_to_fp16_or_bf16<float_type, half_exp_bits, half_mantissa_bits, half_exp_bias>(elem0);
-    float_type elem1_half = upcast_fp4_to_fp16_or_bf16<float_type, half_exp_bits, half_mantissa_bits, half_exp_bias>(elem1);
+    for (int i = 0; i < 4; i++) {
+        uint8_t elem = elems[i];
 
-    elem0_half = __hmul(elem0_half, scale_half);
-    elem1_half = __hmul(elem1_half, scale_half);
+        // Tensor packed as [elem0, elem1], but the logical order is [elem1, elem0].
+        uint8_t elem0 = elem >> 4;
+        uint8_t elem1 = elem & 0xF;
 
-    // Tensor packed as [elem0, elem1], but the logical order is [elem1, elem0].
-    out[2 * idx] = elem1_half;
-    out[2 * idx + 1] = elem0_half;
+        float_type elem0_half = upcast_fp4_to_fp16_or_bf16<float_type, half_exp_bits, half_mantissa_bits, half_exp_bias>(elem0);
+        float_type elem1_half = upcast_fp4_to_fp16_or_bf16<float_type, half_exp_bits, half_mantissa_bits, half_exp_bias>(elem1);
+
+        // Tensor packed as [elem0, elem1], but the logical order is [elem1, elem0].
+        // TODO: We could probably use half2 dtype here.
+        out_thread[2 * i + 1] = __hmul(elem0_half, scale_half);
+        out_thread[2 * i] = __hmul(elem1_half, scale_half);
+    }
+
+    // Maps to a global_store_dwordx4 (4 * 4 = 16 bytes = 8 half)
+    reinterpret_cast<double2*>(out)[idx] = reinterpret_cast<double2*>(out_thread)[0];
 }
 
 void dq_uint8_mxfp4_to_half(torch::Tensor inp, torch::Tensor scales, torch::Tensor out, int group_size) {
     int numel = out.numel();
+    int block_size;
 
-    dim3 dimGrid(numel / (2 * 128), 1, 1);
-    dim3 dimBlock(128, 1, 1); // < 1024: we are good!
+    if (numel % (8 * 128) == 0) {
+        block_size = 128;
+    }
+    else if (numel % (8 * 64) == 0) {
+        block_size = 64;
+    }
+    else {
+        TORCH_CHECK(false, "The number of output elements should be a multiple of 64.");
+    }
+    dim3 dimGrid(numel / (8 * block_size), 1, 1);
+    dim3 dimBlock(block_size, 1, 1); // < 1024: we are good!
 
-    TORCH_CHECK(numel % (2 * 128) == 0, "Expected dq_uint8_mxfp4_to_half input number of elements to be a multiple of 512, but it is not!");
+    TORCH_CHECK(numel % (8 * block_size) == 0, "Expected dq_uint8_mxfp4_to_half input number of elements to be a multiple of 512, but it is not!");
     TORCH_CHECK(group_size == 32, "Expected group_size=32 in dq_uint8_mxfp4_to_half!");
     TORCH_CHECK(inp.is_contiguous(), "Expected dq_uint8_mxfp4_to_half input to be contiguous!");
 

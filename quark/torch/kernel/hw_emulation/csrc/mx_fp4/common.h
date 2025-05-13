@@ -108,7 +108,21 @@ template <>
 __device__ __half e8m0_to_half(uint8_t scale) {
     int16_t scale_exp = (int16_t)scale - 127;
 
-    __half scale_half = __float2half(powf(2.0, (float)scale_exp));
+    int16_t scale_biased = scale_exp + FLOAT16_EXP_BIAS;
+
+    // Exactly representable scales in fp16: 2**(-15 - 10 + 1), ..., 2**15.
+    // Round to 0 and 2**15.
+
+    // Handle scales larger than 2**15.
+    uint16_t scale_bits = (scale_exp > FLOAT16_EXP_BIAS) * 0x7800;
+
+    // Scales within [2**0, ..., 2**15].
+    scale_bits = scale_bits + (scale_biased << FLOAT16_MANTISSA_BITS) * (scale_biased > 0 && scale_exp <= FLOAT16_EXP_BIAS);
+
+    // Scales within [2**(-127), ..., 2**(-1)], with rounding to 0.
+    scale_bits = scale_bits + (scale_biased <= 0 && scale_biased >= 1 - FLOAT16_MANTISSA_BITS) * (1 << (FLOAT16_MANTISSA_BITS + scale_biased - 1));
+
+    __half scale_half = *(__half*)(&scale_bits);
 
     return scale_half;
 }
@@ -118,6 +132,12 @@ __device__ __nv_bfloat16 e8m0_to_half(uint8_t scale) {
     int16_t scale_exp = (int16_t)scale - 127;
 
     __nv_bfloat16 scale_half = __float2bfloat16(powf(2.0, (float)scale_exp));
+
+    scale_exp = scale_exp + BFLOAT16_EXP_BIAS;
+
+    // Exactly representable scales in bf16: 2**(-127 - 7 + 1), ..., 2**127. All good!
+    uint16_t scale_bits = (scale_exp << BFLOAT16_MANTISSA_BITS) * (scale_exp > 0);
+    scale_bits = scale_bits + (scale_exp <= 0) * (1 << (BFLOAT16_MANTISSA_BITS + scale_exp - 1));
 
     return scale_half;
 }

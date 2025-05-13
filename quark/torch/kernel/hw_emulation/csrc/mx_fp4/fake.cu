@@ -20,12 +20,15 @@ __device__ float_type fp16_to_fp4_simulate(float_type* val) {
 
     int16_t exp_shift = (new_exp <= 0) * (1 - new_exp);
 
-    // # Typically 9.
-    uint16_t tail_bits = half_mantissa_bits - FLOAT4_MANTISSA_BITS + exp_shift;
+    // Typically 9.
+    // Take the min to prevent overflow on `uint16_t half`. This is the case for very small values,
+    // correctly mapped to `round_close`.
+    uint16_t tail_bits = min(16, half_mantissa_bits - FLOAT4_MANTISSA_BITS + exp_shift);
 
     uint16_t mantissa_plus_one = val_view & ((1 << (half_mantissa_bits + 1)) - 1);
 
     uint16_t half = 1 << (tail_bits - 1);
+
     uint16_t tail = mantissa_plus_one & ((1 << tail_bits) - 1);
 
     bool round_close = (tail < half);  // round towards 0
