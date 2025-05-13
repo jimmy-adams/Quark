@@ -3,12 +3,14 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Optional, Dict, Any, Union, Tuple
+from typing import Optional, Dict, Any, Union, Tuple, List
 import gc
 import torch
 import torch.nn as nn
+from torch.utils.data import DataLoader
 from quark.torch.quantization.config.type import Dtype
 from quark.shares.utils.log import ScreenLogger, log_errors
+from transformers.feature_extraction_utils import BatchFeature
 
 logger = ScreenLogger(__name__)
 
@@ -251,3 +253,23 @@ def even_round(max_abs: torch.Tensor, dtype: Union[Dtype, str]) -> torch.Tensor:
     scale_e8m0_unbiased = torch.clamp(scale_e8m0_unbiased, min=-127, max=127)
     scale_float = torch.pow(2, scale_e8m0_unbiased)
     return scale_float
+
+
+def count_calibration_tokens(
+    dataloader: Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                      DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]
+) -> int:
+    total_tokens = 0
+    for data in dataloader:
+        if isinstance(data, (dict, BatchFeature)):
+            if "input_ids" in data.keys():
+                if isinstance(data['input_ids'], torch.Tensor):
+                    total_tokens += data['input_ids'].numel()
+                else:
+                    raise ValueError(f"Unsupported data type {type(data['input_ids'])}.")
+        elif isinstance(data, torch.Tensor):
+            total_tokens += data.numel()
+        else:
+            raise ValueError(f"Unsupported data type {type(data)}.")
+
+    return total_tokens

@@ -22,7 +22,7 @@ from quark.torch.quantization.graph.processor.processor import post_quant_optimi
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, NonScaledFakeQuantize, SequentialQuantize, enable_or_disable_quantizer
-from quark.torch.quantization.utils import deep_compare
+from quark.torch.quantization.utils import deep_compare, count_calibration_tokens
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo, add_algorithm_config_by_model
 from quark.torch.algorithm.utils.utils import clear_memory
@@ -34,6 +34,7 @@ from transformers.feature_extraction_utils import BatchFeature
 
 import os
 from pathlib import Path
+from collections import Counter
 
 from quark.torch.quantization.debug import insert_stats_hooks, collect_quantization_statistics
 
@@ -57,7 +58,6 @@ class ModelQuantizer:
 
     Args:
         config (Config): Configuration object containing settings for quantization.
-
     """
 
     def __init__(self, config: Config, multi_device: bool = False) -> None:
@@ -250,6 +250,37 @@ class ModelQuantizer:
     ) -> nn.Module:
         return apply_advanced_quant_algo(model, self.config, self._is_accelerate, dataloader)
 
+    def _check_token_distribution(
+        self, model: nn.Module, dataloader: Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
+                                                  DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]
+    ) -> None:
+        """
+        A helper function that warns when a MoE module
+        received 0 token throughout the calibration process.
+        """
+        threshold = float(os.environ['TOKEN_DISTRIBUTION_THRESHOLD']) if os.getenv(
+            "TOKEN_DISTRIBUTION_THRESHOLD") is not None else 0.0
+        assert 0.0 <= threshold <= 1.0, 'threshold should be in [0.0, 1.0]'
+        total_token_count = count_calibration_tokens(dataloader)
+        if total_token_count == 0:
+            logger.warning("No tokens found in calibration dataset. "
+                           "Skipping token distribution check.")
+            return
+
+        # Get the observer token count for each module
+        token_counts: Counter[str] = Counter()
+        for name, module in model.named_modules():
+            if isinstance(module, ScaledFakeQuantize):
+                if '_input_quantizer' in name:
+                    if module.observer._num_observed_tokens is not None:
+                        token_counts[name.replace("._input_quantizer", "")] = module.observer._num_observed_tokens
+
+        for module_name, token_count in token_counts.items():
+            if (token_count / float(total_token_count)) <= threshold:
+                logger.warning(f"The module: {module_name} "
+                               f"received {token_count} tokens less than {threshold * 100:.1f}% "
+                               f"of all {total_token_count} calibration tokens.")
+
     # when using multi_device, you must add it here or offload will fail.
     # The gpu memory used for gradients cannot be cleaned up by torch.cuda.empty_cache()
     @torch.no_grad()
@@ -318,6 +349,8 @@ class ModelQuantizer:
                 else:
                     with torch.no_grad():
                         model(data)
+            self._check_token_distribution(model, dataloader)
+
             clear_memory()
             logger.info("Calibration end.")
         logger.info("Model quantization has been completed.")

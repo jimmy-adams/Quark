@@ -33,6 +33,8 @@ class ObserverBase(ABC, nn.Module):
         if qspec.scale_type in [ScaleType.float32, ScaleType.float16, ScaleType.bfloat16]:
             self.scale_torch_dtype = qspec.scale_type.to_torch_dtype()
 
+        self._num_observed_tokens: Optional[int] = None
+
     @abstractmethod
     def forward(self, x: torch.Tensor) -> Any:
         pass
@@ -44,6 +46,36 @@ class ObserverBase(ABC, nn.Module):
     @abstractmethod
     def reset_state(self) -> None:
         pass
+
+    def record_observed_tokens(self, batch_tensor: torch.Tensor) -> None:
+        """
+        Recording the number of tokens observed during the
+        calibration process.
+
+        Note: The batch_tensor is expected to have two dimensions
+            (batch_size * sequence_length, num_features). This is the
+            general shape expected by the forward pass of the expert
+            layers in a MOE model. If the input tensor does not have
+            two dimensions, the _num_observed_tokens attribute will be set
+            to None.
+        """
+        if not isinstance(batch_tensor, torch.Tensor):
+            raise ValueError(f"Expected value to be a tensor, got {type(batch_tensor)}")
+
+        if batch_tensor.ndim != 2:
+            logger.debug("The input tensor is expected to have two dimensions "
+                         "(batch_size * sequence_length, num_features). "
+                         f"But the input tensor has {batch_tensor.ndim} dimensions.")
+            return
+
+        if self._num_observed_tokens is None:
+            # initialize the count
+            self._num_observed_tokens = 0
+
+        # batch_tensor (batch_size * sequence_length, num_features)
+        # observed_tokens (batch_size * sequence_length)
+        observed_tokens, _ = batch_tensor.shape
+        self._num_observed_tokens += observed_tokens
 
 
 class PlaceholderObserver(ObserverBase):

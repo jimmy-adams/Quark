@@ -213,6 +213,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
     def forward(self, X: torch.Tensor) -> torch.Tensor:
         # Do observation
         if self.is_observer_enabled:
+            self.observer.record_observed_tokens(X)
             self.observer(X.detach())
             self.calculate_qparams(X)
 
