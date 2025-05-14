@@ -99,8 +99,7 @@ def prepare_cast_model(output_dir):
         [output_tensor]
     )
 
-    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
-    model.ir_version = 9
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=10)
     onnx.save(model, onnx_model_path)
 
     return onnx_model_path, onnx_quantized_model_path
@@ -127,9 +126,8 @@ def prepare_constant_of_shape_model(output_dir):
         [output_tensor]
     )
 
-    model = helper.make_model(graph, producer_name='onnx-example')
+    model = helper.make_model(graph, producer_name='onnx-example', ir_version=10)
 
-    model.ir_version = 9
     onnx.save(model, onnx_model_path)
     return onnx_model_path
 

@@ -130,7 +130,7 @@ def prepare_model(output_dir):
         initializer=[conv_weight_tensor, conv_bias_tensor, mul_weight_tensor, reshape_shape_tensor, gemm_weight_tensor]
     )
 
-    model = helper.make_model(graph, producer_name='onnx-example', opset_imports=[helper.make_opsetid("", 17)])
+    model = helper.make_model(graph, producer_name='onnx-example', opset_imports=[helper.make_opsetid("", 17)], ir_version=10)
 
 
     onnx_model_path = Path(output_dir, 'float_model.onnx').as_posix()
