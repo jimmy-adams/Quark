@@ -5,7 +5,7 @@ repos:
     -   id: check-useless-excludes
 
 -   repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.0.1
+    rev: v5.0.0
     hooks:
     -   id: check-added-large-files
     -   id: check-yaml
@@ -19,7 +19,7 @@ repos:
         exclude: ^(docs/.*|quark/onnx/operators/custom_ops/.*)$
 
 -   repo: https://github.com/google/yapf
-    rev: v0.40.2
+    rev: v0.43.0
     hooks:
     -   id: yapf
         files: ^quark/

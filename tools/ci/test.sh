@@ -135,7 +135,7 @@ turn_results_to_htmls() {
 verify_envs
 cd ${workspace_root_dir}
 del_torch_in_requirements
-set_conda_for_regression 3.9 ${workspace_root_dir}
+set_conda_for_regression 3.10 ${workspace_root_dir}
 if [[ -n "${TEST_FROM_SOURCE}" && ("${TEST_FROM_SOURCE}" == "1" || "${TEST_FROM_SOURCE,,}" == "true" || "${TEST_FROM_SOURCE,,}" == "yes") ]]; then
     install_quark_from_current_src "false" ${workspace_root_dir}
 else

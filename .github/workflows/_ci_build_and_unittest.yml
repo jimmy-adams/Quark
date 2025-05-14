@@ -6,7 +6,7 @@ on:
       python-version:
         required: true
         type: string
-        description: "Python version (e.g. 3.9)"
+        description: "Python version (e.g. 3.10)"
       onnxruntime-version:
         required: true
         type: string

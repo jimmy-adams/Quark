@@ -219,13 +219,13 @@ def get_device_max_memory() -> Dict[Union[int, str], Union[int, str]]:
             if cuda_num == 0:
                 # The ratio is an experience value that you can manually adjust yourself.
                 gpu0_ratio = 0.5 if cuda_memory_gb > 30 else 0.3
-                max_memory[cuda_num] = f"{cuda_memory_gb*gpu0_ratio:.1f}GB"
+                max_memory[cuda_num] = f"{cuda_memory_gb * gpu0_ratio:.1f}GB"
             else:
                 other_ratio = 0.875 if cuda_memory_gb > 30 else 0.7
-                max_memory[cuda_num] = f"{cuda_memory_gb*other_ratio:.1f}GB"
-        print(f"cpu_avail_memory: {cpu_avail_memory/(10**9):.1f}GB")
+                max_memory[cuda_num] = f"{cuda_memory_gb * other_ratio:.1f}GB"
+        print(f"cpu_avail_memory: {cpu_avail_memory / (10**9):.1f}GB")
         cpu_ratio = 0.875
-        max_memory["cpu"] = f"{cpu_avail_memory/(10**9)*cpu_ratio:.1f}GB"
+        max_memory["cpu"] = f"{cpu_avail_memory / (10**9) * cpu_ratio:.1f}GB"
         print("final_use_model_kwargs: ", max_memory)
         # max_memory =  {0: '0.1GB', 'cpu': '100GB'}
 

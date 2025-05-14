@@ -45,7 +45,7 @@ def list_servers(filepath: Optional[str] = GITHUB_RUNNERS_JSON):
     data = _load_github_runners_json(filepath)
     print("Servers:")
     for idx, server in enumerate(data.keys()):
-        print(f"\t{idx+1}: {server}")
+        print(f"\t{idx + 1}: {server}")
 
 
 def list_runners(

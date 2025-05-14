@@ -242,7 +242,7 @@ def evaluate_quantized_timm_model(model_name: str, quantized_model_path: str, ev
     sess_options.register_custom_ops_library(get_library_path(device))
     val_loader = load_loader(model_name, evaluation_data_path, 100, 1)
     f_top1, f_top5 = evaluate(quantized_model_path, sess_options, providers, val_loader, 1)
-    print(f' * Prec@1 {f_top1.avg:.3f} ({100-f_top1.avg:.3f}) Prec@5 {f_top5.avg:.3f} ({100.-f_top5.avg:.3f})')
+    print(f' * Prec@1 {f_top1.avg:.3f} ({100 - f_top1.avg:.3f}) Prec@5 {f_top5.avg:.3f} ({100. - f_top5.avg:.3f})')
 
 def main(args: argparse.Namespace) -> None:
     input_model_path, quantized_model_path = export_onnx_model(args.model_name)

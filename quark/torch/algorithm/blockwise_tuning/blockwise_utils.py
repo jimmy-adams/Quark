@@ -112,7 +112,7 @@ def blockwise_training(layer: nn.Module, module_kwargs: Dict[str, Any], trainabl
         lr = weight_scheduler.get_lr()[0]  # type: ignore
 
         logger.info(
-            f"Blocks: {layer_index}, Epoch: {epoch}, Before Tuning Loss:{before_tuning_loss:.8f}, After Tuning Loss:{after_tuning_loss:.8f}, Weight LR:{lr:.6f}, Max Allocated Memory: {torch.cuda.max_memory_allocated(device) / 1024**3:.2f} GB, Traing Time: {(time.time()-start_time):.4f} seconds."
+            f"Blocks: {layer_index}, Epoch: {epoch}, Before Tuning Loss:{before_tuning_loss:.8f}, After Tuning Loss:{after_tuning_loss:.8f}, Weight LR:{lr:.6f}, Max Allocated Memory: {torch.cuda.max_memory_allocated(device) / 1024**3:.2f} GB, Traing Time: {(time.time() - start_time):.4f} seconds."
         )
 
     if layer_dtype == torch.float16:
@@ -151,7 +151,7 @@ def set_trainable_parameters(model: nn.Module, trainable_modules: List[str], lay
             names.append(n)
 
     logger.info(
-        f"Trainable parameter number: {sum(p.nelement() for p in params)/1e6}M. Trainable modules: {', '.join(map(str, names))}"
+        f"Trainable parameter number: {sum(p.nelement() for p in params) / 1e6}M. Trainable modules: {', '.join(map(str, names))}"
     )
     return params
 

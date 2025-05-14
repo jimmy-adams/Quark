@@ -9,6 +9,5 @@ protobuf
 rich
 timm
 torch
-torch
 torchvision
 transformers~=4.43.4

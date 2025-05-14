@@ -61,7 +61,7 @@ def full_finetune(model, tokenizer, finetune_loader, optimizer, num_epoch, outpu
 
     for epoch in range(num_epoch):
         model.train()
-        print(f"\n[QUARK-INFO]: Start Fine-Tuning - Epoch {epoch+1}:")
+        print(f"\n[QUARK-INFO]: Start Fine-Tuning - Epoch {epoch + 1}:")
         for i_iter, sample in enumerate(finetune_loader):
             input = sample[0].to(main_device)
             output = model(input).logits.to(main_device)
@@ -89,7 +89,7 @@ def full_finetune(model, tokenizer, finetune_loader, optimizer, num_epoch, outpu
                 print(msg)
 
         ppl = ppl_eval(model, testenc, main_device)
-        print(f"\n[QUARK-INFO]: Perplexity Test of Wikitext2 after Fine-Tuning - Epoch {epoch+1}: {ppl}")
+        print(f"\n[QUARK-INFO]: Perplexity Test of Wikitext2 after Fine-Tuning - Epoch {epoch + 1}: {ppl}")
 
         torch.save({
                     "epoch": epoch + 1,

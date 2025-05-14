@@ -16,6 +16,8 @@ on:
       - 'release/**'
       - 'main'
     paths:
+      - '.github/workflows/ci_build_and_unittest_all_with_coverage.yml'
+      - '.github/workflows/_ci_build_and_unittest.yml'
       - 'quark/**'
       - 'test/**'
       - 'pyproject.toml'

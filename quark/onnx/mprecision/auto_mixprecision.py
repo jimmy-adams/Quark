@@ -793,7 +793,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
         quant_top1_acc = evaluate_function(quant_results)
         distance_new = round(float_top1_acc - quant_top1_acc, 4)
         logger.info(
-            f"Mixed Precision Summary: Activation: {activation_type}, Weight: {weight_type}, Bias: {bias_type} and Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} mixed top1 accuracy is {quant_top1_acc}, the loss is {distance_new} compared with the float top1 accuracy {float_top1_acc}. {len(mixed_node_names)}/{len(sorted_module)} are Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} {len(sorted_module)-len(mixed_node_names)}/{len(sorted_module)} are Activation: {activation_type}, Weight: {weight_type}, Bias: {bias_type}."
+            f"Mixed Precision Summary: Activation: {activation_type}, Weight: {weight_type}, Bias: {bias_type} and Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} mixed top1 accuracy is {quant_top1_acc}, the loss is {distance_new} compared with the float top1 accuracy {float_top1_acc}. {len(mixed_node_names)}/{len(sorted_module)} are Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} {len(sorted_module) - len(mixed_node_names)}/{len(sorted_module)} are Activation: {activation_type}, Weight: {weight_type}, Bias: {bias_type}."
         )
         logger.info(
             f"Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} node names are {mixed_node_names}."

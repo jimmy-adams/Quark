@@ -229,7 +229,7 @@ def compare_fixed_data(output_dir: str, elem_dtype: str, device_type: str = 'CPU
     assert max_diff == 0, f"The {elem_dtype} quantization result has a difference {max_diff} between quark torch and onnx"
 
     print(f"Verified {elem_dtype} on {device_type} for MX fixneuron with fixed data, "
-          f"the differnece is {max_diff} and it costs {end_time-start_time:.2f}ms")
+          f"the differnece is {max_diff} and it costs {end_time - start_time:.2f}ms")
 
 
 def compare_random_data(output_dir: str, elem_dtype: str, device_type: str = 'CPU') -> None:
@@ -266,7 +266,7 @@ def compare_random_data(output_dir: str, elem_dtype: str, device_type: str = 'CP
     assert max_diff == 0, f"The {elem_dtype} quantization result has a difference {max_diff} between quark torch and onnx"
 
     print(f"Verified {elem_dtype} on {device_type} for MX fixneuron with random data, "
-          f"the differnece is {max_diff} and it costs {end_time-start_time:.2f}ms")
+          f"the differnece is {max_diff} and it costs {end_time - start_time:.2f}ms")
 
 
 def verify_mx_fixneuron(output_dir: str) -> None:

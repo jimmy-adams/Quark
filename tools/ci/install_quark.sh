@@ -17,8 +17,8 @@ if [[ -z "${workspace_root_dir}" ]]; then
 fi
 
 set_conda() {
-    python_version=${1}      # e.g., 3.9 (not 3 or 39)
-    conda_env_name=${2}      # e.g., quark_reg_py39_onnxruntime1170_torch251 for python 3.9, onnxruntime 1.17.0 and torch 2.5.1
+    python_version=${1}      # e.g., 3.10 (not 3 nor 310)
+    conda_env_name=${2}      # e.g., quark_reg_py310_onnxruntime1170_torch251 for python 3.10, onnxruntime 1.17.0 and torch 2.5.1
     workspace_root_dir=${3}  # e.g., /root/github/quark
     onnxruntime_version=${4} # e.g., 1.17.0
     torch_version=${5}       # e.g., 2.5.1 or 2.6

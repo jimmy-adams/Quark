@@ -23,7 +23,7 @@ ignore_directories = ['.mypy_cache', '.venv', '.git', '.pre-commit-cache',
                       'quark/onnx/operators/custom_ops',
                       'quark/torch/kernel/hw_emulation/csrc',
                       'quark/torch/kernel/hw_emulation/compile_dir',
-                      'quark_logs', 'quark.egg-info']
+                      'quark_logs', 'amd_quark.egg-info']
 # check_init_files(root_directory, ignore_directories)
 
 start_dir = sys.argv[1]

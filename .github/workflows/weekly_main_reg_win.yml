@@ -79,7 +79,7 @@ jobs:
         CONDA_PKGS_DIRS: ${{ github.workspace }}
       with:
         activate-environment: quark_reg
-        python-version: 3.9
+        python-version: 3.10
         auto-activate-base: False
     - name: Install requirements
       shell: powershell

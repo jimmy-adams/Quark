@@ -255,7 +255,7 @@ def bias_correction(model_input: str,
                     scale = scale * plus_bias / max_diff
                 bias_data_bc = bias_data_float + float_quant_diff_mean * scale
                 logger.debug(f'the bias_data_float max: {np.max(np.abs(bias_data_float))}')
-                logger.debug(f'the diff_mean max: {np.max(np.abs(float_quant_diff_mean*scale))}')
+                logger.debug(f'the diff_mean max: {np.max(np.abs(float_quant_diff_mean * scale))}')
                 quantized_data = None
                 if calibrate_method in [PowerOfTwoMethod.NonOverflow, PowerOfTwoMethod.MinMSE]:
                     symmetric = False if "ActivationSymmetric" not in extra_options else extra_options[

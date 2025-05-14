@@ -270,16 +270,16 @@ def ppl_eval_for_kv_cache(model: nn.Module, testenc: torch.Tensor, context_size:
         ppl -= logprobs
         num_tokens_generated += len(future_context)
 
-        print(f'Iteration {idx+1} of {n_patches} Intermediate '
+        print(f'Iteration {idx + 1} of {n_patches} Intermediate '
               'Estimates:\n'
-              f'\tCross-entropy_intermediate={ppl/num_tokens_generated}\n'
-              f'\tPerplexity_intermediate={math.exp(ppl/num_tokens_generated)}')
+              f'\tCross-entropy_intermediate={ppl / num_tokens_generated}\n'
+              f'\tPerplexity_intermediate={math.exp(ppl / num_tokens_generated)}')
 
     ending_time = datetime.datetime.now()
     print(f'Done @ {ending_time} after processing for '
-          f'{ending_time-starting_time} generated {num_tokens_generated} tokens.')
+          f'{ending_time - starting_time} generated {num_tokens_generated} tokens.')
     print(f'Integral Cross-Entropy={ppl} Average Cross-Entropy='
-          f'{ppl/num_tokens_generated} PPL={math.exp(ppl/num_tokens_generated)}')
+          f'{ppl / num_tokens_generated} PPL={math.exp(ppl / num_tokens_generated)}')
 
 
 def rouge_meteor_generations(args: argparse.Namespace, dataset: str, model: nn.Module, tokenizer: AutoTokenizer) -> Dict[str, str]:

@@ -90,7 +90,7 @@ class SimulateDPU(object):
         for node in self.model.graph.node:
             if node.op_type == 'HardSigmoid' and check_hard_sigmoid_condition(node) and self.should_simulate_node(node):
                 self.insert_mul(node, HARD_SIGMOID_SCALE)
-                logger.info(f"Found HardSigmoid node {node.name} with alpha={1./6.}. "
+                logger.info(f"Found HardSigmoid node {node.name} with alpha={1. / 6.}. "
                             f"Convert to DPU version.")
 
     def convert_avg_pool_to_dpu_version(self) -> None:
