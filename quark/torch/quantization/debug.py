@@ -5,7 +5,7 @@
 
 import numpy as np
 from functools import partial
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize
 from quark.shares.utils.log import ScreenLogger
 from pathlib import Path
 import json
@@ -15,6 +15,8 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 import torch
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
+from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.config.config import Config
 import torch.nn as nn
 from contextlib import contextmanager
 import os
@@ -440,3 +442,95 @@ def collect_quantization_statistics(model: nn.Module, dataloader: Optional[Union
     summarize_weight(stats, log_dir)
     if input_iterable is not None:
         summarize_activation(stats, log_dir)
+
+
+class QuantizerStatsHelper:
+
+    def __init__(self, quantizer: ScaledFakeQuantize, quantizer_type: str, module_name: str, summary: Dict[str, Any]):
+        assert isinstance(quantizer, ScaledFakeQuantize)
+        self.quantizer = quantizer
+        summary[quantizer_type] = {}
+        self.summary = summary[quantizer_type]
+        self.quantizer_type = quantizer_type
+        self.moudule_name = module_name
+
+    def get_scale_min_max(self) -> Tuple[Any, Any]:
+        return self.quantizer.scale.min().item(), self.quantizer.scale.max().item()
+
+    def check_scale(self) -> None:
+        self.summary['scale_shape'] = self.quantizer.scale.shape
+        self.summary['scale_dtype'] = str(self.quantizer.scale.dtype)
+
+        min_max = self.get_scale_min_max()
+        self.summary['scale_min_max'] = min_max
+        is_zero = min_max[0] == 0.0
+        if is_zero:
+            logger.warning(
+                f"{self.moudule_name + '.' + self.quantizer_type} has zero scale. This may lead to incorrect quantization."
+            )
+        self.summary['has_zero_scale'] = is_zero
+
+
+class ModuleStatsHelper:
+
+    def __init__(self, module_name: str, module: nn.Module, summary: Dict[str, Any]):
+        self.input_quantizer = None
+        self.weight_quantizer = None
+        self.output_quantizer = None
+        self.bias_quantizer = None
+
+        self.module = module
+
+        summary[module_name] = {}
+        self.summary = summary[module_name]
+
+        if module.input_quantizer is not None and isinstance(module.input_quantizer, ScaledFakeQuantize):
+            self.input_quantizer = QuantizerStatsHelper(module.input_quantizer, "_input_quantizer", module_name,
+                                                        self.summary)
+        if module.weight_quantizer is not None and isinstance(module.weight_quantizer, ScaledFakeQuantize):
+            self.weight_quantizer = QuantizerStatsHelper(module.weight_quantizer, "_weight_quantizer", module_name,
+                                                         self.summary)
+        if module.output_quantizer is not None and isinstance(module.output_quantizer, ScaledFakeQuantize):
+            self.output_quantizer = QuantizerStatsHelper(module.output_quantizer, "_output_quantizer", module_name,
+                                                         self.summary)
+        if module.bias_quantizer is not None and isinstance(module.bias_quantizer, ScaledFakeQuantize):
+            self.bias_quantizer = QuantizerStatsHelper(module.bias_quantizer, "_bias_quantizer", module_name,
+                                                       self.summary)
+
+    def check_scale(self) -> None:
+        self.summary['weight_shape'] = self.module.weight.shape
+        if self.module.bias is not None:
+            self.summary['bias_shape'] = self.module.bias.shape
+        if self.input_quantizer is not None:
+            self.input_quantizer.check_scale()
+        if self.weight_quantizer is not None:
+            self.weight_quantizer.check_scale()
+        if self.output_quantizer is not None:
+            self.output_quantizer.check_scale()
+        if self.bias_quantizer is not None:
+            self.bias_quantizer.check_scale()
+
+
+SCALE_DEBUG_DIR = './debug_scale'
+SCALE_STATS_FILE = 'scale_stats.json'
+CHECK_MODULE = QuantLinear
+
+
+def check_scale_stats(model: nn.Module, config: Config) -> None:
+    """
+    Check the scale of the model's quantizer.
+    """
+    summary = {}
+    summary['quantization_config'] = config.to_dict()
+    summary['scale_stats'] = {}
+    for module_name, module in model.named_modules():
+        if isinstance(module, CHECK_MODULE):
+            module_stats = ModuleStatsHelper(module_name, module, summary['scale_stats'])
+            module_stats.check_scale()
+
+    # save to file
+    os.makedirs(SCALE_DEBUG_DIR, exist_ok=True)
+    save_file = SCALE_DEBUG_DIR + '/' + SCALE_STATS_FILE
+    with open(save_file, 'w') as f:
+        json.dump(summary, f, indent=4)
+    logger.info(f"Saving scale stats to {save_file}")

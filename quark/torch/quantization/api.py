@@ -36,7 +36,7 @@ import os
 from pathlib import Path
 from collections import Counter
 
-from quark.torch.quantization.debug import insert_stats_hooks, collect_quantization_statistics
+from quark.torch.quantization.debug import (insert_stats_hooks, collect_quantization_statistics, check_scale_stats)
 
 __all__ = ["ModelQuantizer", "load_params"]
 
@@ -162,6 +162,10 @@ class ModelQuantizer:
 
             with insert_stats_hooks(model, stats, log_dir):
                 collect_quantization_statistics(model, dataloader, stats, log_dir)
+
+        # Check the scale of the quantized model.
+        if os.getenv("QUARK_CHECK_SCALE") == "1":
+            check_scale_stats(model, self.config)
 
         return model
 
