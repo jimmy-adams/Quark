@@ -266,10 +266,14 @@ def count_calibration_tokens(
                 if isinstance(data['input_ids'], torch.Tensor):
                     total_tokens += data['input_ids'].numel()
                 else:
-                    raise ValueError(f"Unsupported data type {type(data['input_ids'])}.")
+                    logger.warning("Counting calibration tokens, "
+                                   f"unsupported calibration data type {type(data['input_ids'])}, returning 0.")
+                    return 0
         elif isinstance(data, torch.Tensor):
             total_tokens += data.numel()
         else:
-            raise ValueError(f"Unsupported data type {type(data)}.")
+            logger.warning("Counting calibration tokens, "
+                           f"unsupported calibration data type {type(data)}, returning 0.")
+            return 0
 
     return total_tokens
