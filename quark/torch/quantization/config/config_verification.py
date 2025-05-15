@@ -82,7 +82,7 @@ def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
 
 
 # TODO: can be optimized
-def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[bool, bool, bool]:
+def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[bool, bool, bool, bool]:
     is_dynamic = True  # TODO: remove it
     is_weight_only = True
 
@@ -99,36 +99,42 @@ def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[b
                         Dtype.fp6_e3m2, Dtype.fp6_e2m3, Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.fp4, Dtype.int2
                 ] and spec.is_dynamic is False:
                     is_dynamic = False
-            if field.name in ["input_tensors", "output_tensors"] and spec.dtype not in [Dtype.float16, Dtype.bfloat16]:
-                is_weight_only = False
+                if field.name in ["input_tensors", "output_tensors"
+                                  ] and spec.dtype not in [Dtype.float16, Dtype.bfloat16]:
+                    is_weight_only = False
 
     if not is_weight_only:
         is_input_dynamic = True
         is_output_dynamic = True
+        is_input_contain_scale_per_tensor = False
+        is_output_contain_scale_per_tensor = False
         if quantization_config.input_tensors is not None:
-            specs = [quantization_config.input_tensors] \
+            specs_to_check = [quantization_config.input_tensors] \
                 if isinstance(quantization_config.input_tensors, QuantizationSpec) \
                 else quantization_config.input_tensors
-            # check whether the configurations list contains scale quantization and the quant qscheme is per_tensor
-            is_any_scale_per_tensor = any(spec.is_scale_quant and spec.qscheme == QSchemeType.per_tensor
-                                          for spec in specs if isinstance(spec, QuantizationSpec))
-            is_all_dynamic = all(spec.is_dynamic for spec in specs if isinstance(spec, QuantizationSpec))
-            is_input_dynamic = (not is_any_scale_per_tensor) and is_all_dynamic
+            is_input_dynamic = all(spec.is_dynamic for spec in specs_to_check if isinstance(spec, QuantizationSpec))
+            if not isinstance(quantization_config.input_tensors, QuantizationSpec):
+                is_input_contain_scale_per_tensor = any(spec.is_scale_quant and spec.qscheme == QSchemeType.per_tensor
+                                                        for spec in specs_to_check
+                                                        if isinstance(spec, QuantizationSpec))
 
         if quantization_config.output_tensors is not None:
-            specs = [quantization_config.output_tensors] \
+            specs_to_check = [quantization_config.output_tensors] \
                 if isinstance(quantization_config.output_tensors, QuantizationSpec) \
                 else quantization_config.output_tensors
-            is_any_scale_per_tensor = any(spec.is_scale_quant and spec.qscheme == QSchemeType.per_tensor
-                                          for spec in specs if isinstance(spec, QuantizationSpec))
-            is_all_dynamic = all(spec.is_dynamic for spec in specs if isinstance(spec, QuantizationSpec))
-            is_output_dynamic = (not is_any_scale_per_tensor) and is_all_dynamic
+            is_output_dynamic = all(spec.is_dynamic for spec in specs_to_check if isinstance(spec, QuantizationSpec))
+            if not isinstance(quantization_config.output_tensors, QuantizationSpec):
+                is_output_contain_scale_per_tensor = any(spec.is_scale_quant and spec.qscheme == QSchemeType.per_tensor
+                                                         for spec in specs_to_check
+                                                         if isinstance(spec, QuantizationSpec))
 
         is_act_dynamic = is_input_dynamic and is_output_dynamic
+        is_act_contain_scale_per_tensor = is_input_contain_scale_per_tensor or is_output_contain_scale_per_tensor
     else:
         is_act_dynamic = False
+        is_act_contain_scale_per_tensor = False
 
-    return is_dynamic, is_weight_only, is_act_dynamic
+    return is_dynamic, is_weight_only, is_act_dynamic, is_act_contain_scale_per_tensor
 
 
 def check_and_adjust_quant_config(quantization_config: QuantizationConfig) -> QuantizationConfig:

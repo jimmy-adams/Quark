@@ -65,6 +65,7 @@ class ModelQuantizer:
         self.is_all_dynamic: Optional[bool] = None
         self.is_weight_only: Optional[bool] = None
         self.is_act_dynamic: Optional[bool] = None
+        self.is_act_contain_scale_per_tensor: Optional[bool] = None
         self._is_accelerate: Optional[bool] = None
         self.multi_device: bool = multi_device
         self.init_config()
@@ -297,7 +298,7 @@ class ModelQuantizer:
         # just calib, turn off quantize
         if self.is_all_dynamic:  # TODO: to be deperated
             logger.info("Dynamic quantization, no calibration.")
-        elif self.is_weight_only or self.is_act_dynamic:
+        elif self.is_weight_only or (self.is_act_dynamic and not self.is_act_contain_scale_per_tensor):
             logger.info("Weight calibration start.")
             for module in model.modules():
                 if isinstance(module, ScaledFakeQuantize):
@@ -403,13 +404,13 @@ class ModelQuantizer:
                 quantization_config = getattr(config, field.name)
                 _config = check_and_adjust_quant_config(quantization_config)
                 setattr(self.config, field.name, _config)
-                self.is_all_dynamic, self.is_weight_only, self.is_act_dynamic = init_quantization_config(
-                    quantization_config)
+                self.is_all_dynamic, self.is_weight_only, self.is_act_dynamic, self.is_act_contain_scale_per_tensor = \
+                    init_quantization_config(quantization_config)
             elif field.name in ["layer_type_quant_config", "layer_quant_config"]:
                 quantization_config_list = getattr(config, field.name)
                 for quantization_config in quantization_config_list.values():
-                    self.is_all_dynamic, self.is_weight_only, self.is_act_dynamic = init_quantization_config(
-                        quantization_config)
+                    self.is_all_dynamic, self.is_weight_only, self.is_act_dynamic, self.is_act_contain_scale_per_tensor = \
+                        init_quantization_config(quantization_config)
 
         if self.is_weight_only:
             config_parsing_result = 'weight only quantization'
