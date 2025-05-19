@@ -278,6 +278,10 @@ def is_mul_node(n: torch.fx.Node) -> bool:
     return n.op == "call_function" and n.target in MUL_OPS
 
 
+def is_pixel_shuffle_node(n: torch.fx.Node) -> bool:
+    return n.op == "call_function" and n.target in [ops.aten.pixel_shuffle.default]
+
+
 # ------------------------QAT -----------------
 # During train, enable bn update
 # During eval, disable bn update

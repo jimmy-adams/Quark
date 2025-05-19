@@ -570,6 +570,53 @@ def test_hardtanh_annotation(tmpdir: str):
     torch.cuda.empty_cache()
 
 
+'''
+Test node annotate: pixel_shuffle
+'''
+class Tiny_Pixel_Shuffle_Model(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv2d = nn.Conv2d(3, 64, 3)
+        self.pixel_shuffle = nn.PixelShuffle(4)
+
+    def forward(self, x):
+        x = self.conv2d(x)   # input, weight, bias, output : 4
+        x = self.pixel_shuffle(x)  # output: 1
+        return x
+
+
+@use_temporary_directory
+def test_pixel_shuffle_annotation(tmpdir: str):
+    torch.cuda.empty_cache()
+    float_model = Tiny_Pixel_Shuffle_Model().to(torch_device).eval()
+    example_inputs = (torch.rand(2, 3, 10, 10).to(torch_device),)
+
+    fp_out = float_model(example_inputs[0])
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
+    out1 = graph_model.eval()(*example_inputs)
+    assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, out1)])
+
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [emp_quant_config, quant_config]:
+        quantizer = ModelQuantizer(each_quant_config)
+        graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+        quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
+        out_2 = quantized_model.eval()(*example_inputs)
+        if each_quant_config == emp_quant_config:
+            torch.allclose(out1, out_2)
+        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [5, 0]
+        opt_graph_module = quantizer.freeze(quantized_model.eval())
+        opt_graph_module(*example_inputs)
+        out_onnx_path = tmpdir + "/pixel_shuffle_annotate.onnx"
+        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
+        assert onnx_contains_op_num(out_onnx_path, "DepthToSpace") == 1
+        assert onnx_contains_op_num(out_onnx_path, "QuantizeLinear") in [5, 0]
+    torch.cuda.empty_cache()
+
+
 if __name__ == "__main__":
     torch.cuda.empty_cache()
     test_annotation()
@@ -579,4 +626,5 @@ if __name__ == "__main__":
     test_max_pooling_annotation()
     test_sum_annotation()
     test_hardtanh_annotation()
+    test_pixel_shuffle_annotation()
     torch.cuda.empty_cache()

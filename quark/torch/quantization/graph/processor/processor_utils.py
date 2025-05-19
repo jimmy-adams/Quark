@@ -12,7 +12,8 @@ from quark.torch.quantization.graph.torch_utils import is_relu_act_node, is_hard
     is_reshape_node, is_permute_node, is_squeeze_node, is_unsqueeze_node, is_conv_like_node, is_call_module_node, \
     is_cat_node, is_slice_node, is_layernorm_node, is_gelu_node, is_avg_pool2d_node, is_adaptive_avg_pool2d_node, \
     is_max_pool2d_node, is_math_arithmetic_node, is_mean_node, is_sum_node, is_clip_node, is_relu6_act_node, \
-    is_softmax_node, is_hardsigmoid_node, is_hardswish_node, is_leaky_relu_node, QUANT_LEAKY_RELU, QUANT_CONV_LIKE_MODULE, QUANT_ADAPTIVEAVGPOOL2D, QUANT_AVGPOOL2D
+    is_softmax_node, is_hardsigmoid_node, is_hardswish_node, is_leaky_relu_node, is_pixel_shuffle_node, \
+    QUANT_LEAKY_RELU, QUANT_CONV_LIKE_MODULE, QUANT_ADAPTIVEAVGPOOL2D, QUANT_AVGPOOL2D
 from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
 # from torch.fx.passes.utils.source_matcher_utils import (SourcePartition, get_source_partitions)
 # from torch.ao.quantization.fx.utils import get_new_attr_name_with_prefix
@@ -283,7 +284,8 @@ def _is_call_function_act_node(node: Node) -> bool:
 
 #  ------- check whether shape change function/module
 def _is_call_function_shape_change_node(node: Node) -> bool:
-    return is_permute_node(node) or is_reshape_node(node) or is_squeeze_node(node) or is_unsqueeze_node(node)
+    return is_permute_node(node) or is_reshape_node(node) or is_squeeze_node(node) or \
+        is_unsqueeze_node(node) or is_pixel_shuffle_node(node)
 
 
 #  ------- check whether pool2d function/module
