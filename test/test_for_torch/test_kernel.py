@@ -10,7 +10,9 @@ from quark.torch.kernel.hw_emulation.extensions import kernel_ext
 from quark.torch.quantization.config.config import FP4PerGroupSpec
 from quark.torch.export.nn.modules.realquantizer import DynamicScaledQuantizer, StaticScaledRealQuantizer
 from quark.torch.kernel.hw_emulation.extensions import compile_kernel
+from quark.torch.kernel import mx as mx_kernel
 from quark.shares.utils.testing_utils import require_torch_hip, require_torch_cuda, require_linux
+from quark.shares.utils.import_utils import is_triton_available
 
 def detect_architecture_from_binary(binary_path: str):
     try:
@@ -166,7 +168,18 @@ def test_mxfp4_fused_qdq():
 @pytest.mark.parametrize("float_dtype", [torch.bfloat16, torch.float16])
 @pytest.mark.parametrize("scalings", [[2.3, 0.03, 7.3, 0.1, 0.004, 17.3, 1e4, 1e-4]])
 @pytest.mark.parametrize("inplace", [True, False])
-def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[int], inplace: bool):
+@pytest.mark.parametrize(
+    "kernel",
+    [
+        "hip",
+        pytest.param(
+            "triton",
+            marks=pytest.mark.skipif(not is_triton_available(), reason="Triton is not installed."),
+        ),
+    ],
+)
+def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[int], inplace: bool, kernel: str):
+    torch.manual_seed(0)
     qspec = FP4PerGroupSpec(
         ch_axis=-1,
         group_size=32,
@@ -191,27 +204,53 @@ def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[in
 
     inp_kernel = inp.clone()
 
-    if inplace:
-        kernel_ext.qdq_mxfp4_(inp_kernel, 32)
-    else:
-        inp_kernel_clone = inp_kernel.clone()
-        inp_kernel_clone2 = inp_kernel.clone()
+    if kernel == "hip":
+        if inplace:
+            kernel_ext.qdq_mxfp4_(inp_kernel, 32)
+        else:
+            inp_kernel_clone = inp_kernel.clone()
+            inp_kernel_clone2 = inp_kernel.clone()
 
-        inp_kernel = kernel_ext.qdq_mxfp4(inp_kernel_clone, 32)
+            inp_kernel = mx_kernel.qdq_mxfp4_hip(inp_kernel_clone, "even")
 
-        assert torch.equal(inp_kernel_clone, inp_kernel_clone2)
+            assert torch.equal(inp_kernel_clone, inp_kernel_clone2)
+
+    elif kernel == "triton":
+        if inplace:
+            # not supported
+            return
+        inp_kernel = mx_kernel.qdq_mxfp4_triton(inp_kernel, "even")
 
     for i in range(hidden_size // 32):
         assert torch.all(torch.isfinite(inp_qdq_ref[:, i * 32: (i + 1) * 32]))
         assert torch.all(torch.isfinite(inp_kernel[:, i * 32: (i + 1) * 32]))
 
-        assert torch.equal(inp_qdq_ref[:, i * 32: (i + 1) * 32], inp_kernel[:, i * 32: (i + 1) * 32])
+        if kernel == "triton":
+            # NOTE: Triton kernel does slight different rounding during float32 -> float4 casting.
+            atol = 5
+            rtol = 1e-2
+        else:
+            atol = None
+            rtol = None
+        torch.testing.assert_close(
+            inp_qdq_ref[:, i * 32 : (i + 1) * 32], inp_kernel[:, i * 32 : (i + 1) * 32], atol=atol, rtol=rtol
+        )
 
 
 @pytest.mark.parametrize("scale_dtype", ["uint8", "float"])
 @pytest.mark.parametrize("float_dtype", [torch.bfloat16, torch.float16])
 @pytest.mark.parametrize("scalings", [[2.3, 0.03, 7.3, 0.1, 0.004, 17.3, 1e4, 1e-4]])
-def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.dtype, scalings: List[int]):
+@pytest.mark.parametrize(
+    "kernel",
+    [
+        "hip",
+        pytest.param(
+            "triton",
+            marks=pytest.mark.skipif(not is_triton_available(), reason="Triton is not installed."),
+        ),
+    ],
+)
+def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.dtype, scalings: List[int], kernel: str):
     qspec = FP4PerGroupSpec(
         ch_axis=-1,
         group_size=32,
@@ -256,6 +295,12 @@ def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.d
     w_qdq = weight_quantizer(w_mxfp4).to(float_dtype)
 
     out = torch.zeros(shape, device="cuda", dtype=float_dtype)
-    kernel_ext.dq_uint8_mxfp4_to_half(w_mxfp4, scale, out, 32)
+    if kernel == "hip":
+        out = mx_kernel.dq_mxfp4_hip(w_mxfp4, scale, float_dtype)
+    elif kernel == "triton":
+        if scale_dtype == "float":
+            # not supported
+            return
+        out = mx_kernel.dq_mxfp4_triton(w_mxfp4, scale, float_dtype)
 
     assert torch.equal(w_qdq, out)

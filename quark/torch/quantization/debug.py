@@ -33,6 +33,10 @@ SAVE_ACTIVATIONS_HISTOGRAM = os.environ.get("QUARK_DEBUG_ACT_HIST", None) == "1"
 DEBUG_INPUT_PICKLE = os.environ.get("QUARK_DEBUG_INPUT_PICKLE", None)
 DEBUG_NAN = os.environ.get("QUARK_DEBUG_NAN", None)
 
+# Selects the Q/DQ/QDQ implementation to use with mxfp4.
+# Available: "hip", "triton". Default is "hip".
+QUARK_MXFP4_IMPL = os.environ.get("QUARK_MXFP4_IMPL", "hip")
+
 
 def assert_no_nan(tensor: torch.Tensor, message: str) -> None:
     """

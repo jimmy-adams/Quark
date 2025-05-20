@@ -65,6 +65,7 @@ _accelerate_available, _ = _is_package_available("accelerate")  # pragma: no cov
 _transformers_available, _ = _is_package_available("transformers")  # pragma: no cover
 _matplotlib_available, _ = _is_package_available("matplotlib")  # pragma: no cover
 _safetensors_available, _ = _is_package_available("safetensors")  # pragma: no cover
+_triton_available, _ = _is_package_available("triton")  # pragma: no cover
 
 
 def is_torch_available() -> bool:  # pragma: no cover
@@ -93,3 +94,7 @@ def is_matplotlib_available() -> bool:  # pragma: no cover
 
 def is_safetensors_available() -> bool:  # pragma: no cover
     return _safetensors_available
+
+
+def is_triton_available() -> bool:  # pragma: no cover
+    return _triton_available
