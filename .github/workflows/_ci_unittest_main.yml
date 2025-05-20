@@ -10,7 +10,7 @@ on:
       onnxruntime-version:
         required: true
         type: string
-        description: "ONNX Runtime version (e.g. 1.17.0)"
+        description: "ONNX Runtime version (e.g. 1.21.1)"
       torch-version:
         required: true
         type: string

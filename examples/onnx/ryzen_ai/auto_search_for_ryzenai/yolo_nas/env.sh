@@ -3,7 +3,7 @@
 pip install super-gradients==3.7.1
 pip install numpy==1.26.0
 pip install onnx==1.17.0
-pip install onnxruntime==1.18.1
+pip install onnxruntime==1.19.2
 pip install onnxruntime_extensions==0.12.0
 pip install opencv-python==3.4.18.65
 
