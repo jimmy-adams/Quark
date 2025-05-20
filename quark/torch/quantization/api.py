@@ -16,7 +16,7 @@ from quark.torch.quantization.config.config_verification import check_and_adjust
 from quark.torch.quantization.model_transformation import process_model_transformation
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
-from quark.torch.quantization.graph.processor.processor import prepare_quant_model
+from quark.torch.quantization.graph.processor.processor import prepare_quant_model, post_calib_optimize
 from quark.torch.quantization.graph.processor.pre_check_befor_quant import check_supported_model_and_config
 from quark.torch.quantization.graph.processor.processor import post_quant_optimize
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
@@ -152,6 +152,9 @@ class ModelQuantizer:
 
         # Step4[optional]: Do calibration
         model = self._do_calibration(model, dataloader)
+
+        # Step5[optional]: Post calib optimization
+        model = self._do_post_calib_optimazation(model)
 
         # Optionally, collect statistics on the quantization errors over the network weights/activations.
         if os.environ.get("QUARK_DEBUG", None) is not None:
@@ -391,6 +394,27 @@ class ModelQuantizer:
                 elif isinstance(module, NonScaledFakeQuantize):
                     module.enable_fake_quant()
         return model
+
+    def _do_post_calib_optimazation(self, model: nn.Module) -> nn.Module:
+        '''
+        In some case:
+            1. After calibration: get weight, activation and bias scale
+            2. Some hw constrain need let: bias_scale = weight_scale * act_scale
+        After calibration, we need to do some optimization, and then perform QAT/export.
+        '''
+        if self.config.quant_mode is QuantizationMode.eager_mode:
+            # remain this API TODO
+            assert isinstance(model, nn.Module)
+            return model
+        elif self.config.quant_mode is QuantizationMode.fx_graph_mode:
+            '''
+            In calibration: observer will record tensor's distribution. Scale and ZP will be calculated.
+            In some hardware constrain case.
+                e.g. b_scale = w_scale * a_scale  (we need to modify bias_scale after calibration)
+            '''
+            assert isinstance(model, torch.fx.GraphModule)
+            model = post_calib_optimize(model)
+        return model  # type: ignore[no-any-return]
 
     def init_config(self) -> None:
         self.set_logging_level()  # set log level: default info

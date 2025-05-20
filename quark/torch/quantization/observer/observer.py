@@ -300,8 +300,8 @@ class PerTensorPowOf2MinMaxObserver(PerTensorMinMaxObserver):
 
     def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
         super().__init__(qspec, device)
-        assert qspec.dtype in [Dtype.int8,
-                               Dtype.uint8], "Currently PerTensorPowOf2Observer only support int8 and uint8 Dtype"
+        assert qspec.dtype in [Dtype.int8, Dtype.uint8,
+                               Dtype.int32], "Currently PerTensorPowOf2Observer only support int8 and uint8 Dtype"
 
     def _scale2pos(self, scale: torch.Tensor) -> torch.Tensor:
         """

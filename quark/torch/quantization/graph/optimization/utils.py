@@ -4,13 +4,16 @@
 #
 from torch.fx import GraphModule, Node
 import torch
-from typing import List
+from torch import nn
+from typing import List, Union
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_leakyrelu import QuantLeakyReLU
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPool2d, QuantAvgPool2d
+from quark.torch.quantization.graph.torch_utils import is_call_module_node
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, FreezedScaledFakeQuantize
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -61,3 +64,31 @@ def is_all_nodes_save_parameters(m: GraphModule, nodes: List[Node]) -> bool:
             is_parameters = False
             return is_parameters
     return is_parameters
+
+
+def is_quantizer_node(m: GraphModule, n: Node) -> bool:
+    if (not isinstance(n, Node)) or (not is_call_module_node(n)) or (not isinstance(getattr(
+            m, n.target), (FreezedScaledFakeQuantize, ScaledFakeQuantize))):
+        logger.warning("Node: {} not contain quantizer, please check".format(n.name))
+        return False
+    return True
+
+
+def is_quantizer(module: nn.Module) -> bool:
+    return isinstance(module, (FreezedScaledFakeQuantize, ScaledFakeQuantize))
+
+
+def get_quantizer_scale_pos(quantizer: Union[ScaledFakeQuantize, FreezedScaledFakeQuantize]) -> float:
+    '''
+    For a quantizer(ScaledFakeQuantize, FreezedScaledFakeQuantize)
+    examples:
+        scale:  0.5    -> pos = 1   as: 1 / (2**1) = 0.5
+        scale:  0.0625 -> pos = 4   as: 1 / (2 ** 4) = 0.0625
+    pos = log_2(1 / scale)
+    NOTE: only applies for pow of 2 format scale
+    '''
+    scale = quantizer.scale.detach().clone()
+    pos = torch.log2(1 / scale).item()
+    if pos % 1 != 0:
+        logger.warning("Note that Quantizer's scale: {} is not format of powof2".format(scale.item()))
+    return pos

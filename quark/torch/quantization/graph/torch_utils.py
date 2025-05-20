@@ -112,6 +112,10 @@ def is_conv_like_node(node: torch.fx.Node) -> bool:
     return node.target in LINEAR_OPS + CONV1D_OPS + CONV2D_OPS + CONV3D_OPS + CONVTRANSPOSE2D_OPS
 
 
+def is_call_function_node(node: torch.fx.Node) -> bool:
+    return node.op == "call_function"
+
+
 def is_call_module_node(node: torch.fx.Node) -> bool:
     return node.op == "call_module"
 

@@ -33,8 +33,8 @@ def verify_quantization_spec(any_config: Any) -> None:
 @log_errors
 def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
     if quantization_spec.dtype in [
-            Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6,
-            Dtype.mx9
+            Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.int32, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx,
+            Dtype.mx6, Dtype.mx9
     ]:
         if quantization_spec.is_dynamic is None:
             raise ValueError(
@@ -46,7 +46,7 @@ def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
             raise ValueError(
                 f"The qscheme cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
             )
-    if quantization_spec.dtype in [Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4]:
+    if quantization_spec.dtype in [Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.int32]:
         if quantization_spec.symmetric is None:
             raise ValueError(
                 f"The symmetric cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."

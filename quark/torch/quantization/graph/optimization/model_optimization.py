@@ -19,6 +19,7 @@ from quark.torch.quantization.graph.optimization.pre_quant.modify_reshape_param 
 from quark.torch.quantization.graph.torch_utils import MAX_POOL_2D_OP, AVG_POOL_2D_OP, ADAPTIVE_AVG_POOL_OP, SLICE_OP
 from quark.torch.quantization.nn.modules import QuantAdaptiveAvgPool2d, QuantAvgPool2d
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_post_qt_pass
+import quark.torch.quantization.graph.optimization.post_calib as opt_post_calib_pass
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassManager
 from quark.shares.utils.log import ScreenLogger
 
@@ -94,7 +95,17 @@ def apply_pre_hw_constrain_passes(model: torch.fx.GraphModule) -> torch.fx.Graph
 optimize function used during quantization
 ==========================================
 '''
-# TODO
+
+
+# after PTQ, we perform the optimization
+def apply_post_calib_optimize_passes(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
+    pass_manager = OptPassManager()
+    # 1. if bias is int32 quant format, then scale_bias = scale_w * scale_a , applied for conv/linear
+    pass_manager.add_pass(opt_post_calib_pass.AdjustBiasScaleQOPass())
+    model = pass_manager(model)
+    return model
+
+
 '''
 ==========================================
 optimize function used after quantization

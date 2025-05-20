@@ -201,8 +201,8 @@ class ScaledFakeQuantizeFunction(Function):
             zero_point = torch.tensor(0, dtype=torch.float8_e5m2)
             quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)
             return g.op("DequantizeLinear", quantized, scale, zero_point, axis_i=axis)
-        elif quant_dtype in ["int4", "uint4", "int8", "uint8"]:
-            if (quant_min, quant_max) not in [(0, 255), (-128, 127), (-8, 7), (0, 15)]:
+        elif quant_dtype in ["int4", "uint4", "int8", "uint8", "int32"]:
+            if (quant_min, quant_max) not in [(0, 255), (-128, 127), (-8, 7), (0, 15), (-2147483648, 2147483647)]:
                 raise errors.SymbolicValueError(
                     "For (quant_min, quant_max), ONNX allows only (0, 255), (-128, 127), (-8, 7) and (0, 15). "
                     f"Got ({quant_min}, {quant_max})", )

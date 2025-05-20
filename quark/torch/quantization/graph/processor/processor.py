@@ -8,7 +8,7 @@ from torch.fx import Node
 from typing import Callable, Optional, List
 from quark.torch.quantization.config.config import QuantizationConfig, Config
 # Graph
-from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, apply_pre_hw_constrain_passes, apply_post_hw_constrain_passes
+from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, apply_pre_hw_constrain_passes, apply_post_hw_constrain_passes, apply_post_calib_optimize_passes
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR, STATIC_OPS
 from quark.torch.quantization.graph.processor.processor_utils import propagate_annotation
@@ -21,7 +21,7 @@ from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 
-# TODO remove this code later
+# befor quant (befor inset the quantizer)
 def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
     model = trans_opsfunc_2_quant_module(model)
     if hw_constrain:
@@ -29,10 +29,25 @@ def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) 
     return model
 
 
+# After quant (After Calibration(PTQ) and befor the QAT)
+def post_calib_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
+    if hw_constrain:
+        model = apply_post_calib_optimize_passes(model)
+    model = _bound_inner_function(model)
+    return model
+
+
+# After the QAT/PTQ, the weight/bias/scale will not update further, before export to onnx
 def post_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
     logger.warning("Only after calibration/training and before convert to Onnx model, can use _post_quant_optimize()")
     if hw_constrain:
         model = apply_post_hw_constrain_passes(model)
+    return model
+
+
+def _bound_inner_function(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
+    model.freeze_model = types.MethodType(freeze_model, model)  # type: ignore [assignment]
+    model = allow_exported_model_train_eval(model)
     return model
 
 
@@ -132,8 +147,4 @@ def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx
     model = insert_quantizer(model)
 
     model.meta.update(original_graph_meta)
-    model.freeze_model = types.MethodType(freeze_model, model)  # type: ignore [assignment]
-
-    model = allow_exported_model_train_eval(model)
-
     return model

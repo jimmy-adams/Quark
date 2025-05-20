@@ -39,6 +39,7 @@ class Dtype(Enum):
 
     - `int8`: Signed 8-bit integer, range from -128 to 127.
     - `uint8`: Unsigned 8-bit integer, range from 0 to 255.
+    - `int32`: Signed 32-bit integer, range from -2**31 to 2**31 - 1.
     - `int4`: Signed 4-bit integer, range from -8 to 7.
     - `uint4`: Unsigned 4-bit integer, range from 0 to 15.
     - `bfloat16`: Bfloat16 format.
@@ -54,6 +55,7 @@ class Dtype(Enum):
     """
     int8 = "int8"
     uint8 = "uint8"
+    int32 = "int32"
     int4 = "int4"
     uint4 = "uint4"
     int2 = "int2"

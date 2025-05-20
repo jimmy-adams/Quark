@@ -3,15 +3,14 @@
 # SPDX-License-Identifier: MIT
 #
 import torch
-from torch import nn
 from torch.fx import GraphModule, Node
 from abc import abstractmethod
 from quark.torch.quantization.graph.optimization.utils import _copy_node_meta_info
 from quark.torch.quantization.graph.torch_utils import is_clip_node, is_cat_node, is_call_module_node, \
     is_hardsigmoid_node, is_mul_node, ADD_OPS, SUB_OPS, MUL_OPS, LINEAR_OPS, CONV2D_OPS, _STRATEGY_SHIFT_CUT_MODULE
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassBase
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, FreezedScaledFakeQuantize
-from typing import Union, List, Tuple, Any, Optional
+from quark.torch.quantization.graph.optimization.utils import is_quantizer_node, is_quantizer, get_quantizer_scale_pos
+from typing import List, Tuple, Any, Optional
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -22,36 +21,8 @@ __all__ = [
 ]
 
 
-def _get_quantizer_scale_pos(quantizer: Union[ScaledFakeQuantize, FreezedScaledFakeQuantize]) -> float:
-    '''
-    For a quantizer(ScaledFakeQuantize, FreezedScaledFakeQuantize)
-    examples:
-        scale:  0.5    -> pos = 1   as: 1 / (2**1) = 0.5
-        scale:  0.0625 -> pos = 4   as: 1 / (2 ** 4) = 0.0625
-    pos = log_2(1 / scale)
-    NOTE: only applies for pow of 2 format scale
-    '''
-    scale = quantizer.scale.detach().clone()
-    pos = torch.log2(1 / scale).item()
-    if pos % 1 != 0:
-        logger.warning("Note that Quantizer's scale: {} is not format of powof2".format(scale.item()))
-    return pos
-
-
-def _is_quantizer(module: nn.Module) -> bool:
-    return isinstance(module, (FreezedScaledFakeQuantize, ScaledFakeQuantize))
-
-
-def _check_contain_quantizer(m: GraphModule, n: Node) -> bool:
-    if (not isinstance(n, Node)) or (not is_call_module_node(n)) or (not isinstance(getattr(
-            m, n.target), (FreezedScaledFakeQuantize, ScaledFakeQuantize))):
-        logger.warning("Node: {} not contain quantizer, please check".format(n.name))
-        return False
-    return True
-
-
 def _is_has_one_user_and_followed_quantizer(m: GraphModule, n: Node) -> bool:
-    if len(n.users) != 1 or (not _check_contain_quantizer(m, next(iter(n.users)))):
+    if len(n.users) != 1 or (not is_quantizer_node(m, next(iter(n.users)))):
         logger.warning("node: {} user num != 1 or not followed by quantizer node, \
                         Please check whether meet the quant demand.".format(n.name))
         return False
@@ -61,7 +32,7 @@ def _is_has_one_user_and_followed_quantizer(m: GraphModule, n: Node) -> bool:
 def _get_out_quantizer_node(graph_module: GraphModule, node: Node, max_depth: int) -> Optional[Node]:
     if max_depth > 2:
         return None
-    if max_depth <= 2 and _check_contain_quantizer(graph_module, node):
+    if max_depth <= 2 and is_quantizer_node(graph_module, node):
         return node
     max_depth += 1
     if len(node.users) > 1:
@@ -171,7 +142,7 @@ class ApplyConstrain2ConcatQOPass(OptPassBase):
 
             skip_optimize_this_concat = False
             for input_node in cat_node.args[0]:
-                if not _check_contain_quantizer(m, input_node):
+                if not is_quantizer_node(m, input_node):
                     skip_optimize_this_concat = True
                     continue
                 input_quantizer = getattr(m, input_node.target)
@@ -239,7 +210,7 @@ class AlignSingleInOutScaleBase(OptPassBase):
             # Session 1: get the max scale from inputs & outputs
             output_node = next(iter(target_node.users))
             input_node = target_node.args[0]
-            if (not _check_contain_quantizer(m, input_node)):
+            if (not is_quantizer_node(m, input_node)):
                 logger.warning("Please check Node: {} is not quantizer Node".format(input_node.name))
                 continue
             output_quantizer = getattr(m, output_node.target)
@@ -288,7 +259,7 @@ class AlignSingleInOutModuleScaleQOPass(AlignSingleInOutScaleBase):
         self.target_module = modules
 
     def get_target_node(self, g: GraphModule, n: Node) -> bool:
-        if n.op == "call_module" and isinstance(
+        if is_call_module_node(n) and isinstance(
                 getattr(g, n.target),  # type: ignore[arg-type]
                 self.target_module) and _is_has_one_user_and_followed_quantizer(g, n):
             return True
@@ -324,7 +295,7 @@ class AdjustShiftReadQOPass(OptPassBase):
                 continue
             add_or_sub_node = n
             input_node_1, input_node_2 = add_or_sub_node.args[0], add_or_sub_node.args[1]
-            if (not _check_contain_quantizer(m, input_node_1)) or (not _check_contain_quantizer(m, input_node_2)):
+            if (not is_quantizer_node(m, input_node_1)) or (not is_quantizer_node(m, input_node_2)):
                 logger.warning("Node: {} input is not all quantizer".format(add_or_sub_node.name))
                 continue
 
@@ -335,8 +306,8 @@ class AdjustShiftReadQOPass(OptPassBase):
                 logger.warning(
                     "At present, for AMD NPU, only support Per-Tensor quantization, Please close hw optimization")
                 continue
-            input_pos1 = _get_quantizer_scale_pos(input_quantizer_1)
-            input_pos2 = _get_quantizer_scale_pos(input_quantizer_2)
+            input_pos1 = get_quantizer_scale_pos(input_quantizer_1)
+            input_pos2 = get_quantizer_scale_pos(input_quantizer_2)
             iposes = [input_pos1, input_pos2]
 
             sr = max(iposes) - min(iposes)
@@ -383,7 +354,7 @@ class AdjustShiftWriteQOPass(OptPassBase):
             input_node_1 = target_node.args[0]
             input_node_2 = target_node.args[1]
             output_node = next(iter(target_node.users))
-            if (not _check_contain_quantizer(m, input_node_1)) or (not _check_contain_quantizer(m, input_node_2)):
+            if (not is_quantizer_node(m, input_node_1)) or (not is_quantizer_node(m, input_node_2)):
                 logger.warning("AdjustShiftWrite Node: {} inputs not all quantizer".format(target_node.name))
                 continue
             input_quantizer_1 = getattr(m, input_node_1.target)
@@ -393,9 +364,9 @@ class AdjustShiftWriteQOPass(OptPassBase):
                     or output_quantizer.scale.numel() != 1:
                 logger.warning("For DPU version, only support Per-Tensor quantization, Please close hw optimization")
                 continue
-            input_pos1 = _get_quantizer_scale_pos(input_quantizer_1)
-            input_pos2 = _get_quantizer_scale_pos(input_quantizer_2)
-            output_pos = _get_quantizer_scale_pos(output_quantizer)
+            input_pos1 = get_quantizer_scale_pos(input_quantizer_1)
+            input_pos2 = get_quantizer_scale_pos(input_quantizer_2)
+            output_pos = get_quantizer_scale_pos(output_quantizer)
             inputposes = [input_pos1, input_pos2]
             new_sw = None
             if n.target in ADD_OPS:
@@ -453,7 +424,7 @@ class AdjustShiftBase(OptPassBase):
 
     def _is_conv_node(self, m: GraphModule, n: Node) -> bool:
         cond_1 = n.op == "call_function" and n.target in self._target_op
-        cond_2 = n.op == "call_module" and isinstance(getattr(m, n.target), self._target_md)  # type:ignore[arg-type]
+        cond_2 = is_call_module_node(n) and isinstance(getattr(m, n.target), self._target_md)  # type:ignore[arg-type]
         return cond_1 or cond_2
 
     def get_input_weight_output_quantizer(self, m: GraphModule, n: Node) -> Optional[List[Any]]:
@@ -462,7 +433,7 @@ class AdjustShiftBase(OptPassBase):
         conv_like_node = n
         # 1. get input quantizer
         i_or_i_qt_node = conv_like_node.args[0]
-        if (not isinstance(i_or_i_qt_node, Node)) or (not _check_contain_quantizer(m, i_or_i_qt_node)):
+        if (not isinstance(i_or_i_qt_node, Node)) or (not is_quantizer_node(m, i_or_i_qt_node)):
             logger.warning("AdjustShiftBase Skip as Node: {} args[0] is not Node/quantized.".format(
                 conv_like_node.name))
             return None
@@ -471,7 +442,7 @@ class AdjustShiftBase(OptPassBase):
         # 2. get weight quantizer
         if conv_like_node.op == "call_function":
             w_or_w_qt_node = conv_like_node.args[1]
-            if (not isinstance(w_or_w_qt_node, Node)) or (not _check_contain_quantizer(m, w_or_w_qt_node)):
+            if (not isinstance(w_or_w_qt_node, Node)) or (not is_quantizer_node(m, w_or_w_qt_node)):
                 logger.warning("AdjustShiftBase Skip as Node: {} args[1] is not Node/quantized".format(
                     conv_like_node.name))
                 return None
@@ -479,7 +450,7 @@ class AdjustShiftBase(OptPassBase):
         else:
             conv_like_module = getattr(m, conv_like_node.target)  # type:ignore
             weight_quantizer = conv_like_module._weight_quantizer
-            if (weight_quantizer is None) or (not _is_quantizer(weight_quantizer)):
+            if (weight_quantizer is None) or (not is_quantizer(weight_quantizer)):
                 logger.warning("AdjustShiftBase Skip as Node: {} weight are not quantized".format(conv_like_node.name))
                 return None
         # 3. get output quantizer
@@ -518,9 +489,9 @@ class AdjustShiftCutQOPass(AdjustShiftBase):
                                 not appliable for NPU deploy, skip")
                 continue
             # get pos
-            ipos = _get_quantizer_scale_pos(input_quantizer)
-            wpos = _get_quantizer_scale_pos(weight_quantizer)
-            opos = _get_quantizer_scale_pos(output_quantizer)
+            ipos = get_quantizer_scale_pos(input_quantizer)
+            wpos = get_quantizer_scale_pos(weight_quantizer)
+            opos = get_quantizer_scale_pos(output_quantizer)
             min_sc = 0
             max_sc = 16
             sc = wpos + ipos - opos
@@ -561,7 +532,7 @@ class AdjustShiftBiasQOPass(AdjustShiftBase):
             # get bias quantizer
             if conv_like_node.op == "call_function":
                 b_or_b_qt_node = conv_like_node.args[2] if len(conv_like_node.args) >= 3 else None
-                if (b_or_b_qt_node is None) or (not _check_contain_quantizer(m, b_or_b_qt_node)):
+                if (b_or_b_qt_node is None) or (not is_quantizer_node(m, b_or_b_qt_node)):
                     logger.warning("AdjustShiftBiasQOPass Skip as Node: {} bias is not quantized".format(
                         conv_like_node.name))
                     continue
@@ -569,7 +540,7 @@ class AdjustShiftBiasQOPass(AdjustShiftBase):
             else:
                 conv_like_module = getattr(m, conv_like_node.target)
                 bias_quantizer = conv_like_module._bias_quantizer
-                if (bias_quantizer is None) or (not _is_quantizer(bias_quantizer)):
+                if (bias_quantizer is None) or (not is_quantizer(bias_quantizer)):
                     logger.warning("AdjustShiftBias Skip as Node: {} bias is not quantized".format(conv_like_node.name))
                     continue
             if input_quantizer.scale.numel() != 1 or weight_quantizer.scale.numel(
@@ -578,10 +549,10 @@ class AdjustShiftBiasQOPass(AdjustShiftBase):
                                 not appliable for NPU deploy, skip")
                 continue
 
-            ipos = _get_quantizer_scale_pos(input_quantizer)
-            wpos = _get_quantizer_scale_pos(weight_quantizer)
-            opos = _get_quantizer_scale_pos(output_quantizer)
-            bpos = _get_quantizer_scale_pos(bias_quantizer)
+            ipos = get_quantizer_scale_pos(input_quantizer)
+            wpos = get_quantizer_scale_pos(weight_quantizer)
+            opos = get_quantizer_scale_pos(output_quantizer)
+            bpos = get_quantizer_scale_pos(bias_quantizer)
 
             shift_cut = wpos + ipos - opos
             min_sb = min(0, -(24 - (8 + shift_cut)))
@@ -630,8 +601,8 @@ class AdjustHardSigmoidQOPass(OptPassBase):
             i_qt_node = hardsigmoid_node.args[0]
             o_qt_node = _get_out_quantizer_node(m, hardsigmoid_node, 0)
 
-            if (not isinstance(i_qt_node, Node)) or (not isinstance(o_qt_node, Node)) or (not _check_contain_quantizer(m, i_qt_node)) or\
-                    (not _check_contain_quantizer(m, o_qt_node)):
+            if (not isinstance(i_qt_node, Node)) or (not isinstance(o_qt_node, Node)) or (not is_quantizer_node(m, i_qt_node)) or\
+                    (not is_quantizer_node(m, o_qt_node)):
                 logger.warning(
                     "AdjustHardSigmoid for node: {}, scale is not single scale, skip optimize for NPU".format(
                         hardsigmoid_node.name))
@@ -644,8 +615,8 @@ class AdjustHardSigmoidQOPass(OptPassBase):
                     "AdjustHardSigmoid for node: {}, scale is not single scale, skip optimize for NPU".format(
                         hardsigmoid_node.name))
                 continue
-            ipos = _get_quantizer_scale_pos(input_quantizer)
-            opos = _get_quantizer_scale_pos(output_quantizer)
+            ipos = get_quantizer_scale_pos(input_quantizer)
+            opos = get_quantizer_scale_pos(output_quantizer)
 
             new_ipos = ipos if ipos > 0 else 0
             new_ipos = new_ipos if new_ipos <= 15 else 15
@@ -727,7 +698,7 @@ class AdjustShiftSwishQOPass(OptPassBase):
                 continue
             mul_node = n
             input_1, input_2 = mul_node.args[0], mul_node.args[1]
-            if (not _check_contain_quantizer(m, input_1)) or (not _check_contain_quantizer(m, input_2)):
+            if (not is_quantizer_node(m, input_1)) or (not is_quantizer_node(m, input_2)):
                 logger.warning("Node: {} input is not all quantizer".format(mul_node.name))
                 continue
 
@@ -744,9 +715,9 @@ class AdjustShiftSwishQOPass(OptPassBase):
                     "AdjustShiftSwish, for AMD NPU, only support Per-Tensor quantization, Please close hw optimization")
                 continue
 
-            ipos0 = _get_quantizer_scale_pos(input_1_quantizer)
-            ipos1 = _get_quantizer_scale_pos(input_2_quantizer)
-            opos = _get_quantizer_scale_pos(output_quantizer)
+            ipos0 = get_quantizer_scale_pos(input_1_quantizer)
+            ipos1 = get_quantizer_scale_pos(input_2_quantizer)
+            opos = get_quantizer_scale_pos(output_quantizer)
             min_sh, max_sh = 0, 15
             shift_swish = ipos0 + ipos1 - opos
             new_opos = opos
@@ -782,7 +753,7 @@ class ConvertHardSigmoidDpuVersionQOPass(OptPassBase):
             hardsigmoid_node = n
             input_node = hardsigmoid_node.args[0]
             output_node = next(iter(hardsigmoid_node.users))
-            if (not _check_contain_quantizer(m, input_node)):
+            if (not is_quantizer_node(m, input_node)):
                 logger.warning("Node: {} input is not all quantizer".format(hardsigmoid_node.name))
                 continue
             input_quantizer = getattr(m, input_node.target)

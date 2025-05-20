@@ -320,7 +320,8 @@ def test_quant_res18_and_export(tmpdir: str):
         if isinstance(module, ScaledFakeQuantize):
             module.disable_observer()
             module.enable_fake_quant()
-
+    from quark.torch.quantization.graph.processor.processor import _bound_inner_function
+    prepared_model = _bound_inner_function(prepared_model)
     freezeded_model = quantizer.freeze(prepared_model)
 
     # ===========================test onnx ===========================
@@ -439,6 +440,6 @@ def test_transposebn_2_uantConvTransposeBatchNorm2d_strategy(tmpdir: str):
 if __name__ == "__main__":
     torch.cuda.empty_cache()
     test_replace_convbn_to_qt_convnb()
-    # test_quant_res18_and_export()
-    # test_transposebn_2_uantConvTransposeBatchNorm2d_strategy()
+    test_quant_res18_and_export()
+    test_transposebn_2_uantConvTransposeBatchNorm2d_strategy()
     torch.cuda.empty_cache()

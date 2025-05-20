@@ -9,6 +9,7 @@ import math
 sys.path.append("..")
 import torch
 import onnx
+import copy
 import torch.nn as nn
 from torch.fx import GraphModule
 from torch._export import capture_pre_autograd_graph
@@ -29,10 +30,10 @@ from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
 from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_after_qt
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_befor_qt
+from quark.torch.quantization.graph.optimization.post_calib import AdjustBiasScaleQOPass
 from quark.torch.quantization.graph.optimization.pre_quant.fold_bn_after_concat import fold_bn_after_concat
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
 from quark.shares.utils.log import ScreenLogger
-
 
 logger = ScreenLogger(__name__)
 
@@ -144,6 +145,7 @@ class TinyShareLinearModel(nn.Module):
         x1 = self.relu(self.linear(torch.flatten(self.pool(x1), 1)))
         x2 = self.relu(self.linear(torch.flatten(self.pool(x2), 1)))
         return x1, x2
+
 
 @retry_flaky_test()
 def test_use_over_once_module_optim():
@@ -257,6 +259,7 @@ class TinyShareWeightModel(nn.Module):
         x = self.linear(x)  # quantizer: w, b, output -> 3
         return x
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_torch_module_used_over_once_optim_strategy(tmpdir: str):
@@ -356,6 +359,7 @@ class TinyConvertBn2ConvModel(nn.Module):
         x = self.bn_1(x)  # w, b, out
         return x
 
+
 @retry_flaky_test()
 def test_torch_sg_bn2d_to_conv2d_optim_strategy():
     '''
@@ -417,6 +421,7 @@ class Tiny_Convert_Clip_To_Relu(nn.Module):
         x = torch.clamp(x, -0.5, 1)
         x = torch.clamp_(x, -0.2, 1)
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -488,6 +493,7 @@ class TinyMean2GAP(nn.Module):
         # input output weight, bias -> 4
         x8 = torch.mean(x8, dim=(3, -2), keepdim=True)
         return x0, x1, x2, x3, x4, x5, x6, x7, x8
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -571,6 +577,7 @@ class TinyConvertSplit2Slice(nn.Module):
         x22 = torch.cat([x17, x18, x19, x20], dim=-1)  # out
 
         return x11, x12, x21, x22
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -672,6 +679,7 @@ class Tiny_Fold_Batch_Norm_After_Concat_Model(nn.Module):
         x = self.bn2(x)
         return x
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_torch_fold_bn_after_concat_strategy(tmpdir: str):
@@ -771,6 +779,7 @@ class Tiny_Bn_After_Concat_Not_Fold_Model(nn.Module):
         x = torch.cat([x, x3], dim=1)  # outout : 1
         return x
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_not_fold_bn_after_concat_strategy(tmpdir: str):
@@ -832,6 +841,7 @@ class Tiny_LayerNorm_Model(nn.Module):
         x = self.linear1(x)
         return x
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_torch_layerNorm_strategy(tmpdir: str):
@@ -873,6 +883,7 @@ class Tiny_Fuse_Gelu_Model(nn.Module):
     def forward(self, x):
         x = self.conv(x)  # input, weight, bias
         return self.gelu(x)  # output
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -921,6 +932,7 @@ class Tiny_Split_Large_Kernel_Pool_Model(nn.Module):
         x2 = self.pool(x2)  # output1, output2 -> 2
         x = torch.cat([x1, x2], dim=1)  # output-> 1
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -987,6 +999,7 @@ class Slice_Tensor_Model(nn.Module):
         x2 = x2[0:4, :, :, 6:8, 6:8]  # 3
         return x0, x1, x2
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_torch_delete_slice_strategy(tmpdir: str):
@@ -1048,6 +1061,7 @@ class Tiny_Sigmoid_2_Hardsigmoid_Model(nn.Module):
         x = self.sigmoid(x)  # o,
         x = self.hardsigmoid(x)  # o
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -1113,6 +1127,7 @@ class Tiny_Silu_2_Hardsigmoid_Model(nn.Module):
         x = self.silu(x)  # hardsigmoid out, out
         x = self.hardswish(x)  # o
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -1195,6 +1210,7 @@ class Tiny_AdaptiveAvgPool2d_Model(nn.Module):
         x6 = self.conv2d(x6)  # 15 * 15 size  # in, out, w, b,
         x6 = self.adaptiveavgpool2d(x6)  # o
         return x1, x2, x3, x4, x5, x6
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -1287,6 +1303,7 @@ class TinyAveragePool2QuantQveragePool(nn.Module):
         x5 = self.avgpool6(x)  # out,
         return x0, x1, x2, x3, x4, x5
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_torch_avgpool2d_2_qtavgpool2d_strategy(tmpdir: str):
@@ -1350,6 +1367,7 @@ class TinyLeakyReluModel(nn.Module):
         x = self.conv(x)  # input, w, bias
         x = self.leakyrelu(x)  # out,
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -1416,6 +1434,7 @@ class TinyConcatModel(nn.Module):
         x = torch.concat([x1, x2], dim=1)
         x = self.conv(x)
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -1488,6 +1507,7 @@ class TinySingleInOutModel(nn.Module):
         x = self.relu(x)
         x = self.sigmoid(x)
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -1570,6 +1590,7 @@ class TinySingleInOutAvgpool2dModel(nn.Module):
         x = self.adaptive_pool(x)
         return x
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_torch_align_single_in_out_module_strategy(tmpdir: str):
@@ -1643,6 +1664,7 @@ class TinyAddModel(nn.Module):
         x2 = self.relu6(x)
         x = x1 + x2
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -1723,6 +1745,7 @@ class TinyAddMULAdjustWriteModel(nn.Module):
         x = self.avgpool(x)  # out
         x = x * 10  # scale, out
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -1809,6 +1832,7 @@ class TinyAdjustShiftCutModel(nn.Module):
         x = torch.nn.functional.conv2d(x, weight=self.proj_conv)  # weight, out
         return x
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_torch_adjust_shift_cut_strategy(tmpdir: str):
@@ -1886,6 +1910,7 @@ class TinyAdjustShiftBiasModel(nn.Module):
         x = torch.nn.functional.conv2d(x, weight=self.proj_conv, bias=self.bias)  # weight, bias, out
         return x
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_torch_adjust_shift_bias_strategy(tmpdir: str):
@@ -1956,6 +1981,7 @@ class TinyAdjustHardSigmoidModel(nn.Module):
         x = self.pool(x)  # out
         x = self.sigmoid(x)  # out
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -2030,6 +2056,7 @@ class TinyAdjustShiftSwishModel(nn.Module):
         x3 = torch.nn.functional.relu(x3)  # out
         x = x * x3  # out
         return x
+
 
 @retry_flaky_test()
 @use_temporary_directory
@@ -2108,6 +2135,7 @@ class TinySigmoidModel(nn.Module):
         x = self.sigmoid(x)
         return x
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_torch_convert_hard_sigmoid_dpu_strategy(tmpdir: str):
@@ -2174,6 +2202,7 @@ class TinySiLUModel(nn.Module):
         x = self.silu(x)  # sigmoid_out, out
         return x
 
+
 @retry_flaky_test()
 @use_temporary_directory
 def test_torch_convert_silu_strategy(tmpdir: str):
@@ -2220,34 +2249,138 @@ def test_torch_convert_silu_strategy(tmpdir: str):
     torch.cuda.empty_cache()
 
 
+# ============================test_torch_bias_int32_strategy=================
+# conddition:
+#    1. if bias -> int32 format quant -> then -> bias_scale = weight_scale * activation_scale
+
+INT8_PER_TENSOR_SPEC_W_A = QuantizationSpec(dtype=Dtype.int8,
+                                            qscheme=QSchemeType.per_tensor,
+                                            observer_cls=PerTensorPowOf2MinMaxObserver,
+                                            symmetric=True,
+                                            scale_type=ScaleType.float,
+                                            round_method=RoundType.half_even,
+                                            is_dynamic=False)
+INT8_PER_TENSOR_SPEC_BIAS = QuantizationSpec(dtype=Dtype.int32,
+                                             qscheme=QSchemeType.per_tensor,
+                                             observer_cls=PerTensorPowOf2MinMaxObserver,
+                                             symmetric=True,
+                                             scale_type=ScaleType.float,
+                                             round_method=RoundType.half_even,
+                                             is_dynamic=False)
+quant_tensor_W_A_8_B_32_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC_W_A,
+                                                    output_tensors=INT8_PER_TENSOR_SPEC_W_A,
+                                                    weight=INT8_PER_TENSOR_SPEC_W_A,
+                                                    bias=INT8_PER_TENSOR_SPEC_BIAS)
+quant_W_A_8_B_32_config = Config(global_quant_config=quant_tensor_W_A_8_B_32_config,
+                                 quant_mode=QuantizationMode.fx_graph_mode)
+
+
+class TinyCONVModel(nn.Module):
+
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Conv2d(3, 8, 1)
+
+    def forward(self, x):
+        x = self.conv(x)  # input, weight, bias,
+        return x
+
+
+@retry_flaky_test()
+@use_temporary_directory
+def test_torch_bias_int32_strategy(tmpdir: str):
+    torch.cuda.empty_cache()
+    float_model = TinyCONVModel().to(torch_device).eval()
+    example_inputs = (torch.rand(1, 3, 28, 28).to(torch_device), )
+    fp_out = float_model(*example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    gp_out = graph_model(*example_inputs)
+    assert torch.allclose(fp_out, gp_out)
+    opt_model_func = AdjustBiasScaleQOPass()
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [quant_W_A_8_B_32_config, emp_quant_config]:
+        unify_quantizer = ModelQuantizer(each_quant_config)
+        fx_quantizer = FxGraphQuantizer(each_quant_config)
+        for quantizer in [unify_quantizer, fx_quantizer]:
+            graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
+            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
+            input_models = [graph_model_1, graph_model_2]
+            if isinstance(quantizer, FxGraphQuantizer):
+                input_models.append(float_model)
+            for each_format_model in input_models:
+                input_args = {
+                    "model": each_format_model,
+                    "args": example_inputs,
+                    'calibdata': [example_inputs[0]]
+                } if isinstance(quantizer, FxGraphQuantizer) else {
+                    "model": each_format_model,
+                    'dataloader': [example_inputs[0]]
+                }
+                quantized_model = quantizer.quantize_model(**input_args)
+                quantized_model(example_inputs[0])
+                copyed_quantized_model = copy.deepcopy(quantized_model)
+                assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [4, 0]
+                if fx_contain_module_num(quantized_model, ScaledFakeQuantize):
+                    # Norm Path
+                    act_quantizer = quantized_model.fake_quantizer_0
+                    conv_w_quantizer = quantized_model.conv2d_quantized_module._weight_quantizer
+                    conv_b_quantizer = quantized_model.conv2d_quantized_module._bias_quantizer
+                    assert act_quantizer.scale.numel() == 1 and conv_w_quantizer.scale.numel(
+                    ) == 1 and conv_b_quantizer.scale.numel() == 1
+                    assert act_quantizer.scale.item() * conv_w_quantizer.scale.item() == conv_b_quantizer.scale.item()
+                    conv_b_quantizer.scale.fill_(act_quantizer.scale.item())
+                    opt_graph = opt_model_func(quantized_model)
+                    assert act_quantizer.scale.detach().clone() * conv_w_quantizer.scale.detach().clone(
+                    ) == conv_b_quantizer.scale.detach().clone()
+                    # change to int8
+                    opt_graph.conv2d_quantized_module._bias_quantizer.dtype = Dtype.int8
+                    opt_graph = opt_model_func(opt_graph)
+                    opt_graph.conv2d_quantized_module._bias_quantizer.dtype = Dtype.int32
+                    # act quantizer is num a single scale
+                    opt_graph.fake_quantizer_0.scale = torch.tensor([1.0, 2.0])
+                    opt_graph = opt_model_func(opt_graph)
+                    # act & weight quantizer is missing
+                    opt_graph.fake_quantizer_0 = nn.Identity()
+                    opt_graph.conv2d_quantized_module._weight_quantizer = nn.Identity()
+                    opt_graph = opt_model_func(opt_graph)
+                onnx_dir = tmpdir + "/module_bias_int32.onnx"
+                # freeze_model = quantizer.freeze(copyed_quantized_model.eval())
+                torch.onnx.export(copyed_quantized_model.eval(), example_inputs, onnx_dir)
+                assert onnx_contains_op_num(onnx_dir, "QuantizeLinear") in [4, 0]
+    torch.cuda.empty_cache()
+
+
 if __name__ == "__main__":
     torch.cuda.empty_cache()
-    test_use_over_once_module_optim()
-    test_torch_module_used_over_once_optim_strategy()
-    test_torch_sg_bn2d_to_conv2d_optim_strategy()
-    test_torch_clip_2_relu_optim_strategy()
-    test_mean_2_pooling_strategy()
-    test_torch_convert_split_2_slice_strategy()
-    test_torch_fold_bn_after_concat_strategy()
-    test_not_fold_bn_after_concat_strategy()
-    test_torch_layerNorm_strategy()
-    test_torch_fuse_gelu_strategy()
-    test_torch_split_large_kernel_pool_strategy()
-    test_torch_delete_slice_strategy()
-    test_torch_sigmoid_2_hardsigmoid_strategy()
-    test_torch_silu_2_hardswish_strategy()
-    test_torch_adaptiveavgpool2d_2_qtadaptiveavgpool2d_strategy()
-    test_torch_avgpool2d_2_qtavgpool2d_strategy()
-    test_torch_leakyrelu_2_qtleakyrelu_strategy()
-    test_torch_postquant_concat_strategy()
-    test_torch_align_single_in_out_strategy()
-    test_torch_align_single_in_out_module_strategy()
-    test_torch_adjust_shift_read_strategy()
-    test_torch_adjust_shift_write_strategy()
-    test_torch_adjust_shift_cut_strategy()
-    test_torch_adjust_shift_bias_strategy()
-    test_torch_adjust_hard_sigmoid_strategy()
-    test_torch_adjust_shift_swishd_strategy()
-    test_torch_convert_hard_sigmoid_dpu_strategy()
-    test_torch_convert_silu_strategy()
+    # test_use_over_once_module_optim()
+    # test_torch_module_used_over_once_optim_strategy()
+    # test_torch_sg_bn2d_to_conv2d_optim_strategy()
+    # test_torch_clip_2_relu_optim_strategy()
+    # test_mean_2_pooling_strategy()
+    # test_torch_convert_split_2_slice_strategy()
+    # test_torch_fold_bn_after_concat_strategy()
+    # test_not_fold_bn_after_concat_strategy()
+    # test_torch_layerNorm_strategy()
+    # test_torch_fuse_gelu_strategy()
+    # test_torch_split_large_kernel_pool_strategy()
+    # test_torch_delete_slice_strategy()
+    # test_torch_sigmoid_2_hardsigmoid_strategy()
+    # test_torch_silu_2_hardswish_strategy()
+    # test_torch_adaptiveavgpool2d_2_qtadaptiveavgpool2d_strategy()
+    # test_torch_avgpool2d_2_qtavgpool2d_strategy()
+    # test_torch_leakyrelu_2_qtleakyrelu_strategy()
+    # test_torch_postquant_concat_strategy()
+    # test_torch_align_single_in_out_strategy()
+    # test_torch_align_single_in_out_module_strategy()
+    # test_torch_adjust_shift_read_strategy()
+    # test_torch_adjust_shift_write_strategy()
+    # test_torch_adjust_shift_cut_strategy()
+    # test_torch_adjust_shift_bias_strategy()
+    # test_torch_adjust_hard_sigmoid_strategy()
+    # test_torch_adjust_shift_swishd_strategy()
+    # test_torch_convert_hard_sigmoid_dpu_strategy()
+    # test_torch_convert_silu_strategy()
+    test_torch_bias_int32_strategy()
     torch.cuda.empty_cache()
