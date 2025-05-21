@@ -1,3 +1,5 @@
+#ifdef USE_CUDA
+
 #include <cuda_runtime.h>
 #include <cuda_fp16.h>
 #include <cstdint>
@@ -154,4 +156,5 @@ inline __device__ __nv_bfloat16 e8m0_to_half(uint8_t scale) {
     return scale_half;
 }
 
+#endif
 #endif
