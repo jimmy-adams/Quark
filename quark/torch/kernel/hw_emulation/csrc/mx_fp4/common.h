@@ -50,62 +50,74 @@ __device__ float bf16_or_half_to_float(const T x);
 template <typename T>
 __device__ T shfl_xor_bf16_or_half(T x, int laneMask);
 
-template <>
-__device__ int bf16_or_half2int_rn(const __half h) {
-    return __half2int_rn(h);
-}
-
 template<typename float_type, typename scale_type>
 __device__ float_type e8m0_to_half(scale_type scale);
 
+// Definitions
+
 template <>
-__device__ int bf16_or_half2int_rn(const __nv_bfloat16 h) {
+inline __device__ int bf16_or_half2int_rn(const __half h) {
+    return __half2int_rn(h);
+}
+
+template <>
+inline __device__ int bf16_or_half2int_rn(const __nv_bfloat16 h) {
     // __bfloat162int_rn is not implemented in ROCm hip/amd_detail/amd_hip_bf16.h.
     return __float2int_rn(__bfloat162float(h));
 }
 
 template <>
-__device__ __half float_to_bf16_or_half(const float x) {
+inline __device__ __half float_to_bf16_or_half(const float x) {
     return __float2half(x);
 }
 
 template <>
-__device__ __nv_bfloat16 float_to_bf16_or_half(const float x) {
+inline __device__ __nv_bfloat16 float_to_bf16_or_half(const float x) {
     return __float2bfloat16(x);
 }
 
 template <>
-__device__ float bf16_or_half_to_float(const __half x) {
+inline __device__ float bf16_or_half_to_float(const __half x) {
     return __half2float(x);
 }
 
 template <>
-__device__ float bf16_or_half_to_float(const __nv_bfloat16 x) {
+inline  __device__ float bf16_or_half_to_float(const __nv_bfloat16 x) {
     return __bfloat162float(x);
 }
 
 template <>
-__device__ __half shfl_xor_bf16_or_half(__half x, int laneMask) {
+inline __device__ __half shfl_xor_bf16_or_half(__half x, int laneMask) {
+#if defined USE_ROCM
+    // `__shfl_xor_sync` does not exist for float16 in rocm 6.3.
     return __shfl_xor(x, laneMask);
+#else
+    return __shfl_xor_sync(0xffffffff, x, laneMask);
+#endif
 }
 
 template <>
-__device__ __nv_bfloat16 shfl_xor_bf16_or_half(__nv_bfloat16 x, int laneMask) {
+inline __device__ __nv_bfloat16 shfl_xor_bf16_or_half(__nv_bfloat16 x, int laneMask) {
+#if defined USE_ROCM
+    // `__shfl_xor_sync` does not exist for float16 in rocm 6.3.
     return __ushort_as_bfloat16(__shfl_xor(__bfloat16_as_ushort(x), laneMask));
+#else
+    return __ushort_as_bfloat16(__shfl_xor_sync(0xffffffff, __bfloat16_as_ushort(x), laneMask));
+#endif
 }
 
 template <>
-__device__ __half e8m0_to_half(__half scale) {
+inline __device__ __half e8m0_to_half(__half scale) {
     return scale;
 }
 
 template <>
-__device__ __nv_bfloat16 e8m0_to_half(__nv_bfloat16 scale) {
+inline __device__ __nv_bfloat16 e8m0_to_half(__nv_bfloat16 scale) {
     return scale;
 }
 
 template <>
-__device__ __half e8m0_to_half(uint8_t scale) {
+inline __device__ __half e8m0_to_half(uint8_t scale) {
     int16_t scale_exp = (int16_t)scale - 127;
 
     int16_t scale_biased = scale_exp + FLOAT16_EXP_BIAS;
@@ -128,7 +140,7 @@ __device__ __half e8m0_to_half(uint8_t scale) {
 }
 
 template <>
-__device__ __nv_bfloat16 e8m0_to_half(uint8_t scale) {
+inline __device__ __nv_bfloat16 e8m0_to_half(uint8_t scale) {
     int16_t scale_exp = (int16_t)scale - 127;
 
     __nv_bfloat16 scale_half = __float2bfloat16(powf(2.0, (float)scale_exp));

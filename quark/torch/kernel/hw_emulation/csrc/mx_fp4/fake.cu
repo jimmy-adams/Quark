@@ -100,13 +100,12 @@ __global__ void qdq_mxfp4_kernel(float_type* inp, float_type* out) {
     // Each thread handles one element.
 
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    int lane_idx = threadIdx.x % 64;
 
     float_type elem = inp[idx];
     float_type block_max = __habs(elem);
 
     // Compute the max 32 lanes by 32 lanes.
-    // Each thread handles a single value, thus applying `__shfl_xor_sync` 5 times.
+    // Each thread handles a single value, thus applying `shfl_xor` 5 times.
     // (Max over 2**5 = 32 values).
     for (int i = 1; i < 32; i*=2) {
         block_max = __hmax(block_max, __habs(shfl_xor_bf16_or_half(block_max, i)));
