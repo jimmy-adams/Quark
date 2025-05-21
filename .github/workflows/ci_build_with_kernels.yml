@@ -3,6 +3,10 @@ name: Build and test Quark kernel compilation
 on:
   pull_request:
     paths:
+      - 'pyproject.toml'
+      - 'requirements.txt'
+      - 'setup.py'
+      - 'quark/version.txt'
       - 'quark/onnx/operators/custom_ops/**'
       - 'quark/torch/kernel/**'
     branches:
@@ -19,9 +23,9 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        python-version: ["3.11"]
-        onnxruntime-version: ["1.21.1"]
-        torch-version: ["2.5.1"]
+        python-version: ["3.12"]
+        onnxruntime-version: ["1.22.0"]
+        torch-version: ["2.6.0"]
     runs-on: [Ubuntu, ROCm]
     steps:
     - name: Check out source code

@@ -6,15 +6,15 @@ on:
       python-version:
         required: true
         type: string
-        description: "Python version (e.g. 3.10)"
+        description: "Python version (e.g. 3.12)"
       onnxruntime-version:
         required: true
         type: string
-        description: "ONNX Runtime version (e.g. 1.21.1)"
+        description: "ONNX Runtime version (e.g. 1.22.0)"
       torch-version:
           required: true
           type: string
-          description: "PyTorch version (e.g. 2.5.1)"
+          description: "PyTorch version (e.g. 2.6.0)"
       test-quark-component:
         required: true
         type: string
