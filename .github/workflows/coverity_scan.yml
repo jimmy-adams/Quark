@@ -3,6 +3,12 @@ name: Quark Coverity scan
 on:
  schedule:
      - cron: "30 3 * * 3"
+ pull_request:
+    branches:
+      - 'release/**'
+      - 'main'
+    paths:
+      - '.github/workflows/coverity_scan.yml'
  workflow_dispatch:
 
 concurrency:
@@ -30,7 +36,7 @@ jobs:
         run: |
           # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
           # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of
-          (cd /proj/coverity; cd /proj/aiebuilds)
+          (cd /proj/coverity; cd /proj/aiebuilds; cd /tools)
           docker run \
           --rm \
           --network=host \
@@ -53,7 +59,7 @@ jobs:
         run: |
           # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
           # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of
-          (cd /proj/coverity; cd /proj/aiebuilds)
+          (cd /proj/coverity; cd /proj/aiebuilds; cd /tools)
           docker run \
           --rm \
           --network=host \

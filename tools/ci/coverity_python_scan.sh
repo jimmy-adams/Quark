@@ -22,6 +22,11 @@ if [[ -z "${github_run_number}" ]]; then
     exit 1
 fi
 
+# Install Coverity requirements
+# Assuming this script is executed as root
+apt --allow-unauthenticated update || true
+apt install -y bind9-host
+
 source ${THIS_DIR}/install_quark.sh ${python_version} \
                                     ${workspace_root_dir}
 cd ${workspace_root_dir}
@@ -43,7 +48,7 @@ chmod -R 777 /proj/coverity/vai_builds/idir_quark_${github_run_number}
                                                    -j 4 \
                                                    --all
 /tools/batonroot/coverity/2024.9.1/bin/cov-commit-defects --dir /proj/coverity/vai_builds/idir_quark_${github_run_number} \
-                                                          --host xsjcoverity02 \
+                                                          --host xsjcoverity02.xilinx.com \
                                                           --dataport 9090 \
                                                           --auth-key-file /proj/aiebuilds/IPU/Coverity/z1aieinfra/auth-key2.txt \
                                                           --stream quark_python \
