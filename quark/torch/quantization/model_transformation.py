@@ -212,12 +212,31 @@ def in_place_replace_layer(model: nn.Module, config: Config, named_modules: Dict
     """
     Replaces `nn.Linear`, `nn.Conv2d`, etc. marked for quantization in `module_configs` by their quantized module equivalent.
     """
+    replace_count = {module_class.__name__: 0 for module_class in LAYER_TO_QUANT_LAYER_MAP.keys()}
+    module_count = {module_class.__name__: 0 for module_class in LAYER_TO_QUANT_LAYER_MAP.keys()}
+
     for name, module in tqdm(named_modules.items()):
-        if name in module_configs and type(module) in LAYER_TO_QUANT_LAYER_MAP:
-            quant_module_class = LAYER_TO_QUANT_LAYER_MAP[type(module)]
-            if hasattr(quant_module_class, "from_float"):
-                quant_module = quant_module_class.from_float(module, module_configs[name])
-                set_op_by_name(model, name, quant_module)
-                in_place_replace_ops.debug(name)
-            else:
-                raise ValueError(f"The class {str(quant_module_class)} does not have a method `from_float`.")
+        module_name = module.__class__.__name__
+        if type(module) in LAYER_TO_QUANT_LAYER_MAP:
+            module_count[module_name] += 1
+
+            # Some modules may be excluded.
+            if name in module_configs:
+                quant_module_class = LAYER_TO_QUANT_LAYER_MAP[type(module)]
+                replace_count[module_name] += 1
+
+                if hasattr(quant_module_class, "from_float"):
+                    quant_module = quant_module_class.from_float(module, module_configs[name])
+                    set_op_by_name(model, name, quant_module)
+                    in_place_replace_ops.debug(name)
+                else:
+                    raise ValueError(f"The class {str(quant_module_class)} does not have a method `from_float`.")
+        else:
+            module_count[module_name] = module_count.get(module_name, 0) + 1
+
+    row_format = "|{:^40}|{:^20}|{:^20}|"
+    table = row_format.format("Original module", "Number original", "Number replaced") + "\n"
+    for module_name, num_original in module_count.items():
+        table += row_format.format(module_name, num_original, replace_count.get(module_name, 0)) + "\n"
+
+    logger.info(f"Module replacement for quantization summary:\n{table}")
