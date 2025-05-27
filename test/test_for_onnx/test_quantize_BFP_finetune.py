@@ -145,6 +145,7 @@ class TestTensorQuantize(unittest.TestCase):
         self.assertEqual(np.all(comp_equal), True)
 
     @use_temporary_directory
+    @require_torch_cuda
     def test_quantize_BFP_cpu_cuda_fastfinetune(self, tmpdir: str):
         output = tensor_quantize(tmpdir, 'CPU', 'CUDA')
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)

@@ -54,6 +54,9 @@ jobs:
         required-cuda-devices: 2
         include-slow-tests: "1"
 
+        runs-on: ROCm
+        docker-image: rocm/pytorch
+        hardware-type: rocm
 
   upload-code-coverage:
     runs-on: [Ubuntu]

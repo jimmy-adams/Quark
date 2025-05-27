@@ -42,3 +42,6 @@ jobs:
       branch-name: ${{ github.head_ref || github.ref_name }}
       required-cuda-devices: 1
       include-slow-tests: "0"
+      runs-on: ROCm
+      docker-image: rocm/pytorch
+      hardware-type: rocm

@@ -1,0 +1,179 @@
+name: (Reusable) Build and Publish Docker images for Quark
+
+on:
+  workflow_call:
+    inputs:
+      accelerator-version:
+        required: true
+        type: string
+        description: "Accelerator version (e.g., cpu, rocm-6.3.4, cuda-11.8.0)"
+      os-version:
+        required: true
+        type: string
+        description: "Operating System version (e.g., ubuntu-22.04)"
+      python-version:
+        required: true
+        type: string
+        description: "Python version (e.g., 3.11)"
+      pytorch-version:
+        required: true
+        type: string
+        description: "PyTorch version (e.g., 2.6.0)"
+      image-type:
+        required: true
+        type: string
+        description: "Image type (e.g., base, devel or runtime)"
+      image-name:
+        required: true
+        type: string
+        description: "Name for the new Docker image. (e.g., amd_quark)."
+      image-version:
+        required: true
+        type: string
+        description: "Version for the new Docker image. It can be a Quark official release (e.g., 0.8.1) or a nightly release (e.g., YYYYMMDD)."
+      quark-version:
+        required: false
+        type: string
+        description: "Quark version to install. Quark is not installed when --image-type is `base`. Git tag, branch or commit hash or Artifactory path are accepted (e.g., v0.8.1, main, release/0.8, 77342e1340)."
+      quark-from-source:
+        required: false
+        type: string
+        description: "Install Quark from source when 'true'. When 'false' pip install from xcoartifactory instead. Only valid when --image-type is `devel` or `runtime`. Quark is not included when --image-type is `base`."
+      test-new-image:
+        required: true
+        type: boolean
+        description: "Unit tests are executed on the newly built image when True"
+      test-runs-on:
+        required: false
+        type: string
+        description: "Define the type of machine to run tests for the new image (e.g., ROCm, Ubuntu, CUDA). Only valid when test-new-image is true."
+    secrets:
+      XCOARTIFACTORY_REGISTRY:
+        required: true
+      XCOARTIFACTORY_USERNAME:
+        required: true
+      XCOARTIFACTORY_SECRET:
+        required: true
+      QUARK_CLASSIC_REPO_ONLY:
+        required: true
+
+jobs:
+  build-and-publish-docker-image:
+    runs-on: [ AMDNeuralOpt, Ubuntu ]  # AMDNeuralOpt is needed because XCO Enterprise runenrs do not support Docker Build Secrets
+    outputs:
+      hardware_type: ${{ steps.build_docker_image.outputs.hardware_type }}
+      docker_image: ${{ steps.build_docker_image.outputs.docker_image }}
+      docker_registry: ${{ steps.build_docker_image.outputs.docker_registry }}
+      docker_username: ${{ steps.build_docker_image.outputs.docker_username }}
+      docker_secret: ${{ steps.build_docker_image.outputs.docker_secret }}
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v3
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ inputs.python-version }}
+        token: ${{ secrets.QUARK_CLASSIC_REPO_ONLY }}
+    - name: Build the Docker image
+      id: build_docker_image
+      run: |
+        echo docker_registry=${{ secrets.XCOARTIFACTORY_REGISTRY }} >> ${GITHUB_OUTPUT}
+        echo docker_username=${{ secrets.XCOARTIFACTORY_USERNAME }} >> ${GITHUB_OUTPUT}
+        echo docker_secret=${{ secrets.XCOARTIFACTORY_SECRET }} >> ${GITHUB_OUTPUT}
+
+        quark_version_arg=""
+        echo "inputs.quark-from-source=${{ inputs.quark-from-source }}"  # TODO (tfernand) Remove before merging
+        echo "inputs.quark-version=${{ inputs.quark-version }}"  # TODO (tfernand) Remove before merging
+        echo "inputs.image-type=${{ inputs.image-type }}"  # TODO (tfernand) Remove before merging
+        quark_from_source_arg=""
+        if [[ "${{ inputs.image-type }}" != "devel" ]]; then
+          if [[ "${{ inputs.quark-from-source }}" == "true" ]]; then
+            echo "Building Quark from source..."
+            quark_from_source_arg="--quark-from-source "
+          else
+            echo "Installing Quark from xcoartifactory..."
+          fi
+
+          if [[ "${{ inputs.quark-version }}" != "" ]]; then
+            echo "Setting Quark version to ${{ inputs.quark-version }}..."
+            quark_version_arg="--quark-version ${{ inputs.quark-version }} "
+          fi
+        else
+          echo "Skipping Quark installation..."
+        fi
+        echo quark_from_source_arg=${quark_from_source_arg}
+        echo quark_version_arg=${quark_version_arg}
+
+        case "${{ inputs.accelerator-version }}" in
+          cpu)
+            # If the input is exactly "cpu"
+            hardware_type="cpu"
+            ;;
+          cuda-*)
+            # If the input starts with "cuda-"
+            hardware_type="cuda"
+            ;;
+          rocm-*)
+            # If the input starts with "rocm-"
+            hardware_type="rocm"
+            ;;
+          *)
+            # If the input doesn't match any known pattern
+            echo "Error: Unknown or unsupported accelerator-version format: '${{ inputs.accelerator-version }}'" >&2
+            exit 1
+            ;;
+        esac
+        echo "hardware_type=${hardware_type}" >> ${GITHUB_OUTPUT}
+
+        cd ${GITHUB_WORKSPACE}/tools/ci/docker
+        docker_image_and_tag_file=$(mktemp)
+        python build_docker_image.py \
+          ${quark_from_source_arg} \
+          ${quark_version_arg} \
+          --accelerator-version ${{ inputs.accelerator-version }} \
+          --image-type ${{ inputs.image-type }} \
+          --os-version ${{ inputs.os-version }} \
+          --python-version ${{ inputs.python-version }} \
+          --pytorch-version ${{ inputs.pytorch-version }} \
+          --image-name ${{ inputs.image-name }} \
+          --image-version ${{ inputs.image-version }} \
+          --no-cache \
+          --git-token ${{ secrets.QUARK_CLASSIC_REPO_ONLY }} \
+          --save-image-name-to-file ${docker_image_and_tag_file}
+        echo "docker_image=`cat ${docker_image_and_tag_file}`" >> ${GITHUB_OUTPUT}
+    - name: Publish the Docker image
+      run: |
+        cd ${GITHUB_WORKSPACE}/tools/ci/docker
+        python build_docker_image.py \
+          --skip-build \
+          --push \
+          --docker-registry ${{ secrets.XCOARTIFACTORY_REGISTRY }} \
+          --docker-username ${{ secrets.XCOARTIFACTORY_USERNAME }} \
+          --docker-secret ${{ secrets.XCOARTIFACTORY_SECRET }} \
+          --accelerator-version ${{ inputs.accelerator-version }} \
+          --image-type ${{ inputs.image-type }} \
+          --os-version ${{ inputs.os-version }} \
+          --python-version ${{ inputs.python-version }} \
+          --pytorch-version ${{ inputs.pytorch-version }} \
+          --image-name ${{ inputs.image-name }} \
+          --image-version ${{ inputs.image-version }}
+  test-docker-image:
+    if: ${{ inputs.test-new-image }}
+    name: Test the Docker image
+    needs: build-and-publish-docker-image
+    uses: ./.github/workflows/_ci_build_and_unittest.yml
+    with:
+      python-version: ${{ inputs.python-version }}
+      onnxruntime-version: 1.20.1
+      torch-version: ${{ inputs.pytorch-version }}
+      test-quark-component: 'all'
+      with-code-coverage: false
+      branch-name: ${{ inputs.quark-version }}
+      required-cuda-devices: 1
+      runs-on: ${{ inputs.test-runs-on }}
+      docker-image: ${{ needs.build-and-publish-docker-image.outputs.docker_image }}
+      hardware-type: ${{ needs.build-and-publish-docker-image.outputs.hardware_type }}
+    secrets:
+      XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
+      XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+      XCOARTIFACTORY_SECRET: ${{ secrets.XCOARTIFACTORY_SECRET }}

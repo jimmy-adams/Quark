@@ -1,0 +1,103 @@
+name: Build and Publish Docker images for Quark CI (cron)
+
+on:
+  push:  # TODO (tfernand) Remove before merging. This trigger is for testing purposes only
+
+  schedule:
+    - cron: '0 0 * * 5'  # Every Friday at midnight UTC
+  workflow_dispatch:
+    inputs:
+      accelerator-version:
+        required: true
+        type: string
+        description: "List of accelerator versions (e.g. `cpu` or `rocm-6.2.4`, `cuda-11.8.0`)"
+      os-version:
+        required: true
+        type: string
+        description: "List of Operating System versions (e.g. `ubuntu-22.04`)"
+      python-version:
+        required: true
+        type: string
+        description: "List of Python versions (e.g. `3.11`)"
+      pytorch-version:
+        required: true
+        type: string
+        description: "List of PyTorch versions (e.g. `2.6.0`)"
+      image-version:
+        required: true
+        type: string
+        description: "Version for the new Docker image e.g., YYYYMMDD."
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
+jobs:
+  parse_workflow_inputs:
+    outputs:
+      selected_accelerator_version: ${{ steps.select_accelerator_version.outputs.selected_accelerator_version }}
+      selected_os_version: ${{ steps.select_os_version.outputs.selected_os_version }}
+      selected_python_version: ${{ steps.select_python_version.outputs.selected_python_version }}
+      selected_pytorch_version: ${{ steps.select_pytorch_version.outputs.selected_pytorch_version }}
+      selected_image_version: ${{ steps.select_image_version.outputs.selected_image_version }}
+      current_date: ${{ steps.get_current_date.outputs.current_date }}
+
+    runs-on: [Ubuntu]
+    steps:
+    - name: Get current date on YYYYMMDD format
+      id: get_current_date
+      run: |
+        current_date=$(date +%Y%m%d)
+        echo "current_date=${current_date}" >> ${GITHUB_OUTPUT}
+        echo "Setting current_date=$(grep 'current_date' ${GITHUB_OUTPUT})"
+    - name: Select accelerator version for the new image
+      id: select_accelerator_version
+      run: |
+        echo "selected_accelerator_version=[${{ inputs.accelerator-version || '\"cpu\",\"rocm-6.2.4\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "Setting selected_accelerator_version=$(grep 'selected_accelerator_version' ${GITHUB_OUTPUT})"
+    - name: Select operating system version for the new image
+      id: select_os_version
+      run: |
+        echo "selected_os_version=[${{ inputs.os-version || '\"ubuntu-22.04\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "Setting selected_os_version=$(grep 'selected_os_version' ${GITHUB_OUTPUT})"
+    - name: Select python version for the new image
+      id: select_python_version
+      run: |
+        echo "selected_python_version=[${{ inputs.python-version || '\"3.11\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "Setting selected_python_version=$(grep 'selected_python_version' ${GITHUB_OUTPUT})"
+    - name: Select pytorch version for the new image
+      id: select_pytorch_version
+      run: |
+        echo "selected_pytorch_version=[${{ inputs.pytorch-version || '\"2.6.0\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "Setting selected_pytorch_version=$(grep 'selected_pytorch_version' ${GITHUB_OUTPUT})"
+    - name: Select image version for the new image
+      id: select_image_version
+      run: |
+        echo "selected_image_version=\"${{ inputs.image-version || steps.get_current_date.outputs.current_date }}\"" >> ${GITHUB_OUTPUT}
+        echo "Setting selected_image_version=$(grep 'selected_image_version' ${GITHUB_OUTPUT})"
+
+  build-base-images:
+    needs: parse_workflow_inputs
+    strategy:
+      fail-fast: true
+      matrix:
+        accelerator-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_accelerator_version) }}
+        os-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_os_version) }}
+        python-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_python_version) }}
+        pytorch-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_pytorch_version) }}
+
+    uses: ./.github/workflows/_docker_build_and_publish.yml
+    with:
+      accelerator-version: ${{ matrix.accelerator-version }}
+      image-type: "base"
+      os-version: ${{ matrix.os-version }}
+      python-version: ${{ matrix.python-version }}
+      pytorch-version: ${{ matrix.pytorch-version }}
+      image-name: "amd_quark"
+      image-version: ${{ needs.parse_workflow_inputs.outputs.selected_image_version }}
+      test-new-image: false
+    secrets:
+      XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
+      XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+      XCOARTIFACTORY_SECRET: ${{ secrets.XCOARTIFACTORY_SECRET }}
+      QUARK_CLASSIC_REPO_ONLY: ${{ secrets.QUARK_CLASSIC_REPO_ONLY }}
