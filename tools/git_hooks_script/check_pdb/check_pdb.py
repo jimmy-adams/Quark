@@ -8,7 +8,7 @@
 import os
 import sys
 
-EXCLUDED_DIRS = {'.pytest_cache', '.pre-commit-cache'}
+EXCLUDED_DIRS = {'.pytest_cache', '.pre-commit-cache', '.cache'}
 def find_pdb_trace(start_dir):
     res = True
     for dirpath, dirnames, filenames in os.walk(start_dir):

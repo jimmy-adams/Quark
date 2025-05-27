@@ -17,16 +17,35 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v3
-    - name: Set up python
-      uses: actions/setup-python@v4
-      with:
-        python-version: '3.12'
-        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-    - name: Install dependencies
-      run: pip install pre-commit
     - name: Pre-commit check
       run: |
-        pre-commit run --show-diff-on-failure --color=always --all-files
+        set -e
+        python_version=3.10
+        onnxruntime_version=1.21.1
+        torch_version=2.5.1
+        conda_env_name="quark_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
+        docker run \
+                --rm \
+                --network=host \
+                --device=/dev/kfd \
+                --device=/dev/dri \
+                --ipc=host \
+                --cap-add=SYS_PTRACE \
+                --security-opt seccomp=unconfined \
+                --shm-size 16G \
+                --group-add 1 \
+                --group-add 2 \
+                -v /scratch:/scratch \
+                -v /group/amdneuralopt:/group/amdneuralopt \
+                -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+                -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+                rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview \
+                bash -c "cd ${GITHUB_WORKSPACE} && \
+                  git clean -fdx && \
+                  source ${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${python_version} ${GITHUB_WORKSPACE} && \
+                  set_conda ${python_version} ${conda_env_name} ${GITHUB_WORKSPACE} ${onnxruntime_version} ${torch_version} && \
+                  pip install pre-commit && \
+                  pre-commit run --verbose --show-diff-on-failure --color=always --all-files"
   lint-md-with-markdownlint:
     name: "Markdown"
     runs-on: [Ubuntu]

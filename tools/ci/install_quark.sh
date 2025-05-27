@@ -30,14 +30,8 @@ set_conda() {
     conda activate ${conda_env_name}
 
     # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
-    if [[ ${torch_version} == "2.5.1" ]]; then
-        pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
-    elif [[ ${torch_version} == "2.6.0" ]]; then
-        pip install torch~=2.6.0 torchvision --index-url https://download.pytorch.org/whl/rocm6.2.4
-    else
-        echo "Invalid pytorch version ${torch_version}"
-        exit 1
-    fi
+    source ${THIS_DIR}/install_torch.sh
+    install_torch ${conda_env_name} ${torch_version} ${workspace_root_dir}
     pip install onnxruntime==${onnxruntime_version}
 
     pip install -r ${workspace_root_dir}/requirements.txt
