@@ -16,6 +16,7 @@ from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QS
 from quark.torch.quantization.constants import QUARK_LAYER_TYPES
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.utils import dataclass_pretty_string
+from quark.version import __version__
 
 logger = ScreenLogger(__name__)
 
@@ -140,6 +141,9 @@ class Config(ConfigBase):
     # Log level for printing on screen
     log_severity_level: Optional[int] = 1
 
+    # Version of the quantization tool
+    version: Optional[str] = __version__
+
     def to_dict(self) -> Dict[str, Any]:
         config_dict: Dict[str, Any] = {
             "global_quant_config": self.global_quant_config.to_dict(),
@@ -160,6 +164,8 @@ class Config(ConfigBase):
         config_dict["layer_quant_config"] = layer_quant_config_dict
 
         config_dict["quant_mode"] = self.quant_mode.name
+
+        config_dict["version"] = self.version
 
         return config_dict
 
@@ -220,6 +226,9 @@ class Config(ConfigBase):
 
         log_severity_level = 1  # `log_severity_level` is not saved.
 
+        # get version from config_dict, if not found (e.g. models exported with amd-quark<=0.8), set it to `None`.
+        version = config_dict["version"] if "version" in config_dict else None
+
         # TODO: Currently, `pre_quant_opt_config` is not saved but it might be nice to have?
         return cls(global_quant_config=global_quant_config,
                    layer_type_quant_config=layer_type_quant_config,
@@ -229,7 +238,8 @@ class Config(ConfigBase):
                    softmax_quant_spec=softmax_quant_spec,
                    pre_quant_opt_config=[],
                    quant_mode=quant_mode,
-                   log_severity_level=log_severity_level)
+                   log_severity_level=log_severity_level,
+                   version=version)
 
     def set_algo_config(self, algo_config: Optional[AlgoConfig]) -> None:
         """
