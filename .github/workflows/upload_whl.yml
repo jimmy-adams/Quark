@@ -94,6 +94,10 @@ jobs:
           echo "Building quark release package using ${{ github.ref_type }} ${{ github.ref_name }}"
           QUARK_RELEASE=TRUE ./tools/packaging.sh
           QUARK_RELEASE=TRUE python setup.py sdist bdist_wheel -d output_whl
+        elif [[ ${{ github.ref_name }} == customer/* ]]; then
+          echo "Building quark package for customer drop using ${{ github.ref_type }} ${{ github.ref_name }}"
+          ./tools/packaging.sh
+          python setup.py sdist bdist_wheel -d output_whl
         else
           echo "Quark CI only build and upload main and release branches or tags!"
           exit 1
@@ -101,7 +105,7 @@ jobs:
     - name: Unit test to validate generated wheel
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
       # each push on release branch will trigger unit tests, so skip the unit tests here.
-      if: ${{ startsWith(github.ref_name, 'release/') == false }}
+      if: ${{ startsWith(github.ref_name, 'release/') == false && startsWith(github.ref_name, 'customer/') == false }}
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
@@ -153,7 +157,7 @@ jobs:
         jf rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
         jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
   publish_docs:  # doc is compiled here because readthedocs.com doe not have access to source-code to use autoapi
-    if: ${{ needs.parse_workflow_inputs.outputs.must_upload_wheel_only == 'false' && ( startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' )}}
+    if: ${{ needs.parse_workflow_inputs.outputs.must_upload_wheel_only == 'false' && ! startsWith(github.ref_name, 'customer/') && ( startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' )}}
     needs:
       - parse_workflow_inputs
     runs-on: [Ubuntu]
