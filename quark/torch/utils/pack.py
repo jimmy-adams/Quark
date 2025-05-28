@@ -293,7 +293,7 @@ class Pack_8_bits(PackMethod):
         return shape
 
 
-class Pack_mx_fp4(PackMethod):
+class Pack_mxfp4(PackMethod):
 
     def __init__(self, qscheme: Optional[str], dtype: str) -> None:
         super().__init__(qscheme, dtype)
@@ -362,7 +362,7 @@ class Pack_mx_fp4(PackMethod):
         return tensor
 
 
-class Pack_mx_fp6(PackMethod):
+class Pack_mxfp6(PackMethod):
 
     def __init__(self, qscheme: Optional[str], dtype: str, e_bits: int, m_bits: int) -> None:
         super().__init__(qscheme, dtype)
@@ -552,11 +552,11 @@ def create_pack_method(qscheme: Optional[str], dtype: str, mx_element_dtype: Opt
     elif dtype == "int8" or dtype == "uint8":
         return Pack_8_bits(qscheme, dtype)
     elif dtype == "mx" and mx_element_dtype == "fp4":
-        return Pack_mx_fp4(qscheme, dtype)
+        return Pack_mxfp4(qscheme, dtype)
     elif dtype == "mx" and mx_element_dtype in ["fp6_e2m3", "fp6_e3m2"]:
         element_dtype = Dtype(mx_element_dtype)
         e_bits, m_bits, _ = get_dtype_params(element_dtype)
-        return Pack_mx_fp6(qscheme, dtype, e_bits, m_bits)
+        return Pack_mxfp6(qscheme, dtype, e_bits, m_bits)
     elif dtype == "fp4":
         return Pack_fp4(qscheme, dtype)
     elif dtype in ["fp6_e2m3", "fp6_e3m2"]:

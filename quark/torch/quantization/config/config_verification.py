@@ -38,26 +38,28 @@ def check_quantization_spec(quantization_spec: QuantizationSpec) -> None:
     ]:
         if quantization_spec.is_dynamic is None:
             raise ValueError(
-                f"The is_dynamic cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec.")
+                f"The field `is_dynamic` cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec."
+            )
         if quantization_spec.observer_cls is None:
             raise ValueError(
-                f"The observer_cls cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec.")
+                f"The field `observer_cls` cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec."
+            )
         if quantization_spec.qscheme is None:
             raise ValueError(
-                f"The qscheme cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                f"The field `qscheme` cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
             )
     if quantization_spec.dtype in [Dtype.int8, Dtype.uint8, Dtype.int4, Dtype.uint4, Dtype.int32]:
         if quantization_spec.symmetric is None:
             raise ValueError(
-                f"The symmetric cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                f"The field `symmetric` cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
             )
         if quantization_spec.round_method is None:
             raise ValueError(
-                f"The round_method cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                f"The field `round_method` cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
             )
         if quantization_spec.scale_type is None:
             raise ValueError(
-                f"The scale_type cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                f"The field `scale_type` cannot be None when Dtype is {quantization_spec.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
             )
     if quantization_spec.dtype in [Dtype.float16, Dtype.bfloat16]:
         for field in fields(quantization_spec):

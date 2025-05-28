@@ -12,13 +12,13 @@ from torch.utils.data import DataLoader
 from dataclasses import replace
 from quark.torch import ModelQuantizer
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, GPTQConfig, MXSpec
+from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver
 from quark.torch import ModelExporter, ModelImporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.safetensors import _load_weights_from_safetensors
-from quark.torch.quantization import MXFP8E4M3PerGroupSpec, MXFP4PerGroupSpec, FP8E4M3PerTensorSpec, Int4PerChannelSpec, \
+from quark.torch.quantization import OCP_MXFP8E4M3Spec, OCP_MXFP4Spec, FP8E4M3PerTensorSpec, Int4PerChannelSpec, \
                                      FP4PerGroupSpec, ScaleQuantSpec, FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec
 from quark.shares.utils.testing_utils import require_accelerate, require_torch_multi_gpu
 from quark.testing import slow_test
@@ -889,14 +889,11 @@ def test_wmxfp4_afp8_export(weight_format: str):
                                            qscheme=QSchemeType.per_tensor,
                                            observer_cls=PerTensorMinMaxObserver,
                                            is_dynamic=False)
-    MX_FP4_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp4",
-                                       ch_axis=-1,
-                                       block_size=32,
-                                       is_dynamic=False).to_quantization_spec()
+    MXFP4_PER_GROUP_SYM_SPEC = OCP_MXFP4Spec(is_dynamic=False).to_quantization_spec()
     EXCLUDE_LAYERS = ["lm_head"]
 
-    W_MX_FP4_A_FP8_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=MX_FP4_PER_GROUP_SYM_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
-    quant_config = Config(global_quant_config=W_MX_FP4_A_FP8_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
+    W_MXFP4_A_FP8_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=MXFP4_PER_GROUP_SYM_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
+    quant_config = Config(global_quant_config=W_MXFP4_A_FP8_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
@@ -922,14 +919,10 @@ def test_wfp4_afp8_import(weight_format: str):
         Import Format:            Json-safetensors
         Quantization Method:      wfp4_afp8
     '''
-    MX_SEPERATED_FP8_E4M3_PER_GROUP_SYM_SPEC = MXFP8E4M3PerGroupSpec(ch_axis=-1,
-                                                                     group_size=32,
-                                                                     is_mx_scale_constraint=True,
-                                                                     is_dynamic=True).to_quantization_spec()
-    MX_SEPERATED_FP4_PER_GROUP_SYM_SPEC = MXFP4PerGroupSpec(ch_axis=-1,
-                                                            group_size=32,
-                                                            is_mx_scale_constraint=True,
-                                                            is_dynamic=False).to_quantization_spec()
+    MX_SEPERATED_FP8_E4M3_PER_GROUP_SYM_SPEC = OCP_MXFP8E4M3Spec(ch_axis=-1,
+                                                                 is_dynamic=True).to_quantization_spec()
+    MX_SEPERATED_FP4_PER_GROUP_SYM_SPEC = OCP_MXFP4Spec(ch_axis=-1,
+                                                        is_dynamic=False).to_quantization_spec()
 
     EXCLUDE_LAYERS = ["lm_head"]
     W_MXFP4_A_MXFP8 = QuantizationConfig(input_tensors=MX_SEPERATED_FP8_E4M3_PER_GROUP_SYM_SPEC,
@@ -987,7 +980,6 @@ def test_wfp6_e2m3_afp6_e2m3_import(weight_format: str):
     def FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format="e8m0", scale_calculation_mode="even", is_dynamic=True):
         return FP6E2M3PerGroupSpec(ch_axis=-1,
                                    group_size=group_size,
-                                   is_mx_scale_constraint=False,
                                    scale_format=scale_format,
                                    scale_calculation_mode=scale_calculation_mode,
                                    is_dynamic=is_dynamic).to_quantization_spec()
@@ -1047,7 +1039,6 @@ def test_wfp6_e3m2_afp6_e3m2_import(weight_format: str):
     def FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format="e8m0", scale_calculation_mode="even", is_dynamic=True):
         return FP6E3M2PerGroupSpec(ch_axis=-1,
                                    group_size=group_size,
-                                   is_mx_scale_constraint=False,
                                    scale_format=scale_format,
                                    scale_calculation_mode=scale_calculation_mode,
                                    is_dynamic=is_dynamic).to_quantization_spec()

@@ -106,18 +106,15 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
         assert torch.allclose(fp4_per_channel_scaled_fake_quantize, fp4_per_group_scaled_fake_quantize)
 
 
-@pytest.mark.parametrize("dtype,group_size,is_mx_scale_constraint", [
-    (Dtype.fp4, 32, True),
-    (Dtype.fp4, 32, False),
-    (Dtype.fp4, 16, False),
-    (Dtype.fp8_e4m3, 32, True),
-    (Dtype.fp8_e4m3, 32, False),
-    (Dtype.fp8_e4m3, 16, False),
-    (Dtype.fp8_e5m2, 32, True),
-    (Dtype.fp8_e5m2, 32, False),
-    (Dtype.fp8_e5m2, 16, False),
+@pytest.mark.parametrize("dtype,group_size", [
+    (Dtype.fp4, 32),
+    (Dtype.fp4, 16),
+    (Dtype.fp8_e4m3, 32),
+    (Dtype.fp8_e4m3, 16),
+    (Dtype.fp8_e5m2, 32),
+    (Dtype.fp8_e5m2, 16),
 ])
-def test_fp_per_group_weight_quantization_qparams(dtype, group_size, is_mx_scale_constraint):
+def test_fp_per_group_weight_quantization_qparams(dtype, group_size):
 
     FP_WEIGHT_PER_GROUP_SPEC = QuantizationSpec(dtype=dtype,
                                                 qscheme=QSchemeType.per_group,
@@ -126,7 +123,6 @@ def test_fp_per_group_weight_quantization_qparams(dtype, group_size, is_mx_scale
                                                 group_size=group_size,
                                                 scale_format="e8m0",
                                                 scale_calculation_mode="floor",
-                                                is_mx_scale_constraint=is_mx_scale_constraint,
                                                 is_dynamic=False)
     FP_WEIGHT_PER_GROUP_CONFIG = QuantizationConfig(weight=FP_WEIGHT_PER_GROUP_SPEC)
     model = ToyModel(in_features=4096, out_features=4096)
@@ -138,15 +134,12 @@ def test_fp_per_group_weight_quantization_qparams(dtype, group_size, is_mx_scale
     quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model, dataloader)
     assert quant_model.fc._weight_quantizer.scale.shape[1] == int(model.fc.weight.shape[0] / group_size)
-    if is_mx_scale_constraint:
-        assert group_size == 32
-        assert is_power_of_two(quant_model.fc._weight_quantizer.scale)
 
 
 @pytest.mark.parametrize("dtype", [
     (Dtype.fp4),
 ])
-def test_mx_fp_per_group_scaled_fake_quantize(dtype):
+def test_mxfp_per_group_scaled_fake_quantize(dtype):
     tensor_shape = (4096, 4096)
     x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32)
 
@@ -178,7 +171,7 @@ def test_mx_fp_per_group_scaled_fake_quantize(dtype):
     (Dtype.fp4, 16),
     (Dtype.fp4, 32)
 ])
-def test_non_mx_fp4_per_group_scaled_fake_quantize(dtype, block_size):
+def test_non_mxfp4_per_group_scaled_fake_quantize(dtype, block_size):
     tensor_shape = (4096, 4096)
     x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32)
 
@@ -205,7 +198,7 @@ def test_non_mx_fp4_per_group_scaled_fake_quantize(dtype, block_size):
     (Dtype.fp4, "floor"),
     (Dtype.fp4, "ceil"),
 ])
-def test_mx_fp4_per_group_scaled_and_non_scaled_fake_quantize(dtype, scale_calculation_mode):
+def test_mxfp4_per_group_scaled_and_non_scaled_fake_quantize(dtype, scale_calculation_mode):
     tensor_shape = (4096, 4096)
     x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32)
 
@@ -213,7 +206,6 @@ def test_mx_fp4_per_group_scaled_and_non_scaled_fake_quantize(dtype, scale_calcu
 
     spec = FP4PerGroupSpec(ch_axis=axis,
                            group_size=block_size,
-                           is_mx_scale_constraint=True,
                            scale_format="e8m0",
                            scale_calculation_mode=scale_calculation_mode,
                            is_dynamic=False).to_quantization_spec()
@@ -240,7 +232,6 @@ def test_fp4_per_group_scale(scale_format):
     block_size, axis = 32, -1
     spec = FP4PerGroupSpec(ch_axis=axis,
                            group_size=block_size,
-                           is_mx_scale_constraint=False,
                            scale_format=scale_format,
                            is_dynamic=False).to_quantization_spec()
     quantizer = ScaledFakeQuantize(spec)

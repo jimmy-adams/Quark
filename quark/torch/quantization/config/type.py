@@ -72,6 +72,13 @@ class Dtype(Enum):
     bfp16 = "bfp16"
 
     @staticmethod
+    def from_torch_dtype(torch_dtype: torch.dtype) -> "Dtype":
+        if torch_dtype in DTYPE_MAP:
+            return DTYPE_MAP[torch_dtype]
+        else:
+            raise ValueError(f"The torch dtype {torch_dtype} does not correspond to a dtype in quark.")
+
+    @staticmethod
     def from_str(s: str) -> "Dtype":
         assert (s is not None), "String dtype is None"
         s = s.lower()
@@ -116,6 +123,17 @@ class Dtype(Enum):
             )
         else:
             raise ValueError("Unknown Dtype")
+
+
+DTYPE_MAP = {
+    torch.int8: Dtype.int8,
+    torch.uint8: Dtype.uint8,
+    torch.float8_e4m3fn: Dtype.fp8_e4m3,
+    torch.float8_e5m2: Dtype.fp8_e5m2,
+    torch.int32: Dtype.int32,
+    torch.bfloat16: Dtype.bfloat16,
+    torch.float16: Dtype.float16,
+}
 
 
 class ScaleType(Enum):

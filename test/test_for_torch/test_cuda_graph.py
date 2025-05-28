@@ -14,7 +14,6 @@ def test_realquantizer():
 
     qspec = FP4PerGroupSpec(ch_axis=-1,
                             group_size=32,
-                            is_mx_scale_constraint=False,
                             scale_format="e8m0",
                             scale_calculation_mode="even",
                             is_dynamic=True).to_quantization_spec()

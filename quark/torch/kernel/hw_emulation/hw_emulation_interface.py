@@ -295,7 +295,7 @@ def fake_quantize_fp8_e4m3(inputs: torch.Tensor,
     elif qscheme == QSchemeType.per_channel.value:
         return fake_quantize_fp8_e4m3_per_channel_with_scale(inputs, scale, axis)
     elif qscheme == QSchemeType.per_group.value:
-        return fake_quantize_fp8_e4m3_per_group_with_scale(inputs, scale, axis, group_size)
+        return fake_quantize_fp8_per_group_with_scale(inputs, scale, axis, group_size, fp8_dtype=torch.float8_e4m3fn)
     else:
         raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
@@ -305,19 +305,20 @@ def fake_quantize_fp8_e5m2(inputs: torch.Tensor,
                            axis: Optional[int] = None,
                            qscheme: Optional[str] = None,
                            quant_dtype: Optional[str] = None,
+                           group_size: Optional[int] = None,
                            **kwargs: Any) -> torch.Tensor:
     if qscheme == QSchemeType.per_tensor.value:
         return fake_quantize_fp8_e5m2_per_tensor_with_scale(inputs, scale)
     elif qscheme == QSchemeType.per_channel.value:
         return fake_quantize_fp8_e5m2_per_channel_with_scale(inputs, scale, axis)
     elif qscheme == QSchemeType.per_group.value:
-        pass  # TODO
+        return fake_quantize_fp8_per_group_with_scale(inputs, scale, axis, group_size, fp8_dtype=torch.float8_e5m2)
     else:
         raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
-def fake_quantize_fp8_e4m3_per_group_with_scale(input_tensor: torch.Tensor, scale: torch.Tensor, axis: int,
-                                                group_size: int, **kwargs: Any) -> torch.Tensor:
+def fake_quantize_fp8_per_group_with_scale(input_tensor: torch.Tensor, scale: torch.Tensor, axis: int, group_size: int,
+                                           fp8_dtype: torch.dtype, **kwargs: Any) -> torch.Tensor:
     input_shape = list(input_tensor.shape)
     input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
 
@@ -333,9 +334,11 @@ def fake_quantize_fp8_e4m3_per_group_with_scale(input_tensor: torch.Tensor, scal
         scale = scale.unsqueeze(-1)
 
     input_tensor = input_tensor / scale
-    quant_min, quant_max = calculate_qmin_qmax(Dtype.fp8_e4m3)
+
+    quark_dtype = Dtype.from_torch_dtype(fp8_dtype)
+    quant_min, quant_max = calculate_qmin_qmax(quark_dtype)
     input_tensor = torch.clamp(input_tensor, quant_min, quant_max)
-    output_tensor = input_tensor.to(torch.float8_e4m3fn).to(torch.float32)
+    output_tensor = input_tensor.to(fp8_dtype).to(torch.float32)
     output_tensor *= scale
 
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
@@ -801,14 +804,14 @@ def non_scaled_real_quantize(input_tensor: torch.Tensor, quant_dtype: str, mx_el
     assert quant_dtype == "mx" and mx_element_dtype in ["fp4", "fp6_e2m3", "fp6_e3m2"
                                                         ], "Only mxfp4, mxfp6_e2m3 and mxfp6_e3m2 is supported!"
 
-    return real_quantize_mx_fp(input_tensor=input_tensor,
-                               mx_element_dtype=mx_element_dtype,
-                               axis=axis,
-                               block_size=block_size)
+    return real_quantize_mxfp(input_tensor=input_tensor,
+                              mx_element_dtype=mx_element_dtype,
+                              axis=axis,
+                              block_size=block_size)
 
 
-def real_quantize_mx_fp(input_tensor: torch.Tensor, mx_element_dtype: str, axis: int, block_size: int,
-                        **kwargs: Any) -> torch.Tensor:
+def real_quantize_mxfp(input_tensor: torch.Tensor, mx_element_dtype: str, axis: int, block_size: int,
+                       **kwargs: Any) -> torch.Tensor:
     assert mx_element_dtype in ["fp4", "fp6_e2m3", "fp6_e3m2"], "Only mxfp4, mxfp6_e2m3 and mxfp6_e3m2 is supported!"
     assert input_tensor.shape[-1] % 32 == 0
     input_shape = list(input_tensor.shape)

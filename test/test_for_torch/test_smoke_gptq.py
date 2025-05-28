@@ -59,7 +59,7 @@ DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
 
 DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 
-def MX_FP4_SPEC(is_dynamic):
+def MXFP4_SPEC(is_dynamic):
     return QuantizationSpec(dtype=Dtype.fp4,
                             observer_cls=PerBlockMXObserver,
                             symmetric=None,
@@ -70,10 +70,9 @@ def MX_FP4_SPEC(is_dynamic):
                             qscheme=QSchemeType.per_group,
                             group_size=32,
                             ch_axis=0,
-                            is_dynamic=is_dynamic,
-                            is_mx_scale_constraint=True)
+                            is_dynamic=is_dynamic)
 
-DEFAULT_W_MXFP4_A_MXFP4_KV_MXFP4_CONFIG = QuantizationConfig(input_tensors=MX_FP4_SPEC(True), weight=MX_FP4_SPEC(False), output_tensors=MX_FP4_SPEC(True))
+DEFAULT_W_MXFP4_A_MXFP4_KV_MXFP4_CONFIG = QuantizationConfig(input_tensors=MXFP4_SPEC(True), weight=MXFP4_SPEC(False), output_tensors=MXFP4_SPEC(True))
 
 # Per channel GPTQ Config.
 PERCHANNEL_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG, algo_config=GPTQConfig())

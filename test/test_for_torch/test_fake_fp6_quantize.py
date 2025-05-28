@@ -54,7 +54,6 @@ def test_fp6_per_group_scaled_and_non_scaled_fake_quantize(dtype, scale_calculat
     select_spec = FP6E2M3PerGroupSpec if dtype == Dtype.fp6_e2m3 else FP6E3M2PerGroupSpec
     spec = select_spec(ch_axis=axis,
                        group_size=block_size,
-                       is_mx_scale_constraint=True,
                        scale_format="e8m0",
                        scale_calculation_mode=scale_calculation_mode,
                        is_dynamic=False).to_quantization_spec()

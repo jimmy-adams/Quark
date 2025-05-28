@@ -31,7 +31,6 @@ def test_activation_fp_per_group_config_auto_check_and_adjust(activation, dtype,
                                          observer_cls=PerBlockMXObserver,
                                          ch_axis=-1,
                                          group_size=32,
-                                         is_mx_scale_constraint=True,
                                          is_dynamic=is_dynamic)
     if activation == "input_tensors":
         ACTIVATION_CONFIG = QuantizationConfig(input_tensors=FP_PER_GROUP_SPEC)

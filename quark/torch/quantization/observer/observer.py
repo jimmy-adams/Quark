@@ -514,7 +514,6 @@ class PerBlockMXObserver(ObserverBase):
                 self.quant_bit = 8
 
         self.block_size = qspec.group_size
-        self.is_mx_scale_constraint = qspec.is_mx_scale_constraint
         self.axis = qspec.ch_axis
         self.mx_element_dtype = qspec.mx_element_dtype
         self.eps = eps
@@ -604,9 +603,6 @@ class PerBlockMXDiffsObserver(PerBlockMXObserver):
                  eps: float = torch.finfo(torch.float32).eps,
                  scope: int = 1) -> None:
         super().__init__(qspec=qspec, device=device, eps=eps)
-        diffs_adopted = (self.qspec.dtype == Dtype.mx and self.mx_element_dtype is not None) or \
-            (self.qspec.dtype.value.startswith("fp") and self.qspec.qscheme == QSchemeType.per_group and self.qspec.is_mx_scale_constraint)
-        assert diffs_adopted, "Diffs method is only supported for MX and per-group FP types with mx_scale_constraint"
         self.quant_min, self.quant_max = calculate_qmin_qmax(self.qspec.dtype)
         self.round_method = getattr(self.qspec.round_method, "value", None)
         self.qscheme_str_name = getattr(self.qspec.qscheme, "value", None)

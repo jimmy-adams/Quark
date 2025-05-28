@@ -7,8 +7,8 @@
 #include <torch/extension.h>
 #include "mx/funcs.cuh"
 
-#include "mx_fp4/dequantize.h"
-#include "mx_fp4/fake.h"
+#include "mxfp4/dequantize.h"
+#include "mxfp4/fake.h"
 
 #ifdef USE_CUDA
 torch::Tensor fake_quantize_per_tensor_affine(const torch::Tensor& input, const torch::Tensor& scale, const torch::Tensor& zero_point, int64_t quant_min, int64_t quant_max, int64_t round_mode);

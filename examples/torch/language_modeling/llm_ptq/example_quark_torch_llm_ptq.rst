@@ -287,7 +287,7 @@ Quark now supports the datatype microscaling, abbreviated as MX. Use the followi
 
    python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                              --output_dir output_dir \
-                             --quant_scheme w_mx_fp8 \
+                             --quant_scheme w_mxfp8 \
                              --num_calib_data 32 \
                              --group_size 32
 
@@ -297,7 +297,7 @@ The command above is weight-only quantization. If you want activations to be qua
 
    python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                              --output_dir output_dir \
-                             --quant_scheme w_mx_fp8_a_mx_fp8 \
+                             --quant_scheme w_mxfp8_a_mxfp8 \
                              --num_calib_data 32 \
                              --group_size 32
 

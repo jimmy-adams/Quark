@@ -183,7 +183,6 @@ def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[in
     qspec = FP4PerGroupSpec(
         ch_axis=-1,
         group_size=32,
-        is_mx_scale_constraint=False,
         scale_format="e8m0",
         scale_calculation_mode="even",
         is_dynamic=True,
@@ -254,7 +253,6 @@ def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.d
     qspec = FP4PerGroupSpec(
         ch_axis=-1,
         group_size=32,
-        is_mx_scale_constraint=False,
         scale_format="e8m0",
         scale_calculation_mode="even",
         is_dynamic=False,

@@ -77,8 +77,8 @@ def compile_kernel(kernel_name: str, compile_dir: Optional[str], extra_cuda_cfla
             sources.append(str(path / "csrc/tqt/tqt.cu"))
             sources.append(str(path / "csrc/tqt/cu_utils.cc"))
 
-            sources.append(str(path / "csrc/mx_fp4/dequantize.cu"))
-            sources.append(str(path / "csrc/mx_fp4/fake.cu"))
+            sources.append(str(path / "csrc/mxfp4/dequantize.cu"))
+            sources.append(str(path / "csrc/mxfp4/fake.cu"))
 
             extra_cflags.append("-DUSE_CUDA")
             extra_cuda_cflags.append("-DUSE_CUDA")

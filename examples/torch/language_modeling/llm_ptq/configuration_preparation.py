@@ -12,14 +12,14 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP, MODEL_NAME_Q_LAYERS_MAP, MOE_MODEL_NAME_EXPERTS_LAYERS_MAP
 
 from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, \
-    Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int2PerGroupSpec, MXSpec, ProgressiveSpec, \
+    Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int2PerGroupSpec, ProgressiveSpec, \
     load_pre_optimization_config_from_file, load_quant_algo_config_from_file, AWQConfig, AutoSmoothQuantConfig
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.log import ScreenLogger
 
 from customized_configuration import get_global_config, INT8_PER_TENSOR_SPEC, INT8_PER_TOKEN_DYNAMIC_SPEC, INT8_PER_TENSOR_DYNAMIC_SPEC, \
-    UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC, FP4_PER_GROUP_SYM_SPEC, MX_FP4_SYM_SPEC, FP6_E2M3_PER_GROUP_SYM_SPEC, MX_FP6_E2M3_SYM_SPEC, \
-    FP6_E3M2_PER_GROUP_SYM_SPEC, MX_FP6_E3M2_SYM_SPEC
+    UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC, FP4_PER_GROUP_SYM_SPEC, OCP_MXFP4_SPEC, FP6_E2M3_PER_GROUP_SYM_SPEC, OCP_MXFP6_E2M3_SPEC, \
+    FP6_E3M2_PER_GROUP_SYM_SPEC, OCP_MXFP6_E3M2_SPEC, OCP_MXFP8_E4M3_SPEC
 
 logger = ScreenLogger(__name__)
 
@@ -66,10 +66,7 @@ INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(symmetric=False,
                                             ch_axis=1,
                                             is_dynamic=False,
                                             group_size=128).to_quantization_spec()
-MX_FP8_PER_GROUP_SYM_SPEC = MXSpec(mx_element_dtype="fp8_e4m3",
-                                   ch_axis=-1,
-                                   block_size=32,
-                                   is_dynamic=True).to_quantization_spec()
+MXFP8_PER_GROUP_SPEC = OCP_MXFP8_E4M3_SPEC(is_dynamic=True)
 
 # Step 2: Establish `QuantizationConfig` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias. More customer settings refer customized_configuration.py
 W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
@@ -77,7 +74,6 @@ W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
 W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
 W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
 W_INT2_PER_GROUP_CONFIG = QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
-
 
 # Step 3: Set up the overall `Config` for the model.
 def get_config(args: argparse.Namespace, model_type: str) -> Config:
@@ -95,6 +91,25 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     group_size_per_layer = args.group_size_per_layer
     scale_format = args.scale_format
     scale_calculation_mode = args.scale_calculation_mode
+
+    supported_kv_cache_type = {
+        "fp8": FP8_PER_TENSOR_SPEC,
+        "fp8_dynamic": FP8_PER_TENSOR_SPEC_DYNAMIC,
+        "int8_per_tensor_static": INT8_PER_TENSOR_SPEC,
+        "int8_per_tensor_dynamic": INT8_PER_TENSOR_DYNAMIC_SPEC,
+        "int8_per_token": INT8_PER_TOKEN_DYNAMIC_SPEC,
+        'uint4': UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC,
+        'mxfp8': MXFP8_PER_GROUP_SPEC,
+        'fp4_per_group': FP4_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True),
+        'mxfp4': OCP_MXFP4_SPEC(scale_calculation_mode, True),
+        'fp6e2m3_per_group': FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True),
+        'mxfp6_e2m3': OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, True),
+        'fp6e3m2_per_group': FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True),
+        'mxfp6_e3m2': OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, True),
+    }
+
+    if kv_cache_dtype is not None and kv_cache_dtype not in supported_kv_cache_type:
+        raise ValueError(f"The kv_cache_dtype='{kv_cache_dtype}' is not supported, only {supported_kv_cache_type} are.")
 
     # Set up `global_quant_config`(required).
     if quant_scheme == 'w_fp8_a_fp8':
@@ -117,38 +132,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     layer_quant_config = {}
     kv_cache_quant_config = {}
     if kv_cache_dtype is not None:
-        if kv_cache_dtype == "fp8":
-            KV_CACHE_SPEC = FP8_PER_TENSOR_SPEC
-        elif kv_cache_dtype == "fp8_dynamic":
-            KV_CACHE_SPEC = FP8_PER_TENSOR_SPEC_DYNAMIC
-        elif kv_cache_dtype == "int8_per_tensor_static":
-            KV_CACHE_SPEC = INT8_PER_TENSOR_SPEC
-        elif kv_cache_dtype == "int8_per_tensor_dynamic":
-            KV_CACHE_SPEC = INT8_PER_TENSOR_DYNAMIC_SPEC
-        elif kv_cache_dtype == "int8_per_token":
-            KV_CACHE_SPEC = INT8_PER_TOKEN_DYNAMIC_SPEC
-        elif kv_cache_dtype == 'uint4':
-            KV_CACHE_SPEC = UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC
-        elif kv_cache_dtype == 'mx_fp8':
-            KV_CACHE_SPEC = MX_FP8_PER_GROUP_SYM_SPEC
-        elif kv_cache_dtype == 'fp4_per_group':
-            KV_CACHE_SPEC = FP4_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True)
-        elif kv_cache_dtype == 'mxfp4':
-            KV_CACHE_SPEC = FP4_PER_GROUP_SYM_SPEC(group_size, "e8m0", scale_calculation_mode, True)
-        elif kv_cache_dtype == 'mx_fp4':
-            KV_CACHE_SPEC = MX_FP4_SYM_SPEC(group_size, scale_calculation_mode, True)
-        elif kv_cache_dtype == 'fp6e2m3_per_group':
-            KV_CACHE_SPEC = FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True)
-        elif kv_cache_dtype == 'mxfp6e2m3':
-            KV_CACHE_SPEC = FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, "e8m0", scale_calculation_mode, True)
-        elif kv_cache_dtype == 'mx_fp6e2m3':
-            KV_CACHE_SPEC = MX_FP6_E2M3_SYM_SPEC(group_size, scale_calculation_mode, True)
-        elif kv_cache_dtype == 'fp6e3m2_per_group':
-            KV_CACHE_SPEC = FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True)
-        elif kv_cache_dtype == 'mxfp6e3m2':
-            KV_CACHE_SPEC = FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, "e8m0", scale_calculation_mode, True)
-        elif kv_cache_dtype == 'mx_fp6e3m2':
-            KV_CACHE_SPEC = MX_FP6_E3M2_SYM_SPEC(group_size, scale_calculation_mode, True)
+        kv_cache_spec = supported_kv_cache_type[kv_cache_dtype]
 
         if model_type not in MODEL_NAME_KV_LAYERS_MAP.keys():
             raise ValueError(f"KV cache configuration of {model_type} could not be supported automaticly,"
@@ -158,7 +142,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         for layer_name in kv_layers_name:
             kv_cache_quant_config[layer_name] = QuantizationConfig(input_tensors=global_quant_config.input_tensors,
                                                                    weight=global_quant_config.weight,
-                                                                   output_tensors=KV_CACHE_SPEC)
+                                                                   output_tensors=kv_cache_spec)
         layer_quant_config = kv_cache_quant_config.copy()
 
     group_size_per_layer = group_size_per_layer or []
@@ -281,8 +265,8 @@ def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, mode
     elif quant_algo == 'autosmoothquant':
         default_algo_config_file = 'models/' + model_type + '/autosmoothquant_config.json'
     elif quant_algo == 'gptq':
-        if quant_scheme not in ['w_uint4_per_group_asym', 'w_uint4_per_channel_asym', 'w_mxfp4_a_mxfp4_sym']:
-            logger.warning(f"GPTQ is only tested with uint4_per_group, w_uint4_per_channel_asym, and w_mxfp4_a_mxfp4_sym quantization in Quark, be careful to apply GPTQ on {quant_scheme}.")
+        if quant_scheme not in ['w_uint4_per_group_asym', 'w_uint4_per_channel_asym', 'w_mxfp4_a_mxfp4']:
+            logger.warning(f"GPTQ is only tested with uint4_per_group, w_uint4_per_channel_asym, and w_mxfp4_a_mxfp4 quantization in Quark, be careful to apply GPTQ on {quant_scheme}.")
         default_algo_config_file = 'models/' + model_type + '/gptq_config.json'
     quant_algo_config_file_path = quant_algo_config_file_path if quant_algo_config_file_path else default_algo_config_file
     if os.path.exists(quant_algo_config_file_path):

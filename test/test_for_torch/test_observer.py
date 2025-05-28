@@ -6,7 +6,7 @@
 import pytest
 import torch
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
-from quark.torch.quantization import QuantizationSpec, Int8PerTensorSpec, Uint4PerTensorSpec, MXSpec
+from quark.torch.quantization import QuantizationSpec, Int8PerTensorSpec, Uint4PerTensorSpec, OCP_MXFP8E4M3Spec
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, \
     PerTensorHistogramObserver, PerTensorPercentileObserver, PerBlockMXObserver, PerBlockBFPObserver, \
     PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver
@@ -130,7 +130,7 @@ def test_PerTensorPercentileObserver():
 ])
 def test_reset_state(observer_cls):
     if observer_cls is PerBlockMXObserver:
-        spec = MXSpec(mx_element_dtype="fp8_e4m3", ch_axis=-1).to_quantization_spec()
+        spec = OCP_MXFP8E4M3Spec().to_quantization_spec()
     elif observer_cls is PerBlockBFPObserver:
         spec = QuantizationSpec(dtype=Dtype.bfp16,
                                 observer_cls=PerBlockBFPObserver,
