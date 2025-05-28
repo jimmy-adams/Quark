@@ -13,7 +13,6 @@ import dataclasses
 
 import torch
 import torch.nn as nn
-from safetensors.torch import save_file
 from tqdm import tqdm
 import subprocess
 import re
@@ -36,7 +35,7 @@ from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer, get_real_quantizer
 import quark.torch.export.nn.modules.qparamslinear
-from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available
+from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available, is_safetensors_available
 from quark.torch.export.safetensors import export_hf_model, import_hf_model
 from torch.distributed._tensor import distribute_tensor, Replicate, DTensor
 from quark.torch.utils.device import TPDeviceManager, e4m3fn_to_e4m3fnuz
@@ -45,6 +44,8 @@ if is_transformers_available():
     from transformers import PreTrainedModel
 if is_accelerate_available():
     from accelerate.hooks import AlignDevicesHook, add_hook_to_module
+if is_safetensors_available():
+    from safetensors.torch import save_file
 
 __all__ = ["ModelExporter", "save_params", "ModelImporter"]
 
@@ -364,6 +365,10 @@ class ModelExporter:
         self.reset_model(model=model)
 
     def export_model_info_from_gguf(self, model: nn.Module, gguf_path: str, model_type: str) -> None:
+        if not is_safetensors_available():
+            raise ImportError(
+                "The function `export_model_info_from_gguf` requires the package `safetensors` to be installed, but it was not found. Please install `safetensors`."
+            )
 
         logger.info("Start exporting quantized model from gguf model ...")
 
@@ -435,6 +440,10 @@ def save_params(model: nn.Module,
     export_dir = Path(export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
     if quant_mode is QuantizationMode.eager_mode:
+        if not is_safetensors_available():
+            raise ImportError(
+                "The function `save_params` with `quant_mode=QuantizationMode.eager_mode` requires the package `safetensors` to be installed, but it was not found. Please install `safetensors`."
+            )
         params_dict: Dict[str, torch.Tensor] = {}
         builder = NativeModelInfoBuilder(model=model, config=JsonExporterConfig())
         info = builder.build_model_info(params_dict, compressed=compressed, reorder=reorder)

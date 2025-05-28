@@ -7,6 +7,7 @@
 import torch
 import torch.nn as nn
 import torch.fx
+import json
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from typing import Dict, Any, Optional, Union, List, Tuple, Iterable, Type
@@ -24,6 +25,7 @@ from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, NonScaledFakeQuantize, SequentialQuantize, enable_or_disable_quantizer
 from quark.torch.quantization.utils import deep_compare, count_calibration_tokens
 from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.shares.utils.import_utils import is_safetensors_available
 from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo, add_algorithm_config_by_model
 from quark.torch.algorithm.utils.utils import clear_memory
 import logging
@@ -37,6 +39,9 @@ from pathlib import Path
 from collections import Counter
 
 from quark.torch.quantization.debug import (insert_stats_hooks, collect_quantization_statistics, check_scale_stats)
+
+if is_safetensors_available():
+    from safetensors.torch import load_file
 
 __all__ = ["ModelQuantizer", "load_params"]
 
@@ -562,12 +567,15 @@ def load_params(model: Optional[nn.Module] = None,
     """
 
     if quant_mode is QuantizationMode.eager_mode:
+        if not is_safetensors_available():
+            raise ImportError(
+                "The function `load_params` with `quant_mode=QuantizationMode.eager_mode` requires the package `safetensors` to be installed, but it was not found. Please install `safetensors`."
+            )
+
         if model is None:
             raise ValueError("Model should not be none if loading eager_mode quantized model")
         if json_path == "" or safetensors_path == "":
             raise ValueError("Json_path and safetensors_path should not be empty if loading eager_mode quantized model")
-        import json
-        from safetensors.torch import load_file
         # load model structure and parameters
         with open(json_path, "r") as file:
             model_dict = json.load(file)
