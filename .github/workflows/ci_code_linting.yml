@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   lint-code-with-pre-commit:
-    runs-on: [Ubuntu]
+    runs-on: [ROCm]
     steps:
     - name: Checkout code
       uses: actions/checkout@v3
