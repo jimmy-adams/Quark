@@ -5,6 +5,7 @@ ARG BASE_IMAGE=nvidia/cuda:11.8.0-base-ubuntu22.04
 FROM ${BASE_IMAGE}
 ARG PYTHON_VERSION
 ARG PYTORCH_VERSION
+ARG ONNXRUNTIME_VERSION
 # Empty means Quark is not included. Otherwise, the specified string version is installed
 ARG INCLUDE_QUARK_VERSION
 # When IS_QUARK_FROM_SOURCE=1, clone quark and install from source. Otherwise install from xcoartifactory on the specified INCLUDE_QUARK_VERSION path
@@ -17,8 +18,8 @@ ENV CONDA_ENV=quark-env \
     PATH=/opt/conda/bin:$PATH
 
 # Install necessary tools and miniforge
-# TODO: handle custom onnxruntime versions in the images, if needed
-COPY ../install_torch.sh /tmp/install_torch.sh
+COPY ../../install_torch.sh /tmp/install_torch.sh
+COPY ../../install_onnxruntime.sh /tmp/install_onnxruntime.sh
 RUN apt-get update && apt-get install -y --no-install-recommends git build-essential wget cmake ca-certificates vim curl && \
     wget --quiet https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh && \
     bash /Miniforge3-Linux-x86_64.sh -b -p /opt/conda && \
@@ -31,8 +32,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends git build-essen
     conda create -n ${CONDA_ENV} python=${PYTHON_VERSION} -y && \
     conda clean -afy && \
     source /opt/conda/bin/activate ${CONDA_ENV} && \
-    pip install --no-cache-dir onnxruntime==1.17.0 && \
     source /tmp/install_torch.sh && install_torch ${PYTORCH_VERSION} && \
+    source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} && \
     rm -rf /root/.cache/pip /opt/conda/pkgs/*
 
 # /opt is the default current working dir

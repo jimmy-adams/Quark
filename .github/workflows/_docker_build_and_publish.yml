@@ -19,6 +19,10 @@ on:
         required: true
         type: string
         description: "PyTorch version (e.g., 2.6.0)"
+      onnxruntime-version:
+        required: true
+        type: string
+        description: "ONNX Runtime version (e.g., 1.22.0)"
       image-type:
         required: true
         type: string
@@ -39,14 +43,10 @@ on:
         required: false
         type: string
         description: "Install Quark from source when 'true'. When 'false' pip install from xcoartifactory instead. Only valid when --image-type is `devel` or `runtime`. Quark is not included when --image-type is `base`."
-      test-new-image:
-        required: true
-        type: boolean
-        description: "Unit tests are executed on the newly built image when True"
       test-runs-on:
         required: false
         type: string
-        description: "Define the type of machine to run tests for the new image (e.g., ROCm, Ubuntu, CUDA). Only valid when test-new-image is true."
+        description: "When not empty, define the type of machine to run tests for the new image (e.g., ROCm, Ubuntu, CUDA)."
     secrets:
       XCOARTIFACTORY_REGISTRY:
         required: true
@@ -82,9 +82,6 @@ jobs:
         echo docker_secret=${{ secrets.XCOARTIFACTORY_SECRET }} >> ${GITHUB_OUTPUT}
 
         quark_version_arg=""
-        echo "inputs.quark-from-source=${{ inputs.quark-from-source }}"  # TODO (tfernand) Remove before merging
-        echo "inputs.quark-version=${{ inputs.quark-version }}"  # TODO (tfernand) Remove before merging
-        echo "inputs.image-type=${{ inputs.image-type }}"  # TODO (tfernand) Remove before merging
         quark_from_source_arg=""
         if [[ "${{ inputs.image-type }}" != "devel" ]]; then
           if [[ "${{ inputs.quark-from-source }}" == "true" ]]; then
@@ -135,6 +132,7 @@ jobs:
           --os-version ${{ inputs.os-version }} \
           --python-version ${{ inputs.python-version }} \
           --pytorch-version ${{ inputs.pytorch-version }} \
+          --onnxruntime-version ${{ inputs.onnxruntime-version }} \
           --image-name ${{ inputs.image-name }} \
           --image-version ${{ inputs.image-version }} \
           --no-cache \
@@ -155,22 +153,23 @@ jobs:
           --os-version ${{ inputs.os-version }} \
           --python-version ${{ inputs.python-version }} \
           --pytorch-version ${{ inputs.pytorch-version }} \
+          --onnxruntime-version ${{ inputs.onnxruntime-version }} \
           --image-name ${{ inputs.image-name }} \
           --image-version ${{ inputs.image-version }}
   test-docker-image:
-    if: ${{ inputs.test-new-image }}
+    if: ${{ inputs.test-test-runs-on }}
     name: Test the Docker image
     needs: build-and-publish-docker-image
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
       python-version: ${{ inputs.python-version }}
-      onnxruntime-version: 1.20.1
       torch-version: ${{ inputs.pytorch-version }}
+      onnxruntime-version: ${{ inputs.onnxruntime-version }}
       test-quark-component: 'all'
       with-code-coverage: false
       branch-name: ${{ inputs.quark-version }}
       required-cuda-devices: 1
-      runs-on: ${{ inputs.test-runs-on }}
+      runs-on: ${{ inputs.test-runs-on || 'Ubuntu' }}  # Although this is optional, the workflow always need a valid `runs-on` value
       docker-image: ${{ needs.build-and-publish-docker-image.outputs.docker_image }}
       hardware-type: ${{ needs.build-and-publish-docker-image.outputs.hardware_type }}
     secrets:

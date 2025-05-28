@@ -62,7 +62,7 @@ on:
         description: "Docker username to pull the image from. When not set, it is assumed that the image is public."
       XCOARTIFACTORY_SECRET:
         required: false
-        description: "Docker password to pull the image from. When not set, it is assumed that the image is public."
+        description: "Docker secret to pull the image from. When not set, it is assumed that the image is public."
 
   workflow_dispatch:
 

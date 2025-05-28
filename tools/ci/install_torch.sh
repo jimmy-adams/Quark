@@ -5,14 +5,21 @@ set -x
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 install_torch() {
-    conda_env_name=${1}      # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
-    torch_version=${2}       # e.g., 2.5.1 or 2.6
+    torch_version=${1}       # e.g., 2.5.1 or 2.6
+    conda_env_name=${2}      # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
     workspace_root_dir=${3}  # e.g., /root/github/quark
 
-    export HOME=${workspace_root_dir}
-    source ~/.bashrc
-    conda activate ${conda_env_name}
-    echo "Installing PyTorch ${torch_version} on conda environment ${conda_env_name}..."
+    echo "Installing PyTorch ${torch_version}..."
+
+    if [[ -n ${workspace_root_dir} && ${workspace_root_dir} != "" ]]; then
+        export HOME=${workspace_root_dir}
+        source ~/.bashrc
+    fi
+
+    if [[ -n ${conda_env_name} && ${conda_env_name} != "" ]]; then
+        echo "Activating conda environment ${conda_env_name}..."
+        conda activate ${conda_env_name}
+    fi
 
     # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
     if [[ ${torch_version} == "2.5.1" ]]; then

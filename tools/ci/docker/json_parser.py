@@ -205,6 +205,19 @@ def list_supported_pytorch(os_version: str, accelerator_version: str, image_type
 
     return _list_supported_base_image_properties(os_version, accelerator_version, image_type, 'pytorch')
 
+def list_supported_onnxruntime(os_version: str, accelerator_version: str, image_type: str) -> List[str]:
+    """List supported ONNX Runtime versions for the specified OS, accelerator and image_type triple.
+
+    Args:
+        os_version: OS version to filter the pytorch version. E.g., `ubuntu-22.04`
+        accelerator_version: Accelerator version to filter the pytorch version. E.g., `rocm-6.3.4`
+        image_type: Image type to filter the pytorch version. E.g., `runtime`
+    Returns:
+        List of supported onnxruntime versions for the specified arguments
+    """
+
+    return _list_supported_base_image_properties(os_version, accelerator_version, image_type, 'onnxruntime')
+
 def list_supported_images() -> None:
     """List all supported base images to create Docker images for Quark
 
@@ -222,16 +235,20 @@ def list_supported_images() -> None:
                     Image type: devel, runtime, base
                     Python: 3.9, 3.10, 3.11, 3.12
                     PyTorch: 2.5.1, 2.6.0
+                    ONNX Runtime: 1.20.1, 1.21.1, 1.22.0
+
 
             Accelerator: rocm 6.2.4
                 Image: rocm/dev-ubuntu-22.04:6.2.4-complete
                     Image type: devel
                     Python: 3.10, 3.11, 3.12
                     PyTorch: 2.6.0
+                    ONNX Runtime: 1.20.1, 1.21.1, 1.22.0
                 Image: rocm/dev-ubuntu-22.04:6.2.4
                     Image type: base, runtime
                     Python: 3.10, 3.11, 3.12
                     PyTorch: 2.6.0
+                    ONNX Runtime: 1.20.1, 1.21.1, 1.22.0
     ```
     """
     data = _load_config_json()
@@ -248,4 +265,5 @@ def list_supported_images() -> None:
                         print(f"         Image type: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['image_type'])}")
                         print(f"         Python: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['python'])}")
                         print(f"         PyTorch: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['pytorch'])}")
+                        print(f"         ONNX Runtime: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['onnxruntime'])}")
                     print("")

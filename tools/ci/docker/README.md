@@ -10,41 +10,41 @@ The `devel` images may have Quark installed from source and extra packages are i
 
 The official images are hosted at https://xcoartifactory.xilinx.com:443/artifactory/uai-docker-local/ and are listed below:
 
-* amd_quark:0.8.1-rocm6.2.4-runtime-py3.11-torch2.6.0-ubuntu22.04     # Official Quark 0.8.1 release installed on a runtime image for ROCm 6.2.4, Python 3.11, PyTorch 2.6.0 and Ubuntu 22.04
-* amd_quark:0.8.1-cuda11.8.0-runtime-py3.11-torch2.6.0-ubuntu22.04    # Official Quark 0.8.1 release installed on a runtime image for CUDA 11.8.0, Python 3.11, PyTorch 2.6.0 and Ubuntu 22.04
-* amd_quark:0.8.1-cpu-runtime-py3.11-torch2.6.0-ubuntu22.04           # Official Quark 0.8.1 release installed on a runtime image for CPU-only, Python 3.11, PyTorch 2.6.0 and Ubuntu 22.04
+* amd_quark:0.8.1-rocm6.2.4-runtime-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04     # Official Quark 0.8.1 release installed on a runtime image for ROCm 6.2.4, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
+* amd_quark:0.8.1-cuda11.8.0-runtime-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04    # Official Quark 0.8.1 release installed on a runtime image for CUDA 11.8.0, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
+* amd_quark:0.8.1-cpu-runtime-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04           # Official Quark 0.8.1 release installed on a runtime image for CPU-only, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
 
-To pull an official image, e.g., amd_quark:0.8.1-rocm6.2.4-runtime-py3.11-torch2.6.0-ubuntu22.04, run the following:
+To pull an official image, e.g., amd_quark:0.8.1-rocm6.2.4-runtime-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04, run the following:
 
 ```shell
 docker login xcoartifactory.xilinx.com/uai-docker-local
-docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:0.8.1-rocm6.2.4-runtime-py3.11-torch2.6.0-ubuntu22.04
+docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:0.8.1-rocm6.2.4-runtime-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04
 ```
 
 In addition, non-official (development) images are also hosted for debugging/testing purposes:
 
-* amd_quark:YYYYMMDD-rocm6.2.4-devel-py3.11-torch2.6.0-ubuntu22.04   # Nightly development image with Quark latest main branch build from MM/DD/YYYY for ROCm 6.2.4, Python 3.11, PyTorch 2.6.0 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cuda11.8.0-devel-py3.11-torch2.6.0-ubuntu22.04  # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CUDA 11.8.0, Python 3.11, PyTorch 2.6.0 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cpu-devel-py3.11-torch2.6.0-ubuntu22.04         # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CPU-only, Python 3.11, PyTorch 2.6.0 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-rocm6.2.4-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04   # Nightly development image with Quark latest main branch build from MM/DD/YYYY for ROCm 6.2.4, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cuda11.8.0-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04  # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CUDA 11.8.0, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cpu-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04         # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CPU-only, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
 
-To pull a non-official image, e.g., amd_quark:20250515-rocm6.2.4-devel-py3.11-torch2.6.0-ubuntu22.04, run the following:
+To pull a non-official image, e.g., amd_quark:20250515-rocm6.2.4-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04, run the following:
 
 ```shell
 docker login xcoartifactory.xilinx.com/uai-docker-local
-docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm6.2.4-devel-py3.11-torch2.6.0-ubuntu22.04
+docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm6.2.4-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04
 ```
 
 Lastly, for CI usage, the following images without Quark installed are available:
 
-* amd_quark:YYYYMMDD-rocm6.2.4-base-py3.11-torch2.6.0-ubuntu22.04         # Nightly image base build without Quark from MM/DD/YYYY for ROCm 6.2.4, Python 3.11, PyTorch 2.6.0 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cuda11.8.0-base-py3.11-torch2.6.0-ubuntu22.04        # Nightly image base build without Quark from MM/DD/YYYY for CUDA 11.8.0, Python 3.11, PyTorch 2.6.0 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cpu-base-py3.11-torch2.6.0-ubuntu22.04               # Nightly image base build without Quark from MM/DD/YYYY for cpu-ONLY, Python 3.11, PyTorch 2.6.0 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-rocm6.2.4-base-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04         # Nightly image base build without Quark from MM/DD/YYYY for ROCm 6.2.4, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cuda11.8.0-base-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04        # Nightly image base build without Quark from MM/DD/YYYY for CUDA 11.8.0, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cpu-base-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04               # Nightly image base build without Quark from MM/DD/YYYY for cpu-ONLY, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
 
-To pull a CI image (without Quark), e.g., amd_quark:20250515-rocm6.2.4-devel-py3.11-torch2.6.0-ubuntu22.04, run the following:
+To pull a CI image (without Quark), e.g., amd_quark:20250515-rocm6.2.4-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04, run the following:
 
 ```shell
 docker login xcoartifactory.xilinx.com/uai-docker-local
-docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm6.2.4-base-py3.11-torch2.6.0-ubuntu22.04
+docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm6.2.4-base-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04
 ```
 
 ## Building a Docker Image
@@ -56,10 +56,10 @@ The `build_docker_image.py` script automates the process of building a Docker im
 ```shell
 python build_docker_image.py --help
 
-usage: build_docker_image.py [-h] [--list-supported-images] [--os-version OS_VERSION] [--accelerator-version ACCELERATOR_VERSION] [--python-version PYTHON_VERSION] [--image-version IMAGE_VERSION] [--image-type {base,devel,runtime}]
-                             [--quark-version QUARK_VERSION] [--quark-from-source] [--git-token GIT_TOKEN] [--git-token-from-file GIT_TOKEN_FROM_FILE] [--git-token-from-env GIT_TOKEN_FROM_ENV] [--image-name IMAGE_NAME] [--no-cache]
-                             [--docker-registry DOCKER_REGISTRY] [--docker-username DOCKER_USERNAME] [--docker-credentials-from-env] [--docker-secret DOCKER_SECRET] [--push] [--skip-build]
-                             [--save-image-name-to-file SAVE_IMAGE_NAME_TO_FILE]
+usage: build_docker_image.py [-h] [--list-supported-images] [--os-version OS_VERSION] [--accelerator-version ACCELERATOR_VERSION] [--image-type {base,devel,runtime}] [--python-version PYTHON_VERSION]
+                             [--pytorch-version PYTORCH_VERSION] [--onnxruntime-version ONNXRUNTIME_VERSION] [--quark-version QUARK_VERSION] [--quark-from-source] [--git-token GIT_TOKEN]
+                             [--git-token-from-env GIT_TOKEN_FROM_ENV] [--image-name IMAGE_NAME] [--image-version IMAGE_VERSION] [--no-cache] [--docker-registry DOCKER_REGISTRY] [--docker-username DOCKER_USERNAME]
+                             [--docker-credentials-from-env] [--docker-secret DOCKER_SECRET] [--push] [--skip-build] [--save-image-name-to-file SAVE_IMAGE_NAME_TO_FILE]
 
 Build Docker images for Quark.
 
@@ -68,28 +68,30 @@ options:
   --list-supported-images
                         List supported images.
   --os-version OS_VERSION
-                        Operating system for the image with its version (e.g., ubuntu-22.04). Each --accelerator may have different OS support. See options through --list-supported-images.
+                        Operating system for the image with its version (e.g., ubuntu-22.04). See options through --list-supported-images.
   --accelerator-version ACCELERATOR_VERSION
-                        The accelerator with the specified runtime version following the format <accelerator>[-<version>]. (e.g. cpu, rocm-6.2.4, cuda-11.8.0). The cpu accelerator does not require version. See options through
-                        --list-supported-images.
-  --python-version PYTHON_VERSION
-                        Python version. Each --accelerator has its own supported Python versions. Each --accelerator and --image-os may have different Python support. See options through --list-supported-images.
-  --image-version IMAGE_VERSION
-                        Version for the new Docker image. It can be a Quark official release (e.g., 0.8.1) or a nightly release (e.g., devYYYYMMDD).
+                        The accelerator with the specified runtime version following the format <accelerator>[-<version>]. (e.g. cpu, rocm-6.2.4, cuda-11.8.0). The cpu accelerator does not require version. See options
+                        through --list-supported-images.
   --image-type {base,devel,runtime}
-                        Image type for the image (e.g., devel). One of base, devel, runtime. devel images include quark and extra packages for development and testing. runtime images do not include extra packages. base does not
-                        include quark nor extra packages.
+                        Image type for the image (e.g., devel). One of base, devel, runtime. devel images include quark and extra packages for development and testing. runtime images do not include extra packages. base
+                        does not include quark nor extra packages.
+  --python-version PYTHON_VERSION
+                        Python version. Each --image-os --accelerator --image-type may have different Python support. See options through --list-supported-images.
+  --pytorch-version PYTORCH_VERSION
+                        Pytorch version. Each --image-os --accelerator --image-type may have different PyTorch support. See options through --list-supported-images.
+  --onnxruntime-version ONNXRUNTIME_VERSION
+                        ONNX Runtime version. Each --image-os --accelerator --image-type may have different ONNX Runtime support. See options through --list-supported-images.
   --quark-version QUARK_VERSION
                         Quark version to install when --image-type is not `base`. Git tag, branch or commit hash or Artifactory path are accepted (e.g. v0.8.1, main, release/0.8, 77342e1340).
   --quark-from-source   Install Quark from source instead of pip install from xcoartifactory when --image-type is not `base`.
   --git-token GIT_TOKEN
-                        Git token to use when --quark-version is specified. Either --git-token or --git-token-from-file or --git-token-from-env must be specified.
-  --git-token-from-file GIT_TOKEN_FROM_FILE
-                        Path to file containing Git token to use when --quark-version is specified. Either --git-token or --git-token-from-file or --git-token-from-env must be specified.
+                        Git token to use when --quark-version is specified. Either --git-token or --git-token-from-env must be specified.
   --git-token-from-env GIT_TOKEN_FROM_ENV
-                        Environment variable name to read the git token from when --quark-version is specified. Either --git-token or --git-token-from-file or --git-token-from-env must be specified.
+                        Environment variable name to read the git token from when --quark-version is specified. Either --git-token or --git-token-from-env must be specified.
   --image-name IMAGE_NAME
                         Image name for the docker image (e.g., amd_quark). Default is amd_quark
+  --image-version IMAGE_VERSION
+                        Version for the new Docker image. It can be a Quark official release (e.g., 0.8.1) or a nightly release (e.g., devYYYYMMDD).
   --no-cache            Build the docker image from scratch.
   --docker-registry DOCKER_REGISTRY
                         Registry to store the image. Default is xcoartifactory.xilinx.com/uai-docker-local
@@ -98,9 +100,9 @@ options:
   --docker-credentials-from-env
                         Read the git credentials from the specified image type variables for both --docker-username and --docker-secret.
   --docker-secret DOCKER_SECRET
-                        Optional: Username's password/PAT to push the specified --tag to the --docker-registry
+                        Optional: Username's secret/PAT to push the specified --tag to the --docker-registry
   --push                Optional: Push the image to the registry.
-  --skip-build          Optional: Skip the docker build step. Must be used with --push --docker-username <username> --docker-password <password> or --save-image-name-to-file.
+  --skip-build          Optional: Skip the docker build step. Must be used with --push --docker-username <username> --docker-secret <secret> or --save-image-name-to-file.
   --save-image-name-to-file SAVE_IMAGE_NAME_TO_FILE
                         Optional: Save the image name to the specified file. Useful to pass the image name to another script.
 ```
@@ -117,6 +119,7 @@ python build_docker_image.py \
   --os-version ubuntu-22.04 \
   --python-version 3.11 \
   --pytorch-version 2.6.0 \
+  --onnxruntime-version 1.22.0 \
   --image-name amd_quark \
   --image-version `whoami` \
   --quark-version main
@@ -132,6 +135,7 @@ python build_docker_image.py \
   --os-version ubuntu-22.04 \
   --python-version 3.11 \
   --pytorch-version 2.6.0 \
+  --onnxruntime-version 1.22.0 \
   --image-name amd_quark \
   --image-version `whoami` \
   --quark-version main
@@ -142,6 +146,8 @@ python build_docker_image.py \
 The Dockerfile is a template used by the build_docker_image.py script. It uses build arguments to customize the image:
 
 * PYTHON_VERSION: Specified Python version to use on a quark-env conda environment
+* PYTORCH_VERSION: Specified PyTorch version to use on a quark-env conda environment
+* ONNXRUNTIME_VERSION: Specified ONNX Runtime version to use on a quark-env conda environment
 * INCLUDE_QUARK_VERSION: Quark version to include in the image, when applicable.
 * IMAGE_TYPE: images can be runtime, development or base.
 * IS_QUARK_FROM_SOURCE: Whether to build Quark from source or install from Artifactory repository.

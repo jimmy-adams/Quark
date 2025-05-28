@@ -1,8 +1,6 @@
 name: Build and Publish Docker images for Quark releases or nightly builds (manual)
 
 on:
-  push:  # TODO (tfernand) Remove before merging. This trigger is for testing purposes only
-
   workflow_dispatch:
     inputs:
       accelerator-version:
@@ -21,6 +19,10 @@ on:
         required: true
         type: string
         description: "Pytorch version (e.g., `2.6.0`)"
+      onnxruntime-version:
+        required: true
+        type: string
+        description: "ONNX Runtime version (e.g., `1.22.0`)"
       image-type:
         required: true
         type: choice
@@ -41,14 +43,10 @@ on:
         required: false
         type: string
         description: "Install Quark from source when 'true'. When 'false' pip install from xcoartifactory instead. Only valid when --image-type is `devel` or `runtime`. Quark is not included when --image-type is `base`."
-      test-new-image:
-        required: true
-        type: boolean
-        description: "Unit tests are executed on the newly built image when true"
       test-runs-on:
-        required: true
+        required: false
         type: string
-        description: "Define the type of machine to execute the unit tests on the new image (e.g., Ubuntu, ROCm, CUDA)."
+        description: "When not empty, define the type of machine to execute the unit tests on the new image (e.g., Ubuntu, ROCm, CUDA)."
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}
   cancel-in-progress: true
@@ -59,17 +57,17 @@ jobs:
 
     uses: ./.github/workflows/_docker_build_and_publish.yml
     with:
-      accelerator-version: ${{ inputs.accelerator-version || 'cpu' }}  # TODO (tfernand) Remove default value before merging. This is for testing purposes only
-      os-version: ${{ inputs.os-version || 'ubuntu-22.04' }}  # TODO (tfernand) Remove default value before merging. This is for testing purposes only
-      python-version: ${{ inputs.python-version || '3.11' }}  # TODO (tfernand) Remove default value before merging. This is for testing purposes only
-      pytorch-version: ${{ inputs.pytorch-version || '2.6.0' }}  # TODO (tfernand) Remove default value before merging. This is for testing purposes only
-      image-type: ${{ inputs.image-type || 'runtime' }}  # TODO (tfernand) Remove default value before merging. This is for testing purposes only
-      image-version: ${{ inputs.image-version || '20250515' }}  # TODO (tfernand) Remove default value before merging. This is for testing purposes only
+      accelerator-version: ${{ inputs.accelerator-version }}
+      os-version: ${{ inputs.os-version }}
+      python-version: ${{ inputs.python-version }}
+      pytorch-version: ${{ inputs.pytorch-version }}
+      onnxruntime-version: ${{ inputs.onnxruntime-version }}
+      image-type: ${{ inputs.image-type }}
+      image-version: ${{ inputs.image-version }}
       image-name: "amd_quark"
-      quark-version: ${{ inputs.quark-version || 'main' }}  # TODO (tfernand) Remove default value before merging. This is for testing purposes only
-      quark-from-source: ${{ inputs.quark-from-source || 'true' }}  # TODO (tfernand) Remove default value before merging. This is for testing purposes only
-      test-new-image: ${{ inputs.test-new-image || false }}  # TODO (tfernand) Remove default value before merging. This is for testing purposes only
-      test-runs-on: ${{ inputs.test-runs-on || 'Ubuntu' }}  # TODO (tfernand) Remove default value before merging. This is for testing purposes only
+      quark-version: ${{ inputs.quark-version }}
+      quark-from-source: ${{ inputs.quark-from-source }}
+      test-runs-on: ${{ inputs.test-runs-on }}
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
       XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}

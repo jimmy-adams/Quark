@@ -1,8 +1,6 @@
 name: Build and Publish Docker images for Quark CI (cron)
 
 on:
-  push:  # TODO (tfernand) Remove before merging. This trigger is for testing purposes only
-
   schedule:
     - cron: '0 0 * * 5'  # Every Friday at midnight UTC
   workflow_dispatch:
@@ -23,6 +21,10 @@ on:
         required: true
         type: string
         description: "List of PyTorch versions (e.g. `2.6.0`)"
+      onnxruntime-version:
+        required: true
+        type: string
+        description: "List of ONNX Runtime versions (e.g. `1.20.1,1.22.0`)"
       image-version:
         required: true
         type: string
@@ -39,6 +41,7 @@ jobs:
       selected_os_version: ${{ steps.select_os_version.outputs.selected_os_version }}
       selected_python_version: ${{ steps.select_python_version.outputs.selected_python_version }}
       selected_pytorch_version: ${{ steps.select_pytorch_version.outputs.selected_pytorch_version }}
+      selected_onnxruntime_version: ${{ steps.select_onnxruntime_version.outputs.selected_onnxruntime_version }}
       selected_image_version: ${{ steps.select_image_version.outputs.selected_image_version }}
       current_date: ${{ steps.get_current_date.outputs.current_date }}
 
@@ -70,6 +73,11 @@ jobs:
       run: |
         echo "selected_pytorch_version=[${{ inputs.pytorch-version || '\"2.6.0\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_pytorch_version=$(grep 'selected_pytorch_version' ${GITHUB_OUTPUT})"
+    - name: Select onnxruntime version for the new image
+      id: select_onnxruntime_version
+      run: |
+        echo "selected_onnxruntime_version=[${{ inputs.onnxruntime-version || '\"1.22.0\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "Setting selected_onnxruntime_version=$(grep 'selected_onnxruntime_version' ${GITHUB_OUTPUT})"
     - name: Select image version for the new image
       id: select_image_version
       run: |
@@ -85,6 +93,7 @@ jobs:
         os-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_os_version) }}
         python-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_python_version) }}
         pytorch-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_pytorch_version) }}
+        onnxruntime-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_onnxruntime_version) }}
 
     uses: ./.github/workflows/_docker_build_and_publish.yml
     with:
@@ -93,9 +102,9 @@ jobs:
       os-version: ${{ matrix.os-version }}
       python-version: ${{ matrix.python-version }}
       pytorch-version: ${{ matrix.pytorch-version }}
+      onnxruntime-version: ${{ matrix.onnxruntime-version }}
       image-name: "amd_quark"
       image-version: ${{ needs.parse_workflow_inputs.outputs.selected_image_version }}
-      test-new-image: false
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
       XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}

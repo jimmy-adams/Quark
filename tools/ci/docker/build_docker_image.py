@@ -21,6 +21,7 @@ def build_docker_image(tag: str,
                        os_version: str,
                        python_version: str,
                        pytorch_version: str,
+                       onnxruntime_version: str,
                        quark_version: Union[str, None],
                        quark_from_source: bool,
                        git_token: Union[str, None],
@@ -37,6 +38,7 @@ def build_docker_image(tag: str,
     build_args = [
         "--build-arg", f"PYTHON_VERSION={python_version}",
         "--build-arg", f"PYTORCH_VERSION={pytorch_version}",
+        "--build-arg", f"ONNXRUNTIME_VERSION={onnxruntime_version}",
         "--build-arg", f"INCLUDE_QUARK_VERSION={quark_version if image_type.lower() != 'base' and quark_version is not None else ''}",
         "--build-arg", f"IMAGE_TYPE={image_type}",
         "--build-arg", f"IS_QUARK_FROM_SOURCE={str(quark_from_source).lower()}",
@@ -56,11 +58,10 @@ def build_docker_image(tag: str,
             build_args += ["--secret", f"id=git_token,env={git_token_env_name}"]
 
     build_args += ["--no-cache"] if no_cache else []
-    build_args += ["."]
+    build_args += [".."]
     build_env = os.environ.copy()
     build_env["DOCKER_BUILDKIT"] = "1"
 
-    print(f"build_args={build_args}")  # TODO: (tfernand) remove before merge
     subprocess.run(["docker", "build"] + build_args, check=True, env=build_env)
 
 def docker_login(registry: str, username: str, password: str) -> None:
@@ -115,6 +116,10 @@ def cli_parser() -> argparse.Namespace:
         help="Pytorch version. Each --image-os --accelerator --image-type may have different PyTorch support. See options through --list-supported-images.",
     )
     parser.add_argument(
+        "--onnxruntime-version",
+        help="ONNX Runtime version. Each --image-os --accelerator --image-type may have different ONNX Runtime support. See options through --list-supported-images.",
+    )
+    parser.add_argument(
         "--quark-version",
         help="Quark version to install when --image-type is not `base`. Git tag, branch or commit hash or Artifactory path are accepted (e.g. v0.8.1, main, release/0.8, 77342e1340).",
     )
@@ -164,7 +169,7 @@ def cli_parser() -> argparse.Namespace:
     parser.add_argument(
         "--docker-secret",
         default=None,
-        help="Optional: Username's password/PAT to push the specified --tag to the --docker-registry",
+        help="Optional: Username's secret/PAT to push the specified --tag to the --docker-registry",
     )
     parser.add_argument(
         "--push",
@@ -174,7 +179,7 @@ def cli_parser() -> argparse.Namespace:
     parser.add_argument(
         "--skip-build",
         action="store_true",
-        help="Optional: Skip the docker build step. Must be used with --push --docker-username <username> --docker-secret <password> or --save-image-name-to-file."
+        help="Optional: Skip the docker build step. Must be used with --push --docker-username <username> --docker-secret <secret> or --save-image-name-to-file."
     )
     parser.add_argument(
         "--save-image-name-to-file",
@@ -207,6 +212,9 @@ def cli_parser() -> argparse.Namespace:
         assert args.pytorch_version is not None, "Please specify --pytorch-version."
         supported_pytorch = json_parser.list_supported_pytorch(args.os_version, args.accelerator_version, args.image_type)
         assert args.pytorch_version in supported_pytorch, f"Unsupported --pytorch-version '{args.pytorch_version}' for --os-version '{args.os_version}' --accelerator-version '{args.accelerator_version}' --image-type '{args.image_type}'. Select one of {supported_pytorch}."
+        assert args.onnxruntime_version is not None, "Please specify --onnxruntime-version."
+        supported_onnxruntime = json_parser.list_supported_onnxruntime(args.os_version, args.accelerator_version, args.image_type)
+        assert args.onnxruntime_version in supported_onnxruntime, f"Unsupported --onnxruntime-version '{args.supported_onnxruntime}' for --os-version '{args.os_version}' --accelerator-version '{args.accelerator_version}' --image-type '{args.image_type}'. Select one of {supported_onnxruntime}."
         assert args.image_version is not None, "Please specify --image-version."
         assert args.image_type != "devel" or args.quark_from_source, "When --image-type devel, --quark-from-source must be specified."
         assert not args.skip_build or (args.docker_registry and args.docker_username and args.docker_secret), "When --skip-build is specified, --docker-registry --docker-username and --docker-secret must be specified."
@@ -220,7 +228,7 @@ def main():
         json_parser.list_supported_images()
     else:
 
-        tag = f"{args.image_name}:{args.image_version}-{args.accelerator_version.replace('-', '')}-{args.image_type}-py{args.python_version}-torch{args.pytorch_version}-{args.os_version.replace('-', '')}"
+        tag = f"{args.image_name}:{args.image_version}-{args.accelerator_version.replace('-', '')}-{args.image_type}-py{args.python_version}-torch{args.pytorch_version}-onnxruntime{args.onnxruntime_version}-{args.os_version.replace('-', '')}"
         if args.save_image_name_to_file:
             with open(args.save_image_name_to_file, "w") as f:
                 f.write(tag)
@@ -240,6 +248,7 @@ def main():
                                os_version=args.os_version,
                                python_version=args.python_version,
                                pytorch_version=args.pytorch_version,
+                               onnxruntime_version=args.onnxruntime_version,
                                quark_version=args.quark_version,
                                quark_from_source=args.quark_from_source,
                                git_token=args.git_token,
