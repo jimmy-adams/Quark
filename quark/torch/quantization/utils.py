@@ -7,10 +7,13 @@ from typing import Optional, Dict, Any, Union, Tuple, List
 import gc
 import torch
 import torch.nn as nn
+from quark.shares.utils.import_utils import is_transformers_available
 from torch.utils.data import DataLoader
 from quark.torch.quantization.config.type import Dtype
 from quark.shares.utils.log import ScreenLogger, log_errors
-from transformers.feature_extraction_utils import BatchFeature
+
+if is_transformers_available():
+    from transformers.feature_extraction_utils import BatchFeature
 
 logger = ScreenLogger(__name__)
 
@@ -261,11 +264,11 @@ def even_round(max_abs: torch.Tensor, dtype: Union[Dtype, str]) -> torch.Tensor:
 
 def count_calibration_tokens(
     dataloader: Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                      DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]
+                      DataLoader[Dict[str, torch.Tensor]], DataLoader[List["BatchFeature"]]]
 ) -> int:
     total_tokens = 0
     for data in dataloader:
-        if isinstance(data, (dict, BatchFeature)):
+        if isinstance(data, dict) or (is_transformers_available() and isinstance(data, BatchFeature)):
             if "input_ids" in data.keys():
                 if isinstance(data['input_ids'], torch.Tensor):
                     total_tokens += data['input_ids'].numel()

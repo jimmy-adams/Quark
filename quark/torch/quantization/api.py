@@ -12,6 +12,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 from typing import Dict, Any, Optional, Union, List, Tuple, Iterable, Type
 from dataclasses import fields
+from quark.shares.utils.import_utils import is_transformers_available
 from quark.torch.quantization.config.type import QuantizationMode, Dtype, QSchemeType
 from quark.torch.quantization.config.config_verification import check_and_adjust_quant_config
 from quark.torch.quantization.model_transformation import process_model_transformation
@@ -32,7 +33,9 @@ import logging
 from quark.torch.quantization.nn.modules import QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantEmbedding, QuantEmbeddingBag
 from quark.torch.utils.pack import create_pack_method
 import quark.torch.kernel
-from transformers.feature_extraction_utils import BatchFeature
+
+if is_transformers_available():
+    from transformers.feature_extraction_utils import BatchFeature
 
 import os
 from pathlib import Path
@@ -91,7 +94,7 @@ class ModelQuantizer:
         self,
         model: nn.Module,
         dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]] = None
+                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List["BatchFeature"]]]] = None
     ) -> nn.Module:
         """
         This function aims to quantize the given PyTorch model to optimize its performance and reduce its size. This function accepts a model and a torch dataloader. The dataloader is used to provide data necessary for calibration during the quantization process. Depending on the type of data provided (either tensors directly or structured as lists or dictionaries of tensors), the function will adapt the quantization approach accordingly.It's important that the model and dataloader are compatible in terms of the data they expect and produce. Misalignment in data handling between the model and the dataloader can lead to errors during the quantization process.
@@ -195,8 +198,8 @@ class ModelQuantizer:
 
     def _generate_complete_config_by_model(
         self, model: nn.Module, dataloader: Union[DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]],
-                                                  DataLoader[dict[str,
-                                                                  torch.Tensor]], DataLoader[List[BatchFeature]], None]
+                                                  DataLoader[dict[str, torch.Tensor]], DataLoader[List["BatchFeature"]],
+                                                  None]
     ) -> None:
         """
         Generates a complete configuration based on the provided model and dataloader.
@@ -241,7 +244,7 @@ class ModelQuantizer:
         self,
         model: nn.Module,
         dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]] = None
+                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List["BatchFeature"]]]] = None
     ) -> nn.Module:
         return apply_pre_quantization_optimization(model, self.config, dataloader=dataloader)
 
@@ -259,13 +262,13 @@ class ModelQuantizer:
         self,
         model: nn.Module,
         dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]] = None
+                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List["BatchFeature"]]]] = None
     ) -> nn.Module:
         return apply_advanced_quant_algo(model, self.config, self._is_accelerate, dataloader)
 
     def _check_token_distribution(
         self, model: nn.Module, dataloader: Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                                  DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]
+                                                  DataLoader[Dict[str, torch.Tensor]], DataLoader[List["BatchFeature"]]]
     ) -> None:
         """
         A helper function that warns when a MoE module
@@ -301,7 +304,7 @@ class ModelQuantizer:
         self,
         model: nn.Module,
         dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List[BatchFeature]]]] = None
+                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List["BatchFeature"]]]] = None
     ) -> nn.Module:
         # just calib, turn off quantize
         if self.is_all_dynamic:  # TODO: to be deperated
@@ -355,13 +358,16 @@ class ModelQuantizer:
                     module.disable_fake_quant()
 
             assert dataloader is not None
-            for data in tqdm(dataloader):
-                if isinstance(data, (dict, BatchFeature)):
-                    with torch.no_grad():
+
+            with torch.no_grad():
+                for data in tqdm(dataloader):
+                    if isinstance(data, dict):  # pragma: no cover
                         model(**data)
-                else:
-                    with torch.no_grad():
+                    elif is_transformers_available() and isinstance(data, BatchFeature):  # pragma: no cover
+                        _ = model(**data)
+                    else:
                         model(data)
+
             self._check_token_distribution(model, dataloader)
 
             clear_memory()

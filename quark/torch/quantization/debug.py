@@ -21,8 +21,10 @@ import torch.nn as nn
 from contextlib import contextmanager
 import os
 import multiprocessing
-from quark.shares.utils.import_utils import is_matplotlib_available
-from transformers.feature_extraction_utils import BatchFeature
+from quark.shares.utils.import_utils import is_matplotlib_available, is_transformers_available
+
+if is_transformers_available():
+    from transformers.feature_extraction_utils import BatchFeature
 
 if is_matplotlib_available():
     import matplotlib.pyplot as plt
@@ -366,7 +368,7 @@ def collect_quantization_statistics(model: nn.Module, dataloader: Optional[Union
                                                                                  DataLoader[List[Dict[str,
                                                                                                       torch.Tensor]]],
                                                                                  DataLoader[Dict[str, torch.Tensor]],
-                                                                                 DataLoader[List[BatchFeature]]]],
+                                                                                 DataLoader[List["BatchFeature"]]]],
                                     stats: Dict[str, Any], log_dir: Path) -> None:
     """
     Collects (through the hooks attached to the model) statistics on the operators inputs/outputs to compute quantization error metrics, as well as on the weights.
@@ -417,7 +419,9 @@ def collect_quantization_statistics(model: nn.Module, dataloader: Optional[Union
                     module.disable_fake_quant()
 
             with torch.no_grad():
-                if isinstance(data, (dict, BatchFeature)):
+                if isinstance(data, dict):  # pragma: no cover
+                    _ = model(**data)
+                elif is_transformers_available() and isinstance(data, BatchFeature):
                     _ = model(**data)
                 else:
                     _ = model(data)
@@ -427,7 +431,9 @@ def collect_quantization_statistics(model: nn.Module, dataloader: Optional[Union
                     module.enable_fake_quant()
 
             with torch.no_grad():
-                if isinstance(data, (dict, BatchFeature)):
+                if isinstance(data, dict):  # pragma: no cover
+                    _ = model(**data)
+                elif is_transformers_available() and isinstance(data, BatchFeature):
                     _ = model(**data)
                 else:
                     _ = model(data)
