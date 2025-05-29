@@ -1235,11 +1235,11 @@ def get_annotate_tensors(model: onnx.ModelProto) -> List[str]:
 
 
 def get_qdq_to_remove(model: onnx.ModelProto,
-                      relu_input: List[str]) -> Tuple[List[onnx.NodeProto], List[onnx.NodeProto], Dict[str, str]]:
+                      annotate_tensors: List[str]) -> Tuple[List[onnx.NodeProto], List[onnx.NodeProto], Dict[str, str]]:
     """
     Return the names of nodes to be removed and a dictionary for converting input tensors
     :param model: model object
-    :param relu_input: the ReLU node inputs list
+    :param annotate_tensors: the annotate tensors
     :return: de-quantize & quantize nodes to remove and node mapping dict
     """
     q_nodes_to_remove = []
@@ -1247,7 +1247,7 @@ def get_qdq_to_remove(model: onnx.ModelProto,
     q_nodes_output_to_remove = []
     input_node_mapping = {}
     for node in model.graph.node:
-        if node.op_type in QUANT_OP_TYPES and node.input[0] in relu_input:
+        if node.op_type in QUANT_OP_TYPES and node.input[0] in annotate_tensors:
             input_node_mapping[node.input[0]] = node.output[0]
             q_nodes_to_remove.append(node)
             q_nodes_output_to_remove.append(node.output[0])
