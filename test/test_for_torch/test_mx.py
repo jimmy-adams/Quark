@@ -18,6 +18,7 @@ from quark.torch.quantization import Config, QuantizationConfig, MX6Spec, MX9Spe
 
 from quark.torch.quantization.utils import reshape_to_blocks, get_dtype_params
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx
+from quark.torch.export.nn.modules import realquantizer
 
 
 class SimpleNetwork(nn.Module):
@@ -652,6 +653,23 @@ def test_compare_quark_ao_mx_repo(elem_dtype):
     assert max_diff_MX == 0, f"The {elem_dtype} quantization result of quark and MX is different"
 
 
+def test_realquantizer_pipline():
+    torch.manual_seed(42)
+    qspec = OCP_MXINT8Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
+    qspec.mx_element_dtype = Dtype.fp4
+    input_quantizer = realquantizer.get_real_quantizer(
+        qspec=qspec,
+        quantizer=None,
+        reorder=False,
+        real_quantized=False,
+        float_dtype=Dtype.fp4,
+        device="cuda"
+    )
+    x = torch.randn(256, 256, device="cuda", dtype=torch.bfloat16)
+    input_quantizer.to_real_quantize_params(x)
+
+
 if __name__ == "__main__":
+    test_realquantizer_pipline()
     # test_per_block_simple_scale()
-    test_mx_valid_config_verification("mx", False, "fp8_e4m3", 4, True)
+    # test_mx_valid_config_verification("mx", False, "fp8_e4m3", 4, True)

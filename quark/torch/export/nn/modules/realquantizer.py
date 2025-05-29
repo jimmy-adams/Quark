@@ -215,11 +215,15 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
         quant_max = self.quant_max
         scale = self.scale
         zero_point = getattr(self, "zero_point", None)
+        if scale.device != param.device:
+            scale = scale.to(param.device)
+        if zero_point is not None and zero_point.device != param.device:
+            zero_point = zero_point.to(param.device)
         w_res = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
-            dtype, param if param is None else param.cpu(), scale if scale is None else scale.cpu(),
-            zero_point if zero_point is None else zero_point.cpu(), ch_axis, group_size, quant_min, quant_max,
-            round_method, qscheme_str_name)
+            dtype, param, scale, zero_point, ch_axis, group_size, quant_min, quant_max, round_method, qscheme_str_name)
         w_res = self.pack_method.pack(w_res, self.reorder)
+        w_res = w_res.to('cpu')
+        torch.cuda.empty_cache()
         return w_res
 
     def to_fake_quantize_params(self, param: torch.Tensor) -> torch.Tensor:
@@ -237,9 +241,8 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
         zero_point = getattr(self, "zero_point", None)
 
         res = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-            dtype, param if param is None else param.cpu(), scale if scale is None else scale.cpu(),
-            zero_point if zero_point is None else zero_point.cpu(), ch_axis, group_size, quant_min, quant_max,
-            round_method, qscheme_str_name, None)
+            dtype, param, scale, zero_point, ch_axis, group_size, quant_min, quant_max, round_method, qscheme_str_name,
+            None)
         assert isinstance(res, torch.Tensor), "res must be a torch.Tensor!"
         return res
 
@@ -290,8 +293,10 @@ class StaticNonScaledRealQuantizer(StaticRealQuantizer):
         axis = self.qspec.ch_axis
         block_size = self.qspec.group_size
         w_res = quark.torch.kernel.non_scaled_real_quantize(  # type: ignore[attr-defined]
-            param if param is None else param.cpu(), dtype, mx_element_dtype, axis, block_size)
+            param, dtype, mx_element_dtype, axis, block_size)
         w_res = self.pack_method.pack(w_res, self.reorder)
+        w_res = w_res.to('cpu')
+        torch.cuda.empty_cache()
         return w_res
 
     def pack_zero_point(self) -> None:
