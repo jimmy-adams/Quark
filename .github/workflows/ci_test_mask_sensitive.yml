@@ -1,0 +1,61 @@
+name: Test Sensitive Data Masking Github Actions
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test_masking_job:
+    runs-on: Ubuntu
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+      - name: Define Sensitive Strings
+        id: sensitive_data
+        run: |
+          # Define some hardcoded sensitive strings for testing
+          echo "SECRET_API_KEY=my_super_secret_api_key_12345" >> $GITHUB_ENV
+          echo "SENSITIVE_EMAIL=user@sensitive-domain.com" >> $GITHUB_ENV
+          echo "ANOTHER_SECRET_VALUE=this_is_another_secret_to_be_masked" >> $GITHUB_ENV
+
+      - name: Step 1 - Print Values BEFORE Masking
+        run: |
+          echo "--- Before Masking ---"
+          echo "Attempting to log SECRET1: SECRET1"
+          echo "Attempting to log SECRET2: SECRET2"
+          echo "Attempting to log PATH: ${PATH}"
+          echo "Attempting to log HOME: $HOME"
+          echo "Attempting to log LANG: $LANG"
+          echo "Attempting to log env.SECRET_API_KEY: ${{ env.SECRET_API_KEY }}"
+          echo "Attempting to log env.SENSITIVE_EMAIL: ${{ env.SENSITIVE_EMAIL }}"
+          echo "Attempting to log env.ANOTHER_SECRET_VALUE: ${{ env.ANOTHER_SECRET_VALUE }}"
+          echo "Attempting to log github.workspace: ${{ github.workspace }}"
+          echo "Attempting to log vars.QUARK_GITHUB_DOC_USERMAIL: ${{ vars.QUARK_GITHUB_DOC_USERMAIL }}"
+
+      - name: Step 2 - Call Custom Masking Action
+        uses: ./.github/actions/mask-sensitive-info
+        with:
+          python_version: '3.12'
+          custom-masks: >
+            SECRET1,
+            SECRET2,
+            $LANG,
+            ${{ github.workspace }},
+            ${{ env.SECRET_API_KEY }},
+            ${{ env.SENSITIVE_EMAIL }},
+            ${{ env.ANOTHER_SECRET_VALUE }},
+            ${{ vars.QUARK_GITHUB_DOC_USERMAIL }}
+          line-delimited-masks-file: '${{github.workspace}}/.github/actions/mask-sensitive-info/masked_values.txt'
+
+      - name: Step 3 - Print Values AFTER Masking
+        run: |
+          echo "--- After Masking ---"
+          echo "Attempting to log SECRET1: SECRET1"
+          echo "Attempting to log SECRET2: SECRET2"
+          echo "Attempting to log PATH: ${PATH}"
+          echo "Attempting to log HOME: $HOME"
+          echo "Attempting to log LANG: $LANG"
+          echo "Attempting to log env.SECRET_API_KEY: ${{ env.SECRET_API_KEY }}"
+          echo "Attempting to log env.SENSITIVE_EMAIL: ${{ env.SENSITIVE_EMAIL }}"
+          echo "Attempting to log env.ANOTHER_SECRET_VALUE: ${{ env.ANOTHER_SECRET_VALUE }}"
+          echo "Attempting to log github.workspace: ${{ github.workspace }}"
+          echo "Attempting to log vars.QUARK_GITHUB_DOC_USERMAIL: ${{ vars.QUARK_GITHUB_DOC_USERMAIL }}"

@@ -1,0 +1,45 @@
+name: 'Mask Sensitive Information from Github Actions Logs'
+description: >
+  Masks strings from a CSV list and/or a line-delimited file in Github Actions logs.
+
+  Note that the masking takes effect ONLY AFTER it has been executed by Github Actions workflow.
+  That means that the inputs for this Github Actions will be visible in the logs during the call, but not after.
+
+  The intent of this action is not to make the CI Workflow safer, but to facilitate publishing logs from CI to the public.
+  In particular, this Github Action is useful to execute Jupyter Notebooks in the CI during documentation build. It saves the resulting Jupyter log to the documentation with the output properly masked, and without manual post-processing.
+
+  If you need to hide sensitive information throughout the Workflow, use
+  [Secrets](https://docs.github.com/en/enterprise-cloud@latest/actions/security-for-github-actions/security-guides/about-secrets).
+author: 'Thiago Crepaldi'
+
+inputs:
+  custom-masks:
+    description: >
+      A comma-separated list of literal strings to mask.
+      Environment variables and Github Context, objects and properties can be specified here.
+    required: false
+    default: ''
+  line-delimited-masks-file:
+    description: >
+      Path to a text file where each line contains a string to be masked.
+      Only environment variables and literal strings can be specified here.
+    required: false
+    default: ''
+  python_version:
+    description: 'Version of Python to set up (e.g., "3.10", "3.11", "3.12").'
+    required: false
+    default: '3.12'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ inputs.python_version }}
+    - name: Apply masks using Python
+      shell: 'bash'
+      run: python ${{ github.action_path }}/entrypoint.py
+      env:
+        INPUT_CUSTOM_MASKS: ${{ inputs.custom-masks }}
+        INPUT_LINE_DELIMITED_MASKS_FILE_PATH: ${{ inputs.line-delimited-masks-file }}
