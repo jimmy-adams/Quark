@@ -19,6 +19,10 @@ MicroeXponents (MX) extends the concept of BFP by introducing two levels of expo
 
 This operator converts floating-point values (typically 32-bit floating-point numbers) into BFP or MX values, then convert them back. It approximates the Quantize-Dequantize process and introduces quantization errors.
 
+.. note::
+
+   In addition to MicroeXponent, there is another technique Microscaling also abbreviated as MX, which has two levels of exponent as well. Unlike MicroeXponent's micro exponents shared over sub-blocks, Microscaling assigns a small-scale adjustment to individual exponents within the block by letting them have an independent data type, such as FP8, FP6 and etc., meaning that each element has its own micro exponent! This finer scaling granularity improves precision, as each value can adjust more dynamically to its specific range. We have implemented Microscaling data types in another custom operator MXQuantizeDequantize, please check out its specification for more details.
+
 Attributes
 ``````````
 
@@ -38,6 +42,10 @@ Attributes
 
 (Optional) Number of elements in the block.
 
+**rounding_mode - INT** (default is '0'):
+
+(Optional) Rounding mode, 0 for rounding half away from zero, 1 for rounding half upward and 2 for rounding half to even.
+
 **sub_block_size - INT** (default is '2'):
 
 (Optional) Size of a sub block, only effective if 'bfp_method' is 'to_bfp_prime'.
@@ -46,12 +54,8 @@ Attributes
 
 (Optional) Shift bits of a sub block, only effective if 'bfp_method' is 'to_bfp_prime'.
 
-**rounding_mode - INT** (default is '0'):
 
-(Optional) Rounding mode, 0 for rounding half away from zero, 1 for rounding half upward and 2 for rounding half to even.
-
-
-Table 1. Configuration of commonly used block float-point series data types
+Table 1. Configurations of commonly used block float-point series data types
 
 +----------------------+----------------+------------------+------------------+------------------+
 |                      | BFP16          | MX4              | MX6              | MX9              |
@@ -64,11 +68,11 @@ Table 1. Configuration of commonly used block float-point series data types
 +----------------------+----------------+------------------+------------------+------------------+
 | block_size           | 8              | 16               | 16               | 16               |
 +----------------------+----------------+------------------+------------------+------------------+
+| rounding_mode        | 2              | 2                | 2                | 2                |
++----------------------+----------------+------------------+------------------+------------------+
 | sub_block_size       | N/A            | 2                | 2                | 2                |
 +----------------------+----------------+------------------+------------------+------------------+
 | sub_block_shift_bits | N/A            | 1                | 1                | 1                |
-+----------------------+----------------+------------------+------------------+------------------+
-| rounding_mode        | 2              | 2                | 2                | 2                |
 +----------------------+----------------+------------------+------------------+------------------+
 
 
