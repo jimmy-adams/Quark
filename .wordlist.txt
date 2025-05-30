@@ -124,6 +124,7 @@ CopyBiasInit
 cpu
 CPUExecutionProvider
 CrossLayerEqualization
+crypto
 cuda
 CUDAExecutionProvider
 customizable

@@ -13,12 +13,15 @@ from quark.shares.utils.log import ScreenLogger, log_errors
 from tqdm import tqdm
 from enum import Enum
 import numpy as np
+import uuid
 import onnx
+import copy
+from onnx import helper, numpy_helper
 from pathlib import Path
+import onnxruntime
 from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataCollector, CalibrationDataReader,
                                                 CalibrationMethod, MinMaxCalibrater as OrtMinMaxCalibrater,
-                                                EntropyCalibrater as OrtEntropyCalibrater, PercentileCalibrater as
-                                                OrtPercentileCalibrater)
+                                                HistogramCalibrater as OrtHistogramCalibrater)
 from onnxruntime.quantization.calibrate import HistogramCollector, TensorsData
 from onnxruntime.quantization.quant_utils import QuantType
 from .quant_utils import (PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, ExtendedQuantType)
@@ -35,15 +38,246 @@ calib_quant_type = [
 ]
 
 
-class LayerWiseMethod(Enum):
-    LayerWisePercentile = 0
+def GenerateAnEmptyOnnxModel() -> onnx.ModelProto:
+    """ Generate a empty onnx model in a temporary directory and return the path.
+    """
+    graph = onnx.helper.make_graph(name='EmptyGraph', inputs=[], outputs=[], nodes=[])
+    model = onnx.helper.make_model(graph, producer_name='empty-model')
+    return model
 
 
-class MinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
+class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
+    """ This class is used to override the original Calibrater to prevent saving
+        the augmented model to disk if the model size is less than 2GB
+    """
+
+    def __init__(
+        self,
+        model_input: Union[str, Path, onnx.ModelProto],
+        op_types_to_calibrate: Optional[Sequence[str]] = None,
+        augmented_model_path: str = "augmented_model.onnx",
+        symmetric: bool = False,
+        use_external_data_format: bool = False,
+        moving_average: bool = False,
+        averaging_constant: float = 0.01,
+        max_intermediate_outputs: Optional[int] = None,
+    ):
+        """
+        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
+        :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
+        :param augmented_model_path: save augmented model to this path.
+        :param symmetric: make range of tensor symmetric (central point is 0).
+        :param use_external_data_format: use external data format to store model which size is >= 2Gb
+        :param moving_average: compute the moving average of the minimum and maximum values instead of the global minimum and maximum.
+        :param averaging_constant: constant smoothing factor to use when computing the moving average.
+        :param max_intermediate_outputs: maximum number of intermediate outputs before an intermediate range is computed.
+        """
+        if isinstance(model_input, onnx.ModelProto):
+            onnx.save(GenerateAnEmptyOnnxModel(), augmented_model_path)
+            model_path = augmented_model_path  # Generate an empty model for the base class to load
+        else:
+            model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
+
+        super().__init__(
+            model_path,
+            op_types_to_calibrate=op_types_to_calibrate,
+            augmented_model_path=augmented_model_path,
+            symmetric=symmetric,
+            use_external_data_format=use_external_data_format,
+            moving_average=moving_average,
+            averaging_constant=averaging_constant,
+            max_intermediate_outputs=max_intermediate_outputs,
+        )
+
+        if isinstance(model_input, onnx.ModelProto):
+            self.model = model_input  # Replace the empty model with the real input model
+
+    def augment_graph(self) -> None:
+        """
+        Adds ReduceMin and ReduceMax nodes to all quantization_candidates op type nodes in
+        model and ensures their outputs are stored as part of the graph output
+        :return: augmented ONNX model
+        """
+        tensors, _ = self.select_tensors_to_calibrate(self.model)
+        reshape_shape_name = str(uuid.uuid4())
+        reshape_shape = numpy_helper.from_array(np.array([1], dtype=np.int64), reshape_shape_name)
+        self.model.graph.initializer.append(reshape_shape)
+
+        def add_reduce_min_max(tensor_name: str, reduce_op_name: str) -> None:
+            # When doing ReduceMax/ReduceMin, ORT can't reduce on dim with value of 0 if 'keepdims' is false.
+            # To make the code simple, we always let keepdims to be 1.
+            keepdims = 1
+
+            # Adding ReduceMin/ReduceMax nodes: ReduceMin/ReduceMax -> Reshape-> (output)
+            reduce_output = tensor_name + "_" + reduce_op_name
+            intermediate_output = reduce_output + "_Reshape"
+            reduce_node = onnx.helper.make_node(reduce_op_name, [tensor_name], [intermediate_output],
+                                                keepdims=keepdims,
+                                                name=reduce_output)
+
+            reshape_node = onnx.helper.make_node(
+                "Reshape",
+                inputs=[intermediate_output, reshape_shape_name],
+                outputs=[reduce_output],
+                name=intermediate_output,
+            )
+
+            self.model.graph.node.extend([reduce_node, reshape_node])
+            value_infos = {vi.name: vi for vi in self.model.graph.value_info}
+            value_infos.update({o.name: o for o in self.model.graph.output})
+            value_infos.update({i.name: i for i in self.model.graph.input})
+            if tensor_name in value_infos:
+                onnx_type = value_infos[tensor_name].type.tensor_type.elem_type
+            else:
+                raise ValueError(f"Unable to guess tensor type for tensor {tensor_name!r}, "
+                                 f"running shape inference before quantization may resolve this issue.")
+            self.model.graph.output.append(helper.make_tensor_value_info(reduce_output, onnx_type, [1]))
+
+        for tensor in tensors:
+            add_reduce_min_max(tensor, "ReduceMin")
+            add_reduce_min_max(tensor, "ReduceMax")
+
+        if self.use_external_data_format:
+            model_to_save = copy.deepcopy(self.model)
+            onnx.save(
+                model_to_save,
+                self.augmented_model_path,
+                save_as_external_data=self.use_external_data_format,
+            )
+
+    def create_inference_session(self) -> None:
+        """
+        create an OnnxRuntime InferenceSession.
+        """
+        sess_options = onnxruntime.SessionOptions()
+        sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
+        if self.use_external_data_format:
+            self.infer_session = onnxruntime.InferenceSession(
+                self.augmented_model_path,
+                sess_options=sess_options,
+                providers=self.execution_providers,
+            )
+        else:
+            self.infer_session = onnxruntime.InferenceSession(
+                self.model.SerializeToString(),
+                sess_options=sess_options,
+                providers=self.execution_providers,
+            )
+
+
+class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
+    """ This class is used to override the original Calibrater to prevent saving
+        the augmented model to disk if the model size is less than 2GB
+    """
+
+    def __init__(
+        self,
+        model_input: Union[str, Path, onnx.ModelProto],
+        op_types_to_calibrate: Optional[Sequence[str]] = None,
+        augmented_model_path: str = "augmented_model.onnx",
+        use_external_data_format: bool = False,
+        method: str = "percentile",
+        symmetric: bool = False,
+        num_bins: int = 128,
+        num_quantized_bins: int = 2048,
+        percentile: float = 99.999,
+        scenario: str = "same",
+    ):
+        """
+        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
+        :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
+        :param augmented_model_path: save augmented model to this path.
+        :param use_external_data_format: use external data format to store model which size is >= 2Gb
+        :param method: A string. One of ['entropy', 'percentile'].
+        :param symmetric: make range of tensor symmetric (central point is 0).
+        :param num_bins: number of bins to create a new histogram for collecting tensor values.
+        :param num_quantized_bins: number of quantized bins. Default 128.
+        :param percentile: A float number between [0, 100]. Default 99.99.
+        :param scenario: see :class:`DistributionCalibrater`
+        """
+        if isinstance(model_input, onnx.ModelProto):
+            onnx.save(GenerateAnEmptyOnnxModel(), augmented_model_path)
+            model_path = augmented_model_path  # Generate an empty model for the base class to load
+        else:
+            model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
+
+        super().__init__(
+            model_path,
+            op_types_to_calibrate=op_types_to_calibrate,
+            augmented_model_path=augmented_model_path,
+            use_external_data_format=use_external_data_format,
+            method=method,
+            symmetric=symmetric,
+            num_bins=num_bins,
+            num_quantized_bins=num_quantized_bins,
+            percentile=percentile,
+            scenario=scenario,
+        )
+
+        if isinstance(model_input, onnx.ModelProto):
+            self.model = model_input  # Replace the empty model with the real input model
+
+    def augment_graph(self) -> None:
+        """
+        make all quantization_candidates op type nodes as part of the graph output.
+        :return: augmented ONNX model
+        """
+        self.tensors_to_calibrate, value_infos = self.select_tensors_to_calibrate(self.model)
+        for tensor in self.tensors_to_calibrate:
+            if tensor not in self.model_original_outputs:
+                self.model.graph.output.append(value_infos[tensor])
+
+        if self.use_external_data_format:
+            model_to_save = copy.deepcopy(self.model)
+            onnx.save(
+                model_to_save,
+                self.augmented_model_path,
+                save_as_external_data=self.use_external_data_format,
+            )
+
+    def create_inference_session(self) -> None:
+        """
+        create an OnnxRuntime InferenceSession.
+        """
+        sess_options = onnxruntime.SessionOptions()
+        sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
+        if self.use_external_data_format:
+            self.infer_session = onnxruntime.InferenceSession(
+                self.augmented_model_path,
+                sess_options=sess_options,
+                providers=self.execution_providers,
+            )
+        else:
+            self.infer_session = onnxruntime.InferenceSession(
+                self.model.SerializeToString(),
+                sess_options=sess_options,
+                providers=self.execution_providers,
+            )
+
+    def compute_data(self) -> TensorsData:
+        """
+        Compute the min-max range of tensor
+        :return: dictionary mapping: {tensor name: (min value, max value)}
+        """
+        if not self.collector:
+            raise ValueError("No collector created and can't generate calibration data.")
+
+        if isinstance(self, EntropyCalibrater):
+            cal = CalibrationMethod.Entropy
+        elif isinstance(self, PercentileCalibrater):
+            cal = CalibrationMethod.Percentile
+        elif isinstance(self, DistributionCalibrater):
+            cal = CalibrationMethod.Distribution
+        else:
+            raise TypeError(f"Unknown calibrater {type(self)}. This method must be overwritten.")
+        return TensorsData(cal, self.collector.compute_collection_result())
+
+
+class MinMaxCalibrater(OverridedMinMaxCalibrater):
     """
     This method obtains the quantization parameters based on the minimum and maximum values of each tensor.
 
-    :param model_path: Path to the ONNX model to calibrate.
+    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
     :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
     :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
     :param symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is False.
@@ -55,16 +289,26 @@ class MinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
 
     def __init__(
         self,
-        model_path: Path,
-        op_types_to_calibrate: Union[List[str], None],
+        model_input: Union[str, Path, onnx.ModelProto],
+        op_types_to_calibrate: Optional[Sequence[str]] = None,
         augmented_model_path: str = "augmented_model.onnx",
         symmetric: bool = False,
         use_external_data_format: bool = False,
         moving_average: bool = False,
         averaging_constant: float = 0.01,
     ) -> None:
+        """
+        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
+        :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
+        :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
+        :param symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is False.
+        :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
+        :param moving_average: Whether to compute the moving average of the minimum and maximum values instead of the global minimum and maximum. Default is False.
+        :param averaging_constant: Constant smoothing factor to use when computing the moving average. Default is 0.01. Should be between 0 and 1.
+        :raises ValueError: If averaging_constant is not between 0 and 1 when moving_average is True.
+        """
         super().__init__(
-            model_path,
+            model_input,
             op_types_to_calibrate=op_types_to_calibrate,
             augmented_model_path=augmented_model_path,
             symmetric=symmetric,
@@ -82,11 +326,11 @@ class MinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         self.averaging_constant = averaging_constant
 
 
-class EntropyCalibrater(OrtEntropyCalibrater):  # type: ignore
+class EntropyCalibrater(OverridedHistogramCalibrater):
     """
     This method determines the quantization parameters by considering the entropy algorithm of each tensor's distribution.
 
-    :param model_path: Path to the ONNX model to calibrate.
+    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
     :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
     :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
     :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
@@ -98,8 +342,8 @@ class EntropyCalibrater(OrtEntropyCalibrater):  # type: ignore
 
     def __init__(
         self,
-        model_path: Path,
-        op_types_to_calibrate: Union[List[str], None],
+        model_input: Union[str, Path, onnx.ModelProto],
+        op_types_to_calibrate: Optional[Sequence[str]] = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
         method: str = "entropy",
@@ -108,7 +352,7 @@ class EntropyCalibrater(OrtEntropyCalibrater):  # type: ignore
         num_quantized_bins: int = 128,
     ) -> None:
         """
-        :param model_path: ONNX model to calibrate. It is a model path
+        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
         :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
         :param augmented_model_path: save augmented model to this path.
         :param use_external_data_format: use external data format to store model which size is >= 2Gb
@@ -118,7 +362,7 @@ class EntropyCalibrater(OrtEntropyCalibrater):  # type: ignore
         :param num_quantized_bins: number of quantized bins. Default 128.
         """
         super().__init__(
-            model_path,
+            model_input,
             op_types_to_calibrate=op_types_to_calibrate,
             augmented_model_path=augmented_model_path,
             use_external_data_format=use_external_data_format,
@@ -129,11 +373,11 @@ class EntropyCalibrater(OrtEntropyCalibrater):  # type: ignore
         )
 
 
-class PercentileCalibrater(OrtPercentileCalibrater):  # type: ignore
+class PercentileCalibrater(OverridedHistogramCalibrater):
     """
     This method calculates quantization parameters using percentiles of the tensor values.
 
-    :param model_path: Path to the ONNX model to calibrate.
+    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
     :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
     :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
     :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
@@ -145,8 +389,8 @@ class PercentileCalibrater(OrtPercentileCalibrater):  # type: ignore
 
     def __init__(
         self,
-        model_path: Path,
-        op_types_to_calibrate: Union[List[str], None],
+        model_input: Union[str, Path, onnx.ModelProto],
+        op_types_to_calibrate: Optional[Sequence[str]] = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
         method: str = "percentile",
@@ -155,7 +399,7 @@ class PercentileCalibrater(OrtPercentileCalibrater):  # type: ignore
         percentile: float = 99.999,
     ):
         """
-        :param model_path: ONNX model to calibrate. It is a model path
+        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
         :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
         :param augmented_model_path: save augmented model to this path.
         :param use_external_data_format: use external data format to store model which size is >= 2Gb
@@ -165,7 +409,7 @@ class PercentileCalibrater(OrtPercentileCalibrater):  # type: ignore
         :param percentile: A float number between [0, 100]. Default 99.99.
         """
         super().__init__(
-            model_path,
+            model_input,
             op_types_to_calibrate=op_types_to_calibrate,
             augmented_model_path=augmented_model_path,
             use_external_data_format=use_external_data_format,
@@ -176,11 +420,63 @@ class PercentileCalibrater(OrtPercentileCalibrater):  # type: ignore
         )
 
 
+class DistributionCalibrater(OverridedHistogramCalibrater):
+    """
+    This method calculates quantization parameters according to distribution of the tensor values.
+
+    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
+    :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
+    :param augmented_model_path: save augmented model to this path.
+    :param use_external_data_format: use external data format to store model which size is >= 2Gb
+    :param method: A string. One of ['entropy', 'percentile', 'distribution'].
+    :param symmetric: make range of tensor symmetric (central point is 0).
+    :param num_bins: number of bins to create a new histogram for collecting tensor values.
+    :param scenario: for float 8 only, if `scenario="same"`,
+        the algorithm weights and float 8 follow the same distribution,
+        if `scenario="p3"`, it assumes the weights follow
+        a gaussian law and float 8 ~ X^3 where X is a gaussian law
+    """
+
+    def __init__(
+        self,
+        model_input: Union[str, Path, onnx.ModelProto],
+        op_types_to_calibrate: Optional[Sequence[str]] = None,
+        augmented_model_path: str = "augmented_model.onnx",
+        use_external_data_format: bool = False,
+        method: str = "distribution",
+        num_bins: int = 128,
+        scenario: str = "same",
+    ):
+        """
+        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
+        :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
+        :param augmented_model_path: save augmented model to this path.
+        :param use_external_data_format: use external data format to store model which size is >= 2Gb
+        :param method: A string. One of ['entropy', 'percentile', 'distribution'].
+        :param symmetric: make range of tensor symmetric (central point is 0).
+        :param num_bins: number of bins to create a new histogram for collecting tensor values.
+        :param scenario: for float 8 only, if `scenario="same"`,
+            the algorithm weights and float 8 follow the same distribution,
+            if `scenario="p3"`, it assumes the weights follow
+            a gaussian law and float 8 ~ X^3 where X is a gaussian law
+        """
+        super().__init__(
+            model_input,
+            op_types_to_calibrate,
+            augmented_model_path,
+            use_external_data_format,
+            method=method,
+            num_bins=num_bins,
+            scenario=scenario,
+        )
+
+
 class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
     """
-    This method get the power-of-two quantize parameters for each tensor to minimize the mean-square-loss of quantized values and float values. This takes longer time but usually gets better accuracy.
+    This method get the power-of-two quantize parameters for each tensor to minimize the mean-square-loss of quantized values and float values.
+    This takes longer time but usually gets better accuracy.
 
-    :param model: Path to the ONNX model to calibrate.
+    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
     :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
     :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
     :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
@@ -194,8 +490,8 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
 
     def __init__(
         self,
-        model: Path,
-        op_types_to_calibrate: Optional[Sequence[str]],
+        model_input: Union[str, Path, onnx.ModelProto],
+        op_types_to_calibrate: Optional[Sequence[str]] = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
         activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
@@ -205,9 +501,30 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         percentile: float = 99.999,
         quantized_tensor_type: Dict[Any, Any] = {},
     ) -> None:
+        """
+        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
+        :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
+        :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
+        :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
+        :param activation_type: Type of quantization for activations. Default is QuantType.QInt8.
+        :param method: Calibration method. Default is PowerOfTwoMethod.MinMSE.
+        :param symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is True.
+        :param minmse_mode: Mode for the MinMSE method. Default is "All".
+        :param percentile: Percentile value for calibration, a float between 0 and 100. Default is 99.999.
+        :param quantized_tensor_type: Dictionary specifying the quantized tensor type. Default is an empty dictionary.
+        """
+        if isinstance(model_input, onnx.ModelProto):
+            onnx.save(GenerateAnEmptyOnnxModel(), augmented_model_path)
+            model_path = augmented_model_path  # Generate an empty model for the base class to load
+        else:
+            model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
 
-        super(PowOfTwoCalibrater, self).__init__(model, op_types_to_calibrate, augmented_model_path, symmetric,
+        super(PowOfTwoCalibrater, self).__init__(model_path, op_types_to_calibrate, augmented_model_path, symmetric,
                                                  use_external_data_format)
+
+        if isinstance(model_input, onnx.ModelProto):
+            self.model = model_input  # Replace the empty model with the real input model
+
         self.intermediate_outputs: List[str] = []
         self.calibrate_tensors_range = None
         self.num_model_outputs = len(self.model.graph.output)
@@ -227,19 +544,19 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         make all quantization_candidates op type nodes as part of the graph output.
         :return: augmented ONNX model
         """
-        model = self.model
-
-        self.tensors_to_calibrate, value_infos = self.select_tensors_to_calibrate(model)
+        self.tensors_to_calibrate, value_infos = self.select_tensors_to_calibrate(self.model)
         if self.tensors_to_calibrate is not None:
             for tensor in self.tensors_to_calibrate:
                 if tensor not in self.model_original_outputs:
-                    model.graph.output.append(value_infos[tensor])
-        onnx.save(
-            model,
-            self.augmented_model_path,
-            save_as_external_data=self.use_external_data_format,
-        )
-        self.augment_model = model
+                    self.model.graph.output.append(value_infos[tensor])
+
+        if self.use_external_data_format:
+            model_to_save = copy.deepcopy(self.model)
+            onnx.save(
+                model_to_save,
+                self.augmented_model_path,
+                save_as_external_data=self.use_external_data_format,
+            )
 
     def clear_collected_data(self) -> None:
         self.intermediate_outputs = []
@@ -289,6 +606,25 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
 
         return self.collector.compute_collection_result()
 
+    def create_inference_session(self) -> None:
+        """
+        create an OnnxRuntime InferenceSession.
+        """
+        sess_options = onnxruntime.SessionOptions()
+        sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
+        if self.use_external_data_format:
+            self.infer_session = onnxruntime.InferenceSession(
+                self.augmented_model_path,
+                sess_options=sess_options,
+                providers=self.execution_providers,
+            )
+        else:
+            self.infer_session = onnxruntime.InferenceSession(
+                self.model.SerializeToString(),
+                sess_options=sess_options,
+                providers=self.execution_providers,
+            )
+
 
 class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
     """
@@ -300,7 +636,6 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
     :param minmse_mode: Mode for the MinMSE method. Default is "All".
     :param percentile: Percentile value for calibration, a float between 0 and 100. Default is 99.999.
     :param quantized_tensor_type: Dictionary specifying the quantized tensor type. Default is an empty dictionary.
-
     """
 
     def __init__(self,
@@ -433,10 +768,14 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
         return thresholds_dict
 
 
-class LayerWisePercentileCalibrater(OrtPercentileCalibrater):  # type: ignore
+class LayerWiseMethod(Enum):
+    LayerWisePercentile = 0
+
+
+class LayerWisePercentileCalibrater(PercentileCalibrater):
 
     def __init__(self,
-                 model_path: Union[str, Path],
+                 model_input: Union[str, Path, onnx.ModelProto],
                  op_types_to_calibrate: Optional[Sequence[str]] = None,
                  augmented_model_path: str = "augmented_model.onnx",
                  use_external_data_format: bool = False,
@@ -448,7 +787,7 @@ class LayerWisePercentileCalibrater(OrtPercentileCalibrater):  # type: ignore
                  activation_bitwidth: int = 8,
                  percentile_candidates: List[float] = [99.99, 99.999, 99.9999]):
         """
-        :param model_path: ONNX model to calibrate. It is a model path
+        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
         :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
         :param augmented_model_path: save augmented model to this path.
         :param use_external_data_format: use external data format to store model which size is >= 2Gb
@@ -461,7 +800,7 @@ class LayerWisePercentileCalibrater(OrtPercentileCalibrater):  # type: ignore
         :param percentile_candidates.
         """
         super().__init__(
-            model_path,
+            model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format,
@@ -556,8 +895,8 @@ class LayerWisePercentileCalibrater(OrtPercentileCalibrater):  # type: ignore
 
 
 def create_calibrator_power_of_two(
-    model: Path,
-    op_types_to_calibrate: List[str],
+    model_input: Union[str, Path, onnx.ModelProto],
+    op_types_to_calibrate: Optional[Sequence[str]] = None,
     augmented_model_path: str = "augmented_model.onnx",
     activation_type: Union[ExtendedQuantType, QuantType] = QuantType.QInt8,
     method: PowerOfTwoMethod = PowerOfTwoMethod.NonOverflow,
@@ -569,7 +908,7 @@ def create_calibrator_power_of_two(
     """
     Create a calibrator for power-of-two quantization.
 
-    :param model: Path to the ONNX model to calibrate.
+    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
     :param op_types_to_calibrate: List of operator types to calibrate.
     :param augmented_model_path: Path to save the augmented ONNX model.
     :param activation_type: Type of quantization for activations.
@@ -593,7 +932,7 @@ def create_calibrator_power_of_two(
     activation_type = QuantType.QInt8 if activation_type not in calib_quant_type else activation_type
     if method == PowerOfTwoMethod.NonOverflow:
         calibrator = MinMaxCalibrater(
-            model,
+            model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
@@ -603,7 +942,7 @@ def create_calibrator_power_of_two(
         )
     elif method == PowerOfTwoMethod.MinMSE:
         calibrator = PowOfTwoCalibrater(
-            model,
+            model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
@@ -624,8 +963,8 @@ def create_calibrator_power_of_two(
 
 @log_errors
 def create_calibrator_float_scale(
-        model: Path,
-        op_types_to_calibrate: Union[List[str], None],
+        model_input: Union[str, Path, onnx.ModelProto],
+        op_types_to_calibrate: Optional[Sequence[str]] = None,
         augmented_model_path: str = "augmented_model.onnx",
         calibrate_method: Union[CalibrationMethod, LayerWisePercentileCalibrater] = CalibrationMethod.MinMax,
         use_external_data_format: bool = False,
@@ -635,7 +974,7 @@ def create_calibrator_float_scale(
     """
     Create a calibrator for floating-point scale quantization.
 
-    :param model: Path to the ONNX model to calibrate.
+    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
     :param op_types_to_calibrate: List of operator types to calibrate. If None, all float32/float16 tensors are calibrated.
     :param augmented_model_path: Path to save the augmented ONNX model.
     :param calibrate_method: Calibration method to use (MinMax, Entropy, Percentile, or Distribution).
@@ -651,7 +990,7 @@ def create_calibrator_float_scale(
         moving_average = False if "moving_average" not in extra_options else extra_options["moving_average"]
         averaging_constant = 0.01 if "averaging_constant" not in extra_options else extra_options["averaging_constant"]
         calibrator = MinMaxCalibrater(
-            model,
+            model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
@@ -665,7 +1004,7 @@ def create_calibrator_float_scale(
         num_quantized_bins = 128 if "num_quantized_bins" not in extra_options else extra_options["num_quantized_bins"]
         symmetric = False if "symmetric" not in extra_options else extra_options["symmetric"]
         calibrator = EntropyCalibrater(
-            model,
+            model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
@@ -679,7 +1018,7 @@ def create_calibrator_float_scale(
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
         calibrator = PercentileCalibrater(
-            model,
+            model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
@@ -689,13 +1028,11 @@ def create_calibrator_float_scale(
         )
 
     elif calibrate_method == CalibrationMethod.Distribution:
-        # default settings for percentile algorithm
+        # default settings for distribution algorithm
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         scenario = "same" if "scenario" not in extra_options else extra_options["scenario"]
-
-        from onnxruntime.quantization.calibrate import DistributionCalibrater
         calibrator = DistributionCalibrater(
-            model,
+            model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
@@ -703,6 +1040,7 @@ def create_calibrator_float_scale(
             scenario=scenario,
         )
     elif calibrate_method == LayerWiseMethod.LayerWisePercentile:
+        # default settings for layerwise percentile algorithm
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
@@ -712,7 +1050,7 @@ def create_calibrator_float_scale(
             99.99, 99.999, 99.99999
         ] if "percentile_candidates" not in extra_options else extra_options["percentile_candidates"]
         calibrator = LayerWisePercentileCalibrater(
-            model,
+            model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,

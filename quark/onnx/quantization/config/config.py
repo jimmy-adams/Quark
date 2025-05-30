@@ -65,6 +65,7 @@ class QuantizationConfig:
         enable_npu_transformer (bool): Flag to enable NPU Transformer. Default is False.
 
         debug_mode (bool): Flag to enable debug mode. Default is False.
+        crypto_mode (bool): Flag to enable crypto mode (the model information will be encrypted or hidden). Default is False.
         print_summary (bool): Flag to print summary of quantization. Default is True.
         ignore_warnings: (bool): Flag to suppress the warnings globally. Default is True.
         log_severity_level (int): 0:DEBUG, 1:INFO, 2:WARNING. 3:ERROR, 4:CRITICAL/FATAL. Default is 1.
@@ -106,6 +107,7 @@ class QuantizationConfig:
     enable_npu_transformer: bool = False
 
     debug_mode: bool = False
+    crypto_mode: bool = False
     print_summary: bool = True
     ignore_warnings: bool = True
     log_severity_level: int = 1

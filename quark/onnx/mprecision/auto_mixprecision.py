@@ -7,6 +7,7 @@ import numpy as np
 import onnx
 import time
 import pandas as pd
+from pathlib import Path
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import find_by_name
 from quark.onnx.quant_utils import (ONNX_TYPE_TO_NP_TYPE, COP_BFP_OP_NAME, COP_MX_OP_NAME, BFP_OP_DEFAULT_ATTRS,
@@ -20,7 +21,7 @@ from quark.onnx.mprecision.mixing_fn import mixing_fn
 from onnx import onnx_pb as onnx_proto
 from tqdm import tqdm
 import copy
-from typing import Any, Dict
+from typing import Any, Dict, Union
 
 logger = ScreenLogger(__name__)
 
@@ -35,7 +36,8 @@ ONNX_INT_TYPE_RANGE = {
 
 
 @log_errors
-def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, activation_type: Any, weight_type: Any,
+def auto_mixprecision(f_model: Union[str, Path, onnx.ModelProto], q_model: Union[str, Path, onnx.ModelProto],
+                      use_external_data_format: bool, dr: Any, activation_type: Any, weight_type: Any,
                       extra_options: Any) -> Any:
     """ Automatic apply low precision quantization on Q/DQ."""
 
@@ -413,26 +415,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
             if (process_type == "replace" or process_type == "restore"):
                 _update_bias_scale(quant_model, node_struct['node'].name)
 
-        return None  # It will cause accuracy drop if we change output qdq too
-
-        # The sub-module has no output qdqs, so we get them from refer model
-        in_name_to_nodes = refer_model.input_name_to_nodes()
-        child_nodes = in_name_to_nodes.get(node_struct['node'].output[0], None)
-        if child_nodes is not None and child_nodes[0].op_type in QuantizeLinearOps:
-            q = child_nodes[0]
-            child_nodes = in_name_to_nodes.get(q.output[0], None)
-            if child_nodes is not None and child_nodes[0].op_type in DequantizeLinearOps:
-                dq = child_nodes[0]
-                if process_type == "replace":
-                    __replace(quant_model, refer_model, dq, q, quant_type)
-                elif process_type == "restore":
-                    __restore(quant_model, refer_model, dq, q, quant_type)
-                elif process_type == "insert":
-                    __insert(quant_model, refer_model, dq, q, quant_type, True)
-                elif process_type == "delete":
-                    __delete(quant_model, refer_model, dq, q, quant_type, True)
-                else:
-                    raise ValueError("Unsupported process for auto mixprecision")
+        return None
 
     # Get the configurations of AutoMixprecision
     data_size = extra_options.get('AutoMixprecision', {}).get('DataSize', None)
@@ -505,7 +488,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
     )
 
     # If configured BFP as the target quant type, to mix BFP directly
-    quantized_model = onnx.load(quant_model_path)
+    quantized_model = q_model if isinstance(q_model, onnx.ModelProto) else onnx.load(q_model)
     if target_quant_type == ExtendedQuantType.QBFP or (act_target_quant_type == ExtendedQuantType.QBFP
                                                        and weight_target_quant_type == ExtendedQuantType.QBFP
                                                        and bias_target_quant_type == ExtendedQuantType.QBFP):
@@ -530,7 +513,7 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
         raise ValueError("Evaluate_function must be given when top1_acc_target is given!")
 
     # Extract sub-graph of modules
-    sg = Subgraph(float_model_path, quant_model_path, dr, extra_options)
+    sg = Subgraph(f_model, q_model, use_external_data_format, dr, extra_options)
     assert (len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(sg.f_weight_list) == len(
         sg.f_input_data_list) == len(sg.f_output_data_list))
 
@@ -588,8 +571,8 @@ def auto_mixprecision(float_model_path: str, quant_model_path: str, dr: Any, act
         num_target = len(sorted_module)
 
     if sorted_module == []:
-        float_results = inference_model(float_model_path, dr, data_size, output_index)
-        quant_results = inference_model(quant_model_path, dr, data_size, output_index)
+        float_results = inference_model(f_model, dr, data_size, output_index)
+        quant_results = inference_model(q_model, dr, data_size, output_index)
         if l2_target is not None:
             distance = average_L2(float_results, quant_results)
             logger.info(

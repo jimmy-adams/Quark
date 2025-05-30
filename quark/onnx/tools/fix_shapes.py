@@ -15,15 +15,29 @@ python fix_shapes.py --input_model_path $INPUT_MODEL_PATH --output_model_path $O
 
 import tempfile
 import onnx
+import copy
 import numpy as np
 import onnxruntime as ort
 from pathlib import Path
 from onnx import helper, ModelProto
 from argparse import ArgumentParser, Namespace
-from typing import Dict, Tuple, Any, List
+from typing import Dict, Tuple, Any, List, Union, Optional
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
+
+
+def create_infer_session_for_onnx_model(model_input: Union[str, Path, ModelProto],
+                                        sess_options: Optional[ort.SessionOptions] = None) -> ort.InferenceSession:
+    if isinstance(model_input, onnx.ModelProto) and model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
+        temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.")
+        temp_path = Path(temp_dir.name).joinpath("infer_model.onnx").as_posix()
+        model_to_save = copy.deepcopy(model_input)
+        onnx.save(model_to_save, temp_path, save_as_external_data=True)
+        return ort.InferenceSession(temp_path, sess_options)
+    else:
+        model = model_input.SerializeToString() if isinstance(model_input, onnx.ModelProto) else model_input
+        return ort.InferenceSession(model, sess_options)
 
 
 def parse_input_and_output_shapes(fix_shapes: str) -> Dict[str, List[int]]:
@@ -47,8 +61,8 @@ def parse_input_and_output_shapes(fix_shapes: str) -> Dict[str, List[int]]:
     return shapes_dict
 
 
-def fix_input_and_output_shapes(input_model_path: str, fix_shapes: str) -> ModelProto:
-    model = onnx.load(input_model_path)
+def fix_input_and_output_shapes(model_input: Union[str, Path, ModelProto], fix_shapes: str) -> ModelProto:
+    model = model_input if isinstance(model_input, ModelProto) else onnx.load(model_input)
     shapes_dict = parse_input_and_output_shapes(fix_shapes)
     for i in range(len(model.graph.input)):
         name = model.graph.input[i].name
@@ -65,9 +79,9 @@ def fix_input_and_output_shapes(input_model_path: str, fix_shapes: str) -> Model
     return model
 
 
-def generate_random_data(input_model_path: str) -> Dict[str, np.ndarray[Any, Any]]:
+def generate_random_data(model_input: Union[str, Path, ModelProto]) -> Dict[str, np.ndarray[Any, Any]]:
     np.random.seed(42)
-    sess = ort.InferenceSession(input_model_path)
+    sess = create_infer_session_for_onnx_model(model_input)
     input_info = sess.get_inputs()
     input_data = {}
 
@@ -109,9 +123,10 @@ def generate_random_data(input_model_path: str) -> Dict[str, np.ndarray[Any, Any
     return input_data
 
 
-def infer_all_tensors_shape(input_model_path: str, save_as_external_data: bool = False) -> Dict[str, Tuple[int]]:
+def infer_all_tensors_shape(model_input: Union[str, Path, ModelProto],
+                            save_as_external_data: bool = False) -> Dict[str, Tuple[int]]:
+    model = copy.deepcopy(model_input) if isinstance(model_input, ModelProto) else onnx.load(model_input)
     output_list = []
-    model = onnx.load(input_model_path)
     for node in model.graph.node:
         for tensor_name in node.input:
             if tensor_name in model.graph.input:
@@ -119,12 +134,8 @@ def infer_all_tensors_shape(input_model_path: str, save_as_external_data: bool =
             model.graph.output.extend([onnx.ValueInfoProto(name=tensor_name)])
             output_list.append(tensor_name)
 
-    tmp_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
-    tmp_model_path = Path(tmp_path.name).joinpath("all_tensors_output.onnx").as_posix()
-    onnx.save(model, tmp_model_path, save_as_external_data=save_as_external_data)
-
-    input_data = generate_random_data(input_model_path)
-    ort_session = ort.InferenceSession(tmp_model_path)
+    input_data = generate_random_data(model_input)
+    ort_session = create_infer_session_for_onnx_model(model)
     output = ort_session.run(output_list, input_data)
 
     assert len(output_list) == len(output)
@@ -134,8 +145,9 @@ def infer_all_tensors_shape(input_model_path: str, save_as_external_data: bool =
     return tensor_name_shape_dict
 
 
-def save_all_tensors_shape(input_model_path: str, tensor_name_shape_dict: Dict[str, Tuple[int]]) -> ModelProto:
-    model = onnx.load(input_model_path)
+def save_all_tensors_shape(model_input: Union[str, Path, ModelProto],
+                           tensor_name_shape_dict: Dict[str, Tuple[int]]) -> ModelProto:
+    model = model_input if isinstance(model_input, ModelProto) else onnx.load(model_input)
     for tensor_name, new_shape in tensor_name_shape_dict.items():
         if len(new_shape) > 0:
             for value_info in model.graph.value_info:
@@ -172,7 +184,7 @@ def parse_args() -> Namespace:
 
 def fix_shapes(args: Namespace) -> None:
     try:
-        tmp_path = tempfile.TemporaryDirectory(prefix="vai.quant.")
+        tmp_path = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.")
         tmp_model_path = Path(tmp_path.name).joinpath("fixed_shapes.onnx").as_posix()
         if args.fix_shapes:
             temp_model = fix_input_and_output_shapes(args.input_model_path, args.fix_shapes)

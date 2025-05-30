@@ -1,52 +1,72 @@
 Full List of Quantization Configuration Features
 ================================================
 
-Quantization Configuration
+Overview
+--------
+
+It's very simple to quantize a model using the ONNX quantizer of Quark, only a few straightforward Python statements:
 
 .. code:: python
 
-   from quark.onnx import QuantType
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig
-   quant_config = QuantizationConfig(
-       quant_format=quark.onnx.QuantFormat.QDQ,
-       calibrate_method=quark.onnx.PowerOfTwoMethod.MinMSE,
-       input_nodes=[],
-       output_nodes=[],
-       op_types_to_quantize=[],
-       extra_op_types_to_quantize=[],
-       per_channel=False,
-       reduce_range=False,
-       activation_type=quark.onnx.QuantType.QInt8,
-       weight_type=quark.onnx.QuantType.QInt8,
-       nodes_to_quantize=[],
-       nodes_to_exclude=[],
-       subgraphs_to_exclude=[],
-       optimize_model=True,
-       use_dynamic_quant=False,
-       use_external_data_format=False,
-       execution_providers=['CPUExecutionProvider'],
-       enable_npu_cnn=False,
-       enable_npu_transformer=False,
-       convert_fp16_to_fp32=False,
-       convert_nchw_to_nhwc=False,
-       include_cle=True,
-       include_sq=False,
-       include_rotation=False,
-       extra_options={},)
-   config = Config(global_quant_config=quant_config)
+    from quark.onnx import ModelQuantizer
+    from quark.onnx.quantization.config import Config, QuantizationConfig
 
-**Arguments**
+    quant_config = QuantizationConfig()
 
-*  **model_input**: (String) This parameter specifies the file path of the model that is to be quantized.
-*  **model_output**: (String) This parameter specifies the file path where the quantized model will be saved.
-*  **calibration_data_reader**: (Object or None) This parameter is a calibration data reader that enumerates the calibration data and generates inputs for the original model. If you wish to use random data for a quick test, you can set calibration_data_reader to None.
-*  **quant_format**: (String) This parameter is used to specify the quantization format of the model. It has the following options:
+    config = Config(global_quant_config=quant_config)
+    quantizer = ModelQuantizer(config)
+    quantizer.quantize_model(model_input, model_output, calibration_data_reader)
 
-   -  quark.onnx.QuantFormat.QOperator: This option quantizes the model directly using quantized operators.
-   -  quark.onnx.QuantFormat.QDQ: This option quantizes the model by inserting QuantizeLinear/DeQuantizeLinear into the tensor. It supports 16-bit/8-bit/4-bit quantization.
-   -  quark.onnx.ExtendedQuantFormat.QDQ: This option quantizes the model by inserting our customized QuantizeLinear/DequantizeLinear into the tensor, which support a wider range of bit-widths and precisions.
 
-*  **calibrate_method**: (String) The method used in calibration, default to quark.onnx.PowerOfTwoMethod.MinMSE.
+As shown in the code, just create a quantization configuration and use it to initialize a quantizer, and then call the quantizer's *quantize_model()* API, which has 3 main parameters:
+*  **model_input**: (String or ModelProto) This parameter specifies the file path of the model that is to be quantized. When a file path cannot be specified, the loaded ModelProto can also be passed in directly.
+*  **model_output**: (Optional String) This parameter specifies the file path where the quantized model will be saved. You can leave it unspecified (it will default to None), and the ModelProto format quantized model will be returned by the API.
+*  **calibration_data_reader**: (Optional Object) This parameter is a calibration data reader that enumerates the calibration data and generates inputs for the original model. You can leave it unspecified (it will default to None), and simply enable *UseRandomData* in extra options of quantization configuration to use random data for calibration.
+
+The next section will provide a detailed list of all parameters in the quantization configuration.
+
+Quantization Configuration
+--------------------------
+
+.. code:: python
+
+    quant_config = QuantizationConfig(
+       calibrate_method = quark.onnx.CalibrationMethod.MinMax,
+       quant_format = quark.onnx.QuantFormat.QDQ,
+       activation_type = quark.onnx.QuantType.QInt8,
+       weight_type = quark.onnx.QuantType.QInt8,
+       input_nodes: List[str] = [],
+       output_nodes: List[str] = [],
+       op_types_to_quantize: List[str] = [],
+       nodes_to_quantize: List[str] = [],
+       extra_op_types_to_quantize: List[str] = [],
+       nodes_to_exclude: List[str] = [],
+       subgraphs_to_exclude: List[Tuple[List[str]]] = [],
+       specific_tensor_precision: bool = False,
+       execution_providers: List[str] = ['CPUExecutionProvider'],
+       per_channel: bool = False,
+       reduce_range: bool = False,
+       optimize_model: bool = True,
+       use_dynamic_quant: bool = False,
+       use_external_data_format: bool = False,
+       convert_fp16_to_fp32: bool = False,
+       convert_nchw_to_nhwc: bool = False,
+       include_sq: bool = False,
+       include_rotation: bool = False,
+       include_cle: bool = True,
+       include_auto_mp: bool = False,
+       include_fast_ft: bool = False,
+       enable_npu_cnn: bool = False,
+       enable_npu_transformer: bool = False,
+       debug_mode: bool = False,
+       crypto_mode: bool = False,
+       print_summary: bool = True,
+       ignore_warnings: bool = True,
+       log_severity_level: int = 1,
+       extra_options: Dict[str, Any] = {},
+    )
+
+*  **calibrate_method**: (String) The method used in calibration, default to quark.onnx.CalibrationMethod.MinMax.
 
    For NPU_CNN platforms, power-of-two methods should be used, options are:
 
@@ -55,17 +75,19 @@ Quantization Configuration
 
    For NPU_Transformer or CPU platforms, float scale methods should be used, options are:
 
-   -  quark.onnx.CalibrationMethod.MinMax: This method obtains the
-      quantization parameters based on the minimum and maximum values of
-      each tensor.
-   -  quark.onnx.CalibrationMethod.Entropy: This method determines the
-      quantization parameters by considering the entropy algorithm of each
-      tensor's distribution.
-   -  quark.onnx.CalibrationMethod.Percentile: This method calculates
-      quantization parameters using percentiles of the tensor values.
-   -  quark.onnx.LayerWiseMethod.LayerWisePercentile: This method calculates
-      quantization parameters using different percentiles for different layers 
-      according to minimize mean average error or mean square error loss value.
+   -  quark.onnx.CalibrationMethod.MinMax: This method obtains the quantization parameters based on the minimum and maximum values of each tensor.
+   -  quark.onnx.CalibrationMethod.Entropy: This method determines the quantization parameters by considering the entropy algorithm of each tensor's distribution.
+   -  quark.onnx.CalibrationMethod.Percentile: This method calculates quantization parameters using percentiles of the tensor values.
+   -  quark.onnx.LayerWiseMethod.LayerWisePercentile: This method calculates quantization parameters using different percentiles for different layers according to minimize mean average error or mean square error loss value.
+
+*  **quant_format**: (String) This parameter is used to specify the quantization format of the model. It has the following options:
+
+   -  quark.onnx.QuantFormat.QOperator: This option quantizes the model directly using quantized operators.
+   -  quark.onnx.QuantFormat.QDQ: This option quantizes the model by inserting QuantizeLinear/DeQuantizeLinear into the tensor. It supports 16-bit/8-bit/4-bit quantization.
+   -  quark.onnx.ExtendedQuantFormat.QDQ: This option quantizes the model by inserting our customized QuantizeLinear/DequantizeLinear or BFPQuantizeDequantize/MXQuantizeDequantize into the tensor, which support a wider range of bit-widths and precisions.
+
+*  **activation_type**: (QuantType) Specifies the quantization data type for activations, options can be found in the table below. The default is quark.onnx.QuantType.QInt8.
+*  **weight_type**: (QuantType) Specifies the quantization data type for weights, options can be found in the table below. The default is quark.onnx.QuantType.QInt8. For NPU devices, this must be set to QuantType.QInt8.
 
 *  **input_nodes**: (List of Strings) This parameter is a list of the
    names of the starting nodes to be quantized. Nodes in the model
@@ -81,12 +103,39 @@ Quantization Configuration
    only operators of the given types will be quantized (e.g., ['Conv']
    to only quantize Convolutional layers). By default, all supported
    operators will be quantized.
+*  **nodes_to_quantize**:(List of Strings or None) If specified, only
+   the nodes in this list are quantized. The list should contain the
+   names of the nodes, for example, ['Conv\__224', 'Conv\__252']. The
+   default value is an empty list ([]).
 *  **extra_op_types_to_quantize**: (List of Strings or None) If specified,
    the given operator types will be included as additional targets for
    quantization, expanding the set of operators to be quantized without
    replacing the existing configuration (e.g., ['Gemm'] to include Gemm
    layers in addition to the currently specified types). By default, no
    extra operator types will be added for quantization.
+*  **nodes_to_exclude**:(List of Strings or None) If specified, the
+   nodes in this list will be excluded from quantization. The default
+   value is an empty list ([]).
+*  **subgraphs_to_exclude**:(List or None) If specified, the
+   nodes in these subgraphs will be excluded from quantization. For example,
+   you can use [(["Conv1"], ["Conv2"]), (["Relu9", "MatMul10"])] if you do
+   not want to quantize nodes between "Conv1" and "Conv2" and nodes between
+   "Relu9" and "MatMul10", as well as these start and end nodes themselves.
+   If the subgraph is complex with multiple start nodes and multiple end nodes,
+   you can use [([start_node1, start_node2], [end_node1, end_node2, end_node3])].
+   The default value is an empty list ([]).
+*  **specific_tensor_precision**: (Boolean) This parameter is a flag
+   that determines whether to use tensor-level mixed precision, this is
+   an experimental feature. The default is False.
+*  **execution_providers**: (List of Strings) This parameter defines the
+   execution providers that will be used by ONNX Runtime to do
+   calibration for the specified model. The default value
+   'CPUExecutionProvider' implies that the model will be computed using
+   the CPU as the execution provider. You can also set this to other
+   execution providers supported by ONNX Runtime such as
+   'ROCMExecutionProvider' and 'CUDAExecutionProvider' for GPU-based computation,
+   if they are available in your environment. The default is
+   ['CPUExecutionProvider'].
 *  **per_channel**: (Boolean) Determines whether weights should be
    quantized per channel. The default value is False. For DPU/NPU
    devices, this must be set to False as they currently do not support
@@ -94,23 +143,6 @@ Quantization Configuration
 *  **reduce_range**: (Boolean) If True, quantizes weights with 7-bits.
    The default value is False. For DPU/NPU devices, this must be set to
    False as they currently do not support reduced range quantization.
-*  **activation_type**: (QuantType) Specifies the quantization data type
-   for activations, options can be found in the table below. The default
-   is quark.onnx.QuantType.QInt8.
-*  **weight_type**: (QuantType) Specifies the quantization data type for
-   weights, options can be found in the table below. The default is
-   quark.onnx.QuantType.QInt8. For NPU devices, this must be set to
-   QuantType.QInt8.
-*  **nodes_to_quantize**:(List of Strings or None) If specified, only
-   the nodes in this list are quantized. The list should contain the
-   names of the nodes, for example, ['Conv\__224', 'Conv\__252']. The
-   default value is an empty list ([]).
-*  **nodes_to_exclude**:(List of Strings or None) If specified, the
-   nodes in this list will be excluded from quantization. The default
-   value is an empty list ([]).
-*  **subgraphs_to_exclude**:(List or None) If specified, the
-   nodes in these subgraphs will be excluded from quantization. For example, you can use [(["Conv1"], ["Conv2"]), (["Relu9", "MatMul10"])] if you do not want to quantize nodes between "Conv1" and "Conv2" and nodes between "Relu9" and "MatMul10", as well as these start and end nodes themselves. If the subgraph is complex with multiple start nodes and multiple end nodes, you can use [([start_node1, start_node2], [end_node1, end_node2, end_node3])]. The default
-   value is an empty list ([]).
 *  **optimize_model**:(Boolean) If True, optimizes the model before
    quantization. Model optimization performs certain operator fusion
    that makes quantization tool's job easier. For instance, a
@@ -123,15 +155,31 @@ Quantization Configuration
 *  **use_external_data_format**: (Boolean) This option is used for large
    size (>2GB) model. The model proto and data will be stored in
    separate files. The default is False.
-*  **execution_providers**: (List of Strings) This parameter defines the
-   execution providers that will be used by ONNX Runtime to do
-   calibration for the specified model. The default value
-   'CPUExecutionProvider' implies that the model will be computed using
-   the CPU as the execution provider. You can also set this to other
-   execution providers supported by ONNX Runtime such as
-   'ROCMExecutionProvider' and 'CUDAExecutionProvider' for GPU-based computation,
-   if they are available in your environment. The default is
-   ['CPUExecutionProvider'].
+*  **convert_fp16_to_fp32**: (Boolean) This parameter controls whether
+   to convert the input model from float16 to float32 before
+   quantization. For float16 models, it is recommended to set this
+   parameter to True. The default value is False. When using
+   convert_fp16_to_fp32 in AMD Quark for ONNX, it requires onnxsim to
+   simplify the ONNX model. Please make sure that onnxsim is installed
+   by using 'python -m pip install onnxsim'.
+*  **convert_nchw_to_nhwc**: (Boolean) This parameter controls whether
+   to convert the input NCHW model to input NHWC model before
+   quantization. For input NCHW models, it is recommended to set this
+   parameter to True. The default value is False.
+*  **include_sq**: (Boolean) This parameter is a flag that determines
+   whether to optimize the models using SmoothQuant; it can improve the
+   accuracy of transformer-based models like Llama. The default is False.
+*  **include_rotation**: (Boolean) This parameter is a flag that determines whether
+   to optimize the models using QuaRot. It can improve the accuracy of LLMs like
+   Llama. RConfigPath must be given if include_rotation is True. The default is False.
+*  **include_cle**: (Boolean) This parameter is a flag that determines
+   whether to optimize the models using CrossLayerEqualization; it can
+   improve the accuracy of some models. The default is True.
+*  **include_auto_mp**: (Boolean) If True, the auto mixed precision will be turned on.
+   The default is False.
+*  **include_fast_ft**: (Boolean) This parameter is a flag that
+   determines whether to use adaround or adaquant algorithm for
+   finetuning, this is an experimental feature. The default is False.
 *  **enable_npu_cnn**: (Boolean) This parameter is a flag that
    determines whether to generate a quantized model that is suitable for
    the DPU/NPU. If set to True, the quantization process will consider
@@ -149,34 +197,15 @@ Quantization Configuration
    model that is optimized for NPU computations. This parameter
    primarily addresses the optimization of transformer models for
    deployment on NPU. The default is False.
-*  **convert_fp16_to_fp32**: (Boolean) This parameter controls whether
-   to convert the input model from float16 to float32 before
-   quantization. For float16 models, it is recommended to set this
-   parameter to True. The default value is False. When using
-   convert_fp16_to_fp32 in AMD Quark for ONNX, it requires onnxsim to
-   simplify the ONNX model. Please make sure that onnxsim is installed
-   by using 'python -m pip install onnxsim'.
-*  **convert_nchw_to_nhwc**: (Boolean) This parameter controls whether
-   to convert the input NCHW model to input NHWC model before
-   quantization. For input NCHW models, it is recommended to set this
-   parameter to True. The default value is False.
-*  **include_cle**: (Boolean) This parameter is a flag that determines
-   whether to optimize the models using CrossLayerEqualization; it can
-   improve the accuracy of some models. The default is True.
-*  **include_fast_ft**: (Boolean) This parameter is a flag that
-   determines whether to use adaround or adaquant algorithm for
-   finetuning, this is an experimental feature. The default is False.
-*  **include_sq**: (Boolean) This parameter is a flag that determines
-   whether to optimize the models using SmoothQuant; it can improve the
-   accuracy of transformer-based models like Llama. The default is False.
-*  **include_rotation**: (Boolean) This parameter is a flag that determines whether
-   to optimize the models using QuaRot. It can improve the accuracy of LLMs like
-   Llama. RConfigPath must be given if include_rotation is True. The default is False.
-*  **include_auto_mp**: (Boolean) If True, the auto mixed precision will be turned on. 
-   The default is False.
-*  **specific_tensor_precision**: (Boolean) This parameter is a flag
-   that determines whether to use tensor-level mixed precision, this is
-   an experimental feature. The default is False.
+*  **debug_mode**: (Boolean) Flag to enable debug mode. In this mode,
+   all debugging message will be printed. Default is False.
+*  **crypto_mode**: (Boolean) Flag to enable crypto mode. In this mode,
+   all message will be blocked, and all intermediate data related to the
+   model will not be saved to disk. In addition, the input model to the
+   *quantize_model* API should be a ModelProto object. Please that it
+   only supports <2GB ModelProto object. Default is False.
+*  **print_summary**: (Boolean) Flag to print summary of quantization. Default is True.
+*  **ignore_warnings**: (Boolean) Flag to suppress the warnings globally. Default is True.
 *  **log_severity_level**: (Int) This parameter is used to select the
    severity level of screen printing logs. Its value ranges from 0 to 4: 0 for DEBUG,
    1 for INFO, 2 for WARNING, 3 for ERROR and 4 for CRITICAL or FATAL. Default value is 1,

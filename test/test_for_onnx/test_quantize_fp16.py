@@ -237,7 +237,7 @@ class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_fp16_constant_of_shape_node(self, tmpdir: str):
         model_path = prepare_constant_of_shape_model(tmpdir)
-        convert_fp16_scale_to_fp32(model_path, False)
+        convert_fp16_scale_to_fp32(model_path)
 
 
 if __name__ == '__main__':

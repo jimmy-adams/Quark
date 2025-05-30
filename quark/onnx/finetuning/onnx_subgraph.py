@@ -13,6 +13,7 @@ from quark.onnx.quant_utils import (register_custom_ops_library, extract_sub_mod
                                     make_batch_size_dynamic, make_batch_size_fixed, get_batch_size)
 from onnx import numpy_helper, TensorProto, NodeProto
 from onnxruntime.quantization.onnx_model import ONNXModel
+from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
 from typing import Dict, List, Tuple, Union, Any
 from numpy.typing import NDArray
 
@@ -30,45 +31,35 @@ class Subgraph(object):
     A class for split subgraph for adaquant or adaround.
     """
 
-    def __init__(self, fmodel_path: str, qmodel_path: str, data_reader: Any, extra_options: Dict[str, Any]) -> None:
-        # If data_size is None, set to float('inf').
+    def __init__(self, float_model: Union[str, Path, onnx.ModelProto], quant_model: Union[str, Path, onnx.ModelProto],
+                 use_external_data_format: bool, data_reader: Any, extra_options: Dict[str, Any]) -> None:
+        # Get the float and quantized model
+        self.float_model = float_model if isinstance(float_model, onnx.ModelProto) else onnx.load(float_model)
+        self.quant_model = quant_model if isinstance(quant_model, onnx.ModelProto) else onnx.load(quant_model)
+        self.use_external_data_format = use_external_data_format
+        self.data_reader = data_reader
+
+        # Get parameters from extra options
         self.data_size = extra_options.get('FastFinetune', {}).get('DataSize', float('inf'))
         self.output_qdq = extra_options.get('FastFinetune', {}).get('OutputQDQ', False)
         self.target_ops = extra_options.get('FastFinetune', {}).get('TargetOpType', TARGET_OPS)
         self.quantize_bias = extra_options.get('QuantizeBias', True)
         self.dynamic_batch = extra_options.get('FastFinetune', {}).get('DynamicBatch', False)
         self.parallel = extra_options.get('FastFinetune', {}).get('Parallel', False)
-        inferred_qmodel = tempfile.TemporaryDirectory(prefix="vai.qmodel.")
-        inferred_qmodel_path = Path(inferred_qmodel.name).joinpath("inferred_qmodel.onnx").as_posix()
-        inferred_fmodel = tempfile.TemporaryDirectory(prefix="vai.fmodel.")
-        inferred_fmodel_path = Path(inferred_fmodel.name).joinpath("inferred_fmodel.onnx").as_posix()
-        self.data_reader = data_reader
-        self.qmodel_bs = get_batch_size(onnx.load(qmodel_path))
 
+        self.qbatch_size = get_batch_size(self.quant_model)
         if self.dynamic_batch:
             self.all_input, self.dynamic_batch_size = self.get_all_input()
-            onnx.save(
-                infer_custom_op_shape(make_batch_size_dynamic(onnx.load(qmodel_path), self.dynamic_batch_size)),
-                inferred_qmodel_path,
-            )
-            onnx.save(
-                infer_custom_op_shape(make_batch_size_dynamic(onnx.load(fmodel_path), self.dynamic_batch_size)),
-                inferred_fmodel_path,
-            )
+            self.fmodel = infer_custom_op_shape(make_batch_size_dynamic(self.float_model, self.dynamic_batch_size))
+            self.qmodel = infer_custom_op_shape(make_batch_size_dynamic(self.quant_model, self.dynamic_batch_size))
         else:
-            onnx.save(
-                infer_custom_op_shape(onnx.load(qmodel_path)),
-                inferred_qmodel_path,
-            )
-            onnx.save(
-                infer_custom_op_shape(onnx.load(fmodel_path)),
-                inferred_fmodel_path,
-            )
+            self.fmodel = infer_custom_op_shape(self.float_model)
+            self.qmodel = infer_custom_op_shape(self.quant_model)
 
-        self.fmodel_path = inferred_fmodel_path
-        self.qmodel_path = inferred_qmodel_path
-        self.fmodel = onnx.load(self.fmodel_path)
-        self.qmodel = onnx.load(self.qmodel_path)
+        if self.use_external_data_format:
+            self.fmodel = save_and_reload_model_with_shape_infer(self.fmodel)
+            self.qmodel = save_and_reload_model_with_shape_infer(self.qmodel)
+
         self.f_tensor_to_producer = self.get_f_tensor_to_producer()
         self.q_tensor_to_producer = self.get_q_tensor_to_producer()
         self.f_tensor_to_consumer = self.get_f_tensor_to_consumer()
@@ -247,7 +238,7 @@ class Subgraph(object):
                 start_tensor = self.find_start(node)
                 end_tensor, is_act = self.find_end(node)
                 if len(start_tensor) > 0 and len(end_tensor) > 0:
-                    subgraph_qmodel[node.name] = extract_sub_model(self.qmodel_path, [start_tensor], [end_tensor])
+                    subgraph_qmodel[node.name] = extract_sub_model(self.qmodel, [start_tensor], [end_tensor])
                     subgraph_start[node.name] = start_tensor
                     subgraph_act[node.name] = is_act
         return subgraph_qmodel, subgraph_start, subgraph_act
@@ -277,7 +268,7 @@ class Subgraph(object):
                         end_tensor = act_node.output[0]
                     else:
                         end_tensor = n.output[0]
-                    subgraph_fmodel[k] = extract_sub_model(self.fmodel_path, [start_tensor], [end_tensor])
+                    subgraph_fmodel[k] = extract_sub_model(self.fmodel, [start_tensor], [end_tensor])
                     subgraph_start_end[k] = (start_tensor, end_tensor)
         return subgraph_fmodel, subgraph_start_end
 
@@ -293,17 +284,18 @@ class Subgraph(object):
             if f_out not in model_original_outputs:
                 model_original_outputs.add(f_out)
                 self.fmodel.graph.output.extend([onnx.ValueInfoProto(name=f_out)])
-        augmented_fmodel = tempfile.TemporaryDirectory(prefix="vai.submodel.")
-        augmented_fmodel_path = Path(augmented_fmodel.name).joinpath("fmodel.onnx").as_posix()
-        onnx.save(
-            self.fmodel,
-            augmented_fmodel_path,
-        )
 
         f_input_data: Dict[int, Union[NDArray[Any], List[NDArray[Any]]]] = {}
         f_output_data: Dict[int, Union[NDArray[Any], List[NDArray[Any]]]] = {}
 
-        f_session = ort.InferenceSession(augmented_fmodel_path)  # By default, ONNX Runtime uses GPU (when available)
+        if self.use_external_data_format:
+            temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.subgraph.")
+            temp_path = Path(temp_dir.name).joinpath("float_model.onnx").as_posix()
+            model_to_save = copy.deepcopy(self.fmodel)
+            onnx.save(model_to_save, temp_path, save_as_external_data=True)
+            f_session = ort.InferenceSession(temp_path)
+        else:
+            f_session = ort.InferenceSession(self.fmodel.SerializeToString())
 
         for i, _ in enumerate(self.fsubgraph_input_tensor_list):
             f_input_data[i] = []
@@ -341,21 +333,21 @@ class Subgraph(object):
                 model_original_outputs.add(q_in)
                 aug_model.graph.output.extend([onnx.ValueInfoProto(name=q_in)])
 
-        augmented_qmodel = tempfile.TemporaryDirectory(prefix="vai.submodel.")
-        augmented_qmodel_path = Path(augmented_qmodel.name).joinpath("qmodel.onnx").as_posix()
-        onnx.save(
-            aug_model,
-            augmented_qmodel_path,
-        )
-
         q_input_data: Dict[int, Union[NDArray[Any], List[NDArray[Any]]]] = {}
         q_sess_options = ort.SessionOptions()
         q_sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
         register_custom_ops_library(q_sess_options)
 
-        q_session = ort.InferenceSession(augmented_qmodel_path,
-                                         q_sess_options,
-                                         providers=['CPUExecutionProvider', 'CPUExecutionProvider'])
+        if self.use_external_data_format:
+            temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.subgraph.")
+            temp_path = Path(temp_dir.name).joinpath("quant_model.onnx").as_posix()
+            model_to_save = copy.deepcopy(aug_model)
+            onnx.save(model_to_save, temp_path, save_as_external_data=True)
+            q_session = ort.InferenceSession(temp_path, q_sess_options, providers=['CPUExecutionProvider'])
+        else:
+            q_session = ort.InferenceSession(aug_model.SerializeToString(),
+                                             q_sess_options,
+                                             providers=['CPUExecutionProvider'])
 
         for i, _ in enumerate(self.qsubgraph_input_tensor_list):
             q_input_data[i] = []
@@ -381,26 +373,19 @@ class Subgraph(object):
     def get_q_input_data(self, index: int) -> Any:
         aug_model = copy.deepcopy(self.qmodel)
         q_in = self.qsubgraph_input_tensor_list[index]
-        augmented_qmodel = tempfile.TemporaryDirectory(prefix="vai.submodel.")
-        qmodel_path = Path(augmented_qmodel.name).joinpath("qmodel.onnx").as_posix()
-        augmented_qmodel_path = Path(augmented_qmodel.name).joinpath("aug_qmodel.onnx").as_posix()
         input_names = {n.name for n in aug_model.graph.input}
         output_names = {n.name for n in aug_model.graph.output}
         if q_in in input_names:
             aug_model.graph.output.extend([onnx.ValueInfoProto(name=q_in)])
-            onnx.save(aug_model, augmented_qmodel_path)
         elif q_in in output_names:
-            onnx.save(aug_model, augmented_qmodel_path)
+            pass
         else:
-            onnx.save(aug_model, qmodel_path)
             try:
-                onnx.utils.extract_model(qmodel_path,
-                                         augmented_qmodel_path, [n.name for n in aug_model.graph.input], [q_in],
-                                         check_model=False)
+                sub_aug_model = extract_sub_model(aug_model, [n.name for n in aug_model.graph.input], [q_in])
+                aug_model = sub_aug_model  # This line ensure the aug_model will not be updated if above line failed
             except Exception as e:
                 logger.warning(f"Fail to extract model because {e}, skip to extract model")
                 aug_model.graph.output.extend([onnx.ValueInfoProto(name=q_in)])
-                onnx.save(aug_model, augmented_qmodel_path)
 
         q_sess_options = ort.SessionOptions()
         q_sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
@@ -427,7 +412,15 @@ class Subgraph(object):
                 logger.warning("No GPU executive provider available, falling back to CPU")
 
         register_custom_ops_library(q_sess_options, onnx_infer_device)
-        q_session = ort.InferenceSession(augmented_qmodel_path, q_sess_options, providers=[onnx_provider])
+
+        if self.use_external_data_format:
+            temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.subgraph.")
+            temp_path = Path(temp_dir.name).joinpath("quant_model.onnx").as_posix()
+            model_to_save = copy.deepcopy(aug_model)
+            onnx.save(model_to_save, temp_path, save_as_external_data=True)
+            q_session = ort.InferenceSession(temp_path, q_sess_options, providers=[onnx_provider])
+        else:
+            q_session = ort.InferenceSession(aug_model.SerializeToString(), q_sess_options, providers=[onnx_provider])
 
         # Get input data
         q_input_data: Union[NDArray[Any], List[NDArray[Any]]] = []
@@ -542,5 +535,4 @@ class Subgraph(object):
         return f_weight, q_weight_name, f_bias, q_bias_name
 
     def convert_qmodel_batch_size(self) -> Any:
-        batch_size = self.qmodel_bs
-        return make_batch_size_fixed(self.qmodel, batch_size)
+        return make_batch_size_fixed(self.qmodel, self.qbatch_size)
