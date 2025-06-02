@@ -9,6 +9,18 @@ from quark.torch.quantization import QuantizationConfig, FP8E4M3PerTensorSpec, \
     FP8E4M3PerChannelSpec, Uint4PerChannelSpec, FP4PerGroupSpec, FP8E4M3PerGroupSpec, FP8E5M2PerGroupSpec, OCP_MXFP4DiffsSpec, \
     FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec, ScaleQuantSpec, OCP_MXFP4Spec, OCP_MXFP6E2M3Spec, OCP_MXFP6E3M2Spec, OCP_MXFP8E4M3Spec, OCP_MXFP8E5M2Spec, OCP_MXINT8Spec
 
+DEPRECATED_QUANT_SCHEME = {
+    "w_mx_fp4_a_mx_fp4_sym": "w_mxfp4_a_mxfp4",
+    "w_mx_fp6_e3m2_sym": "w_mxfp6_e3m2",
+    "w_mx_fp6_e2m3_sym": "w_mxfp6_e2m3",
+    "w_mx_int8_per_group_sym": "w_mxint8",
+    "w_mxfp4_a_mxfp4_sym": "w_mxfp4_a_mxfp4",
+    "w_mx_fp6_e2m3_a_mx_fp6_e2m3": "w_mxfp6_e2m3_a_mxfp6_e2m3",
+    "w_mx_fp6_e3m2_a_mx_fp6_e3m2": "w_mxfp6_e3m2_a_mxfp6_e3m2",
+    "w_mx_fp4_a_mx_fp6_sym": "w_mxfp4_a_mxfp6",
+    "w_mx_fp8_a_mx_fp8": "w_mxfp8_a_mxfp8"
+}
+
 OCP_MX_QUANT_SCHEME = [
     "w_mx6",
     "w_mx6_a_mx6",
@@ -62,7 +74,7 @@ SUPPORTED_QUANT_SCHEME = [
     "w_uint8_per_group_asym",
     "w_uint8_per_tensor_mse",
     "w_uint8_per_tensor_percentile",
-] + OCP_MX_QUANT_SCHEME
+] + OCP_MX_QUANT_SCHEME + list(DEPRECATED_QUANT_SCHEME.keys())
 
 FLOAT16_SPEC = Float16Spec().to_quantization_spec()
 

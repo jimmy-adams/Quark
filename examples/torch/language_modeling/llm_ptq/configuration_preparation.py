@@ -19,7 +19,7 @@ from quark.shares.utils.log import ScreenLogger
 
 from customized_configuration import get_global_config, INT8_PER_TENSOR_SPEC, INT8_PER_TOKEN_DYNAMIC_SPEC, INT8_PER_TENSOR_DYNAMIC_SPEC, \
     UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC, FP4_PER_GROUP_SYM_SPEC, OCP_MXFP4_SPEC, FP6_E2M3_PER_GROUP_SYM_SPEC, OCP_MXFP6_E2M3_SPEC, \
-    FP6_E3M2_PER_GROUP_SYM_SPEC, OCP_MXFP6_E3M2_SPEC, OCP_MXFP8_E4M3_SPEC
+    FP6_E3M2_PER_GROUP_SYM_SPEC, OCP_MXFP6_E3M2_SPEC, OCP_MXFP8_E4M3_SPEC, DEPRECATED_QUANT_SCHEME
 
 logger = ScreenLogger(__name__)
 
@@ -91,6 +91,11 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     group_size_per_layer = args.group_size_per_layer
     scale_format = args.scale_format
     scale_calculation_mode = args.scale_calculation_mode
+
+    if quant_scheme in DEPRECATED_QUANT_SCHEME:
+        print(f"[WARNING] The quantization scheme `'{quant_scheme}'` is deprecated and will be removed in the next AMD Quark release in favor of `'{DEPRECATED_QUANT_SCHEME[quant_scheme]}'`. Please use `--quant_scheme {DEPRECATED_QUANT_SCHEME[quant_scheme]}`.")
+
+        quant_scheme = DEPRECATED_QUANT_SCHEME[quant_scheme]
 
     supported_kv_cache_type = {
         "fp8": FP8_PER_TENSOR_SPEC,
