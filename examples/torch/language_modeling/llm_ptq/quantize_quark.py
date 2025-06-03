@@ -205,10 +205,7 @@ if __name__ == "__main__":
         "Usage: `--group_size_per_layer lm_head 32`.",
     )
     parser.add_argument("--quant_scheme",
-                        help="Supported quant_scheme in the script. \
-                            If there is no suitable quantization strategy among the options, \
-                            users can customize the quantization configuration according to their own needs. \
-                            choices for users: [w_fp8_a_fp8, w_int4_per_channel_sym, w_uint4_per_group_asym, w_int4_per_group_sym]", default=None, choices=SUPPORTED_QUANT_SCHEME
+                        help="Supported quant_scheme in the script. If there is no suitable quantization strategy among the options, users can customize the quantization configuration according to their own needs.", default=None, choices=SUPPORTED_QUANT_SCHEME
                         )
     parser.add_argument("--kv_cache_dtype", "--kv_cache_quant_scheme", help="KV Cache dtype.", default=None, choices=["fp8", "fp8_dynamic", "int8_per_tensor_static", "int8_per_tensor_dynamic", "int8_per_token", "mxfp8", "fp6e2m3_per_group", "mxfp6_e2m3", "fp6e3m2_per_group", "mxfp6_e3m2", "fp4_per_group", "mxfp4", None])
     parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
