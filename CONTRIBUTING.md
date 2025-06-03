@@ -197,9 +197,33 @@ If your code is merged into `main` or `release/*` branches, you will receive a r
 
 ## Writing documentation
 
-**Documentation format:**
-
 Quark uses [reStructuredText and Sphinx](https://www.sphinx-doc.org/en/master/usage/restructuredtext/index.html) as its markup language. Thus, ensure that the newly added documentation files are in ".rst" format.
+
+### Collapsible sections
+
+Collapsible sections can be added with:
+
+```text
+.. container:: toggle
+
+    .. container:: header
+
+        //
+
+    .. code-block:: python
+
+        print("this code block will be collapsed by default")
+```
+
+### Referencing the API documentation in the documentation
+
+It is possible to link to elements documented in the API reference (https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs/pytorch/pytorch_apis.html):
+
+* For classes, e.g. using ``` :py:class:`.QuantizationSpec` ``` or ``` :py:class:`.quark.torch.quantization.config.config.Config` ``` (as `Config` exists in multiple namespaces, `quark.onnx.quantization.config.config.Config`, `quark.torch.pruning.config.Config`, `quark.torch.quantization.config.config.Config`, etc).
+* For functions, e.g. using ``` :py:func:`quark.torch.export.api.save_params` ```.
+* For class methods, e.g. using ``` :py:meth:`.ModelExporter.export_safetensors_model` ```.
+
+See Sphinx documentation for cross-references: https://www.sphinx-doc.org/en/master/usage/domains/python.html#cross-referencing-python-objects
 
 ### Building documentation
 
@@ -224,6 +248,104 @@ Common issues are headings length not matching the heading title, *.rst pages no
 You can set the `QUARK_DOC_FAIL_ON_WARNING=1` environment variable to fail the documentation build when warnings are raised.
 
 The documentation builds both documentation pages under the ``./docs`` folder, but also the API pages based on Quark's source code. The latter can take several minutes to build. In case you don't need to preview the API documentation, users can run ``QUARK_SKIP_DOC_AUTOAPI=1 ./build.sh``, which will greatly reduce the build time.
+
+## API documentation
+
+The API documentation source is at https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/tree/main/docs/source/autoapi and is automatically generated using the docstrings in source files, through sphinx-autoapi & autodoc.
+
+Please refer to https://www.sphinx-doc.org/en/master/usage/extensions/autodoc.html#directives for details.
+
+When creating a new source-code file/python module that is not already documented, you can either add it to one of the pages in `docs/source/autoapi`, or create a new `.rst` page for it, with e.g. the content:
+
+```text
+.. automodule:: quark.onnx.quantization.api
+   :members:
+   :member-order: bysource
+```
+
+If you add a new page, you will need to add it to a `toctree`. There are https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/docs/source/autoapi/pytorch_apis.rst for Quark-PyTorch APIs and https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/blob/main/docs/source/autoapi/onnx_apis.rst for Quark-ONNX APIs:
+
+```text
+.. toctree::
+   :maxdepth: 1
+
+   Pruning <../autoapi/quark/torch/pruning/api/index.rst>
+   Quantization <../autoapi/quark/torch/quantization/api/index.rst>
+   Export <../autoapi/quark/torch/export/api/index.rst>
+   Pruner Configuration <../autoapi/quark/torch/pruning/config/index.rst>
+   Quantizer Configuration <../autoapi/quark/torch/quantization/config/config/index.rst>
+   Exporter Configuration <../autoapi/quark/torch/export/config/config/index.rst>
+```
+
+Although not supported yet, documentation pages can be customized beyond `.. automodule::` (e.g. to group functions or classes together, add text/info in-between classes documentation, etc.). This is the approach in [Transformers](https://huggingface.co/docs/transformers/model_doc/auto) or [PyTorch](https://docs.pytorch.org/docs/stable/tensors.html) to have a great API documentation.
+
+## Writing docstrings
+
+Quark uses Sphinx style for docstrings. Refer to [Official Sphinx docstrings documentation](https://sphinx-rtd-tutorial.readthedocs.io/en/latest/docstrings.html) for more information about the syntax.
+
+If you are using VS code, the [Python Docstring](https://marketplace.visualstudio.com/items?itemName=njpwerner.autodocstring) extension can be used to auto-generate a docstring snippet once a function/class has been written. If you want the extension to generate docstrings in Sphinx format, you must set the "autoDocstring.docstringFormat": "sphinx" setting, under File > Preferences > Settings.
+
+Example:
+
+```python
+def foo(inp: str, log_path: pathlib.Path = "sentence.log") -> None:
+    """
+    Writes ``inp`` into a new file located at ``log_path``.
+
+    :param str inp: The input sentence.
+    :param pathlib.Path log_path: The path to write the sentence to. Defaults to ``"sentence.log"``.
+
+    :return: None
+    """
+```
+
+**Note that classes `__init__` docstrings should be placed under the class definition, NOT under the `__init__` method. Example:
+
+```python
+class OnnxQuantizer:
+    """
+    The ONNX quantizer.
+
+    :param str model_path: Path to the model to quantize.
+    """
+    def __init(self, model_path: str):
+        pass
+```
+
+**Docstrings should indicate the TYPE and DEFAULT of each arguments (see the examples above). As reStructuredText is used, inline code samples require double backticks to render properly**. Example: ```The tuple ``(4, 8, 10)`` is properly rendered with Sphinx + reStructuredText.```.
+
+### `@add_start_docstring` decorator
+
+One can use the decorator `@add_start_docstring("String to add at the beginning of a docstring")` to e.g. add the same text to the beginning of the docstring of many functions/methods that need to be documented.
+
+This decorator adds text to the beginning of a docstring if it already exists, or create the docstring if it does not.
+
+Example:
+
+```python
+from dataclasses import dataclass
+from quark.shares.utils.doc import add_start_docstring
+
+DATA_TYPE_SPEC_DOCSTRING = r"""Helper class to define a :py:class:`.QuantizationSpec` using {0}.
+
+Example:
+
+.. code-block:: python
+
+    quantization_spec = {1}({2}).to_quantization_spec()
+"""
+
+@dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP8E5M2", "OCP_MXFP8E5M2Spec", r"""
+        ch_axis=-1,
+        is_dynamic=False
+    """))
+class OCP_MXFP8E5M2Spec:
+    is_dynamic: bool = True
+    ch_axis: int = -1
+    scale_calculation_mode: str = "even"
+```
 
 ## Branching strategy
 

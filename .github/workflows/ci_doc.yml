@@ -80,7 +80,7 @@ jobs:
       - name: Set python
         uses: actions/setup-python@v4
         with:
-          python-version: '>=3.10'
+          python-version: '3.11'
           check-latest: true
           token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
       - name: Install dependencies
@@ -89,13 +89,15 @@ jobs:
           cd docs
           ./install_requirements.sh
           cd ..
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install .
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v2
       - name: Validate docs/source/*.rst files syntax
         run: |
           cd docs
-          QUARK_DOC_FAIL_ON_WARNING=1 QUARK_SKIP_DOC_AUTOAPI=1 ./build.sh
+          QUARK_DOC_FAIL_ON_WARNING=1 ./build.sh
           cd ..
       - name: Build with sphinx
         run: |

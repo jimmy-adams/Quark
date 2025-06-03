@@ -18,7 +18,18 @@ from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.utils import dataclass_pretty_string
 from quark.version import __version__
 
+from quark.shares.utils.doc import add_start_docstring
+
 logger = ScreenLogger(__name__)
+
+DATA_TYPE_SPEC_DOCSTRING = r"""Helper class to define a :py:class:`.QuantizationSpec` using {0}.
+
+Example:
+
+.. code-block:: python
+
+    quantization_spec = {1}({2}).to_quantization_spec()
+"""
 
 PER_TENSOR_OBSERVER_METHOD_MAP: Dict[str, Type[ObserverBase]] = {
     "min_max": PerTensorMinMaxObserver,
@@ -98,15 +109,15 @@ class Config(ConfigBase):
     A class that encapsulates comprehensive quantization configurations for a machine learning model, allowing for detailed and hierarchical control over quantization parameters across different model components.
 
     :param QuantizationConfig global_quant_config: Global quantization configuration applied to the entire model unless overridden at the layer level.
-    :param Dict[str, QuantizationConfig] layer_type_quant_config: A dictionary mapping from layer types (e.g., nn.Conv2d, nn.Linear) to their quantization configurations.
-    :param Dict[str, QuantizationConfig] layer_quant_config: A dictionary mapping from layer names to their quantization configurations, allowing for per-layer customization. Default is an empty dictionary.
-    :param Dict[str, QuantizationConfig] kv_cache_quant_config: A dictionary mapping from layer names to kv_cache quantization configurations. Default is an empty dictionary.
-    :param Optional[QuantizationSpec] softmax_quant_spec: A quantization specifications of nn.functional.softmax output. Default is None.
-    :param List[str] exclude: A list of layer names to be excluded from quantization, enabling selective quantization of the model. Default is an empty list.
-    :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ and AWQ. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is None.
-    :param QuantizationMode quant_mode: The quantization mode to be used (eager_mode or fx_graph_mode). Default is eager_mode.
-    :param List[PreQuantOptConfig] pre_quant_opt_config: Optional pre-processing optimization, such as Equalization and SmoothQuant. After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same. Default is an empty list.
-    :param Optional[int] log_severity_level: 0:DEBUG, 1:INFO, 2:WARNING. 3:ERROR, 4:CRITICAL/FATAL. Default is 1.
+    :param Dict[torch.nn.Module, QuantizationConfig] layer_type_quant_config: A dictionary mapping from layer types (e.g., nn.Conv2d, nn.Linear) to their quantization configurations.
+    :param Dict[str, QuantizationConfig] layer_quant_config: A dictionary mapping from layer names to their quantization configurations, allowing for per-layer customization. Default is ``{}``.
+    :param Dict[str, QuantizationConfig] kv_cache_quant_config: A dictionary mapping from layer names to kv_cache quantization configurations. Default is ``{}``.
+    :param Optional[QuantizationSpec] softmax_quant_spec: A quantization specifications of nn.functional.softmax output. Default is ``None``.
+    :param List[str] exclude: A list of layer names to be excluded from quantization, enabling selective quantization of the model. Default is ``[]``.
+    :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ and AWQ. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is ``None``.
+    :param QuantizationMode quant_mode: The quantization mode to be used (``eager_mode`` or ``fx_graph_mode``). Default is ``QuantizationMode.eager_mode``.
+    :param List[PreQuantOptConfig] pre_quant_opt_config: Optional pre-processing optimization, such as Equalization and SmoothQuant. After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same. Default is ``[]``.
+    :param Optional[int] log_severity_level: 0:DEBUG, 1:INFO, 2:WARNING. 3:ERROR, 4:CRITICAL/FATAL. Default is ``1``.
     """
 
     # Global quantization configuration applied to the entire model unless overridden at the layer level.
@@ -154,8 +165,8 @@ class Config(ConfigBase):
         }
 
         layer_type_quant_config_dict: Dict[str, Any] = {}
-        for type, config in self.layer_type_quant_config.items():
-            layer_type_quant_config_dict[type.__name__] = config.to_dict()
+        for layer_type, config in self.layer_type_quant_config.items():
+            layer_type_quant_config_dict[layer_type.__name__] = config.to_dict()
         config_dict["layer_type_quant_config"] = layer_type_quant_config_dict
 
         layer_quant_config_dict: Dict[str, Any] = {}
@@ -264,10 +275,10 @@ class QuantizationConfig:
     """
     A data class that specifies quantization configurations for different components of a module, allowing hierarchical control over how each tensor type is quantized.
 
-    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] input_tensors: Input tensors quantization specification. If None, following the hierarchical quantization setup. e.g. If the input_tensors in layer_type_quant_config is None, the configuration from global_quant_config will be used instead. Defaults to None. If None in global_quant_config, input_tensors are not quantized.
-    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] output_tensors: Output tensors quantization specification. Defaults to None. If None, the same as above.
-    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] weight: The weights tensors quantization specification. Defaults to None. If None, the same as above.
-    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] bias: The bias tensors quantization specification. Defaults to None. If None, the same as above.
+    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] input_tensors: Input tensors quantization specification. If None, following the hierarchical quantization setup. e.g. If the ``input_tensors`` in ``layer_type_quant_config`` is ``None``, the configuration from ``global_quant_config`` will be used instead. Defaults to ``None``. If None in ``global_quant_config``, ``input_tensors`` are not quantized.
+    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] output_tensors: Output tensors quantization specification. Defaults to ``None``. If ``None``, the same as above.
+    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] weight: The weights tensors quantization specification. Defaults to ``None``. If ``None``, the same as above.
+    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] bias: The bias tensors quantization specification. Defaults to ``None``. If ``None``, the same as above.
     :param Optional[DeviceType] target_device: Configuration specifying the target device (e.g., CPU, GPU, IPU) for the quantized model.
     """
 
@@ -358,12 +369,14 @@ class ProgressiveSpec(TwoStageSpec):
     The first stage quantizes the input tensor, while the second stage quantizes the output from the first stage.
 
     For example, to progressively quantize a float16 tensor:
-    1. First quantize it to fp8_e4m3 using fp8_e4m3 per-tensor quantization, get a fp8_e4m3 tensor
-    2. Then quantize the fp8_e4m3 tensor to int4 using int4 per-channel quantization, get a int4 tensor
+
+    1. First quantize it to fp8_e4m3 using fp8_e4m3 per-tensor quantization, get a fp8_e4m3 tensor.
+    2. Then quantize the fp8_e4m3 tensor to int4 using int4 per-channel quantization, get a int4 tensor.
 
     The configuration for this example would be:
 
     .. code-block:: python
+
         quant_spec = ProgressiveSpec(
             first_stage=FP8E4M3PerTensorSpec(observer_method="min_max",
                                              is_dynamic=False),
@@ -389,16 +402,19 @@ class ScaleQuantSpec(TwoStageSpec):
     A data class that specifies a two-stage quantization process for scale quantization.
 
     The quantization happens in two stages:
-    1. First stage quantizes the input tensor itself
-    2. Second stage quantizes the scale values from the first stage quantization
+
+    1. First stage quantizes the input tensor itself.
+    2. Second stage quantizes the scale values from the first stage quantization.
 
     For example, given a float16 tensor:
-    1. First quantize the tensor to fp4_e2m1 using fp4_e2m1 per-group quantization, producing a fp4_e2m1 tensor with float16 scale values
-    2. Then quantize those float16 scale values to fp8_e4m3 using fp8_e4m3 per-tensor quantization
+
+    1. First quantize the tensor to fp4_e2m1 using fp4_e2m1 per-group quantization, producing a fp4_e2m1 tensor with float16 scale values.
+    2. Then quantize those float16 scale values to fp8_e4m3 using fp8_e4m3 per-tensor quantization.
 
     The configuration for this example would be:
 
     .. code-block:: python
+
         quant_spec = ScaleQuantSpec(
             first_stage=FP4PerGroupSpec(group_size=16, is_dynamic=False),
             second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False)
@@ -423,6 +439,9 @@ class DataTypeSpec(ConfigBase):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("uint4 per tensor quantization", "Uint4PerTensorSpec",
+                                    "is_dynamic=True, symmetric=False"))
 class Uint4PerTensorSpec(DataTypeSpec):
     observer_method: Optional[str] = None
     symmetric: Optional[bool] = None
@@ -441,6 +460,15 @@ class Uint4PerTensorSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "uint4 per channel quantization", "Uint4PerChannelSpec", r"""
+        symmetric=True,
+        scale_type="float",
+        round_method="half_even",
+        ch_axis=0,
+        is_dynamic=False
+    """))
 class Uint4PerChannelSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -462,6 +490,16 @@ class Uint4PerChannelSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "uint4 per group quantization", "Uint4PerGroupSpec", r"""
+        symmetric=False,
+        scale_type="float",
+        round_method="half_even",
+        ch_axis=1,
+        is_dynamic=False,
+        group_size=128
+    """))
 class Uint4PerGroupSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -483,6 +521,15 @@ class Uint4PerGroupSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "int2 per group quantization", "Int2PerGroupSpec", r"""
+        symmetric=True,
+        scale_type="float",
+        round_method="half_even",
+        is_dynamic=False,
+        group_size=32,
+    """))
 class Int2PerGroupSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -504,6 +551,15 @@ class Int2PerGroupSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "int4 per tensor quantization", "Int4PerTensorSpec", r"""
+        observer_method="min_max",
+        symmetric=True,
+        scale_type="float",
+        round_method="half_even",
+        is_dynamic=False
+    """))
 class Int4PerTensorSpec(DataTypeSpec):
     observer_method: Optional[str] = None
     symmetric: Optional[bool] = None
@@ -522,6 +578,15 @@ class Int4PerTensorSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "int4 per channel quantization", "Int4PerChannelSpec", r"""
+        symmetric=False,
+        scale_type="float",
+        round_method="half_even",
+        ch_axis=0,
+        is_dynamic=False
+    """))
 class Int4PerChannelSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -541,6 +606,16 @@ class Int4PerChannelSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "int4 per group quantization", "Int4PerGroupSpec", r"""
+        symmetric=True,
+        scale_type="float",
+        round_method="half_even",
+        ch_axis=1,
+        is_dynamic=False,
+        group_size=128
+    """))
 class Int4PerGroupSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -562,6 +637,15 @@ class Int4PerGroupSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "uint8 per tensor quantization", "Uint8PerTensorSpec", r"""
+        observer_method="percentile",
+        symmetric=True,
+        scale_type="float",
+        round_method="half_even",
+        is_dynamic=False
+    """))
 class Uint8PerTensorSpec(DataTypeSpec):
     observer_method: Optional[str] = None
     symmetric: Optional[bool] = None
@@ -580,6 +664,15 @@ class Uint8PerTensorSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "uint8 per channel quantization", "Uint8PerChannelSpec", r"""
+        symmetric=True,
+        scale_type="float",
+        round_method="half_even",
+        ch_axis=0,
+        is_dynamic=False
+    """))
 class Uint8PerChannelSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -599,6 +692,16 @@ class Uint8PerChannelSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "uint8 per group quantization", "Uint8PerGroupSpec", r"""
+        symmetric=False,
+        scale_type="float",
+        round_method="half_even",
+        ch_axis=1,
+        is_dynamic=False,
+        group_size=128
+    """))
 class Uint8PerGroupSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -620,6 +723,15 @@ class Uint8PerGroupSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "int8 per tensor quantization", "Int8PerTensorSpec", r"""
+        observer_method="min_max",
+        symmetric=True,
+        scale_type="float",
+        round_method="half_even",
+        is_dynamic=False
+    """))
 class Int8PerTensorSpec(DataTypeSpec):
     observer_method: Optional[str] = None
     symmetric: Optional[bool] = None
@@ -638,6 +750,15 @@ class Int8PerTensorSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "int8 per channel quantization", "Int8PerChannelSpec", r"""
+        symmetric=False,
+        scale_type="float",
+        round_method="half_even",
+        ch_axis=0,
+        is_dynamic=False
+    """))
 class Int8PerChannelSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -657,6 +778,16 @@ class Int8PerChannelSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "int8 per group quantization", "Int8PerGroupSpec", r"""
+        symmetric=True,
+        scale_type="float",
+        round_method="half_even",
+        ch_axis=1,
+        is_dynamic=False,
+        group_size=128
+    """))
 class Int8PerGroupSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -678,6 +809,11 @@ class Int8PerGroupSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("FP8E4M3 per tensor quantization", "FP8E4M3PerTensorSpec", r"""
+        observer_method="min_max",
+        is_dynamic=False
+    """))
 class FP8E4M3PerTensorSpec(DataTypeSpec):
     observer_method: Optional[str] = None
     symmetric: Optional[bool] = None
@@ -696,6 +832,9 @@ class FP8E4M3PerTensorSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("FP8E4M3 per channel quantization", "FP8E4M3PerChannelSpec",
+                                    "is_dynamic=False, ch_axis=0"))
 class FP8E4M3PerChannelSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -715,6 +854,13 @@ class FP8E4M3PerChannelSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "FP8E4M3 per group quantization", "FP8E4M3PerGroupSpec", r"""
+        ch_axis=-1,
+        group_size=group_size,
+        is_dynamic=True
+    """))
 class FP8E4M3PerGroupSpec(DataTypeSpec):
     scale_format: Optional[str] = "float32"
     scale_calculation_mode: Optional[str] = None
@@ -737,6 +883,11 @@ class FP8E4M3PerGroupSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("FP8E5M2 per tensor quantization", "FP8E5M2PerTensorSpec", r"""
+        observer_method="min_max",
+        is_dynamic=False
+    """))
 class FP8E5M2PerTensorSpec(DataTypeSpec):
     observer_method: Optional[str] = None
     symmetric: Optional[bool] = None
@@ -755,6 +906,9 @@ class FP8E5M2PerTensorSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("FP8E5M2 per channel quantization", "FP8E5M2PerChannelSpec",
+                                    "is_dynamic=False, ch_axis=0"))
 class FP8E5M2PerChannelSpec(DataTypeSpec):
     symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
@@ -774,6 +928,13 @@ class FP8E5M2PerChannelSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "FP8E5M2 per group quantization", "FP8E5M2PerGroupSpec", r"""
+        ch_axis=-1,
+        group_size=group_size,
+        is_dynamic=True
+    """))
 class FP8E5M2PerGroupSpec(DataTypeSpec):
     scale_format: Optional[str] = "float32"
     scale_calculation_mode: Optional[str] = None
@@ -796,6 +957,13 @@ class FP8E5M2PerGroupSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "FP4 per group quantization", "FP4PerGroupSpec", r"""
+        ch_axis=-1,
+        group_size=group_size,
+        is_dynamic=True
+    """))
 class FP4PerGroupSpec(DataTypeSpec):
     scale_format: Optional[str] = "float32"
     scale_calculation_mode: Optional[str] = None
@@ -862,6 +1030,9 @@ class FP6E3M2PerGroupSpec(DataTypeSpec):
 
 
 @dataclass(eq=True)
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("float16 data type. The resulting QuantizationSpec does not quantize the tensor.",
+                                    "Float16Spec", ""))
 class Float16Spec(DataTypeSpec):
 
     def to_quantization_spec(self) -> QuantizationSpec:
@@ -869,6 +1040,9 @@ class Float16Spec(DataTypeSpec):
 
 
 @dataclass(eq=True)
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("bfloat16 data type. The resulting QuantizationSpec does not quantize the tensor.",
+                                    "Bfloat16Spec", ""))
 class Bfloat16Spec(DataTypeSpec):
 
     def to_quantization_spec(self) -> QuantizationSpec:
@@ -888,6 +1062,11 @@ class OCP_MXSpec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP8E4M3", "OCP_MXFP8E4M3Spec", r"""
+        ch_axis=-1,
+        is_dynamic=False
+    """))
 class OCP_MXFP8E4M3Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
@@ -902,6 +1081,11 @@ class OCP_MXFP8E4M3Spec(OCP_MXSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP8E5M2", "OCP_MXFP8E5M2Spec", r"""
+        ch_axis=-1,
+        is_dynamic=False
+    """))
 class OCP_MXFP8E5M2Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
@@ -916,6 +1100,11 @@ class OCP_MXFP8E5M2Spec(OCP_MXSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP6E3M2", "OCP_MXFP6E3M2Spec", r"""
+        ch_axis=-1,
+        is_dynamic=False
+    """))
 class OCP_MXFP6E3M2Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
@@ -930,6 +1119,11 @@ class OCP_MXFP6E3M2Spec(OCP_MXSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP6E2M3", "OCP_MXFP6E2M3Spec", r"""
+        ch_axis=-1,
+        is_dynamic=False
+    """))
 class OCP_MXFP6E2M3Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
@@ -944,6 +1138,11 @@ class OCP_MXFP6E2M3Spec(OCP_MXSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP4", "OCP_MXFP4Spec", r"""
+        ch_axis=-1,
+        is_dynamic=False
+    """))
 class OCP_MXFP4Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
@@ -958,6 +1157,11 @@ class OCP_MXFP4Spec(OCP_MXSpec):
 
 
 @dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using INT8", "OCP_MXINT8Spec", r"""
+        ch_axis=-1,
+        is_dynamic=False
+    """))
 class OCP_MXINT8Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
@@ -994,6 +1198,10 @@ class OCP_MXFP4DiffsSpec(DataTypeSpec):
 
 
 @dataclass(eq=True)
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "MX6 data type as defined in https://arxiv.org/pdf/2302.08007. More details are available in the :doc:`Two Level Quantization Formats </pytorch/adv_two_level>` documentation",
+        "MX6Spec", "is_dynamic=False"))
 class MX6Spec(DataTypeSpec):
     ch_axis: int = -1
     block_size: int = 32
@@ -1014,6 +1222,10 @@ class MX6Spec(DataTypeSpec):
 
 
 @dataclass(eq=True)
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "MX9 data type as defined in https://arxiv.org/pdf/2302.08007. More details are available in the :doc:`Two Level Quantization Formats </pytorch/adv_two_level>` documentation",
+        "MX9Spec", "is_dynamic=False"))
 class MX9Spec(DataTypeSpec):
     ch_axis: int = -1
     block_size: int = 32
@@ -1034,6 +1246,7 @@ class MX9Spec(DataTypeSpec):
 
 
 @dataclass
+@add_start_docstring(DATA_TYPE_SPEC_DOCSTRING.format("bfp16 data type", "BFP16Spec", "is_dynamic=False"))
 class BFP16Spec(DataTypeSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
@@ -1060,16 +1273,35 @@ class QuantizationSpec:
     A data class that defines the specifications for quantizing tensors within a model.
 
     :param Dtype dtype: The data type for quantization (e.g., int8, int4).
-    :param Optional[bool] is_dynamic: Specifies whether dynamic or static quantization should be used. Default is None, which indicates no specification.
-    :param Optional[Type[ObserverBase]] observer_cls: The class of observer to be used for determining quantization parameters like min/max values. Default is None.
-    :param Optional[QSchemeType] qscheme: The quantization scheme to use, such as per_tensor, per_channel or per_group. Default is None.
-    :param Optional[int] ch_axis: The channel axis for per-channel quantization. Default is None.
-    :param Optional[int] group_size: The size of the group for per-group quantization, also the block size for MX datatypes. Default is None.
-    :param Optional[bool] symmetric: Indicates if the quantization should be symmetric around zero. If True, quantization is symmetric. If None, it defers to a higher-level or global setting. Default is None.
-    :param Optional[RoundType] round_method: The rounding method during quantization, such as half_even. If None, it defers to a higher-level or default method. Default is None.
-    :param Optional[ScaleType] scale_type: Defines the scale type to be used for quantization, like power of two or float. If None, it defers to a higher-level setting or uses a default method. Default is None.
+    :param Optional[bool] is_dynamic: Specifies whether dynamic or static quantization should be used. Default is ``None``, which indicates no specification.
+    :param Optional[Type[ObserverBase]] observer_cls: The class of observer to be used for determining quantization parameters like min/max values. Default is ``None``.
+    :param Optional[QSchemeType] qscheme: The quantization scheme to use, such as per_tensor, per_channel or per_group. Default is ``None``.
+    :param Optional[int] ch_axis: The channel axis for per-channel quantization. Default is ``None``.
+    :param Optional[int] group_size: The size of the group for per-group quantization, also the block size for MX datatypes. Default is ``None``.
+    :param Optional[bool] symmetric: Indicates if the quantization should be symmetric around zero. If True, quantization is symmetric. If ``None``, it defers to a higher-level or global setting. Default is ``None``.
+    :param Optional[RoundType] round_method: The rounding method during quantization, such as half_even. If None, it defers to a higher-level or default method. Default is ``None``.
+    :param Optional[ScaleType] scale_type: Defines the scale type to be used for quantization, like power of two or float. If ``None``, it defers to a higher-level setting or uses a default method. Default is ``None``.
     :param Optional[Dtype] mx_element_dtype: Defines the data type to be used for the element type when using mx datatypes, the shared scale effectively uses FP8 E8M0.
-    :param Optional[bool] is_scale_quant: Indicates whether this spec is for quantizing scales rather than tensors. Default is False.
+    :param Optional[bool] is_scale_quant: Indicates whether this spec is for quantizing scales rather than tensors. Default is ``False``.
+
+    Example:
+
+    .. code-block:: python
+
+        from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
+        from quark.torch.quantization.config.config import QuantizationSpec
+        from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
+
+        quantization_spec = QuantizationSpec(
+            dtype=Dtype.int8,
+            qscheme=QSchemeType.per_channel,
+            observer_cls=PerChannelMinMaxObserver,
+            symmetric=True,
+            scale_type=ScaleType.float,
+            round_method=RoundType.half_even,
+            is_dynamic=False,
+            ch_axis=1,
+        )
     """
 
     ###################################################################################################
@@ -1222,11 +1454,16 @@ class QuantizationSpec:
 
 
 @dataclass
-class TQTSpec(ConfigBase):
+class QATSpec(ConfigBase):
+    pass
+
+
+@dataclass
+class TQTSpec(QATSpec):
+    """
+    Configuration for the Trained Quantization Thresholds (TQT) post-training quantization method, implementing https://arxiv.org/abs/1903.08066.
+    """
     threshold_init_meth: Optional[TQTThresholdInitMeth] = None
-
-
-QATSpec = Union[TQTSpec]
 
 
 def load_pre_optimization_config_from_file(file_path: str) -> PreQuantOptConfig:
@@ -1317,17 +1554,45 @@ class SmoothQuantConfig(PreQuantOptConfig):
     """
     A data class that defines the specifications for Smooth Quantization.
 
-    :param str name: The name of the configuration, typically used to identify different quantization settings. Default is "smoothquant".
-    :param int alpha: The factor of adjustment in the quantization formula, influencing how aggressively weights are quantized. Default is 1.
-    :param float scale_clamp_min: The minimum scaling factor to be used during quantization, preventing the scale from becoming too small. Default is 1e-3.
-    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
-    :param str model_decoder_layers: Specifies any particular decoder layers in the model that might have unique quantization requirements. Default is None.
+    :param str name: The name of the configuration, typically used to identify different quantization settings. Default is ``"smooth"``.
+    :param int alpha: The factor of adjustment in the quantization formula, influencing how aggressively weights are quantized. Default is ``1``.
+    :param float scale_clamp_min: The minimum scaling factor to be used during quantization, preventing the scale from becoming too small. Default is ``1e-3``.
+    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is ``None``.
+    :param str model_decoder_layers: Specifies any particular decoder layers in the model that might have unique quantization requirements. Default is ``None``.
+
+    The parameter ``scaling_layers`` can be left to an empty list (default), in which case they will be automatically detected.
+
+    Example:
+
+    .. code-block:: python
+
+        from quark.torch.quantization.config.config import SmoothQuantConfig
+
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn"
+            },
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp"
+            }
+        ]
+
+        smoothquant_config = SmoothQuantConfig(
+            scaling_layers=scaling_layers,
+            model_decoder_layers="model.layers"
+        )
     """
     name: str = "smooth"
     alpha: float = 1
     scale_clamp_min: float = 1e-3
     scaling_layers: List[Dict[str, str]] = field(default_factory=list)
-    model_decoder_layers: str = field(default_factory=str)
+    model_decoder_layers: str = ""
     # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
     # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
     num_attention_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
@@ -1339,9 +1604,34 @@ class RotationConfig(PreQuantOptConfig):
     """
     A data class that defines the specifications for rotation settings in processing algorithms.
 
-    :param str name: The name of the configuration, typically used to identify different rotation settings. Default is "rotation".
-    :param bool random: A boolean flag indicating whether the rotation should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is False.
-    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
+    :param str name: The name of the configuration, typically used to identify different rotation settings. Default is ``"rotation"``.
+    :param bool random: A boolean flag indicating whether the rotation should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
+    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is ``[]``.
+
+    The parameter ``scaling_layers`` can be left to an empty list (default), in which case they will be automatically detected.
+
+    Example:
+
+    .. code-block:: python
+
+        from quark.torch.quantization.config.config import RotationConfig
+
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn"
+            },
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp"
+            }
+        ]
+
+        rotation_config = RotationConfig(scaling_layers=scaling_layers)
     """
     name: str = "rotation"
     random: bool = False
@@ -1353,15 +1643,13 @@ class RotationConfig(PreQuantOptConfig):
 class QuaRotConfig(RotationConfig):
     """
     A data class that defines the specifications for the QuaRot algorithm.
-    :param str name: The name of the configuration, typically used to identify different rotation settings. Default is "quarot".
-    :param bool random: A boolean flag indicating whether R1 should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is False.
-    :param bool random2: A boolean flag indicating whether R2 should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is False.
-        random and random2 are only relevant if we are using Hadamard rotations for R1 and R2. If optimized_rotation_path specified,
-        then we will load R1 and R2 matrices from a file instad of using Hadamard matrices.
-    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is None.
+
+    :param str name: The name of the configuration, typically used to identify different rotation settings. Default is ``"quarot"``.
+    :param bool random: A boolean flag indicating whether R1 should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
+    :param bool random2: A boolean flag indicating whether R2 should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``. ``random`` and ``random2`` are only relevant if we are using Hadamard rotations for R1 and R2. If optimized_rotation_path specified, then we will load R1 and R2 matrices from a file instad of using Hadamard matrices.
+    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is ``None``.
     :param bool had: A boolean flag indicating whether online hadamard operations R3 and R4 should be performed.
-    :param Optional[str] optimized_rotation_path: The path to the file 'R.bin' that has saved optimized R1 and (per decoder) R2 matrices.
-        If this is specified, R1 and R2 rotations will be loaded from this file. Otherwise they will be Hadamard matrices.
+    :param Optional[str] optimized_rotation_path: The path to the file 'R.bin' that has saved optimized R1 and (per decoder) R2 matrices. If this is specified, R1 and R2 rotations will be loaded from this file. Otherwise they will be Hadamard matrices.
     :param bool kv_cache_quant: A boolean flag indicating whether there is kv-cache quantization. R3 rotation is applied only if there is.
     :param bool act_quant: A boolean flag indicating whether there is kv-cache quantization. R3 rotation is applied only if there is.
     :param str backbone: A string indicating the path to the model backbone.
@@ -1370,6 +1658,22 @@ class QuaRotConfig(RotationConfig):
     :param str o_proj: A string indicating the path to the o projection layer, starting from the decoder layer it is in.
     :param str self_attn: A string indicating the path to the self attention block, starting from the decoder layer it is in.
     :param str mlp: A string indicating the path to the multilayer perceptron layer, starting from the decoder layer it is in.
+
+    The parameter ``scaling_layers`` can be left to an empty list (default), in which case they will be automatically detected.
+
+    Example:
+
+    .. code-block:: python
+
+        from quark.torch.quantization.config.config import QuaRotConfig
+
+        quarot_config = QuaRotConfig(
+            model_decoder_layers="model.layers",
+            v_proj="self_attn.v_proj",
+            o_proj="self_attn.o_proj",
+            self_attn="self_attn",
+            mlp="mlp"
+        )
     """
     name: str = "quarot"
     random: bool = False
@@ -1392,10 +1696,46 @@ class AutoSmoothQuantConfig(AlgoConfig):
     """
     A data class that defines the specifications for AutoSmoothQuant.
 
-    :param str name: The name of the quantization configuration. Default is "autosmoothquant".
-    :param List[Dict[str, str]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is None.
-    :param str compute_scale_loss: Calculate the best scale loss, "MSE" or "MAE". Default is "MSE".
-    :param str model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is None.
+    :param str name: The name of the quantization configuration. Default is ``"autosmoothquant"``.
+    :param List[Dict[str, str]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is ``None``.
+    :param str compute_scale_loss: Calculate the best scale loss, "MSE" or "MAE". Default is ``"MSE"``.
+    :param str model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is ``None``.
+
+    Example:
+
+    .. code-block:: python
+
+        from quark.torch.quantization.config.config import AutoSmoothQuantConfig
+
+        scaling_layers = [
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn"
+            },
+            {
+                "prev_op": "self_attn.v_proj",
+                "layers": ["self_attn.o_proj"],
+                "inp": "self_attn.o_proj"
+            },
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp"
+            },
+            {
+                "prev_op": "mlp.up_proj",
+                "layers": ["mlp.down_proj"],
+                "inp": "mlp.down_proj"
+            }
+        ]
+
+        autosmoothquant_config = AutoSmoothQuantConfig(
+            model_decoder_layers="model.layers",
+            scaling_layers=scaling_layers
+        )
     """
     name: str = "autosmoothquant"
     scaling_layers: Optional[List[Dict[str, str]]] = None
@@ -1412,9 +1752,37 @@ class AWQConfig(AlgoConfig):
     """
     Configuration for Activation-aware Weight Quantization (AWQ).
 
-    :param str name: The name of the quantization configuration. Default is "awq".
-    :param List[Dict[str, str]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is None.
-    :param str model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is None.
+    :param str name: The name of the quantization configuration. Default is ``"awq"``.
+    :param List[Dict[str, str]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is ``None``.
+    :param str model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is ``None``.
+
+    The parameter ``scaling_layers`` can be left to an empty list (default), in which case they will be automatically detected.
+
+    Example:
+
+    .. code-block:: python
+
+        from quark.torch.quantization.config.config import AWQConfig
+
+        scaling_layers = [
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn"
+            },
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp"
+            },
+        ]
+
+        awq_config = AWQConfig(
+            model_decoder_layers="model.layers",
+            scaling_layers=scaling_layers
+        )
     """
     name: str = "awq"
     scaling_layers: List[Dict[str, str]] = field(default_factory=list)
@@ -1430,13 +1798,33 @@ class GPTQConfig(AlgoConfig):
     """
     A data class that defines the specifications for Accurate Post-Training Quantization for Generative Pre-trained Transformers (GPTQ).
 
-    :param str name: The configuration name. Default is "gptq".
-    :param int block_size: GPTQ divides the columns into blocks of size block_size and quantizes each block separately. Default is 128.
-    :param float damp_percent: The percentage used to dampen the quantization effect, aiding in the maintenance of accuracy post-quantization. Default is 0.01.
-    :param bool desc_act: Indicates whether descending activation is used, typically to enhance model performance with quantization. Default is True.
-    :param bool static_groups: Specifies whether the order of groups for quantization are static or can be dynamically adjusted. Default is True. Quark export only support static_groups as True.
-    :param List[str] inside_layer_modules: Lists the names of internal layer modules within the model that require specific quantization handling. Default is None.
-    :param str model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model. Default is None.
+    :param str name: The configuration name. Default is ``"gptq"``.
+    :param int block_size: GPTQ divides the columns into blocks of size block_size and quantizes each block separately. Default is ``128``.
+    :param float damp_percent: The percentage used to dampen the quantization effect, aiding in the maintenance of accuracy post-quantization. Default is ``0.01``.
+    :param bool desc_act: Indicates whether descending activation is used, typically to enhance model performance with quantization. Default is ``True``.
+    :param bool static_groups: Specifies whether the order of groups for quantization are static or can be dynamically adjusted. Default is ``True``. Quark export only support static_groups as True.
+    :param List[str] inside_layer_modules: Lists the names of internal layer modules within the model that require specific quantization handling. Default is ``None``.
+    :param str model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model. Default is ``None``.
+
+    Example:
+
+    .. code-block:: python
+
+        from quark.torch.quantization.config.config import GPTQConfig
+
+        gptq_config = GPTQConfig(
+            inside_layer_modules=[
+                "self_attn.k_proj",
+                "self_attn.v_proj",
+                "self_attn.q_proj",
+                "self_attn.o_proj",
+                "mlp.up_proj",
+                "mlp.gate_proj",
+                "mlp.down_proj"
+            ],
+            model_decoder_layers="model.layers"
+        )
+
     """
     name: str = "gptq"
     block_size: int = 128

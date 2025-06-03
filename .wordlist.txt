@@ -47,6 +47,7 @@ AutoFP
 AutoMixprecision
 AutoMixUseFastFT
 AutoModelForCausalLM
+automodule
 AutoSearch
 AutoSearchConfig
 AutoSmoothQuant
@@ -76,6 +77,7 @@ bool
 Bool
 BRECQ
 Brevitas
+bysource
 calib
 CalibDataSize
 CalibMovingAverage

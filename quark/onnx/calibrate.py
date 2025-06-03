@@ -47,8 +47,17 @@ def GenerateAnEmptyOnnxModel() -> onnx.ModelProto:
 
 
 class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
-    """ This class is used to override the original Calibrater to prevent saving
-        the augmented model to disk if the model size is less than 2GB
+    """
+    This class is used to override the original Calibrater to prevent saving the augmented model to disk if the model size is less than 2GB.
+
+    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
+    :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
+    :param augmented_model_path: save augmented model to this path.
+    :param symmetric: make range of tensor symmetric (central point is 0).
+    :param use_external_data_format: use external data format to store model which size is >= 2Gb
+    :param moving_average: compute the moving average of the minimum and maximum values instead of the global minimum and maximum.
+    :param averaging_constant: constant smoothing factor to use when computing the moving average.
+    :param max_intermediate_outputs: maximum number of intermediate outputs before an intermediate range is computed.
     """
 
     def __init__(
@@ -62,16 +71,6 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         averaging_constant: float = 0.01,
         max_intermediate_outputs: Optional[int] = None,
     ):
-        """
-        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-        :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
-        :param augmented_model_path: save augmented model to this path.
-        :param symmetric: make range of tensor symmetric (central point is 0).
-        :param use_external_data_format: use external data format to store model which size is >= 2Gb
-        :param moving_average: compute the moving average of the minimum and maximum values instead of the global minimum and maximum.
-        :param averaging_constant: constant smoothing factor to use when computing the moving average.
-        :param max_intermediate_outputs: maximum number of intermediate outputs before an intermediate range is computed.
-        """
         if isinstance(model_input, onnx.ModelProto):
             onnx.save(GenerateAnEmptyOnnxModel(), augmented_model_path)
             model_path = augmented_model_path  # Generate an empty model for the base class to load
@@ -96,6 +95,7 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         """
         Adds ReduceMin and ReduceMax nodes to all quantization_candidates op type nodes in
         model and ensures their outputs are stored as part of the graph output
+
         :return: augmented ONNX model
         """
         tensors, _ = self.select_tensors_to_calibrate(self.model)
@@ -220,6 +220,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
     def augment_graph(self) -> None:
         """
         make all quantization_candidates op type nodes as part of the graph output.
+
         :return: augmented ONNX model
         """
         self.tensors_to_calibrate, value_infos = self.select_tensors_to_calibrate(self.model)
@@ -257,6 +258,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
     def compute_data(self) -> TensorsData:
         """
         Compute the min-max range of tensor
+
         :return: dictionary mapping: {tensor name: (min value, max value)}
         """
         if not self.collector:
@@ -277,13 +279,13 @@ class MinMaxCalibrater(OverridedMinMaxCalibrater):
     """
     This method obtains the quantization parameters based on the minimum and maximum values of each tensor.
 
-    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-    :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
-    :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
-    :param symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is False.
-    :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
-    :param moving_average: Whether to compute the moving average of the minimum and maximum values instead of the global minimum and maximum. Default is False.
-    :param averaging_constant: Constant smoothing factor to use when computing the moving average. Default is 0.01. Should be between 0 and 1.
+    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
+    :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``.
+    :param str augmented_model_path: Path to save the augmented model. Default is ``"augmented_model.onnx"``.
+    :param bool symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is ``False``.
+    :param bool use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is ``False``.
+    :param bool moving_average: Whether to compute the moving average of the minimum and maximum values instead of the global minimum and maximum. Default is ``False``.
+    :param float averaging_constant: Constant smoothing factor to use when computing the moving average. Default is ``0.01``. Should be between 0 and 1.
     :raises ValueError: If averaging_constant is not between 0 and 1 when moving_average is True.
     """
 
@@ -297,16 +299,6 @@ class MinMaxCalibrater(OverridedMinMaxCalibrater):
         moving_average: bool = False,
         averaging_constant: float = 0.01,
     ) -> None:
-        """
-        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-        :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
-        :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
-        :param symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is False.
-        :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
-        :param moving_average: Whether to compute the moving average of the minimum and maximum values instead of the global minimum and maximum. Default is False.
-        :param averaging_constant: Constant smoothing factor to use when computing the moving average. Default is 0.01. Should be between 0 and 1.
-        :raises ValueError: If averaging_constant is not between 0 and 1 when moving_average is True.
-        """
         super().__init__(
             model_input,
             op_types_to_calibrate=op_types_to_calibrate,
@@ -330,14 +322,14 @@ class EntropyCalibrater(OverridedHistogramCalibrater):
     """
     This method determines the quantization parameters by considering the entropy algorithm of each tensor's distribution.
 
-    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-    :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
-    :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
-    :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
-    :param method: Method for calibration. One of ['entropy', 'percentile', 'distribution']. Default is "entropy".
-    :param symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is False.
-    :param num_bins: Number of bins to create a new histogram for collecting tensor values. Default is 128.
-    :param num_quantized_bins: Number of quantized bins. Default is 128.
+    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
+    :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
+    :param str augmented_model_path: Path to save the augmented model. Default is ``"augmented_model.onnx"``.
+    :param bool use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is ``False``.
+    :param str method: Method for calibration. One of ['entropy', 'percentile', 'distribution']. Default is ``"entropy"``.
+    :param bool symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is ``False``.
+    :param int num_bins: Number of bins to create a new histogram for collecting tensor values. Default is ``128``.
+    :param int num_quantized_bins: Number of quantized bins. Default is ``128``.
     """
 
     def __init__(
@@ -351,16 +343,6 @@ class EntropyCalibrater(OverridedHistogramCalibrater):
         num_bins: int = 128,
         num_quantized_bins: int = 128,
     ) -> None:
-        """
-        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-        :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
-        :param augmented_model_path: save augmented model to this path.
-        :param use_external_data_format: use external data format to store model which size is >= 2Gb
-        :param method: A string. One of ['entropy', 'percentile', 'distribution'].
-        :param symmetric: make range of tensor symmetric (central point is 0).
-        :param num_bins: number of bins to create a new histogram for collecting tensor values.
-        :param num_quantized_bins: number of quantized bins. Default 128.
-        """
         super().__init__(
             model_input,
             op_types_to_calibrate=op_types_to_calibrate,
@@ -377,14 +359,14 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
     """
     This method calculates quantization parameters using percentiles of the tensor values.
 
-    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-    :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
-    :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
-    :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
-    :param method: Method for calibration. One of ['entropy', 'percentile', 'distribution']. Default is "percentile".
-    :param symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is False.
-    :param num_bins: Number of bins to create a new histogram for collecting tensor values. Default is 2048.
-    :param percentile: Percentile value for calibration, a float between [0, 100]. Default is 99.999.
+    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
+    :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
+    :param str augmented_model_path: Path to save the augmented model. Default is ``"augmented_model.onnx"``.
+    :param bool use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is ``False``.
+    :param str method: Method for calibration. One of ``"entropy"``, ``"percentile"`` or ``"distribution"``. Default is ``"percentile"``.
+    :param bool symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is ``False``.
+    :param int num_bins: Number of bins to create a new histogram for collecting tensor values. Default is ``2048``.
+    :param float percentile: Percentile value for calibration, a float between [0, 100]. Default is ``99.999``.
     """
 
     def __init__(
@@ -398,16 +380,6 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
         num_bins: int = 2048,
         percentile: float = 99.999,
     ):
-        """
-        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-        :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
-        :param augmented_model_path: save augmented model to this path.
-        :param use_external_data_format: use external data format to store model which size is >= 2Gb
-        :param method: A string. One of ['entropy', 'percentile', 'distribution'].
-        :param symmetric: make range of tensor symmetric (central point is 0).
-        :param num_quantized_bins: number of quantized bins. Default 128.
-        :param percentile: A float number between [0, 100]. Default 99.99.
-        """
         super().__init__(
             model_input,
             op_types_to_calibrate=op_types_to_calibrate,
@@ -424,17 +396,16 @@ class DistributionCalibrater(OverridedHistogramCalibrater):
     """
     This method calculates quantization parameters according to distribution of the tensor values.
 
-    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-    :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
-    :param augmented_model_path: save augmented model to this path.
-    :param use_external_data_format: use external data format to store model which size is >= 2Gb
-    :param method: A string. One of ['entropy', 'percentile', 'distribution'].
-    :param symmetric: make range of tensor symmetric (central point is 0).
-    :param num_bins: number of bins to create a new histogram for collecting tensor values.
-    :param scenario: for float 8 only, if `scenario="same"`,
+    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
+    :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
+    :param augmented_model_path: save augmented model to this path. Defaults to ``"augmented_model.onnx"``.
+    :param use_external_data_format: use external data format to store model which size is >= 2Gb. Defaults to ``False``.
+    :param str method: One of ['entropy', 'percentile', 'distribution']. Defaults to ``"distribution"``.
+    :param int num_bins: number of bins to create a new histogram for collecting tensor values. Defaults to ``128``.
+    :param str scenario: for float 8 only, if ``scenario="same"``,
         the algorithm weights and float 8 follow the same distribution,
-        if `scenario="p3"`, it assumes the weights follow
-        a gaussian law and float 8 ~ X^3 where X is a gaussian law
+        if ``scenario="p3"``, it assumes the weights follow
+        a gaussian law and float 8 ~ X^3 where X is a gaussian law. Defaults to ``"same"``.
     """
 
     def __init__(
@@ -447,19 +418,6 @@ class DistributionCalibrater(OverridedHistogramCalibrater):
         num_bins: int = 128,
         scenario: str = "same",
     ):
-        """
-        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-        :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
-        :param augmented_model_path: save augmented model to this path.
-        :param use_external_data_format: use external data format to store model which size is >= 2Gb
-        :param method: A string. One of ['entropy', 'percentile', 'distribution'].
-        :param symmetric: make range of tensor symmetric (central point is 0).
-        :param num_bins: number of bins to create a new histogram for collecting tensor values.
-        :param scenario: for float 8 only, if `scenario="same"`,
-            the algorithm weights and float 8 follow the same distribution,
-            if `scenario="p3"`, it assumes the weights follow
-            a gaussian law and float 8 ~ X^3 where X is a gaussian law
-        """
         super().__init__(
             model_input,
             op_types_to_calibrate,
@@ -476,16 +434,16 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
     This method get the power-of-two quantize parameters for each tensor to minimize the mean-square-loss of quantized values and float values.
     This takes longer time but usually gets better accuracy.
 
-    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-    :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
-    :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
-    :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
-    :param activation_type: Type of quantization for activations. Default is QuantType.QInt8.
-    :param method: Calibration method. Default is PowerOfTwoMethod.MinMSE.
-    :param symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is True.
-    :param minmse_mode: Mode for the MinMSE method. Default is "All".
-    :param percentile: Percentile value for calibration, a float between 0 and 100. Default is 99.999.
-    :param quantized_tensor_type: Dictionary specifying the quantized tensor type. Default is an empty dictionary.
+    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
+    :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
+    :param augmented_model_path: Path to save the augmented model. Default is ``"augmented_model.onnx"``.
+    :param bool use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is ``False``.
+    :param Union[QuantType, ExtendedQuantType] activation_type: Type of quantization for activations. Default is ``QuantType.QInt8``.
+    :param PowerOfTwoMethod method: Calibration method. Default is ``PowerOfTwoMethod.MinMSE``.
+    :param bool symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is ``True``.
+    :param str minmse_mode: Mode for the MinMSE method. Default is ``"All"``.
+    :param float percentile: Percentile value for calibration, a float between 0 and 100. Default is ``99.999``.
+    :param Dict[Any, Any] quantized_tensor_type: Dictionary specifying the quantized tensor type. Default is ``{}``.
     """
 
     def __init__(
@@ -501,18 +459,6 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         percentile: float = 99.999,
         quantized_tensor_type: Dict[Any, Any] = {},
     ) -> None:
-        """
-        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-        :param op_types_to_calibrate: List of operator types to calibrate. By default, calibrates all the float32/float16 tensors.
-        :param augmented_model_path: Path to save the augmented model. Default is "augmented_model.onnx".
-        :param use_external_data_format: Whether to use external data format to store model which size is >= 2GB. Default is False.
-        :param activation_type: Type of quantization for activations. Default is QuantType.QInt8.
-        :param method: Calibration method. Default is PowerOfTwoMethod.MinMSE.
-        :param symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is True.
-        :param minmse_mode: Mode for the MinMSE method. Default is "All".
-        :param percentile: Percentile value for calibration, a float between 0 and 100. Default is 99.999.
-        :param quantized_tensor_type: Dictionary specifying the quantized tensor type. Default is an empty dictionary.
-        """
         if isinstance(model_input, onnx.ModelProto):
             onnx.save(GenerateAnEmptyOnnxModel(), augmented_model_path)
             model_path = augmented_model_path  # Generate an empty model for the base class to load
@@ -542,6 +488,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
     def augment_graph(self) -> None:
         """
         make all quantization_candidates op type nodes as part of the graph output.
+
         :return: augmented ONNX model
         """
         self.tensors_to_calibrate, value_infos = self.select_tensors_to_calibrate(self.model)
@@ -599,6 +546,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
     def compute_range(self) -> Any:
         """
         Compute the min-max range of tensor
+
         :return: dictionary mapping: {tensor name: (min value, max value)}
         """
         if not self.collector:
@@ -773,6 +721,19 @@ class LayerWiseMethod(Enum):
 
 
 class LayerWisePercentileCalibrater(PercentileCalibrater):
+    """
+    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
+    :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
+    :param augmented_model_path: save augmented model to this path.
+    :param use_external_data_format: use external data format to store model which size is >= 2Gb
+    :param method: A string. One of ['entropy', 'percentile', 'distribution'].
+    :param symmetric: make range of tensor symmetric (central point is 0).
+    :param num_quantized_bins: number of quantized bins. Default 128.
+    :param percentile: A float number between [0, 100]. Default 99.99.
+    :param str lwp_mtric: A str value which is use to judge the percentile's metric. One of ['mae', 'mse']. Defaults to ``"mae"``.
+    :param int activation_bitwidth: Bitwidth for activations. Defaults to ``8``.
+    :param List[float] percentile_candidates: Percentile candidates. Defaults to ``[99.99, 99.999, 99.9999]``.
+    """
 
     def __init__(self,
                  model_input: Union[str, Path, onnx.ModelProto],
@@ -786,19 +747,6 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                  lwp_metric: str = "mae",
                  activation_bitwidth: int = 8,
                  percentile_candidates: List[float] = [99.99, 99.999, 99.9999]):
-        """
-        :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-        :param op_types_to_calibrate: operator types to calibrate. By default, calibrate all the float32/float16 tensors.
-        :param augmented_model_path: save augmented model to this path.
-        :param use_external_data_format: use external data format to store model which size is >= 2Gb
-        :param method: A string. One of ['entropy', 'percentile', 'distribution'].
-        :param symmetric: make range of tensor symmetric (central point is 0).
-        :param num_quantized_bins: number of quantized bins. Default 128.
-        :param percentile: A float number between [0, 100]. Default 99.99.
-        :param lwp_mtric: A str value which is use to judge the percentile's metric. One of ['mae', 'mse']. Default 'mae'.
-        :param activation_bitwithd.
-        :param percentile_candidates.
-        """
         super().__init__(
             model_input,
             op_types_to_calibrate,
@@ -885,6 +833,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
     def compute_data(self) -> TensorsData:
         """
         Compute the min-max range of tensor
+
         :return: dictionary mapping: {tensor name: (min value, max value)}
         """
         if not self.collector:
@@ -908,8 +857,8 @@ def create_calibrator_power_of_two(
     """
     Create a calibrator for power-of-two quantization.
 
-    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-    :param op_types_to_calibrate: List of operator types to calibrate.
+    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
+    :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
     :param augmented_model_path: Path to save the augmented ONNX model.
     :param activation_type: Type of quantization for activations.
     :param method: Calibration method to use.
@@ -917,6 +866,7 @@ def create_calibrator_power_of_two(
     :param execution_providers: List of execution providers for ONNX Runtime.
     :param quantized_tensor_type: Dictionary specifying the quantized tensor type.
     :param extra_options: Additional options for calibrator configuration.
+
     :return: Initialized calibrator object.
     """
     calibrator = None
@@ -974,13 +924,14 @@ def create_calibrator_float_scale(
     """
     Create a calibrator for floating-point scale quantization.
 
-    :param model_input: ONNX model to calibrate. It is a model path or a ModelProto.
-    :param op_types_to_calibrate: List of operator types to calibrate. If None, all float32/float16 tensors are calibrated.
+    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
+    :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
     :param augmented_model_path: Path to save the augmented ONNX model.
     :param calibrate_method: Calibration method to use (MinMax, Entropy, Percentile, or Distribution).
     :param use_external_data_format: Whether to use external data format for large models.
     :param execution_providers: List of execution providers for ONNX Runtime.
     :param extra_options: Additional options for calibrator configuration.
+
     :return: Initialized calibrator object.
     """
     calibrator = None

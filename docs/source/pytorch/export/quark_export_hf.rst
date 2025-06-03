@@ -24,7 +24,7 @@ Hugging Face format (safetensors format) is an optional exporting format for Qua
 Exporting to Hugging Face format (safetensors format)
 -----------------------------------------------------
 
-Here is an example of how to export to Hugging Face format (safetensors format) a Quark model:
+Here is an example of how to export to Hugging Face format (safetensors format) a Quark model using :py:meth:`.ModelExporter.export_safetensors_model`:
 
 .. code-block:: python
 
@@ -65,7 +65,10 @@ Here is an example of how to export to Hugging Face format (safetensors format) 
       quant_config=quant_config
    )
 
-By default, ``ModelExporter.export_safetensors_model`` exports models with ``model.save_pretrained()`` using a Quark-specific format for the checkpoint and ``"quantization_config"`` key in the ``config.json`` file. This format may not directly be usable by some downstream libraries (AutoAWQ, vLLM).
+By default, :py:meth:`.ModelExporter.export_safetensors_model` exports models with |save_pretrained|_ using a Quark-specific format for the checkpoint and ``"quantization_config"`` key in the ``config.json`` file. This format may not directly be usable by some downstream libraries (AutoAWQ, vLLM).
+
+.. |save_pretrained| replace:: ``model.save_pretrained()``
+.. _save_pretrained: https://huggingface.co/docs/transformers/main_classes/model#transformers.PreTrainedModel.save_pretrained
 
 Until downstream libraries support Quark quantized models, one may export models so that the weight checkpoint and ``config.json`` file targets a specific downstream libraries, using ``custom_mode="awq"`` or ``custom_mode="fp8"``. Example:
 
@@ -84,11 +87,11 @@ In the ``config.json``, such an export results in using ``"quant_method": "awq"`
 Loading quantized models saved in Hugging Face format (safetensors format)
 --------------------------------------------------------------------------
 
-Quark provides the importing function for `HF format` export files. In other words, these files can be reloaded into Quark. After reloading, the weights of the quantized operators in the model are stored in the real_quantized format.
+Quark provides the importing function for HF format export files. In other words, these files can be reloaded into Quark. After reloading, the weights of the quantized operators in the model are stored in the real_quantized format.
 
 Currently, this importing function supports weight-only, static, and dynamic quantization for FP8, INT8/UINT8, FP4, INT4/UINT, AWQ and GPTQ.
 
-Here is an example of how to load a serialized quantized model from a folder containing the model (as ``*.safetensors``) and its artifacts (``config.json``, etc.).
+Here is an example of how to load a serialized quantized model from a folder containing the model (as ``*.safetensors``) and its artifacts (``config.json``, etc.), using :py:meth:`.ModelImporter.import_model_info`:
 
 .. code-block:: python
 

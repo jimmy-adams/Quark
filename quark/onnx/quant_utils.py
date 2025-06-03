@@ -554,7 +554,7 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
                  input_shape: Dict[str, List[int]] = {},
                  input_data_range: Optional[Dict[str, List[int]]] = None):
         """
-        :param model_input: Full path or ModelProto of the input model.
+        :param Union[str, Path, onnx.ModelProto] model_input: Full path or ModelProto of the input model.
         :param input_shape: If dynamic axes of inputs require specific value, users should provide its shapes.
                             The basic format of shape for single input is `list(int)` or `tuple(int)`,
                             and all dimensions should have concrete values (batch dimensions can be set to 1).
@@ -754,9 +754,9 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
                  data_path: str,
                  input_shape: List[Any] = []) -> None:
         """
-        :param model_path : Full path of the input model.
-        :param data_path  : Full path of the input data.
-        :param input_shape: List or dictionary specifying the input shapes.
+        :param Union[str, Path, onnx.ModelProto] model_path: Full path of the input model.
+        :param str data_path: Full path of the input data.
+        :param List[Any] input_shape: List or dictionary specifying the input shapes. Defaults to ``[]``.
         """
         self._model_input = model_input
         self._data_path = data_path
@@ -1010,12 +1010,12 @@ def dump_model(model_input: Union[str, Path, onnx.ModelProto],
     """
     This function dumps the simulation results of the quantized model,
     including weights and activation results.
-    :param model_input: path or ModelProto of the input model
-    :param dump_data_reader: data reader for dumpping
-    :param random_data_reader_input_shape: if use internal random data reader,
-           this is used to configure input node's shape
-    :param dump_float: dump results of the float model or not
-    :param output_dir: output directory for results
+
+    :param Union[str, Path, onnx.ModelProto] model_input: path or ModelProto of the input model
+    :param Optional[object] dump_data_reader: data reader for dumpping. Defaults to ``None``.
+    :param Dict[str, List[int]] random_data_reader_input_shape: if use internal random data reader, this is used to configure input node's shape. Defaults to ``{}``.
+    :param bool dump_float: dump results of the float model or not. Defaults to ``False``.
+    :param str output_dir: output directory for results. Defaults to ``'./dump_results'``.
     """
     model = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
 
@@ -1969,14 +1969,16 @@ def get_output_nodes_of_node(node: NodeProto, model: GraphProto) -> List[NodePro
 def get_clip_min_max(model: ModelProto, clip_node: NodeProto) -> Tuple[Optional[float], Optional[float], Optional[int]]:
     """
     Get clip min and max value from Clip node.
+
     :param model: onnx model instance
     :param clip_node: target Clip node
-    :return: the min, max value and para type
-             The meaning of para type is:
-             None - unknown
-             0 - attribute
-             1 - initializer
-             2 - other nodes
+
+    :return: the min, max value and para type The meaning of para type is:
+
+        * ``None``: unknown.
+        * ``0``: attribute.
+        * ``1``: initializer.
+        * ``2``: other nodes.
     """
 
     def _get_from_initializer(model: ModelProto, name: str) -> Any:

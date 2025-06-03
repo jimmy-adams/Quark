@@ -36,9 +36,6 @@ except ImportError as e:
     raise ImportError("please install gguf==0.6.0")
 
 from .utils import permute
-from quark.shares.utils.log import ScreenLogger
-
-logger = ScreenLogger(__name__)
 
 
 class QuantSpec(object):

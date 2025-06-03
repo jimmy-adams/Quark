@@ -18,7 +18,7 @@ import subprocess
 import re
 from functools import partial
 
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.utils import preprocess_import_info
@@ -94,12 +94,11 @@ def check_scaled_mm_available_dev() -> Optional[str]:
 
 class ModelExporter:
     """
-    Provides an API for exporting quantized Pytorch deep learning models.
+    Provides an API for exporting quantized PyTorch deep learning models.
     This class converts the quantized model to json-pth, json-safetensors files or onnx graph, and saves to export_dir.
 
-    Args:
-        config (ExporterConfig): Configuration object containing settings for exporting.
-        export_dir (Union[Path, str]): The target export directory. This could be a string or a pathlib.Path(string) object.
+    :param ExporterConfig config: Configuration object containing settings for exporting.
+    :param Union[Path, str] export_dir: The target export directory.
     """
 
     def __init__(self, config: ExporterConfig, export_dir: Union[Path, str] = tempfile.gettempdir()) -> None:
@@ -109,23 +108,24 @@ class ModelExporter:
 
     def export_quark_model(self, model: nn.Module, quant_config: Config, custom_mode: str = "quark") -> None:
         """
-        This function aims to export json and pth files of the quantized Pytorch model by quark file format.
+        Exports the quantized PyTorch model to quark file format using json and pth files.
+
         The model's network architecture or configuration is stored in the json file, and parameters including weight, bias, scale, and zero_point are stored in the pth file.
 
-        Parameters:
-            model (transformers.PreTrainedModel): The quantized model to be exported.
-            quant_config (Config): Configuration object containing settings for quantization. Default is None.
-            custom_mode (str): Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
-                - `"quark"`: standard quark format. This is the default and recommended format that should be favored.
-                - `"awq"`: targets AutoAWQ library.
-                - `"fp8"`: targets vLLM-compatible fp8 models.
+        :param torch.nn.Module model: The quantized model to be exported.
+        :param Config quant_config: Configuration object containing settings for quantization. Default is ``None``.
+        :param str custom_mode: Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
 
-        Returns:
-            None
+            * ``"quark"``: standard quark format. This is the default and recommended format that should be favored.
+            * ``"awq"``: targets AutoAWQ library.
+            * ``"fp8"``: targets vLLM-compatible fp8 models.
 
-        Examples:
+        :return: ``None``
+
+        Example:
 
         .. code-block:: python
+
             # default exporting:
             export_path = "./output_dir"
             from quark.torch import ModelExporter
@@ -137,7 +137,7 @@ class ModelExporter:
             quant_config = get_config(args, model_type)
             exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
 
-        **Note**:
+        Note:
             Currently, default exporting quark format (json + pth).
         """
 
@@ -172,14 +172,15 @@ class ModelExporter:
 
         Module replacement converts the model's module (e.g. `QuantLinear`) according to the weight_format (to `QparamsLinear`).
 
-        Parameters:
-            model (transformers.PreTrainedModel): The quantized model to be exported.
-            quant_config (Config): Configuration object containing settings for quantization.
-            custom_mode (str): Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
-                - `"quark"`: standard quark format. This is the default and recommended format that should be favored.
-                - `"awq"`: targets AutoAWQ library.
-                - `"fp8"`: targets vLLM-compatible fp8 models.
-        add_export_info_for_hf (bool): Whether to add export info of quark to config.json when using hf_format_export. When loading the model, we recover the kv_cache in autofp8 format through the weight file, but we need the name of kv_layer, it is very cumbersome to get it from quark's map, it is more reasonable to get it from config. If we find kv_scale in weight_flie and there is no special kv_layer_name, we will use k_proj,v_proj to recover kv_cache by default.
+
+        :param torch.nn.Module model: The quantized model to be exported.
+        :param Config quant_config: Model quantization configuration.
+        :param str custom_mode: Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
+
+            * ``"quark"``: standard quark format. This is the default and recommended format that should be favored.
+            * ``"awq"``: targets AutoAWQ library.
+            * ``"fp8"``: targets vLLM-compatible fp8 models.
+        :param bool add_export_info_for_hf: Whether to add export info of quark to ``config.json`` when using hf_format_export. When loading the model, we recover the kv_cache in autofp8 format through the weight file, but we need the name of kv_layer, it is very cumbersome to get it from quark's map, it is more reasonable to get it from config. If we find ``kv_scale`` in weight_flie and there is no special kv_layer_name, we will use k_proj,v_proj to recover kv_cache by default.
         '''
 
         quark_quant_config = quant_config.to_dict()
@@ -247,27 +248,26 @@ class ModelExporter:
                           operator_export_type: torch.onnx.OperatorExportTypes = torch.onnx.OperatorExportTypes.ONNX,
                           uint4_int4_flag: bool = False) -> None:
         """
-        This function aims to export onnx graph of the quantized Pytorch model.
+        This function aims to export onnx graph of the quantized PyTorch model.
 
-        Parameters:
-            model (torch.nn.Module): The quantized model to be exported.
-            input_args (Union[torch.Tensor, Tuple[float]]): Example inputs for this quantized model.
-            input_names (List[str]): Names to assign to the input nodes of the onnx graph, in order. Default is empty list.
-            output_names (List[str]): Names to assign to the output nodes of the onnx graph, in order. Default is empty list.
-            verbose (bool): Flag to control showing verbose log or no. Default is False
-            opset_version (Optional[int]): The version of the default (ai.onnx) opset to target. If not set, it will be valued the latest version that is stable for the current version of PyTorch.
-            do_constant_folding (bool): Apply the constant-folding optimization. Default is False
-            operator_export_type (torch.onnx.OperatorExportTypes): Export operator type in onnx graph. The choices include OperatorExportTypes.ONNX, OperatorExportTypes.ONNX_FALLTHROUGH, OperatorExportTypes.ONNX_ATEN and OperatorExportTypes.ONNX_ATEN_FALLBACK. Default is OperatorExportTypes.ONNX.
-            uint4_int4_flag (bool): Flag to indicate uint4/int4 quantized model or not. Default is False.
+        :param torch.nn.Module model: The quantized model to be exported.
+        :param Union[torch.Tensor, Tuple[float]] input_args: Example inputs for this quantized model.
+        :param List[str] input_names: Names to assign to the input nodes of the onnx graph, in order. Defaults to ``[]``.
+        :param List[str] output_names: Names to assign to the output nodes of the onnx graph, in order. Defaults to ``[]``.
+        :param bool verbose: Flag to control showing verbose log or no. Default is ``False``.
+        :param Optional[int] opset_version: The version of the default (ai.onnx) opset to target. If not set, it will be valued the latest version that is stable for the current version of PyTorch. Defaults to ``None``.
+        :param torch.onnx.OperatorExportTypes operator_export_type: Export operator type in onnx graph. The choices include ``OperatorExportTypes.ONNX``, ``OperatorExportTypes.ONNX_FALLTHROUGH``, ``OperatorExportTypes.ONNX_ATEN`` and ``OperatorExportTypes.ONNX_ATEN_FALLBACK``. Default is ``OperatorExportTypes.ONNX``.
+        :param bool uint4_int4_flag: Flag to indicate uint4/int4 quantized model or not. Default is ``False``.
 
-        Returns:
-            None
+        :return: None
 
-        Examples:
+        Example:
 
         .. code-block:: python
+
             from quark.torch import ModelExporter
             from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+
             export_config = ExporterConfig(json_export_config=JsonExporterConfig())
             exporter = ModelExporter(config=export_config, export_dir=export_path)
             exporter.export_onnx_model(model, input_args)
@@ -300,26 +300,25 @@ class ModelExporter:
 
     def export_gguf_model(self, model: nn.Module, tokenizer_path: Union[str, Path], model_type: str) -> None:
         """
-        This function aims to export gguf file of the quantized Pytorch model.
+        This function aims to export gguf file of the quantized PyTorch model.
 
-        Parameters:
-            model (torch.nn.Module): The quantized model to be exported.
-            tokenizer_path (Union[str, Path]): Tokenizer needs to be encoded into gguf model. This argument specifies the directory path of tokenizer which contains tokenizer.json, tokenizer_config.json and/or tokenizer.model
-            model_type (str): The type of the model, e.g. gpt2, gptj, llama or gptnext.
+        :param torch.nn.Module model: The quantized model to be exported.
+        :param Union[str, Path] tokenizer_path model_type: Tokenizer needs to be encoded into gguf model. This argument specifies the directory path of the tokenizer, which contains tokenizer.json, tokenizer_config.json and/or tokenizer.model.
+        :param str model_type: The model type of the model, e.g. ``"gpt2"``, ``"gptj"``, or ``"llama"``.
 
-        Returns:
-            None
+        :return: None
 
-        Examples:
+        Example:
 
         .. code-block:: python
+
             from quark.torch import ModelExporter
             from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
             export_config = ExporterConfig(json_export_config=JsonExporterConfig())
             exporter = ModelExporter(config=export_config, export_dir=export_path)
             exporter.export_gguf_model(model, tokenizer_path, model_type)
 
-        **Note**:
+        Note:
             Currently, only support asymetric int4 per_group weight-only quantization, and the group_size must be 32.
             Supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
         """
@@ -346,6 +345,17 @@ class ModelExporter:
                                  quant_config: Config,
                                  custom_mode: str = "quark",
                                  **kwargs: Any) -> None:
+        """
+        Exports the quantized PyTorch model to the safetensors format.
+
+        :param torch.nn.Module model: The quantized model to be exported.
+        :param Config quant_config: Configuration object containing settings for quantization. Default is ``None``.
+        :param str custom_mode: Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
+
+            * ``"quark"``: standard quark format. This is the default and recommended format that should be favored.
+            * ``"awq"``: targets AutoAWQ library.
+            * ``"fp8"``: targets vLLM-compatible fp8 models.
+        """
         if quant_config is None:
             raise ValueError("quant_config should not be None when exporting Hugging Face safetensors format files.")
 
@@ -408,25 +418,26 @@ def save_params(model: nn.Module,
     For eager mode quantization, the model's configurations are stored in json file, and parameters including weight, bias, scale, and zero_point are stored in safetensors file.
     For fx_graph mode quantization, the model's network architecture and parameters are stored in pth file.
 
-    Parameters:
-        model (torch.nn.Module): The quantized model to be saved.
-        model_type (str): The type of the model, e.g. gpt2, gptj, llama or gptnext.
-        args (Optional[Tuple[Any, ...]]): Example tuple inputs for this quantized model. Only available for fx_graph mode quantization. Default is None.
-        kwargs (Optional[Dict[str, Any]]): Example dict inputs for this quantized model. Only available for fx_graph mode quantization. Default is None.
-        export_dir (Union[Path, str]): The target export directory. This could be a string or a pathlib.Path(string) object.
-        quant_mode (QuantizationMode): The quantization mode. The choice includes "QuantizationMode.eager_mode" and "QuantizationMode.fx_graph_mode". Default is "QuantizationMode.eager_mode".
-        compressed (bool): export the compressed (real quantized) model or QDQ model, Default is False and export the QDQ model
-        reorder (bool): pack method, uses pack the weight(eg. packs four torch.int8 value into one torch.int32 value). Default is True
+    :param torch.nn.Module model: The quantized model to be saved.
+    :param str model_type: The type of the model, e.g. gpt2, gptj, llama or gptnext.
+    :param Optional[Tuple[Any, ...]] args: Example tuple inputs for this quantized model. Only available for fx_graph mode quantization. Default is ``None``.
+    :param Optional[Dict[str, Any]] kwargs: Example dict inputs for this quantized model. Only available for fx_graph mode quantization. Default is ``None``.
+    :param Union[Path, str] export_dir: The target export directory.
+    :param QuantizationMode quant_mode: The quantization mode. The choice includes ``QuantizationMode.eager_mode`` and ``QuantizationMode.fx_graph_mode``. Default is ``QuantizationMode.eager_mode``.
+    :param bool compressed: Export the compressed (real quantized) model or QDQ model, Default is ``False`` and it exports the QDQ model.
+    :param bool reorder: pack method, uses pack the weight (eg. packs four ``torch.int8`` value into one ``torch.int32`` value). Default is ``True``.
 
-    Returns:
-        None
+    :return: None
 
     Examples:
 
     .. code-block:: python
+
         # eager mode:
         from quark.torch import save_params
         save_params(model, model_type=model_type, export_dir="./save_dir")
+
+    .. code-block:: python
 
         # fx_graph mode:
         from quark.torch.export.api import save_params
@@ -471,15 +482,13 @@ def save_params(model: nn.Module,
     logger.info("Parameters of quantized model saved to {} successfully.".format(export_dir))
 
 
-@log_errors
 class ModelImporter:
     """
-    Provides an API for importing quantized Pytorch deep learning models.
+    Provides an API for importing quantized PyTorch deep learning models.
     This class load json-pth or json-safetensors files to model.
 
-    Args:
-        model_info_dir (str): The target import directory.
-        saved_format (str, defaults to `"quark_format"`): Specifies the format to load from. This can be `"quark_format"` or `"hf_format"` (or `"safetensors"`).
+    :param str model_info_dir: The target import directory.
+    :param str saved_format: Specifies the format to load from. This can be ``"quark_format"`` or ``"hf_format"`` (or ``"safetensors"``). Defaults to ``"quark_format"``.
         multi_device (bool): Whether or not to use gpu + cpu mode to import models via "accelerate".
     """
     SUPPORTED_FORMATS = ["quark_format", "hf_format", "safetensors"]
@@ -517,17 +526,17 @@ class ModelImporter:
 
         It could recover the weight, bias, scale, and zeropoint information of the model and execute the inference.
 
-        Parameters:
-            model (transformers.PreTrainedModel):
-                The original Hugging Face large language model.
+        :param torch.nn.Module model: The original Hugging Face large language model.
 
-        Returns:
-            model: Model with quantized weights and modules.
+        :return: Model with quantized weights and modules.
+        :rtype: torch.nn.Module
 
-        Examples:
+        Example:
 
         .. code-block:: python
+
             from quark.torch import ModelImporter
+
             model_importer = ModelImporter(model_info_dir="./import_model_dir")
             model = importer.import_model_info(model)
 

@@ -76,16 +76,11 @@ class ModelQuantizer:
         """
         Quantizes the given ONNX model and saves the output to the specified path or returns a ModelProto.
 
-        Args:
-            model_input (Union[str, Path, onnx.ModelProto]): Path to the input ONNX model file or a ModelProto.
-            model_output (Optional[Union[str, Path]]): Path where the quantized ONNX model will be saved. If not specified, it will return a ModelProto.
-            calibration_data_reader (Optional[CalibrationDataReader]): Data reader for model calibration. If not specified, it can use random data for calibration.
+        :param Union[str, Path, onnx.ModelProto] model_input: Path to the input ONNX model file or a ModelProto.
+        :param Optional[Union[str, Path]] model_output: Path where the quantized ONNX model will be saved. Defaults to ``None``, in which case the model is not saved but the function returns a ModelProto.
+        :param Union[CalibrationDataReader, None] calibration_data_reader: Data reader for model calibration. Defaults to ``None``.
 
-        Returns:
-            None or ModelProto if the model_output is None.
-
-        Raises:
-            ValueError: If the input model_path is empty.
+        :return: ``None``
         """
         if isinstance(model_input, (str, Path)) and not os.path.exists(model_input):
             raise FileNotFoundError(f"Input model file {model_input} does not exist.")
