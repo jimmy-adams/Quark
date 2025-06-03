@@ -294,13 +294,13 @@ for cfg in ${NEW_OPT_CFGS[@]};do
     elif [[ $cfg == "w_int8_per_tensor_percentile" ]]; then
         OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_int8_per_tensor_percentile --num_calib_data 128"
     elif [[ $cfg == "w_mxfp4" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mxfp4 --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32"
     elif [[ $cfg == "w_mxfp6_e2m3" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mxfp6_e2m3 --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mxfp6_e2m3 --num_calib_data 128 --group_size 32"
     elif [[ $cfg == "w_mxfp6_e3m2" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mxfp6_e3m2 --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mxfp6_e3m2 --num_calib_data 128 --group_size 32"
     elif [[ $cfg == "w_mxint8" ]]; then
-        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mxint8 --num_calib_data 128"
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_mxint8 --num_calib_data 128 --group_size 32"
     elif [[ $cfg == "w_uint4_per_channel_asym" ]]; then
         OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_channel_asym --num_calib_data 128"
     elif [[ $cfg == "w_uint4_per_channel_sym" ]]; then
