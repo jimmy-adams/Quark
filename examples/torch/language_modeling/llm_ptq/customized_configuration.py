@@ -455,7 +455,7 @@ def get_global_config(quant_scheme: str, group_size: int, scale_format: str = 'e
         # TODO: it is weird that some per-group quantization schemes do not set
         # group_size?
         global_quant_config = QUANT_SCHEME_TO_CONFIG[quant_scheme]
-    if quant_scheme == 'w_uint4_a_bfloat16_per_group_asym':
+    elif quant_scheme == 'w_uint4_a_bfloat16_per_group_asym':
         global_quant_config = W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG
         global_quant_config.weight.set_group_size(group_size)
     elif quant_scheme == 'w_mxfp6_e3m2':
