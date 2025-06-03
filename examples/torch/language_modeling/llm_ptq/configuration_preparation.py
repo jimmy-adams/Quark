@@ -11,9 +11,7 @@ import copy
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP, MODEL_NAME_Q_LAYERS_MAP, MOE_MODEL_NAME_EXPERTS_LAYERS_MAP
 
-from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, \
-    Int4PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int2PerGroupSpec, ProgressiveSpec, \
-    load_pre_optimization_config_from_file, load_quant_algo_config_from_file, AWQConfig, AutoSmoothQuantConfig
+from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, Int4PerChannelSpec, ProgressiveSpec, load_pre_optimization_config_from_file, load_quant_algo_config_from_file, AWQConfig, AutoSmoothQuantConfig
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.log import ScreenLogger
 
@@ -48,32 +46,8 @@ INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(symmetric=True,
                                            round_method="half_even",
                                            ch_axis=0,
                                            is_dynamic=False).to_quantization_spec()
-INT4_PER_GROUP_SYM_SPEC = Int4PerGroupSpec(symmetric=True,
-                                           scale_type="float",
-                                           round_method="half_even",
-                                           ch_axis=1,
-                                           is_dynamic=False,
-                                           group_size=128).to_quantization_spec()
-UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(symmetric=False,
-                                              scale_type="float",
-                                              round_method="half_even",
-                                              ch_axis=1,
-                                              is_dynamic=False,
-                                              group_size=128).to_quantization_spec()
-INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(symmetric=False,
-                                            scale_type="float",
-                                            round_method="half_even",
-                                            ch_axis=1,
-                                            is_dynamic=False,
-                                            group_size=128).to_quantization_spec()
 MXFP8_PER_GROUP_SPEC = OCP_MXFP8_E4M3_SPEC(is_dynamic=True)
 
-# Step 2: Establish `QuantizationConfig` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias. More customer settings refer customized_configuration.py
-W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
-W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
-W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
-W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
-W_INT2_PER_GROUP_CONFIG = QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
 
 # Step 3: Set up the overall `Config` for the model.
 def get_config(args: argparse.Namespace, model_type: str) -> Config:
@@ -116,22 +90,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     if kv_cache_dtype is not None and kv_cache_dtype not in supported_kv_cache_type:
         raise ValueError(f"The kv_cache_dtype='{kv_cache_dtype}' is not supported, only {supported_kv_cache_type} are.")
 
-    # Set up `global_quant_config`(required).
-    if quant_scheme == 'w_fp8_a_fp8':
-        global_quant_config = W_FP8_A_FP8_PER_TENSOR_CONFIG
-    elif quant_scheme == 'w_int4_per_channel_sym':
-        global_quant_config = W_INT4_PER_CHANNEL_CONFIG
-    elif quant_scheme == 'w_int4_per_group_sym':
-        global_quant_config = W_INT4_PER_GROUP_SYM_CONFIG
-        global_quant_config.weight.set_group_size(group_size)
-    elif quant_scheme == 'w_uint4_per_group_asym':
-        global_quant_config = W_UINT4_PER_GROUP_CONFIG
-        global_quant_config.weight.set_group_size(group_size)
-    elif quant_scheme == 'w_int2_per_group_asym':
-        global_quant_config = W_INT2_PER_GROUP_CONFIG
-        global_quant_config.weight.set_group_size(group_size)
-    else:
-        global_quant_config = get_global_config(quant_scheme, group_size, scale_format, scale_calculation_mode)
+    global_quant_config = get_global_config(quant_scheme, group_size, scale_format, scale_calculation_mode)
 
     # Set up `layer_quant_config` and `kv_cache_quant_config`
     layer_quant_config = {}

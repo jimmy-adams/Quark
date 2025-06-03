@@ -7,7 +7,7 @@ from quark.torch.quantization import QuantizationConfig, FP8E4M3PerTensorSpec, \
     Int4PerTensorSpec, Int4PerChannelSpec, Int8PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int8PerTensorSpec, \
     Uint8PerTensorSpec, Int8PerGroupSpec, Uint8PerGroupSpec, BFP16Spec, MX6Spec, Float16Spec, Bfloat16Spec, \
     FP8E4M3PerChannelSpec, Uint4PerChannelSpec, FP4PerGroupSpec, FP8E4M3PerGroupSpec, FP8E5M2PerGroupSpec, OCP_MXFP4DiffsSpec, \
-    FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec, ScaleQuantSpec, OCP_MXFP4Spec, OCP_MXFP6E2M3Spec, OCP_MXFP6E3M2Spec, OCP_MXFP8E4M3Spec, OCP_MXFP8E5M2Spec, OCP_MXINT8Spec
+    FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec, ScaleQuantSpec, OCP_MXFP4Spec, OCP_MXFP6E2M3Spec, OCP_MXFP6E3M2Spec, OCP_MXFP8E4M3Spec, OCP_MXFP8E5M2Spec, OCP_MXINT8Spec, Int2PerGroupSpec
 
 DEPRECATED_QUANT_SCHEME = {
     "w_mx_fp4_a_mx_fp4_sym": "w_mxfp4_a_mxfp4",
@@ -38,6 +38,7 @@ OCP_MX_QUANT_SCHEME = [
     "w_mxint8",
 ]
 
+
 SUPPORTED_QUANT_SCHEME = [
     "w_bfp16",
     "w_bfp16_a_bfp16",
@@ -49,10 +50,14 @@ SUPPORTED_QUANT_SCHEME = [
     "w_fp4_scale_fp8",
     "w_fp6_e2m3_per_group_a_fp6_e2m3_per_group",
     "w_fp6_e3m2_per_group_a_fp6_e3m2_per_group",
+    "w_fp8_a_fp8",
     "w_fp8_a_fp8_o_fp8",
     "w_fp8_per_channel_sym",
+    "w_int2_per_group_asym",
     "w_int4_per_channel_asym",
+    "w_int4_per_channel_sym",
     "w_int4_per_group_asym",
+    "w_int4_per_group_sym",
     "w_int8_a_int8_per_tensor_sym",
     "w_int8_a_int8_per_tensor_sym_dynamic",
     "w_int8_a_int8_per_token_dynamic",
@@ -69,6 +74,7 @@ SUPPORTED_QUANT_SCHEME = [
     "w_uint4_per_channel_sym",
     "w_uint4_per_group_a_int8_per_tensor",
     "w_uint4_per_group_sym",
+    "w_uint4_per_group_asym",
     "w_uint4_per_token_a_int8_per_channel",
     "w_uint8_a_uint8_per_tensor_asym",
     "w_uint8_per_group_asym",
@@ -404,15 +410,42 @@ W_FP4_SCALE_FP8_CONFIG = QuantizationConfig(weight=FP4_PER_GROUP_FP8_PER_TENSOR_
 W_FP4_A_FP4_SCALE_FP8_CONFIG = QuantizationConfig(input_tensors=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC,
                                                   weight=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC)
 
+INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(symmetric=True,
+                                           scale_type="float",
+                                           round_method="half_even",
+                                           ch_axis=0,
+                                           is_dynamic=False).to_quantization_spec()
+INT4_PER_GROUP_SYM_SPEC = Int4PerGroupSpec(symmetric=True,
+                                           scale_type="float",
+                                           round_method="half_even",
+                                           ch_axis=1,
+                                           is_dynamic=False,
+                                           group_size=128).to_quantization_spec()
+INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(symmetric=False,
+                                            scale_type="float",
+                                            round_method="half_even",
+                                            ch_axis=1,
+                                            is_dynamic=False,
+                                            group_size=128).to_quantization_spec()
+
+W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
+W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
+W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+W_INT2_PER_GROUP_CONFIG = QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
+
+
 QUANT_SCHEME_TO_CONFIG = {
     "w_bfp16": W_BFP16_CONFIG,
     "w_bfp16_a_bfp16": W_BFP16_A_BFP16_CONFIG,
     "w_bfp16_per_group_sym": W_BFP16_PER_GROUP_SYM_CONFIG,
     "w_fp4_a_fp4_scale_fp8": W_FP4_A_FP4_SCALE_FP8_CONFIG,
     "w_fp4_scale_fp8": W_FP4_SCALE_FP8_CONFIG,
+    "w_fp8_a_fp8": W_FP8_A_FP8_PER_TENSOR_CONFIG,
     "w_fp8_a_fp8_o_fp8": W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG,
     "w_fp8_per_channel_sym": W_FP8_A_FP8_O_FP8_PER_CHANNEL_SYM_CONFIG,
     "w_int4_per_channel_asym": W_INT4_PER_CHANNEL_ASYM_CONFIG,
+    "w_int4_per_channel_sym": W_INT4_PER_CHANNEL_CONFIG,
     "w_int8_a_int8_per_tensor_sym": W_INT8_A_INT8_PER_TENSOR_CONFIG,
     "w_int8_a_int8_per_tensor_sym_dynamic": W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG,
 
@@ -490,6 +523,15 @@ def get_global_config(quant_scheme: str, group_size: int, scale_format: str = 'e
         global_quant_config = QuantizationConfig(input_tensors=FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True), weight=FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format, None, False))
     elif quant_scheme == 'w_fp6_e3m2_per_group_a_fp6_e3m2_per_group':
         global_quant_config = QuantizationConfig(input_tensors=FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True), weight=FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format, None, False))
+    elif quant_scheme == 'w_int4_per_group_sym':
+        global_quant_config = W_INT4_PER_GROUP_SYM_CONFIG
+        global_quant_config.weight.set_group_size(group_size)
+    elif quant_scheme == 'w_uint4_per_group_asym':
+        global_quant_config = W_UINT4_PER_GROUP_CONFIG
+        global_quant_config.weight.set_group_size(group_size)
+    elif quant_scheme == 'w_int2_per_group_asym':
+        global_quant_config = W_INT2_PER_GROUP_CONFIG
+        global_quant_config.weight.set_group_size(group_size)
     else:
         raise ValueError(f'please set global quant config for {quant_scheme} at customized_configuration.py')
 
