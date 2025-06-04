@@ -25,16 +25,15 @@ from .calibrate import LayerWiseMethod
 from .calibrate import (create_calibrator_power_of_two, create_calibrator_float_scale)
 from .optimize import optimize
 from .equalization import cle_transforms, replace_all_clip6_to_relu
-from .quant_utils import (COP_DOMAIN, ExtendedQuantType, ExtendedQuantFormat, VitisQuantFormat, VitisQuantType,
-                          get_exclude_nodes, get_matmul_nodes_without_weights, CachedDataReader, RandomDataReader,
-                          check_onnx_model, run_onnx_model, print_quantize_info, print_quantize_dynamic_info,
-                          is_ort_version_below, Int16Method, PathDataReader, remove_initializer_from_input, fp32_nodes,
-                          print_fp32_nodes, check_model_quantizable, save_tensor_hist_fig, PowerOfTwoMethod,
-                          customqdq_to_contribqdq, skip_node_with_inf_tensor, add_or_update_opset_import,
-                          check_ir_version, check_opset_version, check_qdq_model, print_quantized_info,
-                          check_extra_quant_op_types, convert_fp16_scale_to_fp32, get_eltwise_op, get_fake_tensor_range,
-                          match_exclude_subgraphs, check_model_is_fp16, remove_qdq_op_type, annotate_op_type,
-                          cache_onnx_model_and_infer_shapes, save_onnx_model_with_external_data)
+from .quant_utils import (
+    COP_DOMAIN, ExtendedQuantType, ExtendedQuantFormat, VitisQuantFormat, VitisQuantType, get_exclude_nodes,
+    get_matmul_nodes_without_weights, CachedDataReader, RandomDataReader, check_onnx_model, run_onnx_model,
+    print_quantize_info, print_quantize_dynamic_info, is_ort_version_below, Int16Method, PathDataReader,
+    remove_initializer_from_input, fp32_nodes, print_fp32_nodes, check_model_quantizable, save_tensor_hist_fig,
+    PowerOfTwoMethod, customqdq_to_contribqdq, skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version,
+    check_opset_version, check_qdq_model, print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32,
+    get_eltwise_op, get_fake_tensor_range, match_exclude_subgraphs, check_model_is_fp16, remove_qdq_op_type,
+    annotate_op_type, cache_onnx_model_and_infer_shapes, save_onnx_model_with_external_data, get_all_nodes_to_exclude)
 from .mprecision.auto_mixprecision import auto_mixprecision
 from .finetuning.fast_finetune import fast_finetune
 
@@ -144,6 +143,10 @@ def quantize_static(
     """Qantize a given onnx model using static quantization. This api will return an onnx.ModelProto format quantized model
        if the argument 'model_output' is None or 'crypto_mode' is True.
     """
+
+    float_model: onnx.ModelProto = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
+    quant_model: onnx.ModelProto = onnx.ModelProto()  # the quantized model
+
     if nodes_to_quantize is None:
         nodes_to_quantize = []
     if nodes_to_exclude is None:
@@ -152,9 +155,6 @@ def quantize_static(
         subgraphs_to_exclude = []
     if extra_options is None:
         extra_options = {}
-
-    float_model: onnx.ModelProto = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
-    quant_model: onnx.ModelProto = onnx.ModelProto()  # the quantized model
 
     if not use_external_data_format:
         if float_model.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
@@ -196,6 +196,8 @@ def quantize_static(
                             execution_providers, enable_npu_cnn, enable_npu_transformer, specific_tensor_precision,
                             debug_mode, convert_fp16_to_fp32, convert_nchw_to_nhwc, include_cle, include_sq,
                             include_rotation, include_fast_ft, extra_options)
+
+    nodes_to_exclude = get_all_nodes_to_exclude(float_model, nodes_to_exclude)
 
     if not extra_options.get("UseMatMulNBits", False):
         if not check_ir_version(float_model):

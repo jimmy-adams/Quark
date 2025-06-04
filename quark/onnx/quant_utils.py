@@ -14,6 +14,7 @@ import numpy as np
 import onnx
 import copy
 import os
+import re
 import csv
 from typing import Any, Union, Tuple, List, Dict, Optional, Iterator
 from onnx import onnx_pb as onnx_proto
@@ -3498,3 +3499,35 @@ def create_infer_session_for_onnx_model(model_input: Union[str, Path, ModelProto
     else:
         model = model_input.SerializeToString() if isinstance(model_input, onnx.ModelProto) else model_input
         return ort.InferenceSession(model, sess_options=sess_options, providers=providers)
+
+
+def get_all_nodes_to_exclude(model: ModelProto, nodes_to_exclude: List[str]) -> List[str]:
+    all_nodes = []
+    for node in model.graph.node:
+        all_nodes.append(node.name)
+
+    all_nodes_to_exclude = []
+    for node_name in nodes_to_exclude:
+        if node_name in all_nodes:
+            all_nodes_to_exclude.append(node_name)
+        else:
+            pattern = node_name
+            if ".*" not in pattern:
+                logger.warning(
+                    f"Your regular expression pattern {pattern} is valid. Only support the regular expression pattern with .*"
+                )
+                continue
+            try:
+                matched_nodes = [node for node in all_nodes if re.search(pattern, node)]
+                if matched_nodes:
+                    all_nodes_to_exclude.extend(matched_nodes)
+                    logger.info(
+                        f"Have matched {matched_nodes} with the regular expression pattern {pattern} to exclude.")
+                else:
+                    logger.warning(
+                        f"Failed to match any nodes with the regular expression pattern {pattern} to exclude.")
+            except Exception as e:
+                raise ValueError(
+                    f"Your regular expression pattern {pattern} is wrong, please check and input the correct re pattern with .*"
+                )
+    return all_nodes_to_exclude

@@ -113,9 +113,12 @@ Quantization Configuration
    replacing the existing configuration (e.g., ['Gemm'] to include Gemm
    layers in addition to the currently specified types). By default, no
    extra operator types will be added for quantization.
-*  **nodes_to_exclude**:(List of Strings or None) If specified, the
-   nodes in this list will be excluded from quantization. The default
-   value is an empty list ([]).
+*  **nodes_to_exclude**:(List of Strings or None) If specified, the nodes 
+   in this list will be excluded from quantization. The elements in this list
+   can be either regular expression patterns with .\* or exact node names. 
+   For instance, to exclude all nodes whose names start with /layer0/, you can 
+   include a pattern like ^/layer0/.* in the list. The default value is an empty
+   list ([]).
 *  **subgraphs_to_exclude**:(List or None) If specified, the
    nodes in these subgraphs will be excluded from quantization. For example,
    you can use [(["Conv1"], ["Conv2"]), (["Relu9", "MatMul10"])] if you do

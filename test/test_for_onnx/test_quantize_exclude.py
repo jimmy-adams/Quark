@@ -92,12 +92,17 @@ def prepare_model(output_dir):
     return onnx_model_path, onnx_quantized_model_path
 
 
-def prepare_config():
+def prepare_subgraphs_to_exclude_config():
     config_copy = copy.deepcopy(U8S8_AAWS_CONFIG)
-    config_copy.subgraphs_to_exclude = [(["/conv1/Conv"], ["/Clip"])]
+    config_copy.subgraphs_to_exclude = [(["/conv1/Conv"], ["/fc/Gemm"])]
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
+def prepare_nodes_to_exclude_config():
+    config_copy = copy.deepcopy(U8S8_AAWS_CONFIG)
+    config_copy.nodes_to_exclude = ["^/fc/.*"]
+    quant_config = Config(global_quant_config=config_copy)
+    return quant_config
 
 def prepare_data():
     data_reader = DataReader(input_tensor)
@@ -125,23 +130,36 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(output_dir):
+def tensor_quantize_exclude_subgraphs(output_dir):
     input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
-    quant_config = prepare_config()
+    quant_config = prepare_subgraphs_to_exclude_config()
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
     return output
 
+def tensor_quantize_exclude_nodes(output_dir):
+    input_model_path, output_model_path = prepare_model(output_dir)
+    data_reader = prepare_data()
+    quant_config = prepare_nodes_to_exclude_config()
+    quantizer = prepare_quantizer(quant_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
+    output = infer_quantized_model(quantized_model_path)
+    return output
 
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_subgraphs_to_exclude(self, tmpdir: str):
-        output = tensor_quantize(tmpdir)
+        output = tensor_quantize_exclude_subgraphs(tmpdir)
         comp_equal = np.allclose(output, output_golden, atol=1e-1)
         self.assertEqual(comp_equal, True)
 
+    @use_temporary_directory
+    def test_quantize_nodes_to_exclude(self, tmpdir: str):
+        output = tensor_quantize_exclude_nodes(tmpdir)
+        comp_equal = np.allclose(output, output_golden, atol=1e-1)
+        self.assertEqual(comp_equal, True)
 
 if __name__ == '__main__':
     unittest.main()
