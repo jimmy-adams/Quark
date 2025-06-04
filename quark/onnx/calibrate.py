@@ -390,6 +390,58 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
             num_bins=num_bins,
             percentile=percentile,
         )
+        self.collector: Any = None
+
+    def collect_data(self, data_reader: CalibrationDataReader) -> None:
+        # initialize the collector
+        if not self.collector:
+            self.collector = HistogramCollector(
+                method=self.method,
+                symmetric=self.symmetric,
+                num_bins=self.num_bins,
+                num_quantized_bins=self.num_quantized_bins,
+                percentile=self.percentile,
+                scenario=self.scenario,
+            )
+        input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
+        output_names = [node_arg.name for node_arg in self.infer_session.get_outputs()]
+        calibration_counter = 0
+
+        while True:
+
+            self.intermediate_outputs = []
+            inputs = data_reader.get_next()
+            if not inputs:
+                break
+            calibration_counter = calibration_counter + 1
+            outputs = self.infer_session.run(None, inputs)
+
+            fixed_outputs = []
+            for output_index, output in enumerate(outputs):
+                if output_names[output_index] in input_names_set:
+                    fixed_outputs.append(copy.copy(output))
+                else:
+                    fixed_outputs.append(output)
+
+            self.intermediate_outputs.append(fixed_outputs)
+
+            output_dicts_list = [
+                dict(zip(output_names, intermediate_output, strict=False))
+                for intermediate_output in self.intermediate_outputs
+            ]
+
+            merged_dict: Dict[str, Any] = {}
+            for d in output_dicts_list:
+                for k, v in d.items():
+                    merged_dict.setdefault(k, []).append(v)
+
+            clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
+
+            self.collector.collect(clean_merged_dict)
+
+        if calibration_counter == 0:
+            raise ValueError("No data is collected.")
+        self.clear_collected_data()
 
 
 class DistributionCalibrater(OverridedHistogramCalibrater):
@@ -767,27 +819,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         self.percentile_candidates = percentile_candidates
 
     def collect_data(self, data_reader: CalibrationDataReader) -> None:
-        while True:
-            inputs = data_reader.get_next()
-            if not inputs:
-                break
-            self.intermediate_outputs.append(self.infer_session.run(None, inputs))
-
-        if len(self.intermediate_outputs) == 0:
-            raise ValueError("No data is collected.")
-
-        output_names = [self.infer_session.get_outputs()[i].name for i in range(len(self.intermediate_outputs[0]))]
-        output_dicts_list = [
-            dict(zip(output_names, intermediate_output)) for intermediate_output in self.intermediate_outputs
-        ]
-
-        merged_dict: Dict[str, Any] = {}
-        for d in output_dicts_list:
-            for k, v in d.items():
-                merged_dict.setdefault(k, []).append(v)
-
-        clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
-
+        # initialize the collector
         if not self.collector:
             self.collector = HistogramCollector(
                 method=self.method,
@@ -797,7 +829,37 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                 percentile=self.percentile,
                 scenario=self.scenario,
             )
-        self.collector.collect(clean_merged_dict)
+
+        # onnx model inference and get the histogram
+        calibration_counter = 0
+        while True:
+            # clear the intermediate outpus
+            self.intermediate_outputs = []
+            inputs = data_reader.get_next()
+            if not inputs:
+                break
+            calibration_counter = calibration_counter + 1
+            self.intermediate_outputs.append(self.infer_session.run(None, inputs))
+
+            output_names = [self.infer_session.get_outputs()[i].name for i in range(len(self.intermediate_outputs[0]))]
+            output_dicts_list = [
+                dict(zip(output_names, intermediate_output)) for intermediate_output in self.intermediate_outputs
+            ]
+
+            merged_dict: Dict[str, Any] = {}
+            for d in output_dicts_list:
+                for k, v in d.items():
+                    merged_dict.setdefault(k, []).append(v)
+
+            clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
+
+            self.collector.collect(clean_merged_dict)
+
+        if calibration_counter == 0:
+            raise ValueError("No data is collected.")
+
+        self.clear_collected_data()
+
         # assign different percentiles to compute the tensors range
         tensors_ranges_percentiles = []
         for temp_percentile in self.percentile_candidates:
@@ -827,8 +889,6 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                     min_metric_value = temp_metric_value
                     self.minmax_dict[key] = temp_value
                     self.percentile_dict[key] = self.percentile_candidates[idx]
-
-        self.clear_collected_data()
 
     def compute_data(self) -> TensorsData:
         """
