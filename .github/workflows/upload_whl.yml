@@ -122,6 +122,7 @@ jobs:
         --group-add 1 \
         --group-add 2 \
         -v /scratch:/scratch \
+        -v /group/amdneuralopt/huggingface/hub:/group/amdneuralopt/huggingface/hub \
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e QUARK_TEST_WITH_SLOW="0" \
