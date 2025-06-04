@@ -12,7 +12,7 @@ from quark.torch.quantization.graph.optimization.model_optimization import trans
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR, STATIC_OPS
 from quark.torch.quantization.graph.processor.processor_utils import propagate_annotation
-from quark.torch.quantization.graph.processor.tag_quant_node import tag_quant_nodes
+from quark.torch.quantization.graph.processor.tag_quant_node import tag_quant_nodes, mask_op_with_no_grad_no_quant
 from quark.torch.quantization.graph.torch_utils import allow_exported_model_train_eval
 from quark.torch.quantization.graph.torch_utils import QUANT_CONV_WITH_BN
 from quark.shares.utils.log import ScreenLogger
@@ -31,6 +31,14 @@ def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) 
 
 # After quant (After Calibration(PTQ) and befor the QAT)
 def post_calib_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
+    # TODO later we want to seperate the opt func for XIN8 and floatscale quant
+    '''
+    for example:
+    if config == XINT8: # (w & bias: int8 pow2, a: int8/uint8: pow2)
+        model = apply_pow_int8_post_calib_optimize_passes(model)
+    elif config == float_scale_quant:
+        model = apply_float_scale_post_calib_optimize_passes(model)
+    '''
     if hw_constrain:
         model = apply_post_calib_optimize_passes(model)
     model = _bound_inner_function(model)
@@ -39,7 +47,14 @@ def post_calib_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) 
 
 # After the QAT/PTQ, the weight/bias/scale will not update further, before export to onnx
 def post_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
-    logger.warning("Only after calibration/training and before convert to Onnx model, can use _post_quant_optimize()")
+    '''
+    for example:
+    if config == XINT8: # (w & bias: int8 pow2, a: int8/uint8: pow2)
+        model = apply_int8_pow2_post_hw_constrain_passes(model)
+    elif config == float_scale_quant:
+        model = apply_float_scale_post_hw_constrain_passes(model)
+    '''
+    logger.warning("Only after calibration/training and before convert to Onnx model, can use post_quant_optimize()")
     if hw_constrain:
         model = apply_post_hw_constrain_passes(model)
     return model
@@ -65,14 +80,15 @@ def _annotate_all_static_patterns(
     return model
 
 
-def _annotate_for_static_quant_config(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
-    # TODO: support layer_type_quant_config and layer_quant_config.
-    _annotate_all_static_patterns(model, config.global_quant_config, None)
-    return model
+# TODO delete later
+# def _annotate_for_static_quant_config(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
+#     # TODO: support layer_type_quant_config and layer_quant_config.
+#     _annotate_all_static_patterns(model, config.global_quant_config, None)
+#     return model
 
 
 def annotate(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
-    model = _annotate_for_static_quant_config(model, config)
+    model = _annotate_all_static_patterns(model, config.global_quant_config, None)
     propagate_annotation(model)
     return model
 
@@ -81,6 +97,7 @@ def freeze_model(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     '''
     After quantization, we need to export model (e.g onnx, torch.export),
     we regard the users will not need further calibration, training, optimization.
+    TODO: (haoliang) move to another folder
     '''
     # 1 if find model type in QUANT_CONV_WITH_BN, then merge bn to conv, let the forward like a naive conv
     for module in model.modules():
@@ -92,40 +109,12 @@ def freeze_model(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     return model
 
 
-def _mask_op_with_no_grad_no_quant(model: torch.fx.GraphModule) -> List[str]:
-    # TODO haoliang this is a temponary func, hope to use QuantStub and DeQuantStub
-    # NOTE this is tempory func and may be changed in the future.
-    '''
-    For assuming that the operations that no need grad will not be quantized
-    e.g:
-        op0 = **
-        _set_grad_enabled_1 = torch._C._set_grad_enabled(False)
-        op1 = **
-        op2 = **
-        _set_grad_enabled_1 = torch._C._set_grad_enabled(True)
-        op3 = **
-    Tha above eample we will not intend to quant op1 & op2, so we mark op1 & op2 not to quant.
-    '''
-    skip_quant = False
-    skip_quant_node_name = []
-    for node in model.graph.nodes:
-        if node.op == 'call_function' and node.target == torch._C._set_grad_enabled:
-            if node.args[0] is False:
-                skip_quant = True
-            elif node.args[0] is True:
-                skip_quant = False
-        node.meta['skip_quant'] = skip_quant if skip_quant else node.meta['skip_quant']
-        if skip_quant:
-            skip_quant_node_name.append(node.name)
-    return skip_quant_node_name
-
-
 def mark_exclude_nodes(model: torch.fx.GraphModule) -> List[str]:
     """
     tag the node to specify where to start quant and where to end quant.
     """
     tag_quant_nodes(model)
-    _mask_op_with_no_grad_no_quant(model=model)
+    mask_op_with_no_grad_no_quant(model=model)
     skip_quant_node_name = [x for x in model.graph.nodes if x.meta['skip_quant']]
     return skip_quant_node_name
 

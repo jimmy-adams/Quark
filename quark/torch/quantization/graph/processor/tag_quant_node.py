@@ -2,6 +2,7 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import torch
 from typing import List
 from torch.fx import GraphModule, Node
 from quark.torch.quantization.graph.ops import DeQuantStub, QuantStub
@@ -9,6 +10,8 @@ from quark.torch.quantization.graph.export.onnx_export import register_custom_op
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
+
+__all__ = ['tag_quant_nodes', 'mask_op_with_no_grad_no_quant']
 
 
 def _mark_node_skip_quant(node: Node, skip_quant: bool = True) -> None:
@@ -28,9 +31,8 @@ def tag_quant_nodes(m: GraphModule) -> None:
     # NOTE case 1
     # if user not specify the quant start and end point, all node set quantiable by dafault.
     if not any([node.target in [DeQuantStub.default, QuantStub.default] for node in m.graph.nodes]):
-        logger.warning(
-            "As user not specify Quant scpoe, all layers/operations will be quantize by default, \n" +
-            "if want to partly quant the model, please use QuantStub & QuantStub to specify the quant scope.")
+        logger.debug("As user not specify Quant scpoe, all layers/operations will be quantize by default, \n" +
+                     "if want to partly quant the model, please use QuantStub & QuantStub to specify the quant scope.")
         for node in m.graph.nodes:
             _mark_node_skip_quant(node, False)
         return
@@ -102,3 +104,28 @@ def tag_quant_nodes(m: GraphModule) -> None:
             else:
                 node.meta["skip_quant"] = True
     return
+
+
+def mask_op_with_no_grad_no_quant(model: torch.fx.GraphModule) -> List[str]:
+    # TODO haoliang this is a temponary func, hope to use QuantStub and DeQuantStub
+    # NOTE this is tempory func and may be changed in the future.
+    '''
+    For assuming that the operations that no need grad will not be quantized
+    e.g:
+        op0 = **
+        _set_grad_enabled_1 = torch._C._set_grad_enabled(False)
+        op1 = **
+        op2 = **
+        _set_grad_enabled_1 = torch._C._set_grad_enabled(True)
+        op3 = **
+    Tha above eample we will not intend to quant op1 & op2, so we mark op1 & op2 not to quant.
+    '''
+    skip_quant = False
+    skip_quant_node_name = []
+    for node in model.graph.nodes:
+        if node.op == 'call_function' and node.target == torch._C._set_grad_enabled:
+            skip_quant = True if node.args[0] is False else False
+        node.meta['skip_quant'] = skip_quant if skip_quant else node.meta['skip_quant']
+        if skip_quant:
+            skip_quant_node_name.append(node.name)
+    return skip_quant_node_name

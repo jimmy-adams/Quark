@@ -321,9 +321,10 @@ def test_annotation_without_grad_skip_quant():
     torch.cuda.empty_cache()
     float_model = TinyPartQuantModel().to(torch_device).eval()
     example_inputs = (torch.ones(1, 3, 32, 32).to(torch_device), )
-    out_put = float_model(example_inputs[0])
+    out_1 = float_model(example_inputs[0])
     graph_model = torch.export.export_for_training(float_model , example_inputs).module()
-
+    out_2 = graph_model(example_inputs[0])
+    assert torch.allclose(out_1, out_2)
     quantizer = ModelQuantizer(quant_config)
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
     quantized_model(example_inputs[0])

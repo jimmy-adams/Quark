@@ -51,13 +51,15 @@ def apply_pre_quantization_optimization(
                                DataLoader[Dict[str, torch.Tensor]]]] = None
 ) -> nn.Module:
     if config.pre_quant_opt_config is not None:
-        logger.info("Pre-quantization optimization start.")
-
         if not isinstance(config.pre_quant_opt_config, List):
             pre_quant_opts = [config.pre_quant_opt_config]
         else:
             pre_quant_opts = config.pre_quant_opt_config
 
+        if not len(pre_quant_opts) > 0:
+            return model
+
+        logger.info("Pre-quantization optimization start.")
         for pre_quant_opt_config in pre_quant_opts:
             pre_quant_optimizer = PROCESSOR_MAP[pre_quant_opt_config.name](model, pre_quant_opt_config, dataloader)
             pre_quant_optimizer.apply()

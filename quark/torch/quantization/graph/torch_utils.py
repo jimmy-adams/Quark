@@ -13,7 +13,7 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPool2d, QuantAvgPool2d
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMSEObserver
+from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMaxObserver
 
 from quark.shares.utils.log import ScreenLogger
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
@@ -307,13 +307,14 @@ def _active_bn(model: torch.fx.GraphModule, enable: bool = True) -> None:
 def _clear_all_observered_tensor(model: torch.fx.GraphModule) -> None:
     observer_num, need_clear_count = 0, 0
     for module in model.modules():
-        if isinstance(module, ScaledFakeQuantize) and isinstance(module.observer, PerTensorPowOf2MinMSEObserver):
-            if len(module.observer.original_tensor) != 0:
-                module.observer.original_tensor = []
+        if isinstance(module, ScaledFakeQuantize) and isinstance(module.observer, PerTensorPowOf2MinMaxObserver):
+            if len(module.observer.record_scale) != 0 or len(module.observer.record_zp) != 0:
+                module.observer.record_scale = []
+                module.observer.record_zp = []
                 need_clear_count += 1
             observer_num += 1
     if need_clear_count != 0:
-        out_log = 'Total find: {} PerTensorPowOf2MinMSEObserver, clear {} of thems observed tensors'.format(
+        out_log = 'Total find: {} PerTensorPowOf2MinMaxObserver, clear {} of scale & zp'.format(
             observer_num, need_clear_count)
         logger.info(out_log)
     return

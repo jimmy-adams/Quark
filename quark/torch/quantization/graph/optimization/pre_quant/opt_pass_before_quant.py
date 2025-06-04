@@ -22,6 +22,10 @@ from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPass
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
+'''
+In this file, the optimization strategy is applied to all models
+    regardless of the quantization configuration.
+'''
 
 __all__ = [
     'SplitQuantModuleCalledOverOnce', "ConvertBn2D2ConvQOPass", 'ConvertReduceMean2GapQOPass',
@@ -33,15 +37,17 @@ __all__ = [
 
 
 class SplitQuantModuleCalledOverOnce(OptPassBase):
+    '''
+    For better deployment for AMD's specific hardware, e.g IPU
+    if one module used over one in forward, we will instance a quant module for each all proceduce
+    NOTE: This strategy will be call regardless of the XIN8/Float_8,
+    NOTE: This is a commen used strategy,
+    '''
 
     def requires(self, graph_module: GraphModule) -> None:
         pass
 
     def call(self, m: GraphModule) -> GraphModule:
-        '''
-        For better deployment for AMD's specific hardware, e.g IPU
-        if one module used over one in forward, we will instance a quant module for each all proceduce
-        '''
         need_process_qt_module = QUANT_CONV_LIKE_MODULE
         device = [module for module in m.parameters()][0].device  # cpu/gpu
         qt_module_target = set()
@@ -76,6 +82,11 @@ class SplitQuantModuleCalledOverOnce(OptPassBase):
 
 
 class ConvertBn2D2ConvQOPass(OptPassBase):
+    '''
+    process a single bn layer (with no conv2d before)
+    transfer the bn layer to a single conv2d node
+    ref: quark/onnx/optimize.py: convert_bn_to_conv
+    '''
 
     def requires(self, graph_module: GraphModule) -> None:
         pass
@@ -102,10 +113,6 @@ class ConvertBn2D2ConvQOPass(OptPassBase):
                                   bn_w.requires_grad), torch.nn.Parameter(fused_conv_b, bn_rm.requires_grad)
 
     def call(self, m: GraphModule) -> GraphModule:
-        '''
-        process a single bn layer (with no conv2d before)
-        transfer the bn layer to a single conv2d node
-        '''
         device = [module for module in m.parameters()][0].device  # cpu/gpu
         count_replace_num = 0  # used for track
         to_delete_node = []
@@ -240,7 +247,6 @@ class ConvertReduceMean2GapQOPass(OptPassBase):
         if a torch.ops.aten.mean.dim() equal to torch.ops.aten.adaptive_avg_pool2d.default(x, [1, 1])
         then change, to align with ONNX strategy, to let the final onnx model to GlobalAveragePooling node
         '''
-        device = [module for module in m.parameters()][0].device  # cpu/gpu
         count_replace_num = 0  # used for track
         to_delete_node = []
         for n in m.graph.nodes:
@@ -396,6 +402,7 @@ class ConvertSplit2SliceQOPass(OptPassBase):
         slice_x_2 = torch.ops.aten.slice.Tensor(x, 1, 8, 16)
         slice_x_3 = torch.ops.aten.slice.Tensor(x, 1, 16, 24)
         slice_x_4 = torch.ops.aten.slice.Tensor(x, 1, 24, 32)
+    ref: /quark/onnx/optimize.py convert_split_to_slice
     '''
 
     def requires(self, graph_module: GraphModule) -> None:
@@ -492,7 +499,7 @@ class SplitLargeKernelPoolQOPass(OptPassBase):
     convert a global average pooling to several smaller pooling kernel
     if a feature map which size: batchsize, channel, 25,25
     for example:
-        feature (B,C, 25, 25)
+        feature (B, C, 25, 25)
                 |
         Global Average pooling
                 |
@@ -506,6 +513,7 @@ class SplitLargeKernelPoolQOPass(OptPassBase):
         Global Average pooling
                 |
             (B, C, 1, 1)
+    ref: quark/onnx/optimize.py split_large_kernel_pool()
     '''
 
     def requires(self, graph_module: GraphModule) -> None:
@@ -587,6 +595,10 @@ class ConvertDeleteRedundantSliceQOPass(OptPassBase):
     in Traced fx graph:
         x_1 = torch.ops.aten.slice.Tensor(x, 0, 0, 9223372036854775807)
         x_1 = torch.ops.aten.slice.Tensor(x_1, 1, 0, 9223372036854775807)
+        x_1 = torch.ops.aten.slice.Tensor(x_1, 2, 10, 20)
+        x_1 = torch.ops.aten.slice.Tensor(x_1, 3, 10, 30)
+    In the above example:
+        we can delete the first two op, after delete:
         x_1 = torch.ops.aten.slice.Tensor(x_1, 2, 10, 20)
         x_1 = torch.ops.aten.slice.Tensor(x_1, 3, 10, 30)
     '''

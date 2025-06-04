@@ -69,7 +69,6 @@ def is_all_nodes_save_parameters(m: GraphModule, nodes: List[Node]) -> bool:
 def is_quantizer_node(m: GraphModule, n: Node) -> bool:
     if (not isinstance(n, Node)) or (not is_call_module_node(n)) or (not isinstance(getattr(
             m, n.target), (FreezedScaledFakeQuantize, ScaledFakeQuantize))):
-        logger.warning("Node: {} not contain quantizer, please check".format(n.name))
         return False
     return True
 

@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 #
 import torch
-from torch.fx import GraphModule
+from typing import List
+from torch.fx import GraphModule, Node
 from quark.torch.quantization.graph.torch_utils import is_silu_node
 from quark.torch.quantization.graph.optimization.utils import _copy_node_meta_info
 from quark.shares.utils.log import ScreenLogger
@@ -19,6 +20,7 @@ def replace_silu_node(m: GraphModule) -> GraphModule:
     torch.ops.aten.silu.default(input)
     '''
     count_num = 0
+    need_to_delete_node: List[Node] = []
     for n in m.graph.nodes:
         if not is_silu_node(n):
             continue
@@ -38,9 +40,11 @@ def replace_silu_node(m: GraphModule) -> GraphModule:
                 (sigmoid_node, input_node))
             _copy_node_meta_info(org_node=silu_node, target_node=mul_node)
             silu_node.replace_all_uses_with(mul_node)
-        m.graph.erase_node(silu_node)
+        need_to_delete_node.append(silu_node)
+
     if count_num != 0:
-        logger.info("Replace sliu: {} to x * sigmoid(x)".format(count_num))
+        [m.graph.erase_node(node) for node in need_to_delete_node]
+        logger.info("Replace sliu to x * sigmoid(x), count: {}".format(count_num))
         m.graph.eliminate_dead_code()
         m.recompile()
     return m
