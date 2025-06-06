@@ -8,6 +8,8 @@ from quark.torch.quantization import QuantizationConfig, FP8E4M3PerTensorSpec, \
     Uint8PerTensorSpec, Int8PerGroupSpec, Uint8PerGroupSpec, BFP16Spec, MX6Spec, Float16Spec, Bfloat16Spec, \
     FP8E4M3PerChannelSpec, Uint4PerChannelSpec, FP4PerGroupSpec, FP8E4M3PerGroupSpec, FP8E5M2PerGroupSpec, OCP_MXFP4DiffsSpec, \
     FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec, ScaleQuantSpec, OCP_MXFP4Spec, OCP_MXFP6E2M3Spec, OCP_MXFP6E3M2Spec, OCP_MXFP8E4M3Spec, OCP_MXFP8E5M2Spec, OCP_MXINT8Spec, Int2PerGroupSpec
+from quark.shares.utils.log import ScreenLogger
+logger = ScreenLogger(__name__)
 
 DEPRECATED_QUANT_SCHEME = {
     "w_mx_fp4_a_mx_fp4_sym": "w_mxfp4_a_mxfp4",
@@ -482,7 +484,7 @@ def get_global_config(quant_scheme: str, group_size: int, scale_format: str = 'e
 
     if quant_scheme in OCP_MX_QUANT_SCHEME:
         if group_size != 32:
-            raise ValueError(f"The quant_scheme {quant_scheme} requires group_size=32, got group_size={group_size}. Please use the option `--group-size 32`.")
+            logger.warning(f"OCP MX quantization requires a group_size of 32. The specified value {group_size} has been automatically replaced with 32.")
 
     if quant_scheme in QUANT_SCHEME_TO_CONFIG:
         # TODO: it is weird that some per-group quantization schemes do not set

@@ -6,13 +6,22 @@ from typing import Optional, Tuple, Union, Dict
 import os
 import random
 import numpy as np
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig, \
+                         MllamaForConditionalGeneration, \
+                         Llama4ForConditionalGeneration, \
+                         Llama4ForCausalLM
+from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
+from transformers.models.dbrx.modeling_dbrx import DbrxForCausalLM, DbrxExperts
+from module_replacement.dbrx_expert import DbrxExperts_
+from module_replacement.replacement_utils import replace_llama4_experts_with_sequential
+from quark.torch.quantization.utils import set_op_by_name
 import torch
 import torch.nn as nn
 import psutil
 
 MODEL_NAME_KV_LAYERS_MAP = {
-    "mllama": ["*self_attn.k_proj", "*self_attn.v_proj"],
+    "mllama": ["*language_model.*k_proj", "*language_model.*v_proj"],
+    "llama4": ["*language_model.*.k_proj", "*language_model.*.v_proj"],
     "llama": ["*k_proj", "*v_proj"],
     "opt": ["*k_proj", "*v_proj"],
     "qwen2moe": ["*k_proj", "*v_proj"],
@@ -34,6 +43,7 @@ MODEL_NAME_KV_LAYERS_MAP = {
 
 MODEL_NAME_Q_LAYERS_MAP = {
     "mllama": "*self_attn.q_proj",
+    "llama4": "*language_model.*.q_proj",
     "llama": "*q_proj",
     "opt": "*q_proj",
     "qwen2moe": "*q_proj",
@@ -53,6 +63,7 @@ MODEL_NAME_Q_LAYERS_MAP = {
 
 MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "mllama": ["*lm_head", "*patch_embedding", "multi_modal_projector"],
+        "llama4": ["multi_modal_projector*", "*feed_forward.router*", "*feed_forward.router*", "vision_model*", "*lm_head"],  # quant language only, excluding vision part
         "llama": ["lm_head"],
         "opt": ["lm_head"],
         "qwen2moe": ["lm_head", "*.gate", "*.shared_expert_gate"],
@@ -69,7 +80,7 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "cohere": ["lm_head"],
         "dbrx": ["lm_head", "*router.layer"],
         "deepseek": ["lm_head", "*.gate"],
-        "deepseekv2v3": ["lm_head", "*.gate"],
+        "deepseekv2v3": ["lm_head", "*self_attn*", "*mlp.gate"],  # quant mlp and moe, excluding attn
         "olmo": ["lm_head"],
         "gemma2": ["lm_head"],
         "instella": ["lm_head"],
@@ -83,6 +94,7 @@ MOE_MODEL_NAME_EXPERTS_LAYERS_MAP = {
 
 MODEL_NAME_PATTERN_MAP = {
         "Mllama": "mllama",
+        "Llama4": "llama4",
         "Llama": "llama",
         "OPT": "opt",
         "Qwen2Moe": "qwen2moe",
@@ -106,7 +118,7 @@ MODEL_NAME_PATTERN_MAP = {
 
 def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
     print(f"Initializing tokenizer from {ckpt_path}")
-    use_fast = True if model_type in ["grok", "cohere", "olmo", "instella", "deepseekv2v3"] else False
+    use_fast = True if model_type in ["grok", "cohere", "olmo", "instella", "deepseekv2v3", "llama4"] else False
     tokenizer = AutoTokenizer.from_pretrained(ckpt_path,
                                               model_max_length=max_seq_len,
                                               padding_side="left",
@@ -127,16 +139,15 @@ def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[
 
 
 def prepare_for_moe_quant(model: nn.Module):
-    from transformers.models.dbrx.modeling_dbrx import DbrxForCausalLM, DbrxExperts
-    from module_replacement.dbrx_expert import DbrxExperts_
-    from quark.torch.quantization.utils import set_op_by_name
 
-    if isinstance(model, DbrxForCausalLM):
+    if isinstance(model, (DbrxForCausalLM, Llama4ForConditionalGeneration, Llama4ForCausalLM)):
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, DbrxExperts):
                 new_experts = DbrxExperts_.from_float(module)
                 set_op_by_name(model, name, new_experts)
-                print(f"module {name} has been replaced")
+                print(f"Module {name} has been replaced")
+            elif isinstance(module, Llama4TextMoe):
+                replace_llama4_experts_with_sequential(module, model.config.text_config)
 
 
 def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", multi_gpu: bool = False, multi_device = False, attn_implementation: str = "eager") -> Tuple[nn.Module, torch.dtype]:
@@ -150,17 +161,17 @@ def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", mul
         model_dtype = data_type
     else:
         raise ValueError(f"{data_type} not support for current model")
-    mllama_list = ["Llama-3.2-11B-Vision", "Llama-3.2-90B-Vision", "Llama-3.2-11B-Vision-Instruct", "Llama-3.2-90B-Vision-Instruct"]
-    model_name = os.path.basename(os.path.normpath(ckpt_path))
+    config = AutoConfig.from_pretrained(ckpt_path, trust_remote_code=True)
     max_memory = None
     if multi_device:
         device = 'auto'
         max_memory = get_device_max_memory()
     if multi_gpu:
         device = 'auto'
-    if model_name in mllama_list:
-        from transformers import MllamaForConditionalGeneration
+    if config.model_type == "mllama":
         model = MllamaForConditionalGeneration.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, max_memory=max_memory, trust_remote_code=True, attn_implementation=attn_implementation)
+    elif config.model_type == "llama4":
+        model = Llama4ForConditionalGeneration.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, max_memory=max_memory, trust_remote_code=True, attn_implementation=attn_implementation)
     else:
         try:
             model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, max_memory=max_memory, trust_remote_code=True, attn_implementation=attn_implementation)

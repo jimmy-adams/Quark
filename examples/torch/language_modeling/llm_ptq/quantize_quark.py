@@ -44,7 +44,7 @@ def main(args: argparse.Namespace) -> None:
 
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
-    multimodal = True if model_type in ["mllama"] else False
+    multimodal = True if model_type in ["mllama", "llama4"] else False
     if multimodal:
         processor = AutoProcessor.from_pretrained(args.model_dir)
         if args.model_export is not None:
@@ -135,7 +135,7 @@ def main(args: argparse.Namespace) -> None:
                     model,
                     quant_config=quant_config,
                     custom_mode=args.custom_mode,
-                    tokenizer=tokenizer
+                    tokenizer=tokenizer if not multimodal else None
                 )
 
         # Export option 3: onnx
@@ -187,7 +187,7 @@ if __name__ == "__main__":
                              "now it only supports thr common quantization without algorithms, please note that this can lead to very slow quantization.")
 
     # Argument for calibration dataset
-    parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark", "HuggingFaceH4/ultrachat_200k", "ScienceQA"])
+    parser.add_argument("--dataset", help="Dataset for calibration", default="pileval", choices=["pileval", "wikitext", "cnn_dailymail", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark", "HuggingFaceH4/ultrachat_200k", "ScienceQA"])
     parser.add_argument("--data_type", help="Datatype of the model", default="auto", choices=["auto", "float16", "bfloat16", "float32"])
     parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
