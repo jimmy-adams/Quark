@@ -402,6 +402,7 @@ class FreezedScaledFakeQuantize(nn.Module):
         for name, value in state_dict.items():
             if "scale" in name:
                 self.scale.resize_(value.shape)
+
             if "zero_point" in name:
                 self.zero_point.resize_(value.shape)
 

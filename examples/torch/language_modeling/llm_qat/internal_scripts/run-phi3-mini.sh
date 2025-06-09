@@ -55,8 +55,7 @@ else
     echo "No need to install torch 2.6.0"
 fi
 
-# for evaluate steps
-
+for evaluate steps
 pip install -r ../llm_eval/requirements.txt
 pip install -r requirements.txt
 pip install pillow
@@ -118,6 +117,7 @@ FSDP_CONFIG=./fsdp_configs/phi3_fsdp_config.json
 NUM_EPOCHS=5
 LR=2e-5
 MAX_SEQ_LEN=512
+
 CUDA_VISIBLE_DEVICES=${gpu1},${gpu2},${gpu3},${gpu4} accelerate launch --num_processes=${NUM_GPUS} main.py \
                      --fsdp "full_shard auto_wrap" \
                      --fsdp_config ${FSDP_CONFIG} \
@@ -145,7 +145,7 @@ log_file=${log_dir}/llm_qat_${model_name}_test_finetuned.log
 EVAL_BATCH=4
 export CUDA_VISIBLE_DEVICES=${gpu1}
 EVAL_TASK=mmlu_management
-EVAL_OUTPUT_PATH=./${model_name}_${EVAL_TASK//,/_}_quantized_eval_origin_results
+EVAL_OUTPUT_PATH=./${model_name}_${EVAL_TASK//,/_}_quantized_eval_results
 python main.py \
         --model ${MODEL_DIR} \
         --output_dir $finetune_checkpoint \

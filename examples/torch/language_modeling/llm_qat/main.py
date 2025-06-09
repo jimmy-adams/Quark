@@ -7,8 +7,9 @@ import os
 import sys
 
 import torch
+import torch.nn as nn
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from transformers import Trainer, TrainingArguments, HfArgumentParser
+from transformers import Trainer, TrainingArguments, HfArgumentParser, TrainerCallback
 from accelerate import Accelerator
 
 # TODO: using sys.path.append is bad practice.
@@ -21,7 +22,7 @@ from util.api import weight_only_quantize
 from quark.torch.export import ExporterConfig, JsonExporterConfig
 from quark.torch.export.api import ModelExporter, ModelImporter
 from quark.torch.export.safetensors import _load_weights_from_safetensors
-
+from quark.torch.quantization.tensor_quantize import FreezedScaledFakeQuantize
 
 from dataclasses import dataclass, field
 from pprint import pformat
@@ -115,6 +116,7 @@ class TrainingArguments(TrainingArguments):
     logging_strategy: str = field(default='epoch')
     attn_implementation: str = field(default='eager')
     report_to: Optional[str] = field(default="none")
+    only_train_scaling_factor: bool = field(default=False)
 
 
 @dataclass
@@ -187,6 +189,78 @@ def load_original_model(training_args):
     return model, tokenizer
 
 
+
+def count_trainable_params(model):
+    trainable_param = 0
+    frozen_param = 0
+    trainable_param_list = []
+    for name, p in model.named_parameters():
+        if p.requires_grad:
+            try:
+                trainable_param += p.ds_numel
+            except Exception:
+                trainable_param += p.numel()
+            trainable_param_list.append(name)
+        else:
+            try:
+                frozen_param += p.ds_numel
+            except Exception:
+                frozen_param += p.numel()
+
+
+        total_param = frozen_param + trainable_param
+    trainable_param_name = '\n'.join(trainable_param_list)
+    accelerator.print("Number of trainable parameters: {}".format(trainable_param))
+    accelerator.print("Number of frozen parameters: {}".format(frozen_param))
+    accelerator.print(f"Trainable%: {trainable_param / total_param}")
+    accelerator.print(f"Trainable Params:\n{trainable_param_name}")
+
+
+def set_scaling_factor_trainable(trainer):
+    for name, parameter in trainer.model.named_parameters():
+        parameter.requires_grad_(False)
+
+    # Making input embedding requires gradient
+    if hasattr(trainer.model, "enable_input_require_grads"):
+        trainer.model.enable_input_require_grads()
+    else:
+        def make_inputs_require_grad(module, input, output):
+            output.requires_grad_(True)
+        trainer.model.get_input_embeddings().register_forward_hook(make_inputs_require_grad)
+
+    # Transfer Scaling factors from buffer format into parameter
+    for name, module in trainer.model.named_modules():
+        if isinstance(module, FreezedScaledFakeQuantize):
+            unlocked_param = 'scale'
+            buffer_name = f'{name}.{unlocked_param}'
+            parts = buffer_name.split('.')
+            current_obj = trainer.model
+
+            for part in parts:
+                parent_obj = current_obj
+                current_obj = getattr(current_obj, part)
+
+            buffer_value = current_obj
+
+            delattr(parent_obj, unlocked_param)
+            buffer_param = nn.Parameter(buffer_value, requires_grad=True)
+            setattr(parent_obj, unlocked_param, buffer_param)
+    count_trainable_params(trainer.model)
+
+# Set all the trainable parameters' requires_grad to False, otherwise the following save model procedure will raise error
+class TrainEndCallback(TrainerCallback):
+    "A callback that execute at the end of training"
+    def on_epoch_end(self, args, state, control, model, **kwargs):
+        if hasattr(self, 'epoch_count'):
+            self.epoch_count += 1
+        else:
+            self.epoch_count = 0
+        if self.epoch_count == args.num_train_epochs - 1:
+            for name, parameter in model.named_parameters():
+                parameter.requires_grad_(False)
+
+
+
 def run(training_args, data_args, export_args):
     # 1. Define original model
     model, tokenizer = load_original_model(training_args)
@@ -225,8 +299,14 @@ def run(training_args, data_args, export_args):
                           args=training_args,
                           compute_metrics=compute_metrics,
                           preprocess_logits_for_metrics=preprocess_logits_for_metrics,
+                          callbacks=[TrainEndCallback],
                           **data_module)
         trainer._move_model_to_device(model, trainer.args.device)
+
+        # Conduct EfficientQAT Stage 2 Training: Only train the scaling factors
+        if training_args.only_train_scaling_factor:
+            set_scaling_factor_trainable(trainer)
+
         trainer.train()
 
         # Obtain FSDP Model for further modification

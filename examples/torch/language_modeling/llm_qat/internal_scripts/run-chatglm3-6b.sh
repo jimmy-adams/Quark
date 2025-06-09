@@ -99,7 +99,7 @@ python main.py \
         --eval_result_output_path ${EVAL_OUTPUT_PATH} \
         --per_device_eval_batch_size ${EVAL_BATCH} \
         --eval_task ${EVAL_TASK} 2>&1| tee ${log_file}
-date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" | tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
 
