@@ -482,10 +482,6 @@ def get_global_config(quant_scheme: str, group_size: int, scale_format: str = 'e
     if quant_scheme not in SUPPORTED_QUANT_SCHEME:
         raise ValueError(f"The quant_scheme {quant_scheme} is not supported, only {SUPPORTED_QUANT_SCHEME} are supported.")
 
-    if quant_scheme in OCP_MX_QUANT_SCHEME:
-        if group_size != 32:
-            logger.warning(f"OCP MX quantization requires a group_size of 32. The specified value {group_size} has been automatically replaced with 32.")
-
     if quant_scheme in QUANT_SCHEME_TO_CONFIG:
         # TODO: it is weird that some per-group quantization schemes do not set
         # group_size?

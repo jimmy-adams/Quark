@@ -17,7 +17,7 @@ from quark.shares.utils.log import ScreenLogger
 
 from customized_configuration import get_global_config, INT8_PER_TENSOR_SPEC, INT8_PER_TOKEN_DYNAMIC_SPEC, INT8_PER_TENSOR_DYNAMIC_SPEC, \
     UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC, FP4_PER_GROUP_SYM_SPEC, OCP_MXFP4_SPEC, FP6_E2M3_PER_GROUP_SYM_SPEC, OCP_MXFP6_E2M3_SPEC, \
-    FP6_E3M2_PER_GROUP_SYM_SPEC, OCP_MXFP6_E3M2_SPEC, OCP_MXFP8_E4M3_SPEC, DEPRECATED_QUANT_SCHEME
+    FP6_E3M2_PER_GROUP_SYM_SPEC, OCP_MXFP6_E3M2_SPEC, OCP_MXFP8_E4M3_SPEC, DEPRECATED_QUANT_SCHEME, OCP_MX_QUANT_SCHEME
 
 logger = ScreenLogger(__name__)
 
@@ -52,7 +52,6 @@ MXFP8_PER_GROUP_SPEC = OCP_MXFP8_E4M3_SPEC(is_dynamic=True)
 # Step 3: Set up the overall `Config` for the model.
 def get_config(args: argparse.Namespace, model_type: str) -> Config:
     quant_scheme = args.quant_scheme
-    group_size = args.group_size
     model_dir = args.model_dir
     kv_cache_dtype = args.kv_cache_dtype
     fp8_attention_quant = args.fp8_attention_quant
@@ -70,6 +69,11 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         print(f"[WARNING] The quantization scheme `'{quant_scheme}'` is deprecated and will be removed in the next AMD Quark release in favor of `'{DEPRECATED_QUANT_SCHEME[quant_scheme]}'`. Please use `--quant_scheme {DEPRECATED_QUANT_SCHEME[quant_scheme]}`.")
 
         quant_scheme = DEPRECATED_QUANT_SCHEME[quant_scheme]
+
+    if quant_scheme in OCP_MX_QUANT_SCHEME and args.group_size != 32:
+        args.group_size = 32
+        logger.warning(f"OCP MX quantization requires a group_size of 32. The specified value {group_size} has been automatically replaced with 32.")
+    group_size = args.group_size
 
     supported_kv_cache_type = {
         "fp8": FP8_PER_TENSOR_SPEC,
