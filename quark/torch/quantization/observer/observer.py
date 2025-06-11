@@ -301,8 +301,8 @@ class PerTensorPowOf2MinMaxObserver(PerTensorMinMaxObserver):
 
     def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
         super().__init__(qspec, device)
-        assert qspec.dtype in [Dtype.int8, Dtype.uint8,
-                               Dtype.int32], "Currently PerTensorPowOf2Observer only support int8 and uint8 Dtype"
+        assert qspec.dtype in [Dtype.int8, Dtype.uint8, Dtype.int32
+                               ], "Currently PerTensorPowOf2Observer only support int8, uint8 and int32 Dtype"
 
         self.record_scale: List[float] = []
         self.record_zp: List[float] = []
@@ -477,6 +477,7 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
             raise ValueError("ch_axis cannot be None")
         new_axis_list[0] = self.ch_axis
         y = x.permute(new_axis_list)
+        y = y.unsqueeze(-1) if y.dim() == 1 else y  # if y is bias, usually bias has shape [n]
         # Need to match dtype of min/max because the updates to buffers
         # are done in place and types need to match for comparisons
         y = y.to(self.min_val.dtype)
@@ -506,6 +507,162 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
             raise AttributeError("PerChannelMinMaxObserver has no attribute 'min_val' or 'max_val'.")
         self.min_val = torch.tensor(float("inf"))
         self.max_val = torch.tensor(float("-inf"))
+
+
+class PerChannelPowOf2MinMaxObserver(PerChannelMinMaxObserver):
+
+    def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
+        super().__init__(qspec, device)
+        assert qspec.dtype in [Dtype.int8, Dtype.uint8, Dtype.int32
+                               ], "Currently PerChannelPowOf2MinMaxObserver only support int8, uint8 and int32 Dtype"
+
+        self.record_scale_zp: List[torch.Tensor] = []
+        self.compute_device = 'cpu'
+
+    def _scale2pos(self, scale: torch.Tensor) -> torch.Tensor:
+        """
+        Ref: quark/onnx/quant_utils.py scale2pos
+        """
+        target_device = scale.device
+        scale = torch.clamp(scale, min=float(2**-127), max=float(2**127))
+        return torch.round(-torch.log2(scale)).to(device=target_device)
+
+    def _pos2scale(self, pos: torch.Tensor) -> torch.Tensor:
+        """
+        Ref: quark/onnx/quant_utils.py pos2scale
+        """
+        return torch.pow(2.0, -pos)
+
+    def _calculate_one_batch_quant_param(self, min_val: torch.Tensor,
+                                         max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        # ref: quark/onnx/quant_utils.py: compute_scale_zp
+        self.eps = self.eps.to(min_val.dtype).to(min_val.device)
+
+        if not check_min_max_valid(min_val, max_val):
+            return torch.tensor([1.0], device=min_val.device.type), torch.tensor([0], device=min_val.device.type)
+
+        quant_min, quant_max = self.quant_min, self.quant_max  # e.g -128, 127
+        assert isinstance(quant_min, int)
+        assert isinstance(quant_max, int)
+        min_val_neg = torch.min(min_val, torch.zeros_like(min_val))
+        max_val_pos = torch.max(max_val, torch.zeros_like(max_val))
+        # quantize range
+        if self.symmetric:
+            abs_max = torch.max(min_val_neg.abs(), max_val_pos.abs())
+            min_val_neg = -1 * abs_max
+            max_val_pos = 1 * abs_max
+
+        dr = max_val_pos - min_val_neg
+        dq = quant_max - quant_min
+        scale = dr / dq
+        # scale = dr / dq if dr != 0 else torch.ones(min_val.size(), dtype=torch.float32)
+        # assert scale > 0, "scale should larger than 0, please check"
+        # NOTE asser 0
+        zero_point = torch.tensor(quant_min - min_val_neg / scale).to(dtype=torch.int32)
+
+        pos = self._scale2pos(scale)
+        pof2_scale = self._pos2scale(pos)
+        new_rmin = torch.min((quant_min - zero_point) * pof2_scale, torch.zeros_like(min_val, dtype=torch.int32))
+        new_zero_point = torch.round(quant_min - new_rmin / pof2_scale).to(dtype=torch.int32)
+        # TODO refine other dtype haoliang
+        if self.symmetric and self.qspec.dtype == Dtype.uint8 and torch.all(new_zero_point == 127):  # [0, 255]
+            new_zero_point = torch.full_like(zero_point, 128, dtype=torch.int32)
+        return pof2_scale.to(self.scale_torch_dtype), new_zero_point
+
+    def calculate_int_quant_params(self, min_val: torch.Tensor,
+                                   max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+
+        device = min_val.device
+        one_batch_scale, one_batch_zero_point = self._calculate_one_batch_quant_param(min_val, max_val)
+        cat_scale_zp = torch.cat([one_batch_scale, one_batch_zero_point])
+        self.record_scale_zp.append(cat_scale_zp.to(device=self.compute_device))
+        scale_size = int(cat_scale_zp.size()[0] / 2)
+        # select the most common scale & zp
+        tensor_tuples = [tuple(tensor.tolist()) for tensor in self.record_scale_zp]
+        counter = Counter(tensor_tuples)
+
+        most_common_tensor, freq = counter.most_common(1)[0]
+
+        po2_scale = torch.tensor(most_common_tensor[:scale_size]).to(device)
+        zero_point = torch.tensor(most_common_tensor[scale_size:], dtype=torch.int32).to(device).to()
+        return po2_scale, zero_point
+
+    def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        r"""Records the running minimum and maximum of ``x``."""
+        x = super().forward(x_orig)
+        return x
+
+
+class PerChannelPowOf2MinMSEObserver(PerChannelPowOf2MinMaxObserver):
+    '''
+    MINMSE method to get the the proper scale for target input tensor
+    More ref: Quark/quark/onnx/quant_utils.py func: quantize_data_pof2s
+    '''
+
+    def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
+        super().__init__(qspec, device)
+        self.original_tensor: Optional[
+            torch.Tensor] = None  # not use `register_buffer`, as this function will save dict, waist disk space
+        self.pos_range = 5
+        self.compute_device = 'cpu'
+
+    def _fake_quantize_data(self, data: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor) -> torch.Tensor:
+        cliplow, cliphigh = self.quant_min, self.quant_max
+        scale_shape = [1 for _ in range(data.dim())]
+        assert isinstance(self.ch_axis, int)
+        scale_shape[self.ch_axis] = scale.numel()
+
+        arr_fp32 = torch.round(data / scale.view(scale_shape)) + zero_point.view(scale_shape)
+        clip_tensor = torch.clamp(arr_fp32, min=cliplow, max=cliphigh)
+        return clip_tensor
+
+    def _fake_dequantize_data(self, data: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor) -> torch.Tensor:
+        scale_shape = [1 for _ in range(data.dim())]
+        assert isinstance(self.ch_axis, int)
+        scale_shape[self.ch_axis] = scale.numel()
+        deq_tensor = (data - zero_point.view(scale_shape)) * scale.view(scale_shape)
+        return deq_tensor
+
+    def _calculate_one_batch_quant_param(self, min_val: torch.Tensor,
+                                         max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        assert self.original_tensor is not None
+        # ref: quark/onnx/quant_utils.py quantize_data_pof2s
+        # Step 1, give a initial power of 2 scale
+        scale, zero_point = PerChannelPowOf2MinMaxObserver._calculate_one_batch_quant_param(self, min_val, max_val)
+        scale_device = scale.device
+        # Step 2, find the best through the MSE
+        # NOTE move to cpu to compute
+        scale = scale.to(device=self.compute_device)
+        zero_point = zero_point.to(device=self.compute_device)  # NOTE will not change
+        data = self.original_tensor
+        scale_mse = scale
+        diff_min = float("inf")
+        for i in range(self.pos_range):
+            new_scale = self._pos2scale(self._scale2pos(scale) + i - 2)
+            new_quantized_data = self._fake_quantize_data(data, scale=new_scale, zero_point=zero_point)
+            new_data = self._fake_dequantize_data(new_quantized_data, new_scale, zero_point=zero_point)
+            diff = torch.pow(new_data - data, 2).sum().item()
+            if diff < diff_min:
+                diff_min = diff
+                scale_mse = new_scale
+        # # NOTE used for debug
+        # rmin_mse = (self.quant_min - zero_point) * scale_mse
+        # rmax_mse = (self.quant_max - zero_point) * scale_mse
+
+        # NOTE after using self.original_tensor we can free self.original_tensor
+        self.original_tensor = None  # to save memory
+        return scale_mse.to(scale_device), zero_point.to(scale_device)
+
+    def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        '''
+        collect alll the original tensor, we then perform mes to calculate the best scale
+        '''
+        if x_orig.numel() == 0:
+            return x_orig
+        _ = super().forward(x_orig)  # this will init the min & max val
+        x = x_orig.detach().to(self.compute_device)  # avoid keeping autograd tape
+        self.original_tensor = x
+        return x_orig
 
 
 class PerBlockMXObserver(ObserverBase):

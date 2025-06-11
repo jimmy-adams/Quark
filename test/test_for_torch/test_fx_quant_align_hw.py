@@ -2358,8 +2358,16 @@ def test_torch_bias_int32_strategy(tmpdir: str):
                     opt_graph.conv2d_quantized_module._bias_quantizer.dtype = Dtype.int8
                     opt_graph = opt_model_func(opt_graph)
                     opt_graph.conv2d_quantized_module._bias_quantizer.dtype = Dtype.int32
-                    # act quantizer is num a single scale
+                    # act quantizer is not a single scale
+                    org_act_scale = opt_graph.fake_quantizer_0.scale.detach().item()
                     opt_graph.fake_quantizer_0.scale = torch.tensor([1.0, 2.0])
+                    opt_graph = opt_model_func(opt_graph)
+                    opt_graph.fake_quantizer_0.scale = torch.tensor(org_act_scale)
+                    # weight & bias quantizer perchannel
+                    quantized_model.conv2d_quantized_module._weight_quantizer.scale = torch.tensor([1.0, 2.0, 3.0])
+                    quantized_model.conv2d_quantized_module._bias_quantizer.scale = torch.tensor([1.0, 2.0, 3.0])
+                    opt_graph.conv2d_quantized_module._bias_quantizer.qscheme = QSchemeType.per_channel
+                    opt_graph.conv2d_quantized_module._weight_quantizer.qscheme = QSchemeType.per_channel
                     opt_graph = opt_model_func(opt_graph)
                     # act & weight quantizer is missing
                     opt_graph.fake_quantizer_0 = nn.Identity()

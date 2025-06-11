@@ -9,7 +9,7 @@ from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QS
 from quark.torch.quantization import QuantizationSpec, Int8PerTensorSpec, Uint4PerTensorSpec, OCP_MXFP8E4M3Spec
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerChannelMinMaxObserver, \
     PerTensorHistogramObserver, PerTensorPercentileObserver, PerBlockMXObserver, PerBlockBFPObserver, \
-    PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver
+    PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver, PerChannelPowOf2MinMaxObserver, PerChannelPowOf2MinMSEObserver
 
 
 def test_calculate_int_quant_params():
@@ -233,6 +233,129 @@ def test_PerTensorPowOf2MinMSEObserver():
             count += 1
 
 
+def test_PerChannelPowOf2MinMaxObserver():
+    dtype = [Dtype.int8, Dtype.uint8]
+    symmetric = [True, False]
+    count = 0
+    scale = [
+        torch.tensor([1 / (2**5), 1 / (2**6), 1 / (2**10), 1 / (2**6), 1 / (2**5), 1 / (2**4), 1 / (2**4)]),
+        torch.tensor([1 / (2**5), 1 / (2**6), 1 / (2**10), 1 / (2**6), 1 / (2**5), 1 / (2**4), 1 / (2**4)]),
+        torch.tensor([1 / (2**6), 1 / (2**7), 1 / (2**10), 1 / (2**7), 1 / (2**6), 1 / (2**5), 1 / (2**5)]),
+        torch.tensor([1 / (2**6), 1 / (2**7), 1 / (2**10), 1 / (2**7), 1 / (2**6), 1 / (2**5), 1 / (2**5)]),
+    ]
+    zp_list = [
+        torch.tensor([0, 0, 0, 0, 0, 0, 0], dtype=torch.int32),
+        torch.tensor([128, 128, 128, 128, 128, 128, 128], dtype=torch.int32),
+        torch.tensor([127, 127, 0, -128, -128, -128, -128], dtype=torch.int32),
+        torch.tensor([255, 255, 127, 0, 0, 0, 0], dtype=torch.int32),
+    ]
+    for each_symmetric in symmetric:
+        for each_dtype in dtype:
+            POF2_INT8_PER_CHANNEL_MSE_SPEC = QuantizationSpec(dtype=each_dtype,
+                                                              qscheme=QSchemeType.per_channel,
+                                                              observer_cls=PerChannelPowOf2MinMaxObserver,
+                                                              symmetric=each_symmetric,
+                                                              ch_axis=0,
+                                                              scale_type=ScaleType.float,
+                                                              round_method=RoundType.half_even,
+                                                              is_dynamic=False)
+
+            observer = PerChannelPowOf2MinMaxObserver(POF2_INT8_PER_CHANNEL_MSE_SPEC)
+            x_orig_1 = torch.Tensor([-4, -2.1, 0.1, 2.0, 3.9, 7.9, 8.1])
+            x_orig_2 = torch.Tensor([-4.1, -1.9, -0.1, 2.1, 4.1, 7.99, 7.85])
+            x_after_observer_1 = observer(x_orig_1)
+            x_after_observer_2 = observer(x_orig_2)
+            assert torch.equal(x_orig_1, x_after_observer_1) and torch.equal(x_orig_2, x_after_observer_2)
+            assert torch.allclose(observer.max_val, torch.Tensor([-4, -1.9, 0.1, 2.1, 4.1, 7.99, 8.1]))
+            assert torch.allclose(observer.min_val, torch.Tensor([-4.1, -2.1, -0.1, 2.0, 3.9, 7.9, 7.85]))
+            powof2_scale, zp = observer.calculate_int_quant_params(observer.min_val, observer.max_val)
+            assert torch.allclose(powof2_scale, scale[count])
+            assert torch.allclose(zp, zp_list[count])
+            count += 1
+
+
+def test_PerChannelPowOf2MinMSEObserver():
+    dtype = [Dtype.int8, Dtype.uint8]
+    symmetric = [True, False]
+    count = 0
+    scale = [
+        torch.tensor([1 / (2**1), 1 / (2**2), 1 / (2**2), 1 / (2**1)]),
+        torch.tensor([1 / (2**1), 1 / (2**2), 1 / (2**2), 1 / (2**1)]),
+        torch.tensor([1 / (2**2), 1 / (2**3), 1 / (2**3), 1 / (2**2)]),
+        torch.tensor([1 / (2**2), 1 / (2**3), 1 / (2**3), 1 / (2**2)]),
+    ]
+    zp_list = [
+        torch.tensor([0, 0, 0, 0], dtype=torch.int32),
+        torch.tensor([128, 128, 128, 128], dtype=torch.int32),
+        torch.tensor([126, 126, -128, -128], dtype=torch.int32),
+        torch.tensor([254, 254, 0, 0], dtype=torch.int32),
+    ]
+
+    # ch_anix = 0
+    for each_symmetric in symmetric:
+        for each_dtype in dtype:
+            POF2_INT8_PER_CHANNEL_MSE_SPEC = QuantizationSpec(dtype=each_dtype,
+                                                              qscheme=QSchemeType.per_channel,
+                                                              observer_cls=PerChannelPowOf2MinMSEObserver,
+                                                              symmetric=each_symmetric,
+                                                              ch_axis=0,
+                                                              scale_type=ScaleType.float,
+                                                              round_method=RoundType.half_even,
+                                                              is_dynamic=False)
+
+            observer = PerChannelPowOf2MinMSEObserver(POF2_INT8_PER_CHANNEL_MSE_SPEC)
+            x_orig_1 = torch.arange(1, 4 * 3 * 3 * 1 + 1).view(4, 1, 3, 3).to(dtype=torch.float) - 18
+            x_orig_2 = torch.arange(1, 4 * 3 * 3 * 1 + 1).view(4, 1, 3, 3).to(dtype=torch.float) - 18
+            x_after_observer_1 = observer(x_orig_1)
+            x_after_observer_2 = observer(x_orig_2)
+            assert torch.equal(x_orig_1, x_after_observer_1) and torch.equal(x_orig_2, x_after_observer_2)
+            assert torch.allclose(observer.max_val, torch.Tensor([-9.0, 0., 9., 18.]))
+            assert torch.allclose(observer.min_val, torch.Tensor([-17.0, -8., 1., 10.]))
+            powof2_scale, zp = observer.calculate_int_quant_params(observer.min_val, observer.max_val)
+            assert torch.allclose(powof2_scale, scale[count])
+            assert torch.allclose(zp, zp_list[count])
+            count += 1
+
+    # ch_anix != 1
+    scale = [
+        torch.tensor([1 / (2**3), 1 / (2**2), 1 / (2**2)]),
+        torch.tensor([1 / (2**3), 1 / (2**2), 1 / (2**2)]),
+        torch.tensor([1 / (2**3), 1 / (2**3), 1 / (2**3)]),
+        torch.tensor([1 / (2**3), 1 / (2**3), 1 / (2**3)]),
+    ]
+    zp_list = [
+        torch.tensor([0, 0, 0], dtype=torch.int32),
+        torch.tensor([128, 128, 128], dtype=torch.int32),
+        torch.tensor([-14, -43, -71], dtype=torch.int32),
+        torch.tensor([113, 84, 56], dtype=torch.int32),
+    ]
+    count = 0
+    for each_symmetric in symmetric:
+        for each_dtype in dtype:
+            POF2_INT8_PER_CHANNEL_MSE_SPEC = QuantizationSpec(dtype=each_dtype,
+                                                              qscheme=QSchemeType.per_channel,
+                                                              observer_cls=PerChannelPowOf2MinMSEObserver,
+                                                              symmetric=each_symmetric,
+                                                              ch_axis=1,
+                                                              scale_type=ScaleType.float,
+                                                              round_method=RoundType.half_even,
+                                                              is_dynamic=False)
+
+            observer = PerChannelPowOf2MinMSEObserver(POF2_INT8_PER_CHANNEL_MSE_SPEC)
+            x_orig_1 = torch.arange(1, 4 * 3 + 1).view(4, 3).to(dtype=torch.float) - 5
+            x_orig_2 = torch.arange(1, 4 * 3 + 1).view(4, 3).to(dtype=torch.float) - 6
+            x_after_observer_1 = observer(x_orig_1)
+            powof2_scale_0, zp_0 = observer.calculate_int_quant_params(observer.min_val, observer.max_val)
+            x_after_observer_2 = observer(x_orig_2)
+            powof2_scale, zp = observer.calculate_int_quant_params(observer.min_val, observer.max_val)
+            assert torch.equal(x_orig_1, x_after_observer_1) and torch.equal(x_orig_2, x_after_observer_2)
+            assert torch.allclose(observer.max_val, torch.Tensor([5., 6., 7.]))
+            assert torch.allclose(observer.min_val, torch.Tensor([-5, -4., -3.]))
+            assert torch.allclose(powof2_scale, scale[count])
+            assert torch.allclose(zp, zp_list[count])
+            count += 1
+
+
 if __name__ == "__main__":
     torch.cuda.empty_cache()
     test_calculate_int_quant_params()
@@ -243,4 +366,6 @@ if __name__ == "__main__":
     test_reset_state()
     test_PerTensorPowOf2MinMaxObserver()
     test_PerTensorPowOf2MinMSEObserver()
+    test_PerChannelPowOf2MinMaxObserver()
+    test_PerChannelPowOf2MinMSEObserver()
     torch.cuda.empty_cache()

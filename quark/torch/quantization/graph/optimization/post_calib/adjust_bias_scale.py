@@ -2,6 +2,7 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import torch
 from torch.fx import GraphModule, Node
 from quark.torch.quantization.graph.torch_utils import is_call_module_node, is_call_function_node, LINEAR_OPS, CONVTRANSPOSE2D_OPS, \
     CONV2D_OPS, QUANT_CONV_WO_BN, QUANT_CONV_WITH_BN
@@ -130,33 +131,41 @@ class AdjustBiasScaleQOPass(OptPassBase):
                 logger.warning("AdjustBiasScale: {} is skip, may lack w/b/act quantizer".format(n.name))
                 continue
 
-            if activation_quantizer.scale.numel() != 1 or weight_quantizer.scale.numel(
-            ) != 1 or bias_quantizer.scale.numel() != 1:
-                logger.warning("AdjustBiasScale as input/weight/output/bias quantizer scale is not single scale, \
-                                not appliable for NPU deploy, skip")
-                continue
             if bias_quantizer.dtype is not Dtype.int32:
                 # logger.warning(
                 #     "Skip strategy AdjustBiasScale, as node: {}'s bias quantizer not int32. Please check it.".format(
                 #         n.name))
+                continue
+            # NOTE need further modify and improve (using qscheme)
+            cond_1 = (weight_quantizer.scale.numel() == bias_quantizer.scale.numel()) and \
+                (activation_quantizer.scale.numel() == bias_quantizer.scale.numel())
+            cond_2 = (weight_quantizer.scale.numel() == bias_quantizer.scale.numel()) and \
+                (activation_quantizer.scale.numel() == 1)   # w & b: per_channel, a: per_tensor
+            if (not cond_1) and (not cond_2):
+                logger.warning(
+                    "AdjustBiasScale: Bias: int32 quant format, scale_bias = scale_w * scale_a, the dimension mismatch. pleach check Quantconfig"
+                )
                 continue
 
             activation_scale = activation_quantizer.scale.detach().clone()
             w_scale = weight_quantizer.scale.detach().clone()
             b_scale = bias_quantizer.scale.detach().clone()
 
-            activation_pos = get_quantizer_scale_pos(activation_quantizer)
-            weight_pos = get_quantizer_scale_pos(weight_quantizer)
-            old_bias_pos = get_quantizer_scale_pos(bias_quantizer)
+            activation_pos = get_quantizer_scale_pos(
+                activation_quantizer) if activation_quantizer.scale.numel() == 1 else None
+            weight_pos = get_quantizer_scale_pos(weight_quantizer) if weight_quantizer.scale.numel() == 1 else None
+            old_bias_pos = get_quantizer_scale_pos(bias_quantizer) if bias_quantizer.scale.numel() == 1 else None
 
-            new_bias_pos = activation_pos + weight_pos
+            new_bias_pos = activation_pos + weight_pos if (activation_pos is not None
+                                                           and weight_pos is not None) else None
             new_bscale = activation_scale * w_scale
 
-            if new_bscale != b_scale:
+            if not torch.allclose(new_bscale, b_scale):
                 logger.info(
                     "Node: {} bias quantizer scale change from {} to {}, (weight_pos: {}, act_pos: {}, old_bias_pos: {}, new_bias_pos: {})"
-                    .format(conv_like_node.name, bias_quantizer.scale.item(), new_bscale, weight_pos, activation_pos,
-                            old_bias_pos, new_bias_pos))
+                    .format(conv_like_node.name,
+                            bias_quantizer.scale.data.cpu().numpy(),
+                            new_bscale.data.cpu().numpy(), weight_pos, activation_pos, old_bias_pos, new_bias_pos))
 
-                bias_quantizer.scale.fill_(new_bscale)
+                bias_quantizer.scale.copy_(new_bscale)
         return m
