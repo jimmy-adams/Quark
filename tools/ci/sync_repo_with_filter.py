@@ -1,3 +1,7 @@
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
 """Script responsible for syncing the private version of AMD Quark with its public version.
 
 This is required because there are files that are not needed or allowed to be hosted outside AMD's environment,

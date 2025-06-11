@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-
+#
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
 """Builds and publish Docker images for Quark.
 
 Based on the provided base image, Python version, and other parameters.
