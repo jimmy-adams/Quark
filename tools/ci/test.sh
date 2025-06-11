@@ -81,7 +81,7 @@ set_conda_for_regression() {
     pip install -r ${workspace_root_dir}/requirements.txt
     pip install -r ${workspace_root_dir}/test/requirements.txt
     pip install setuptools wheel
-    pip install transformers==4.43.2
+    pip install transformers==4.51.0
     # torch ver 2.5.1 test onnx cpu need this package
     conda install --override-channels -c conda-forge -y 'libstdcxx-ng>=12.2.0'
 }

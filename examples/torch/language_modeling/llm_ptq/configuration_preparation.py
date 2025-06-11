@@ -72,7 +72,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
 
     if quant_scheme in OCP_MX_QUANT_SCHEME and args.group_size != 32:
         args.group_size = 32
-        logger.warning(f"OCP MX quantization requires a group_size of 32. The specified value {group_size} has been automatically replaced with 32.")
+        logger.warning(f"OCP MX quantization requires a group_size of 32. The specified group_size {args.group_size} has been automatically replaced with 32.")
     group_size = args.group_size
 
     supported_kv_cache_type = {

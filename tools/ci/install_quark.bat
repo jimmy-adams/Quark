@@ -83,7 +83,7 @@ goto exit
     pip install -r requirements.txt
     pip install -r test\requirements.txt
     pip install setuptools wheel
-    pip install transformers==4.43.2
+    pip install transformers==4.51.0
 
     if defined onnxruntime_version (
         echo "Installing onnxruntime==%onnxruntime_version%..."
