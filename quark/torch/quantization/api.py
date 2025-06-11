@@ -32,6 +32,7 @@ from quark.torch.algorithm.utils.utils import clear_memory
 import logging
 from quark.torch.quantization.nn.modules import QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantEmbedding, QuantEmbeddingBag
 from quark.torch.utils.pack import create_pack_method
+from quark.torch.utils.profile import gpu_memory_profiled
 import quark.torch.kernel
 
 if is_transformers_available():
@@ -91,6 +92,7 @@ class ModelQuantizer:
         else:
             ScreenLogger.set_shared_level(logging.CRITICAL)
 
+    @gpu_memory_profiled(tag=" QuantizeModel")  # type: ignore[arg-type]
     def quantize_model(
         self,
         model: nn.Module,
