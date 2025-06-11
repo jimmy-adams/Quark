@@ -20,9 +20,9 @@ from onnx import helper, numpy_helper
 from pathlib import Path
 import onnxruntime
 from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataCollector, CalibrationDataReader,
-                                                CalibrationMethod, MinMaxCalibrater as OrtMinMaxCalibrater,
-                                                HistogramCalibrater as OrtHistogramCalibrater)
-from onnxruntime.quantization.calibrate import HistogramCollector, TensorsData
+                                                CalibrationMethod, TensorsData, MinMaxCalibrater as OrtMinMaxCalibrater,
+                                                HistogramCalibrater as OrtHistogramCalibrater, HistogramCollector as
+                                                OrtHistogramCollector)
 from onnxruntime.quantization.quant_utils import QuantType
 from .quant_utils import (PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, ExtendedQuantType)
 from typing import List, Dict, Any, Union, Optional, Sequence
@@ -44,6 +44,32 @@ def GenerateAnEmptyOnnxModel() -> onnx.ModelProto:
     graph = onnx.helper.make_graph(name='EmptyGraph', inputs=[], outputs=[], nodes=[])
     model = onnx.helper.make_model(graph, producer_name='empty-model')
     return model
+
+
+class OverridedHistogramCollector(OrtHistogramCollector):  # type: ignore
+
+    def __init__(self,
+                 method: str,
+                 symmetric: bool,
+                 num_bins: int,
+                 num_quantized_bins: int,
+                 percentile: float,
+                 scenario: str = "same") -> None:
+        super().__init__(method, symmetric, num_bins, num_quantized_bins, percentile, scenario)
+
+    def collect(self, name_to_arr: Dict[Any, Any]) -> Any:
+
+        # TODO: Currently we have different collect() for entropy and percentile method respectively.
+        #       Need unified collect in the future.
+        if self.method in {"distribution", "entropy"}:
+            return self.collect_value(name_to_arr)
+        elif self.method == "percentile":
+            if self.symmetric:
+                return self.collect_absolute_value(name_to_arr)
+            else:
+                return self.collect_value(name_to_arr)
+        else:
+            raise ValueError("Only 'entropy', 'percentile' or 'distribution' methods are supported")
 
 
 class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
@@ -395,7 +421,7 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
     def collect_data(self, data_reader: CalibrationDataReader) -> None:
         # initialize the collector
         if not self.collector:
-            self.collector = HistogramCollector(
+            self.collector = OverridedHistogramCollector(
                 method=self.method,
                 symmetric=self.symmetric,
                 num_bins=self.num_bins,
@@ -821,7 +847,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
     def collect_data(self, data_reader: CalibrationDataReader) -> None:
         # initialize the collector
         if not self.collector:
-            self.collector = HistogramCollector(
+            self.collector = OverridedHistogramCollector(
                 method=self.method,
                 symmetric=self.symmetric,
                 num_bins=self.num_bins,
