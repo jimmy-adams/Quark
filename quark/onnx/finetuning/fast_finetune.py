@@ -36,7 +36,6 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
 
     selective_update = extra_options.get('FastFinetune', {}).get('SelectiveUpdate', False)
     dynamic_batch = extra_options.get('FastFinetune', {}).get('DynamicBatch', False)
-    parallel = extra_options.get('FastFinetune', {}).get('Parallel', False)
     data_size = extra_options.get('FastFinetune', {}).get('DataSize', None)
     output_index = extra_options.get('FastFinetune', {}).get('OutputIndex', None)
     ref_model_path = extra_options.get('FastFinetune', {}).get('RefModelPath', None)
@@ -60,12 +59,8 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
     logger.info(f"Start running fast finetune with seed {fixed_seed} ...")
     sg = Subgraph(reference_model, quant_model, use_external_data_format, data_reader, extra_options)
 
-    if parallel:
-        assert (len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(sg.f_weight_list) == len(
-            sg.f_input_data_list) == len(sg.f_output_data_list) == len(sg.q_input_data_list))
-    else:
-        assert (len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(sg.f_weight_list) == len(
-            sg.f_input_data_list) == len(sg.f_output_data_list))
+    assert len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(
+        sg.f_weight_list), "The quantized model or float model has an incorrect number of subgraphs"
 
     onnx_inference_time = 0.0
     torch_training_time = 0.0
@@ -73,18 +68,22 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
     # TODO: MUL GEMM shape
 
     for i, module in tqdm(enumerate(sg.subgraph_qmodel_list), total=len(sg.subgraph_qmodel_list)):
-
         # Prepare input and output data for fast finetune
         start_time = time.perf_counter()
-        if parallel:
+        if sg.mem_opt_level == 0:
+            f_input_data = np.array(sg.f_input_data_list[i])
+            f_output_data = np.array(sg.f_output_data_list[i])
+        else:
+            f_input_data, f_output_data = map(np.array, sg.get_f_input_output_data(i))
+
+        if sg.parallel:
             q_input_data = np.array(sg.q_input_data_list[i])
         else:
             q_input_data = np.array(sg.get_q_input_data(i))
         end_time = time.perf_counter()
         onnx_inference_time += (end_time - start_time)
 
-        f_input_data = np.array(sg.f_input_data_list[i])
-        f_output_data = np.array(sg.f_output_data_list[i])
+        # The following transformations require the arrays to expand one dimension before 'batch' dim
         f_input_data = f_input_data.reshape((-1, *f_input_data.shape[2:]))
         f_output_data = f_output_data.reshape((-1, *f_output_data.shape[2:]))
         q_input_data = q_input_data.reshape((-1, *q_input_data.shape[2:]))

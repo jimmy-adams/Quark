@@ -281,6 +281,7 @@ MatMulNBitsParams
 MaxLoopNum
 maxpool
 md
+MemOptLevel
 Microexponents
 MicroeXponents
 Microscaling

@@ -3484,21 +3484,30 @@ def save_onnx_model_with_external_data(model: ModelProto,
 
 def create_infer_session_for_onnx_model(model_input: Union[str, Path, ModelProto],
                                         sess_options: Optional[SessionOptions] = None,
-                                        providers: List[str] = ['CPUExecutionProvider']) -> ort.InferenceSession:
+                                        providers: Optional[List[str]] = ['CPUExecutionProvider'],
+                                        provider_options: Optional[List[Dict[str, str]]] = None,
+                                        use_external_data_format: bool = False) -> ort.InferenceSession:
     """
     Create an Inference Session for onnx model
     :param model_input: the onnx model, can be a path or ModelProto
     :param session_options: session options
     """
-    if isinstance(model_input, onnx.ModelProto) and model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
+    if use_external_data_format or (isinstance(model_input, onnx.ModelProto)
+                                    and model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF):
         temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.utils.")
         temp_path = Path(temp_dir.name).joinpath("infer_model.onnx").as_posix()
         model_to_save = copy.deepcopy(model_input)
-        onnx.save(model_to_save, temp_path, save_as_external_data=True)
-        return ort.InferenceSession(temp_path, sess_options=sess_options, providers=providers)
+        onnx.save(model_to_save, temp_path, save_as_external_data=True)  # type: ignore
+        return ort.InferenceSession(temp_path,
+                                    sess_options=sess_options,
+                                    providers=providers,
+                                    provider_options=provider_options)
     else:
         model = model_input.SerializeToString() if isinstance(model_input, onnx.ModelProto) else model_input
-        return ort.InferenceSession(model, sess_options=sess_options, providers=providers)
+        return ort.InferenceSession(model,
+                                    sess_options=sess_options,
+                                    providers=providers,
+                                    provider_options=provider_options)
 
 
 def get_all_nodes_to_exclude(model: ModelProto, nodes_to_exclude: List[str]) -> List[str]:

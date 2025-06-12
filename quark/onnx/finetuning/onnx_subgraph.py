@@ -7,14 +7,14 @@ import copy
 import numpy as np
 import onnx
 import onnxruntime as ort
-import tempfile
 from pathlib import Path
 from quark.onnx.quant_utils import (register_custom_ops_library, extract_sub_model, infer_custom_op_shape,
-                                    make_batch_size_dynamic, make_batch_size_fixed, get_batch_size)
+                                    make_batch_size_dynamic, make_batch_size_fixed, get_batch_size,
+                                    create_infer_session_for_onnx_model)
 from onnx import numpy_helper, TensorProto, NodeProto
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
-from typing import Dict, List, Tuple, Union, Any
+from typing import Dict, List, Tuple, Union, Any, Optional
 from numpy.typing import NDArray
 
 logger = ScreenLogger(__name__)
@@ -46,6 +46,11 @@ class Subgraph(object):
         self.quantize_bias = extra_options.get('QuantizeBias', True)
         self.dynamic_batch = extra_options.get('FastFinetune', {}).get('DynamicBatch', False)
         self.parallel = extra_options.get('FastFinetune', {}).get('Parallel', False)
+        self.mem_opt_level = extra_options.get('FastFinetune', {}).get('MemOptLevel', 1)
+
+        self.ort_infer_device = extra_options.get('FastFinetune', {}).get('InferDevice', 'cpu').lower()
+        self.providers, self.provider_options = self.onnx_execution_providers()
+        self.device = self.providers[0][:-len("ExecutionProvider")]
 
         self.qbatch_size = get_batch_size(self.quant_model)
         if self.dynamic_batch:
@@ -73,15 +78,55 @@ class Subgraph(object):
         self.qsubgraph_input_tensor_list = list(self.qsubgraph_input_tensor.values())
         self.fsubgraph_input_tensor_list = [value[0] for value in self.fsubgraph_input_output_tensors.values()]
         self.fsubgraph_output_tensor_list = [value[1] for value in self.fsubgraph_input_output_tensors.values()]
-        self.f_input_data, self.f_output_data = self.get_f_input_output_data()
         self.f_weight_list, self.q_weight_name_list, self.f_bias_list, self.q_bias_name_list = self.extract_submodel_weight(
         )
-        self.f_input_data_list = list(self.f_input_data.values())
-        self.f_output_data_list = list(self.f_output_data.values())
+
+        if self.mem_opt_level == 0:
+            # In this model, input and output data for each layer can be obtained
+            # with just single-pass inference, which is faster but consumes more memory
+            # because it has to cache all of the data
+            logger.warning(
+                "No memory optimization is applied, this will be faster but requires more memory for caching")
+            self.f_input_data, self.f_output_data = self.get_f_input_output_data_single_pass()
+            self.f_input_data_list = list(self.f_input_data.values())
+            self.f_output_data_list = list(self.f_output_data.values())
+
         if self.parallel:
-            self.q_input_data = self.get_q_paralle_input_data()
+            # In this mode, input data of each laye can be obtained in parallel,
+            # which is faster but hurts the accuracy because it ignores the
+            # parameters that have been optimized
+            logger.warning("Parallel fast finetuning, this will be faster but will have slightly impact on accuracy")
+            self.q_input_data = self.get_q_input_data_in_parallel()
             self.q_input_data_list = list(self.q_input_data.values())
-        self.ort_infer_device = extra_options.get('FastFinetune', {}).get('InferDevice', 'cpu').lower()
+
+    def onnx_execution_providers(self) -> Tuple[List[str], Optional[List[Dict[str, str]]]]:
+        providers: List[str] = ['CPUExecutionProvider']
+        provider_options: Optional[List[Dict[str, str]]] = None
+
+        # In order to be consistent with torch optimization device,
+        # here it only supports 'cuda' prefix
+        if self.ort_infer_device.startswith('cuda'):
+            available_providers = ort.get_available_providers()
+            if 'ROCMExecutionProvider' in available_providers:
+                providers = ['ROCMExecutionProvider']
+            elif 'CUDAExecutionProvider' in available_providers:
+                providers = ['CUDAExecutionProvider']
+            else:
+                logger.warning("No GPUEPs available in current ORT version, falling back to CPU")
+
+            # If users only filled in 'cuda', then there is no need to specify the device id
+            if len(self.ort_infer_device) > 5:
+                decive_ids = [i for i in self.ort_infer_device[5:].split(',')]
+                for ids in decive_ids:
+                    if isinstance(provider_options, list):
+                        provider_options.append({'device_id': ids})
+                    else:
+                        provider_options = [{'device_id': ids}]
+
+            if provider_options is not None and len(provider_options) > 1:
+                providers = providers * len(provider_options)
+
+        return providers, provider_options
 
     def get_f_tensor_to_producer(self) -> Dict[str, NodeProto]:
         onnx_fmodel = ONNXModel(self.fmodel)
@@ -272,7 +317,7 @@ class Subgraph(object):
                     subgraph_start_end[k] = (start_tensor, end_tensor)
         return subgraph_fmodel, subgraph_start_end
 
-    def get_f_input_output_data(
+    def get_f_input_output_data_single_pass(
         self
     ) -> Tuple[Dict[int, Union[List[NDArray[Any]], NDArray[Any]]], Dict[int, Union[List[NDArray[Any]], NDArray[Any]]]]:
         model_original_outputs = set(output.name for output in self.fmodel.graph.output)
@@ -288,14 +333,10 @@ class Subgraph(object):
         f_input_data: Dict[int, Union[NDArray[Any], List[NDArray[Any]]]] = {}
         f_output_data: Dict[int, Union[NDArray[Any], List[NDArray[Any]]]] = {}
 
-        if self.use_external_data_format:
-            temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.subgraph.")
-            temp_path = Path(temp_dir.name).joinpath("float_model.onnx").as_posix()
-            model_to_save = copy.deepcopy(self.fmodel)
-            onnx.save(model_to_save, temp_path, save_as_external_data=True)
-            f_session = ort.InferenceSession(temp_path)
-        else:
-            f_session = ort.InferenceSession(self.fmodel.SerializeToString())
+        f_session = create_infer_session_for_onnx_model(self.fmodel,
+                                                        providers=self.providers,
+                                                        provider_options=self.provider_options,
+                                                        use_external_data_format=self.use_external_data_format)
 
         for i, _ in enumerate(self.fsubgraph_input_tensor_list):
             f_input_data[i] = []
@@ -325,7 +366,58 @@ class Subgraph(object):
                 n = n + 1
         return f_input_data, f_output_data
 
-    def get_q_paralle_input_data(self) -> Dict[int, Union[NDArray[Any], List[NDArray[Any]]]]:
+    def get_f_input_output_data(
+            self,
+            index: int) -> Tuple[Union[NDArray[Any], List[NDArray[Any]]], Union[NDArray[Any], List[NDArray[Any]]]]:
+        aug_model = copy.deepcopy(self.fmodel)
+        model_original_inputs = [n.name for n in aug_model.graph.input]
+        model_original_outputs = set(output.name for output in aug_model.graph.output)
+
+        f_out = self.fsubgraph_output_tensor_list[index]
+        assert isinstance(f_out, str), f"Invalid tensor name {f_out} for float subgraph"
+        if f_out not in model_original_outputs:
+            try:
+                # To accelerate the inference, we only run a sub-model
+                sub_aug_model = extract_sub_model(aug_model, model_original_inputs, [f_out])
+                aug_model = sub_aug_model  # This line ensure the aug_model will not be updated if above line failed
+            except Exception as e:
+                logger.warning(f"Fail to extract sub-model from fmodel because of {e}, full model will be used.")
+                aug_model.graph.output.extend([onnx.ValueInfoProto(name=f_out)])
+
+        f_in = self.fsubgraph_input_tensor_list[index]
+        assert isinstance(f_in, str), f"Invalid tensor name {f_in} for float subgraph"
+        if f_in not in [output.name for output in aug_model.graph.output]:
+            aug_model.graph.output.extend([onnx.ValueInfoProto(name=f_in)])
+
+        f_session = create_infer_session_for_onnx_model(aug_model,
+                                                        providers=self.providers,
+                                                        provider_options=self.provider_options,
+                                                        use_external_data_format=self.use_external_data_format)
+
+        # Get input data
+        f_input_data: Union[NDArray[Any], List[NDArray[Any]]] = []
+        f_output_data: Union[NDArray[Any], List[NDArray[Any]]] = []
+
+        if self.dynamic_batch:
+            # Expand one dimension before batch dim for the external requirement
+            outputs = f_session.run([f_in, f_out], self.all_input)
+            f_input_data = np.expand_dims(np.array(outputs[0]), axis=0)
+            f_output_data = np.expand_dims(np.array(outputs[1]), axis=0)
+        else:
+            n = 1
+            self.data_reader.reset_iter()
+            while True:
+                inputs = self.data_reader.get_next()
+                if not inputs or n > self.data_size:
+                    break
+                # The two variables used to output will be of type List
+                outputs = f_session.run([f_in, f_out], inputs)
+                f_input_data.append(np.array(outputs[0]))  # type: ignore
+                f_output_data.append(np.array(outputs[1]))  # type: ignore
+                n = n + 1
+        return f_input_data, f_output_data
+
+    def get_q_input_data_in_parallel(self) -> Dict[int, Union[NDArray[Any], List[NDArray[Any]]]]:
         aug_model = copy.deepcopy(self.qmodel)
         model_original_outputs = set(output.name for output in aug_model.graph.output)
         for q_in in self.qsubgraph_input_tensor_list:
@@ -334,20 +426,15 @@ class Subgraph(object):
                 aug_model.graph.output.extend([onnx.ValueInfoProto(name=q_in)])
 
         q_input_data: Dict[int, Union[NDArray[Any], List[NDArray[Any]]]] = {}
+
         q_sess_options = ort.SessionOptions()
         q_sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
-        register_custom_ops_library(q_sess_options)
-
-        if self.use_external_data_format:
-            temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.subgraph.")
-            temp_path = Path(temp_dir.name).joinpath("quant_model.onnx").as_posix()
-            model_to_save = copy.deepcopy(aug_model)
-            onnx.save(model_to_save, temp_path, save_as_external_data=True)
-            q_session = ort.InferenceSession(temp_path, q_sess_options, providers=['CPUExecutionProvider'])
-        else:
-            q_session = ort.InferenceSession(aug_model.SerializeToString(),
-                                             q_sess_options,
-                                             providers=['CPUExecutionProvider'])
+        register_custom_ops_library(q_sess_options, self.device)
+        q_session = create_infer_session_for_onnx_model(aug_model,
+                                                        q_sess_options,
+                                                        providers=self.providers,
+                                                        provider_options=self.provider_options,
+                                                        use_external_data_format=self.use_external_data_format)
 
         for i, _ in enumerate(self.qsubgraph_input_tensor_list):
             q_input_data[i] = []
@@ -381,46 +468,21 @@ class Subgraph(object):
             pass
         else:
             try:
+                # To accelerate the inference, we only run a sub-model
                 sub_aug_model = extract_sub_model(aug_model, [n.name for n in aug_model.graph.input], [q_in])
                 aug_model = sub_aug_model  # This line ensure the aug_model will not be updated if above line failed
             except Exception as e:
-                logger.warning(f"Fail to extract model because {e}, skip to extract model")
+                logger.warning(f"Fail to extract sub-model from qmodel because of {e}, full model will be used.")
                 aug_model.graph.output.extend([onnx.ValueInfoProto(name=q_in)])
 
         q_sess_options = ort.SessionOptions()
         q_sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
-
-        # Assign execute providers (If GPU is available, use GPU by default)
-        onnx_infer_device = 'CPU'
-        onnx_provider: Union[str, Tuple[str, Dict[str, int]]] = 'CPUExecutionProvider'
-
-        available_providers = ort.get_available_providers()
-        if 'ROCMExecutionProvider' in available_providers:
-            onnx_infer_device = 'ROCM'
-            onnx_provider = 'ROCMExecutionProvider'
-        elif 'CUDAExecutionProvider' in available_providers:
-            onnx_infer_device = 'CUDA'
-            onnx_provider = 'CUDAExecutionProvider'
-
-        if self.ort_infer_device.startswith('cuda'):
-            dp_decive_ids = [int(i) for i in self.ort_infer_device[5:].split(',')]
-            if 'ROCMExecutionProvider' in available_providers:
-                onnx_provider = ('ROCMExecutionProvider', {'device_id': dp_decive_ids[0]})
-            elif 'CUDAExecutionProvider' in available_providers:
-                onnx_provider = ('CUDAExecutionProvider', {'device_id': dp_decive_ids[0]})
-            else:
-                logger.warning("No GPU executive provider available, falling back to CPU")
-
-        register_custom_ops_library(q_sess_options, onnx_infer_device)
-
-        if self.use_external_data_format:
-            temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.subgraph.")
-            temp_path = Path(temp_dir.name).joinpath("quant_model.onnx").as_posix()
-            model_to_save = copy.deepcopy(aug_model)
-            onnx.save(model_to_save, temp_path, save_as_external_data=True)
-            q_session = ort.InferenceSession(temp_path, q_sess_options, providers=[onnx_provider])
-        else:
-            q_session = ort.InferenceSession(aug_model.SerializeToString(), q_sess_options, providers=[onnx_provider])
+        register_custom_ops_library(q_sess_options, self.device)
+        q_session = create_infer_session_for_onnx_model(aug_model,
+                                                        q_sess_options,
+                                                        providers=self.providers,
+                                                        provider_options=self.provider_options,
+                                                        use_external_data_format=self.use_external_data_format)
 
         # Get input data
         q_input_data: Union[NDArray[Any], List[NDArray[Any]]] = []

@@ -514,8 +514,9 @@ def auto_mixprecision(f_model: Union[str, Path, onnx.ModelProto], q_model: Union
 
     # Extract sub-graph of modules
     sg = Subgraph(f_model, q_model, use_external_data_format, dr, extra_options)
-    assert (len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(sg.f_weight_list) == len(
-        sg.f_input_data_list) == len(sg.f_output_data_list))
+
+    assert len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(
+        sg.f_weight_list), "The quantized model or float model has an incorrect number of subgraphs"
 
     if len(target_tensors) == 0 and len(
             target_indices) == 0 and l2_target is None and top1_acc_target is None and num_target <= 0:

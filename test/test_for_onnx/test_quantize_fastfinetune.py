@@ -128,6 +128,7 @@ def prepare_config():
             'OptimAlgorithm': 'adaround',
             'TargetOpType': ['Conv', 'LayerNormalization'],  # Try skipping MatMul
             'OutputQDQ': True,
+            'MemOptLevel': 0,
         }
     }
     quant_config = Config(global_quant_config=config_copy)
