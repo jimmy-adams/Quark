@@ -398,22 +398,22 @@ class TestTensorQuantize(unittest.TestCase):
     def test_search_space(self):
         search_space = SearchSpace(level1_config)
         res = search_space.get_all_configs()
-        self.assertEqual(len(res), 320)
+        self.assertEqual(len(res), 384)
         del search_space
 
         search_space = SearchSpace(level12_config)
         res = search_space.get_all_configs()
-        self.assertEqual(len(res), 320 * 64)
+        self.assertEqual(len(res), 384 * 64)
         del search_space
 
         search_space = SearchSpace(level13_config)
         res = search_space.get_all_configs()
-        self.assertEqual(len(res), 320 * 24)
+        self.assertEqual(len(res), 384 * 24)
         del search_space
 
         search_space = SearchSpace(level123_config)
         res = search_space.get_all_configs()
-        self.assertEqual(len(res), 320 * 64 * 24)
+        self.assertEqual(len(res), 384 * 64 * 24)
         del search_space
 
     def test_valid_config_keys(self,):
@@ -422,7 +422,7 @@ class TestTensorQuantize(unittest.TestCase):
         level123_config['extra_options']['FastFinetune']['nonexist_key3'] = ["nonexist_l3"]
         search_space = SearchSpace(level123_config)
         res = search_space.get_all_configs()
-        self.assertEqual(len(res), 320 * 64 * 24)
+        self.assertEqual(len(res), 384 * 64 * 24)
         del search_space
 
     # level1 test auto search

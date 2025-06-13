@@ -20,9 +20,11 @@ from typing import Union, Optional, Any, Dict, Tuple
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
+from quark.onnx.quant_utils import CachedDataReader
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.api import ModelQuantizer
 from quark.onnx.quant_utils import PowerOfTwoMethod
+from quark.onnx.calibrate import LayerWiseMethod
 from quark.onnx.operators.custom_ops import get_library_path
 
 Level1_config_keys = [
@@ -331,7 +333,7 @@ class AutoSearchConfig:
     search_space: Dict[str, Any] = {
         "calibrate_method": [
             PowerOfTwoMethod.MinMSE, PowerOfTwoMethod.NonOverflow, CalibrationMethod.MinMax, CalibrationMethod.Entropy,
-            CalibrationMethod.Percentile
+            CalibrationMethod.Percentile, LayerWiseMethod.LayerWisePercentile
         ],
         "activation_type": [QuantType.QInt8, QuantType.QInt16],
         "weight_type": [QuantType.QInt8, QuantType.QInt16],
@@ -724,7 +726,7 @@ class AutoSearch():
         self.auto_search_config = auto_search_config
         self.model_input = model_input
         self.model_output = model_output
-        self.calibration_data_reader = calibration_data_reader
+        self.calibration_data_reader = CachedDataReader(calibration_data_reader)
         self.calibration_data_path = calibration_data_path
         self.eval_dataloader = eval_dataloader if eval_dataloader is not None else calibration_data_reader
         self.searched_space: Dict[int, float] = {}
@@ -789,8 +791,7 @@ class AutoSearch():
                 f"{self.auto_search_config.search_algo} is not supported yet! return grid_search method!")
             return input_idxs
 
-    def runner(self, one_config: Dict[str, Any], data_reader: Any) -> None:
-
+    def runner(self, one_config: Dict[str, Any]) -> None:
         # step 1: set the search config to the self.config
         temp_level1_config, temp_level2_config, temp_level3_config = split_config_levels(one_config)
         if (temp_level1_config != {}) and (temp_level2_config != {}) and \
@@ -839,9 +840,10 @@ class AutoSearch():
 
         # step2: change the config and run
         quantize_start_time = time.time()
+        self.calibration_data_reader.reset_iter()
         self.quantizer.config = self.config.global_quant_config
         temp_output_path = os.path.join(self.cache_dir, f"iter_{self.iterations}.onnx")
-        self.quantizer.quantize_model(self.model_input, temp_output_path, data_reader)
+        self.quantizer.quantize_model(self.model_input, temp_output_path, self.calibration_data_reader)
         quantize_end_time = time.time()
 
         quantize_time_consumed = quantize_end_time - quantize_start_time
@@ -944,8 +946,7 @@ class AutoSearch():
 
         while not stop_flag:
             # set the initial data reader and run the config
-            data_reader_temp = copy.deepcopy(self.calibration_data_reader)
-            self.runner(all_configs[self.iterations], data_reader=data_reader_temp)
+            self.runner(all_configs[self.iterations])
             self.iterations += 1
 
             # stop condition list
