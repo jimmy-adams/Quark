@@ -45,6 +45,12 @@ if [[ -z "${branch}" ]]; then
     exit 1
 fi
 
+hardware_type=${8,,}
+if [[ -z "${hardware_type}" ]]; then
+    echo "ERROR: The input hardware_type must be set, but is not set."
+    exit 1
+fi
+
 # For HIP
 #   LOG_NONE    = 0 (default)
 #   LOG_ERROR   = 1
@@ -59,7 +65,7 @@ fi
 
 # Common functions needed by the unit test script
 source ${THIS_DIR}/utils.sh
-source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir}
+source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
 
 configure_env_vars() {
     # In the CI under the docker image based on ubuntu 20.04, we need to link
@@ -362,7 +368,7 @@ conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_versi
 
 # Set-up env for quark with ORT ${onnxruntime_version}
 # set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version>
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version}
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
 if [[ -n "${run_code_coverage}" && ("${run_code_coverage}" == "1" || "${run_code_coverage}" == "true" || "${run_code_coverage}" == "yes") ]]; then
     install_quark_from_current_src "true" ${workspace_root_dir}
 else

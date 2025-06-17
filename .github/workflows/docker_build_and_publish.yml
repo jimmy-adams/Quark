@@ -48,7 +48,7 @@ on:
         type: string
         description: "When not empty, define the type of machine to execute the unit tests on the new image (e.g., Ubuntu, ROCm, CUDA)."
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}-${{ inputs.image-name }}-${{ inputs.image-version }}-${{ inputs.accelerator-version }}-${{ inputs.image-type }}-${{ inputs.python-version }}-${{ inputs.pytorch-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.os-version }}
   cancel-in-progress: true
 
 jobs:

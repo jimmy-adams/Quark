@@ -90,4 +90,5 @@ jobs:
                               ${{ inputs.torch-version }} \
                               ${{ inputs.test-quark-component }} \
                               ${{ inputs.with-code-coverage }} \
-                              ${{ inputs.branch-name }}"
+                              ${{ inputs.branch-name }} \
+                              rocm-6.2"

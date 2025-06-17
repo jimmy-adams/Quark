@@ -28,7 +28,8 @@ apt --allow-unauthenticated update || true
 apt install -y bind9-host
 
 source ${THIS_DIR}/install_quark.sh ${python_version} \
-                                    ${workspace_root_dir}
+                                    ${workspace_root_dir} \
+                                    cpu
 cd ${workspace_root_dir}
 echo "Github Workspace: ${workspace_root_dir}"
 source ${workspace_root_dir}/tools/ci/coverity_install_quark.sh ${python_version} \

@@ -32,7 +32,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git build-essen
     conda create -n ${CONDA_ENV} python=${PYTHON_VERSION} -y && \
     conda clean -afy && \
     source /opt/conda/bin/activate ${CONDA_ENV} && \
-    source /tmp/install_torch.sh && install_torch ${PYTORCH_VERSION} && \
+    source /tmp/install_torch.sh && install_torch ${PYTORCH_VERSION} cpu && \
     source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} && \
     rm -rf /root/.cache/pip /opt/conda/pkgs/*
 
@@ -49,10 +49,10 @@ RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
         source /opt/conda/bin/activate ${CONDA_ENV} && \
         pip install --no-cache-dir setuptools wheel && \
         conda install -y -c conda-forge libstdcxx-ng && \
+        git clone https://${GIT_TOKEN}@gitenterprise.xilinx.com/AMDNeuralOpt/Quark.git /opt/amd_quark_repo && \
+        cd /opt/amd_quark_repo && \
         if [[ -n "${IS_QUARK_FROM_SOURCE}" && ( "${IS_QUARK_FROM_SOURCE}" == "1" || "${IS_QUARK_FROM_SOURCE,,}" == "true" || "${IS_QUARK_FROM_SOURCE,,}" == "yes" ) ]]; then \
             echo "Installing Quark from source..." && \
-            git clone https://${GIT_TOKEN}@gitenterprise.xilinx.com/AMDNeuralOpt/Quark.git /opt/amd_quark_repo && \
-            cd /opt/amd_quark_repo && \
             git checkout ${INCLUDE_QUARK_VERSION} && \
             pip install --no-cache-dir -e . && \
             if [[ ${IMAGE_TYPE,,} == "devel" ]]; then \
@@ -65,8 +65,24 @@ RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
                 echo "Quark cannot be installed from source when image type is 'devel'" && \
                 exit 1; \
             fi; \
-            whlname=$(curl -s --insecure "https://xcoartifactory.xilinx.com/artifactory/api/storage/uai-pip-local/com/amd/quark/${INCLUDE_QUARK_VERSION}" | grep -o 'amd_quark-.*\.whl"' | sed 's/"$//' | sort -V | tail -n 1) && \
-            wget --no-check-certificate "https://xcoartifactory.xilinx.com/artifactory/uai-pip-local/com/amd/quark/${INCLUDE_QUARK_VERSION}/${whlname}" -P /tmp && \
+            QUARK_TAG_REGEX="^(v)([0-9]{1}\.[0-9]{1})(.*)$" && \
+            if [[ $(git show-ref --verify --quiet refs/tags/${INCLUDE_QUARK_VERSION} 123>/dev/null ) || $? -eq 0  ]]; then \
+                echo "Detected Git Tag ${INCLUDE_QUARK_VERSION}" && \
+                if [[ ${INCLUDE_QUARK_VERSION} =~ ${QUARK_TAG_REGEX} ]]; then \
+                    echo "Detected branch release/${BASH_REMATCH[2]} and version ${BASH_REMATCH[2]}${BASH_REMATCH[3]} from ${INCLUDE_QUARK_VERSION} tag." && \
+                    INCLUDE_QUARK_VERSION="release/${BASH_REMATCH[2]}"; \
+                    QUARK_VERSION="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"; \
+                else \
+                    echo "Invalid Git tag for Quark. It should be vX.Y[.Z] (e.g., v0.8.1)." && \
+                    exit 1; \
+                fi; \
+                whlname=$(curl -s --insecure "https://xcoartifactory.xilinx.com/artifactory/api/storage/uai-pip-local/com/amd/quark/${INCLUDE_QUARK_VERSION}" | grep -o "amd_quark-${QUARK_VERSION}-.*\.whl" | sed 's/"$//' | sort -V | tail -n 1); \
+            else \
+                echo "Detected Git Branch ${INCLUDE_QUARK_VERSION}. Downloading latest version from it." && \
+                whlname=$(curl -s --insecure "https://xcoartifactory.xilinx.com/artifactory/api/storage/uai-pip-local/com/amd/quark/${INCLUDE_QUARK_VERSION}" | grep -o "amd_quark-.*\.whl" | sed 's/"$//' | sort -V | tail -n 1); \
+            fi; \
+            echo "Trying to download amd-quark from https://xcoartifactory.xilinx.com/artifactory/uai-pip-local/com/amd/quark/${INCLUDE_QUARK_VERSION}/${whlname}" && \
+            wget -v --no-check-certificate "https://xcoartifactory.xilinx.com/artifactory/uai-pip-local/com/amd/quark/${INCLUDE_QUARK_VERSION}/${whlname}" -P /tmp && \
             pip install --no-cache-dir --trusted-host xcoartifactory.xilinx.com /tmp/${whlname}; \
         fi; \
     else \

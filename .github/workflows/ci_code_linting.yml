@@ -42,8 +42,8 @@ jobs:
                 rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview \
                 bash -c "cd ${GITHUB_WORKSPACE} && \
                   git clean -fdx && \
-                  source ${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${python_version} ${GITHUB_WORKSPACE} && \
-                  set_conda ${python_version} ${conda_env_name} ${GITHUB_WORKSPACE} ${onnxruntime_version} ${torch_version} && \
+                  source ${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${python_version} ${GITHUB_WORKSPACE} rocm-6.2 && \
+                  set_conda ${python_version} ${conda_env_name} ${GITHUB_WORKSPACE} ${onnxruntime_version} ${torch_version} rocm-6.2 && \
                   pip install pre-commit && \
                   pre-commit run --verbose --show-diff-on-failure --color=always --all-files"
   lint-md-with-markdownlint:

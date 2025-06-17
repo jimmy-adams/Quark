@@ -8,15 +8,15 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Usage Examples:
 # to run all torch cases:
-# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 remotes/origin/main test_for_torch
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test_for_torch
 # to run all onnx cases:
-# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 remotes/origin/main test_for_onnx
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test_for_onnx
 # to run all torch and onnx cases:
-# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 remotes/origin/main
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main
 # to run all cases in a single file:
-# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 remotes/origin/main test_for_torch/test_lsq_FakeQuantize.py
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test_for_torch/test_lsq_FakeQuantize.py
 # to run a single case:
-# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 remotes/origin/main test_for_torch/test_lsq_FakeQuantize.py::test_lsq_FakeQuantize
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test_for_torch/test_lsq_FakeQuantize.py::test_lsq_FakeQuantize
 
 workspace_root_dir=${1}
 if [[ -z "${workspace_root_dir}" ]]; then
@@ -38,12 +38,17 @@ if [[ -z "${torch_version}" ]]; then
     echo "ERROR: The input torch_version must be set, but is not set."
     exit 1
 fi
-branch=${5,,}
+hardware_type=${5,,}
+if [[ -z "${hardware_type}" ]]; then
+    echo "ERROR: The input hardware_type must be set, but is not set."
+    exit 1
+fi
+branch=${6,,}
 if [[ -z "${branch}" ]]; then
     echo "ERROR: The input branch must be set, but it is not set."
     exit 1
 fi
-test_cases=${6}
+test_cases=${7}
 if [[ -z "${test_cases}" ]]; then
     echo "ERROR: The input test_cases was not set, all tests within ${workspace_root_dir}."
     exit 1
@@ -52,11 +57,11 @@ test_cases="${test_cases#*test/}"
 
 # Common functions needed by the unit test script
 source ${THIS_DIR}/ci/utils.sh
-source ${THIS_DIR}/ci/install_quark.sh ${python_version} ${workspace_root_dir}
+source ${THIS_DIR}/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
 
 # Configure conda environment
 conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version}
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
 install_quark_from_current_src "true" ${workspace_root_dir}
 pip install coverage diff-cover
 

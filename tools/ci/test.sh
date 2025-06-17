@@ -21,8 +21,14 @@ if [[ -z "${branch}" ]]; then
     exit 1
 fi
 
+hardware_type=${4,,}
+if [[ -z "${hardware_type}" ]]; then
+    echo "ERROR: The input hardware_type must be set, but is not set."
+    exit 1
+fi
+
 # Common functions needed by the unit test script
-source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir}
+source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
 
 record_env() {
     log_dir=${1}

@@ -1,0 +1,55 @@
+name: Clean nightly Docker images for Quark CI (cron)
+
+on:
+  schedule:
+    - cron: '0 0 * * 5'  # Every Friday at midnight UTC
+  workflow_dispatch:
+    inputs:
+      delete-older-than:
+        required: true
+        type: date
+        description: "Images older than this will be removed (e.g. `2025/06/16`)"
+    secrets:
+      XCOARTIFACTORY_REGISTRY:
+        required: true
+      XCOARTIFACTORY_USERNAME:
+        required: true
+      XCOARTIFACTORY_SECRET:
+        required: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
+jobs:
+  parse_workflow_inputs:
+    outputs:
+      select_delete_older_than: ${{ steps.select_delete_older_than.outputs.selected_delete_older_than }}
+
+    runs-on: [Ubuntu]
+    steps:
+    - name: Select delete_older_than date
+      id: select_delete_older_than
+      run: |
+        delete_older_than=$(date -d "7 days ago" +%Y%m%d)
+        echo "selected_delete_older_than=${{ inputs.delete-older-than || ${delete_older_than} }}" >> ${GITHUB_OUTPUT}
+        echo "Setting selected_delete_older_than=$(grep 'selected_delete_older_than' ${GITHUB_OUTPUT})"
+
+  clean-docker-images:
+    needs: parse_workflow_inputs
+    runs-on: [ Ubuntu ]
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v3
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: 3.11
+        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+    - name: Clean-up docker images older than ${{ inputs.delete-older-than }}
+      run: |
+        python manage_docker_image.py \
+          --delete-older-than ${{ needs.parse_workflow_inputs.outputs.selected_delete_older_than }} \
+          --docker-registry ${{ secrets.XCOARTIFACTORY_REGISTRY }} \
+          --docker-username=${{ secrets.XCOARTIFACTORY_USERNAME }} \
+          --docker-secret=${{ secrets.XCOARTIFACTORY_SECRET }}

@@ -83,7 +83,7 @@ jobs:
 
         quark_version_arg=""
         quark_from_source_arg=""
-        if [[ "${{ inputs.image-type }}" != "devel" ]]; then
+        if [[ "${{ inputs.image-type }}" != "base" ]]; then
           if [[ "${{ inputs.quark-from-source }}" == "true" ]]; then
             echo "Building Quark from source..."
             quark_from_source_arg="--quark-from-source "
@@ -98,8 +98,8 @@ jobs:
         else
           echo "Skipping Quark installation..."
         fi
-        echo quark_from_source_arg=${quark_from_source_arg}
-        echo quark_version_arg=${quark_version_arg}
+        echo "quark_from_source_arg=${quark_from_source_arg}" >> ${GITHUB_OUTPUT}
+        echo "quark_version_arg=${quark_version_arg}" >> ${GITHUB_OUTPUT}
 
         case "${{ inputs.accelerator-version }}" in
           cpu)
@@ -124,7 +124,7 @@ jobs:
 
         cd ${GITHUB_WORKSPACE}/tools/ci/docker
         docker_image_and_tag_file=$(mktemp)
-        python build_docker_image.py \
+        python manage_docker_image.py \
           ${quark_from_source_arg} \
           ${quark_version_arg} \
           --accelerator-version ${{ inputs.accelerator-version }} \
@@ -142,7 +142,9 @@ jobs:
     - name: Publish the Docker image
       run: |
         cd ${GITHUB_WORKSPACE}/tools/ci/docker
-        python build_docker_image.py \
+        python manage_docker_image.py \
+          ${{ steps.build_docker_image.outputs.quark_from_source_arg }} \
+          ${{ steps.build_docker_image.outputs.quark_version_arg }} \
           --skip-build \
           --push \
           --docker-registry ${{ secrets.XCOARTIFACTORY_REGISTRY }} \

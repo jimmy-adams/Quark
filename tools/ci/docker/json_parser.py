@@ -231,7 +231,7 @@ def list_supported_images() -> None:
         Example of the printed list of images:
 
     ```bash
-        python build_docker_image.py --list-supported-images
+        python manage_docker_image.py --list-supported-images
 
         ubuntu-22.04:
             Accelerator: cpu
@@ -271,3 +271,58 @@ def list_supported_images() -> None:
                         print(f"         PyTorch: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['pytorch'])}")
                         print(f"         ONNX Runtime: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['onnxruntime'])}")
                     print("")
+
+def list_remote_images(input_json: str):
+    """List all images present in the remote docker registry specified through input_json
+
+    Example of input_json:
+        ```json
+        {
+        "path": "uai-docker-local/amd_quark/20250613-rocm6.2.4-base-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04/manifest.json",
+        "type": "file",
+        "size": 2196,
+        "created": "2025-06-12T19:16:54.042-06:00",
+        "modified": "2025-06-12T19:16:54.031-06:00",
+        "sha1": "39b117b9a49004c66b5dde41a373102427af9bba",
+        "sha256": "770f504b06027cd9322108d116a009e7f514ae1198cd1e88694a87b2dc6cb7c6",
+        "md5": "28d18fbc14fcd3ceb76e69ff3397e658",
+        "props": {
+        "artifactory.content-type": [
+            "application/vnd.docker.distribution.manifest.v2+json"
+        ],
+        "docker.label.maintainer": [
+            "dl.mlsedevops@amd.com"
+        ],
+        "docker.label.org.opencontainers.image.ref.name": [
+            "ubuntu"
+        ],
+        "docker.label.org.opencontainers.image.version": [
+            "22.04"
+        ],
+        "docker.manifest": [
+            "20250613-rocm6.2.4-base-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04"
+        ],
+        "docker.manifest.digest": [
+            "sha256:770f504b06027cd9322108d116a009e7f514ae1198cd1e88694a87b2dc6cb7c6"
+        ],
+        "docker.manifest.type": [
+            "application/vnd.docker.distribution.manifest.v2+json"
+        ],
+        "docker.repoName": [
+            "amd_quark"
+        ],
+        "oci.artifact.type": [
+            "application/vnd.docker.container.image.v1+json"
+        ],
+        "sha256": [
+            "770f504b06027cd9322108d116a009e7f514ae1198cd1e88694a87b2dc6cb7c6"
+        ]
+        }
+    }
+    ```
+  """
+
+    images_json = json.loads(input_json)
+    print("Remote images found in the registry:")
+    for image_meta in images_json:
+        print(f"\t{image_meta['path'].replace('/manifest.json', '')}")

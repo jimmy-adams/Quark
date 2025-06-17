@@ -6,10 +6,11 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 install_torch() {
     torch_version=${1}       # e.g., 2.5.1 or 2.6
-    conda_env_name=${2}      # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
-    workspace_root_dir=${3}  # e.g., /root/github/quark
+    hardware_type=${2}     # e.g., cpu, cuda, rocm
+    conda_env_name=${3}      # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
+    workspace_root_dir=${4}  # e.g., /root/github/quark
 
-    echo "Installing PyTorch ${torch_version}..."
+    echo "Installing PyTorch ${torch_version} for ${hardware_type}..."
 
     if [[ -n ${workspace_root_dir} && ${workspace_root_dir} != "" ]]; then
         export HOME=${workspace_root_dir}
@@ -22,12 +23,69 @@ install_torch() {
     fi
 
     # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
-    if [[ ${torch_version} == "2.5.1" ]]; then
-        pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
-    elif [[ ${torch_version} == "2.6.0" ]]; then
-        pip install torch~=2.6.0 torchvision --index-url https://download.pytorch.org/whl/rocm6.2.4
+    if [[ ${hardware_type,,} == "rocm-6.1" ]]; then
+        echo "Installing PyTorch for ROCm"
+        if [[ ${torch_version} == "2.5.1" ]]; then
+            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.1
+        elif [[ ${torch_version} == "2.6.0" ]]; then
+            pip install torch~=2.6.0 torchvision --index-url https://download.pytorch.org/whl/rocm6.1
+        else
+            echo "Invalid pytorch version ${torch_version}"
+            exit 1
+        fi
+    elif [[ ${hardware_type,,} == "rocm-6.2" ]]; then
+        echo "Installing PyTorch for ROCm"
+        if [[ ${torch_version} == "2.5.1" ]]; then
+            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
+        elif [[ ${torch_version} == "2.6.0" ]]; then
+            pip install torch~=2.6.0 torchvision --index-url https://download.pytorch.org/whl/rocm6.2.4
+        else
+            echo "Invalid pytorch version ${torch_version}"
+            exit 1
+        fi
+    elif [[ ${hardware_type,,} == "cuda-11.8" ]]; then
+        echo "Installing PyTorch for CUDA"
+        if [[ ${torch_version} == "2.5.1" ]]; then
+            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu118
+        elif [[ ${torch_version} == "2.6.0" ]]; then
+            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu118
+        else
+            echo "Invalid pytorch version ${torch_version}"
+            exit 1
+        fi
+    elif [[ ${hardware_type} == "cuda-12.1" ]]; then
+        echo "Installing PyTorch for CUDA"
+        if [[ ${torch_version} == "2.5.1" ]]; then
+            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121
+        elif [[ ${torch_version} == "2.6.0" ]]; then
+            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu121
+        else
+            echo "Invalid pytorch version ${torch_version}"
+            exit 1
+        fi
+    elif [[ ${hardware_type} == "cuda-12.4" ]]; then
+        echo "Installing PyTorch for CUDA"
+        if [[ ${torch_version} == "2.5.1" ]]; then
+            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
+        elif [[ ${torch_version} == "2.6.0" ]]; then
+            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+        else
+            echo "Invalid pytorch version ${torch_version}"
+            exit 1
+        fi
+    elif [[ ${hardware_type} == "cpu" ]]; then
+        echo "Installing PyTorch for CPU"
+        if [[ ${torch_version} == "2.5.1" ]]; then
+            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+        elif [[ ${torch_version} == "2.6.0" ]]; then
+            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu
+        else
+            echo "Invalid pytorch version ${torch_version}"
+            exit 1
+        fi
     else
-        echo "Invalid pytorch version ${torch_version}"
+        echo "Invalid hardware type ${hardware_type}"
         exit 1
     fi
+
 }

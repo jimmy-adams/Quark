@@ -156,7 +156,7 @@ jobs:
                    ${{ inputs.test-quark-component}} \
                    ${{ inputs.with-code-coverage }} \
                    ${{ inputs.branch-name }} \
-                   ${{ inputs.debug }}"
+                   rocm-6.2"
     - name: Upload code coverage result
       if: ${{ inputs.with-code-coverage && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
       id: check_and_upload_cov

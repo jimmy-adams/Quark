@@ -16,12 +16,19 @@ if [[ -z "${workspace_root_dir}" ]]; then
     exit 1
 fi
 
+hardware_type=${3,,}
+if [[ -z "${hardware_type}" ]]; then
+    echo "ERROR: The input hardware_type must be set, but is not set."
+    exit 1
+fi
+
 set_conda() {
     python_version=${1}      # e.g., 3.10 (not 3 nor 310)
     conda_env_name=${2}      # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
     workspace_root_dir=${3}  # e.g., /root/github/quark
     onnxruntime_version=${4} # e.g., 1.19.2
     torch_version=${5}       # e.g., 2.5.1 or 2.6
+    hardware_type=${6}       # e.g., cpu, cuda-11.8, cuda-12.1, cuda-12.4, rocm-6.1, rocm-6.2
 
     export HOME=${workspace_root_dir}
     conda create -y --override-channels -c conda-forge -n ${conda_env_name} python=${python_version}
@@ -31,7 +38,7 @@ set_conda() {
 
     # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
     source ${THIS_DIR}/install_torch.sh
-    install_torch ${torch_version} ${conda_env_name} ${workspace_root_dir}
+    install_torch ${torch_version} ${hardware_type} ${conda_env_name} ${workspace_root_dir}
     pip install onnxruntime==${onnxruntime_version}
 
     pip install -r ${workspace_root_dir}/requirements.txt
