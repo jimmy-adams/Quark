@@ -33,6 +33,7 @@ jobs:
       - name: Setup Coverity for Python
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+          LOCAL_MODEL_CACHE: /scratch/local_model_cache/
         run: |
           # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
           # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of
@@ -52,10 +53,12 @@ jobs:
           -v /tools:/tools \
           -v /proj:/proj \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh 3.10 ${GITHUB_WORKSPACE} ${{ github.run_number }}"
       - name: Setup Coverity for C++
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+          LOCAL_MODEL_CACHE: /scratch/local_model_cache/
         run: |
           # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
           # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of
@@ -75,6 +78,7 @@ jobs:
           -v /tools:/tools \
           -v /proj:/proj \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh 3.10 ${GITHUB_WORKSPACE} ${{ github.run_number }}"
 
   NotifyTeams:

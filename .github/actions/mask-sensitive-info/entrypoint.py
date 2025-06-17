@@ -26,7 +26,8 @@ def main():
         if masks_list:
             print("Processing custom masks from CSV input...")
             for mask_item in masks_list:
-                add_mask(mask_item)
+                if len(mask_item) > 0:
+                    add_mask(mask_item)
 
     # Mask custom strings from line-delimited file input
     if line_delimited_file_path:
@@ -38,7 +39,7 @@ def main():
                     print(f"Processing custom masks from line-delimited file: {line_delimited_file_path}")
                     for i, line in enumerate(f):
                         mask_item = line.strip()
-                        if mask_item:
+                        if len(mask_item) > 0:
                             add_mask(mask_item)
 
             except Exception as e:

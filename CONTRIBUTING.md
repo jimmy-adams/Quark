@@ -197,7 +197,50 @@ If your code is merged into `main` or `release/*` branches, you will receive a r
 
 ## Writing documentation
 
-Quark uses [reStructuredText and Sphinx](https://www.sphinx-doc.org/en/master/usage/restructuredtext/index.html) as its markup language. Thus, ensure that the newly added documentation files are in ".rst" format.
+**Documentation format:**
+
+Quark uses [reStructuredText and Sphinx](https://www.sphinx-doc.org/en/master/usage/restructuredtext/index.html) as its markup language. Thus, ensure that the newly added documentation files are in `.rst` format.
+
+### Writing tutorials using Jupyter Notebooks
+
+Tutorials are written as Jupyter Notebooks (`.ipynb` files), and placed under `docs/source/tutorials/`.
+Quark's tutorials are transpiled to `.rst` and finally to HTML pages by Sphinx with the rest of the documentation build.
+Tutorials are published to Quark's web documentation, and appear under the Tutorials subsection in the navigation panel.
+Notebooks are also executed by the CI. This will help show code snippets that need to be updated when Quark's API is updated.
+
+* If your notebooks require `pip` packages, such as `matplotlib`, add them to the `docs/source/tutorials/requirements.txt` file.
+* Be sure to *clear the output* of any local Notebook cell executions before uploading the Notebook - the CI will run run all the cells and populate the output.
+
+#### Style Guide
+
+* The goal of tutorials is to bring first-time users into Quark, showcase what Quark's features are, and demonstrate how to use them, and explain why you might want to use features.
+* There should be a statement of what the reader will learn or achieve at the top of the tutorial.
+* Tutorials should assume the user may be a new user of Python, PyTorch, and new to quantization. Assumed knowledge should be stated at the start of the tutorial, and may link to other tutorials to do first.
+* The writing tone should be welcoming and engaging in a light fun way with a goal to stimulate interest.
+* The tutorial should get the user engaged by asking them to try different options, or use their own input. This creates emotional investment in the exercise.
+* There should be a troubleshooting subsection after technical sections.
+* The end of the tutorial should summarize key lessons, provide caveats and warnings, and raise questions which can link to other pages or tutorials.
+
+### Tutorial building
+
+Quark build is integrated with [MyST-NB](https://myst-nb.readthedocs.io/en/latest/) extension to leverage Sphinx and Docutils for compiling Jupyter Notebooks into high quality documentation formats.
+
+Because the tutorials embedded with Quark download the datasets and load models, which can take a lot of time, you can also set `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1` environment variable to skip the Jupyter tutorial build.
+By default, tutorials are not built by the CI, unless the PR itself modifies files under `quark/docs/tutorials` folder.
+
+To make the selective tutorial build to work properly, use `.. toctree-filter::` instead of `.. toctree::` directive to add a new tutorial to the documentation.
+For each jupyter notebook, prepend its file name with `:tutorials:` for the CI to recognize the page as a tutorial - and skip it when appropriate.
+This is an example
+
+```restructuredtext
+    .. toctree-filter::
+    :maxdepth: 2
+    :caption: Tutorials:
+
+    :tutorials:tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb
+```
+
+By adding `:tutorials:tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb`, the file `tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb` will be compiled as a Jupyter Notebook tutorial when `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=0` is set.
 
 ### Collapsible sections
 
@@ -237,7 +280,7 @@ Next, install the documentation build prerequisites.
 pip install --upgrade pip
 cd docs
 ./install_requirements.sh
-./build.sh
+./build_docs.sh
 ```
 
 The build processes generates ".html" pages from the `.rst` files and save them into `./_docs_build/html`.
@@ -247,7 +290,7 @@ By default, `sphinx-build` do not fail the build when warnings are raised, and a
 Common issues are headings length not matching the heading title, *.rst pages not being included by any table of content, etc.
 You can set the `QUARK_DOC_FAIL_ON_WARNING=1` environment variable to fail the documentation build when warnings are raised.
 
-The documentation builds both documentation pages under the ``./docs`` folder, but also the API pages based on Quark's source code. The latter can take several minutes to build. In case you don't need to preview the API documentation, users can run ``QUARK_SKIP_DOC_AUTOAPI=1 ./build.sh``, which will greatly reduce the build time.
+The documentation builds both documentation pages under the ``./docs`` folder, but also the API pages based on Quark's source code. The latter can take several minutes to build. In case you don't need to preview the API documentation, users can run ``QUARK_SKIP_DOC_AUTOAPI=1 ./build_docs.sh``, which will greatly reduce the build time.
 
 ## API documentation
 

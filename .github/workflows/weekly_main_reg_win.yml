@@ -154,7 +154,7 @@ jobs:
         python analyze_reg_result.py $env:LOG_DIR $env:LOG_DIR llm_MI210_accs.csv vision_MI210_accs.csv
         pip install -r "${{ github.workspace }}\docs\requirements.txt"
         Copy-Item -Path "$env:LOG_DIR\*" -Destination "./sphinx_reg_result/" -Recurse -Force
-        sphinx-build -M html sphinx_reg_result ./_docs_build/
+        sphinx-build --show-traceback -M html sphinx_reg_result ./_docs_build/
     - name: Remove conda env
       shell: powershell
       run: |

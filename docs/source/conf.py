@@ -28,7 +28,7 @@ def get_version_from_file():
         return f.read().strip()
 # -- Project information -----------------------------------------------------
 
-project = 'Quark'
+project = 'AMD Quark'
 copyright = '2024, Advanced Micro Devices, Inc'
 author = 'Advanced Micro Devices, Inc'
 
@@ -48,26 +48,21 @@ html_last_updated_fmt = datetime.now().strftime('%b %d, %Y')
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
 extensions = [
-    'myst_parser',
-    'sphinx.ext.graphviz',
     'breathe',
-    'sphinx.ext.doctest',
-    'sphinx.ext.intersphinx',
-    'sphinx.ext.todo',
-    'sphinx.ext.coverage',
-    'sphinx.ext.mathjax',
-    'sphinx.ext.ifconfig',
-    'sphinx.ext.viewcode',
-    'sphinx.ext.githubpages',
+    'myst_nb',
     'notfound.extension',
     'quark_version_substitution',
-    'quark_autoapi_build'
-	#'recommonmark',
-	#'sphinx_markdown_tables',
-	#'edit_on_github',
-    # Auto-generate section labels.
-    #'sphinx.ext.autosectionlabel',
-	#'rst2pdf.pdfbuilder'
+    'quark_autoapi_build',
+    'toctree_filter',
+    'sphinx.ext.coverage',
+    'sphinx.ext.doctest',
+    'sphinx.ext.githubpages',
+    'sphinx.ext.graphviz',
+    'sphinx.ext.intersphinx',
+    'sphinx.ext.mathjax',
+    'sphinx.ext.ifconfig',
+    'sphinx.ext.todo',
+    'sphinx.ext.viewcode',
 ]
 
 generate_autoapi_docs = "QUARK_SKIP_DOC_AUTOAPI" not in os.environ or os.environ["QUARK_SKIP_DOC_AUTOAPI"].lower() in ("0", "false", "off")
@@ -94,7 +89,7 @@ def fix_signature(app, what, name, obj, options, signature, return_annotation):
     Fixes a formatting bug in sphinx-autodoc with ``dataclasses.dataclass``'s ``default_factory`` reported in: https://github.com/sphinx-doc/sphinx/issues/10893 and https://github.com/sphinx-doc/sphinx/issues/12695.
     In case the signature contains "<" or ">", its rendering breaks with things like "~typing.Optional[~quark.torch.quantization.config.type.QuanitzationMode]" being rendered.
     This functions fixes the generated ``signature`` string and replaces the substring ``"<factory>"`` with the relevant default for each data type (``{}`` for dict, ``[]`` for list, ``""`` for string)
-    
+
     TODO: remove once https://github.com/sphinx-doc/sphinx/issues/10893 and https://github.com/sphinx-doc/sphinx/issues/12695 are fixed.
     """
     if what == "class" and is_dataclass(obj):
@@ -111,19 +106,19 @@ def fix_signature(app, what, name, obj, options, signature, return_annotation):
             else:
                 cur_idx = -1
                 default = None
-                
+
                 for type in FACTORY_TYPES:
                     idx = arg.find(type)
-                    
+
                     if idx > -1 and (cur_idx == -1 or idx < cur_idx):
                         default = FACTORY_TYPES[type]
                         break
-                
+
                 if default is None:
                     raise RuntimeError("should not happen")
-                
+
                 fixed_arg = arg.replace("<factory>", default)
-                
+
                 fixed_signature += fixed_arg
 
             if i < len(split_signature) - 1:
@@ -157,10 +152,6 @@ breathe_projects = {
 
 # Configuration for rst2pdf
 pdf_documents = [('index', u'', u'', u'AMD, Inc.'),]
-  # index - master document
-  # rst2pdf - name of the file that will be created
-  # Sample rst2pdf doc - title of the pdf
-  # Your Name - author name in the pdf
 
 # Configure 'Edit on GitHub' extension
 edit_on_github_project = '/amd/quark-documentation'
@@ -176,23 +167,6 @@ def setup(app):
     if generate_autoapi_docs:
         app.connect("autodoc-process-signature", fix_signature)
 
-# The suffix(es) of source filenames.
-# You can specify multiple suffix as a list of string:
-#
-# source_suffix = ['.rst', '.md']
-source_suffix = {
-    '.rst': 'restructuredtext',
-    #'.txt': 'restructuredtext',
-    '.md': 'markdown',
-}
-
-# For MD support
-source_parsers = {
-    #'.md': CommonMarkParser,
-	# myst_parser testing
-	#'.md':
-}
-
 # The master toctree document.
 master_doc = 'index'
 
@@ -206,7 +180,8 @@ language = 'en'
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
 # This patterns also effect to html_static_path and html_extra_path
-exclude_patterns = ['include', 'api_rst', '_build', 'Thumbs.db', '.DS_Store']
+exclude_patterns = ['include', 'api_rst', '_build', 'Thumbs.db', '.DS_Store', '**.ipynb_checkpoints']
+nitpicky = True
 
 # 'autoapi' pages are included on main index.rst by a sphinx extension (docs/source/_ext/quark_autoapi_build.py)
 # This is hacky, but needed to allow QUARK_SKIP_DOC_AUTOAPI=1 to pass without warnings during sphinx-build
@@ -367,6 +342,11 @@ if "READTHEDOCS" in os.environ:
     components = urllib.parse.urlparse(os.environ["READTHEDOCS_CANONICAL_URL"])
     notfound_urls_prefix = components.path
 
+# Tutorials build take long time. Only build it when requested
+toctree_filter_exclude = []
+if "QUARK_SPHINX_BUILD_SKIP_TUTORIALS" in os.environ:
+    toctree_filter_exclude = ['tutorials']
+
 # -- Extension configuration -------------------------------------------------
 # At the bottom of conf.py
 #def setup(app):
@@ -375,3 +355,89 @@ if "READTHEDOCS" in os.environ:
 #            'auto_toc_tree_section': 'Contents',
 #            }, True)
 #    app.add_transform(AutoStructify)
+
+## myst_nb default settings
+
+# Custom formats for reading notebook; suffix -> reader
+# nb_custom_formats = {}
+
+# Notebook level metadata key for config overrides
+# nb_metadata_key = 'mystnb'
+
+# Cell level metadata key for config overrides
+# nb_cell_metadata_key = 'mystnb'
+
+# Mapping of kernel name regex to replacement kernel name(applied before execution)
+# nb_kernel_rgx_aliases = {}
+
+# Regex that matches permitted values of eval expressions
+# nb_eval_name_regex = '^[a-zA-Z_][a-zA-Z0-9_]*$'
+
+# Execution mode for notebooks
+# nb_execution_mode = 'auto'
+
+# Path to folder for caching notebooks (default: <outdir>)
+# nb_execution_cache_path = ''
+
+# Exclude (POSIX) glob patterns for notebooks
+# nb_execution_excludepatterns = ()
+
+# Execution timeout (seconds)
+nb_execution_timeout = 7200
+
+# Use temporary folder for the execution current working directory
+# nb_execution_in_temp = False
+
+# Allow errors during execution
+# nb_execution_allow_errors = False
+
+# Raise an exception on failed execution, rather than emitting a warning
+nb_execution_raise_on_error = True
+
+# Print traceback to stderr on execution error
+nb_execution_show_tb = True
+
+# Merge stdout/stderr execution output streams
+nb_merge_streams = True
+
+# The entry point for the execution output render class (in group `myst_nb.output_renderer`)
+# nb_render_plugin = 'default'
+
+# Remove code cell source
+# nb_remove_code_source = False
+
+# Remove code cell outputs
+# nb_remove_code_outputs = False
+
+# Prompt to expand hidden code cell {content|source|outputs}
+# nb_code_prompt_show = 'Show code cell {type}'
+
+# Prompt to collapse hidden code cell {content|source|outputs}
+# nb_code_prompt_hide = 'Hide code cell {type}'
+
+# Number code cell source lines
+# nb_number_source_lines = False
+
+# Overrides for the base render priority of mime types: list of (builder name, mime type, priority)
+# nb_mime_priority_overrides = ()
+
+# Behaviour for stderr output
+# nb_output_stderr = 'show'
+
+# Pygments lexer applied to stdout/stderr and text/plain outputs
+# nb_render_text_lexer = 'myst-ansi'
+
+# Pygments lexer applied to error/traceback outputs
+# nb_render_error_lexer = 'ipythontb'
+
+# Options for image outputs (class|alt|height|width|scale|align)
+# nb_render_image_options = {}
+
+# Options for figure outputs (classes|name|caption|caption_before)
+# nb_render_figure_options = {}
+
+# The format to use for text/markdown rendering
+# nb_render_markdown_format = 'commonmark'
+
+# Javascript to be loaded on pages containing ipywidgets
+# nb_ipywidgets_js = {'https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js': {'integrity': 'sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=', 'crossorigin': 'anonymous'}, 'https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@1.0.6/dist/embed-amd.js': {'data-jupyter-widgets-cdn': 'https://cdn.jsdelivr.net/npm/', 'crossorigin': 'anonymous'}}

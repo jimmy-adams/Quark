@@ -7,7 +7,7 @@ Quark (new quantizer) documentation.
 .. code-block:: sh
 
     sh install_requirements.sh
-    sh build.sh
+    sh build_docs.sh
 
 Access the HTML documentation at ``quark/_docs_build/html/index.html``.
 

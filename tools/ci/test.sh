@@ -135,7 +135,7 @@ summarize_onnx_results() {
 turn_results_to_htmls() {
     cd ${workspace_root_dir}/tools/ci/
     cp -r ${workspace_root_dir}/logs_regression_test/* ./sphinx_reg_result/
-    sphinx-build -M html sphinx_reg_result ./_docs_build/
+    sphinx-build --show-traceback -M html sphinx_reg_result ./_docs_build/
 }
 
 verify_envs

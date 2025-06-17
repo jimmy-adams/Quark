@@ -36,7 +36,7 @@ cp docs/source/readme_for_zip.md ${target_dir}/README.md
 echo "Compiling Sphinx documentation..."
 cd docs
 ./install_requirements.sh
-./build.sh
+./build_docs.sh
 cd ..
 temp_doc_dir="_docs_build/"
 mkdir -p ${target_dir}/docs/source

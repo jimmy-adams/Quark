@@ -17,6 +17,7 @@ on:
       - 'quark/**'
       - 'docs/**'
       - '**.rst'
+      - '**.ipynb'
 
   workflow_dispatch:
 
@@ -69,7 +70,13 @@ jobs:
         run: |
           echo "Please check for spelling mistakes or add them to '.wordlist.txt' in the root of this project."
   build-docs:
-    runs-on: [Ubuntu]
+    strategy:
+      fail-fast: true
+      matrix:
+        python-version: ["3.12"]
+        onnxruntime-version: ["1.22.0"]
+        torch-version: ["2.6.0"]
+    runs-on: [Ubuntu,ROCm]
     outputs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}
     steps:
@@ -80,29 +87,59 @@ jobs:
       - name: Set python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.11'
-          check-latest: true
+          python-version: ${{ matrix.python-version }}
           token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-      - name: Install dependencies
+      - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+        id: select_cuda_gpus
         run: |
-          pip install --upgrade pip
-          cd docs
-          ./install_requirements.sh
-          cd ..
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install .
+          ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+          echo "Selected GPU IDs: ${ids}"
+          echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+      - name: Get all changed Jupyter Notebook files
+        id: changed-jupyter-notebooks-files
+        uses: actions-ext/tj-actions-changed-files@v46.0.5
+        with:
+          # Avoid using single or double quotes for multiline patterns
+          files: |
+            docs/source/tutorials/**
+      - name: List all changed Jupyter Notebook files
+        if: steps.changed-jupyter-notebooks-files.outputs.any_changed == 'true'
+        env:
+          ALL_CHANGED_FILES: ${{ steps.changed-jupyter-notebooks-files.outputs.all_changed_files }}
+        run: |
+          echo "List all the files that have changed in this PR/commit. Note this will trigger the Jupyter Notebook build step."
+          for file in ${ALL_CHANGED_FILES}; do
+            echo "${file} file was changed."
+          done
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v2
-      - name: Validate docs/source/*.rst files syntax
+      - name: Build docs with sphinx
+        env:
+          CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+          LOCAL_MODEL_CACHE: /scratch/local_model_cache/
         run: |
-          cd docs
-          QUARK_DOC_FAIL_ON_WARNING=1 ./build.sh
-          cd ..
-      - name: Build with sphinx
-        run: |
-          cd docs
-          ./build.sh
+          python_version=${{ matrix.python-version }}
+          onnxruntime_version=${{ matrix.onnxruntime-version }}
+          torch_version=${{ matrix.torch-version }}
+          conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
+          docker run \
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -v /group/amdneuralopt:/group/amdneuralopt \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' }} \
+          rocm/pytorch bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} rocm-6.2"
       - name: Save branch name for deployment
         id: save_branch_name_for_deployment
         run: |
