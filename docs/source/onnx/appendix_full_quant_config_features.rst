@@ -540,7 +540,7 @@ Quantization Configuration
       -  **DropRatio**: (Float) Specifies the ratio to drop the input
          data from the float module. It ranges from 0 to 1, 0 represents
          the input data is from the float module fully, 1 represents all
-         from quantized module. The default value is 0.5.
+         from the quantized module. The default value is 1.
       -  **MemOptLevel**: (Int) Specifies the level of memory optimization.
          Options are 0 and 1. If 0, it means no memory optimization is applied,
          which will be faster but requires more memory for caching. If 1, it
