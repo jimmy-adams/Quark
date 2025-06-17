@@ -508,6 +508,27 @@ def fake_quantize_int_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tenso
     return res
 
 
+def fake_quantize_per_channel_affine(input, scale, zero_point, axis, quant_min, quant_max):
+    """
+    Implements ``torch.fake_quantize_per_channel_affine`` (https://docs.pytorch.org/docs/stable/generated/torch.fake_quantize_per_channel_affine.html).
+
+    The function ``torch.fake_quantize_per_channel_affine`` does not support CUDA Graph, but this one does.
+    """
+    unsqueeze_slice = (None, ) * axis + (..., ) + (None, ) * (input.ndim - axis - 1)
+    scale = scale[unsqueeze_slice]
+    zero_point = zero_point[unsqueeze_slice]
+
+    # PyTorch uses an aten::mul operation to divide by the scale in its implementation: https://github.com/pytorch/pytorch/blob/v2.7.1/aten/src/ATen/native/quantized/cuda/FakeQuantizeCore.cu#L186.
+    # In order to have matching logits compared to `torch.fake_quantize_per_channel_affine`, we use an aten::div followed by an aten::mul op as well here.
+    inv_scale = 1.0 / scale
+
+    # PyTorch uses `std::nearbyint(input_val * inv_scale) + zero_point`. This may yield different results than `std::nearbyint(input_val * inv_scale + zero_point)`, one needs to be extra careful here.
+    # Reference: https://github.com/pytorch/pytorch/issues/49779.
+    q_x = torch.clamp(torch.round(input * inv_scale) + zero_point, quant_min, quant_max)
+    qdq_x = (q_x - zero_point) * scale
+    return qdq_x
+
+
 def fake_quantize_int_per_channel_affine(inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int,
                                          quant_min: int, quant_max: int, round_mode: int) -> torch.Tensor:
     inputs_type = inputs.dtype
@@ -516,7 +537,11 @@ def fake_quantize_int_per_channel_affine(inputs: torch.Tensor, scale: torch.Tens
         inputs = inputs.to(torch.float)
     if scale_type != inputs.dtype:
         scale = scale.to(inputs.dtype)
-    res = torch.fake_quantize_per_channel_affine(inputs, scale, zero_point, axis, quant_min, quant_max)
+
+    # We do not use `torch.fake_quantize_per_channel_affine` as this operator does not support CUDA Graph capture.
+    # Reference: https://github.com/pytorch/pytorch/issues/155231.
+    res = fake_quantize_per_channel_affine(inputs, scale, zero_point, axis, quant_min, quant_max)
+
     if inputs_type != res.dtype:
         res = res.to(inputs_type)
     if scale_type != scale.dtype:
@@ -545,8 +570,11 @@ def fake_quantize_int_per_group_affine(inputs: torch.Tensor, scale: torch.Tensor
         inputs = inputs.to(torch.float)
     if scale_type != inputs.dtype:
         scale = scale.to(inputs.dtype)
-    res = torch.fake_quantize_per_channel_affine(inputs, scale.reshape(-1), zero_point.reshape(-1), 0, quant_min,
-                                                 quant_max)
+
+    # We do not use `torch.fake_quantize_per_channel_affine` as this operator does not support CUDA Graph capture.
+    # Reference: https://github.com/pytorch/pytorch/issues/155231.
+    res = fake_quantize_per_channel_affine(inputs, scale.reshape(-1), zero_point.reshape(-1), 0, quant_min, quant_max)
+
     if inputs_type != res.dtype:
         res = res.to(inputs_type)
     if scale_type != scale.dtype:
@@ -918,8 +946,7 @@ def real_quantize_int_per_tensor_affine(inputs: torch.Tensor, scale: torch.Tenso
         scale = scale.to(inputs.dtype)
 
     # PyTorch uses an aten::mul operation to divide by the scale in its implementation: https://github.com/pytorch/pytorch/blob/v2.5.1/aten/src/ATen/native/quantized/cpu/kernels/QuantizedOpKernels.cpp#L2535
-    # In order to have matching logits compared to `torch.fake_quantize_per_tensor_affine`, we use an aten::mul op as well
-    # here.
+    # In order to have matching logits compared to `torch.fake_quantize_per_tensor_affine`, we use an aten::mul op as well here.
     inv_scale = 1.0 / scale
     res = torch.round(inputs * inv_scale + zero_point).clamp_(quant_min, quant_max)
 
@@ -943,8 +970,7 @@ def real_quantize_int_per_channel_affine(inputs: torch.Tensor, scale: torch.Tens
     inputs_transpose = torch.transpose(inputs, axis, -1)
 
     # PyTorch uses an aten::mul operation to divide by the scale in its implementation: https://github.com/pytorch/pytorch/blob/v2.5.1/aten/src/ATen/native/quantized/cpu/kernels/QuantizedOpKernels.cpp#L2656
-    # In order to have matching logits compared to `torch.fake_quantize_per_tensor_affine`, we use an aten::mul op as well
-    # here.
+    # In order to have matching logits compared to `torch.fake_quantize_per_tensor_affine`, we use an aten::mul op as well here.
     inv_scale = 1.0 / scale
 
     res = torch.round(inputs_transpose * inv_scale + zero_point).clamp(quant_min, quant_max)

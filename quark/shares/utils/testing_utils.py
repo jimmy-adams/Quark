@@ -4,6 +4,7 @@
 #
 
 import os
+import sys
 import unittest
 from typing import Any, Union, Optional
 import tempfile
@@ -122,3 +123,62 @@ def retry_flaky_test(max_attempts: int = 5):  # type: ignore
         return wrapper
 
     return decorator
+
+
+class PatchEverywhere:
+    """
+    Finds all occurences of ``attribute_name`` in the loaded modules and patches them with ``patch``, which can be a function, a variable, a class, etc.
+
+    :param str attribute_name: The name of attribute to patch.
+    :param Any patch: The patch for the attribute.
+    :param Optional[str] module_name_prefix: If set, only module names starting with this prefix will be considered for patching. Defaults to ``None``.
+    """
+
+    def __init__(
+        self,
+        attribute_name: str,
+        patch: Any,
+        module_name_prefix: Optional[str] = None,
+    ):
+        self.attribute_name = attribute_name
+        self.patch = patch
+        self.module_name_prefix = module_name_prefix
+
+        self.originals = {}
+        for name in list(sys.modules):
+            module = sys.modules[name]
+            if module_name_prefix is not None and not name.startswith(module_name_prefix):
+                continue
+            if hasattr(module, attribute_name):
+                self.originals[module.__name__ + attribute_name] = getattr(module, attribute_name)
+
+    def __enter__(self) -> None:
+        for name in list(sys.modules):
+            module = sys.modules[name]
+            if self.module_name_prefix is not None and not name.startswith(self.module_name_prefix):
+                continue
+            if hasattr(module, self.attribute_name):
+                setattr(module, self.attribute_name, self.patch)
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:  # type: ignore[no-untyped-def]
+        for name in list(sys.modules):
+            module = sys.modules[name]
+            if self.module_name_prefix is not None and not name.startswith(self.module_name_prefix):
+                continue
+            if hasattr(module, self.attribute_name):
+                key = module.__name__ + self.attribute_name
+                if key not in self.originals:
+                    raise ValueError(f"{key} not found in {self.originals.keys()}")
+
+                setattr(module, self.attribute_name, self.originals[key])
+
+
+def slow(test_case):  # type: ignore[no-untyped-def]
+    """
+    Decorator marking a test as slow.
+
+    Slow tests are skipped by default. Set the RUN_SLOW environment variable to a truthy value to run them.
+
+    """
+    run_slow = os.environ.get("RUN_SLOW", "0") == "1"
+    return unittest.skipUnless(run_slow, "test is slow")(test_case)

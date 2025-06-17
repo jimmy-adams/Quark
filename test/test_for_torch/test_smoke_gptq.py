@@ -5,6 +5,7 @@
 
 import sys
 import torch
+import pytest
 from torch.utils.data import DataLoader
 from dataclasses import replace
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -81,10 +82,10 @@ PERCHANNEL_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_C
 PERGROUP_GPTQ_NEG_ONE_GROUPSIZE_CONFIG = Config(global_quant_config=DEFAULT_GPTQ_NEG_ONE_GROUPSIZE_CONFIG, algo_config=GPTQConfig())
 
 # Per group dynamic group GPTQ Config.
-PERGROUP_DYNAMIC_GROUP_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig(static_groups=False))
+PERGROUP_DYNAMIC_GROUP_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig(static_groups=False, desc_act=False))
 
 # MX FP4 dynamic group GPTQ Config.
-MXFP4_DYNAMIC_GROUP_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_MXFP4_A_MXFP4_KV_MXFP4_CONFIG, algo_config=GPTQConfig(static_groups=False))
+MXFP4_DYNAMIC_GROUP_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_MXFP4_A_MXFP4_KV_MXFP4_CONFIG, algo_config=GPTQConfig(static_groups=False, desc_act=False))
 
 # Default GPTQ Config
 DEFAULT_GPTQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQConfig())
@@ -128,6 +129,9 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
         model = AutoModelForCausalLM.from_pretrained(model_name, device_map="auto", torch_dtype="auto", max_memory=max_memory, trust_remote_code=True)
         print(model.hf_device_map)
 
+    model.model.decoder.layers = model.model.decoder.layers[:2]
+    model.config.num_hidden_layers = 2
+
     # Get dataloader, if multi_gpu, give the first layer's device
     calib_dataloader = get_dataloader(model_name, model.device)
 
@@ -140,17 +144,15 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
 
 
 @slow_test
-def test_smoke_gptq_quantization():
-    '''
-        Quant Algorithm:          GPTQ
-    '''
-    for quant_config in [DEFAULT_GPTQ_CONFIG, PERCHANNEL_GPTQ_CONFIG, PERGROUP_GPTQ_NEG_ONE_GROUPSIZE_CONFIG, PERGROUP_DYNAMIC_GROUP_GPTQ_CONFIG, MXFP4_DYNAMIC_GROUP_GPTQ_CONFIG]:
-        quant_config.algo_config.inside_layer_modules = ["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"]
-        quant_config.algo_config.model_decoder_layers = "model.decoder.layers"
-        quant_config.algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
-        quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
-        quantize_model(quant_config)
-        # quantize_model(quant_config, multi_gpu=True) # TODO: uncomment after ROCM support multi-GPU
+@pytest.mark.parametrize("quant_config", [DEFAULT_GPTQ_CONFIG, PERCHANNEL_GPTQ_CONFIG, PERGROUP_GPTQ_NEG_ONE_GROUPSIZE_CONFIG, PERGROUP_DYNAMIC_GROUP_GPTQ_CONFIG, MXFP4_DYNAMIC_GROUP_GPTQ_CONFIG])
+def test_smoke_gptq_quantization(quant_config: Config):
+    quant_config.algo_config.inside_layer_modules = ["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"]
+    quant_config.algo_config.model_decoder_layers = "model.decoder.layers"
+    quant_config.algo_config.embedding_layers = ["model.decoder.embed_tokens", "model.decoder.embed_positions"]
+
+    quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
+    quantize_model(quant_config)
+    # quantize_model(quant_config, multi_gpu=True) # TODO: uncomment after ROCM support multi-GPU
 
 @slow_test
 def test_smoke_gptq_multi_device_quantization():

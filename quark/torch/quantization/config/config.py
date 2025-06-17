@@ -1833,3 +1833,9 @@ class GPTQConfig(AlgoConfig):
     static_groups: bool = True
     inside_layer_modules: List[str] = field(default_factory=list)
     model_decoder_layers: str = field(default_factory=str)
+
+    def __post_init__(self) -> None:
+        if self.desc_act and not self.static_groups:
+            raise ValueError(
+                "AMD Quark does not support using GPTQ with `desc_act=True` and `static_groups=False`. Please use `static_groups=True`, or disable `desc_act`."
+            )

@@ -210,54 +210,73 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             self.update_buffer('scale', _scale, X.device)
             self.update_buffer('zero_point', _zero_point, X.device)
 
-    def forward(self, X: torch.Tensor) -> torch.Tensor:
-        # Do observation
-        if self.is_observer_enabled:
-            self.observer.record_observed_tokens(X)
-            self.observer(X.detach())
-            self.calculate_qparams(X)
+    def fake_quantize_with_qparams(self, X: torch.Tensor, scale: torch.Tensor,
+                                   zero_point: torch.Tensor) -> torch.Tensor:
+        if isinstance(self.observer, TQTObserver):
+            X = quark.torch.kernel.tqt_quantize(  # type: ignore[attr-defined]
+                X, self.observer.log_threshold, zero_point, self.observer.domain, self.round_method)
+        elif isinstance(self.observer, LSQObserver):
+            grad_factor = 1.0 / math.sqrt(X.numel() * self.observer.quant_max)
+            X = quark.torch.kernel.lsq_quantize(  # type: ignore[attr-defined]
+                X, scale + self.observer.eps, zero_point, grad_factor, self.observer.quant_min, self.observer.quant_max,
+                self.ch_axis, self.round_method)
+        else:
+            mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
 
-        # Do fake quantize
-        if self.is_fake_quant_enabled:
-            if isinstance(self.observer, TQTObserver):
-                X = quark.torch.kernel.tqt_quantize(  # type: ignore[attr-defined]
-                    X, self.observer.log_threshold, self.zero_point, self.observer.domain, self.round_method)
-            elif isinstance(self.observer, LSQObserver):
-                grad_factor = 1.0 / math.sqrt(X.numel() * self.observer.quant_max)
-                X = quark.torch.kernel.lsq_quantize(  # type: ignore[attr-defined]
-                    X, self.observer.scale + self.observer.eps, self.observer.zero_point, grad_factor,
-                    self.observer.quant_min, self.observer.quant_max, self.ch_axis, self.round_method)
+            if self.zero_point_type == ZeroPointType.float32:
+                X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+                    self.dtype.value,
+                    X,
+                    scale,
+                    zero_point.to(torch.float),
+                    self.ch_axis,
+                    self.group_size,
+                    self.quant_min,
+                    self.quant_max,
+                    self.round_method,
+                    self.qscheme_str_name,
+                    mx_element_dtype_value,
+                )
             else:
-                mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
+                X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+                    self.dtype.value,
+                    X,
+                    scale,
+                    zero_point.to(torch.int),
+                    self.ch_axis,
+                    self.group_size,
+                    self.quant_min,
+                    self.quant_max,
+                    self.round_method,
+                    self.qscheme_str_name,
+                    mx_element_dtype_value,
+                )
 
-                if self.zero_point_type == ZeroPointType.float32:
-                    X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                        self.dtype.value,
-                        X,
-                        self.scale.to(X.device),
-                        self.zero_point.to(torch.float).to(X.device),
-                        self.ch_axis,
-                        self.group_size,
-                        self.quant_min,
-                        self.quant_max,
-                        self.round_method,
-                        self.qscheme_str_name,
-                        mx_element_dtype_value,
-                    )
-                else:
-                    X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                        self.dtype.value,
-                        X,
-                        self.scale.to(X.device),
-                        self.zero_point.to(torch.int).to(X.device),
-                        self.ch_axis,
-                        self.group_size,
-                        self.quant_min,
-                        self.quant_max,
-                        self.round_method,
-                        self.qscheme_str_name,
-                        mx_element_dtype_value,
-                    )
+        return X
+
+    def observe(self, X: torch.Tensor) -> None:
+        self.observer.record_observed_tokens(X)
+        self.observer(X.detach())
+        self.calculate_qparams(X)
+
+    def forward(self, X: torch.Tensor) -> torch.Tensor:
+        if self.is_observer_enabled:
+            self.observe(X)
+
+        if self.is_fake_quant_enabled:
+            # TODO: There should not be this mismatch for `LSQObserver` as to where
+            # scales and zero_points are held.
+            if isinstance(self.observer, LSQObserver):
+                scale = self.observer.scale
+                zero_point = self.observer.zero_point
+            else:
+                scale = self.scale  # type: ignore[assignment]
+                zero_point = self.zero_point
+
+            # TODO: do we really need the `.to(X.device)` here? Should we not expect
+            # correct device in the first place?
+            X = self.fake_quantize_with_qparams(X, scale=scale.to(X.device), zero_point=zero_point.to(X.device))
+
         assert not torch.isnan(X).any().item(), "output tensor X contains NaN!"
         return X
 

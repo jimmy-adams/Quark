@@ -33,7 +33,10 @@ logger = ScreenLogger(__name__)
 
 SAVE_ACTIVATIONS_HISTOGRAM = os.environ.get("QUARK_DEBUG_ACT_HIST", None) == "1"
 DEBUG_INPUT_PICKLE = os.environ.get("QUARK_DEBUG_INPUT_PICKLE", None)
-DEBUG_NAN = os.environ.get("QUARK_DEBUG_NAN", None)
+
+QUARK_DEBUG = os.environ.get("QUARK_DEBUG", "0") == "1"
+QUARK_GRAPH_DEBUG = os.environ.get("QUARK_GRAPH_DEBUG", "0") == "1"
+DEBUG_NAN = os.environ.get("QUARK_DEBUG_NAN", None) or QUARK_DEBUG
 
 # Selects the Q/DQ/QDQ implementation to use with mxfp4.
 # Available: "hip", "triton". Default is "hip".
