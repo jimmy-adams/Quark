@@ -24,17 +24,16 @@ concurrency:
 jobs:
   parse_workflow_inputs:
     outputs:
-      select_delete_older_than: ${{ steps.select_delete_older_than.outputs.selected_delete_older_than }}
-
+      selected_delete_older_than: ${{ steps.select_delete_older_than.outputs.selected_delete_older_than }}
     runs-on: [Ubuntu]
     steps:
     - name: Select delete_older_than date
       id: select_delete_older_than
       run: |
-        delete_older_than=$(date -d "7 days ago" +%Y%m%d)
-        echo "selected_delete_older_than=${{ inputs.delete-older-than || ${delete_older_than} }}" >> ${GITHUB_OUTPUT}
+        default_delete_older_than=$(date -d "7 days ago" +%Y%m%d)
+        echo "default_delete_older_than=${default_delete_older_than}" >> ${GITHUB_OUTPUT}
+        echo "selected_delete_older_than=${{ inputs.delete-older-than || steps.select_delete_older_than.outputs.default_delete_older_than }}" >> ${GITHUB_OUTPUT}
         echo "Setting selected_delete_older_than=$(grep 'selected_delete_older_than' ${GITHUB_OUTPUT})"
-
   clean-docker-images:
     needs: parse_workflow_inputs
     runs-on: [ Ubuntu ]
@@ -46,9 +45,15 @@ jobs:
       with:
         python-version: 3.11
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-    - name: Clean-up docker images older than ${{ inputs.delete-older-than }}
+    - name: Setup JFrog CLI
+      uses: actions-ext/setup-jfrog-cli@v3.5.3
+      env:
+        JF_URL: ${{ vars.JF_URL }}
+        JF_USER: ${{ secrets.JF_USER }}
+        JF_PASSWORD: ${{ secrets.JF_PASSWORD }}
+    - name: Clean-up docker images older than ${{ needs.parse_workflow_inputs.outputs.selected_delete_older_than }}
       run: |
-        python manage_docker_image.py \
+        python tools/ci/docker/manage_docker_image.py \
           --delete-older-than ${{ needs.parse_workflow_inputs.outputs.selected_delete_older_than }} \
           --docker-registry ${{ secrets.XCOARTIFACTORY_REGISTRY }} \
           --docker-username=${{ secrets.XCOARTIFACTORY_USERNAME }} \

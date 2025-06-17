@@ -84,7 +84,7 @@ jobs:
         echo "selected_image_version=\"${{ inputs.image-version || steps.get_current_date.outputs.current_date }}\"" >> ${GITHUB_OUTPUT}
         echo "Setting selected_image_version=$(grep 'selected_image_version' ${GITHUB_OUTPUT})"
 
-  build-base-images:
+  build-docker-images:
     needs: parse_workflow_inputs
     strategy:
       fail-fast: true

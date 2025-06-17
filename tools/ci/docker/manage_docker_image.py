@@ -275,13 +275,19 @@ def list_remote_images(docker_registry: str, image_name: str):
     json_parser.list_remote_images(result.stdout)
 
 def delete_remote_image_older_than(older_than: str, docker_registry: str, pattern: str = None):
-    logger.info(f"Trying to delete Docker images with pattern'{pattern}' older than {older_than} from {docker_registry}...")
+    pattern = pattern if pattern else ""
+    logger.info(f"Trying to delete Docker images with pattern '{pattern}' older than {older_than} from {docker_registry}...")
     _, repository_path = docker_registry.split("/", maxsplit=1) if "/" in docker_registry else ["", docker_registry]
 
-    pattern = pattern if pattern else ""
     older_than_timestamp = datetime.strptime(older_than, "%Y/%m/%d").timestamp()
     jf_rt_s_command = ["jf", "rt", "s", f"{repository_path}/{pattern}*/manifest.json"]
-    result = subprocess.run(jf_rt_s_command, check=True, capture_output = True)
+    try:
+        result = subprocess.run(jf_rt_s_command, check=True, capture_output = True)
+    except subprocess.CalledProcessError as e:
+        logger.warning(result.stdout.decode())
+        logger.error(result.stderr.decode())
+        raise
+
     images_json = json.loads(result.stdout)
     for image_meta in images_json:
         created_timestamp = datetime.fromisoformat(image_meta["created"]).timestamp()
