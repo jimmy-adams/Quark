@@ -811,7 +811,7 @@ class AutoSearch():
             for temp_level1_key in level1_keys:
                 self.config.global_quant_config.__setattr__(temp_level1_key, temp_level1_config[temp_level1_key])
             # set level3 config
-            self.config.global_quant_config.extra_options = {"FastFinetune": temp_level3_config}
+            self.config.global_quant_config.extra_options["FastFinetune"] = temp_level3_config
 
         elif (temp_level1_config != {}) and (temp_level2_config != {}) and \
                 (temp_level3_config != {}):
