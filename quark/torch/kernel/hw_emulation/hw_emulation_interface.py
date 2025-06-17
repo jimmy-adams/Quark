@@ -188,6 +188,8 @@ def scaled_fake_quantize(quant_dtype: str, inputs: torch.Tensor, scale: torch.Te
     fake_quantizers = {
         Dtype.int2.value: fake_quantize_int,
         Dtype.int4.value: fake_quantize_int,
+        Dtype.uint16.value: fake_quantize_int,
+        Dtype.int16.value: fake_quantize_int,
         Dtype.int32.value: fake_quantize_int,
         Dtype.uint4.value: fake_quantize_int,
         Dtype.int8.value: fake_quantize_int,

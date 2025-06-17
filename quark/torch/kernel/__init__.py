@@ -201,14 +201,42 @@ class ScaledFakeQuantizeFunction(Function):
             zero_point = torch.tensor(0, dtype=torch.float8_e5m2)
             quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)
             return g.op("DequantizeLinear", quantized, scale, zero_point, axis_i=axis)
-        elif quant_dtype in ["int4", "uint4", "int8", "uint8", "int32"]:
-            if (quant_min, quant_max) not in [(0, 255), (-128, 127), (-8, 7), (0, 15), (-2147483648, 2147483647)]:
+        elif quant_dtype in ["int4", "uint4", "int8", "uint8", "int16", "uint16", "int32"]:
+            if (quant_min, quant_max) not in [(0, 255), (-128, 127), (-8, 7), (0, 15), (-32768, 32767),
+                                              (-2147483648, 2147483647), (0, 65535)]:
                 raise errors.SymbolicValueError(
                     "For (quant_min, quant_max), ONNX allows only (0, 255), (-128, 127), (-8, 7) and (0, 15). "
                     f"Got ({quant_min}, {quant_max})", )
-            if quant_min == 0:
+            '''
+            As quark torch export to: QuantizeLinear -> DequantizeLinear  format
+                QuantizeLinear has less range quant range compare with DequantizeLinear
+                    op_set 19: only support: int8, uint8, float8e5m2 etc.
+                    op_set 21: support: int16, uint16 int8, uint8, float8e5m2 etc.
+
+            NOTE: quark/torch/quantization/utils.py calculate_qmin_qmax()
+            NOTE: QuantizeLinear's y_zero_point determines the quantization type.
+                int8: -128, 127
+                uint8: 0, 255
+                int4: -8, 7
+                uint4: 0, 15
+                int16: -32768, 32767    (-2**15, 2**15 - 1)
+                uint16: 0, 65535    (0, 2**16 - 1) TODO
+                int32: -2**31, 2**31 - 1
+            As a result:
+                quant_min == 0
+
+            '''
+            # NOTE torch export default op_set 19, need further change to 21>= so that can onnxruntime if int16/uint16
+            if quant_min == -32768 and quant_max == 32767:  # int16
+                zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.INT16)
+            # TODO further support uint16
+            # elif quant_min == 0 and quant_max == 65535:  # uint16
+            #     zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.UINT16)
+            elif quant_min == -2147483648 and quant_max == 2147483647:  # int32
+                zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.INT32)
+            elif quant_min == 0:  #  uint4, uint8
                 zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.UINT8)
-            else:
+            else:  # int8, int4
                 zero_point = g.op("Cast", zero_point, to_i=_C_onnx.TensorProtoDataType.INT8)
             quantized = g.op("QuantizeLinear", inputs, scale, zero_point, axis_i=axis)
             return g.op("DequantizeLinear", quantized, scale, zero_point, axis_i=axis)

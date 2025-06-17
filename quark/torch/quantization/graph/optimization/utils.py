@@ -89,5 +89,7 @@ def get_quantizer_scale_pos(quantizer: Union[ScaledFakeQuantize, FreezedScaledFa
     scale = quantizer.scale.detach().clone()
     pos = torch.log2(1 / scale).item()
     if pos % 1 != 0:
-        logger.warning("Note that Quantizer's scale: {} is not format of powof2".format(scale.item()))
+        logger.warning(
+            "Note Quantizer's scale: {} is not format of powof2, Please check whether meet demand config".format(
+                scale.item()))
     return pos

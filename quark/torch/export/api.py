@@ -5,20 +5,20 @@
 """Quark Exporting and Importing API for PyTorch."""
 
 from __future__ import annotations
+import re
 import json
-import tempfile
-from pathlib import Path
-from typing import Union, List, Dict, Tuple, Optional, Any, Callable, cast
-import dataclasses
-
 import torch
+import tempfile
+import dataclasses
+import subprocess
 import torch.nn as nn
 from tqdm import tqdm
-import subprocess
-import re
+from pathlib import Path
 from functools import partial
+from typing import Union, List, Dict, Tuple, Optional, Any, Callable, cast
 
-from quark.shares.utils.log import ScreenLogger
+from torch.distributed._tensor import distribute_tensor, Replicate, DTensor
+
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.utils import preprocess_import_info
@@ -35,10 +35,11 @@ from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer, get_real_quantizer
 import quark.torch.export.nn.modules.qparamslinear
-from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available, is_safetensors_available
 from quark.torch.export.safetensors import export_hf_model, import_hf_model
-from torch.distributed._tensor import distribute_tensor, Replicate, DTensor
+from quark.torch.export.onnx import convert_model_to_uint4_int4, export_onnx_model_optimization
 from quark.torch.utils.device import TPDeviceManager, e4m3fn_to_e4m3fnuz
+from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available, is_safetensors_available
+from quark.shares.utils.log import ScreenLogger
 
 if is_transformers_available():
     from transformers import PreTrainedModel
@@ -276,7 +277,6 @@ class ModelExporter:
             Mix quantization of int4/uint4 and int8/uint8 is not supported currently.
             In other words, if the model contains both quantized nodes of uint4/int4 and uint8/int8, this function cannot be used to export the ONNX graph.
         """
-        from quark.torch.export.onnx import convert_model_to_uint4_int4
         logger.info("Start exporting quantized onnx model ...")
 
         for module in model.modules():
@@ -293,6 +293,7 @@ class ModelExporter:
                           opset_version=opset_version,
                           do_constant_folding=do_constant_folding,
                           operator_export_type=operator_export_type)
+        export_onnx_model_optimization(onnx_path)
         if uint4_int4_flag:
             convert_model_to_uint4_int4(onnx_path)
         else:

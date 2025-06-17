@@ -36,6 +36,8 @@ def calculate_qmin_qmax(dtype: Dtype) -> tuple[Union[int, float], Union[int, flo
         return -128, 127
     elif dtype == Dtype.uint8:
         return 0, 255
+    elif dtype == Dtype.int16:
+        return -2**15, 2**15 - 1
     elif dtype == Dtype.int32:
         return -2**31, 2**31 - 1
     elif dtype == Dtype.int4:
@@ -67,6 +69,8 @@ def get_num_bits(dtype: Dtype) -> Optional[Union[int, Tuple[int, int]]]:
         return 4
     elif dtype in [Dtype.int8, Dtype.uint8]:
         return 8
+    elif dtype in [Dtype.int16, Dtype.uint16]:
+        return 16
     elif dtype in [Dtype.int32]:
         return 32
     elif dtype == Dtype.fp8_e4m3:

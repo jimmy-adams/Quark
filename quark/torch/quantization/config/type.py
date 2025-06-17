@@ -39,6 +39,8 @@ class Dtype(Enum):
 
     - `int8`: Signed 8-bit integer, range from -128 to 127.
     - `uint8`: Unsigned 8-bit integer, range from 0 to 255.
+    - `int16`: Signed 16-bit integer, range from -2**15(-32768) to 2**15 - 1(32767).
+    - `uint16`: USigned 16-bit integer, range from 0 to 65535.
     - `int32`: Signed 32-bit integer, range from -2**31 to 2**31 - 1.
     - `int4`: Signed 4-bit integer, range from -8 to 7.
     - `uint4`: Unsigned 4-bit integer, range from 0 to 15.
@@ -55,6 +57,8 @@ class Dtype(Enum):
     """
     int8 = "int8"
     uint8 = "uint8"
+    uint16 = "uint16"
+    int16 = "int16"
     int32 = "int32"
     int4 = "int4"
     uint4 = "uint4"
@@ -90,6 +94,8 @@ class Dtype(Enum):
     def to_bitwidth(self) -> int:  # pragma: no cover
         if self.value in ["int8", "uint8", "fp8_e5m2", "fp8_e4m3", "mx"]:
             return 8
+        elif self.value in ["int16", "uint16"]:
+            return 16
         elif self.value in ["int4", "uint4", "fp4"]:
             return 4
         elif self.value in ["bfloat16", "float16"]:
@@ -108,6 +114,8 @@ class Dtype(Enum):
             return torch.int8
         elif self.value in ["uint8", "fp4", "fp6_e3m2", "fp6_e2m3"]:
             return torch.uint8
+        elif self.value in ["int16", "uint16"]:
+            return torch.int16
         elif self.value == "fp8_e5m2":
             return torch.float8_e5m2
         elif self.value == "fp8_e4m3":
@@ -131,6 +139,8 @@ DTYPE_MAP = {
     torch.float8_e4m3fn: Dtype.fp8_e4m3,
     torch.float8_e5m2: Dtype.fp8_e5m2,
     torch.int32: Dtype.int32,
+    torch.int16: Dtype.int16,
+    torch.uint16: Dtype.uint16,
     torch.bfloat16: Dtype.bfloat16,
     torch.float16: Dtype.float16,
 }

@@ -320,8 +320,9 @@ class ScaledFakeQuantize(FakeQuantizeBase):
     def to_freezed_module(self) -> nn.Module:
         freezed_fake_quantize_model = FreezedScaledFakeQuantize(self.dtype, self.quant_spec)
         if self.dtype in [
-                Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.int32, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx,
-                Dtype.mx6, Dtype.mx9, Dtype.fp4, Dtype.fp6_e2m3, Dtype.fp6_e3m2, Dtype.int2
+                Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.int16, Dtype.uint16, Dtype.uint8, Dtype.int32,
+                Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.fp4, Dtype.fp6_e2m3,
+                Dtype.fp6_e3m2, Dtype.int2
         ]:
             persistent = (not self.is_dynamic) or (self.is_scale_quant and self.qscheme == QSchemeType.per_tensor)
             freezed_fake_quantize_model.register_buffer('scale', self.scale, persistent=persistent)
