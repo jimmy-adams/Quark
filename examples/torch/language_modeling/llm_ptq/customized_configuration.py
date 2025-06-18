@@ -500,7 +500,7 @@ def get_global_config(quant_scheme: str, group_size: int, scale_format: str = 'e
     elif quant_scheme == 'w_fp4_a_fp4_dynamic_per_group_sym_gs16_scale_e8m0':
         global_quant_config = QuantizationConfig(input_tensors=FP4_PER_GROUP_SYM_DYNAMIC_GS16_SPEC, weight=FP4_PER_GROUP_SYM_STATIC_GS16_SPEC)
     elif quant_scheme == 'w_mxfp4_a_mxfp6':
-        global_quant_config = QuantizationConfig(input_tensors=OCP_MXFP6_E2M3_SPEC(group_size, scale_calculation_mode, True), weight=OCP_MXFP4_SPEC(group_size, scale_calculation_mode, False))
+        global_quant_config = QuantizationConfig(input_tensors=OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, True), weight=OCP_MXFP4_SPEC(scale_calculation_mode, False))
     elif quant_scheme == 'w_int4_per_group_asym':
         global_quant_config = W_INT4_PER_GROUP_ASYM_CONFIG
         global_quant_config.weight.set_group_size(group_size)
@@ -514,9 +514,9 @@ def get_global_config(quant_scheme: str, group_size: int, scale_format: str = 'e
     elif quant_scheme == "w_fp4_per_group":
         global_quant_config = QuantizationConfig(weight=FP4_PER_GROUP_SYM_SPEC(group_size, scale_format, None, False))
     elif quant_scheme == 'w_mxfp6_e2m3_a_mxfp6_e2m3':
-        global_quant_config = QuantizationConfig(input_tensors=OCP_MXFP6_E2M3_SPEC(group_size, scale_calculation_mode, True), weight=OCP_MXFP6_E2M3_SPEC(group_size, scale_calculation_mode, False))
+        global_quant_config = QuantizationConfig(input_tensors=OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, True), weight=OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, False))
     elif quant_scheme == 'w_mxfp6_e3m2_a_mxfp6_e3m2':
-        global_quant_config = QuantizationConfig(input_tensors=OCP_MXFP6_E3M2_SPEC(group_size, scale_calculation_mode, True), weight=OCP_MXFP6_E3M2_SPEC(group_size, scale_calculation_mode, False))
+        global_quant_config = QuantizationConfig(input_tensors=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, True), weight=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, False))
     elif quant_scheme == 'w_fp6_e2m3_per_group_a_fp6_e2m3_per_group':
         global_quant_config = QuantizationConfig(input_tensors=FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True), weight=FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format, None, False))
     elif quant_scheme == 'w_fp6_e3m2_per_group_a_fp6_e3m2_per_group':

@@ -49,7 +49,7 @@ EOF
 
 if [ $? -eq 1 ]; then
     pip uninstall -y torchvision torch
-    pip install torch==2.6.0+rocm6.1 --extra-index-url https://download.pytorch.org/whl
+    pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/rocm6.1
     conda list torch
 else
     echo "No need to install torch 2.6.0"
