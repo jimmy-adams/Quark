@@ -39,6 +39,9 @@ source ./tools/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${har
 
 conda_env_name="quark_docs_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
 set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
+cd ${workspace_root_dir}/docs
+./install_requirements.sh
+pip uninstall -y amd-quark
 install_quark_from_current_src "false" ${workspace_root_dir}
 
 cd ${workspace_root_dir}

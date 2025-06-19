@@ -1,33 +1,72 @@
 #!/bin/bash
 set -e
+set -x
 
-temp_dir="temp_dist"
-mkdir -p ${temp_dir}
+python_version=${1}
+if [[ -z "${python_version}" ]]; then
+    echo "ERROR: The input python_version must be set, but is not set."
+    exit 1
+fi
+
+workspace_root_dir=${2}
+if [[ -z "${workspace_root_dir}" ]]; then
+    echo "ERROR: The input workspace_root_dir must be set, but is not set."
+    exit 1
+fi
+
+onnxruntime_version=${3}
+if [[ -z "${onnxruntime_version}" ]]; then
+    echo "ERROR: The input onnxruntime_version must be set, but is not set."
+    exit 1
+fi
+
+torch_version=${4}
+if [[ -z "${torch_version}" ]]; then
+    echo "ERROR: The input torch_version must be set, but is not set."
+    exit 1
+fi
+
+hardware_type=${5,,}
+if [[ -z "${hardware_type}" ]]; then
+    echo "ERROR: The input hardware_type must be set, but is not set."
+    exit 1
+fi
+
+package_dir=${6,,}
+if [[ -z "${package_dir}" ]]; then
+    echo "ERROR: The input package_dir must be set, but is not set."
+    exit 1
+fi
+mkdir -p ${package_dir}
 
 echo "Building Quark wheel package..."
-
 if [[ -n "${QUARK_RELEASE}" && ( "${QUARK_RELEASE}" == "1" || "${QUARK_RELEASE,,}" == "true" || "${QUARK_RELEASE,,}" == "yes" ) ]]; then
     echo "Building release wheel..."
-    QUARK_RELEASE=${QUARK_RELEASE} python setup.py bdist_wheel --dist-dir ${temp_dir}
+    QUARK_RELEASE=${QUARK_RELEASE} python setup.py sdist bdist_wheel --dist-dir ${package_dir}
     tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
 elif [[ -n "${QUARK_NIGHTLY}" && ( "${QUARK_NIGHTLY}" == "1" || "${QUARK_NIGHTLY,,}" == "true" || "${QUARK_NIGHTLY,,}" == "yes" ) ]]; then
     echo "Building nightly wheel..."
-    QUARK_NIGHTLY=${QUARK_NIGHTLY} python setup.py bdist_wheel --dist-dir ${temp_dir}
+    QUARK_NIGHTLY=${QUARK_NIGHTLY} python setup.py sdist bdist_wheel --dist-dir ${package_dir}
     tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
 else
     echo "Building regular wheel..."
-    python setup.py bdist_wheel --dist-dir ${temp_dir}
+    python setup.py sdist bdist_wheel --dist-dir ${package_dir}
     tar_base_name_regex="^[^-]+-[^-]+\+[^-]+" # "name-version+build"
 fi
 
-wheel_file=$(ls ${temp_dir}/*.whl)
+wheel_file=$(ls ${package_dir}/*.whl)
 base_name=$(basename ${wheel_file} .whl)
 tar_base_name=$(echo ${base_name} | grep -oP ${tar_base_name_regex})
 
 target_dir=${tar_base_name}
 mkdir -p ${target_dir}
 
-mv ${temp_dir}/*.whl ${target_dir}/
+# TODO: Remove the /etc/apt/sources.list.d hack
+#       W: GPG error: http://compute-artifactory.amd.com/artifactory/list/rocm-osdb-22.04-deb compute-rocm-rel-6.3
+#       InRelease: The following signatures couldn't be verified because the public key is not available: NO_PUBKEY AC344D255E48C714
+zip --version || mv /etc/apt/sources.list.d/ /etc/apt/sources.list.d.bkp && apt-get update && sudo apt-get install -y zip && mv /etc/apt/sources.list.d.bkp /etc/apt/sources.list.d
+
+cp ${package_dir}/*.whl ${target_dir}/
 
 echo "Copying examples directory..."
 cp -r examples LICENSE ${target_dir}/
@@ -35,8 +74,7 @@ cp docs/source/readme_for_zip.md ${target_dir}/README.md
 
 echo "Compiling Sphinx documentation..."
 cd docs
-./install_requirements.sh
-./build_docs.sh
+./build_docs_with_conda.sh ${python_version} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
 cd ..
 temp_doc_dir="_docs_build/"
 mkdir -p ${target_dir}/docs/source
@@ -51,6 +89,5 @@ final_tar_path="${target_dir}.zip"
 zip -r ${final_tar_path} ${target_dir}
 echo "The tar package has been created: ${final_tar_path}"
 
-rm -rf ${temp_dir}
 rm -rf ${target_dir}
 rm -rf ${temp_doc_dir}

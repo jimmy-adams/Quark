@@ -20,10 +20,22 @@ on:
         type: boolean
         required: true
         default: false
+      skip_tests:
+        description: 'Skips unit tests before publishing the wheel package and/or documentation'
+        type: boolean
+        required: true
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
   cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: 3.11
+  ONNXRUNTIME_VERSION: 1.22.0
+  PYTORCH_VERSION: 2.6.0
+  HARDWARE_TYPE: rocm-6.2
+  DOCKER_IMAGE: rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview
 
 jobs:
   parse_workflow_inputs:
@@ -31,6 +43,7 @@ jobs:
       must_overwrite_wheel: ${{ steps.get_overwrite_wheel.outputs.must_overwrite_wheel }}
       must_update_docs_only: ${{ steps.get_update_docs_only.outputs.must_update_docs_only }}
       must_upload_wheel_only: ${{ steps.get_upload_wheel_only.outputs.must_upload_wheel_only }}
+      must_skip_tests: ${{ steps.get_skip_tests.outputs.must_skip_tests }}
     runs-on: [Ubuntu]
     steps:
     - name: Validate workflow arguments
@@ -54,6 +67,11 @@ jobs:
       run: |
         echo "must_upload_wheel_only=${{ inputs.upload_wheel_only || false }}" >> ${GITHUB_OUTPUT}
         echo "Setting must_upload_wheel_only=$(grep 'must_upload_wheel_only' ${GITHUB_OUTPUT})"
+    - name: Select whether to skip unit tests
+      id: get_skip_tests
+      run: |
+        echo "must_skip_tests=${{ inputs.skip_tests || false }}" >> ${GITHUB_OUTPUT}
+        echo "Setting must_skip_tests=$(grep 'must_skip_tests' ${GITHUB_OUTPUT})"
   build_and_publish_binaries:
     if: ${{ needs.parse_workflow_inputs.outputs.must_update_docs_only == 'false' }}
     needs:
@@ -65,7 +83,7 @@ jobs:
     - name: Set python
       uses: actions/setup-python@v4
       with:
-        python-version: '>=3.10 <3.13'
+        python-version: ${{ env.PYTHON_VERSION }}
         check-latest: true
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
     - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
@@ -85,19 +103,33 @@ jobs:
         pip install --upgrade pip
         pip install setuptools wheel
     - name: Build wheel for branch ${{ github.ref_name }}
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
       run: |
+        DOCKER_RUN_CMD="docker run \
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
+
         if [[ ${{ github.ref_name }} == 'main' ]]; then
           echo "Building quark nightly package using main branch"
-          QUARK_NIGHTLY=TRUE ./tools/packaging.sh
-          QUARK_NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
+          ${DOCKER_RUN_CMD} -e QUARK_NIGHTLY=TRUE ${{ env.DOCKER_IMAGE }} bash -c "cd ${GITHUB_WORKSPACE} && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.HARDWARE_TYPE }} output_whl"
         elif [[ ${{ github.ref_type }} == "tag" || ${{ github.ref_name }} == release/* ]]; then
           echo "Building quark release package using ${{ github.ref_type }} ${{ github.ref_name }}"
-          QUARK_RELEASE=TRUE ./tools/packaging.sh
-          QUARK_RELEASE=TRUE python setup.py sdist bdist_wheel -d output_whl
+          ${DOCKER_RUN_CMD} -e QUARK_RELEASE=TRUE ${{ env.DOCKER_IMAGE }} bash -c "cd ${GITHUB_WORKSPACE} && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.HARDWARE_TYPE }} output_whl"
         elif [[ ${{ github.ref_name }} == customer/* ]]; then
           echo "Building quark package for customer drop using ${{ github.ref_type }} ${{ github.ref_name }}"
-          ./tools/packaging.sh
-          python setup.py sdist bdist_wheel -d output_whl
+          ${DOCKER_RUN_CMD} ${{ env.DOCKER_IMAGE }} bash -c "cd ${GITHUB_WORKSPACE} && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.HARDWARE_TYPE }} output_whl"
         else
           echo "Quark CI only build and upload main and release branches or tags!"
           exit 1
@@ -105,7 +137,7 @@ jobs:
     - name: Unit test to validate generated wheel
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
       # each push on release branch will trigger unit tests, so skip the unit tests here.
-      if: ${{ startsWith(github.ref_name, 'release/') == false && startsWith(github.ref_name, 'customer/') == false }}
+      if: ${{ startsWith(github.ref_name, 'release/') == false && startsWith(github.ref_name, 'customer/') == false && needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
@@ -128,7 +160,7 @@ jobs:
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e QUARK_TEST_WITH_SLOW="0" \
-        rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh 3.10 ${GITHUB_WORKSPACE} 1.21.1 2.5.1 all true ${{ github.ref_name }} rocm-6.2"
+        ${{ env.DOCKER_IMAGE }} bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} all true ${{ github.ref_name }} ${{ env.HARDWARE_TYPE }}"
     - name: Publish artifacts binaries
       env:
         REPO_ROOT: uai-pip-local/com/amd/quark
@@ -177,19 +209,29 @@ jobs:
     - name: Set python
       uses: actions/setup-python@v4
       with:
-        python-version: '>=3.10 <3.13'
+        python-version: ${{ env.PYTHON_VERSION }}
         check-latest: true
         token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
-    - name: Install dependencies
-      run: |
-        pip install --upgrade pip
-        cd docs
-        ./install_requirements.sh
-        cd ..
     - name: Build with sphinx
       run: |
-        cd docs
-        ./build_docs.sh
+        docker run \
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          -e QUARK_RELEASE=TRUE \
+          ${{ env.DOCKER_IMAGE }} \
+          bash -c "cd ${GITHUB_WORKSPACE}/docs && ./build_docs_with_conda.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.HARDWARE_TYPE }}"
+
     - name: Deploy documentation to github.com/amd/quark-documentation
       env:
         GITHUB_TOKEN: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}

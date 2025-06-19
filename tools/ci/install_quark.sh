@@ -77,7 +77,7 @@ install_quark_from_current_src() {
         pip install -e .
     else
         echo "Installing quark from locally built wheel"
-        QUARK_NIGHTLY=TRUE python setup.py sdist bdist_wheel -d output_whl
+        python setup.py sdist bdist_wheel -d output_whl
         pip install output_whl/*.whl
     fi
     export QUARK_SITE_PACKAGES_DIRECTORY=`python -c "import site; print(site.getsitepackages()[0])"`
