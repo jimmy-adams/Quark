@@ -11,6 +11,7 @@ import tempfile
 import shutil
 import functools
 import platform
+from packaging import version
 
 from .import_utils import is_torch_available, is_accelerate_available
 
@@ -68,6 +69,17 @@ def require_accelerate(test_case: Any) -> Any:  # pragma: no cover
 def require_linux(test_case: Any) -> Any:  # pragma: no cover
     """Decorator marking a test that requires Linux."""
     return unittest.skipUnless(platform.system() == "Linux", "test requires Linux")(test_case)
+
+
+def require_torch_higher_or_equal(min_version: str) -> Any:  # pragma: no cover
+    """Decorator marking a test that requires the package `torch` with a version higher or equal than `version`."""
+
+    def decorator(test_case: Any) -> Any:
+        return unittest.skipUnless(
+            version.parse(torch.__version__) >= version.parse(min_version),
+            f"test requires torch>={min_version}")(test_case)
+
+    return decorator
 
 
 def use_temporary_directory(func):  # type: ignore

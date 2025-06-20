@@ -16,6 +16,7 @@ from quark.torch import ModelExporter, ModelImporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.safetensors import _load_weights_from_safetensors
 import quark
+from quark.shares.utils.testing_utils import require_torch_higher_or_equal
 
 import tempfile
 from typing import Optional, List
@@ -103,6 +104,8 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     return quant_model
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("qscheme", [
     pytest.param(qscheme, id=str(qscheme)) for qscheme in [QSchemeType.per_tensor, QSchemeType.per_channel, QSchemeType.per_group]
 ])
@@ -171,6 +174,8 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
                 assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("qscheme", [
     pytest.param(qscheme, id=str(qscheme)) for qscheme in [QSchemeType.per_tensor, QSchemeType.per_channel, QSchemeType.per_group]
 ])
@@ -239,7 +244,8 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
                 assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
-
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("kv_cache_group", [
     pytest.param(kv_cache_group, id=str(kv_cache_group)) for kv_cache_group in [[], ["*k_proj", "*v_proj"]]
 ])
@@ -317,6 +323,8 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str], weight_format: str):
                         else:
                             assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 def test_OOM():
     model_id = "facebook/opt-125m"
     accelerate_cpu_model = get_multi_device_model(model_id)

@@ -7,6 +7,7 @@
 import torch
 import pytest
 from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig
+from quark.shares.utils.testing_utils import require_torch_higher_or_equal
 
 from torch.utils.data import DataLoader
 from dataclasses import replace
@@ -139,6 +140,8 @@ def test_load_multi_device(weight_format: str):
                 else:
                     raise RuntimeError("should not go here")
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("qscheme", [
     pytest.param(qscheme, id=str(qscheme)) for qscheme in [QSchemeType.per_tensor, QSchemeType.per_channel, QSchemeType.per_group]
 ])
@@ -305,6 +308,8 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
                 else:
                     assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("qscheme", [
     pytest.param(qscheme, id=str(qscheme)) for qscheme in [QSchemeType.per_tensor, QSchemeType.per_channel, QSchemeType.per_group]
 ])
@@ -465,7 +470,8 @@ def test_awq_import(weight_format: str):
                         else:
                             assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
-
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -529,6 +535,8 @@ def test_fp8_inp_weight_out_import(weight_format: str):
                     else:
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("kv_cache_group", [
     pytest.param(kv_cache_group, id=str(kv_cache_group)) for kv_cache_group in [[], ["*k_proj", "*v_proj"]]
 ])
@@ -875,6 +883,8 @@ def test_custom_import(model_id: str):
 
 
 # TODO: When the import function of mx is complete, this function should be upgraded to "import"
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -909,6 +919,8 @@ def test_wmxfp4_afp8_export(weight_format: str):
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -966,6 +978,8 @@ def test_wfp4_afp8_import(weight_format: str):
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -1025,6 +1039,8 @@ def test_wfp6_e2m3_afp6_e2m3_import(weight_format: str):
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -1084,6 +1100,8 @@ def test_wfp6_e3m2_afp6_e3m2_import(weight_format: str):
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -1146,6 +1164,8 @@ def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str):
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])

@@ -30,6 +30,7 @@ from typing import Optional, Tuple
 from quark.shares.utils.testing_utils import torch_device
 import argparse
 from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
 
 logger = ScreenLogger(__name__)
 MODEL_DIR = "facebook/opt-125m"
@@ -261,4 +262,11 @@ if __name__ == "__main__":
 
     # Parse arguments
     args = parser.parse_args()
-    test_eval_tp(skip_mesh = False, import_dir = args.output_dir)
+
+    # TODO: update this test for the latest Transformers version, this test broke for
+    # transformers>=4.50.
+    # TP handling in Transformers was moved from `PretrainedModel.tensor_parallel` to `integrations/tensor_parallel.py`.
+    # See https://github.com/huggingface/transformers/pull/36033.
+    # See the Quark issue #2544.
+    if not is_transformers_version_higher_or_equal("4.50"):
+        test_eval_tp(skip_mesh = False, import_dir = args.output_dir)

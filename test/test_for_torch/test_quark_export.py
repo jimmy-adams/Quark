@@ -20,9 +20,7 @@ from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, 
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch import ModelExporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-from quark.shares.utils.testing_utils import retry_flaky_test
-from quark.shares.utils.testing_utils import torch_device
-from quark.shares.utils.testing_utils import use_temporary_directory
+from quark.shares.utils.testing_utils import retry_flaky_test, torch_device, use_temporary_directory, require_torch_higher_or_equal
 
 import pytest
 import tempfile
@@ -336,6 +334,8 @@ def test_fp8_kv_cache_check():
     assert parser._fp8_kv_cache_scheme is None
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize(
     "model_dtype",
     [pytest.param(model_dtype, id=str(model_dtype)) for model_dtype in [torch.float32, torch.float16, torch.bfloat16]])
@@ -397,7 +397,8 @@ def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
                 else:
                     assert param.dtype == scale_type_to_torch[scale_type]
 
-
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @use_temporary_directory
 def test_int8_per_group(tmpdir: str):
     quant_spec = copy.deepcopy(INT8_PER_GROUP_SYM_SPEC)

@@ -5,6 +5,7 @@
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 import pytest
+from quark.shares.utils.testing_utils import require_torch_higher_or_equal
 
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig
@@ -36,6 +37,8 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     return calib_dataloader
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @require_torch_cuda
 @require_accelerate
 @pytest.mark.accelerate_test

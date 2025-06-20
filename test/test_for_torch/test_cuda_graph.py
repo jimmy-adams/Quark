@@ -17,7 +17,7 @@ from quark.torch.quantization import FP4PerGroupSpec
 from quark.testing import skip_if_no_gpu
 from quark.torch.quantization import Uint4PerGroupSpec, QuantizationConfig, Config, GPTQConfig, Uint4PerChannelSpec, OCP_MXFP4Spec
 from quark.torch.quantization.api import ModelQuantizer
-from quark.shares.utils.testing_utils import PatchEverywhere, slow, torch_device
+from quark.shares.utils.testing_utils import PatchEverywhere, slow, torch_device, require_torch_higher_or_equal
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.algorithm.gptq.gptq import fasterquant_inner_graph, record_graphs, replay_fasterquant_inner_graphs
 
@@ -192,7 +192,8 @@ def test_gptq_fasterquant_inner_correctness():
     absdiff = (res_graph - res_eager).abs()
     assert torch.equal(res_eager, res_graph), f"Max absdiff: {absdiff.max()}"
 
-
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @skip_if_no_gpu
 @pytest.mark.parametrize("act_order", [False, True])
 @pytest.mark.parametrize("dtype", ["uint4", "mxfp4"])

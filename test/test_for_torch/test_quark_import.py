@@ -19,7 +19,7 @@ from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, P
 from quark.torch import ModelExporter, ModelImporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
-from quark.shares.utils.testing_utils import torch_device, use_temporary_directory, retry_flaky_test
+from quark.shares.utils.testing_utils import torch_device, use_temporary_directory, retry_flaky_test, require_torch_higher_or_equal
 from quark.testing import slow_test
 
 model_dir = "facebook/opt-125m"
@@ -212,6 +212,8 @@ def test_awq_import(tmpdir: str):
         for ref_output, output in zip(ref_outputs[0], outputs[0]):
             assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @use_temporary_directory
 @retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU with max abs diff ~0.1.
 def test_fp8_import(tmpdir: str):
@@ -255,6 +257,8 @@ def test_fp8_import(tmpdir: str):
             else:
                 assert torch.allclose(output, ref_output, atol=1e-4)
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("kv_cache_group", [
     pytest.param(kv_cache_group, id=str(kv_cache_group)) for kv_cache_group in [[], ["*k_proj", "*v_proj"]]
 ])
@@ -317,6 +321,8 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str]):
                     else:
                         assert torch.allclose(output, ref_output, atol=1e-4)
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])
@@ -388,6 +394,8 @@ def test_fp8_kv_cache_attn_import(kv_cache_group: List[str], weight_format: str)
                         assert torch.allclose(output, ref_output, atol=1e-4)
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("weight_format", [
     pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]
 ])

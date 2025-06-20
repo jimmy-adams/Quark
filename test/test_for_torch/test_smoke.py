@@ -19,7 +19,7 @@ from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig,
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelExporter
 from quark.torch import save_params, load_params
-from quark.shares.utils.testing_utils import use_temporary_directory
+from quark.shares.utils.testing_utils import use_temporary_directory, require_torch_higher_or_equal
 from quark.testing import slow_test
 
 import tempfile
@@ -200,7 +200,8 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
     return quant_model
 
 
-
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("quant_config", [
     (DEFAULT_W_INT2_PER_GROUP_CONFIG),
     (DEFAULT_FLOAT16_CONFIG),
@@ -233,7 +234,8 @@ def test_smoke_basic_quantization(quant_config):
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
-
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("global_config,kv_config", [
     (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, FP8_PER_TENSOR_SPEC),
     (DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG, FP8_E5M2_PER_TENSOR_SPEC),
@@ -253,6 +255,8 @@ def test_smoke_kv_cache_quant(global_config, kv_config):
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("global_config,softmax_quant_spec", [
     (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, FP8_PER_TENSOR_SPEC),
 ])
@@ -271,6 +275,8 @@ def test_smoke_fp8_attn_quant(global_config, softmax_quant_spec):
                 model = quantize_model(quant_config, multi_gpu=multi_gpu)
                 exporter.export_safetensors_model(model, quant_config=quant_config)
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("global_config,observer_cls", [
     (DEFAULT_W_INT4_PER_TENSOR_CONFIG, PerTensorPercentileObserver),
     (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG, PerTensorPercentileObserver),
@@ -356,6 +362,8 @@ def test_smoke_export_quark_perchannel_safetensors(tmpdir: str):
             exporter.export_quark_model(model, quant_config=quant_config)
 
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize("global_config", [
     (DEFAULT_W_INT4_PER_TENSOR_CONFIG),
     (DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG),
@@ -379,6 +387,9 @@ def test_smoke_export_onnx(global_config):
                 model = quantize_model(quant_config, multi_gpu=multi_gpu)
                 exporter.export_onnx_model(model, input_args.to(model.device))
 
+
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 @use_temporary_directory
 def test_smoke_eager_save_load(tmpdir: str):
     '''
@@ -524,6 +535,8 @@ def set_config_for_autosmooth_rmae(algo_config):
     algo_config.compute_scale_loss = "RMAE"
     return algo_config
 
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
 def test_smoke_smooth_quant_quantization():
     '''
     Test Features:

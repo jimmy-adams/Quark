@@ -8,10 +8,9 @@ import os
 from quark.torch.export.gguf_export.tensor_convert import convert_to_gguf, convert_from_gguf
 from gguf import GGMLQuantizationType
 import pytest
-from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelExporter
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-from quark.shares.utils.testing_utils import use_temporary_directory
+from quark.shares.utils.testing_utils import use_temporary_directory, require_torch_higher_or_equal, torch_device
 
 # flake8: noqa: C901
 def generate_test_data():
@@ -198,6 +197,8 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
 
     return quant_model
 
+
+@require_torch_higher_or_equal("2.6")
 @use_temporary_directory
 def test_gguf_export(tmpdir: str):
     '''

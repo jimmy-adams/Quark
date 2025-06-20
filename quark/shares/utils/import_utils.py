@@ -62,7 +62,7 @@ def _is_package_available(pkg_name: str) -> Tuple[bool, str]:  # pragma: no cove
 
 _torch_available, _torch_version = _is_package_available("torch")  # pragma: no cover
 _accelerate_available, _ = _is_package_available("accelerate")  # pragma: no cover
-_transformers_available, _ = _is_package_available("transformers")  # pragma: no cover
+_transformers_available, _transformers_version = _is_package_available("transformers")  # pragma: no cover
 _matplotlib_available, _ = _is_package_available("matplotlib")  # pragma: no cover
 _safetensors_available, _ = _is_package_available("safetensors")  # pragma: no cover
 _triton_available, _ = _is_package_available("triton")  # pragma: no cover
@@ -78,6 +78,10 @@ def is_torch_greater_or_equal_2_5() -> bool:
 
 def is_torch_greater_or_equal_2_7() -> bool:
     return version.parse(_torch_version) >= version.parse("2.7")
+
+
+def is_transformers_version_higher_or_equal(target_version: str) -> bool:
+    return version.parse(_transformers_version) >= version.parse(target_version)
 
 
 def is_accelerate_available() -> bool:  # pragma: no cover
