@@ -195,7 +195,7 @@ jobs:
     if: ${{ needs.parse_workflow_inputs.outputs.must_upload_wheel_only == 'false' && ! startsWith(github.ref_name, 'customer/') && ( startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' )}}
     needs:
       - parse_workflow_inputs
-    runs-on: [Ubuntu]
+    runs-on: [ROCm]
     steps:
     - name: Check out Quark source code
       uses: actions/checkout@v3

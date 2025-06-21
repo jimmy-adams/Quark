@@ -39,7 +39,7 @@ if [[ -z "${package_dir}" ]]; then
 fi
 mkdir -p ${package_dir}
 
-echo "Building Quark wheel package..."
+echo "Building Quark wheel package and saving into ${package_dir} (current dir `pwd`)..."
 if [[ -n "${QUARK_RELEASE}" && ( "${QUARK_RELEASE}" == "1" || "${QUARK_RELEASE,,}" == "true" || "${QUARK_RELEASE,,}" == "yes" ) ]]; then
     echo "Building release wheel..."
     QUARK_RELEASE=${QUARK_RELEASE} python setup.py sdist bdist_wheel --dist-dir ${package_dir}
@@ -58,27 +58,28 @@ wheel_file=$(ls ${package_dir}/*.whl)
 base_name=$(basename ${wheel_file} .whl)
 tar_base_name=$(echo ${base_name} | grep -oP ${tar_base_name_regex})
 
-target_dir=${tar_base_name}
-mkdir -p ${target_dir}
-
 # TODO: Remove the /etc/apt/sources.list.d hack
 #       W: GPG error: http://compute-artifactory.amd.com/artifactory/list/rocm-osdb-22.04-deb compute-rocm-rel-6.3
 #       InRelease: The following signatures couldn't be verified because the public key is not available: NO_PUBKEY AC344D255E48C714
-zip --version || mv /etc/apt/sources.list.d/ /etc/apt/sources.list.d.bkp && apt-get update && sudo apt-get install -y zip && mv /etc/apt/sources.list.d.bkp /etc/apt/sources.list.d
-
-cp ${package_dir}/*.whl ${target_dir}/
-
-echo "Copying examples directory..."
-cp -r examples LICENSE ${target_dir}/
-cp docs/source/readme_for_zip.md ${target_dir}/README.md
+zip --version || mv /etc/apt/sources.list.d/ /etc/apt/sources.list.d.bkp && sudo apt-get update && sudo apt-get install -y zip && mv /etc/apt/sources.list.d.bkp /etc/apt/sources.list.d
 
 echo "Compiling Sphinx documentation..."
-cd docs
-./build_docs_with_conda.sh ${python_version} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
-cd ..
+(cd docs && ./build_docs_with_conda.sh ${python_version} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type})
+echo "Documentation build succeeded..."
+
+target_dir=${tar_base_name}
+mkdir -p ${target_dir}
+
+echo "Copying wheel package..."
+cp -v ${package_dir}/*.whl ${target_dir}/
+
+echo "Copying examples directory..."
+cp -rv examples LICENSE ${target_dir}/
+cp -v docs/source/readme_for_zip.md ${target_dir}/README.md
+
 temp_doc_dir="_docs_build/"
 mkdir -p ${target_dir}/docs/source
-cp -r ${temp_doc_dir}* ${target_dir}/docs/
+cp -rv ${temp_doc_dir}* ${target_dir}/docs/
 if [ -n "${QUARK_RELEASE}" ]; then
     echo "Removing internal directories for release package..."
     find "${target_dir}" -type d -name 'internal*' -print -exec rm -r {} +
