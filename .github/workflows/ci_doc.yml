@@ -20,6 +20,12 @@ on:
       - '**.ipynb'
 
   workflow_dispatch:
+    inputs:
+      force_jupyter_notebook_build:
+        description: 'Force Jupyter Notebook build. By default, the notebooks are only built when they are modified to save build time.'
+        type: boolean
+        required: true
+        default: false
 
 permissions:  # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
   contents: write
@@ -36,6 +42,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  parse_workflow_inputs:
+    outputs:
+      must_force_jupyter_notebook_build: ${{ steps.get_force_jupyter_notebook_build.outputs.must_force_jupyter_notebook_build }}
+    runs-on: [Ubuntu]
+    steps:
+    - name: Select whether to force Jupyter Notebook build
+      id: get_force_jupyter_notebook_build
+      run: |
+        echo "must_force_jupyter_notebook_build=${{ inputs.force_jupyter_notebook_build || false }}" >> ${GITHUB_OUTPUT}
+        echo "Setting must_force_jupyter_notebook_build=$(grep 'must_force_jupyter_notebook_build' ${GITHUB_OUTPUT})"
   lint-md-with-markdownlint:
     name: "Markdown"
     runs-on: [Ubuntu]
@@ -70,6 +86,8 @@ jobs:
         run: |
           echo "Please check for spelling mistakes or add them to '.wordlist.txt' in the root of this project."
   build-docs:
+    needs:
+      - parse_workflow_inputs
     strategy:
       fail-fast: true
       matrix:
@@ -138,7 +156,7 @@ jobs:
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' }} \
+          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' && ! needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build }} \
           rocm/pytorch bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} rocm-6.2"
       - name: Save branch name for deployment
         id: save_branch_name_for_deployment
