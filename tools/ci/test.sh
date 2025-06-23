@@ -138,7 +138,7 @@ turn_results_to_htmls() {
     pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme
     cd ${workspace_root_dir}/tools/ci/
     cp -r ${workspace_root_dir}/logs_regression_test/* ./sphinx_reg_result/
-    sphinx-build --show-traceback -b html sphinx_reg_result ./_docs_build/
+    sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback
 }
 
 verify_envs
