@@ -17,7 +17,8 @@ from torch.utils.data import DataLoader
 from quark.torch.algorithm.awq.scale import apply_scale
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_linears, get_op_name, move_to_device)
-from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, get_layers_for_scaling, init_device_map
+from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, get_layers_for_scaling, \
+                                                init_device_map, reset_model_kv_cache
 from quark.torch.quantization.utils import clear_memory
 from tqdm import tqdm
 if TYPE_CHECKING:
@@ -53,9 +54,8 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             self.num_key_value_heads = -1
 
     def apply(self) -> None:
-        if hasattr(self.model, "config"):
-            forward_pass_use_cache = self.model.config.use_cache
-            self.model.config.use_cache = False
+
+        forward_pass_use_cache = reset_model_kv_cache(self.model, use_cache=False)
 
         for i in tqdm(range(len(self.modules)), desc="SmoothQuant"):
             # [STEP 1]: Get layer, extract linear modules, extract act scales
@@ -67,7 +67,10 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             assert self.scaling_layers is not None
             module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
                                                                          self.module_kwargs, self.scaling_layers)
-            scales_list = [self._search_best_scale(self.modules[i], act_scales, **layer) for layer in module_config]
+            scales_list = [
+                scales for layer in module_config
+                if (scales := self._search_best_scale(self.modules[i], act_scales, **layer)) is not None
+            ]
             apply_scale(self.modules[i],
                         scales_list,
                         input_feat_dict=None,
@@ -76,8 +79,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
                         num_key_value_heads=self.num_key_value_heads)
             clear_memory()
 
-        if hasattr(self.model, "config"):
-            self.model.config.use_cache = forward_pass_use_cache
+        reset_model_kv_cache(self.model, use_cache=forward_pass_use_cache)
 
     @torch.no_grad()
     def _search_best_scale(self,
@@ -156,12 +158,9 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         assert self.model_decoder_layers is not None
         modules = get_model_layers(self.model, self.model_decoder_layers)
 
-        if hasattr(self.model, "config"):
-            forward_pass_use_cache = self.model.config.use_cache
-            self.model.config.use_cache = False
+        forward_pass_use_cache = reset_model_kv_cache(self.model, use_cache=False)
         modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
 
-        if hasattr(self.model, "config"):
-            self.model.config.use_cache = forward_pass_use_cache
+        reset_model_kv_cache(self.model, use_cache=forward_pass_use_cache)
 
         return modules, layer_kwargs, inputs

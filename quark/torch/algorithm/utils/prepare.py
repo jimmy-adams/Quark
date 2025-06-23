@@ -11,6 +11,10 @@ from torch.utils.data import DataLoader
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.module import get_nested_attr_from_module, get_device
 import inspect
+import fnmatch
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
@@ -58,7 +62,7 @@ def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
     for sample in samples:
         if isinstance(sample, torch.Tensor):
             try:
-                model(sample.to(cur_layer_device))
+                model(sample.to(cur_layer_device), use_cache=False)
             except ValueError:  # work with early exit
                 pass
         else:
@@ -99,13 +103,10 @@ def move_embed(model: nn.Module, embedding_layer_name_list: List[str], device: U
 
 def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module_kwargs: Dict[str, Any],
                            scaling_layers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    layers: List[Dict[str, Any]] = []
-    has_kwargs = True  # For first layer from module, input kwargs.
 
-    for layer in scaling_layers:
-        if layer[
-                'inp'] in input_feat:  # for moe models that skip unselected moe layers, unselected moe layers have not "inp"
-
+    def get_dense_layers(module: nn.Module, input_feat: Dict[str, Any], module_kwargs: Dict[str, Any],
+                         layer: Dict[str, Any], layers: List[Dict[str, Any]], has_kwargs: bool) -> bool:
+        if layer['inp'] in input_feat:  # hooked inputs
             linear_layers = []
             for i in range(len(layer['layers'])):
                 linear_layers.append(get_nested_attr_from_module(module, layer['layers'][i]))
@@ -126,6 +127,48 @@ def get_layers_for_scaling(module: nn.Module, input_feat: Dict[str, Any], module
                 has_kwargs = False
 
             layers.append(layer_dict)
+
+        return has_kwargs
+
+    def get_moe_down_proj_layers(module: nn.Module, input_feat: Dict[str, Any], module_kwargs: Dict[str, Any],
+                                 matched_layers: List[str], layers: List[Dict[str, Any]]) -> None:
+        for i in range(len(matched_layers)):
+            prefix = '.'.join(matched_layers[i].split('.')[:-1])  # feed_forward.experts.0.up_proj
+            linear_layer = get_nested_attr_from_module(module, matched_layers[i])
+
+            # pre_layer
+            prev_op = get_nested_attr_from_module(module, prefix + '.' + layer['prev_op'])
+
+            inp = input_feat[prefix + '.' + layer['inp']]
+
+            layer_dict = dict(
+                prev_op=prev_op,
+                layers=[linear_layer],
+                inp=inp,
+            )
+
+            layers.append(layer_dict)
+
+    layers: List[Dict[str, Any]] = []
+    has_kwargs = True  # For first layer from module, input kwargs.
+
+    for layer in scaling_layers:
+        try:  # dense
+            _ = get_nested_attr_from_module(module, layer['layers'][0])  # check is_moe
+            has_kwargs = get_dense_layers(module, input_feat, module_kwargs, layer, layers, has_kwargs)
+
+        except (AttributeError, KeyError):  # moe
+            if fnmatch.filter(input_feat.keys(), "*" + layer['inp']):  # moe: gate|up|down_proj
+                # match layers
+                matched_layers = []
+                for layer_name in layer['layers']:
+                    matched_layers += fnmatch.filter(input_feat.keys(), "*" + layer_name)
+
+                try:
+                    get_moe_down_proj_layers(module, input_feat, module_kwargs, matched_layers, layers)
+
+                except (AttributeError, KeyError):  # no matched patten
+                    logger.warning(f"Skip smoothing this layer as no matched pattern is found for {layer}.")
 
     return layers
 
@@ -155,13 +198,24 @@ def init_device_map(model: nn.Module) -> dict[str, torch.device]:
     return k_name_v_device
 
 
+def reset_model_kv_cache(model: nn.Module, use_cache: bool = False) -> bool:
+    forward_pass_use_cache = True
+    if hasattr(model, "config") and hasattr(model.config, "use_cache"):
+        forward_pass_use_cache = model.config.use_cache
+        model.config.use_cache = use_cache
+    elif hasattr(model, "config") and hasattr(model.config, "text_config") \
+            and hasattr(model.config.text_config, "use_cache"):
+        forward_pass_use_cache = model.config.text_config.use_cache
+        model.config.text_config.use_cache = use_cache
+    return forward_pass_use_cache
+
+
 def init_blockwise_algo(
         model: nn.Module, model_decoder_layers: Optional[str],
         data_loader: DataLoader[torch.Tensor]) -> Tuple[nn.ModuleList, Dict[str, Any], List[torch.Tensor]]:
     assert model_decoder_layers is not None
     modules = get_model_layers(model, model_decoder_layers)
-    forward_pass_use_cache = model.config.use_cache
-    model.config.use_cache = False
+    forward_pass_use_cache = reset_model_kv_cache(model, use_cache=False)
     modules, layer_kwargs, inputs = cache_model_inps(model, modules, data_loader)
-    model.config.use_cache = forward_pass_use_cache
+    reset_model_kv_cache(model, use_cache=forward_pass_use_cache)
     return modules, layer_kwargs, inputs

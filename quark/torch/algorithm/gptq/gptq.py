@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from quark.torch.quantization.config.config import GPTQConfig
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_quant_linears, move_to_device)
-from quark.torch.algorithm.utils.prepare import init_device_map, init_blockwise_algo
+from quark.torch.algorithm.utils.prepare import init_device_map, init_blockwise_algo, reset_model_kv_cache
 from quark.torch.algorithm.blockwise_tuning.blockwise_utils import block_forward
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.shares.utils.log import ScreenLogger
@@ -595,9 +595,7 @@ class GptqProcessor(BaseAlgoProcessor):
         num_batches = len(self.inps)
         layer_inputs = [inp for inp in self.inps]
         layer_outputs: List[torch.Tensor] = []
-        forward_pass_use_cache = self.model.config.use_cache
-        self.model.config.use_cache = False
-
+        forward_pass_use_cache = reset_model_kv_cache(self.model, use_cache=False)
         for i in tqdm(range(len(self.modules)), desc="GPTQ"):
             logger.info(f"Start quantizing layer {i + 1}/{len(self.modules)}")
             layer = self.modules[i]
@@ -608,6 +606,7 @@ class GptqProcessor(BaseAlgoProcessor):
                 force_layer_back_to_cpu = True
             cur_layer_device = get_device(layer) if not get_device(layer) == META else layer._hf_hook.execution_device
 
+            # full.keys: ['self_attn.k_proj', 'feed_forward.experts.0.gate_proj', 'feed_forward.experts.1.gate_proj', ...]
             full = get_named_quant_linears(layer)
             assert self.inside_layer_modules is not None
             inside_layer_modules: List[str] = self.inside_layer_modules
@@ -619,12 +618,14 @@ class GptqProcessor(BaseAlgoProcessor):
                 else:
                     new_key = key
                 full_copy[new_key] = value
-            assert sorted(list(full_copy.keys())) == sorted(inside_layer_modules)
             full = copy.copy(full_copy)
 
+            # inside_layer_modules: ['self_attn.k_proj', 'down_proj', ...]
             for names in inside_layer_modules:
-                # subset = {names: full[names]}
-                matched_names = fnmatch.filter(full.keys(), names)
+                # support both dense and moe layers
+                matched_names = fnmatch.filter(
+                    full.keys(), "*" + names
+                )  # e.g., 'self_attn.k_proj' <- '*self_attn.k_proj', 'feed_forward.experts.0.down_proj' <- '*down_proj'
                 subset = {name: full[name] for name in matched_names}
 
                 gptq = {}
@@ -678,4 +679,4 @@ class GptqProcessor(BaseAlgoProcessor):
             if not self.use_cuda_graphs:
                 clear_memory()
 
-        self.model.config.use_cache = forward_pass_use_cache
+        reset_model_kv_cache(self.model, use_cache=forward_pass_use_cache)

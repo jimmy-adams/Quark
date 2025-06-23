@@ -16,7 +16,7 @@ from tqdm import tqdm
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_quant_linears, get_moe_layers
 from quark.torch.algorithm.awq.scale import apply_scale
-from quark.torch.algorithm.utils.prepare import cache_model_inps
+from quark.torch.algorithm.utils.prepare import cache_model_inps, reset_model_kv_cache
 import functools
 from collections import defaultdict
 from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_model_layers, init_device_map
@@ -77,7 +77,10 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
             # [STEP 2]: Compute and apply scale list
             module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
                                                                          self.module_kwargs, self.scaling_layers)
-            scales_list = [self._search_best_scale(self.modules[i], **layer) for layer in module_config]
+            scales_list = [
+                scales for layer in module_config
+                if (scales := self._search_best_scale(self.modules[i], **layer)) is not None
+            ]
             apply_scale(self.modules[i],
                         scales_list,
                         input_feat_dict=None,
@@ -289,14 +292,13 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[Any]]:
         modules = get_model_layers(self.model, self.model_decoder_layers)
-        forward_pass_use_cache = self.model.config.use_cache
-        self.model.config.use_cache = False
+        forward_pass_use_cache = reset_model_kv_cache(self.model, use_cache=False)
         for i in range(len(modules)):
             if i > 0:
                 modules[i] = modules[i].to("cpu")
         clear_memory()
         modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
-        self.model.config.use_cache = forward_pass_use_cache
+        reset_model_kv_cache(self.model, use_cache=forward_pass_use_cache)
         return modules, layer_kwargs, inputs
 
     def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:

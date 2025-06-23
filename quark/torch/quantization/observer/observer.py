@@ -199,6 +199,7 @@ class UniformScalingObserver(ObserverBase):
                                        max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         min_val_neg = torch.min(min_val, torch.zeros_like(min_val))
         max_val_pos = torch.max(max_val, torch.zeros_like(max_val))
+        self.eps = self.eps.to(min_val.dtype).to(min_val.device)
 
         device = min_val_neg.device
         scale = torch.ones(min_val_neg.size(), dtype=torch.float32, device=device)
@@ -207,6 +208,7 @@ class UniformScalingObserver(ObserverBase):
         amax = torch.maximum(torch.abs(min_val_neg), torch.abs(max_val_pos))
         _, max_norm = calculate_qmin_qmax(self.dtype)
         scale = amax / max_norm
+        scale = scale.masked_fill(scale == 0.0, self.eps)
         return scale.to(self.scale_torch_dtype), zero_point
 
     def calculate_fp4_quant_parameters(self, min_val: torch.Tensor,

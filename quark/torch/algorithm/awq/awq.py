@@ -19,7 +19,7 @@ from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
 from quark.torch.algorithm.utils.prepare import cache_model_inps
 import functools
 from collections import defaultdict
-from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_model_layers, init_device_map
+from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_model_layers, init_device_map, reset_model_kv_cache
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 import inspect
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
@@ -74,7 +74,10 @@ class AwqProcessor(BaseAlgoProcessor):
             # [STEP 2]: Compute and apply scale list
             module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
                                                                          self.module_kwargs, self.scaling_layers)
-            scales_list = [self._search_best_scale(self.modules[i], **layer) for layer in module_config]
+            scales_list = [
+                scales for layer in module_config
+                if (scales := self._search_best_scale(self.modules[i], **layer)) is not None
+            ]
             apply_scale(self.modules[i],
                         scales_list,
                         input_feat_dict=input_feat,
@@ -351,10 +354,9 @@ class AwqProcessor(BaseAlgoProcessor):
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[Any]]:
         modules = get_model_layers(self.model, self.model_decoder_layers)
-        forward_pass_use_cache = self.model.config.use_cache
-        self.model.config.use_cache = False
+        forward_pass_use_cache = reset_model_kv_cache(self.model, use_cache=False)
         modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
-        self.model.config.use_cache = forward_pass_use_cache
+        reset_model_kv_cache(self.model, use_cache=forward_pass_use_cache)
         return modules, layer_kwargs, inputs
 
     def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:

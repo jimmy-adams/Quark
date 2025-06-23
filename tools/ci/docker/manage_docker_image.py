@@ -294,7 +294,7 @@ def delete_remote_image_older_than(older_than: str, docker_registry: str, patter
         if created_timestamp < older_than_timestamp:
             delete_remote_image(docker_registry, image_meta["path"].replace("/manifest.json", ""))
         else:
-            logger.info(f"Skipping deletion of {image_meta['path'].replace('/manifest.json','')}")
+            logger.info(f"Skipping deletion of {image_meta['path'].replace('/manifest.json', '')}")
 
 def main():
 
