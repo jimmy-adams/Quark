@@ -1593,10 +1593,6 @@ class SmoothQuantConfig(PreQuantOptConfig):
     scale_clamp_min: float = 1e-3
     scaling_layers: List[Dict[str, str]] = field(default_factory=list)
     model_decoder_layers: str = ""
-    # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
-    # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
-    num_attention_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
-    num_key_value_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
 
 
 @dataclass
@@ -1741,10 +1737,6 @@ class AutoSmoothQuantConfig(AlgoConfig):
     scaling_layers: Optional[List[Dict[str, str]]] = None
     model_decoder_layers: Optional[str] = None
     compute_scale_loss: Optional[str] = "MSE"
-    # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
-    # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
-    num_attention_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
-    num_key_value_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
 
 
 @dataclass
@@ -1787,10 +1779,6 @@ class AWQConfig(AlgoConfig):
     name: str = "awq"
     scaling_layers: List[Dict[str, str]] = field(default_factory=list)
     model_decoder_layers: str = field(default_factory=str)
-    # For GQA models, num_attention_heads and num_key_value_heads must be set in config file,
-    # otherwise o_project in GQA will not be smoothed (other linears are still smoothed).
-    num_attention_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
-    num_key_value_heads: int = -1  # o_project in GQA will not be smoothed if num_attention_heads is not set in config file.
 
 
 @dataclass

@@ -19,6 +19,7 @@ from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import (get_device, get_named_linears, get_op_name, move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, get_layers_for_scaling, \
                                                 init_device_map, reset_model_kv_cache
+from quark.torch.algorithm.utils.utils import get_num_attn_heads_from_model
 from quark.torch.quantization.utils import clear_memory
 from tqdm import tqdm
 if TYPE_CHECKING:
@@ -44,14 +45,11 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         self.scaling_layers = quant_algo_config.scaling_layers
         self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
-        if hasattr(quant_algo_config, "num_attention_heads"):
+        if hasattr(quant_algo_config, "num_attention_heads") and hasattr(quant_algo_config, "num_key_value_heads"):
             self.num_attention_heads = quant_algo_config.num_attention_heads
-        else:
-            self.num_attention_heads = -1
-        if hasattr(quant_algo_config, "num_key_value_heads"):
             self.num_key_value_heads = quant_algo_config.num_key_value_heads
         else:
-            self.num_key_value_heads = -1
+            self.num_attention_heads, self.num_key_value_heads = get_num_attn_heads_from_model(model)
 
     def apply(self) -> None:
 

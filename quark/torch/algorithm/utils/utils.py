@@ -51,3 +51,19 @@ def set_device_map(model: nn.Module, device_map: Dict[str, Any]) -> nn.Module:
                 module.to(torch.device(device_map[name])) if isinstance(device_map[name], int) else model.to(
                     device_map[name])
     return model
+
+
+def get_num_attn_heads_from_model(model: nn.Module) -> Tuple[int, int]:
+    num_attention_heads, num_key_value_heads = -1, -1
+    if hasattr(model, "config"):
+        if hasattr(model.config, "num_attention_heads") and hasattr(
+                model.config, "num_key_value_heads"):  # llm: llama, qwen, deepseek, chatglm, grok, dbrx, ...
+            num_attention_heads = model.config.num_attention_heads
+            num_key_value_heads = model.config.num_key_value_heads
+        elif hasattr(model.config, "text_config"):  # vlm: llama4, mllama
+            if hasattr(model.config.text_config, "num_attention_heads") and hasattr(model.config.text_config,
+                                                                                    "num_key_value_heads"):
+                num_attention_heads = model.config.text_config.num_attention_heads
+                num_key_value_heads = model.config.text_config.num_key_value_heads
+
+    return num_attention_heads, num_key_value_heads
