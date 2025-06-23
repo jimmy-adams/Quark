@@ -33,7 +33,8 @@ from .quant_utils import (
     PowerOfTwoMethod, customqdq_to_contribqdq, skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version,
     check_opset_version, check_qdq_model, print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32,
     get_eltwise_op, get_fake_tensor_range, match_exclude_subgraphs, check_model_is_fp16, remove_qdq_op_type,
-    annotate_op_type, cache_onnx_model_and_infer_shapes, save_onnx_model_with_external_data, get_all_nodes_to_exclude)
+    annotate_op_type, cache_onnx_model_and_infer_shapes, save_onnx_model_with_external_data, get_all_nodes_to_exclude,
+    save_tensors_range, load_tensors_range)
 from .mprecision.auto_mixprecision import auto_mixprecision
 from .finetuning.fast_finetune import fast_finetune
 
@@ -156,6 +157,8 @@ def quantize_static(
     if extra_options is None:
         extra_options = {}
 
+    tensors_range_file = extra_options.get("TensorsRangeFile", None)
+
     if not use_external_data_format:
         if float_model.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
             use_external_data_format = True
@@ -246,7 +249,9 @@ def quantize_static(
     skip_calibration = False
     if extra_options.get("UseMatMulNBits", False) or (activation_type in [
             ExtendedQuantType.QBFloat16, ExtendedQuantType.QFloat16, ExtendedQuantType.QBFP, ExtendedQuantType.QMX
-    ] and not extra_options.get("ActivationScaled", False)):
+    ] and not extra_options.get("ActivationScaled", False)) or (tensors_range_file is not None
+                                                                and os.path.exists(tensors_range_file) and
+                                                                (not crypto_mode)):
         skip_calibration = True
 
     if convert_fp16_to_fp32:
@@ -752,6 +757,8 @@ def quantize_static(
                     tensors_range = TensorsData(CalibrationMethod.MinMax, tensors_range)
                 else:
                     tensors_range = calibrator.compute_data()
+                if not crypto_mode:
+                    save_tensors_range(tensors_range, tensors_range_file)
                 del calibrator
         else:
             with tempfile.TemporaryDirectory(prefix="quark_onnx.quant.") as quant_tmp_dir:
@@ -768,15 +775,20 @@ def quantize_static(
                     "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
                 calibrator.collect_data(calib_dr)
                 tensors_range = calibrator.compute_data()
+                if not crypto_mode:
+                    save_tensors_range(tensors_range, tensors_range_file)
                 del calibrator
         end_time = time.perf_counter()
         calib_time = end_time - start_time
         logger.info(f"Finished the calibration of {calibrate_method} which costs {calib_time:.1f}s")
         cached_data_reader.reset_iter()
     else:
-        from onnxruntime.quantization.calibrate import TensorsData
-        fake_tensor_range = get_fake_tensor_range(float_model)
-        tensors_range = TensorsData(CalibrationMethod.MinMax, fake_tensor_range)
+        if tensors_range_file is not None and os.path.exists(tensors_range_file) and (not crypto_mode):
+            tensors_range = load_tensors_range(tensors_range_file)
+        else:
+            from onnxruntime.quantization.calibrate import TensorsData
+            fake_tensor_range = get_fake_tensor_range(float_model)
+            tensors_range = TensorsData(CalibrationMethod.MinMax, fake_tensor_range)
 
     if not extra_options.get("UseMatMulNBits", False):
         float_model = cache_onnx_model_and_infer_shapes(topo_model.model, cache_path, use_external_data_format,

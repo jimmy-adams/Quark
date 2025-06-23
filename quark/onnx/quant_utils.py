@@ -16,6 +16,7 @@ import copy
 import os
 import re
 import csv
+import json
 from typing import Any, Union, Tuple, List, Dict, Optional, Iterator
 from onnx import onnx_pb as onnx_proto
 import onnx.helper as helper
@@ -3540,3 +3541,27 @@ def get_all_nodes_to_exclude(model: ModelProto, nodes_to_exclude: List[str]) -> 
                     f"Your regular expression pattern {pattern} is wrong, please check and input the correct re pattern with .*"
                 )
     return all_nodes_to_exclude
+
+
+def save_tensors_range(tensors_range: Any, tensors_range_file: Union[None, str]) -> None:
+    if tensors_range_file is not None:
+        tensors_range_dict = {}
+        for key in tensors_range.keys():
+            temp_value = tensors_range.data[key].range_value
+            tensors_range_dict[key] = (temp_value[0].tolist(), temp_value[1].tolist())
+        with open(tensors_range_file, 'w') as json_file:
+            json.dump(tensors_range_dict, json_file, indent=2)
+
+
+def load_tensors_range(tensors_range_file: Union[None, str]) -> Any:
+    if tensors_range_file is not None:
+        from onnxruntime.quantization.calibrate import TensorsData
+        with open(tensors_range_file, 'r') as json_file:
+            loaded_dict = json.load(json_file)
+        tensors_range_dict = {}
+        for key in loaded_dict.keys():
+            temp_value = loaded_dict[key]
+            tensors_range_dict[key] = ((np.array(temp_value[0],
+                                                 dtype=np.float32), np.array(temp_value[1], dtype=np.float32)))
+        tensors_range = TensorsData(CalibrationMethod.MinMax, tensors_range_dict)
+    return tensors_range

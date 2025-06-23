@@ -2,6 +2,7 @@
 # Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import os
 import unittest
 import numpy as np
 import onnxruntime
@@ -756,6 +757,30 @@ class TestTensorQuantize(unittest.TestCase):
         output = tensor_quantize(config, tmpdir)
         comp_equal = np.allclose(output, A16W8_golden_output, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_save_tensors_range_U8S8_ADAQUANT(self, tmpdir: str):
+        config = U8S8_AAWS_ADAQUANT_CONFIG
+        config.extra_options["TensorsRangeFile"] = os.path.join(tmpdir, "u8s8_tensors_range.json")
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, U8S8_AAWS_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+        output_load_tensors_range = tensor_quantize(config, tmpdir)
+        comp_equal2 = np.allclose(output_load_tensors_range, U8S8_AAWS_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal2), True)
+
+    @use_temporary_directory
+    def test_quantize_save_tensors_range_XINT8_ADAQUANT(self, tmpdir: str):
+        config = XINT8_ADAQUANT_CONFIG
+        config.extra_options["TensorsRangeFile"] = os.path.join(tmpdir, "u8s8_tensors_range.json")
+        output = tensor_quantize(config, tmpdir)
+        comp_equal = np.allclose(output, XINT8_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+        output_load_tensors_range = tensor_quantize(config, tmpdir)
+        comp_equal2 = np.allclose(output_load_tensors_range, XINT8_ADAQUANT_golden_output, atol=1e-1)
+        self.assertEqual(np.all(comp_equal2), True)
 
 
 if __name__ == '__main__':
