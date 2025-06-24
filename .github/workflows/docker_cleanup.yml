@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       delete-older-than:
-        required: true
+        required: false
         type: date
-        description: "Images older than this will be removed (e.g. `2025/06/16`)"
+        description: "Images older than this will be removed. Default is 21 days ago (e.g. `2025/06/16`)"
     secrets:
       XCOARTIFACTORY_REGISTRY:
         required: true
@@ -24,15 +24,21 @@ concurrency:
 jobs:
   parse_workflow_inputs:
     outputs:
+      default_delete_older_than: ${{ steps.select_default_delete_date.outputs.default_delete_older_than }}
       selected_delete_older_than: ${{ steps.select_delete_older_than.outputs.selected_delete_older_than }}
     runs-on: [Ubuntu]
     steps:
+    - name: Calculate default cleanup date
+      id: select_default_delete_date
+      run: |
+        default_delete_older_than=$(date -d "21 days ago" +%Y/%m/%d)
+        echo "default_delete_older_than=${default_delete_older_than} (aka 21 days ago)"
+        echo "default_delete_older_than=${default_delete_older_than}" >> ${GITHUB_OUTPUT}
+        echo "Setting default_delete_older_than=$(grep 'default_delete_older_than' ${GITHUB_OUTPUT})"
     - name: Select delete_older_than date
       id: select_delete_older_than
       run: |
-        default_delete_older_than=$(date -d "7 days ago" +%Y%m%d)
-        echo "default_delete_older_than=${default_delete_older_than}" >> ${GITHUB_OUTPUT}
-        echo "selected_delete_older_than=${{ inputs.delete-older-than || steps.select_delete_older_than.outputs.default_delete_older_than }}" >> ${GITHUB_OUTPUT}
+        echo "selected_delete_older_than=${{ inputs.delete-older-than || steps.select_default_delete_date.outputs.default_delete_older_than }}" >> ${GITHUB_OUTPUT}
         echo "Setting selected_delete_older_than=$(grep 'selected_delete_older_than' ${GITHUB_OUTPUT})"
   clean-docker-images:
     needs: parse_workflow_inputs
@@ -54,6 +60,7 @@ jobs:
     - name: Clean-up docker images older than ${{ needs.parse_workflow_inputs.outputs.selected_delete_older_than }}
       run: |
         python tools/ci/docker/manage_docker_image.py \
+          --delete uai-docker-local/amd_quark/202* \
           --delete-older-than ${{ needs.parse_workflow_inputs.outputs.selected_delete_older_than }} \
           --docker-registry ${{ secrets.XCOARTIFACTORY_REGISTRY }} \
           --docker-username=${{ secrets.XCOARTIFACTORY_USERNAME }} \
