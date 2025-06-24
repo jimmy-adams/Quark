@@ -1504,6 +1504,10 @@ def _load_pre_optimization_config_from_dict(pre_optimization_config_dict: Dict[s
     :rtype: PreQuantOptConfig
     :raises ValueError: If the configuration name is not recognized.
     """
+    # Deprecate old settings for GQA
+    pre_optimization_config_dict.pop("num_attention_heads", None)
+    pre_optimization_config_dict.pop("num_key_value_heads", None)
+
     if pre_optimization_config_dict["name"] == "rotation":
         return cast(PreQuantOptConfig, RotationConfig.from_dict(pre_optimization_config_dict))
     elif pre_optimization_config_dict["name"] == "quarot":
@@ -1524,6 +1528,10 @@ def _load_quant_algo_config_from_dict(algo_config_dict: Dict[str, Any]) -> AlgoC
     :rtype: AlgoConfig
     :raises ValueError: If the configuration name is not recognized.
     """
+    # Deprecate old settings for GQA
+    algo_config_dict.pop("num_attention_heads", None)
+    algo_config_dict.pop("num_key_value_heads", None)
+
     if algo_config_dict["name"] == "awq":
         return cast(AlgoConfig, AWQConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "gptq":  # pragma: no cover

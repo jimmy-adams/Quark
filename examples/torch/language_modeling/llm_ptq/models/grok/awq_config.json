@@ -72,7 +72,5 @@
             }
 
         ],
-        "model_decoder_layers": "model.layers",
-        "num_attention_heads": 48,
-        "num_key_value_heads": 8
+        "model_decoder_layers": "model.layers"
     }

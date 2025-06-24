@@ -45,11 +45,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
         self.scaling_layers = quant_algo_config.scaling_layers
         self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
-        if hasattr(quant_algo_config, "num_attention_heads") and hasattr(quant_algo_config, "num_key_value_heads"):
-            self.num_attention_heads = quant_algo_config.num_attention_heads
-            self.num_key_value_heads = quant_algo_config.num_key_value_heads
-        else:
-            self.num_attention_heads, self.num_key_value_heads = get_num_attn_heads_from_model(model)
+        self.num_attention_heads, self.num_key_value_heads = get_num_attn_heads_from_model(model)
 
     def apply(self) -> None:
 
