@@ -11,7 +11,6 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.fx import GraphModule
-from torch._export import capture_pre_autograd_graph
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
@@ -88,8 +87,7 @@ def test_torch_align_concat_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -158,8 +156,7 @@ def test_torch_align_pool_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -231,8 +228,7 @@ def test_torch_align_pad_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -294,8 +290,7 @@ def test_torch_align_slice_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -367,8 +362,7 @@ def test_torch_align_transpose_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -435,8 +429,7 @@ def test_torch_align_reshape_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -534,8 +527,7 @@ def test_torch_a8w8_a16w8(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [unify_quantizer, fx_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:

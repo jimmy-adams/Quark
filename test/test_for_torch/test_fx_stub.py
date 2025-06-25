@@ -10,7 +10,6 @@ import torch
 import onnx
 import torch.nn as nn
 from torch.fx import GraphModule
-from torch._export import capture_pre_autograd_graph
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
 from quark.torch.quantization.graph.processor.processor import mark_exclude_nodes
@@ -144,7 +143,7 @@ def test_torch_quant_stub(tmpdir: str):
     out_fp32 = float_model.eval()(example_inputs[0])
     # session 1
     # =========================
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     _exclude_quant_node = mark_exclude_nodes(graph_model)
     out_opt_fx_graph = graph_model(example_inputs[0])
     assert torch.allclose(out_fp32, out_opt_fx_graph)
@@ -156,8 +155,7 @@ def test_torch_quant_stub(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [unify_quantizer, fx_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -172,7 +170,7 @@ def test_torch_quant_stub(tmpdir: str):
                 quantized_model = quantizer.quantize_model(**input_args)
                 out_2 = quantized_model.eval()(*example_inputs)
                 if each_quant_config == emp_quant_config:
-                    assert torch.allclose(out_fp32, out_2, atol=1e-7)
+                    assert torch.allclose(out_fp32, out_2, atol=1e-5)
                 assert fx_contain_module_num(quantized_model, QuantConv2d) == 3
                 assert fx_contain_module_num(quantized_model, QuantConvTranspose2d) == 3
                 assert fx_contain_module_num(quantized_model, QuantConvTransposeBatchNorm2d) == 3

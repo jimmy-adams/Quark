@@ -12,7 +12,6 @@ from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
-# from torch._export import capture_pre_autograd_graph
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -60,7 +59,6 @@ def main():
 
     can_quant = False
     try:
-        # graph_model = capture_pre_autograd_graph(model.eval(), (input_sample, ))
         graph_model = torch.export.export_for_training(model.eval(), (input_sample, )).module()
         logger.info("Get graph module successfully." + model_name)
         graph_out = graph_model(input_sample)

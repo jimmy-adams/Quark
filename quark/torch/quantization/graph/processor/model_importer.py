@@ -13,10 +13,6 @@ from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
-# TODO NOTE use new api since torch 2.5
-# if version.parse("2.5") > version.parse(torch.__version__):
-from torch._export import capture_pre_autograd_graph
-
 __all__ = ["ONNXImporter", "TorchModuleImporter", "FXModuleImporter", "get_fx_model"]
 
 
@@ -78,18 +74,8 @@ class TorchModuleImporter(GraphImporter):
         if not self._pre_check(model, args, kwargs):
             raise ValueError("This torch.nn.Module is not supported please check")
         graph_module: GraphModule
-        graph_module = capture_pre_autograd_graph(model, args, kwargs, dynamic_shapes)
-        '''
-        NOTE TODO once torch 2.5 is ready
-        '''
-        # if version.parse("2.5") > version.parse(torch.__version__):
-        #     graph_module = capture_pre_autograd_graph(model, args, kwargs, dynamic_shapes)
-        # elif version.parse(torch.__version__) >= version.parse("2.5"):
-        #     graph_module = torch.export.export_for_training(mod=model,
-        #                                                     args=args,
-        #                                                     kwargs=kwargs,
-        #                                                     dynamic_shapes=dynamic_shapes).module()
-
+        graph_module = torch.export.export_for_training(  # type: ignore [attr-defined]
+            mod=model, args=args, kwargs=kwargs, dynamic_shapes=dynamic_shapes).module()
         return graph_module
 
 

@@ -9,7 +9,6 @@ sys.path.append("..")
 import quark.torch.kernel  # noqa
 import torch
 import torch.nn as nn
-from torch._export import capture_pre_autograd_graph
 import quark.torch.quantization.nn.modules.quantize_conv_bn_fused as conv_bn_fused
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
@@ -127,7 +126,7 @@ def test_transpose_model_quant():
     # fx model quant without quant
     float_model = SimpleCNNWithTransposeConv().to(torch_device).eval()
     float_out = float_model(example_inputs)
-    graph_model = capture_pre_autograd_graph(float_model, (example_inputs, ))
+    graph_model = torch.export.export_for_training(float_model, (example_inputs, )).module()
     fx_quant_conf = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(fx_quant_conf)
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs for _ in range(2)])
@@ -139,7 +138,7 @@ def test_transpose_model_quant():
     int8_quant_config = QuantizationConfig(weight=INT8_PER_TENSOR_SPEC, bias=INT8_PER_TENSOR_SPEC,
                                            output_tensors=INT8_PER_TENSOR_SPEC, input_tensors=INT8_PER_TENSOR_SPEC)
     float_model = SimpleCNNWithTransposeConv().to(torch_device).eval()
-    graph_model = capture_pre_autograd_graph(float_model, (example_inputs, ))
+    graph_model = torch.export.export_for_training(float_model, (example_inputs, )).module()
     fx_quant_conf = Config(global_quant_config=int8_quant_config, quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(fx_quant_conf)
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs for _ in range(2)])

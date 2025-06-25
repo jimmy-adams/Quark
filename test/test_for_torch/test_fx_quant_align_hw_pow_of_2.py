@@ -12,7 +12,6 @@ import onnx
 import copy
 import torch.nn as nn
 from torch.fx import GraphModule
-from torch._export import capture_pre_autograd_graph
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.nn.modules import QuantLeakyReLU, QuantLinear, QuantConv2d, QuantConvTranspose2d, \
@@ -181,29 +180,29 @@ def test_use_over_once_module_optim():
         # session 1
         # ========== test using hardware constrain ===============
         graph_model_0 = torch.export.export_for_training(each_fp_model, example_inputs).module()
-        graph_model_1 = capture_pre_autograd_graph(each_fp_model, example_inputs)
-        for each_graph in [graph_model_0, graph_model_1]:
-            graph_model = trans_opsfunc_2_quant_module(each_graph)
-            graph_model = opt_instance(graph_model)
-            out_fp32 = each_fp_model.eval()(*example_inputs)
-            count_QuantizeModule = 0
-            for module in graph_model.modules():
-                if isinstance(module, (QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d, QuantConv2d, QuantConvTranspose2d, QuantLinear)):
-                    module.freeze_bn_stats() if isinstance(module, QUANT_CONV_WITH_BN) else None
-                    count_QuantizeModule += 1
-            out_opt_fx_graph = graph_model(*example_inputs)
-            assert count_QuantizeModule == 2, "In model {}, the QuantizedModule num should ne 2".format(
-                each_fp_model.__class__.__name__)
-            assert torch.allclose(out_fp32[0], out_opt_fx_graph[0], atol=ABSOLUTE_TOL)
-            assert torch.allclose(out_fp32[1], out_opt_fx_graph[1], atol=ABSOLUTE_TOL)
+        graph_model = trans_opsfunc_2_quant_module(graph_model_0)
+        graph_model = opt_instance(graph_model)
+        out_fp32 = each_fp_model.eval()(*example_inputs)
+        count_QuantizeModule = 0
+        for module in graph_model.modules():
+            if isinstance(module, (QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d, QuantConv2d,
+                                   QuantConvTranspose2d, QuantLinear)):
+                module.freeze_bn_stats() if isinstance(module, QUANT_CONV_WITH_BN) else None
+                count_QuantizeModule += 1
+        out_opt_fx_graph = graph_model(*example_inputs)
+        assert count_QuantizeModule == 2, "In model {}, the QuantizedModule num should ne 2".format(
+            each_fp_model.__class__.__name__)
+        assert torch.allclose(out_fp32[0], out_opt_fx_graph[0], atol=ABSOLUTE_TOL)
+        assert torch.allclose(out_fp32[1], out_opt_fx_graph[1], atol=ABSOLUTE_TOL)
 
         # session 2 not using hw constrain, will not copy another QuantModule instance
-        graph_model = capture_pre_autograd_graph(each_fp_model, example_inputs)
+        graph_model = torch.export.export_for_training(each_fp_model, example_inputs).module()
         graph_model = trans_opsfunc_2_quant_module(graph_model)
         out_fp32 = each_fp_model.eval()(*example_inputs)
         count_QuantizeModule = 0
         for module in graph_model.modules():
-            if isinstance(module, (QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d, QuantConv2d, QuantConvTranspose2d, QuantLinear)):
+            if isinstance(module, (QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d, QuantConv2d,
+                                   QuantConvTranspose2d, QuantLinear)):
                 module.freeze_bn_stats() if isinstance(module, QUANT_CONV_WITH_BN) else None
                 count_QuantizeModule += 1
         out_opt_fx_graph = graph_model(*example_inputs)
@@ -323,7 +322,7 @@ def test_torch_module_used_over_once_optim_strategy(tmpdir: str):
     assert fx_contain_module_num(graph_model, QuantConvTransposeBatchNorm2d) == 3
     assert torch.allclose(out_fp32, out_opt_fx_graph)
     # ========== test not using hardware constrain ===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     opt_fx_before_qt = trans_opsfunc_2_quant_module(graph_model)  # default op
     out_fp32 = float_model.eval()(example_inputs[0])
     for module in graph_model.modules():
@@ -395,28 +394,25 @@ def test_torch_sg_bn2d_to_conv2d_optim_strategy():
     example_inputs = (torch.rand(1, 3, 64, 64).to(torch_device), )
     # session 1
     # ========== test using hardware constrain ===============
-    graph_model_1 = capture_pre_autograd_graph(float_model, example_inputs)
     graph_model_2 = torch.export.export_for_training(float_model, example_inputs).module()
-    for graph_model in [graph_model_1, graph_model_2]:
-        opt_graph_module = trans_opsfunc_2_quant_module(graph_model)  # default op
-        opt_instance = opt_pre_qt_pass.ConvertBn2D2ConvQOPass()
-        opt_graph_module = opt_instance(opt_graph_module)
+    opt_graph_module = trans_opsfunc_2_quant_module(graph_model_2)  # default op
+    opt_instance = opt_pre_qt_pass.ConvertBn2D2ConvQOPass()
+    opt_graph_module = opt_instance(opt_graph_module)
 
-        out_fp32 = float_model.eval()(example_inputs[0])
-        out_fx_graph = opt_graph_module(example_inputs[0])
-        assert fx_contain_module_num(opt_graph_module, QuantConv2d) == 2
-        assert torch.allclose(out_fp32, out_fx_graph, atol=ABSOLUTE_TOL)
+    out_fp32 = float_model.eval()(example_inputs[0])
+    out_fx_graph = opt_graph_module(example_inputs[0])
+    assert fx_contain_module_num(opt_graph_module, QuantConv2d) == 2
+    assert torch.allclose(out_fp32, out_fx_graph, atol=ABSOLUTE_TOL)
 
     # ========== test quant pipeline==========
-    graph_model_1 = capture_pre_autograd_graph(float_model, example_inputs)
     graph_model_2 = torch.export.export_for_training(float_model, example_inputs).module()
-    for graph_model in [graph_model_1, graph_model_2]:
-        quantizer = ModelQuantizer(quant_config)
-        quantized_model = quantizer.quantize_model(graph_model,
-                                                   [torch.rand(4, 3, 32, 32).to(torch_device) for _ in range(3)])
+    quantizer = ModelQuantizer(quant_config)
+    quantized_model = quantizer.quantize_model(graph_model_2,
+                                               [torch.rand(4, 3, 32, 32).to(torch_device) for _ in range(3)])
 
-        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 7, "The total quantizer in this model should be 7"
-        quantized_model(example_inputs[0])
+    assert fx_contain_module_num(quantized_model,
+                                 ScaledFakeQuantize) == 7, "The total quantizer in this model should be 7"
+    quantized_model(example_inputs[0])
     torch.cuda.empty_cache()
 
 
@@ -454,7 +450,7 @@ def test_torch_clip_2_relu_optim_strategy(tmpdir: str):
     float_model = Tiny_Convert_Clip_To_Relu().to(torch_device).eval()
     example_inputs = (torch.rand(1, 3, 16, 16).to(torch_device), )
     # ========== test using hardware constrain ===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     opt_graph_module = opt_after_qt_pow2_s.ConvertClip2ReLUQOPass()(graph_model)
     assert fx_contains_op_num(opt_graph_module, is_relu_act_node) == 1
     assert fx_contains_op_num(opt_graph_module, is_clip_node) == 4
@@ -611,9 +607,8 @@ def test_torch_convert_split_2_slice_strategy(tmpdir: str):
     example_inputs = (torch.rand(1, 16, 28, 28).to(torch_device), )
     out = float_model(example_inputs[0])
     # ========== unit test ConvertSplit2SliceQOPass ===============
-    graph_model_1 = capture_pre_autograd_graph(float_model, example_inputs)
     graph_model_2 = torch.export.export_for_training(float_model, example_inputs).module()
-    for graph_model in [graph_model_1, graph_model_2]:
+    for graph_model in [graph_model_2]:
         assert fx_contains_op_num(graph_model, _is_split_with_size_node) == 2
         assert fx_contains_op_num(graph_model, _is_sample_split_node) == 2
         graph_model = opt_befor_qt.ConvertSplit2SliceQOPass()(graph_model)
@@ -729,7 +724,7 @@ def test_torch_fold_bn_after_concat_strategy(tmpdir: str):
     example_inputs = (torch.rand(1, 3, 28, 28).to(torch_device), )
     out = float_model(example_inputs[0])
     # ========== unit fold_bn_after_concat ===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = fold_bn_after_concat(graph_model)
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     out1 = graph_model.eval()(example_inputs[0])
@@ -741,7 +736,6 @@ def test_torch_fold_bn_after_concat_strategy(tmpdir: str):
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [quant_config, emp_quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
-        # graph_model = capture_pre_autograd_graph(float_model, example_inputs)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         out_2 = quantized_model.eval()(example_inputs[0])
@@ -811,8 +805,7 @@ def test_not_fold_bn_after_concat_strategy(tmpdir: str):
     example_inputs = (torch.rand(1, 16, 28, 28).to(torch_device), )
     out = float_model(example_inputs[0])
     # ========== unit fold_bn_after_concat ===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = fold_bn_after_concat(graph_model)
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     out1 = graph_model.eval()(example_inputs[0])
@@ -874,7 +867,7 @@ def test_torch_layerNorm_strategy(tmpdir: str):
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
-        graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+        graph_model = torch.export.export_for_training(float_model, example_inputs).module()
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         out_2 = quantized_model.eval()(example_inputs[0])
         if each_quant_config == emp_quant_config:
@@ -918,7 +911,8 @@ def test_torch_fuse_gelu_strategy(tmpdir: str):
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
-        graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+        graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         out_2 = quantized_model.eval()(example_inputs[0])
         if each_quant_config == emp_quant_config:
@@ -962,8 +956,7 @@ def test_torch_split_large_kernel_pool_strategy(tmpdir: str):
     example_inputs = (torch.rand(1, 3, 64, 100).to(torch_device), )
     out = float_model(example_inputs[0])
     # ========== unit SplitLargeKernelPoolQOPass ===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     out1 = graph_model.eval()(example_inputs[0])
     # checkt avgpooling num
@@ -980,7 +973,8 @@ def test_torch_split_large_kernel_pool_strategy(tmpdir: str):
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
-        graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+        graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         quantized_model.eval()(example_inputs[0])  # out_2 =
         # as scale after adaptive pool as skip -> assert torch.allclose(out, out_2)
@@ -1033,8 +1027,7 @@ def test_torch_delete_slice_strategy(tmpdir: str):
     quant_inputs = {"x" + str(index): value for index, value in enumerate(example_inputs)}
 
     fp_out = float_model(*example_inputs)
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     assert fx_contains_op_num(graph_model, is_slice_node) == 11
     opt_model = opt_befor_qt.ConvertDeleteRedundantSliceQOPass()(graph_model)
@@ -1089,7 +1082,7 @@ def test_torch_sigmoid_2_hardsigmoid_strategy(tmpdir: str):
     torch.cuda.empty_cache()
     float_model = Tiny_Sigmoid_2_Hardsigmoid_Model().to(torch_device).eval()
     example_inputs = (torch.rand(8, 16).to(torch_device), )
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     assert fx_contains_op_num(graph_model, is_sigmoid_node) == 1
     opt_model = opt_befor_qt.ConvertSigmoid2HardSigmoidQOPass()(graph_model)
@@ -1104,8 +1097,7 @@ def test_torch_sigmoid_2_hardsigmoid_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [unify_quantizer, fx_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1156,7 +1148,7 @@ def test_torch_silu_2_hardswish_strategy(tmpdir: str):
     float_model = Tiny_Silu_2_Hardsigmoid_Model().to(torch_device).eval()
     example_inputs = (torch.rand(8, 16).to(torch_device), )
     float_model(example_inputs[0])
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     # graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     assert fx_contains_op_num(graph_model, is_silu_node) == 1
     opt_model = opt_befor_qt.ConvertSilu2HardswishQOPass()(graph_model)
@@ -1171,8 +1163,7 @@ def test_torch_silu_2_hardswish_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [unify_quantizer, fx_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1248,7 +1239,8 @@ def test_torch_adaptiveavgpool2d_2_qtadaptiveavgpool2d_strategy(tmpdir: str):
     )
     quant_inputs = {"x" + str(index + 1): value for index, value in enumerate(example_inputs)}
     fp_out = float_model(*example_inputs)
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
     gp_out = graph_model(*example_inputs)
     assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, gp_out)]) is True
@@ -1263,8 +1255,7 @@ def test_torch_adaptiveavgpool2d_2_qtadaptiveavgpool2d_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [unify_quantizer, fx_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1345,8 +1336,7 @@ def test_torch_avgpool2d_2_qtavgpool2d_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [unify_quantizer, fx_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1410,8 +1400,7 @@ def test_torch_leakyrelu_2_qtleakyrelu_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [unify_quantizer, fx_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1475,8 +1464,7 @@ def test_torch_postquant_concat_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1549,8 +1537,7 @@ def test_torch_align_single_in_out_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1630,8 +1617,7 @@ def test_torch_align_single_in_out_module_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1705,8 +1691,7 @@ def test_torch_adjust_shift_read_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1786,8 +1771,7 @@ def test_torch_adjust_shift_write_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1872,8 +1856,7 @@ def test_torch_adjust_shift_cut_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -1950,8 +1933,7 @@ def test_torch_adjust_shift_bias_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -2022,8 +2004,7 @@ def test_torch_adjust_hard_sigmoid_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -2097,8 +2078,7 @@ def test_torch_adjust_shift_swishd_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -2176,8 +2156,7 @@ def test_torch_convert_hard_sigmoid_dpu_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [fx_quantizer, unify_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -2244,8 +2223,7 @@ def test_torch_convert_silu_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [unify_quantizer, fx_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:
@@ -2325,8 +2303,7 @@ def test_torch_bias_int32_strategy(tmpdir: str):
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         for quantizer in [unify_quantizer, fx_quantizer]:
             graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
-            graph_model_2 = capture_pre_autograd_graph(float_model, example_inputs)
-            input_models = [graph_model_1, graph_model_2]
+            input_models = [graph_model_1]
             if isinstance(quantizer, FxGraphQuantizer):
                 input_models.append(float_model)
             for each_format_model in input_models:

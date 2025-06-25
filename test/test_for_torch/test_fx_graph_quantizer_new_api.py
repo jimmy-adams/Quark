@@ -9,7 +9,6 @@ import torch
 import torch.nn as nn
 import onnx
 from torch.fx import GraphModule
-from torch._export import capture_pre_autograd_graph
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
@@ -141,9 +140,8 @@ def test_fx_model_quantizer(tmpdir: str):
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, fp_scale_quant_config]:
         fx_quantizer = FxGraphQuantizer(each_quant_config)
-        graph_model_1 = capture_pre_autograd_graph(float_model, example_inputs)
         graph_model_2 = torch.export.export_for_training(float_model, example_inputs).module()
-        for model in [float_model, graph_model_1, graph_model_2]:
+        for model in [float_model, graph_model_2]:
             quantized_model = fx_quantizer.quantize_model(model, example_inputs, calibdata=example_inputs)  # only PTQ
             opt_fx_graph = quantized_model.eval()(example_inputs[0])
             # as scale after DPU's adaptive pool so skip : torch.allclose(out_fp32, opt_fx_graph)
@@ -192,7 +190,6 @@ def test_fold_bn_2_linear_after_concat_strategy(tmpdir: str):
     example_inputs = (torch.rand(2, 16).to(torch_device), )
     out = float_model(example_inputs[0])
     # ========== unit fold_bn_after_concat ===============
-    # graph_model = capture_pre_autograd_graph(float_model, example_inputs)
     graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = fold_bn_after_concat(graph_model)
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
@@ -201,12 +198,10 @@ def test_fold_bn_2_linear_after_concat_strategy(tmpdir: str):
     assert fx_contain_module_num(graph_model, QuantLinear) == 0
 
     # ========== test quant pipeline===============
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
     fx_quantizer = FxGraphQuantizer(fp_scale_quant_config)
-    for model in [float_model, graph_model]:
-        quantized_model = fx_quantizer.quantize_model(model, example_inputs, calibdata=example_inputs)  # only PTQ
-        assert fx_contain_module_num(quantized_model, QuantLinear) == 3
-        assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 11
+    quantized_model = fx_quantizer.quantize_model(float_model, example_inputs, calibdata=example_inputs)  # only PTQ
+    assert fx_contain_module_num(quantized_model, QuantLinear) == 3
+    assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 11
     torch.cuda.empty_cache()
 
 

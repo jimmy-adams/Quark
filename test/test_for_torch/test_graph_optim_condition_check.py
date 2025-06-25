@@ -12,7 +12,6 @@ import torch.nn as nn
 from typing import Tuple, Optional
 from torch.jit import Final
 from torch.nn import functional as F
-from torch._export import capture_pre_autograd_graph
 # -------- init config -----
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
@@ -147,7 +146,8 @@ def test_graph_conv_weight_replace_condition():
     example_inputs = (torch.ones(1, 3, 14, 14).to(torch_device), )
     # prepare the torch.fx.GraphModule
     float_model(example_inputs[0])
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+
     prepared_quant_model = prepare_quant_model(graph_model, quant_config)
     print("Finish test: test_graph_conv_weight_replace_condition")
     torch.cuda.empty_cache()
@@ -365,7 +365,7 @@ def test_graph_scalar_convert_insert_quantizer_condition():
     float_model = TinyAttentionModel().to(torch_device).eval()
     example_inputs = (torch.rand(1, 3, 14, 14).to(torch_device), )
     # prepare the torch.fx.GraphModule
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     quantizer = ModelQuantizer(quant_config)
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(1, 3, 14, 14).to(torch_device) for _ in range(3)])
     quantized_model(example_inputs[0])
@@ -412,7 +412,7 @@ def test_graph_skip_fold_conv_bn_condition():
     example_inputs = (torch.rand(1, 3, 14, 14).to(torch_device), )
     # prepare the torch.fx.GraphModule
     float_model(example_inputs[0])
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     quantizer = ModelQuantizer(quant_config)
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(1, 3, 14, 14).to(torch_device) for _ in range(3)])
     quantized_model(example_inputs[0])
@@ -451,7 +451,7 @@ def test_graph_reshape_param_change():
     example_inputs = (torch.rand(4, 3, 112, 112).to(torch_device), )
     # prepare the torch.fx.GraphModule
     float_model(example_inputs[0])
-    graph_model = capture_pre_autograd_graph(float_model, example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     quantizer = ModelQuantizer(quant_config)
     quantized_model = quantizer.quantize_model(graph_model, [torch.rand(4, 3, 112, 112).to(torch_device) for _ in range(3)])
     quantized_model(example_inputs[0])
