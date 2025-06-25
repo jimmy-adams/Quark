@@ -27,7 +27,7 @@ from quark.torch.quantization.graph.torch_utils import is_avg_pool2d_node, is_cl
 from quark.shares.utils.testing_utils import retry_flaky_test
 from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
 from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver
-import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_after_qt
+import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant_powof2_scale as opt_after_qt_pow2_s
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_befor_qt
 from quark.torch.quantization.graph.optimization.post_calib import AdjustBiasScaleQOPass
 from quark.torch.quantization.graph.optimization.pre_quant.fold_bn_after_concat import fold_bn_after_concat
@@ -455,7 +455,7 @@ def test_torch_clip_2_relu_optim_strategy(tmpdir: str):
     example_inputs = (torch.rand(1, 3, 16, 16).to(torch_device), )
     # ========== test using hardware constrain ===============
     graph_model = capture_pre_autograd_graph(float_model, example_inputs)
-    opt_graph_module = opt_after_qt.ConvertClip2ReLUQOPass()(graph_model)
+    opt_graph_module = opt_after_qt_pow2_s.ConvertClip2ReLUQOPass()(graph_model)
     assert fx_contains_op_num(opt_graph_module, is_relu_act_node) == 1
     assert fx_contains_op_num(opt_graph_module, is_clip_node) == 4
     # ========== test quant pipeline===============
@@ -1466,7 +1466,7 @@ def test_torch_postquant_concat_strategy(tmpdir: str):
     graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     gp_out = graph_model(*example_inputs)
     assert torch.allclose(fp_out, gp_out)
-    opt_graph = opt_after_qt.ApplyConstrain2ConcatQOPass()(graph_model)  # skip
+    opt_graph = opt_after_qt_pow2_s.ApplyConstrain2ConcatQOPass()(graph_model)  # skip
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
@@ -1497,13 +1497,13 @@ def test_torch_postquant_concat_strategy(tmpdir: str):
                     min_scale = min(min(scale_0, scale_2), scale_3)
                     quantized_model.fake_quantizer_3.scale.fill_(min_scale)
                     assert len(set([scale_0, scale_2, scale_3])) == 2
-                    opt_graph = opt_after_qt.ApplyConstrain2ConcatQOPass()(quantized_model)
+                    opt_graph = opt_after_qt_pow2_s.ApplyConstrain2ConcatQOPass()(quantized_model)
                     new_scale_0 = opt_graph.fake_quantizer_0.scale.item()
                     new_scale_2 = opt_graph.fake_quantizer_2.scale.item()
                     new_scale_3 = opt_graph.fake_quantizer_3.scale.item()
                     assert len(set([new_scale_0, new_scale_2, new_scale_3])) == 1
                     opt_graph.fake_quantizer_0 = nn.Identity()
-                    opt_graph = opt_after_qt.ApplyConstrain2ConcatQOPass()(opt_graph)
+                    opt_graph = opt_after_qt_pow2_s.ApplyConstrain2ConcatQOPass()(opt_graph)
     torch.cuda.empty_cache()
 
 
@@ -1539,11 +1539,11 @@ def test_torch_align_single_in_out_strategy(tmpdir: str):
     graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     gp_out = graph_model(*example_inputs)
     assert torch.allclose(fp_out, gp_out)
-    opt_graph = opt_after_qt.AlignSingleInOutOpScaleQOPass([torch.ops.aten.sigmoid.default])(graph_model)  # skip
+    opt_graph = opt_after_qt_pow2_s.AlignSingleInOutOpScaleQOPass([torch.ops.aten.sigmoid.default])(graph_model)  # skip
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
-    opt_module = opt_after_qt.AlignSingleInOutOpScaleQOPass([torch.ops.aten.hardsigmoid.default])
+    opt_module = opt_after_qt_pow2_s.AlignSingleInOutOpScaleQOPass([torch.ops.aten.hardsigmoid.default])
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1624,7 +1624,7 @@ def test_torch_align_single_in_out_module_strategy(tmpdir: str):
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
-    opt_module = opt_after_qt.AlignSingleInOutModuleScaleQOPass((QuantAvgPool2d, QuantAdaptiveAvgPool2d))
+    opt_module = opt_after_qt_pow2_s.AlignSingleInOutModuleScaleQOPass((QuantAvgPool2d, QuantAdaptiveAvgPool2d))
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1699,7 +1699,7 @@ def test_torch_adjust_shift_read_strategy(tmpdir: str):
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
-    opt_module = opt_after_qt.AdjustShiftReadQOPass()
+    opt_module = opt_after_qt_pow2_s.AdjustShiftReadQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1780,7 +1780,7 @@ def test_torch_adjust_shift_write_strategy(tmpdir: str):
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
-    opt_module = opt_after_qt.AdjustShiftWriteQOPass()
+    opt_module = opt_after_qt_pow2_s.AdjustShiftWriteQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1866,7 +1866,7 @@ def test_torch_adjust_shift_cut_strategy(tmpdir: str):
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
-    opt_module = opt_after_qt.AdjustShiftCutQOPass()
+    opt_module = opt_after_qt_pow2_s.AdjustShiftCutQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1944,7 +1944,7 @@ def test_torch_adjust_shift_bias_strategy(tmpdir: str):
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
-    opt_module = opt_after_qt.AdjustShiftBiasQOPass()
+    opt_module = opt_after_qt_pow2_s.AdjustShiftBiasQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -2016,7 +2016,7 @@ def test_torch_adjust_hard_sigmoid_strategy(tmpdir: str):
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
-    opt_module = opt_after_qt.AdjustHardSigmoidQOPass()
+    opt_module = opt_after_qt_pow2_s.AdjustHardSigmoidQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -2091,7 +2091,7 @@ def test_torch_adjust_shift_swishd_strategy(tmpdir: str):
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
-    opt_module = opt_after_qt.AdjustShiftSwishQOPass()
+    opt_module = opt_after_qt_pow2_s.AdjustShiftSwishQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -2166,11 +2166,11 @@ def test_torch_convert_hard_sigmoid_dpu_strategy(tmpdir: str):
     graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     gp_out = graph_model(*example_inputs)
     assert torch.allclose(fp_out, gp_out)
-    opt_graph = opt_after_qt.ConvertHardSigmoidDpuVersionQOPass()(graph_model)  # skip
+    opt_graph = opt_after_qt_pow2_s.ConvertHardSigmoidDpuVersionQOPass()(graph_model)  # skip
     # ========== test quant pipeline===============
     emp_config = QuantizationConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
-    opt_module = opt_after_qt.ConvertHardSigmoidDpuVersionQOPass()
+    opt_module = opt_after_qt_pow2_s.ConvertHardSigmoidDpuVersionQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)

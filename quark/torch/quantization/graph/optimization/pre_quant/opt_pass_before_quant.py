@@ -330,6 +330,9 @@ class ConverAvgpool2d2QuantAvgPool2dQOPass(OptPassBase):
     replace [aten.avg_pool2d] to QuantAvgPool2d
     avg_pool2d:
         (Tensor, int[2] kernel_size, int[2] stride=[], int[2] padding=0, bool ceil_mode=False, bool count_include_pad=True, int? divisor_override=None) -> Tensor
+    ref:
+        quark onnx post quant: convert_avg_pool_to_dpu_version
+        nndct: TODO
     '''
 
     def requires(self, graph_module: GraphModule) -> None:
@@ -655,6 +658,8 @@ class ConvertSigmoid2HardSigmoidQOPass(OptPassBase):
     '''
     For IPU, befor quantization, need replace sigmoid to hardsigmoid
     more information see: NNDCT replace_sigmoid_with_hsigmoid
+    ref:
+        quark onnx post quant: convert_sigmoid_to_hard_sigmoid
     '''
 
     def requires(self, graph_module: GraphModule) -> None:

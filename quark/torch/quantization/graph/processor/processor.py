@@ -6,9 +6,10 @@ import types
 import torch.fx
 from torch.fx import Node
 from typing import Callable, Optional, List
-from quark.torch.quantization.config.config import QuantizationConfig, Config
+from quark.torch.quantization.config.config import Config
 # Graph
-from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, apply_pre_hw_constrain_passes, apply_post_hw_constrain_passes, apply_post_calib_optimize_passes
+from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, apply_pre_hw_constrain_passes, _apply_post_hw_powof2_constrain_passes, \
+    apply_post_calib_optimize_passes, select_proper_hw_constrain_passes
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR, STATIC_OPS
 from quark.torch.quantization.graph.processor.processor_utils import propagate_annotation
@@ -18,11 +19,19 @@ from quark.torch.quantization.graph.torch_utils import QUANT_CONV_WITH_BN
 from quark.shares.utils.log import ScreenLogger
 # from quark.torch.quantization.graph.optimization.remove_dropout_node import RemoveDropoutNode
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
+# from quark.torch.quantization.config.config import QuantizationConfig
 logger = ScreenLogger(__name__)
+
+global_post_quant_hw_constrain_func: Callable[[torch.fx.GraphModule],
+                                              torch.fx.GraphModule] = _apply_post_hw_powof2_constrain_passes
 
 
 # befor quant (befor inset the quantizer)
 def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
+    '''
+    NOTE currently
+    pre_quant_optimize strategy will be performed regardless of pow-of-2 or float scale quant.
+    '''
     model = trans_opsfunc_2_quant_module(model)
     if hw_constrain:
         model = apply_pre_hw_constrain_passes(model=model)
@@ -31,13 +40,10 @@ def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) 
 
 # After quant (After Calibration(PTQ) and befor the QAT)
 def post_calib_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
-    # TODO later we want to seperate the opt func for XIN8 and floatscale quant
     '''
-    for example:
-    if config == XINT8: # (w & bias: int8 pow2, a: int8/uint8: pow2)
-        model = apply_pow_int8_post_calib_optimize_passes(model)
-    elif config == float_scale_quant:
-        model = apply_float_scale_post_calib_optimize_passes(model)
+    Mainly user for bias is INT32 quant case,
+    if bias is int32 quant, the bias_scale = weight_scale * input_activation_scale
+    NOTE: this strategy will be performed regardless of pow-of-2 or float scale quant.
     '''
     if hw_constrain:
         model = apply_post_calib_optimize_passes(model)
@@ -48,15 +54,17 @@ def post_calib_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) 
 # After the QAT/PTQ, the weight/bias/scale will not update further, before export to onnx
 def post_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
     '''
+    Different quant config should have different quant optimize strategy to adapt different hardware backend.
     for example:
-    if config == XINT8: # (w & bias: int8 pow2, a: int8/uint8: pow2)
-        model = apply_int8_pow2_post_hw_constrain_passes(model)
-    elif config == float_scale_quant:
-        model = apply_float_scale_post_hw_constrain_passes(model)
+    if XINT8: # (w & bias: int8 pow2, a: int8/uint8: pow2)
+        model = apply_pow_int8_post_calib_optimize_passes(model)
+    elif float_scale_quant:
+        model = apply_float_scale_post_calib_optimize_passes(model)
     '''
     logger.warning("Only after calibration/training and before convert to Onnx model, can use post_quant_optimize()")
+    global global_post_quant_hw_constrain_func
     if hw_constrain:
-        model = apply_post_hw_constrain_passes(model)
+        model = global_post_quant_hw_constrain_func(model)
     return model
 
 
@@ -66,29 +74,13 @@ def _bound_inner_function(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     return model
 
 
-def _annotate_all_static_patterns(
-    model: torch.fx.GraphModule,
-    quantization_config: Optional[QuantizationConfig],
-    filter_fn: Optional[Callable[[Node], bool]] = None,
-) -> torch.fx.GraphModule:
-    if quantization_config is None:
+def annotate(model: torch.fx.GraphModule,
+             config: Config,
+             filter_fn: Optional[Callable[[Node], bool]] = None) -> torch.fx.GraphModule:
+    if config.global_quant_config is None:
         return model
-
-    # TODO: annotate by configuration rather than by fixed order in STATIC_OPS
     for op in STATIC_OPS:
-        OP_TO_ANNOTATOR[op](model, quantization_config, filter_fn)
-    return model
-
-
-# TODO delete later
-# def _annotate_for_static_quant_config(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
-#     # TODO: support layer_type_quant_config and layer_quant_config.
-#     _annotate_all_static_patterns(model, config.global_quant_config, None)
-#     return model
-
-
-def annotate(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
-    model = _annotate_all_static_patterns(model, config.global_quant_config, None)
+        OP_TO_ANNOTATOR[op](model, config.global_quant_config, filter_fn)
     propagate_annotation(model)
     return model
 
@@ -120,6 +112,10 @@ def mark_exclude_nodes(model: torch.fx.GraphModule) -> List[str]:
 
 
 def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
+    # NOTE This is not a permanent function,
+    global global_post_quant_hw_constrain_func
+    global_post_quant_hw_constrain_func = select_proper_hw_constrain_passes(config)
+
     original_graph_meta = model.meta
 
     # node out of quant scope and without training grad will be noted as not to quant (attach metadata to nodes in place).

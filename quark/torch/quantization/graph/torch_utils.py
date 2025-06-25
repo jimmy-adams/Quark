@@ -13,7 +13,8 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPool2d, QuantAvgPool2d
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMaxObserver
+from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver, PerChannelPowOf2MinMaxObserver, PerChannelPowOf2MinMSEObserver
+from quark.torch.quantization.observer.tqt_observer import TQTObserver
 
 from quark.shares.utils.log import ScreenLogger
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
@@ -30,6 +31,8 @@ _STRATEGY_SHIFT_CUT_MODULE = (QuantizedConvBatchNorm2d, QuantLinear, QuantConv2d
 QUANT_ADAPTIVEAVGPOOL2D = (QuantAdaptiveAvgPool2d, )
 QUANT_AVGPOOL2D = (QuantAvgPool2d, )
 QUANT_LEAKY_RELU = (QuantLeakyReLU, )
+POW_OF_2_OBSERVER = (PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver, PerChannelPowOf2MinMaxObserver,
+                     PerChannelPowOf2MinMSEObserver, TQTObserver)
 
 # NOTE different torch version and device may parse to different ops
 LINEAR_OPS = (ops.aten.linear.default, )
@@ -87,7 +90,10 @@ SPLIT_OPS = (
 MAX_POOL_2D_OP = ops.aten.max_pool2d.default
 AVG_POOL_2D_OP = ops.aten.avg_pool2d.default
 ADAPTIVE_AVG_POOL_OP = ops.aten.adaptive_avg_pool2d.default
+PAD_OP = ops.aten.pad.default
+RESHAPE_OP = ops.aten.reshape.default
 SLICE_OP = ops.aten.slice.Tensor
+PERMUTE_OP = ops.aten.permute.default
 '''
 batch_norm:
     (input, weight, bias, running_mean, running_var, training, momentum, eps, cudnn_enabled) -> Tensor
@@ -191,11 +197,11 @@ def is_softmax_node(n: torch.fx.Node) -> bool:
 
 
 def is_reshape_node(n: torch.fx.Node) -> bool:
-    return n.op == "call_function" and n.target in [ops.aten.reshape.default]
+    return n.op == "call_function" and n.target in [RESHAPE_OP]
 
 
 def is_permute_node(n: torch.fx.Node) -> bool:
-    return n.op == "call_function" and n.target in [ops.aten.permute.default]
+    return n.op == "call_function" and n.target in [PERMUTE_OP]
 
 
 def is_squeeze_node(n: torch.fx.Node) -> bool:
@@ -307,14 +313,19 @@ def _active_bn(model: torch.fx.GraphModule, enable: bool = True) -> None:
 def _clear_all_observered_tensor(model: torch.fx.GraphModule) -> None:
     observer_num, need_clear_count = 0, 0
     for module in model.modules():
-        if isinstance(module, ScaledFakeQuantize) and isinstance(module.observer, PerTensorPowOf2MinMaxObserver):
-            if len(module.observer.record_scale) != 0 or len(module.observer.record_zp) != 0:
+        if isinstance(module, ScaledFakeQuantize) and isinstance(module.observer, POW_OF_2_OBSERVER):
+            if hasattr(module.observer, "record_scale"):
                 module.observer.record_scale = []
+            if hasattr(module.observer, "record_zp"):
                 module.observer.record_zp = []
-                need_clear_count += 1
+            if hasattr(module.observer, "original_tensor"):
+                module.observer.original_tensor = None  # type: ignore[assignment]
+            if hasattr(module.observer, "record_scale_zp"):
+                module.observer.record_scale_zp = []
+            need_clear_count += 1
             observer_num += 1
     if need_clear_count != 0:
-        out_log = 'Total find: {} PerTensorPowOf2MinMaxObserver, clear {} of scale & zp'.format(
+        out_log = 'Total find: {} PerTensor/Channel_Pow_of_2_Observer, clear {} of recorded status'.format(
             observer_num, need_clear_count)
         logger.info(out_log)
     return

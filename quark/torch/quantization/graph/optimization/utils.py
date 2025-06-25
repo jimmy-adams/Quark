@@ -84,12 +84,24 @@ def get_quantizer_scale_pos(quantizer: Union[ScaledFakeQuantize, FreezedScaledFa
         scale:  0.5    -> pos = 1   as: 1 / (2**1) = 0.5
         scale:  0.0625 -> pos = 4   as: 1 / (2 ** 4) = 0.0625
     pos = log_2(1 / scale)
-    NOTE: only applies for pow of 2 format scale
     '''
     scale = quantizer.scale.detach().clone()
     pos = torch.log2(1 / scale).item()
+    return pos
+
+
+def get_quantizer_powof2_scale_pos(quantizer: Union[ScaledFakeQuantize, FreezedScaledFakeQuantize]) -> int:
+    '''
+    For a quantizer(ScaledFakeQuantize, FreezedScaledFakeQuantize)
+    examples:
+        scale:  0.5    -> pos = 1   as: 1 / (2**1) = 0.5
+        scale:  0.0625 -> pos = 4   as: 1 / (2 ** 4) = 0.0625
+    pos = log_2(1 / scale)
+    '''
+    scale = quantizer.scale.detach().clone()
+    pos = get_quantizer_scale_pos(quantizer)
     if pos % 1 != 0:
         logger.warning(
             "Note Quantizer's scale: {} is not format of powof2, Please check whether meet demand config".format(
                 scale.item()))
-    return pos
+    return int(pos)

@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 #
 import torch.fx
+from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
+from typing import Callable
 # Graph
 # before quant optimization
 from quark.torch.quantization.graph.optimization.pre_quant.replace_linear_to_qtlinear import replace_linear_qtlinear
@@ -16,16 +18,20 @@ import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_qua
 from quark.torch.quantization.graph.optimization.pre_quant.convert_scalars_to_attrs import convert_scalars_to_attrs
 from quark.torch.quantization.graph.optimization.pre_quant.modify_reshape_param import modify_reshape_param
 # post quant optimization
-from quark.torch.quantization.graph.torch_utils import MAX_POOL_2D_OP, AVG_POOL_2D_OP, ADAPTIVE_AVG_POOL_OP, SLICE_OP
+from quark.torch.quantization.graph.torch_utils import MAX_POOL_2D_OP, POW_OF_2_OBSERVER, AVG_POOL_2D_OP, ADAPTIVE_AVG_POOL_OP, SLICE_OP
 from quark.torch.quantization.nn.modules import QuantAdaptiveAvgPool2d, QuantAvgPool2d
-import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant as opt_post_qt_pass
+import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant_powof2_scale as opt_post_qt_pow2_pass
+import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant_float_scale as opt_post_qt_fs_pass
 import quark.torch.quantization.graph.optimization.post_calib as opt_post_calib_pass
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassManager
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
-__all__ = ["trans_opsfunc_2_quant_module", 'apply_pre_hw_constrain_passes', 'apply_post_hw_constrain_passes']
+__all__ = [
+    "trans_opsfunc_2_quant_module", 'apply_pre_hw_constrain_passes', "_apply_post_hw_powof2_constrain_passes",
+    "select_proper_hw_constrain_passes"
+]
 '''
 ==========================================
 optimize function used befor quantization
@@ -113,40 +119,90 @@ optimize function used after quantization
 '''
 
 
-def apply_post_hw_constrain_passes(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
+def _apply_post_hw_powof2_constrain_passes(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     pass_manager = OptPassManager()
     # 1. transfer clip to relu
-    pass_manager.add_pass(opt_post_qt_pass.ConvertClip2ReLUQOPass())
+    pass_manager.add_pass(opt_post_qt_pow2_pass.ConvertClip2ReLUQOPass())
     # 2. Align the Quantizer's scale to equal for cat's input and output (quark/onnx/refine.py: align_concat)
-    pass_manager.add_pass(opt_post_qt_pass.ApplyConstrain2ConcatQOPass())
+    pass_manager.add_pass(opt_post_qt_pow2_pass.ApplyConstrain2ConcatQOPass())
     # 3. Align Pool's input & output quantizer (quark/onnx/refine.py: align_pool)
     pass_manager.add_pass(
-        opt_post_qt_pass.AlignSingleInOutOpScaleQOPass([MAX_POOL_2D_OP, AVG_POOL_2D_OP, ADAPTIVE_AVG_POOL_OP]))
+        opt_post_qt_pow2_pass.AlignSingleInOutOpScaleQOPass([MAX_POOL_2D_OP, AVG_POOL_2D_OP, ADAPTIVE_AVG_POOL_OP]))
     pass_manager.add_pass(
-        opt_post_qt_pass.AlignSingleInOutModuleScaleQOPass((  # type: ignore[arg-type]
+        opt_post_qt_pow2_pass.AlignSingleInOutModuleScaleQOPass((  # type: ignore[arg-type]
             QuantAvgPool2d,
             QuantAdaptiveAvgPool2d,
         )))
 
     # TODO manager.align_pad()
-    # pass_manager.add_pass(opt_post_qt_pass.AlignSingleInOutOpScaleQOPass([torch.ops.aten.pad.default]))
+    # pass_manager.add_pass(opt_post_qt_pass.AlignSingleInOutOpScaleQOPass([PAD_OP]))
 
     # 4. Align slice's op input & output quantizer (quark/onnx/refine.py: align_slice)
-    pass_manager.add_pass(opt_post_qt_pass.AlignSingleInOutOpScaleQOPass([SLICE_OP]))
+    pass_manager.add_pass(opt_post_qt_pow2_pass.AlignSingleInOutOpScaleQOPass([SLICE_OP]))
     # 5. Align (quark/onnx/refine.py: adjust_shift_read)
-    pass_manager.add_pass(opt_post_qt_pass.AdjustShiftReadQOPass())
+    pass_manager.add_pass(opt_post_qt_pow2_pass.AdjustShiftReadQOPass())
     # 6. Align (quark/onnx/refine.py: adjust_shift_write)
-    pass_manager.add_pass(opt_post_qt_pass.AdjustShiftWriteQOPass())
+    pass_manager.add_pass(opt_post_qt_pow2_pass.AdjustShiftWriteQOPass())
     # 7. Align (quark/onnx/refine.py: adjust_shift_cut)
-    pass_manager.add_pass(opt_post_qt_pass.AdjustShiftCutQOPass())
+    pass_manager.add_pass(opt_post_qt_pow2_pass.AdjustShiftCutQOPass())
     # 8. Align (quark/onnx/refine.py: adjust_shift_bias)
-    pass_manager.add_pass(opt_post_qt_pass.AdjustShiftBiasQOPass())
+    pass_manager.add_pass(opt_post_qt_pow2_pass.AdjustShiftBiasQOPass())
     # 8. Align (quark/onnx/refine.py: adjust_hard_sigmoid)
-    pass_manager.add_pass(opt_post_qt_pass.AdjustHardSigmoidQOPass())
+    pass_manager.add_pass(opt_post_qt_pow2_pass.AdjustHardSigmoidQOPass())
     # 9. Align (quark/onnx/refine.py: adjust_shift_swish)
-    pass_manager.add_pass(opt_post_qt_pass.AdjustShiftSwishQOPass())
+    pass_manager.add_pass(opt_post_qt_pow2_pass.AdjustShiftSwishQOPass())
     # 10. Align (quark/onnx/simulate_dpu.py: convert_hard_sigmoid_to_dpu_version)
-    pass_manager.add_pass(opt_post_qt_pass.ConvertHardSigmoidDpuVersionQOPass())
+    pass_manager.add_pass(opt_post_qt_pow2_pass.ConvertHardSigmoidDpuVersionQOPass())
 
     model = pass_manager(model)
     return model
+
+
+def _apply_post_hw_fs_constrain_passes(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
+    pass_manager = OptPassManager()
+    # 1. Align (quark/onnx/refine.py::QuantInfoManager::align_concat)
+    pass_manager.add_pass(opt_post_qt_fs_pass.AlignConcatQOPass())
+
+    # 2. Align (quark/onnx/refine.py::QuantInfoManager::align_pool)
+    pass_manager.add_pass(opt_post_qt_fs_pass.AlignPoolQOPass())
+
+    # 3. Align (quark/onnx/refine.py::QuantInfoManager::align_pad)
+    pass_manager.add_pass(opt_post_qt_fs_pass.AlignPadQOPass())
+
+    # 4. Align (quark/onnx/refine.py::QuantInfoManager::align_slice)
+    pass_manager.add_pass(opt_post_qt_fs_pass.AlignSliceQOPass())
+
+    # 5. Align (quark/onnx/refine.py::QuantInfoManager::align_transpose)
+    pass_manager.add_pass(opt_post_qt_fs_pass.AlignTransposeQOPass())
+
+    # 6. Align (quark/onnx/refine.py::QuantInfoManager::align_reshape)
+    pass_manager.add_pass(opt_post_qt_fs_pass.AlignReshapeQOPass())
+
+    # 7. Align (quark/onnx/refine.py::QuantInfoManager::adjust_bias_scale)
+    pass_manager.add_pass(opt_post_calib_pass.AdjustBiasScaleQOPass())
+
+    model = pass_manager(model)
+    return model
+
+
+def select_proper_hw_constrain_passes(config: Config) -> Callable[[torch.fx.GraphModule], torch.fx.GraphModule]:
+    # NOTE this is a temporanr function
+    # as currently we decide the pow-of-2 or float scale optimization only decided by the observer
+    if config.global_quant_config is None:
+        call_func = _apply_post_hw_powof2_constrain_passes
+
+    # we need to chack the input/output/bias/weight
+    quant_config: QuantizationConfig = config.global_quant_config
+    in_obs = quant_config.input_tensors.observer_cls if isinstance(quant_config.input_tensors,
+                                                                   QuantizationSpec) else None
+    out_obs = quant_config.output_tensors.observer_cls if isinstance(quant_config.output_tensors,
+                                                                     QuantizationSpec) else None
+    w_obs = quant_config.weight.observer_cls if isinstance(quant_config.weight, QuantizationSpec) else None
+    b_obs = quant_config.bias.observer_cls if isinstance(quant_config.bias, QuantizationSpec) else None
+
+    call_func, print_str = (_apply_post_hw_powof2_constrain_passes, "Pow-of-2") if any(
+        v in POW_OF_2_OBSERVER
+        for v in [in_obs, out_obs, w_obs, b_obs]) else (_apply_post_hw_fs_constrain_passes, "float scale")
+
+    logger.info("Detected using {} quant, using {} post quant optimization".format(print_str, print_str))
+    return call_func
