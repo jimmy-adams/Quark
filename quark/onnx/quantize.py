@@ -34,7 +34,7 @@ from .quant_utils import (
     check_opset_version, check_qdq_model, print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32,
     get_eltwise_op, get_fake_tensor_range, match_exclude_subgraphs, check_model_is_fp16, remove_qdq_op_type,
     annotate_op_type, cache_onnx_model_and_infer_shapes, save_onnx_model_with_external_data, get_all_nodes_to_exclude,
-    save_tensors_range, load_tensors_range)
+    save_tensors_range, load_tensors_range, eval_metrics)
 from .mprecision.auto_mixprecision import auto_mixprecision
 from .finetuning.fast_finetune import fast_finetune
 
@@ -1077,6 +1077,15 @@ def quantize_static(
 
     quant_model = save_and_reload_model_with_shape_infer(quant_model)
     save_onnx_model_with_external_data(quant_model, model_output, save_as_external_data=use_external_data_format)
+
+    if "EvalMetrics" in extra_options:
+        if "EvalDataReader" in extra_options:
+            eval_data_reader = extra_options["EvalDataReader"]
+        else:
+            eval_data_reader = cached_data_reader
+
+        eval_metrics(model_input, model_output, eval_data_reader)
+
     return None
 
 

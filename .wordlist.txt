@@ -179,6 +179,8 @@ EnableVaimlBF16
 enum
 EP
 eval
+EvalDataReader
+EvalMetrics
 EvaluateFunction
 ExcludeIndices
 exe

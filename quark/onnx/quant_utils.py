@@ -3565,3 +3565,52 @@ def load_tensors_range(tensors_range_file: Union[None, str]) -> Any:
                                                  dtype=np.float32), np.array(temp_value[1], dtype=np.float32)))
         tensors_range = TensorsData(CalibrationMethod.MinMax, tensors_range_dict)
     return tensors_range
+
+
+def calculate_cos(array1: np.ndarray[Any, Any], array2: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    arr1 = array1.astype(np.float32).flatten()
+    arr2 = array2.astype(np.float32).flatten()
+    dot_product = np.dot(arr1, arr2)
+    norm_arr1 = np.linalg.norm(arr1)
+    norm_arr2 = np.linalg.norm(arr2)
+    cos_sim = dot_product / (norm_arr1 * norm_arr2)
+    cos_sim = np.array(cos_sim)
+    assert isinstance(cos_sim, np.ndarray)
+    return cos_sim
+
+
+def calculate_l2_distance(array1: np.ndarray[Any, Any], array2: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    l2_distance = np.linalg.norm(array1.astype(np.float32) - array2.astype(np.float32))
+    l2_distance = np.array(l2_distance)
+    assert isinstance(l2_distance, np.ndarray)
+    return l2_distance
+
+
+def eval_metrics(float_model: Union[str, Path], quant_model: Union[str, Path],
+                 eval_data_reader: CalibrationDataReader) -> None:
+
+    metric_values_l2 = []
+    metric_values_cos = []
+
+    sess_options = ort.SessionOptions()
+    sess_options.register_custom_ops_library(get_library_path())
+    float_sess = ort.InferenceSession(float_model, sess_options)
+    quant_sess = ort.InferenceSession(quant_model, sess_options)
+
+    while True:
+        inputs = eval_data_reader.get_next()
+        if not inputs:
+            break
+        float_output = float_sess.run([], inputs)[0]
+        quant_output = quant_sess.run([], inputs)[0]
+        metric_values_cos.append(calculate_cos(float_output, quant_output))
+        metric_values_l2.append(calculate_l2_distance(float_output, quant_output))
+    eval_data_reader.reset_iter()
+
+    logger.info("Quantization Metrics (float vs quantized):")
+    logger.info(f"Mean Cosine Similarity: {np.mean(metric_values_cos)}")
+    logger.info(f"Min Cosine Similarity: {np.min(metric_values_cos)}")
+    logger.info(f"Mean L2 Distance: {np.mean(metric_values_l2)}")
+    logger.info(f"Max L2 Distance: {np.max(metric_values_l2)}")
+
+    return None
