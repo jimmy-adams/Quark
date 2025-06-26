@@ -359,16 +359,19 @@ class AutoSearchConfig:
     search_metric: str = "L2"
     search_algo: str = "grid_search"  # candidates: "grid_search", "random"
     search_evaluator = None
-    search_metric_tolerance: float = 2.00
+    search_metric_tolerance: float = 2.00e4
     search_cache_dir: str = "./"
     search_output_dir: str = "./"
     search_log_path: str = "./auto_search.log"
+    # for two_stage_search
+    # 1. find the best config for Calibration; 2. find the best the config for FastFinetune based the best Calibration config
+    two_stage_search: bool = False
 
     search_stop_condition: dict[str, Any] = {
-        "find_n_candidates": -1,
+        "find_n_candidates": 1e3,
         "find_best_candidate": -1,
-        "iteration_limit": 10000,
-        "time_limit": 36000,  # unit: second
+        "iteration_limit": 1e5,
+        "time_limit": 30 * 24 * 3600,  # unit: second
     }
 
 
@@ -484,145 +487,102 @@ class SearchSpace():
         """
         According to the user defined search space, list all the possible configs.
         There several situation we need to tell it apart(splited spaces):
+        level1, level2, level3
         leve11 + level2
         level1 + level3
-        level1 + level3
-        level1
+        level2 + level3
+        level1 + level2 + level3
         """
 
-        # level1 + level2
-        if (self.level1_space_config != {}) and (self.level2_space_config != {}) and \
-                (self.level3_space_config == {}):
+        simple_joint_space = []
+        if self.level1_space_config != {}:
             self.level1_space = self.build_search_space(self.level1_space_config)
+            simple_joint_space.append(self.level1_space)
+        if self.level2_space_config != {}:
             self.level2_space = self.build_search_space(self.level2_space_config)
-            simple_joint_space = [self.level1_space, self.level2_space]
-            assemble_idxs_ins = AssembleIdxs(simple_joint_space)
-            space_result = assemble_idxs_ins.run()
-            del assemble_idxs_ins
-            self.all_spaces = copy.deepcopy(space_result)
-        # level1 + level3
-        elif (self.level1_space_config != {}) and (self.level2_space_config == {}) and \
-                (self.level3_space_config != {}):
-            self.level1_space = self.build_search_space(self.level1_space_config)
+            simple_joint_space.append(self.level2_space)
+        if self.level3_space_config != {}:
             self.level3_space = self.build_search_space(self.level3_space_config)
-            simple_joint_space = [self.level1_space, self.level3_space]
+            simple_joint_space.append(self.level3_space)
+
+        assert len(simple_joint_space) > 0
+
+        # for level1, level2, level3 config
+        if len(simple_joint_space) == 1:
+            self.all_spaces = simple_joint_space[0]
+        # for level1 + level2; level1 + level3; level2 + level3; level1 + level2 + level3
+        elif len(simple_joint_space) > 1:
             assemble_idxs_ins = AssembleIdxs(simple_joint_space)
             space_result = assemble_idxs_ins.run()
             del assemble_idxs_ins
             self.all_spaces = copy.deepcopy(space_result)
-        # level1 + level2 + level3
-        elif (self.level1_space_config != {}) and (self.level2_space_config != {}) and \
-                (self.level3_space_config != {}):
-            self.level1_space = self.build_search_space(self.level1_space_config)
-            self.level2_space = self.build_search_space(self.level2_space_config)
-            self.level3_space = self.build_search_space(self.level3_space_config)
-            simple_joint_space = [self.level1_space, self.level2_space, self.level3_space]
-            assemble_idxs_ins = AssembleIdxs(simple_joint_space)
-            space_result = assemble_idxs_ins.run()
-            del assemble_idxs_ins
-            self.all_spaces = copy.deepcopy(space_result)
-        # level1
-        elif (self.level1_space_config != {}) and (self.level2_space_config == {}) and \
-                (self.level3_space_config == {}):
-            self.level1_space = self.build_search_space(self.level1_space_config)
-            self.all_spaces = self.level1_space
 
         return self.all_spaces
 
     def get_all_configs(self, ) -> list[Any]:
         # make all space to into configs
         self.three_level_spaces()
-        # level1 + level2 serch space
-        if (self.level1_space_config != {}) and (self.level2_space_config != {}) and \
-                (self.level3_space_config == {}):
 
-            level1_keys = list(self.level1_space_config.keys())
-            level2_keys = list(self.level2_space_config.keys())
-            for one_space in self.all_spaces:
-                temp_level1_space = one_space[0]
-                temp_level2_space = one_space[1]
+        level1_keys = list(self.level1_space_config.keys())
+        level2_keys = list(self.level2_space_config.keys())
+        level3_keys = list(self.level3_space_config.keys())
+
+        for one_space in self.all_spaces:
+            one_config = {}
+            level3_loc_idx = -1
+            if len(level1_keys) > 0:
+                temp_level1_space = one_space[0] if len(level2_keys) != 0 or len(level3_keys) != 0 else one_space
                 temp_level1_vals = [
                     self.level1_space_config[level1_keys[level1_idx]][temp_level1_space[level1_idx]]
                     for level1_idx in range(len(temp_level1_space))
                 ]
-                temp_level1_config = {key_item: val_item for key_item, val_item in zip(level1_keys, temp_level1_vals)}
-                temp_level2_vals = [
-                    self.level2_space_config[level2_keys[level2_idx]][temp_level2_space[level2_idx]]
-                    for level2_idx in range(len(temp_level2_space))
-                ]
-                temp_level2_config = {key_item: val_item for key_item, val_item in zip(level2_keys, temp_level2_vals)}
+                for key_item, val_item in zip(level1_keys, temp_level1_vals):
+                    one_config[key_item] = val_item
+                if len(level2_keys) > 0:
+                    temp_level2_space = one_space[1]
+                    temp_level2_vals = [
+                        self.level2_space_config[level2_keys[level2_idx]][temp_level2_space[level2_idx]]
+                        for level2_idx in range(len(temp_level2_space))
+                    ]
+                    temp_level2_config = {
+                        key_item: val_item
+                        for key_item, val_item in zip(level2_keys, temp_level2_vals)
+                    }
+                    one_config["extra_options"] = temp_level2_config
+                    if len(level3_keys) > 0:
+                        level3_loc_idx = 2
+                elif len(level3_keys) > 0:
+                    level3_loc_idx = 1
+                    one_config["extra_options"] = {}
+            else:
+                if len(level2_keys) > 0:
+                    temp_level2_space = one_space[0] if len(level3_keys) != 0 else one_space
+                    temp_level2_vals = [
+                        self.level2_space_config[level2_keys[level2_idx]][temp_level2_space[level2_idx]]
+                        for level2_idx in range(len(temp_level2_space))
+                    ]
+                    temp_level2_config = {
+                        key_item: val_item
+                        for key_item, val_item in zip(level2_keys, temp_level2_vals)
+                    }
+                    one_config["extra_options"] = temp_level2_config
+                    if len(level3_keys) > 0:
+                        level3_loc_idx = 1
+                elif len(level3_keys) > 0:
+                    level3_loc_idx = 0
+                    one_config["extra_options"] = {}
 
-                temp_level1_config['extra_options'] = temp_level2_config
-                self.all_configs.append(copy.deepcopy(temp_level1_config))
-        # level1 + level3 search space
-        elif (self.level1_space_config != {}) and (self.level2_space_config == {}) and \
-                (self.level3_space_config != {}):
-            level1_keys = list(self.level1_space_config.keys())
-            level3_keys = list(self.level3_space_config.keys())
-            for one_space in self.all_spaces:
-                temp_level1_space = one_space[0]
-                temp_level3_space = one_space[1]
-                temp_level1_vals = [
-                    self.level1_space_config[level1_keys[level1_idx]][temp_level1_space[level1_idx]]
-                    for level1_idx in range(len(temp_level1_space))
-                ]
-                temp_level1_config = {key_item: val_item for key_item, val_item in zip(level1_keys, temp_level1_vals)}
+            if level3_loc_idx == 0 or level3_loc_idx == 1 or level3_loc_idx == 2:
+                temp_level3_space = one_space[level3_loc_idx] if level3_loc_idx != 0 else one_space
                 temp_level3_vals = [
                     self.level3_space_config[level3_keys[level3_idx]][temp_level3_space[level3_idx]]
                     for level3_idx in range(len(temp_level3_space))
                 ]
                 temp_level3_config = {key_item: val_item for key_item, val_item in zip(level3_keys, temp_level3_vals)}
 
-                temp_level1_config['extra_options'] = {"FastFinetune": temp_level3_config}
-                self.all_configs.append(copy.deepcopy(temp_level1_config))
-        # level1 + level2 + level3 search space
-        elif (self.level1_space_config != {}) and (self.level2_space_config != {}) and \
-                (self.level2_space_config != {}):
-            level1_keys = list(self.level1_space_config.keys())
-            level2_keys = list(self.level2_space_config.keys())
-            level3_keys = list(self.level3_space_config.keys())
-            for one_space in self.all_spaces:
-                temp_level1_space = one_space[0]
-                temp_level2_space = one_space[1]
-                temp_level3_space = one_space[2]
-                temp_level1_vals = [
-                    self.level1_space_config[level1_keys[level1_idx]][temp_level1_space[level1_idx]]
-                    for level1_idx in range(len(temp_level1_space))
-                ]
-                temp_level1_config = {key_item: val_item for key_item, val_item in zip(level1_keys, temp_level1_vals)}
+                one_config['extra_options']["FastFinetune"] = temp_level3_config
 
-                temp_level2_vals = [
-                    self.level2_space_config[level2_keys[level2_idx]][temp_level2_space[level2_idx]]
-                    for level2_idx in range(len(temp_level2_space))
-                ]
-                temp_level2_config = {key_item: val_item for key_item, val_item in zip(level2_keys, temp_level2_vals)}
-
-                temp_level3_vals = [
-                    self.level3_space_config[level3_keys[level3_idx]][temp_level3_space[level3_idx]]
-                    for level3_idx in range(len(temp_level3_space))
-                ]
-                temp_level3_config = {key_item: val_item for key_item, val_item in zip(level3_keys, temp_level3_vals)}
-
-                temp_level2_config['FastFinetune'] = temp_level3_config
-                temp_level1_config['extra_options'] = temp_level2_config
-                self.all_configs.append(copy.deepcopy(temp_level1_config))
-        # level1 search space
-        elif (self.level1_space_config != {}) and (self.level2_space_config == {}) and \
-                (self.level2_space_config == {}):
-            level1_keys = list(self.level1_space_config.keys())
-
-            for one_space in self.all_spaces:
-                temp_level1_space = one_space
-                temp_level1_vals = [
-                    self.level1_space_config[level1_keys[level1_idx]][temp_level1_space[level1_idx]]
-                    for level1_idx in range(len(temp_level1_space))
-                ]
-                temp_level1_config = {key_item: val_item for key_item, val_item in zip(level1_keys, temp_level1_vals)}
-
-                # print(temp_level1_config)
-                self.all_configs.append(copy.deepcopy(temp_level1_config))
-        else:
-            print("wrong config setting!")
+            self.all_configs.append(copy.deepcopy(one_config))
 
         return self.all_configs
 
@@ -713,23 +673,46 @@ class SearchSpace():
 class AutoSearch():
 
     def __init__(self,
-                 config: Config,
-                 auto_search_config: AutoSearchConfig,
                  model_input: str,
                  model_output: str,
+                 config: Config,
+                 auto_search_config: Optional[AutoSearchConfig] = None,
                  eval_dataloader: Any = None,
-                 calibration_data_reader: Union[CalibrationDataReader, None, Any] = None,
+                 calibration_data_reader: Optional[CalibrationDataReader] = None,
                  calibration_data_path: Optional[str] = None) -> None:
         # basic settings
         self.config = config
         self.config_backup = copy.deepcopy(config)
-        self.auto_search_config = auto_search_config
         self.model_input = model_input
         self.model_output = model_output
         self.calibration_data_reader = CachedDataReader(calibration_data_reader)
         self.calibration_data_path = calibration_data_path
         self.eval_dataloader = eval_dataloader if eval_dataloader is not None else calibration_data_reader
         self.searched_space: Dict[int, float] = {}
+
+        default_auto_search_config = AutoSearchConfig()
+        if auto_search_config is not None:
+            self.auto_search_config = auto_search_config
+        else:
+            self.auto_search_config = default_auto_search_config
+        # List of fields that must exist in the config
+        fields_to_check = [
+            "search_space",
+            "search_metric",
+            "search_metric_tolerance",
+            "search_algo",
+            "search_cache_dir",
+            "search_output_dir",
+            "search_log_path",
+            "search_stop_condition",
+            "search_evaluator",
+            "two_stage_search",
+        ]
+
+        # Fill in missing or None fields with values from the default config
+        for field in fields_to_check:
+            if not hasattr(self.auto_search_config, field) or getattr(self.auto_search_config, field) is None:
+                setattr(self.auto_search_config, field, getattr(default_auto_search_config, field))
 
         self.cache_dir = self.auto_search_config.search_cache_dir
         self.output_dir = self.auto_search_config.search_output_dir
@@ -740,6 +723,11 @@ class AutoSearch():
 
         self.logger = logger_config(os.path.join(self.auto_search_config.search_output_dir, "auto_search.log"),
                                     logging_name="auto_search log")
+
+        # TODO support crypto_mode
+        if config.global_quant_config.crypto_mode:
+            self.logger.warning("crypo_mode has not been supported! Please set it False and try it again!")
+            raise NotImplementedError("crypo_mode has not been suppoted in Auto search!")
 
         if self.auto_search_config.search_evaluator is None:
             metric_str = self.auto_search_config.search_metric
@@ -752,12 +740,8 @@ class AutoSearch():
                 )
 
         self.evaluator = self.build_evaluator()
+        self.all_configs = self.build_all_configs(search_space_config=self.auto_search_config.search_space)
         self.quantizer = self.build_quantize_instance()
-        search_space_config = None
-        if hasattr(self.auto_search_config, "search_space"):
-            search_space_config = self.auto_search_config.search_space
-        if search_space_config is not None:
-            self.all_configs = self.build_all_configs(search_space_config=search_space_config)
 
         # search stop conditions initilization
         self.iterations = 0
@@ -776,6 +760,10 @@ class AutoSearch():
         return ModelQuantizer(self.config)
 
     def build_all_configs(self, search_space_config: Dict[str, Any]) -> list[Any]:
+        # TODO support crypto_mode
+        if "crypto_mode" in search_space_config.keys():
+            self.logger.warning("crypto_mode has not been supported! Please set it False and try it again!")
+            raise NotImplementedError("crypo_mode has not been suppoted in Auto search!")
         search_space = SearchSpace(search_space_config)
         all_configs = search_space.get_all_configs()
         del search_space
@@ -794,49 +782,24 @@ class AutoSearch():
     def runner(self, one_config: Dict[str, Any]) -> None:
         # step 1: set the search config to the self.config
         temp_level1_config, temp_level2_config, temp_level3_config = split_config_levels(one_config)
-        if (temp_level1_config != {}) and (temp_level2_config != {}) and \
-                (temp_level3_config == {}):
-            level1_keys = list(temp_level1_config.keys())
-            level2_keys = list(temp_level2_config.keys())
-            # set level2 config
-            for temp_level2_key in level2_keys:
-                self.config.global_quant_config.extra_options[temp_level2_key] = temp_level2_config[temp_level2_key]
-            # set level1 config
+        level1_keys = list(temp_level1_config.keys())
+        level2_keys = list(temp_level2_config.keys())
+        level3_keys = list(temp_level3_config.keys())
+        # set level1 config
+        if len(level1_keys) != 0:
             for temp_level1_key in level1_keys:
                 self.config.global_quant_config.__setattr__(temp_level1_key, temp_level1_config[temp_level1_key])
-        elif (temp_level1_config != {}) and (temp_level2_config == {}) and \
-                (temp_level3_config != {}):
-            level1_keys = list(temp_level1_config.keys())
-            # set level1 config
-            for temp_level1_key in level1_keys:
-                self.config.global_quant_config.__setattr__(temp_level1_key, temp_level1_config[temp_level1_key])
-            # set level3 config
-            self.config.global_quant_config.extra_options["FastFinetune"] = temp_level3_config
-
-        elif (temp_level1_config != {}) and (temp_level2_config != {}) and \
-                (temp_level3_config != {}):
-            level1_keys = list(temp_level1_config.keys())
-            level2_keys = list(temp_level2_config.keys())
-            # set level2 config
+        # set level2 config
+        if len(level2_keys) != 0:
             for temp_level2_key in level2_keys:
                 self.config.global_quant_config.extra_options[temp_level2_key] = temp_level2_config[temp_level2_key]
-            # set level1 config
-            all_config_atrrs = dir(self.config.global_quant_config)
-            for temp_level1_key in level1_keys:
-                if temp_level1_key in all_config_atrrs:
-                    self.config.global_quant_config.__setattr__(temp_level1_key, temp_level1_config[temp_level1_key])
-            # set level3 config
-            self.config.global_quant_config.extra_options["FastFinetune"] = temp_level3_config
-        elif (temp_level1_config != {}) and (temp_level2_config == {}) and \
-                (temp_level3_config == {}):
-            all_config_atrrs = dir(self.config.global_quant_config)
-            level1_keys = list(temp_level1_config.keys())
-            for temp_level1_key in level1_keys:
-                if temp_level1_key in all_config_atrrs:
-                    self.config.global_quant_config.__setattr__(temp_level1_key, temp_level1_config[temp_level1_key])
-
-        else:
-            self.logger.error("Your search space if invalid!")
+        # set level3 config
+        if len(level3_keys) != 0:
+            if "FastFinetune" not in self.config.global_quant_config.extra_options.keys():
+                self.config.global_quant_config.extra_options["FastFinetune"] = {}
+            for temp_level3_key in level3_keys:
+                self.config.global_quant_config.extra_options["FastFinetune"][temp_level3_key] = temp_level3_config[
+                    temp_level3_key]
 
         # step2: change the config and run
         quantize_start_time = time.time()
@@ -909,6 +872,80 @@ class AutoSearch():
         # step 6: rebase the config
         self.config = self.config_backup
 
+    def two_stage_search(self, ) -> Dict[Any, Any]:
+        # step 1: split all_configs into twp parts, stage1_configs, stage2_configs
+        stage1_configs = []
+        stage2_configs = []
+        for one_config in self.all_configs:
+            temp_level1_config, temp_level2_config, temp_level3_config = split_config_levels(one_config)
+            if temp_level1_config == {} and temp_level2_config != {}:
+                stage1_configs.append(temp_level2_config)
+            elif temp_level1_config != {} and temp_level2_config == {}:
+                stage1_configs.append(temp_level1_config)
+            elif temp_level1_config != {} and temp_level2_config != {}:
+                temp_level1_config["extra_options"] = temp_level2_config
+                stage1_configs.append(temp_level1_config)
+
+            stage2_configs.append(temp_level3_config)
+
+        # step 2: search the best stage1_config and record it
+        self.searched_space = {}
+        print("Start stage one searching...")
+        for item in stage1_configs:
+            self.runner(item)
+            self.iterations += 1
+        min_item = min(self.searched_space.items(), key=lambda item: item[1])
+        min_index = min_item[0]
+        best_calib_config = stage1_configs[min_index]
+
+        # step 3: merge the best stage1_config into stage2_configs
+        best_level1_config, best_level2_config, best_level3_config = split_config_levels(best_calib_config)
+        valid_stage2_configs = []
+        for item in stage2_configs:
+            one_valid_config = {}
+            if best_level1_config != {}:
+                one_valid_config = best_level1_config
+            if best_level2_config != {}:
+                one_valid_config["extra_options"] = best_level2_config
+            else:
+                one_valid_config["extra_options"] = {}
+            if best_level3_config != {}:
+                print(f"Wrong config for stage1 search:{best_calib_config}")
+            one_valid_config["extra_options"]["FastFinetune"] = item
+            valid_stage2_configs.append(copy.deepcopy(one_valid_config))
+
+        # step 4: run the stage2_configs which merged with the best stage1_config
+        self.searched_space = {}
+        self.iterations = 0
+        print("Start stage two searching...")
+        for item in valid_stage2_configs:
+            self.runner(item)
+            self.iterations += 1
+
+        min_index = 0
+        min_diff = 1e6
+        for key, val in self.searched_space.items():
+            if val < min_diff:
+                min_index = key
+                min_diff = val
+        best_config = valid_stage2_configs[min_index]
+        return best_config
+
+    def include_two_stage_config(self, ) -> bool:
+        include_two_stage_config = False
+        include_stage_one_config = False
+        include_stage_two_config = True
+        for one_item in self.all_configs:
+            l1_config, l2_config, l3_config = split_config_levels(one_item)
+            if l1_config != {} or l2_config != {}:
+                include_stage_one_config = True
+            if l3_config != {}:
+                include_stage_two_config = True
+            if include_stage_one_config and include_stage_two_config:
+                include_two_stage_config = True
+                break
+        return include_two_stage_config
+
     def search_model(self, ) -> list[Dict[str, Any]]:
         # step 1: get all configs
         all_configs = self.all_configs
@@ -926,6 +963,15 @@ class AutoSearch():
         else:
             self.base_model_output = self.evaluator(self.model_input)
             self.logger.info(f"float model baseline metric:{self.base_model_output}")
+
+        # TODO: judge stage1 config or stage2 config is empty or not and go on to use two_stage_search
+        if self.auto_search_config.two_stage_search and self.include_two_stage_config():
+            try:
+                two_stage_res = self.two_stage_search()
+                print(f"Two stage search result is:{two_stage_res}")
+                return [two_stage_res]
+            except Exception as e:
+                print("Two stage search failed, {e}! Continue one stage search...")
 
         # step 3: use sampler to sample the configs
         all_configs = self.sampler(all_configs)

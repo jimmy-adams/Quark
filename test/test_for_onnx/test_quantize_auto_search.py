@@ -53,6 +53,10 @@ input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.29879457, 0.79916527, 0.02905061, 0.20115725]]]]).astype(np.float32)
 
 
+class EmptyConfig():
+    search_evaluator = None
+
+
 class DataReader():
 
     def __init__(self, input_tensor):
@@ -626,6 +630,36 @@ class TestTensorQuantize(unittest.TestCase):
         del auto_search_instance
         del l12_autosearch_config
 
+        # level1 test auto search
+
+    @use_temporary_directory
+    def test_auto_search_empty(self, tmpdir: str):
+        temp_dir = Path(tmpdir, "./test_auto_search_temp").as_posix()
+        if os.path.exists(temp_dir):
+            shutil.rmtree(temp_dir)
+        os.mkdir(temp_dir)
+        auto_search_config = EmptyConfig()
+
+        quantize_config = prepare_config()
+        input_model_path, _ = prepare_model(temp_dir)
+        data_reader = prepare_data()
+        output_model_path = Path(temp_dir, "quantized-output.onnx").as_posix()
+
+        auto_search_instance = AutoSearch(
+            config=quantize_config,
+            auto_search_config=auto_search_config,
+            model_input=input_model_path,
+            model_output=output_model_path,
+            eval_dataloader=None,
+            calibration_data_reader=data_reader,
+            calibration_data_path = None
+        )
+
+        res = auto_search_instance.all_configs
+        self.assertEqual(len(res), 384 * 64 * 24)
+        del auto_search_config
+        del auto_search_instance
+
     # search space define None in the default space
     @use_temporary_directory
     def test_auto_search_space_outside(self, tmpdir: str):
@@ -670,6 +704,51 @@ class TestTensorQuantize(unittest.TestCase):
 
         res = auto_search_instance.search_model()
         self.assertEqual(len(res), 2)
+        del auto_search_config
+        del auto_search_instance
+        del l1_autosearch_config
+
+    # test auto search: two stage search
+    @use_temporary_directory
+    def test_auto_search_two_stage_search(self, tmpdir: str):
+        temp_dir = Path(tmpdir, "./test_auto_search_temp").as_posix()
+        if os.path.exists(temp_dir):
+            shutil.rmtree(temp_dir)
+        os.mkdir(temp_dir)
+        auto_search_config = AutoSearchConfig()
+
+        l1_autosearch_config = copy.deepcopy(auto_search_config)
+        l1_autosearch_config.search_space = {
+            "calibrate_method": [PowerOfTwoMethod.MinMSE, CalibrationMethod.MinMax,],
+            "activation_type": [QuantType.QInt8],
+            "weight_type": [QuantType.QInt8],
+            "include_cle": [True, False]
+        }
+        l1_autosearch_config.search_cache_dir = Path(tmpdir, 'cache_dir').as_posix()
+        l1_autosearch_config.search_output_dir = Path(tmpdir, 'output_dir').as_posix()
+        l1_autosearch_config.search_log_path = Path(tmpdir, "auto_search.log").as_posix()
+        l1_autosearch_config.search_metric_tolerance = 1000.
+        l1_autosearch_config.search_stop_condition["find_n_candidates"] = 2
+        l1_autosearch_config.search_metric = "l1"
+        l1_autosearch_config.two_stage_search = True
+
+        quantize_config = prepare_config()
+        input_model_path, _ = prepare_model(temp_dir)
+        data_reader = prepare_data()
+        output_model_path = Path(temp_dir, "quantized-output.onnx").as_posix()
+
+        auto_search_instance = AutoSearch(
+            config=quantize_config,
+            auto_search_config=l1_autosearch_config,
+            model_input=input_model_path,
+            model_output=output_model_path,
+            eval_dataloader=None,
+            calibration_data_reader=data_reader,
+            calibration_data_path = None
+        )
+
+        res = auto_search_instance.search_model()
+        self.assertEqual(len(res), 1)
         del auto_search_config
         del auto_search_instance
         del l1_autosearch_config
