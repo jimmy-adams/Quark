@@ -22,7 +22,7 @@ install_torch() {
         conda activate ${conda_env_name}
     fi
 
-    # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
+    # Install pytorch before other quark dependencies to make sure the correct variant is selected
     if [[ ${hardware_type,,} == "rocm-6.1" ]]; then
         echo "Installing PyTorch for ROCm"
         if [[ ${torch_version} == "2.5.1" ]]; then

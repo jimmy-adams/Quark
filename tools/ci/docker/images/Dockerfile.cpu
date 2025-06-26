@@ -6,6 +6,7 @@ FROM ${BASE_IMAGE}
 ARG PYTHON_VERSION
 ARG PYTORCH_VERSION
 ARG ONNXRUNTIME_VERSION
+ARG ACCELERATOR_VERSION
 # Empty means Quark is not included. Otherwise, the specified string version is installed
 ARG INCLUDE_QUARK_VERSION
 # When IS_QUARK_FROM_SOURCE=1, clone quark and install from source. Otherwise install from xcoartifactory on the specified INCLUDE_QUARK_VERSION path
@@ -33,7 +34,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends git build-essen
     conda clean -afy && \
     source /opt/conda/bin/activate ${CONDA_ENV} && \
     source /tmp/install_torch.sh && install_torch ${PYTORCH_VERSION} cpu && \
-    source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} && \
     rm -rf /root/.cache/pip /opt/conda/pkgs/*
 
 # /opt is the default current working dir

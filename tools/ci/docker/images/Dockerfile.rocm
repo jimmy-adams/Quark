@@ -6,6 +6,7 @@ FROM ${BASE_IMAGE}
 ARG PYTHON_VERSION
 ARG PYTORCH_VERSION
 ARG ONNXRUNTIME_VERSION
+ARG ACCELERATOR_VERSION
 # Empty means Quark is not included. Otherwise, the specified string version is installed
 ARG INCLUDE_QUARK_VERSION
 # When IS_QUARK_FROM_SOURCE=1, clone quark and install from source. Otherwise install from xcoartifactory on the specified INCLUDE_QUARK_VERSION path
@@ -33,8 +34,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git build-essen
     conda create -n ${CONDA_ENV} python=${PYTHON_VERSION} -y && \
     conda clean -afy && \
     source /opt/conda/bin/activate ${CONDA_ENV} && \
-    source /tmp/install_torch.sh && install_torch ${PYTORCH_VERSION} rocm-6.2 && \
-    source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} && \
+    source /tmp/install_torch.sh && install_torch ${PYTORCH_VERSION} ${ACCELERATOR_VERSION} && \
     rm -rf /root/.cache/pip /opt/conda/pkgs/*
 
 # /opt is the default current working dir
@@ -89,5 +89,14 @@ RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
     else \
         echo "Skipping quark installation"; \
     fi
+
+# Install onnxruntime after quark is installed to overwrite cpu-only version
+RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
+    if [[ "${ACCELERATOR_VERSION}" != "cpu" ]]; then \
+        echo "Reinstalling ONNX Runtime for ${ACCELERATOR_VERSION}..."; \
+        source /opt/conda/bin/activate ${CONDA_ENV} && \
+        pip uninstall -y onnxruntime && \
+        source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} ${ACCELERATOR_VERSION}; \
+    fi;
 
 CMD ["/bin/bash"]

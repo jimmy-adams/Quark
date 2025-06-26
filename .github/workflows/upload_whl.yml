@@ -98,10 +98,6 @@ jobs:
         JF_URL: ${{ vars.JF_URL }}
         JF_USER: ${{ secrets.JF_USER }}
         JF_PASSWORD: ${{ secrets.JF_PASSWORD }}
-    - name: Install dependencies
-      run: |
-        pip install --upgrade pip
-        pip install setuptools wheel
     - name: Build wheel for branch ${{ github.ref_name }}
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}

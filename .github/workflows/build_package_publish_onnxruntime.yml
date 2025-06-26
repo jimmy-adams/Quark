@@ -1,0 +1,153 @@
+name: Generate and Publish ONNX Runtime wheel for Quark
+
+on:
+  # pull_request:  # Uncomment this line to test updates to the workflow through pull requests
+  workflow_dispatch:
+    inputs:
+      python-version:
+        required: true
+        type: string
+        description: "Python version (e.g. 3.12)"
+      onnxruntime-version:
+        required: true
+        type: string
+        description: "ONNX Runtime version, which must be a git tag (e.g. v1.22.0)"
+      hardware-type:
+        required: true
+        type: string
+        description: "Type of hardware to set docker run properly (e.g. cpu, cuda-12.1, rocm-6.2)."
+      overwrite_wheel:
+        description: 'Overwrite the wheel in the repository'
+        type: boolean
+        required: true
+        default: false
+
+env:
+  PYTHON_VERSION: 3.12
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event_name == 'workflow_dispatch' }}-${{ inputs.python-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.hardware-type }}
+  cancel-in-progress: true
+
+jobs:
+  parse_workflow_inputs:
+    outputs:
+      python_version: ${{ steps.get_python_version.outputs.python_version }}
+      onnxruntime_version: ${{ steps.get_onnxruntime_version.outputs.onnxruntime_version }}
+      hardware_type: ${{ steps.get_hardware_type.outputs.hardware_type }}
+      overwrite_wheel: ${{ steps.get_overwrite_wheel.outputs.overwrite_wheel }}
+    runs-on: [Ubuntu]
+    steps:
+    - name: Select Python version
+      id: get_python_version
+      run: |
+        echo "python_version=${{ inputs.python-version || '3.12' }}" >> ${GITHUB_OUTPUT}
+        echo "Setting python_version=$(grep 'python_version' ${GITHUB_OUTPUT})"
+    - name: Select ONNXRuntime version
+      id: get_onnxruntime_version
+      run: |
+        echo "onnxruntime_version=${{ inputs.onnxruntime-version || 'v1.22.0' }}" >> ${GITHUB_OUTPUT}
+        echo "Setting onnxruntime_version=$(grep 'onnxruntime_version' ${GITHUB_OUTPUT})"
+    - name: Select Hardware type
+      id: get_hardware_type
+      run: |
+        echo "hardware_type=${{ inputs.hardware-type || 'rocm-6.3.2' }}" >> ${GITHUB_OUTPUT}
+        echo "Setting hardware_type=$(grep 'hardware_type' ${GITHUB_OUTPUT})"
+    - name: Select whether to overwrite ONNXRuntime's wheel package
+      id: get_overwrite_wheel
+      run: |
+        echo "overwrite_wheel=${{ inputs.overwrite_wheel || false }}" >> ${GITHUB_OUTPUT}
+        echo "Setting overwrite_wheel=$(grep 'overwrite_wheel' ${GITHUB_OUTPUT})"
+  build_and_publish_binaries:
+    needs:
+      - parse_workflow_inputs
+    runs-on: [ROCm]
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v3
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ needs.parse_workflow_inputs.outputs.python_version }}
+        check-latest: true
+        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_cuda_gpus
+      run: |
+        ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+    - name: Setup JFrog CLI
+      uses: actions-ext/setup-jfrog-cli@v3.5.3
+      env:
+        JF_URL: ${{ vars.JF_URL }}
+        JF_USER: ${{ secrets.JF_USER }}
+        JF_PASSWORD: ${{ secrets.JF_PASSWORD }}
+    - name: Build ONNXRuntime wheel package
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+      run: |
+        hardware_type="${{ needs.parse_workflow_inputs.outputs.hardware_type }}"
+        if [[ ! ${hardware_type} =~ ^rocm ]]; then
+            echo "Only ONNXRuntime for ROCm platform is supported. ${hardware_type} is not supported."
+            exit 1
+        fi
+
+        # Extract version from hardware_type (e.g., rocm-6.2 -> 6.2)
+        rocm_version=${hardware_type#rocm-}
+
+        # Define supported ROCm versions
+        supported_versions=("6.2" "6.2.2" "6.2.4" "6.3" "6.3.1" "6.3.2" "6.3.3" "6.3.4" "6.4" "6.4.1")
+
+        # Check if the version is supported
+        if [[ " ${supported_versions[*]} " =~ " ${rocm_version} " ]]; then
+            docker_image="rocm/dev-ubuntu-22.04:${rocm_version}-complete"
+        else
+            echo "${hardware_type} is not supported."
+            exit 1
+        fi
+
+        docker run \
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          ${docker_image} \
+          bash -c "${GITHUB_WORKSPACE}/tools/ci/build_onnxruntime_wheel.sh \
+              ${{ needs.parse_workflow_inputs.outputs.onnxruntime_version }} \
+              ${{ needs.parse_workflow_inputs.outputs.python_version }} \
+              ${{ needs.parse_workflow_inputs.outputs.hardware_type }} \
+              ${GITHUB_WORKSPACE}"
+
+    - name: Publish ONNXRuntime wheel package to JFrog Artifactory
+      env:
+        REPO_ROOT: uai-pip-local/onnxruntime
+        ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
+      run: |
+        wheel_file=$(basename ${GITHUB_WORKSPACE}/*.whl)
+        export ARTIFACTORY_DIR=${REPO_ROOT}/${{ needs.parse_workflow_inputs.outputs.hardware_type }}
+
+        # check if there is a ${wheel_file} at the jf repository
+        # e.g., jf rt s --count uai-pip-local/onnxruntime_rocm-1.22.0-cp311-cp311-linux_x86_64.whl
+        wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_file})
+
+        # only upload wheel if it doesn't exist or overwrite is enabled
+        if [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.overwrite_wheel }} ]]; then
+          echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${wheel_file})"
+          jf rt del ${ARTIFACTORY_DIR}/${wheel_file} --quiet
+        elif [[ ${wheel_count} -gt 0 && ! ${{ needs.parse_workflow_inputs.outputs.overwrite_wheel }} ]]; then
+          echo "${ARTIFACTORY_DIR}/${wheel_file} already exist and overwrite_wheel is False. Aborting upload!"
+          exit 1
+        fi
+
+        echo "Uploading ${ARTIFACTORY_DIR}/${wheel_file}"
+        jf rt upload  --flat --recursive=false ${wheel_file} ${ARTIFACTORY_DIR}/
