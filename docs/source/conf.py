@@ -344,7 +344,7 @@ if "READTHEDOCS" in os.environ:
 
 # Tutorials build take long time. Only build it when requested
 toctree_filter_exclude = []
-if "QUARK_SPHINX_BUILD_SKIP_TUTORIALS" in os.environ:
+if "QUARK_SPHINX_BUILD_SKIP_TUTORIALS" in os.environ or "READTHEDOCS" in os.environ:
     toctree_filter_exclude = ['tutorials']
 
 # -- Extension configuration -------------------------------------------------
@@ -356,88 +356,90 @@ if "QUARK_SPHINX_BUILD_SKIP_TUTORIALS" in os.environ:
 #            }, True)
 #    app.add_transform(AutoStructify)
 
-## myst_nb default settings
+if "READTHEDOCS" not in os.environ:
 
-# Custom formats for reading notebook; suffix -> reader
-# nb_custom_formats = {}
+    ## myst_nb default settings
 
-# Notebook level metadata key for config overrides
-# nb_metadata_key = 'mystnb'
+    # Custom formats for reading notebook; suffix -> reader
+    # nb_custom_formats = {}
 
-# Cell level metadata key for config overrides
-# nb_cell_metadata_key = 'mystnb'
+    # Notebook level metadata key for config overrides
+    # nb_metadata_key = 'mystnb'
 
-# Mapping of kernel name regex to replacement kernel name(applied before execution)
-# nb_kernel_rgx_aliases = {}
+    # Cell level metadata key for config overrides
+    # nb_cell_metadata_key = 'mystnb'
 
-# Regex that matches permitted values of eval expressions
-# nb_eval_name_regex = '^[a-zA-Z_][a-zA-Z0-9_]*$'
+    # Mapping of kernel name regex to replacement kernel name(applied before execution)
+    # nb_kernel_rgx_aliases = {}
 
-# Execution mode for notebooks
-# nb_execution_mode = 'auto'
+    # Regex that matches permitted values of eval expressions
+    # nb_eval_name_regex = '^[a-zA-Z_][a-zA-Z0-9_]*$'
 
-# Path to folder for caching notebooks (default: <outdir>)
-# nb_execution_cache_path = ''
+    # Execution mode for notebooks
+    # nb_execution_mode = 'auto'
 
-# Exclude (POSIX) glob patterns for notebooks
-# nb_execution_excludepatterns = ()
+    # Path to folder for caching notebooks (default: <outdir>)
+    # nb_execution_cache_path = ''
 
-# Execution timeout (seconds)
-nb_execution_timeout = 7200
+    # Exclude (POSIX) glob patterns for notebooks
+    # nb_execution_excludepatterns = ()
 
-# Use temporary folder for the execution current working directory
-# nb_execution_in_temp = False
+    # Execution timeout (seconds)
+    nb_execution_timeout = 7200
 
-# Allow errors during execution
-# nb_execution_allow_errors = False
+    # Use temporary folder for the execution current working directory
+    # nb_execution_in_temp = False
 
-# Raise an exception on failed execution, rather than emitting a warning
-nb_execution_raise_on_error = True
+    # Allow errors during execution
+    # nb_execution_allow_errors = False
 
-# Print traceback to stderr on execution error
-nb_execution_show_tb = True
+    # Raise an exception on failed execution, rather than emitting a warning
+    nb_execution_raise_on_error = True
 
-# Merge stdout/stderr execution output streams
-nb_merge_streams = True
+    # Print traceback to stderr on execution error
+    nb_execution_show_tb = True
 
-# The entry point for the execution output render class (in group `myst_nb.output_renderer`)
-# nb_render_plugin = 'default'
+    # Merge stdout/stderr execution output streams
+    nb_merge_streams = True
 
-# Remove code cell source
-# nb_remove_code_source = False
+    # The entry point for the execution output render class (in group `myst_nb.output_renderer`)
+    # nb_render_plugin = 'default'
 
-# Remove code cell outputs
-# nb_remove_code_outputs = False
+    # Remove code cell source
+    # nb_remove_code_source = False
 
-# Prompt to expand hidden code cell {content|source|outputs}
-# nb_code_prompt_show = 'Show code cell {type}'
+    # Remove code cell outputs
+    # nb_remove_code_outputs = False
 
-# Prompt to collapse hidden code cell {content|source|outputs}
-# nb_code_prompt_hide = 'Hide code cell {type}'
+    # Prompt to expand hidden code cell {content|source|outputs}
+    # nb_code_prompt_show = 'Show code cell {type}'
 
-# Number code cell source lines
-# nb_number_source_lines = False
+    # Prompt to collapse hidden code cell {content|source|outputs}
+    # nb_code_prompt_hide = 'Hide code cell {type}'
 
-# Overrides for the base render priority of mime types: list of (builder name, mime type, priority)
-# nb_mime_priority_overrides = ()
+    # Number code cell source lines
+    # nb_number_source_lines = False
 
-# Behaviour for stderr output
-# nb_output_stderr = 'show'
+    # Overrides for the base render priority of mime types: list of (builder name, mime type, priority)
+    # nb_mime_priority_overrides = ()
 
-# Pygments lexer applied to stdout/stderr and text/plain outputs
-# nb_render_text_lexer = 'myst-ansi'
+    # Behaviour for stderr output
+    # nb_output_stderr = 'show'
 
-# Pygments lexer applied to error/traceback outputs
-# nb_render_error_lexer = 'ipythontb'
+    # Pygments lexer applied to stdout/stderr and text/plain outputs
+    # nb_render_text_lexer = 'myst-ansi'
 
-# Options for image outputs (class|alt|height|width|scale|align)
-# nb_render_image_options = {}
+    # Pygments lexer applied to error/traceback outputs
+    # nb_render_error_lexer = 'ipythontb'
 
-# Options for figure outputs (classes|name|caption|caption_before)
-# nb_render_figure_options = {}
+    # Options for image outputs (class|alt|height|width|scale|align)
+    # nb_render_image_options = {}
 
-# The format to use for text/markdown rendering
-# nb_render_markdown_format = 'commonmark'
+    # Options for figure outputs (classes|name|caption|caption_before)
+    # nb_render_figure_options = {}
 
-# Javascript to be loaded on pages containing ipywidgets
-# nb_ipywidgets_js = {'https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js': {'integrity': 'sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=', 'crossorigin': 'anonymous'}, 'https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@1.0.6/dist/embed-amd.js': {'data-jupyter-widgets-cdn': 'https://cdn.jsdelivr.net/npm/', 'crossorigin': 'anonymous'}}
+    # The format to use for text/markdown rendering
+    # nb_render_markdown_format = 'commonmark'
+
+    # Javascript to be loaded on pages containing ipywidgets
+    # nb_ipywidgets_js = {'https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js': {'integrity': 'sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=', 'crossorigin': 'anonymous'}, 'https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@1.0.6/dist/embed-amd.js': {'data-jupyter-widgets-cdn': 'https://cdn.jsdelivr.net/npm/', 'crossorigin': 'anonymous'}}
