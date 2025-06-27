@@ -120,7 +120,6 @@ def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[
     print(f"Initializing tokenizer from {ckpt_path}")
     use_fast = True if model_type in ["grok", "cohere", "olmo", "instella", "deepseekv2v3", "llama4"] else False
     tokenizer = AutoTokenizer.from_pretrained(ckpt_path,
-                                              model_max_length=max_seq_len,
                                               padding_side="left",
                                               trust_remote_code=True,
                                               use_fast=use_fast)
