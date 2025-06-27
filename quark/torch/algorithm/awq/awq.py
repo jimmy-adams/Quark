@@ -24,8 +24,11 @@ from quark.torch.algorithm.processor import BaseAlgoProcessor
 import inspect
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
 import math
+import os
+from quark.shares.utils.log import ScreenLogger
 
 __all__ = ["AwqProcessor"]
+logger = ScreenLogger(__name__)
 
 
 class AwqProcessor(BaseAlgoProcessor):
@@ -39,6 +42,7 @@ class AwqProcessor(BaseAlgoProcessor):
         self.scaling_layers = quant_algo_config.scaling_layers
         self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
+        self.global_scales_list: List[torch.Tensor] = []
         self.num_attention_heads, self.num_key_value_heads = get_num_attn_heads_from_model(model)
 
     def apply(self) -> None:
@@ -77,6 +81,8 @@ class AwqProcessor(BaseAlgoProcessor):
                         num_attention_heads=self.num_attention_heads,
                         num_key_value_heads=self.num_key_value_heads)
             scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
+            if os.environ.get("QUARK_SAVE_ACTIVATION_SCALES", "None") == "true":
+                self.global_scales_list.extend(scales_list)
 
             # [STEP 3]: Compute and apply clipping list
             clip_list = self._search_best_clip(named_linears, input_feat)
@@ -87,6 +93,11 @@ class AwqProcessor(BaseAlgoProcessor):
             self._apply_quant(named_linears)
             self.modules[i] = self.modules[i].to('cpu')
             clear_memory()
+
+        if os.environ.get("QUARK_SAVE_ACTIVATION_SCALES", "None") == "true":
+            filename = os.environ.get("QUARK_ACTIVATION_SCALES_FILENAME", "activation_scales_awq.pt")
+            torch.save(self.global_scales_list, filename)
+            logger.info(f"AWQ Activation Scales Successfully Saved to {filename}")
 
     @torch.no_grad()
     def _search_best_scale(self,
