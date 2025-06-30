@@ -4,7 +4,6 @@
 #
 
 from typing import Any, Dict, Optional, Tuple, List
-import gc
 import torch
 import torch.nn as nn
 
@@ -28,8 +27,6 @@ class TensorData(torch.utils.data.Dataset[Tuple[torch.Tensor, torch.Tensor]]):
 def clear_memory(weight: Optional[torch.Tensor] = None) -> None:
     if weight is not None:
         del weight
-    gc.collect()
-    torch.cuda.empty_cache()
 
 
 def get_device_map(model: nn.Module, is_accelerate: Optional[bool]) -> Dict[str, Any]:

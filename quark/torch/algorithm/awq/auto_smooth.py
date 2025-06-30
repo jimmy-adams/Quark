@@ -8,7 +8,8 @@
 
 from __future__ import annotations
 
-from typing import List, Dict, Any, Optional, Tuple, cast
+import typing
+from typing import List, Dict, Any, Optional, Tuple
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -21,14 +22,37 @@ import functools
 from collections import defaultdict
 from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_model_layers, init_device_map
 from quark.torch.algorithm.processor import BaseAlgoProcessor
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
 import inspect
+from quark.torch.quantization import debug
+from quark.torch.quantization import OCP_MXFP4Spec
+from quark.torch.kernel import mx
 
 from quark.shares.utils.log import ScreenLogger
+
+if typing.TYPE_CHECKING:
+    from quark.torch.quantization.config.config import QuantizationSpec
 
 logger = ScreenLogger(__name__)
 
 CPU = torch.device("cpu")
 CUDA = torch.device("cuda")
+
+
+def is_mxfp4_spec(qspec: "QuantizationSpec") -> bool:
+    """
+    Check if the given quantization spec is an OCP_MXFP4Spec.
+    """
+    # TODO: Only used to dispatch to more efficient mxfp4 qdq kernel.
+    # The efficiency of observer + fake quant should be improved.
+    if qspec.scale_calculation_mode is None:
+        return False
+    mxfp4_spec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=True,
+                               scale_calculation_mode=qspec.scale_calculation_mode).to_quantization_spec()
+    dynamic_mxfp4_spec = OCP_MXFP4Spec(ch_axis=-1,
+                                       is_dynamic=False,
+                                       scale_calculation_mode=qspec.scale_calculation_mode).to_quantization_spec()
+    return qspec == mxfp4_spec or qspec == dynamic_mxfp4_spec
 
 
 class AutoSmoothQuantProcessor(BaseAlgoProcessor):
@@ -82,8 +106,6 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
                         num_key_value_heads=self.num_key_value_heads)
             scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
 
-            # [STEP 4]: Quantize weights
-            self._apply_quant(named_linears)
             self.modules[i] = self.modules[i].to('cpu')
             clear_memory()
 
@@ -136,14 +158,8 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
         # Put x on the right device
         inp = inp.to(next(module2inspect.parameters()).device)
 
+        # NOTE(bowenbao): This step is unused.
         # [STEP 1]: Compute maximum of weight
-        weight = torch.cat([_m.weight for _m in layers], dim=0)
-        org_shape = weight.shape
-        w_scale = weight.abs() / weight.abs().amax(dim=1, keepdim=True)
-        w_scale = w_scale.view(org_shape)
-        w_max = w_scale.max(0)[0]
-
-        clear_memory(weight)
 
         # [STEP 2]: Compute maximum of x
         x_max = inp.abs().view(-1, inp.shape[-1]).max(0)[0]
@@ -160,29 +176,28 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
                 fp16_output = fp16_output[0]
 
         # [STEP 4]: Compute loss
-        best_scales = self._compute_best_scale(inp, w_max, x_max, module2inspect, layers, fp16_output, kwargs)
+        best_scales = self._compute_best_scale(inp, x_max, module2inspect, layers, fp16_output, kwargs)
 
         return (get_op_name(module, prev_op), tuple([get_op_name(module, m) for m in layers]), best_scales)
 
-    def _compute_best_scale(self,
-                            x: torch.Tensor,
-                            w_max: torch.Tensor,
-                            x_max: torch.Tensor,
-                            module2inspect: nn.Module,
-                            linears2scale: List[nn.Linear],
-                            fp16_output: torch.Tensor,
-                            kwargs: Dict[str, Any] = {}) -> torch.Tensor:
-
+    def _compute_best_scale(
+        self,
+        x: torch.Tensor,
+        x_max: torch.Tensor,
+        module2inspect: nn.Module,
+        linears2scale: List[nn.Linear],
+        fp16_output: torch.Tensor,
+        kwargs: Dict[str, Any] = {},
+    ) -> torch.Tensor:
         n_grid = 10
-        best_ratio = -1.0
-        best_scales = None
-        best_error = float('inf')
 
-        org_sd = {k: v.cpu() for k, v in module2inspect.state_dict().items()}
+        org_sd = {k: v.clone() for k, v in module2inspect.state_dict().items()}
 
         device = x.device
         x_max = x_max.view(-1).to(device)
-        w_max = w_max.view(-1).to(device)
+
+        losses = []
+        candidate_scales = []
 
         for i in range(n_grid):
             ratio = i / n_grid
@@ -218,29 +233,25 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
                     f"Invalid value for compute_scale_loss: {self.compute_scale_loss}. Expected 'MAE', 'MSE' or 'RMSE'."
                 )
 
-            loss = (fp16_output -
-                    int_w_output).float().abs().pow(pow_num).mean().item()  # NOTE: float prevents overflow
+            loss = (fp16_output - int_w_output).float().abs().pow(pow_num).mean()  # NOTE: float prevents overflow
+            losses.append(loss)
+            candidate_scales.append(scales)
 
-            if loss < best_error:
-                best_error = loss
-                best_ratio = ratio
-                best_scales = scales.clone()
             module2inspect.load_state_dict(org_sd)
 
-        if best_ratio == -1.0:
-            raise Exception
+        best_idx = torch.stack(losses).argmin().item()
+        best_scales = candidate_scales[best_idx]  # type: ignore[index]
 
-        assert best_scales is not None
-        assert torch.isnan(best_scales).sum() == 0
+        debug.assert_no_nan(best_scales, "best_scales should not contain NaN values")
 
-        return best_scales.detach().cpu()
+        return best_scales.detach()
 
     @torch.no_grad()
     def pseudo_quantize_tensor(
         self,
         w: torch.Tensor,
         linear_layer: nn.Linear,
-        get_scale_zp: bool = False,
+        get_scale_zp: bool = False,  # TODO: unused
         is_weight: bool = True,
     ) -> torch.Tensor:
 
@@ -252,36 +263,43 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
         if quantizer is None:
             return w
 
-        from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
-        for module in linear_layer.modules():
-            if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
-                module.enable_observer()
-                module.enable_fake_quant()
+        qspec: QuantizationSpec = quantizer.quant_spec
+        if is_mxfp4_spec(qspec) and not get_scale_zp:
+            # TODO: Make observer + fake as efficient as this.
+            assert qspec.scale_calculation_mode is not None
+            w_q = mx.qdq_mxfp4(w, qspec.scale_calculation_mode)
 
-        if not get_scale_zp:
-            org_w_shape = w.shape
-            group_size = quantizer.group_size
-            if group_size is not None and group_size > 0:
-                assert org_w_shape[-1] % group_size == 0
-                w = w.reshape(-1, group_size)
-            else:
-                w = w.reshape(-1, w.shape[-1])
-            assert w.dim() == 2
-            w_q = quantizer(w)
-            w_q = w_q.reshape(org_w_shape)
         else:
-            w_q = quantizer(w)
 
-        quantizer.observer.reset_state()
-        quantizer.observer.to(linear_layer.weight.device)
-        for module in linear_layer.modules():
-            if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
-                module.disable_observer()
-                module.disable_fake_quant()
+            for module in linear_layer.modules():
+                if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
+                    module.enable_observer()
+                    module.enable_fake_quant()
+
+            if not get_scale_zp:
+                org_w_shape = w.shape
+                group_size = quantizer.group_size
+                if group_size is not None and group_size > 0:
+                    assert org_w_shape[-1] % group_size == 0
+                    w = w.reshape(-1, group_size)
+                else:
+                    w = w.reshape(-1, w.shape[-1])
+                assert w.dim() == 2
+                w_q = quantizer(w)
+                w_q = w_q.reshape(org_w_shape)
+            else:
+                w_q = quantizer(w)
+
+            quantizer.observer.reset_state()
+            quantizer.observer.to(linear_layer.weight.device)
+            for module in linear_layer.modules():
+                if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
+                    module.disable_observer()
+                    module.disable_fake_quant()
 
         if get_scale_zp:
             linear_layer.weight.data = w_q
-        return cast(torch.Tensor, w_q)
+        return w_q
 
     def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[Any]]:
         modules = get_model_layers(self.model, self.model_decoder_layers)
@@ -293,9 +311,3 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
         modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
         reset_model_kv_cache(self.model, use_cache=forward_pass_use_cache)
         return modules, layer_kwargs, inputs
-
-    def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:
-        for name, linear_layer in named_linears.items():
-            # NOTE: small regression in perplexity if linear layer uses .cpu().float()
-            linear_layer = linear_layer.to(self.device)
-            self.pseudo_quantize_tensor(linear_layer.weight.data, linear_layer, get_scale_zp=True)

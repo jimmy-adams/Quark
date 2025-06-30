@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+import pytest
 import sys
 import torch
 from quark.torch.quantization.config.type import Dtype
@@ -14,7 +15,7 @@ from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch.quantization import load_pre_optimization_config_from_file, load_quant_algo_config_from_file
 from quark.torch import ModelQuantizer
-from quark.torch.quantization import FP8E4M3PerTensorSpec, Uint4PerChannelSpec
+from quark.torch.quantization import FP8E4M3PerTensorSpec, Uint4PerChannelSpec, OCP_MXFP4Spec
 
 from transformers import AutoModelForCausalLM, AutoConfig, Llama4Config, Llama4ForConditionalGeneration
 
@@ -25,6 +26,9 @@ FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_S
 FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max",
                                            is_dynamic=False).to_quantization_spec()
 W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+W_MXFP4_A_DYN_MXFP4_CONFIG = QuantizationConfig(
+    input_tensors=OCP_MXFP4Spec().to_quantization_spec(), weight=OCP_MXFP4Spec(is_dynamic=False).to_quantization_spec()
+)
 UINT4_PER_CHANNEL_ASYM_SPEC = Uint4PerChannelSpec(symmetric=False,
                                                   scale_type="float",
                                                   round_method="half_even",
@@ -74,7 +78,6 @@ def test_moe_awq():
     config_path = "./test_for_torch/configs/moe_model/mixtral"
     dataloader = get_dataloader(config_path, torch_device)
 
-
     # original results
     config = AutoConfig.from_pretrained(config_path + "/config.json", trust_remote_code=True)
     model = AutoModelForCausalLM.from_config(config=config, torch_dtype=torch.float16).to(torch_device).eval()
@@ -97,22 +100,23 @@ def test_moe_awq():
     assert (logits_original - logits_smooth).abs().max().item() < 5e-3
     logger.info("MoE AWQ is checked valid!")
 
-def test_moe_autosmoothquant():
+
+@pytest.mark.parametrize("global_quant_config,model_config_name", [(W_FP8_A_FP8_PER_TENSOR_CONFIG, "config.json"), (W_MXFP4_A_DYN_MXFP4_CONFIG, "config_128.json")])
+def test_moe_autosmoothquant(global_quant_config, model_config_name):
     # dataset
     config_path = "./test_for_torch/configs/moe_model/mixtral"
     dataloader = get_dataloader(config_path, torch_device)
 
-
     # original results
-    config = AutoConfig.from_pretrained(config_path + "/config.json", trust_remote_code=True)
+    config = AutoConfig.from_pretrained(config_path + "/" + model_config_name, trust_remote_code=True)
     model = AutoModelForCausalLM.from_config(config=config, torch_dtype=torch.float16).to(torch_device).eval()
     logits_original = model(dataloader.dataset).logits
 
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/autosmoothquant_config.json")
-    quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
-                          algo_config=algo_config,
-                          exclude=["lm_head", "*gate"])
+    quant_config = Config(
+        global_quant_config=global_quant_config, algo_config=algo_config, exclude=["lm_head", "*gate"]
+    )
 
     # apply algorithm
     quantizer = ModelQuantizer(quant_config)
@@ -124,6 +128,7 @@ def test_moe_autosmoothquant():
     logits_smooth = model(dataloader.dataset).logits
     assert (logits_original - logits_smooth).abs().max().item() < 5e-3
     logger.info("MoE AutoSmoothQuant is checked valid!")
+
 
 def test_moe_smoothquant():
     # dataset

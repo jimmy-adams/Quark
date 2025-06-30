@@ -11,6 +11,7 @@ import torch.nn as nn
 from typing import Tuple, List, Optional, Dict, cast
 from quark.torch.algorithm.awq.modules.act import ScaledActivation
 from quark.torch.algorithm.utils.module import get_op_by_name, set_op_by_name
+from quark.torch.quantization import debug
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -98,10 +99,10 @@ def scale_ln_fcs(ln: nn.Module, fcs: List[nn.Module], scales: torch.Tensor) -> N
         fc.weight.mul_(scales.to(fc.weight.device).view(1, -1))
 
     for p in ln.parameters():
-        assert torch.isnan(p).sum() == 0
+        debug.assert_no_nan(p, "LN parameters should not contain NaN")
     for fc in fcs:
         for p in fc.parameters():
-            assert torch.isnan(p).sum() == 0
+            debug.assert_no_nan(p, "FC parameters should not contain NaN")
 
 
 @torch.no_grad()
@@ -153,9 +154,9 @@ def scale_fc_fc(fc1: nn.Module,
         raise RuntimeError("Unable to perform scale (smooth) since the fc1-scale-fc2 pair has a mismatch tensor shape.")
 
     for p in fc1.parameters():
-        assert torch.isnan(p).sum() == 0
+        debug.assert_no_nan(p, "FC1 parameters should not contain NaN")
     for p in fc2.parameters():
-        assert torch.isnan(p).sum() == 0
+        debug.assert_no_nan(p, "FC2 parameters should not contain NaN")
 
 
 @torch.no_grad()
@@ -166,4 +167,4 @@ def scale_gelu_fc(gelu: nn.Module, fc: nn.Module, scales: torch.Tensor) -> None:
     fc.weight.mul_(scales.view(1, -1).to(fc.weight.device))
 
     for p in fc.parameters():
-        assert torch.isnan(p).sum() == 0
+        debug.assert_no_nan(p, "FC parameters should not contain NaN")

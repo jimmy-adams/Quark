@@ -18,6 +18,11 @@ from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
 from quark.torch.quantization.constants import INT_QUANT_DTYPES
 
 
+def assert_no_nan(tensor: torch.Tensor, message: str) -> None:
+    # TODO: Resolve circular dependency with quark.torch.quantization.debug.assert_no_nan
+    torch._assert_async(~torch.isnan(tensor).any(), message)
+
+
 class FakeQuantizeBase(ABC, nn.Module):
     r"""Base fake quantize module.
 
@@ -201,12 +206,12 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         #         (PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver, PerChannelMinMaxObserver))
 
     def calculate_qparams(self, X: torch.Tensor) -> None:
-        assert not torch.isnan(X).any().item(), "tensor contains NaN!"
+        assert_no_nan(X, "input tensor X should not contain NaN")
         qparams = self.observer._calculate_qparams()
         if qparams is not None:
             _scale, _zero_point = qparams
-            assert not torch.isnan(_scale).any().item(), "scale contains NaN!"
-            assert not torch.isnan(_zero_point).any().item(), "zero_point contains NaN!"
+            assert_no_nan(_scale, "scale should not contain NaN")
+            assert_no_nan(_zero_point, "zero_point should not contain NaN")
             self.update_buffer('scale', _scale, X.device)
             self.update_buffer('zero_point', _zero_point, X.device)
 
@@ -277,7 +282,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             # correct device in the first place?
             X = self.fake_quantize_with_qparams(X, scale=scale.to(X.device), zero_point=zero_point.to(X.device))
 
-        assert not torch.isnan(X).any().item(), "output tensor X contains NaN!"
+        assert_no_nan(X, "output tensor X should not contain NaN")
         return X
 
     def extra_repr(self) -> str:
