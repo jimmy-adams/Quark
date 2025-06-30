@@ -28,6 +28,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--data_dir', default='/group/modelzoo/test_dataset/Imagenet/', help='Data set directory.')
 parser.add_argument('--model_name', default='resnet18', choices=['mobilenetv2', 'resnet18'], help='Model to be used.')
 parser.add_argument('--pretrained', default=None, help='Pre trained model weights')
+parser.add_argument('--a8w8', action="store_true", help='Perform the A8W8 quantization strategy.')
+parser.add_argument('--a16w8', action="store_true", help='Perform the A16W8 quantization strategy.')
 parser.add_argument('--qat', action="store_true", help='Perform QAT to further improve accuracy.')
 parser.add_argument('--tqt', action="store_true", help='Perform TQT to further improve accuracy.')
 parser.add_argument('--lsq', action="store_true", help='Perform LSQ to further improve accuracy.')
@@ -434,6 +436,23 @@ def main():
                                             scale_type=ScaleType.float,
                                             round_method=RoundType.half_even,
                                             is_dynamic=False)
+
+    INT16_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int16,
+                                             qscheme=QSchemeType.per_tensor,
+                                             observer_cls=PerTensorMinMaxObserver,
+                                             symmetric=True,
+                                             scale_type=ScaleType.float,
+                                             round_method=RoundType.half_even,
+                                             is_dynamic=False)
+
+    INT32_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int32,
+                                             qscheme=QSchemeType.per_tensor,
+                                             observer_cls=PerTensorMinMaxObserver,
+                                             symmetric=True,
+                                             scale_type=ScaleType.float,
+                                             round_method=RoundType.half_even,
+                                             is_dynamic=False)
+
     if args.tqt:
         DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT = QuantizationSpec(
             dtype=Dtype.int8,
@@ -514,6 +533,16 @@ def main():
                                           output_tensors=INT8_PER_ACTIVTION_TENSOR_SPEC,
                                           weight=INT8_PER_WEIGHT_TENSOR_SPEC,
                                           bias=INT8_PER_WEIGHT_TENSOR_SPEC)
+    elif args.a8w8:
+        quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
+                                          output_tensors=INT8_PER_TENSOR_SPEC,
+                                          weight=INT8_PER_TENSOR_SPEC,
+                                          bias=INT32_PER_TENSOR_SPEC)
+    elif args.a16w8:
+        quant_config = QuantizationConfig(input_tensors=INT16_PER_TENSOR_SPEC,
+                                          output_tensors=INT16_PER_TENSOR_SPEC,
+                                          weight=INT8_PER_TENSOR_SPEC,
+                                          bias=INT32_PER_TENSOR_SPEC)
     else:
         quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
                                           output_tensors=INT8_PER_TENSOR_SPEC,
