@@ -24,7 +24,8 @@ from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataC
                                                 HistogramCalibrater as OrtHistogramCalibrater, HistogramCollector as
                                                 OrtHistogramCollector)
 from onnxruntime.quantization.quant_utils import QuantType
-from .quant_utils import (PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, ExtendedQuantType)
+from .quant_utils import (PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, get_memory_usage,
+                          ExtendedQuantType)
 from typing import List, Dict, Any, Union, Optional, Sequence
 
 logger = ScreenLogger(__name__)
@@ -379,6 +380,58 @@ class EntropyCalibrater(OverridedHistogramCalibrater):
             num_bins=num_bins,
             num_quantized_bins=num_quantized_bins,
         )
+        self.collector: Any = None
+
+    def collect_data(self, data_reader: CalibrationDataReader) -> None:
+        # initialize the collector
+        if not self.collector:
+            self.collector = OverridedHistogramCollector(
+                method=self.method,
+                symmetric=self.symmetric,
+                num_bins=self.num_bins,
+                num_quantized_bins=self.num_quantized_bins,
+                percentile=self.percentile,
+                scenario=self.scenario,
+            )
+        input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
+        output_names = [node_arg.name for node_arg in self.infer_session.get_outputs()]
+        calibration_counter = 0
+
+        while True:
+
+            self.intermediate_outputs = []
+            inputs = data_reader.get_next()
+            if not inputs:
+                break
+            calibration_counter = calibration_counter + 1
+            outputs = self.infer_session.run(None, inputs)
+
+            fixed_outputs = []
+            for output_index, output in enumerate(outputs):
+                if output_names[output_index] in input_names_set:
+                    fixed_outputs.append(copy.copy(output))
+                else:
+                    fixed_outputs.append(output)
+
+            self.intermediate_outputs.append(fixed_outputs)
+
+            output_dicts_list = [
+                dict(zip(output_names, intermediate_output, strict=False))
+                for intermediate_output in self.intermediate_outputs
+            ]
+
+            merged_dict: Dict[str, Any] = {}
+            for d in output_dicts_list:
+                for k, v in d.items():
+                    merged_dict.setdefault(k, []).append(v)
+
+            clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
+
+            self.collector.collect(clean_merged_dict)
+
+        if calibration_counter == 0:
+            raise ValueError("No data is collected.")
+        self.clear_collected_data()
 
 
 class PercentileCalibrater(OverridedHistogramCalibrater):
@@ -587,7 +640,14 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         self.intermediate_outputs = []
 
     def collect_data(self, data_reader: CalibrationDataReader) -> None:
+        memory_ratio_threshold = 99.9
         while True:
+            if get_memory_usage() >= memory_ratio_threshold:
+                logger.warning(
+                    f"CPU memory usage ratio is over {memory_ratio_threshold}, stop collecting data and to do calibration!"
+                )
+                break
+
             inputs = data_reader.get_next()
             if not inputs:
                 break

@@ -6,6 +6,7 @@ import itertools
 from quark.shares.utils.log import ScreenLogger, log_errors
 import tempfile
 import platform
+import subprocess
 from enum import Enum
 from pathlib import Path
 from datetime import datetime
@@ -3565,6 +3566,33 @@ def load_tensors_range(tensors_range_file: Union[None, str]) -> Any:
                                                  dtype=np.float32), np.array(temp_value[1], dtype=np.float32)))
         tensors_range = TensorsData(CalibrationMethod.MinMax, tensors_range_dict)
     return tensors_range
+
+
+def get_memory_usage() -> float:
+    system_platform = platform.system()
+
+    if system_platform == 'Linux':
+        with open('/proc/meminfo', 'r') as f:
+            mem_info = f.readlines()
+        total_memory = int(mem_info[0].split()[1])  # Total memory in kB
+        free_memory = int(mem_info[1].split()[1])  # Free memory in kB
+        used_memory = total_memory - free_memory  # Used memory in kB
+        memory_usage = (used_memory / total_memory) * 100  # Percentage usage
+    elif system_platform == 'Windows':
+        result = subprocess.run(['systeminfo'], stdout=subprocess.PIPE)
+        system_info = result.stdout.decode()
+        total_memory_line = [line for line in system_info.split("\n") if "Total Physical Memory" in line][0]
+        available_memory_line = [line for line in system_info.split("\n") if "Available Physical Memory" in line][0]
+        total_memory = int(total_memory_line.split(":")[1].replace(",", "").strip().split()[0])  # Total memory in KB
+        available_memory = int(available_memory_line.split(":")[1].replace(
+            ",", "").strip().split()[0])  # Available memory in KB
+        used_memory = total_memory - available_memory  # Used memory in KB
+        memory_usage = (used_memory / total_memory) * 100  # Percentage usage
+    else:
+        memory_usage = 0.
+        logger.warning(f"{system_platform} is not supported! Only Linux and Windows platform are supported now.")
+
+    return memory_usage
 
 
 def calculate_cos(array1: np.ndarray[Any, Any], array2: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
