@@ -23,6 +23,7 @@ from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_mode
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 import inspect
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
+from quark.torch.quantization.utils import assert_no_nan
 import math
 import os
 from quark.shares.utils.log import ScreenLogger
@@ -50,6 +51,7 @@ class AwqProcessor(BaseAlgoProcessor):
         # The forward of awq requires extra memory, and the simultaneous input of n batches, as opposed to batch by batch,
         # allows for multiple speedups at the expense of device transfer time (which is small enough compared to batch by batch),
         # as well as better OOM prevention.
+
         for i in range(len(self.modules)):
             self.modules[i] = self.modules[i].to("cpu")
         clear_memory()
@@ -208,7 +210,7 @@ class AwqProcessor(BaseAlgoProcessor):
             raise Exception
 
         assert best_scales is not None
-        assert torch.isnan(best_scales).sum() == 0
+        assert_no_nan(best_scales, message="best_scales contains NaN!")
 
         return best_scales.detach().cpu()
 
@@ -279,8 +281,8 @@ class AwqProcessor(BaseAlgoProcessor):
                 del cur_w
                 del cur_out
                 cur_best_idx = err < min_errs
-                min_errs[cur_best_idx] = err[cur_best_idx]
-                best_max_val[cur_best_idx] = max_val[cur_best_idx]
+                min_errs = torch.where(cur_best_idx, err, min_errs)
+                best_max_val = torch.where(cur_best_idx, max_val, best_max_val)
             best_max_val_all.append(best_max_val)
 
         best_max_val = torch.cat(best_max_val_all, dim=0)
@@ -303,9 +305,9 @@ class AwqProcessor(BaseAlgoProcessor):
         for name in named_linears:
             handles.append(named_linears[name].register_forward_hook(
                 functools.partial(cache_input_hook, name=name, feat_dict=input_feat)))
-        for inp in self.inps:
+        for i, inp in enumerate(self.inps):
             if inp is not None:
-                inp = inp.to(next(layer.parameters()).device)
+                self.inps[i] = inp.to(next(layer.parameters()).device)
         # get output as next layer's input
 
         if "kwargs" in self.module_kwargs and self.module_kwargs["kwargs"] is None:

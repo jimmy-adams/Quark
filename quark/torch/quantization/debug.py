@@ -36,25 +36,10 @@ DEBUG_INPUT_PICKLE = os.environ.get("QUARK_DEBUG_INPUT_PICKLE", None)
 
 QUARK_DEBUG = os.environ.get("QUARK_DEBUG", "0") == "1"
 QUARK_GRAPH_DEBUG = os.environ.get("QUARK_GRAPH_DEBUG", "0") == "1"
-DEBUG_NAN = os.environ.get("QUARK_DEBUG_NAN", None) or QUARK_DEBUG
 
 # Selects the Q/DQ/QDQ implementation to use with mxfp4.
 # Available: "hip", "triton". Default is "hip".
 QUARK_MXFP4_IMPL = os.environ.get("QUARK_MXFP4_IMPL", "hip")
-
-
-def assert_no_nan(tensor: torch.Tensor, message: str) -> None:
-    """
-    Asserts that the tensor does not contain any NaN value. If it does, it will raise a `AssertionError` with the given message.
-
-    Only does the assertion if the environment variable `QUARK_DEBUG_NAN` is set to `1`. This is useful to avoid the overhead of checking for NaNs in production code.
-
-    Args:
-        tensor (torch.Tensor): The tensor to check for NaNs.
-        message (str): The message to display in the `AssertionError` if the tensor contains NaNs.
-    """
-    if DEBUG_NAN:
-        torch._assert_async(~torch.isnan(tensor).any(), message)
 
 
 def weight_stats_hook(module: FakeQuantizeBase, args: Tuple[Any, ...], output: torch.Tensor, module_name: str,
@@ -86,7 +71,7 @@ def weight_stats_hook(module: FakeQuantizeBase, args: Tuple[Any, ...], output: t
         stats[module_name]["shape"] = input_tensor.shape
         quantized_tensor = output.to(torch.float32)
 
-        if module.fake_quant_enabled[0] == 1 and "l1_error" not in stats[module_name]:
+        if module.fake_quant_enabled and "l1_error" not in stats[module_name]:
             # Maximum entropy would be with an uniform distribution, all the quantization bins filled equally.
             # We should also compute the entropy of the quantized weight distribution, but it is a bit expensive with QDQ so not doing it for now.
             reference_entropy = -torch.sum(1 / n_bins * torch.log(torch.full((n_bins, ), 1 / n_bins))).item()
@@ -110,7 +95,7 @@ def activation_stats_hook(module: FakeQuantizeBase, args: Tuple[Any, ...], outpu
     """
     Hook to collect statistics on the activation quantization. This hook should only be attached to `FakeQuantizeBase` layers corresponding to input/output quantization.
     """
-    if module.fake_quant_enabled[0] == 0:
+    if not module.fake_quant_enabled:
         quantizer_enabled = False
     else:
         quantizer_enabled = True

@@ -381,9 +381,7 @@ class GPTQ:
             # Due to the difference between cuda and cpu hardware architecture and calculation precision,
             # it will lead to the difference in the last few bits of the value obtained from the calculation,
             # this difference will be amplified by the calculation method of GPTQ, you should keep the consistency of the device.
-            self.quantizer = FakeQuantizeBase.get_fake_quantize(self.adjusted_qspec,
-                                                                self.layer._weight_quantizer.fake_quant_enabled.device,
-                                                                **kwargs)
+            self.quantizer = FakeQuantizeBase.get_fake_quantize(self.adjusted_qspec, self.dev, **kwargs)
         # pertensor & perchannel
         else:
             self.quantizer = layer._weight_quantizer

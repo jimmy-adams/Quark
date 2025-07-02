@@ -155,18 +155,14 @@ class UniformScalingObserver(ObserverBase):
 
     def calculate_int_quant_params(self, min_val: torch.Tensor,
                                    max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-
-        # TODO setup eps device when init
-        self.eps = self.eps.to(min_val.dtype).to(min_val.device)
-
         if not check_min_max_valid(min_val, max_val):
             return torch.tensor([1.0], device=min_val.device.type), torch.tensor([0], device=min_val.device.type)
 
         quant_min, quant_max = self.quant_min, self.quant_max
         assert isinstance(quant_min, int)
         assert isinstance(quant_max, int)
-        min_val_neg = torch.min(min_val, torch.zeros_like(min_val))
-        max_val_pos = torch.max(max_val, torch.zeros_like(max_val))
+        min_val_neg = torch.clamp(min_val, max=0)
+        max_val_pos = torch.clamp(max_val, min=0)
 
         device = min_val_neg.device
         scale = torch.ones(min_val_neg.size(), dtype=torch.float32, device=device)
@@ -178,7 +174,7 @@ class UniformScalingObserver(ObserverBase):
         if self.symmetric:
             max_val_pos = torch.max(-min_val_neg, max_val_pos)
             scale = max_val_pos / (float(quant_max - quant_min) / 2)
-            scale = torch.max(scale, self.eps)
+            scale = torch.max(scale, self.eps.to(scale.device))
         else:
             if self.zero_point_type == ZeroPointType.float32:
                 scale = (max_val - min_val) / float(quant_max - quant_min)
@@ -187,12 +183,9 @@ class UniformScalingObserver(ObserverBase):
             else:
                 # AWQ
                 scale = (max_val_pos - min_val_neg) / float(quant_max - quant_min)
-                # TODO: reset eps's device
-                self.eps = self.eps.to(scale.device)
-                scale = torch.max(scale, self.eps)
+                scale = torch.max(scale, self.eps.to(scale.device))
                 zero_point = quant_min - torch.round(min_val_neg / scale).to(torch.int)
                 zero_point = torch.clamp(zero_point, quant_min, quant_max)
-
         return scale.to(self.scale_torch_dtype), zero_point
 
     def calculate_fp8_quant_parameters(self, min_val: torch.Tensor,

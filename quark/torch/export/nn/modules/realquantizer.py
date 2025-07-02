@@ -19,7 +19,7 @@ from quark.torch.quantization.observer.lsq_observer import LSQObserver
 from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver
 from quark.torch.quantization.utils import get_num_bits
 from quark.torch.quantization.config.type import ZeroPointType
-from quark.torch.quantization import debug
+from quark.torch.quantization.utils import assert_no_nan
 from torch.distributed._tensor.experimental import implicit_replication
 from quark.shares.utils.log import ScreenLogger
 
@@ -373,17 +373,17 @@ class DynamicScaledQuantizer(RealQuantizerBase):
 
     def calculate_qparams(self, observer: ObserverBase,
                           X: torch.Tensor) -> Tuple[Optional[torch.Tensor], Optional[torch.Tensor]]:
-        debug.assert_no_nan(X, "tensor contains NaN!")
+        assert_no_nan(X, "tensor contains NaN!")
         qparams = observer._calculate_qparams()
         scale, zero_point = None, None
         if qparams is not None:
             scale, zero_point = qparams
-            debug.assert_no_nan(scale, "scale contains NaN!")
-            debug.assert_no_nan(zero_point, "zero_point contains NaN!")
+            assert_no_nan(scale, "scale contains NaN!")
+            assert_no_nan(zero_point, "zero_point contains NaN!")
         return scale, zero_point
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
-        debug.assert_no_nan(X, "input tensor X contains NaN!")
+        assert_no_nan(X, "input tensor X contains NaN!")
         self.update_dynamic_params(X)
         # Do fake quantize
         mx_element_dtype = None if self.mx_element_dtype is None else self.mx_element_dtype.value
@@ -392,7 +392,7 @@ class DynamicScaledQuantizer(RealQuantizerBase):
             self.zero_point.to(torch.int) if self.zero_point is not None else None, self.ch_axis, self.group_size,
             self.quant_min, self.quant_max, self.round_method, self.qscheme_str_name, mx_element_dtype)
 
-        debug.assert_no_nan(X_quantized, "output tensor X contains NaN!")
+        assert_no_nan(X_quantized, "output tensor X contains NaN!")
         return X_quantized
 
     def update_dynamic_params(self, X: torch.Tensor) -> None:

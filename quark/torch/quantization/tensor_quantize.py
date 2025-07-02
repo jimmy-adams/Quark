@@ -16,11 +16,7 @@ from quark.torch.quantization.observer.lsq_observer import LSQObserver
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType, ScaleType
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
 from quark.torch.quantization.constants import INT_QUANT_DTYPES
-
-
-def assert_no_nan(tensor: torch.Tensor, message: str) -> None:
-    # TODO: Resolve circular dependency with quark.torch.quantization.debug.assert_no_nan
-    torch._assert_async(~torch.isnan(tensor).any(), message)
+from quark.torch.quantization.utils import assert_no_nan
 
 
 class FakeQuantizeBase(ABC, nn.Module):
@@ -36,8 +32,8 @@ class FakeQuantizeBase(ABC, nn.Module):
 
     """
 
-    fake_quant_enabled: torch.Tensor
-    observer_enabled: torch.Tensor
+    fake_quant_enabled: bool
+    observer_enabled: bool
     is_dynamic: Optional[bool] = None
 
     def __init__(self, quant_spec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
@@ -46,14 +42,8 @@ class FakeQuantizeBase(ABC, nn.Module):
 
         self.quant_spec = quant_spec
         self.is_dynamic = quant_spec.is_dynamic
-
-        # fake_quant_enabled and observer_enabled are buffers to support their
-        # replication in DDP. Data type is uint8 because Multi-GPU does not support
-        # bool tensors.
-        self.register_buffer('fake_quant_enabled',
-                             torch.tensor([1], dtype=torch.uint8, device=device),
-                             persistent=False)
-        self.register_buffer('observer_enabled', torch.tensor([1], dtype=torch.uint8, device=device), persistent=False)
+        self.fake_quant_enabled = True
+        self.observer_enabled = True
 
     @abstractmethod
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -67,24 +57,24 @@ class FakeQuantizeBase(ABC, nn.Module):
         pass
 
     def enable_fake_quant(self, enabled: bool = True) -> None:
-        self.fake_quant_enabled[0] = 1 if enabled else 0
+        self.fake_quant_enabled = enabled
 
     def disable_fake_quant(self) -> None:
         self.enable_fake_quant(False)
 
     def enable_observer(self, enabled: bool = True) -> None:
-        self.observer_enabled[0] = 1 if enabled else 0
+        self.observer_enabled = enabled
 
     def disable_observer(self) -> None:
         self.enable_observer(False)
 
     @property
     def is_observer_enabled(self) -> bool:
-        return self.observer_enabled[0].item() == 1
+        return self.observer_enabled
 
     @property
     def is_fake_quant_enabled(self) -> bool:
-        return self.fake_quant_enabled[0].item() == 1
+        return self.fake_quant_enabled
 
     def update_buffer(self, buffer_name: str, new_value: Union[torch.Tensor, None],
                       input_tensor_device: torch.device) -> None:
@@ -197,7 +187,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
     @staticmethod
     def verify_observer(quant_spec: QuantizationSpec, observer: ObserverBase) -> None:
         if quant_spec.dtype in [Dtype.bfloat16, Dtype.float16]:
-            assert isinstance(observer, PlaceholderObserver), f"{quant_spec.dtype} only suuport for PlaceholderObserver"
+            assert isinstance(observer, PlaceholderObserver), f"{quant_spec.dtype} only support for PlaceholderObserver"
         # elif quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]:
         #     assert isinstance(observer, UniformScalingObserver)
         # elif quant_spec.dtype in [Dtype.fp8_e4m3]:
@@ -206,12 +196,13 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         #         (PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver, PerChannelMinMaxObserver))
 
     def calculate_qparams(self, X: torch.Tensor) -> None:
-        assert_no_nan(X, "input tensor X should not contain NaN")
+        assert_no_nan(X, message="tensor contains NaN!")
         qparams = self.observer._calculate_qparams()
         if qparams is not None:
             _scale, _zero_point = qparams
-            assert_no_nan(_scale, "scale should not contain NaN")
-            assert_no_nan(_zero_point, "zero_point should not contain NaN")
+            assert_no_nan(_scale, message="scale contains NaN!")
+            assert_no_nan(_zero_point, message="zero_point contains NaN!")
+
             self.update_buffer('scale', _scale, X.device)
             self.update_buffer('zero_point', _zero_point, X.device)
 
@@ -282,7 +273,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             # correct device in the first place?
             X = self.fake_quantize_with_qparams(X, scale=scale.to(X.device), zero_point=zero_point.to(X.device))
 
-        assert_no_nan(X, "output tensor X should not contain NaN")
+        assert_no_nan(X, message="output tensor X contains NaN!")
         return X
 
     def extra_repr(self) -> str:

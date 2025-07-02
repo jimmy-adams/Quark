@@ -149,7 +149,8 @@ def prepare_for_moe_quant(model: nn.Module):
                 replace_llama4_experts_with_sequential(module, model.config.text_config)
 
 
-def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", multi_gpu: bool = False, multi_device = False, attn_implementation: str = "eager") -> Tuple[nn.Module, torch.dtype]:
+def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", multi_gpu: bool = False, multi_device = False,
+              attn_implementation: str = "eager") -> Tuple[nn.Module, torch.dtype]:
     if data_type == 'float16':
         model_dtype = torch.float16
     elif data_type == 'bfloat16':

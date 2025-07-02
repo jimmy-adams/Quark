@@ -75,6 +75,7 @@ SUPPORTED_QUANT_SCHEME = [
     "w_uint4_per_channel_asym",
     "w_uint4_per_channel_sym",
     "w_uint4_per_group_a_int8_per_tensor",
+    "w_uint4_per_group_asym",
     "w_uint4_per_group_sym",
     "w_uint4_per_group_asym",
     "w_uint4_per_token_a_int8_per_channel",

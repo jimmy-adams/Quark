@@ -11,11 +11,29 @@ from quark.shares.utils.import_utils import is_transformers_available
 from torch.utils.data import DataLoader
 from quark.torch.quantization.config.type import Dtype
 from quark.shares.utils.log import ScreenLogger, log_errors
+import os
+
+QUARK_DEBUG = os.environ.get("QUARK_DEBUG", "0") == "1"
+DEBUG_NAN = os.environ.get("QUARK_DEBUG_NAN", None) or QUARK_DEBUG
 
 if is_transformers_available():
     from transformers.feature_extraction_utils import BatchFeature
 
 logger = ScreenLogger(__name__)
+
+
+def assert_no_nan(tensor: torch.Tensor, message: str) -> None:
+    """
+    Asserts that the tensor does not contain any NaN value. If it does, it will raise a `AssertionError` with the given message.
+
+    Only does the assertion if the environment variable `QUARK_DEBUG_NAN` is set to `1`. This is useful to avoid the overhead of checking for NaNs in production code.
+
+    Args:
+        tensor (torch.Tensor): The tensor to check for NaNs.
+        message (str): The message to display in the `AssertionError` if the tensor contains NaNs.
+    """
+    if DEBUG_NAN:
+        torch._assert_async(~torch.isnan(tensor).any(), message)
 
 
 def clear_memory(weight: Optional[torch.Tensor] = None) -> None:

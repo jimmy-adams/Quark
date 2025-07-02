@@ -14,6 +14,7 @@ from torch.library import Library, impl
 from quark.torch.quantization.config.type import QSchemeType, Dtype
 from quark.torch.quantization.utils import get_dtype_params, reshape_to_blocks, t_exponent, calculate_qmin_qmax
 from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.torch.quantization.utils import assert_no_nan
 
 # impl_abstract renamed to register_fake in PyTorch 2.4
 from packaging.version import Version
@@ -347,8 +348,7 @@ def fake_quantize_fp8_per_group_with_scale(input_tensor: torch.Tensor, scale: to
     output_tensor = output_tensor[:, :input_shape[-1]].reshape(input_shape).to(input_dtype)
     if scale.dim() > output_tensor.dim():
         scale = scale.squeeze(-1)
-
-    assert not torch.isnan(output_tensor).any().item(), "output_tensor contains NaN!"
+    assert_no_nan(output_tensor, message="output_tensor contains NaN!")
     return output_tensor.transpose(axis, -1)
 
 

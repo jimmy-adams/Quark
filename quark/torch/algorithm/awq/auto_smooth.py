@@ -24,7 +24,7 @@ from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_mode
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
 import inspect
-from quark.torch.quantization import debug
+from quark.torch.quantization.utils import assert_no_nan
 from quark.torch.quantization import OCP_MXFP4Spec
 from quark.torch.kernel import mx
 
@@ -242,7 +242,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
         best_idx = torch.stack(losses).argmin().item()
         best_scales = candidate_scales[best_idx]  # type: ignore[index]
 
-        debug.assert_no_nan(best_scales, "best_scales should not contain NaN values")
+        assert_no_nan(best_scales, "best_scales should not contain NaN values")
 
         return best_scales.detach()
 
