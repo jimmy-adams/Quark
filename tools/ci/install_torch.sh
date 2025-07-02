@@ -23,7 +23,7 @@ install_torch() {
     fi
 
     # Install pytorch before other quark dependencies to make sure the correct variant is selected
-    if [[ ${hardware_type,,} =~ ^rocm-6.1* ]]; then
+    if [[ ${hardware_type,,} =~ ^rocm-6\.1($|[^0-9]) ]]; then
         echo "Installing PyTorch for ROCm"
         if [[ ${torch_version} == "2.5.1" ]]; then
             pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.1
@@ -33,7 +33,7 @@ install_torch() {
             echo "Invalid pytorch version ${torch_version}"
             exit 1
         fi
-    elif [[ ${hardware_type,,} =~ ^rocm-6.2* ]]; then
+    elif [[ ${hardware_type,,} =~ ^rocm-6\.2($|[^0-9]) ]]; then
         echo "Installing PyTorch for ROCm"
         if [[ ${torch_version} == "2.5.1" ]]; then
             pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
@@ -43,7 +43,7 @@ install_torch() {
             echo "Invalid pytorch version ${torch_version}"
             exit 1
         fi
-    elif [[ ${hardware_type,,} =~ ^cuda-11.8* ]]; then
+    elif [[ ${hardware_type,,} =~ ^cuda-11\.8($|[^0-9]) ]]; then
         echo "Installing PyTorch for CUDA"
         if [[ ${torch_version} == "2.5.1" ]]; then
             pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu118
@@ -53,7 +53,7 @@ install_torch() {
             echo "Invalid pytorch version ${torch_version}"
             exit 1
         fi
-    elif [[ ${hardware_type} =~ ^cuda-12.1* ]]; then
+    elif [[ ${hardware_type,,} =~ ^cuda-12\.1($|[^0-9]) ]]; then
         echo "Installing PyTorch for CUDA"
         if [[ ${torch_version} == "2.5.1" ]]; then
             pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121
