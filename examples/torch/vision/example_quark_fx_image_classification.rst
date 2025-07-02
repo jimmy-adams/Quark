@@ -81,14 +81,14 @@ We conducted several experiments on some classic models. The table below summari
      - Original Float Model
      - 69.76 / 89.08
    * - ResNet-18
-     - QAT: NON Overflow Observer (Pow-of-2 Scale)
-     - 69.69 / 89.01
+     - PTQ: MSE Observer, (Pow-of-2 Scale)
+     - 68.90 / 88.65
    * - ResNet-18
      - PTQ: Float Scale
      - 69.08 / 88.65
    * - ResNet-18
-     - PTQ: MSE Observer, (Pow-of-2 Scale)
-     - 68.90 / 88.65
+     - QAT: NON Overflow Observer (Pow-of-2 Scale)
+     - 69.69 / 89.01
    * - ResNet-18
      - QAT: A8W8, MinMax Observer, (Float Scale)
      - 70.052 / 89.18
@@ -96,14 +96,14 @@ We conducted several experiments on some classic models. The table below summari
      - Original Float Model
      - 71.87 / 90.29
    * - MobileNet-V2
-     - QAT: TQT Observer, (Pow-of-2 Scale)
-     - 71.49 / 90.09
+     - PTQ: MSE Observer, (Pow-of-2 Scale)
+     - 61.56 / 83.456
    * - MobileNet-V2
      - PTQ: Float Scale
      - 65.74 / 86.62
    * - MobileNet-V2
-     - PTQ: MSE Observer, (Pow-of-2 Scale)
-     - 61.56 / 83.456
+     - QAT: TQT Observer, (Pow-of-2 Scale)
+     - 71.49 / 90.09
    * - MobileNet-V2
      - QAT: A16W8, MinMax Observer, (Float Scale)
      - 71.78 / 90.26
