@@ -17,6 +17,7 @@ from quark.torch.quantization.graph.optimization.pre_quant.replace_silu_2_sigmoi
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_pre_qt_pass
 from quark.torch.quantization.graph.optimization.pre_quant.convert_scalars_to_attrs import convert_scalars_to_attrs
 from quark.torch.quantization.graph.optimization.pre_quant.modify_reshape_param import modify_reshape_param
+from quark.torch.quantization.graph.optimization.pre_quant.cross_layer_equaliztion import get_cle_pattern_pair, cross_layer_equalization
 # post quant optimization
 from quark.torch.quantization.graph.torch_utils import MAX_POOL_2D_OP, POW_OF_2_OBSERVER, AVG_POOL_2D_OP, ADAPTIVE_AVG_POOL_OP, SLICE_OP
 from quark.torch.quantization.nn.modules import QuantAdaptiveAvgPool2d, QuantAvgPool2d
@@ -30,7 +31,7 @@ logger = ScreenLogger(__name__)
 
 __all__ = [
     "trans_opsfunc_2_quant_module", 'apply_pre_hw_constrain_passes', "_apply_post_hw_powof2_constrain_passes",
-    "select_proper_hw_constrain_passes"
+    "select_proper_hw_constrain_passes", "fx_model_cross_layer_equalization"
 ]
 '''
 ==========================================
@@ -93,6 +94,12 @@ def apply_pre_hw_constrain_passes(model: torch.fx.GraphModule) -> torch.fx.Graph
     # 11. change ops.aten.leaky_relu to QuantLeakyReLU
     pass_manager.add_pass(opt_pre_qt_pass.ConvertLeakyReLu2QuantLeakyReLuQOPass())
     model = pass_manager(model)
+    return model
+
+
+def fx_model_cross_layer_equalization(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
+    cle_pattern_pair_list = get_cle_pattern_pair(model)
+    cross_layer_equalization(model, cle_pattern_pair_list)
     return model
 
 

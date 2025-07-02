@@ -28,6 +28,7 @@ QUANT_CONV_WITH_BN = (QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d)
 QUANT_CONV_WO_BN = (QuantLinear, QuantConv2d, QuantConvTranspose2d)
 QUANT_CONV_LIKE_MODULE = QUANT_CONV_WITH_BN + QUANT_CONV_WO_BN
 _STRATEGY_SHIFT_CUT_MODULE = (QuantizedConvBatchNorm2d, QuantLinear, QuantConv2d)  # used for AdjustShiftCutQOPass
+_CLE_ALG_TARGET_MODULE = (QuantizedConvBatchNorm2d, QuantConv2d, QuantLinear)
 QUANT_ADAPTIVEAVGPOOL2D = (QuantAdaptiveAvgPool2d, )
 QUANT_AVGPOOL2D = (QuantAvgPool2d, )
 QUANT_LEAKY_RELU = (QuantLeakyReLU, )

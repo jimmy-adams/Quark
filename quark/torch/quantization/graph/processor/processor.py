@@ -9,7 +9,7 @@ from typing import Callable, Optional, List
 from quark.torch.quantization.config.config import Config
 # Graph
 from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, apply_pre_hw_constrain_passes, _apply_post_hw_powof2_constrain_passes, \
-    apply_post_calib_optimize_passes, select_proper_hw_constrain_passes
+    apply_post_calib_optimize_passes, select_proper_hw_constrain_passes, fx_model_cross_layer_equalization
 from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR, STATIC_OPS
 from quark.torch.quantization.graph.processor.processor_utils import propagate_annotation
@@ -27,7 +27,9 @@ global_post_quant_hw_constrain_func: Callable[[torch.fx.GraphModule],
 
 
 # befor quant (befor inset the quantizer)
-def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
+def _pre_quant_optimize(model: torch.fx.GraphModule,
+                        hw_constrain: bool = True,
+                        cle_algo: bool = False) -> torch.fx.GraphModule:
     '''
     NOTE currently
     pre_quant_optimize strategy will be performed regardless of pow-of-2 or float scale quant.
@@ -35,6 +37,8 @@ def _pre_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) 
     model = trans_opsfunc_2_quant_module(model)
     if hw_constrain:
         model = apply_pre_hw_constrain_passes(model=model)
+    if cle_algo:  # This is a tempory function # NOTE need to modify the API future
+        model = fx_model_cross_layer_equalization(model=model)
     return model
 
 

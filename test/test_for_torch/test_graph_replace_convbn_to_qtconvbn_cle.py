@@ -16,7 +16,12 @@ from quark.torch.quantization.config.config import QuantizationSpec, Quantizatio
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
 from quark.torch.quantization.graph.optimization.pre_quant.replace_transposeconv_bn_to_qt_model import replace_transposeconv2dbn_quantconv_module
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
-from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantConvTransposeBatchNorm2d
+from quark.torch.quantization.graph.optimization.model_optimization import fx_model_cross_layer_equalization
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
+from quark.torch.quantization.graph.optimization.pre_quant.cross_layer_equaliztion import get_cle_pattern_pair
+from quark.torch.quantization.graph.processor.processor import _pre_quant_optimize
+from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 import quark.torch.kernel  # noqa
 from quark.shares.utils.testing_utils import torch_device
 from quark.shares.utils.testing_utils import retry_flaky_test
@@ -272,8 +277,6 @@ def test_replace_convbn_to_qt_convnb():
     torch.cuda.empty_cache()
     from quark.torch.quantization.graph.optimization.pre_quant.replace_linear_to_qtlinear import replace_linear_qtlinear
     from quark.torch.quantization.graph.optimization.pre_quant.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
-    from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
-    from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
     model = resnet18(pretrained=None).to(torch_device).eval()
     count_conv2d, count_bn2d, count_linear = 0, 0, 0
     for module in model.modules():
@@ -367,6 +370,35 @@ def test_quant_res18_and_export(tmpdir: str):
     torch.cuda.empty_cache()
 
 
+# ================Test cross layer equalization==========
+@retry_flaky_test()
+def test_crossequalization():
+    torch.cuda.empty_cache()
+    model = resnet18(pretrained=None).to(torch_device).eval()
+    example_inputs = (torch.rand(5, 3, 112, 112).to(torch_device), )
+    org_fp_32_out = model(example_inputs[0])
+
+    graph_model = torch.export.export_for_training(model, example_inputs).module()
+    graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
+    org_fx_model_out = graph_model(example_inputs[0])
+
+    for module in graph_model.modules():
+        if isinstance(module, QuantizedConvBatchNorm2d):
+            module.eval()
+    opt_fx_model_out = graph_model(example_inputs[0])
+    graph_model = _pre_quant_optimize(graph_model)
+    assert fx_contain_module_num(graph_model, QuantizedConvBatchNorm2d) == 20
+    assert fx_contain_module_num(graph_model, QuantLinear) == 1
+    assert fx_contain_module_num(graph_model, QuantConv2d) == 0
+    cle_pattern_pair_list = get_cle_pattern_pair(graph_model)
+    assert len(cle_pattern_pair_list) == 8
+    graph_model = fx_model_cross_layer_equalization(model=graph_model)
+    cle_opt_fx_model_out = graph_model(example_inputs[0])
+    assert torch.allclose(org_fp_32_out, org_fx_model_out, atol=1e-5), "fp32 model should equal with traced fx model"
+    assert torch.allclose(org_fp_32_out, opt_fx_model_out, atol=1e-3), "fp32 model should equal with optimized fx model"
+    assert torch.allclose(opt_fx_model_out, cle_opt_fx_model_out, atol=2e-3), "optimized fx model should equal with cle fx model"
+    torch.cuda.empty_cache()
+
 # ============================ test replace transposeconv2d to QuantConvTransposeBatchNorm2d====
 class Tiny_TransposeConv2D_Bn_Model(nn.Module):
 
@@ -444,4 +476,5 @@ if __name__ == "__main__":
     test_replace_convbn_to_qt_convnb()
     test_quant_res18_and_export()
     test_transposebn_2_quantConvTransposeBatchNorm2d_strategy()
+    test_crossequalization()
     torch.cuda.empty_cache()
