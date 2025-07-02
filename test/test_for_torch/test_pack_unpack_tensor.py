@@ -176,3 +176,50 @@ def test_unpack_fp4_little_endian():
     golden_tensor = torch.tensor([[0.5, 1.0, 1.5, 2.0],
                                   [3.0, 4.0, 6.0, 0.5]], dtype=torch.float32)
     assert torch.equal(unpacked_tensor, golden_tensor)
+
+
+# TODO: test e2m3.
+@pytest.mark.parametrize("dtype", ["fp6_e3m2"])
+def test_pack_fp6(dtype: str):
+    qscheme = "per_group"
+    pack_method = create_pack_method(qscheme, dtype)
+    original_tensor = torch.zeros(1, 32, dtype=torch.float32)
+
+    original_tensor[0][0] = 1.75    # 001111
+    original_tensor[0][1] = 10.0    # 011001
+    original_tensor[0][2] = -0.125  # 100010
+    original_tensor[0][3] = 0.125   # 000010
+
+    packed_tensor = pack_method.pack(original_tensor, reorder=False)
+
+    golden_packed = torch.zeros(1, 24, dtype=torch.uint8)
+    golden_packed[0][0] = 0b01001111  # 01.001111
+    golden_packed[0][1] = 0b00100110  # 0010.0110
+    golden_packed[0][2] = 0b00001010  # 000010.10
+
+    assert torch.equal(packed_tensor, golden_packed)
+
+
+@pytest.mark.parametrize("dtype", [
+    "fp6_e3m2", "fp6_e2m3"
+])
+def test_pack_unpack_fp6(dtype: str):
+    qscheme = "per_group"
+    pack_method = create_pack_method(qscheme, dtype)
+    original_tensor = torch.zeros(1, 32)
+
+    # values acceptable both for e2m3 and e3m2.
+    original_tensor[0][0] = 1.75
+    original_tensor[0][1] = 7.0
+    original_tensor[0][2] = -0.125
+    original_tensor[0][3] = 0.125
+    original_tensor[0][4] = -6.0
+    original_tensor[0][5] = 2.5
+    original_tensor[0][6] = 3.0
+    original_tensor[0][7] = 6.0
+    original_tensor[0][8] = 6.0
+
+    packed_tensor = pack_method.pack(original_tensor, reorder=False)
+    unpacked_tensor = pack_method.unpack(packed_tensor, reorder=False)
+
+    assert torch.equal(unpacked_tensor, original_tensor)

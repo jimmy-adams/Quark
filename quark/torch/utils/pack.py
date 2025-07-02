@@ -498,12 +498,43 @@ class Pack_fp6(PackMethod):
         tensor = tensor.to(torch.uint8)
 
         tensor = tensor.reshape(-1, 8, 4)
-        tensor_2bit = (tensor >> 4) & 0b11
-        tensor_2bit = _pack(tensor_2bit, 2)
 
-        tensor_4bit = tensor & 0b1111
-        tensor_4bit = _pack(tensor_4bit, 4)
-        tensor = torch.cat([tensor_2bit, tensor_4bit], dim=-1).reshape(-1, 24)
+        tensor = tensor.to(torch.uint32)
+        tensor = tensor.view(torch.int32)
+
+        combined = (tensor[..., 3] << 18) | (tensor[..., 2] << 12) | (tensor[..., 1] << 6) | tensor[..., 0]
+        combined = combined.unsqueeze(-1)
+
+        byte0 = (combined >> 16) & 0xFF
+        byte1 = (combined >> 8) & 0xFF
+        byte2 = combined & 0xFF
+
+        # From the original fp6 values [v0, v1, v2, v3], we get:
+        # byte0:
+        # |____________'____|
+        #     v3         v2
+        #     6b         2b
+        #
+        # byte1:
+        # |________'________|
+        #    v2       v1
+        #    4b       4b
+        #
+        # byte2:
+        # |_____'___________|
+        #    v1       v0
+        #    2b       6b
+
+        tensor = torch.cat([byte2, byte1, byte0], dim=-1).to(torch.uint8)
+
+        # And eventually get the packed `tensor` on 3 bytes:
+        #
+        # |_____'____________|_________'_________||___________'____|
+        #   v1      v0           v2        v1         v3        v2
+        #   2b      6b           4b        4b         6b        2b
+        #
+        # This layout is expected by the mfma_scale_f32_16x16x128_f8f6f4 instruction.
+
         input_shape[-1] = input_shape[-1] // 4 * 3
         return tensor.reshape(input_shape)
 
@@ -514,20 +545,33 @@ class Pack_fp6(PackMethod):
         origin_packed_axis_size: Optional[int] = None,
     ) -> torch.Tensor:
         input_shape = list(tensor.shape)
-        tensor = tensor.reshape(-1, 8, 3)
+        tensor = tensor.reshape(*tensor.shape[:-1], -1, 3)
 
-        # Unpack 2-bit and 4-bit portions
-        tensor_2bit = tensor[:, :, :1].reshape(-1, 8)
-        tensor_4bit = tensor[:, :, 1:].reshape(-1, 16)
+        # The packed `tensor` on 3 bytes (byte2, byte1, byte0):
+        #
+        # |_____'____________|_________'_________||___________'____|
+        #   v1      v0           v2        v1         v3        v2
+        #   2b      6b           4b        4b         6b        2b
 
-        tensor_2bit = _unpack(tensor_2bit, 2)
-        tensor_4bit = _unpack(tensor_4bit, 4)
+        byte2 = tensor[..., 0]
+        byte1 = tensor[..., 1]
+        byte0 = tensor[..., 2]
 
-        # Combine unpacked values
-        unpacked = torch.zeros(tensor_2bit.shape[0], 32, dtype=torch.uint8, device=tensor.device)
-        unpacked = ((tensor_2bit << 4) & 0x30) | (tensor_4bit & 0x0F)
+        val0 = byte2 & 0b00111111
 
-        # Convert back to float32 with proper scaling
+        val1_2b_low = byte2 >> 6
+        val1_4b_high = byte1 & 0b00001111
+
+        val2_4b_low = byte1 >> 4
+        val2_2b_high = byte0 & 0b00000011
+
+        val3 = byte0 >> 2
+
+        val1 = (val1_4b_high << 2) + val1_2b_low
+        val2 = (val2_2b_high << 4) + val2_4b_low
+
+        unpacked = torch.stack((val0, val1, val2, val3), dim=-1)
+
         fp6_ebias = (1 << (self.e_bits - 1)) - 1
         fp6_mbias = 23 - self.m_bits
         unpacked = unpacked.to(torch.int32)
