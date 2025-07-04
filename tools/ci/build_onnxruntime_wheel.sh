@@ -79,6 +79,7 @@ build_onnxruntime_wheel() {
     cd ${workspace_root_dir}
     pip install 'cmake<4.0'  # TODO: Not sure if needed, but ONNX Runtime always complain about older CMake versions
     git clone --single-branch --branch ${onnxruntime_version} --recursive ${_ONNXRUNTIME_REPO}
+    sed -i 's/be8be39fdbc6e60e94fa7870b280707069b5b81a/32b145f525a8308d7ab1c09388b2e288312d8eba/g' ${workspace_root_dir}/onnxruntime/cmake/deps.txt  # TODO: Known issue on ONNX Runtime 1.20.1
     sed -i 's/5ea4d05e62d7f954a46b3213f9b2535bdd866803/51982be81bbe52572b54180454df11a3ece9a934/g' ${workspace_root_dir}/onnxruntime/cmake/deps.txt  # TODO: Known issue on ONNX Runtime 1.22.0
     # bash ./onnxruntime/dockerfiles/scripts/install_common_deps.sh
     cd onnxruntime
