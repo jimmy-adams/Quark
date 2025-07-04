@@ -220,6 +220,8 @@ class ModelOptimizer:
         arrays = [numpy.expand_dims(io_data[i], axis=0) for i in range(io_data.shape[0])]
 
         if self._cuda_is_available(params):
+            decive_ids = [int(i) for i in params.device[5:].split(',')]
+            torch.cuda.set_device('cuda:{}'.format(decive_ids[0]))  # Setting the default GPU device
             return [torch.from_numpy(array).to("cuda") for array in arrays]
 
         return [torch.from_numpy(array) for array in arrays]
