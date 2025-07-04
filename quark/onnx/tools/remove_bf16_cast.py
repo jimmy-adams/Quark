@@ -18,8 +18,8 @@ python remove_bf16_cast.py --input $INPUT_MODEL_PATH --output $OUTPUT_MODEL_PATH
 import onnx
 import torch
 import numpy as np
-from onnx import checker
 from onnx import numpy_helper, TensorProto, ModelProto, NodeProto
+from onnxruntime.quantization.onnx_model import ONNXModel
 from numpy.typing import NDArray
 from argparse import ArgumentParser, Namespace
 from typing import Dict, List, Tuple
@@ -78,7 +78,6 @@ def remove_couples_of_cast(model: ModelProto, input_tensor_to_node_dict: Dict[st
             if fourth_node.input[i] == third_node_output:
                 fourth_node.input[i] = first_node.output[0]
 
-    checker.check_model(model)
     return model
 
 
@@ -121,7 +120,6 @@ def convert_bf16_cast_to_fp32_weights(model: ModelProto, input_tensor_to_node_di
                         model.graph.node.remove(second_node)
                         model.graph.initializer.remove(init)
 
-    checker.check_model(model)
     return model
 
 
@@ -147,7 +145,8 @@ def remove_output_cast(model: ModelProto, input_tensor_to_node_dict: Dict[str, N
                     model.graph.node.remove(third_node)
                     first_node.output[0] = third_node.output[0]
 
-    checker.check_model(model)
+    onnx_model = ONNXModel(model)
+    onnx_model.topological_sort()
     return model
 
 
@@ -155,6 +154,7 @@ def parse_args() -> Namespace:
     parser = ArgumentParser("RemoveBF16Cast")
     parser.add_argument("input_model_path", type=str)
     parser.add_argument("output_model_path", type=str)
+    parser.add_argument('--save_as_external_data', action='store_true')
     args, _ = parser.parse_known_args()
     return args
 
@@ -171,6 +171,6 @@ if __name__ == '__main__':
     args = parse_args()
     model = onnx.load(args.input_model_path)
     model = remove_bf16_cast(model)
-    onnx.save(model, args.output_model_path)
+    onnx.save(model, args.output_model_path, args.save_as_external_data)
     logger.info(
         f"Removed the bfloat16 cast from the model {args.input_model_path} to the model {args.output_model_path}.")
