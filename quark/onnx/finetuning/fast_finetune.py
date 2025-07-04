@@ -51,9 +51,8 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
         l2_distance = average_L2(float_results, quant_results)
         logger.info(f"Selective update for fast finetune, initial average L2 distance {l2_distance}")
 
-    fixed_seed = extra_options.get('FastFinetune', {}).get('FixedSeed', None)
-    if fixed_seed is None:
-        fixed_seed = int(time.time())
+    # Fix the seed to guarantee that finetuned model could be reproduced
+    fixed_seed = extra_options.get('FastFinetune', {}).get('FixedSeed', 1705472343)
     setup_seed(fixed_seed)
 
     logger.info(f"Start running fast finetune with seed {fixed_seed} ...")

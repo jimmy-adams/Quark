@@ -223,13 +223,13 @@ class TestTensorQuantize(unittest.TestCase):
         l1_config, l2_config, l3_config = split_config_levels(level13_config)
         self.assertEqual(len(l1_config), 7)
         self.assertEqual(len(l2_config), 0)
-        self.assertEqual(len(l3_config), 4)
+        self.assertEqual(len(l3_config), 5)
         del l1_config, l2_config, l3_config
 
         l1_config, l2_config, l3_config = split_config_levels(level123_config)
         self.assertEqual(len(l1_config), 7)
         self.assertEqual(len(l2_config), 6)
-        self.assertEqual(len(l3_config), 4)
+        self.assertEqual(len(l3_config), 5)
         del l1_config, l2_config, l3_config
 
     @use_temporary_directory

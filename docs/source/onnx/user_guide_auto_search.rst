@@ -141,6 +141,7 @@ Example Configuration:
                 'NumIterations': [100, 1000],
                 'OptimAlgorithm': ['adaround', 'adaquant'],
                 'LearningRate': [0.01, 0.001, 0.0001],
+                'FixedSeed': [42],
             }
         }
     }
