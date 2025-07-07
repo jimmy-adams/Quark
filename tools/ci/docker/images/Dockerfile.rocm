@@ -96,7 +96,7 @@ RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
         echo "Reinstalling ONNX Runtime for ${ACCELERATOR_VERSION}..."; \
         source /opt/conda/bin/activate ${CONDA_ENV} && \
         pip uninstall -y onnxruntime && \
-        source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} ${ACCELERATOR_VERSION}; \
+        source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} ${ACCELERATOR_VERSION} ${PYTHON_VERSION}; \
     fi;
 
 CMD ["/bin/bash"]

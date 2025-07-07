@@ -8,6 +8,7 @@ _install_onnxruntime_from_artifactory() {
     onnxruntime_version=${1}    # e.g., 1.22.0
     hardware_type=${2}          # e.g., rocm-6.2, rocm-6.2.4
     onnxruntime_flavor=${3}     # e.g., onnxruntime_rocm
+    python_version=${4}         # e.g., 3.11
 
     # Form Artifactory URL
     base_url="https://xcoartifactory.xilinx.com/artifactory"
@@ -15,7 +16,7 @@ _install_onnxruntime_from_artifactory() {
     base_part_url="/uai-pip-local/onnxruntime/${hardware_type}"
 
     # Check whether wheel exist on destination URL and download it when found
-    whlname=$(curl -s "${base_url}${search_url}${base_part_url}?lastModified" --insecure https://xcoartifactory.xilinx.com | grep -o ${onnxruntime_flavor}'-'${onnxruntime_version}.*.whl)
+    whlname=$(curl -s "${base_url}${search_url}${base_part_url}" --insecure https://xcoartifactory.xilinx.com | grep -o ${onnxruntime_flavor}'-'${onnxruntime_version}-cp${python_version//./}.*.whl)
     whl_with_url="${base_url}${base_part_url}/${whlname}"
     wget --no-check-certificate ${whl_with_url}
     if [[ "${whlname}" == *".whl" ]]; then
@@ -26,8 +27,9 @@ _install_onnxruntime_from_artifactory() {
 install_onnxruntime() {
     onnxruntime_version=${1}       # e.g., 1.22.0, 1.21.1, 1.20.1
     hardware_type=${2}             # e.g., cpu, cuda, rocm
-    conda_env_name=${3}            # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
-    workspace_root_dir=${4}        # e.g., /root/github/quark
+    python_version=${3}            # e.g., 3.11
+    conda_env_name=${4}            # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
+    workspace_root_dir=${5}        # e.g., /root/github/quark
 
     echo "Installing ONNX Runtime ${onnxruntime_version}..."
 
@@ -46,6 +48,11 @@ install_onnxruntime() {
         exit 1
     fi
 
+    if [[ -z ${python_version} || ${python_version} == "" ]]; then
+        echo "ERROR: The input python_version must be set, but is not set."
+        exit 1
+    fi
+
     # Install onnxruntime before quark to make sure the correct variant is selected
     if [[ ${hardware_type} == "cpu" ]]; then
         echo "Installing ONNXRuntime for CPU"
@@ -58,7 +65,7 @@ install_onnxruntime() {
         pip install --no-cache-dir onnxruntime-gpu
     elif [[ ${hardware_type} =~ ^rocm* ]]; then
         echo "Installing ONNXRuntime for ROCM"
-        _install_onnxruntime_from_artifactory ${onnxruntime_version} ${hardware_type} onnxruntime_rocm
+        _install_onnxruntime_from_artifactory ${onnxruntime_version} ${hardware_type} onnxruntime_rocm ${python_version}
     else
         echo "Invalid hardware type ${hardware_type}"
         exit 1
