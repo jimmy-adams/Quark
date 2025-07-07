@@ -114,7 +114,7 @@ class DataReader(CalibrationDataReader):
         self.index = 0
 
 
-def prepare_config():
+def prepare_config(MemOptLevel: int = 0):
     config_copy = copy.deepcopy(U8U8_AAWA_CONFIG)
     config_copy.per_channel = True
     config_copy.include_fast_ft = True
@@ -128,7 +128,7 @@ def prepare_config():
             'OptimAlgorithm': 'adaround',
             'TargetOpType': ['Conv', 'LayerNormalization'],  # Try skipping MatMul
             'OutputQDQ': True,
-            'MemOptLevel': 0,
+            'MemOptLevel': MemOptLevel,
         }
     }
     quant_config = Config(global_quant_config=config_copy)
@@ -164,10 +164,10 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(output_dir):
+def tensor_quantize(output_dir, MemOptLevel: int = 0):
     input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
-    quant_config = prepare_config()
+    quant_config = prepare_config(MemOptLevel)
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
@@ -176,8 +176,22 @@ def tensor_quantize(output_dir):
 
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
-    def test_quantize_fastfinetune(self, tmpdir: str):
-        output = tensor_quantize(tmpdir)
+    def test_quantize_fastfinetune0(self, tmpdir: str):
+        output = tensor_quantize(tmpdir, MemOptLevel=0)
+        # comp_equal = (output == output_tensor)
+        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_fastfinetune1(self, tmpdir: str):
+        output = tensor_quantize(tmpdir, MemOptLevel=1)
+        # comp_equal = (output == output_tensor)
+        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_fastfinetune2(self, tmpdir: str):
+        output = tensor_quantize(tmpdir, MemOptLevel=2)
         # comp_equal = (output == output_tensor)
         comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)

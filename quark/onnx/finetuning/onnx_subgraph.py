@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: MIT
 #
 from quark.shares.utils.log import ScreenLogger, log_errors
+import os
 import copy
+import tempfile
 import numpy as np
 import onnx
 import onnxruntime as ort
@@ -47,10 +49,22 @@ class Subgraph(object):
         self.dynamic_batch = extra_options.get('FastFinetune', {}).get('DynamicBatch', False)
         self.parallel = extra_options.get('FastFinetune', {}).get('Parallel', False)
         self.mem_opt_level = extra_options.get('FastFinetune', {}).get('MemOptLevel', 1)
+        self.cache_dir = extra_options.get('FastFinetune', {}).get('CacheDir', None)
+        self.temp_dir: Optional[tempfile.TemporaryDirectory[str]] = None
+        if self.mem_opt_level == 2 and self.cache_dir is None or (isinstance(self.cache_dir, str)
+                                                                  and not os.path.exists(self.cache_dir)):
+            # Save the intermediate files to a temporary directory
+            self.temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.subgraph.")
+            self.cache_dir = self.temp_dir.name
 
         self.ort_infer_device = extra_options.get('FastFinetune', {}).get('InferDevice', 'cpu').lower()
         self.providers, self.provider_options = self.onnx_execution_providers()
         self.device = self.providers[0][:-len("ExecutionProvider")]
+        self.origin_launch_mode: Optional[str] = None
+        if 'CUDAExecutionProvider' in self.providers:
+            # To avoid the randomness of CUDAEP
+            self.origin_launch_mode = os.environ.get('CUDA_LAUNCH_BLOCKING')
+            os.environ['CUDA_LAUNCH_BLOCKING'] = '1'
 
         self.qbatch_size = get_batch_size(self.quant_model)
         if self.dynamic_batch:
@@ -366,9 +380,8 @@ class Subgraph(object):
                 n = n + 1
         return f_input_data, f_output_data
 
-    def get_f_input_output_data(
-            self,
-            index: int) -> Tuple[Union[NDArray[Any], List[NDArray[Any]]], Union[NDArray[Any], List[NDArray[Any]]]]:
+    def get_f_input_output_data(self,
+                                index: int) -> Tuple[Union[NDArray[Any], List[Any]], Union[NDArray[Any], List[Any]]]:
         aug_model = copy.deepcopy(self.fmodel)
         model_original_inputs = [n.name for n in aug_model.graph.input]
         model_original_outputs = set(output.name for output in aug_model.graph.output)
@@ -395,8 +408,8 @@ class Subgraph(object):
                                                         use_external_data_format=self.use_external_data_format)
 
         # Get input data
-        f_input_data: Union[NDArray[Any], List[NDArray[Any]]] = []
-        f_output_data: Union[NDArray[Any], List[NDArray[Any]]] = []
+        f_input_data: Union[NDArray[Any], List[Any]] = []
+        f_output_data: Union[NDArray[Any], List[Any]] = []
 
         if self.dynamic_batch:
             # Expand one dimension before batch dim for the external requirement
@@ -412,8 +425,16 @@ class Subgraph(object):
                     break
                 # The two variables used to output will be of type List
                 outputs = f_session.run([f_in, f_out], inputs)
-                f_input_data.append(np.array(outputs[0]))  # type: ignore
-                f_output_data.append(np.array(outputs[1]))  # type: ignore
+                if self.mem_opt_level == 2:
+                    inp_file_path = Path(self.cache_dir).joinpath(f"f_input_data{n - 1}.npy").as_posix()
+                    out_file_path = Path(self.cache_dir).joinpath(f"f_output_data{n - 1}.npy").as_posix()
+                    np.save(inp_file_path, outputs[0])
+                    np.save(out_file_path, outputs[1])
+                    f_input_data.append(inp_file_path)  # type: ignore
+                    f_output_data.append(out_file_path)  # type: ignore
+                else:
+                    f_input_data.append(np.array(outputs[0]))  # type: ignore
+                    f_output_data.append(np.array(outputs[1]))  # type: ignore
                 n = n + 1
         return f_input_data, f_output_data
 
@@ -457,7 +478,7 @@ class Subgraph(object):
                 n = n + 1
         return q_input_data
 
-    def get_q_input_data(self, index: int) -> Any:
+    def get_q_input_data(self, index: int) -> Union[NDArray[Any], List[Any]]:
         aug_model = copy.deepcopy(self.qmodel)
         q_in = self.qsubgraph_input_tensor_list[index]
         input_names = {n.name for n in aug_model.graph.input}
@@ -485,7 +506,7 @@ class Subgraph(object):
                                                         use_external_data_format=self.use_external_data_format)
 
         # Get input data
-        q_input_data: Union[NDArray[Any], List[NDArray[Any]]] = []
+        q_input_data: Union[NDArray[Any], List[Any]] = []
 
         if self.dynamic_batch:
             q_input_data = np.expand_dims(np.array(q_session.run([q_in], self.all_input)[0]), axis=0)
@@ -496,7 +517,13 @@ class Subgraph(object):
                 inputs = self.data_reader.get_next()
                 if not inputs or n > self.data_size:
                     break
-                q_input_data.append(np.array(q_session.run([q_in], inputs)[0]))  # type: ignore
+                outputs = q_session.run([q_in], inputs)
+                if self.mem_opt_level == 2:
+                    inp_file_path = Path(self.cache_dir).joinpath(f"q_input_data{n - 1}.npy").as_posix()
+                    np.save(inp_file_path, outputs[0])
+                    q_input_data.append(inp_file_path)  # type: ignore
+                else:
+                    q_input_data.append(np.array(outputs[0]))  # type: ignore
                 n = n + 1
         return q_input_data
 
@@ -598,3 +625,12 @@ class Subgraph(object):
 
     def convert_qmodel_batch_size(self) -> Any:
         return make_batch_size_fixed(self.qmodel, self.qbatch_size)
+
+    def clean_up(self) -> None:
+        if self.temp_dir is not None:
+            self.temp_dir.cleanup()
+
+        if self.origin_launch_mode is not None:
+            os.environ['CUDA_LAUNCH_BLOCKING'] = self.origin_launch_mode
+        elif 'CUDA_LAUNCH_BLOCKING' in os.environ:
+            os.environ.pop('CUDA_LAUNCH_BLOCKING', None)

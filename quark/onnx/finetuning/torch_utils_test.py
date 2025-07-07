@@ -11,7 +11,7 @@ import onnxruntime
 import torch
 from torch import nn
 from quark.onnx.quant_utils import PowerOfTwoMethod
-from quark.onnx.finetuning.torch_utils import convert_onnx_to_torch, train_torch_module_api
+from quark.onnx.finetuning.torch_utils import convert_onnx_to_torch, parse_options_to_params, train_torch_module_api
 from quark.onnx.quantize import quantize_static
 from typing import List, Any
 
@@ -89,19 +89,6 @@ def onnx_to_torch(onnx_model_path: str) -> nn.Module:
 
     weight = np.random.random([16, 3, 3, 3]).astype(np.float32)
     torch_model = convert_onnx_to_torch(onnx_model, weight)
-
-    # Use torch.jit.script or torch.jit.trace to save torch model
-    # from quark.onnx.finetuning.torch_utils import save_torch_model
-    # torch_model_path = onnx_model_path.rstrip(".onnx") + ".pth"
-    # save_torch_model(torch_model, torch_model_path)
-    # save_torch_model(torch_model, torch_model_path, input_data)
-
-    # Load the saved torch model
-    # torch_model = torch.load(torch_model_path)
-
-    # Export onnx model
-    # from quark.onnx.finetuning.torch_utils import convert_torch_to_onnx
-    # convert_torch_to_onnx(torch_model, input_data)
 
     print("torch model convert succeed!")
     return torch_model
@@ -184,8 +171,9 @@ def train_torch_model(quant_torch_model: nn.Module, out_data_float: Any) -> nn.M
             'LogPeriod': 100,
         }
     }
+    params = parse_options_to_params(extra_options)
 
-    weight, _ = train_torch_module_api(quant_torch_model, inp_data_quant, inp_data_float, out_data_float, extra_options)
+    weight, _ = train_torch_module_api(quant_torch_model, inp_data_quant, inp_data_float, out_data_float, params)
 
     print("weight after optimize: ", weight[0, 0, 0, :])
     return quant_torch_model

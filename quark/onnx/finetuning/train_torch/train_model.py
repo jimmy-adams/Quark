@@ -15,6 +15,8 @@ from quark.onnx.finetuning.create_torch.base_qdq_quantizers import INTQuantizer,
 
 from quark.shares.utils.log import ScreenLogger, log_errors
 
+from torch.utils.data import Dataset, DataLoader
+
 logger = ScreenLogger(__name__)
 
 
@@ -70,8 +72,8 @@ class ModelOptimizer:
             raise NotImplementedError("Unsupported algorithm {}".format(params.algorithm))
 
         # Optimize the parameters
+        best_loss = float('inf')
         mean_loss = 0.0
-        best_loss = -1.0
 
         for iteration in range(params.num_iterations):
             # Generate random indices for the batch
@@ -111,11 +113,10 @@ class ModelOptimizer:
                     # Average loss of a certain number of batches
                     mean_loss = mean_loss / num_batches
 
-                    if best_loss < 0:
-                        best_loss = mean_loss
-                    elif mean_loss < best_loss:
+                    if mean_loss < best_loss:
                         best_loss = mean_loss
                     else:
+                        # In order to save time, we have no patience here, just break directly
                         logger.info(
                             "%s Iterations=%d, mean loss %5f (in %d batches) is not better than best loss %5f, early stop",
                             params.algorithm, iteration, mean_loss, num_batches, best_loss)
@@ -343,3 +344,165 @@ class ModelOptimizer:
 
         logger.info("Module (%s)->(%s) recons metrics was optimized from %f to %f (diff=%f)", quant_module._input_name,
                     quant_module._output_name, recons_err, recons_err_optimized, recons_err_diff)
+
+    @classmethod
+    @log_errors
+    def _optimize_kernel_with_dataset(self, module_instance: torch.nn.Module, dataset: Dataset[Any],
+                                      params: TrainParameters) -> Any:
+        """
+        Optimizes the weight (for adaquant) or its rounding mode (for adaround)
+        The data is all numpy array format, which is convenient for randomly sampling to form mini-batch
+        :param module_instance: Quantized wrapper module, may be re-wrapped with DataParallel
+        :param dataset: The dataset contains all the samples for the fine-tuning
+        :param params: Optimization parameters
+        """
+        quant_module = module_instance.module if isinstance(module_instance, torch.nn.DataParallel) else module_instance
+
+        # Set up Adam optimizer with parameters
+        if params.algorithm == "adaround":
+            # Before optimization, set the optimized layer's rounding mode to "Soft rounding",
+            # which maps alpha parameter between zero and one
+            quantizer = quant_module._module.weight_quantizer
+            quantizer.use_soft_rounding = True
+
+            optimizer = torch.optim.Adam([quantizer.alpha], lr=params.lr)  # type: ignore
+        elif params.algorithm == "adaquant":
+            optimize_vars = [quant_module._module.weight]
+
+            # If required updating bias, add the bias to optimizing variables
+            if params.update_bias and quant_module._module.bias_quantizer is not None:
+                optimize_vars.append(quant_module._module.bias)
+
+            optimizer = torch.optim.Adam(optimize_vars, lr=params.lr)  # type: ignore
+        else:
+            raise NotImplementedError("Unsupported algorithm {}".format(params.algorithm))
+
+        # Optimize the parameters
+        dataloader = DataLoader(dataset,
+                                batch_size=params.batch_size,
+                                shuffle=True,
+                                drop_last=True,
+                                num_workers=min(params.batch_size, 16),
+                                pin_memory=True,
+                                prefetch_factor=2,
+                                persistent_workers=True)
+
+        num_steps = len(dataset) // params.batch_size  # type: ignore
+        num_epochs = (params.num_iterations + num_steps - 1) // num_steps  # Equivalent to Ceiling
+
+        epochs_no_improve = 0  # A counter for early stop
+        iteration = 0  # This is a counter for steps of epochs
+
+        best_loss = float('inf')
+        for epoch in range(num_epochs):
+
+            mean_loss = 0.0
+            for inp_data_quant, inp_data_float, out_data_float in dataloader:
+                if iteration >= params.num_iterations:
+                    break
+
+                if self._cuda_is_available(params):
+                    inp_data_quant = inp_data_quant.to("cuda", non_blocking=True)
+                    inp_data_float = inp_data_float.to("cuda", non_blocking=True)
+                    out_data_float = out_data_float.to("cuda", non_blocking=True)
+
+                # Droped quantized input data with a ratio
+                # If drop_ratio = 1, the input data is all from quantized model
+                # If drop_ratio = 0, the input data is all from float model
+                # Otherwise, the input data comes from a mixture of the two
+                inp_data_mixed = torch.where(
+                    torch.rand_like(inp_data_quant) < params.drop_ratio, inp_data_quant, inp_data_float)
+
+                # Clear gradients before optimization step
+                optimizer.zero_grad()
+
+                out_data_quant = self._module_forward(module_instance, inp_data_mixed)
+
+                # Calculate total loss
+                recons_loss = TrainLoss.calc_recon_loss(out_data_quant, out_data_float)
+                if params.algorithm == "adaround":
+                    round_loss = TrainLoss.calc_round_loss(quantizer.alpha, params, iteration)
+                    total_loss = recons_loss + round_loss
+                else:
+                    total_loss = recons_loss
+
+                # Back propagate and Update the parameter
+                total_loss.backward()
+                optimizer.step()
+
+                # Show log
+                if iteration % params.log_period == 0 or iteration == params.num_iterations - 1:
+                    learning_rate = optimizer.param_groups[0]['lr']
+                    if params.algorithm == "adaround":
+                        logger.info("%s iterations=%d, lr=%f, loss=%5f (Recons loss=%5f, Rounding loss=%5f)",
+                                    params.algorithm, iteration, learning_rate, float(total_loss), float(recons_loss),
+                                    float(round_loss))
+                    else:
+                        logger.info("%s iterations=%d, lr=%f, loss=%5f", params.algorithm, iteration, learning_rate,
+                                    float(total_loss))
+
+                iteration += 1
+                if params.algorithm == "adaround":
+                    mean_loss += float(round_loss)
+                else:
+                    mean_loss += float(recons_loss)
+
+            if iteration >= params.num_iterations:
+                break
+
+            if params.early_stop and iteration >= params.num_iterations * params.warm_start:
+                mean_loss = mean_loss / num_steps
+                if mean_loss < best_loss:
+                    best_loss = mean_loss
+                    epochs_no_improve = 0
+                else:
+                    epochs_no_improve += 1
+                    if epochs_no_improve >= 2:  # We have a patience here
+                        logger.info(
+                            "%s Iterations=%d, mean loss %5f (in %d steps) is not better than best loss %5f, early stop",
+                            params.algorithm, iteration, mean_loss, num_steps, best_loss)
+                        break
+
+        if params.algorithm == "adaround":
+            # After optimization, set the optimized layer's rounding mode to "Hard rounding",
+            # which maps to exact zero and one
+            quantizer.use_soft_rounding = False
+
+        if self._cuda_is_available(params):
+            # Clear cuda cache
+            torch.cuda.empty_cache()
+
+    @classmethod
+    def run_with_dataset(self, quant_module: torch.nn.Module, dataset: Dataset[Any], params: TrainParameters) -> None:
+        """
+        Run the optimization for the target module with dataset
+        :param quant_module: Quantized wrapper module which consists of a compute module and a optional act module
+        :param dataset: Quantized wrapper module which consists of a compute module and a optional act module
+        :param params: Optimization parameters
+        """
+        # Warning for the two advanced features that are currently not supported
+        if len(params.lr_adjust) != 0:
+            logger.warning("Adjusting lr is not supported currently in this optimizer")
+
+        if params.selective_update:
+            logger.warning("Selective update is not supported currently in this optimizer")
+
+        # Replace quantizer if used adaround algorithm
+        if params.algorithm == "adaround":
+            self._replace_quantizer(quant_module)
+
+        logger.info("Module (%s)->(%s) will be optimized by %s on %s", quant_module._input_name,
+                    quant_module._output_name, params.algorithm, params.device)
+
+        # Adjust batch size and learning rate for this layer
+        if params.batch_size < 1 or params.batch_size > len(dataset):  # type: ignore
+            logger.warning(f"The batch size {params.batch_size} is invalid, set it to 1")
+            params.batch_size = 1
+
+        # Optimize the module
+        module_instance = self._assign_module_device(quant_module, params)
+
+        self._optimize_kernel_with_dataset(module_instance, dataset, params)
+
+        quant_module = module_instance.module.to('cpu') if isinstance(
+            module_instance, torch.nn.DataParallel) else module_instance.to('cpu')

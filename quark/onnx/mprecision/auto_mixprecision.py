@@ -610,7 +610,7 @@ def auto_mixprecision(f_model: Union[str, Path, onnx.ModelProto], q_model: Union
 
         _handling_target_qdqs(quant_model, refer_model, node_struct, act_quant_type, weight_quant_type, bias_quant_type,
                               forward_process)
-        if auto_mix_use_fast_ft:
+        if auto_mix_use_fast_ft and sg.mem_opt_level == 0 and not sg.parallel:
             # for every subgraph to do adaround to replace
             q_input_data = np.array(sg.get_q_input_data(i))
             f_input_data = np.array(sg.f_input_data_list[i])
@@ -782,6 +782,9 @@ def auto_mixprecision(f_model: Union[str, Path, onnx.ModelProto], q_model: Union
         logger.info(
             f"Activation: {act_target_quant_type}, Weight: {weight_target_quant_type}, Bias: {bias_target_quant_type} node names are {mixed_node_names}."
         )
+
+    logger.info(f"Finished running auto mixed-precision for {len(sorted_module)} modules.")
+    sg.clean_up()
 
     quant_model.topological_sort()
     return quant_model.model

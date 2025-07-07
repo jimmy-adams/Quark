@@ -78,6 +78,7 @@ Bool
 BRECQ
 Brevitas
 bysource
+CacheDir
 calib
 CalibDataSize
 CalibMovingAverage

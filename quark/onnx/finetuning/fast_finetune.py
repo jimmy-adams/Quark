@@ -35,7 +35,6 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
         return None
 
     selective_update = extra_options.get('FastFinetune', {}).get('SelectiveUpdate', False)
-    dynamic_batch = extra_options.get('FastFinetune', {}).get('DynamicBatch', False)
     data_size = extra_options.get('FastFinetune', {}).get('DataSize', None)
     output_index = extra_options.get('FastFinetune', {}).get('OutputIndex', None)
     ref_model_path = extra_options.get('FastFinetune', {}).get('RefModelPath', None)
@@ -69,33 +68,50 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
     for i, module in tqdm(enumerate(sg.subgraph_qmodel_list), total=len(sg.subgraph_qmodel_list)):
         # Prepare input and output data for fast finetune
         start_time = time.perf_counter()
-        if sg.mem_opt_level == 0:
-            f_input_data = np.array(sg.f_input_data_list[i])
-            f_output_data = np.array(sg.f_output_data_list[i])
-        else:
-            f_input_data, f_output_data = map(np.array, sg.get_f_input_output_data(i))
+        if sg.mem_opt_level == 2:
+            # This is an ultimate memory optimization strategy, it calculates the groundtruth of the module on-site,
+            # and all data will be saved to disk and loaded in mini-batches durning training
+            f_input_data, f_output_data = sg.get_f_input_output_data(i)
+            q_input_data = sg.get_q_input_data(i)
 
-        if sg.parallel:
-            q_input_data = np.array(sg.q_input_data_list[i])
+            # Please note that the return value of the function will be a list containing the absolute paths of the files
+            if not len(f_input_data) == len(q_input_data):
+                logger.warning("The data from float model does not match the quantity with the quantized model")
+                continue
         else:
-            q_input_data = np.array(sg.get_q_input_data(i))
+            # In this case, all data are in CPU memory
+            if sg.mem_opt_level == 1:
+                # Compute layer-by-layer, need more time
+                f_input_data, f_output_data = map(np.array, sg.get_f_input_output_data(i))
+            else:
+                # Infer once and cache all, need more memory
+                f_input_data = np.array(sg.f_input_data_list[i])
+                f_output_data = np.array(sg.f_output_data_list[i])
+
+            if not sg.parallel:
+                # Compute layer-by-layer (sequential fine-tuning), slower but more accurate
+                q_input_data = np.array(sg.get_q_input_data(i))
+            else:
+                # Infer once (parallel fine-tuning), faster but hurt the accuracy
+                q_input_data = np.array(sg.q_input_data_list[i])
+
+            # The following transformations require the arrays to expand one dimension before 'batch' dim
+            f_input_data = f_input_data.reshape((-1, *f_input_data.shape[2:]))
+            f_output_data = f_output_data.reshape((-1, *f_output_data.shape[2:]))
+            q_input_data = q_input_data.reshape((-1, *q_input_data.shape[2:]))
+            if not q_input_data.shape == f_input_data.shape:
+                logger.warning(f"Input shape for quantized module {q_input_data.shape} "
+                               f"is different with the float module {f_input_data.shape}. "
+                               "Skip this module.")
+                continue
         end_time = time.perf_counter()
         onnx_inference_time += (end_time - start_time)
-
-        # The following transformations require the arrays to expand one dimension before 'batch' dim
-        f_input_data = f_input_data.reshape((-1, *f_input_data.shape[2:]))
-        f_output_data = f_output_data.reshape((-1, *f_output_data.shape[2:]))
-        q_input_data = q_input_data.reshape((-1, *q_input_data.shape[2:]))
-        if not q_input_data.shape == f_input_data.shape:
-            logger.warning(f"Input shape for quantized module {q_input_data.shape} "
-                           f"is different with the float module {f_input_data.shape}. "
-                           "Skip this module.")
-            continue
 
         # Optimize weight and bias for this module
         f_weight = np.array(sg.f_weight_list[i])
         f_bias = None if sg.f_bias_list[i] is None else np.array(sg.f_bias_list[i]).reshape(-1)
 
+        # Optimize this module
         try:
             start_time = time.perf_counter()
             opt_weight, opt_bias = optimize_module(module, f_weight, f_bias, q_input_data, f_input_data, f_output_data,
@@ -109,6 +125,7 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
             logger.warning(f"Optimize #{i} module failed due to encountering unsupported ops or OOM: {e}")
             continue
 
+        # Update the module's weight and bias
         ori_weight: onnx.TensorProto = _update_optimized_param(sg.qmodel, sg.q_weight_name_list[i], opt_weight)
         ori_bias: Optional[onnx.TensorProto] = _update_optimized_param(sg.qmodel, sg.q_bias_name_list[i], opt_bias)
 
@@ -127,9 +144,9 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
                 _update_optimized_param(sg.qmodel, sg.q_bias_name_list[i], ori_bias)
 
     logger.info(f"ONNX inference costs {onnx_inference_time:.1f}s and Torch training costs {torch_training_time:.1f}s")
+    finetuned_model = sg.convert_qmodel_batch_size() if sg.dynamic_batch else sg.qmodel
 
     logger.info(f"Finished running fast finetune for {len(sg.subgraph_qmodel_list)} modules.")
-    if dynamic_batch:
-        return sg.convert_qmodel_batch_size()
-    else:
-        return sg.qmodel
+    sg.clean_up()
+
+    return finetuned_model

@@ -12,13 +12,12 @@ import torch
 from torch.utils.data import Dataset
 
 import onnx
-from onnxruntime.quantization import CalibrationDataReader
 
 from .create_torch.create_model import TorchModel
 from .train_torch.train_model import ModelOptimizer
 from .train_torch.train_model_param import TrainParameters
 
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
@@ -61,106 +60,6 @@ def convert_onnx_to_torch(
         torch_model.set_bias(float_bias)
 
     return torch_model
-
-
-def convert_torch_to_onnx(torch_model: torch.nn.Module, input_data: Union[NDArray[Any],
-                                                                          List[NDArray[Any]]]) -> onnx.ModelProto:
-    """
-    Convert a torch model to onnx model, do not support models bigger than 2GB
-    :param torch_model: instance of torch model
-    :param input_data: numpy array for single input or list for multiple inputs
-    :return: the onnx model instance
-    """
-    import tempfile
-    from pathlib import Path
-
-    if isinstance(input_data, (list, tuple)):
-        dummy_input: Union[torch.Tensor, Tuple[Any, ...]] = ()
-        for data in input_data:
-            dummy_input = dummy_input + (torch.tensor(data), )
-    else:
-        dummy_input = torch.tensor(input_data)
-
-    torch_model = torch_model.to(torch.device("cpu"))
-
-    with tempfile.TemporaryDirectory(prefix="quark_onnx.ft.") as quant_tmp_dir:
-        model_path = Path(quant_tmp_dir).joinpath("exported.onnx").as_posix()
-        torch.onnx.export(torch_model,
-                          dummy_input,
-                          model_path,
-                          verbose=False,
-                          opset_version=13,
-                          input_names=["inputs"],
-                          output_names=["outputs"])
-        onnx_model = onnx.load(model_path)
-
-    return onnx_model
-
-
-def save_torch_model(torch_model: torch.nn.Module,
-                     model_path: str,
-                     input_data: Union[None, NDArray[Any], List[NDArray[Any]]] = None) -> None:
-    """
-    Save a torch model to file
-    :param torch_model: instance of torch model
-    :param model path: the path to save
-    :param input data: the input numpy array data for jit.trace
-    """
-    # torch.save(torch_model, torch_model_path)
-    # torch.save(torch_model.state_dict(), model_path)
-
-    if input_data is None:
-        scripted_model = torch.jit.script(torch_model)
-        torch.jit.save(scripted_model, model_path)
-    else:
-        if isinstance(input_data, (list, tuple)):
-            dummy_input: Union[torch.Tensor, Tuple[Any, ...]] = ()
-            for data in input_data:
-                dummy_input = dummy_input + (torch.tensor(data), )
-        else:
-            dummy_input = torch.tensor(input_data)
-
-        traced_model = torch.jit.trace(torch_model, dummy_input)
-        torch.jit.save(traced_model, model_path)
-
-
-class CachedDataset(Dataset):  # type: ignore
-    """
-    Cache data from calibration data reader of onnxruntime-based quantizer.
-    """
-
-    @log_errors
-    def __init__(self, data_reader: CalibrationDataReader) -> None:
-        """
-        Cache data from calibration data reader, will have the same batch size.
-        """
-
-        self._data_cache: List[Any] = []
-
-        while True:
-            # This will be a dict: key is input name, value is numpy array
-            input_dict = data_reader.get_next()
-            if not input_dict:
-                break
-
-            # An element in the cache represents a mini-batch (may have multiple inputs)
-            tensors: Tuple[Any, ...] = ()
-            for arr in input_dict.values():
-                tensors = tensors + (torch.tensor(arr), )
-            self._data_cache.append(tensors)
-
-        self._num_batches: int = len(self._data_cache)
-
-        if self._num_batches == 0:
-            raise ValueError("No data in the input data reader (self._num_batches=0). Please check the CachedDataset.")
-        else:
-            logger.info("Cached {} batches data from data reader".format(self._num_batches))
-
-    def __len__(self) -> int:
-        return self._num_batches
-
-    def __getitem__(self, index: int) -> Any:
-        return self._data_cache[index]
 
 
 def parse_options_to_params(extra_options: Dict[str, Any]) -> TrainParameters:
@@ -228,21 +127,37 @@ def parse_options_to_params(extra_options: Dict[str, Any]) -> TrainParameters:
     return train_params
 
 
-def train_torch_module_api(quant_module: torch.nn.Module, inp_data_quant: Union[NDArray[Any], List[NDArray[Any]]],
-                           inp_data_float: Union[NDArray[Any], List[NDArray[Any]]],
-                           out_data_float: Union[NDArray[Any], List[NDArray[Any]]], extra_options: Any) -> Any:
+class TrainDataset(Dataset[Any]):
+    """
+    Dataset for training, which can load a mini-batch only at each time.
+    """
+
+    def __init__(self, inp_data_quant: List[Any], inp_data_float: List[Any], out_data_float: List[Any]) -> None:
+        self._inp_data_quant_files = inp_data_quant
+        self._inp_data_float_files = inp_data_float
+        self._out_data_float_files = out_data_float
+
+    def __len__(self) -> int:
+        return len(self._inp_data_quant_files)
+
+    def __getitem__(self, index: int) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        inp_data_quant_tensor = torch.from_numpy(numpy.load(self._inp_data_quant_files[index])).squeeze(0)
+        inp_data_float_tensor = torch.from_numpy(numpy.load(self._inp_data_float_files[index])).squeeze(0)
+        out_data_float_tensor = torch.from_numpy(numpy.load(self._out_data_float_files[index])).squeeze(0)
+        return inp_data_quant_tensor, inp_data_float_tensor, out_data_float_tensor
+
+
+def train_torch_module_api(quant_module: torch.nn.Module, inp_data_quant: Union[NDArray[Any], List[Any]],
+                           inp_data_float: Union[NDArray[Any], List[Any]],
+                           out_data_float: Union[NDArray[Any], List[Any]], train_params: TrainParameters) -> Any:
     """
     Call torch training classes for adaround or adaquant
     """
-
-    train_params = parse_options_to_params(extra_options)
-
-    # If the user specified using GPU but no GPU is available, will downgrade to CPU
-    if not torch.cuda.is_available() and not train_params.device.startswith('cpu'):
-        logger.warning(f"The torch training will run on CPU instead of {train_params.device}")
-        train_params.device = "cpu"
-
-    ModelOptimizer.run(quant_module, inp_data_quant, inp_data_float, out_data_float, train_params)
+    if isinstance(inp_data_quant, List) and len(inp_data_quant) > 0 and isinstance(inp_data_quant[0], str):
+        train_dataset = TrainDataset(inp_data_quant, inp_data_float, out_data_float)  # type: ignore
+        ModelOptimizer.run_with_dataset(quant_module, train_dataset, train_params)
+    else:
+        ModelOptimizer.run(quant_module, inp_data_quant, inp_data_float, out_data_float, train_params)
 
     if train_params.algorithm == 'adaquant' and train_params.update_bias:
         return quant_module.get_weight(), quant_module.get_bias()
@@ -251,15 +166,14 @@ def train_torch_module_api(quant_module: torch.nn.Module, inp_data_quant: Union[
 
 
 def optimize_module(quant_model: onnx.ModelProto, float_weight: NDArray[Any], float_bias: Optional[NDArray[Any]],
-                    inp_data_quant: Union[NDArray[Any], List[NDArray[Any]]], inp_data_float: Union[NDArray[Any],
-                                                                                                   List[NDArray[Any]]],
-                    out_data_float: Union[NDArray[Any], List[NDArray[Any]]], extra_options: Any) -> Any:
+                    inp_data_quant: Union[NDArray[Any], List[Any]], inp_data_float: Union[NDArray[Any], List[Any]],
+                    out_data_float: Union[NDArray[Any], List[Any]], extra_options: Any) -> Any:
     """
     Optimize the onnx module with fast finetune algorithms by torch optimizer
     """
 
     torch_module = convert_onnx_to_torch(quant_model, float_weight, float_bias)
 
-    quant_params = train_torch_module_api(torch_module, inp_data_quant, inp_data_float, out_data_float, extra_options)
+    train_params = parse_options_to_params(extra_options)
 
-    return quant_params
+    return train_torch_module_api(torch_module, inp_data_quant, inp_data_float, out_data_float, train_params)
