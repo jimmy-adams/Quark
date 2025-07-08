@@ -192,19 +192,23 @@ class QuantConfigParser:
                 custom_config = FP8Config(activation_scheme=activation_scheme,
                                           kv_cache_scheme=self._fp8_kv_cache_scheme,
                                           ignored_layers=ignored_layers).to_dict()
-        elif self._config.algo_config is not None and self._config.algo_config.name.lower() == "awq":
-            # AWQ custom config, for vLLM, AutoAWQ (and others) compatibility.
-            if weight_config.dtype in AWQ_QUANT_DTYPES and weight_config.qscheme == QSchemeType.per_group:
-                if input_config is None and output_config is None and bias_config is None:
-                    bits = weight_config.dtype.to_bitwidth()
+        elif self._config.algo_config is not None:
+            for i in range(len(self._config.algo_config)):
+                if self._config.algo_config[i].name.lower() != "awq":
+                    continue
+                # AWQ custom config, for vLLM, AutoAWQ (and others) compatibility.
+                if weight_config.dtype in AWQ_QUANT_DTYPES and weight_config.qscheme == QSchemeType.per_group:
+                    if input_config is None and output_config is None and bias_config is None:
+                        bits = weight_config.dtype.to_bitwidth()
 
-                    custom_mode = "awq"
-                    custom_config = AwqConfig(quant_method="awq",
-                                              zero_point=not weight_config.symmetric,
-                                              group_size=weight_config.group_size,
-                                              bits=bits,
-                                              modules_to_not_convert=self._config.exclude,
-                                              pack_method=self._pack_method).to_dict()
+                        custom_mode = "awq"
+                        custom_config = AwqConfig(quant_method="awq",
+                                                  zero_point=not weight_config.symmetric,
+                                                  group_size=weight_config.group_size,
+                                                  bits=bits,
+                                                  modules_to_not_convert=self._config.exclude,
+                                                  pack_method=self._pack_method).to_dict()
+                        break
 
         return custom_config, custom_mode
 
@@ -314,7 +318,7 @@ class QuantConfigParser:
                 global_quant_config=global_quant_config,
                 exclude=custom_config_dict["modules_to_not_convert"],
                 quant_mode=QuantizationMode.eager_mode,
-                algo_config=TrueAWQConfig(),
+                algo_config=[TrueAWQConfig()],
             )
         else:
             config = Config.from_dict(custom_config_dict)

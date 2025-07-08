@@ -116,7 +116,6 @@ class Config(ConfigBase):
     :param List[str] exclude: A list of layer names to be excluded from quantization, enabling selective quantization of the model. Default is ``[]``.
     :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ and AWQ. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is ``None``.
     :param QuantizationMode quant_mode: The quantization mode to be used (``eager_mode`` or ``fx_graph_mode``). Default is ``QuantizationMode.eager_mode``.
-    :param List[PreQuantOptConfig] pre_quant_opt_config: Optional pre-processing optimization, such as Equalization and SmoothQuant. After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same. Default is ``[]``.
     :param Optional[int] log_severity_level: 0:DEBUG, 1:INFO, 2:WARNING. 3:ERROR, 4:CRITICAL/FATAL. Default is ``1``.
     """
 
@@ -140,11 +139,7 @@ class Config(ConfigBase):
 
     # Optional configuration for the quantization algorithm, such as GPTQ and AWQ
     # After this process, the datatype/fake_datatype of weights will be changed with quantization scales.
-    algo_config: Optional[AlgoConfig] = None
-
-    # Optional pre-processing optimization, such as Equalization and SmoothQuant.
-    # After this process, the value of weights will be changed, but the dtype/fake_dtype will be the same.
-    pre_quant_opt_config: List[PreQuantOptConfig] = field(default_factory=list)
+    algo_config: Optional[list[AlgoConfig]] = None
 
     # The quantization mode to be used (eager_mode or fx_graph_mode)
     quant_mode: QuantizationMode = QuantizationMode.eager_mode
@@ -159,7 +154,7 @@ class Config(ConfigBase):
         config_dict: Dict[str, Any] = {
             "global_quant_config": self.global_quant_config.to_dict(),
             "exclude": self.exclude,
-            "algo_config": self.algo_config.to_dict() if self.algo_config is not None else None,
+            "algo_config": [config.to_dict() for config in self.algo_config] if self.algo_config is not None else None,
             "softmax_quant_spec": self.softmax_quant_spec.to_dict() if self.softmax_quant_spec is not None else None,
             "quant_method": "quark"
         }
@@ -220,8 +215,13 @@ class Config(ConfigBase):
         else:
             exclude = config_dict["exclude"]
 
-        algo_config = _load_quant_algo_config_from_dict(
-            config_dict["algo_config"]) if config_dict["algo_config"] is not None else None
+        if "algo_config" in config_dict and config_dict["algo_config"] is not None:
+            if isinstance(config_dict["algo_config"], List):  # new config
+                algo_config = [_load_quant_algo_config_from_dict(config) for config in config_dict["algo_config"]]
+            else:  # old config
+                algo_config = [_load_quant_algo_config_from_dict(config_dict["algo_config"])]
+        else:
+            algo_config = None
 
         # Get softmax_quant_spec configuration from config_dict
         softmax_quant_spec = QuantizationSpec.from_dict(config_dict["softmax_quant_spec"]) if (
@@ -240,34 +240,35 @@ class Config(ConfigBase):
         # get version from config_dict, if not found (e.g. models exported with amd-quark<=0.8), set it to `None`.
         version = config_dict["version"] if "version" in config_dict else None
 
-        # TODO: Currently, `pre_quant_opt_config` is not saved but it might be nice to have?
         return cls(global_quant_config=global_quant_config,
                    layer_type_quant_config=layer_type_quant_config,
                    layer_quant_config=layer_quant_config,
                    exclude=exclude,
                    algo_config=algo_config,
                    softmax_quant_spec=softmax_quant_spec,
-                   pre_quant_opt_config=[],
                    quant_mode=quant_mode,
                    log_severity_level=log_severity_level,
                    version=version)
 
-    def set_algo_config(self, algo_config: Optional[AlgoConfig]) -> None:
+    def set_algo_config(self, algo_config: Optional[List[AlgoConfig]]) -> None:
         """
         Sets the algorithm configuration for quantization.
 
-        :param Optional[AlgoConfig] algo_config: The quantization algorithm configuration to be set.
+        :param Optional[List[AlgoConfig]] algo_config: The quantization algorithm configuration to be set.
         """
+        assert isinstance(algo_config, List), "algo_config shall be type of List[AlgoConfig]"
         self.algo_config = algo_config
 
-    def add_pre_optimization_config(self, pre_quant_opt_config: PreQuantOptConfig) -> None:
+    def add_algo_config(self, algo_config: AlgoConfig) -> None:
         """
-        Adds a pre-processing optimization configuration to the list of existing pre-quant optimization configs.
+        Add the algorithm configuration for quantization.
 
-        :param PreQuantOptConfig pre_quant_opt_config: The pre-quantization optimization configuration to add.
+        :param Optional[List[AlgoConfig]] algo_config: The quantization algorithm configuration to be set.
         """
-        assert isinstance(pre_quant_opt_config, PreQuantOptConfig)
-        self.pre_quant_opt_config.append(pre_quant_opt_config)
+        if self.algo_config is not None:
+            self.algo_config.append(algo_config)
+        else:
+            self.algo_config = [algo_config]
 
 
 @dataclass(eq=True)
@@ -1532,7 +1533,13 @@ def _load_quant_algo_config_from_dict(algo_config_dict: Dict[str, Any]) -> AlgoC
     algo_config_dict.pop("num_attention_heads", None)
     algo_config_dict.pop("num_key_value_heads", None)
 
-    if algo_config_dict["name"] == "awq":
+    if algo_config_dict["name"] == "rotation":
+        return cast(AlgoConfig, RotationConfig.from_dict(algo_config_dict))
+    elif algo_config_dict["name"] == "quarot":
+        return cast(AlgoConfig, QuaRotConfig.from_dict(algo_config_dict))
+    elif algo_config_dict["name"] == "smooth":
+        return cast(AlgoConfig, SmoothQuantConfig.from_dict(algo_config_dict))
+    elif algo_config_dict["name"] == "awq":
         return cast(AlgoConfig, AWQConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "gptq":  # pragma: no cover
         return cast(AlgoConfig, GPTQConfig.from_dict(algo_config_dict))
@@ -1558,7 +1565,7 @@ class AlgoConfig(AlgoConfigBase):
 
 
 @dataclass
-class SmoothQuantConfig(PreQuantOptConfig):
+class SmoothQuantConfig(AlgoConfig):
     """
     A data class that defines the specifications for Smooth Quantization.
 
@@ -1604,7 +1611,7 @@ class SmoothQuantConfig(PreQuantOptConfig):
 
 
 @dataclass
-class RotationConfig(PreQuantOptConfig):
+class RotationConfig(AlgoConfig):
     """
     A data class that defines the specifications for rotation settings in processing algorithms.
 
@@ -1644,7 +1651,7 @@ class RotationConfig(PreQuantOptConfig):
 
 
 @dataclass
-class QuaRotConfig(RotationConfig):
+class QuaRotConfig(AlgoConfig):
     """
     A data class that defines the specifications for the QuaRot algorithm.
 

@@ -231,7 +231,7 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
         desc_act=act_order,
     )
 
-    config = Config(global_quant_config=global_quant_config, algo_config=gptq_config)
+    config = Config(global_quant_config=global_quant_config, algo_config=[gptq_config])
 
     tokenizer = AutoTokenizer.from_pretrained(model_id)
 
@@ -306,7 +306,7 @@ def test_gptq_cuda_graph_speed(model_id: str):
             ]
         )
 
-    config = Config(global_quant_config=global_quant_config, algo_config=gptq_config)
+    config = Config(global_quant_config=global_quant_config, algo_config=[gptq_config])
 
     tokenizer = AutoTokenizer.from_pretrained(model_id)
 

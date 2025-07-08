@@ -94,10 +94,10 @@ def test_gqa_smoothquant():
 
     # algorithm config
     quant_config = Config(global_quant_config=FLOAT16_CONFIG)
-    quant_config = replace(quant_config, algo_config=SmoothQuantConfig())
-    quant_config.algo_config.num_attention_heads = num_attention_heads
-    quant_config.algo_config.num_key_value_heads = num_key_value_heads
-    quant_config.algo_config.alpha = 0.85
+    quant_config = replace(quant_config, algo_config=[SmoothQuantConfig()])
+    quant_config.algo_config[0].num_attention_heads = num_attention_heads
+    quant_config.algo_config[0].num_key_value_heads = num_key_value_heads
+    quant_config.algo_config[0].alpha = 0.85
 
     # smoothing
     scale = torch.rand(hidden_size, device=torch_device) + 1.0
@@ -134,10 +134,10 @@ def test_gqa_awq():
 
     # algorithm config
     quant_config = Config(global_quant_config=FLOAT16_CONFIG)
-    quant_config = replace(quant_config, algo_config=AWQConfig())
-    quant_config.algo_config.num_attention_heads = num_attention_heads
-    quant_config.algo_config.num_key_value_heads = num_key_value_heads
-    quant_config.algo_config.alpha = 0.85
+    quant_config = replace(quant_config, algo_config=[AWQConfig()])
+    quant_config.algo_config[0].num_attention_heads = num_attention_heads
+    quant_config.algo_config[0].num_key_value_heads = num_key_value_heads
+    quant_config.algo_config[0].alpha = 0.85
 
     # smoothing
     scale = torch.rand(hidden_size, device=torch_device) + 1.0

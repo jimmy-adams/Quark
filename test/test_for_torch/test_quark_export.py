@@ -255,10 +255,10 @@ LAYER_TYPE_QUANT_CONFIG = Config(global_quant_config=W_INT8_PER_GROUP_CONFIG,
                                  exclude=EXCLUDE_LAYERS)
 
 DEFAULT_AWQ_CONFIG = Config(global_quant_config=W_INT4_PER_GROUP_SYM_CONFIG,
-                            algo_config=AWQConfig(),
+                            algo_config=[AWQConfig()],
                             exclude=EXCLUDE_LAYERS)
 
-DEFAULT_AWQ_CONFIG.algo_config = set_config_for_awq_or_smooth(DEFAULT_AWQ_CONFIG.algo_config)
+DEFAULT_AWQ_CONFIG.algo_config = [set_config_for_awq_or_smooth(DEFAULT_AWQ_CONFIG.algo_config[0])]
 
 DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
                                                exclude=EXCLUDE_LAYERS)

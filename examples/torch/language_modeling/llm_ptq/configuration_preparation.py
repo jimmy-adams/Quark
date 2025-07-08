@@ -11,7 +11,7 @@ import copy
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 from llm_utils.model_preparation import MODEL_NAME_KV_LAYERS_MAP, MODEL_NAME_EXCLUDE_LAYERS_MAP, MODEL_NAME_Q_LAYERS_MAP, MOE_MODEL_NAME_EXPERTS_LAYERS_MAP
 
-from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, Int4PerChannelSpec, ProgressiveSpec, load_pre_optimization_config_from_file, load_quant_algo_config_from_file, AWQConfig, AutoSmoothQuantConfig
+from quark.torch.quantization import Config, QuantizationConfig, FP8E4M3PerTensorSpec, Int4PerChannelSpec, ProgressiveSpec, load_quant_algo_config_from_file, AWQConfig, AutoSmoothQuantConfig
 from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.log import ScreenLogger
 
@@ -60,7 +60,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     pre_quantization_optimization = args.pre_quantization_optimization
     pre_optimization_config_file_path = args.pre_optimization_config_file_path
     quant_algo = args.quant_algo
-    quant_algo_config_file_path = args.quant_algo_config_file_path
+    quant_algo_config_file = args.quant_algo_config_file
     group_size_per_layer = args.group_size_per_layer
     scale_format = args.scale_format
     scale_calculation_mode = args.scale_calculation_mode
@@ -74,6 +74,10 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         args.group_size = 32
         logger.warning(f"OCP MX quantization requires a group_size of 32. The specified group_size {args.group_size} has been automatically replaced with 32.")
     group_size = args.group_size
+
+    if quant_algo and quant_algo_config_file_path:
+        if len(quant_algo) != len(quant_algo_config_file_path):
+            parser.error("Mismatch: The number of '--quant_algo' must match the number of '--quant_algo_config_file_path'.")
 
     supported_kv_cache_type = {
         "fp8": FP8_PER_TENSOR_SPEC,
@@ -175,44 +179,16 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     else:
         EXCLUDE_LAYERS = exclude_layers
 
-    # Set up `pre_opt_config`
-    pre_optimization_configs = []
-    if "rotation" in pre_quantization_optimization:
-        pre_optimization_config_file_path = pre_optimization_config_file_path if pre_optimization_config_file_path else 'models/' + model_type + '/rotation_config.json'
-        pre_quant_opt_config = load_pre_optimization_config_from_file(pre_optimization_config_file_path)
-        pre_optimization_configs.append(pre_quant_opt_config)
-    if "quarot" in pre_quantization_optimization:
-        pre_optimization_config_file_path = pre_optimization_config_file_path if pre_optimization_config_file_path else 'models/' + model_type + '/quarot_config.json'
-        pre_quant_opt_config = load_pre_optimization_config_from_file(pre_optimization_config_file_path)
-        pre_quant_opt_config.kv_cache_quant = kv_cache_dtype is not None
-        pre_quant_opt_config.act_quant = global_quant_config.input_tensors is not None
-        pre_optimization_configs.append(pre_quant_opt_config)
-    if 'smoothquant' in pre_quantization_optimization:
-        pre_optimization_config_file_path = pre_optimization_config_file_path if pre_optimization_config_file_path else 'models/' + model_type + '/smooth_config.json'
-        pre_opt_config = load_pre_optimization_config_from_file(pre_optimization_config_file_path)
-        pre_optimization_configs.append(pre_opt_config)
-
-        # TODO: These warnings should be moved into quark.torch directly at some point.
-        smoothquant_alpha = pre_opt_config.alpha
-        if global_quant_config.input_tensors is None and smoothquant_alpha > 0:
-            print(
-                f"[WARNING] Weight-only quantization is used, but SmoothQuant alpha={smoothquant_alpha} is larger than 0.0. In this case, using alpha = 0.0 is recommended to shift all the quantization difficulty from the weights into from the activations."
-            )
-
-        if global_quant_config.weight is None and smoothquant_alpha < 1:
-            print(
-                f"[WARNING] Activation-only quantization is used, but SmoothQuant alpha={smoothquant_alpha} is smaller than 1.0. In this case, using alpha = 1.0 is recommended to shift all the quantization difficulty from the activations into the weights."
-            )
-
-        if global_quant_config.weight is not None and global_quant_config.input_tensors is not None and smoothquant_alpha in [
-                0.0, 1.0
-        ]:
-            print(
-                f"[WARNING] Both weights and activations are quantized, but SmoothQuant alpha={smoothquant_alpha} is used. alpha = 0.0 shifts all the quantization difficulty to activations, while alpha = 1.0 shifts all the quantization difficulty to the weights. If this is the desired behavior, this warning can be ignored."
-            )
-
     # Set up `algo_config`
-    algo_config = load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type) if quant_algo else None
+    algo_configs = []
+    if quant_algo is not None:
+        for i in range(len(quant_algo)):
+            algo = quant_algo[i]
+            algo_config_file = quant_algo_config_file[i] if quant_algo_config_file is not None and quant_algo_config_file[i] != "" else None
+            algo_config = load_algo_config(quant_algo, quant_scheme, quant_algo_config_file, model_type)
+            if algo_config.name == "quarot":
+                algo_config.kv_cache_quant = kv_cache_dtype is not None
+            algo_configs.append(algo_config)
 
     quant_config = Config(
         global_quant_config=global_quant_config,
@@ -220,15 +196,20 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         kv_cache_quant_config=kv_cache_quant_config,
         softmax_quant_spec=attn_qspec,
         exclude=EXCLUDE_LAYERS,
-        pre_quant_opt_config=pre_optimization_configs,
-        algo_config=algo_config
+        algo_config=algo_configs
     )
 
     return quant_config
 
 
 def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type):
-    if quant_algo == 'awq':
+    if quant_algo == "rotation":
+        default_algo_config_file = 'models/' + model_type + '/rotation_config.json'
+    elif quant_algo == "quarot":
+        default_algo_config_file = 'models/' + model_type + '/quarot_config.json'
+    elif quant_algo == 'smoothquant':
+        default_algo_config_file = 'models/' + model_type + '/smooth_config.json'
+    elif quant_algo == 'awq':
         default_algo_config_file = 'models/' + model_type + '/awq_config.json'
     elif quant_algo == 'autosmoothquant':
         default_algo_config_file = 'models/' + model_type + '/autosmoothquant_config.json'

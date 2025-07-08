@@ -33,6 +33,6 @@ def test_smoke_enhance_algorithm_config():
     # Arrange
     from transformers import AutoModelForCausalLM
     model = AutoModelForCausalLM.from_pretrained("Qwen/Qwen1.5-0.5B")
-    config = Config(global_quant_config=DEFAULT_CONFIG, pre_quant_opt_config=[RotationConfig(), SmoothQuantConfig()], algo_config=AWQConfig())
+    config = Config(global_quant_config=DEFAULT_CONFIG, algo_config=[RotationConfig(), SmoothQuantConfig(), AWQConfig()])
     dataloader = torch.utils.data.DataLoader(torch.tensor([[1, 2, 3, 4]]))
     updated_config = add_algorithm_config_by_model(model, dataloader, config)

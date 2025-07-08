@@ -59,12 +59,11 @@ def test_moe_gptq():
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/gptq_config.json")
     quant_config = Config(global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG,
-                          algo_config=algo_config,
+                          algo_config=[algo_config],
                           exclude=["lm_head", "*gate"])
 
     # apply algorithm
     quantizer = ModelQuantizer(quant_config)
-    quantizer._generate_complete_config_by_model(model, dataloader)
     model = quantizer._prepare_model(model)
     model = quantizer._apply_advanced_quant_algo(model, dataloader)
 
@@ -86,12 +85,11 @@ def test_moe_awq():
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/awq_config.json")
     quant_config = Config(global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG,
-                          algo_config=algo_config,
+                          algo_config=[algo_config],
                           exclude=["lm_head", "*gate"])
 
     # apply algorithm
     quantizer = ModelQuantizer(quant_config)
-    quantizer._generate_complete_config_by_model(model, dataloader)
     model = quantizer._prepare_model(model)
     model = quantizer._apply_advanced_quant_algo(model, dataloader)
 
@@ -115,12 +113,11 @@ def test_moe_autosmoothquant(global_quant_config, model_config_name):
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/autosmoothquant_config.json")
     quant_config = Config(
-        global_quant_config=global_quant_config, algo_config=algo_config, exclude=["lm_head", "*gate"]
+        global_quant_config=global_quant_config, algo_config=[algo_config], exclude=["lm_head", "*gate"]
     )
 
     # apply algorithm
     quantizer = ModelQuantizer(quant_config)
-    quantizer._generate_complete_config_by_model(model, dataloader)
     model = quantizer._prepare_model(model)
     model = quantizer._apply_advanced_quant_algo(model, dataloader)
 
@@ -149,13 +146,12 @@ def test_moe_smoothquant():
     # algorithm config
     algo_config = load_pre_optimization_config_from_file(config_path + "/smoothquant_config.json")
     quant_config = Config(global_quant_config=FLOAT16_CONFIG,
-                          pre_quant_opt_config=[algo_config],
+                          algo_config=[algo_config],
                           exclude=["lm_head", "*gate"])
 
     # algorithm
     quantizer = ModelQuantizer(quant_config)
-    quantizer._generate_complete_config_by_model(model, dataloader)
-    model = quantizer._apply_pre_quantization_optimization(model, dataloader)
+    model = quantizer._apply_advanced_quant_algo(model, dataloader)
 
     # check results
     logits_smooth = model(dataloader.dataset).logits

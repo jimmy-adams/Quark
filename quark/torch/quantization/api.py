@@ -27,7 +27,7 @@ from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFak
 from quark.torch.quantization.utils import deep_compare, count_calibration_tokens
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.shares.utils.import_utils import is_safetensors_available
-from quark.torch.algorithm.api import apply_pre_quantization_optimization, apply_advanced_quant_algo, add_algorithm_config_by_model
+from quark.torch.algorithm.api import apply_advanced_quant_algo, add_algorithm_config_by_model
 from quark.torch.algorithm.utils.utils import clear_memory
 import logging
 from quark.torch.quantization.nn.modules import QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantEmbedding, QuantEmbeddingBag
@@ -153,25 +153,19 @@ class ModelQuantizer:
         """
         logger.info(f"Quantizing with the quantization configuration:\n{self.config}")
 
-        # Step0-1: Pre quant device check
+        # Step0: Pre quant device check
         self._check_model_device(model)
 
-        # Step0-2: Enhance config
-        self._generate_complete_config_by_model(model, dataloader)
-
-        # Step1[optional]: Pre quant optimization
-        model = self._apply_pre_quantization_optimization(model, dataloader)
-
-        # Step2: Prepare quantization model for graph mode and eager mode
+        # Step1: Prepare quantization model for graph mode and eager mode
         model = self._prepare_model(model)
 
-        # Step3[optional]: Apply Advanced quant algo such as gptq/awq ...
+        # Step2[optional]: Apply Advanced quant algo such as gptq/awq ...
         model = self._apply_advanced_quant_algo(model, dataloader)
 
-        # Step4[optional]: Do calibration
+        # Step3[optional]: Do calibration
         model = self._do_calibration(model, dataloader)
 
-        # Step5[optional]: Post calib optimization
+        # Step4[optional]: Post calib optimization
         model = self._do_post_calib_optimazation(model)
 
         # Optionally, collect statistics on the quantization errors over the network weights/activations.
@@ -249,14 +243,6 @@ class ModelQuantizer:
 
         logger.info("Freeze model end.")
         return model
-
-    def _apply_pre_quantization_optimization(
-        self,
-        model: nn.Module,
-        dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                   DataLoader[Dict[str, torch.Tensor]], DataLoader[List["BatchFeature"]]]] = None
-    ) -> nn.Module:
-        return apply_pre_quantization_optimization(model, self.config, dataloader=dataloader)
 
     def _prepare_model(self, model: nn.Module) -> nn.Module:
         if self.config.quant_mode is QuantizationMode.eager_mode:
@@ -385,8 +371,9 @@ class ModelQuantizer:
         logger.info("Model quantization has been completed.")
 
         # step5[optional]: do evaluation, turn on quantize
-        if (self.config.algo_config) and self.config.algo_config.name in ['gptq'] and hasattr(
-                self.config.algo_config, "static_groups") and self.config.algo_config.static_groups is False:
+        if self.config.algo_config is not None and any(
+                cfg.name == "gptq" and hasattr(cfg, "static_groups") and cfg.static_groups is False
+                for cfg in self.config.algo_config):
             logger.warning(
                 "Dynamic groups in GPTQ (static_groups=false) does not support FakeQuantize for export, turn off FakeQuantize for weight while keeping open FakeQuantize for activation in order to run evaluations."
             )

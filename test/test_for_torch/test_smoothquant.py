@@ -35,6 +35,7 @@ class MyModel(nn.Module):
         # We put the Linear + LayerNorm in a ModuleList, which is expected by Quark,
         # as the implementation is tailored for multi-layer transformer models.
         self.layers = nn.ModuleList([MySubModule() for i in range(1)])
+        self.device = "cpu"
 
     def forward(self, x):
         y = torch.rand(1, out_feat)
@@ -63,7 +64,7 @@ def test_vanilla_nn_module():
         group_size=None
     )
     global_config = QuantizationConfig(weight=quant_spec, input_tensors=quant_spec)
-    quant_config = Config(global_quant_config=global_config)
+    quant_config = Config(global_quant_config=global_config, algo_config=[])
 
     pre_quant_optimization = SmoothQuantConfig(
         scaling_layers=[{"prev_op": "layer_norm", "layers": ["lin1"], "inp": "lin1"}],
@@ -71,7 +72,7 @@ def test_vanilla_nn_module():
         alpha=0.5,
         scale_clamp_min=1e-12,
     )
-    quant_config.pre_quant_opt_config.append(pre_quant_optimization)
+    quant_config.algo_config.append(pre_quant_optimization)
 
     quantizer = ModelQuantizer(quant_config)
     calib_dataloader = DataLoader([{"x": inp}])

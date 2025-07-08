@@ -54,13 +54,12 @@ def test_dbrx_num_head_sq():
     # algorithm config
     algo_config = load_pre_optimization_config_from_file(config_path + "/smoothquant_config.json")
     quant_config = Config(global_quant_config=W8A8_CONFIG,
-                          pre_quant_opt_config=[algo_config],
+                          algo_config=[algo_config],
                           exclude=["lm_head", "*ffn*"])
 
     # apply algorithm
     quantizer = ModelQuantizer(quant_config)
-    quantizer._generate_complete_config_by_model(model, dataloader)
-    model = quantizer._apply_pre_quantization_optimization(model, dataloader)
+    model = quantizer._apply_advanced_quant_algo(model, dataloader)
 
     # check results
     logits_smooth = model(dataloader.dataset).logits
@@ -81,12 +80,11 @@ def test_opt_num_head_awq():
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/awq_config.json")
     quant_config = Config(global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG,
-                          algo_config=algo_config,
+                          algo_config=[algo_config],
                           exclude=["lm_head"])
 
     # apply algorithm
     quantizer = ModelQuantizer(quant_config)
-    quantizer._generate_complete_config_by_model(model, dataloader)
     model = quantizer._prepare_model(model)
     model = quantizer._apply_advanced_quant_algo(model, dataloader)
 
@@ -110,12 +108,11 @@ def test_vlm_num_head_asq():
     # algorithm config
     algo_config = load_pre_optimization_config_from_file(config_path + "/smoothquant_config.json")
     quant_config = Config(global_quant_config=W8A8_CONFIG,
-                          pre_quant_opt_config=[algo_config],
+                          algo_config=[algo_config],
                           exclude=["lm_head", "vision_model*"])
     # algorithm
     quantizer = ModelQuantizer(quant_config)
-    quantizer._generate_complete_config_by_model(model, dataloader)
-    model = quantizer._apply_pre_quantization_optimization(model, dataloader)
+    model = quantizer._apply_advanced_quant_algo(model, dataloader)
 
     # check results
     logits_smooth = model(dataloader.dataset).logits

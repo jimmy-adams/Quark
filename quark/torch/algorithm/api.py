@@ -26,10 +26,7 @@ from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 
 logger = ScreenLogger(__name__)
 
-__all__ = [
-    "apply_pre_quantization_optimization", "apply_advanced_quant_algo", "apply_advanced_pruning_algo",
-    "blockwise_tuning_algo"
-]
+__all__ = ["apply_advanced_quant_algo", "apply_advanced_pruning_algo", "blockwise_tuning_algo"]
 
 PROCESSOR_MAP = {
     'rotation': RotationProcessor,
@@ -44,31 +41,6 @@ PROCESSOR_MAP = {
 
 
 @torch.no_grad()
-def apply_pre_quantization_optimization(
-    model: nn.Module,
-    config: Config,
-    dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                               DataLoader[Dict[str, torch.Tensor]]]] = None
-) -> nn.Module:
-    if config.pre_quant_opt_config is not None:
-        if not isinstance(config.pre_quant_opt_config, List):
-            pre_quant_opts = [config.pre_quant_opt_config]
-        else:
-            pre_quant_opts = config.pre_quant_opt_config
-
-        if not len(pre_quant_opts) > 0:
-            return model
-
-        logger.info("Pre-quantization optimization start.")
-        for pre_quant_opt_config in pre_quant_opts:
-            pre_quant_optimizer = PROCESSOR_MAP[pre_quant_opt_config.name](model, pre_quant_opt_config, dataloader)
-            pre_quant_optimizer.apply()
-
-        logger.info("Pre-quantization optimization end.")
-    return model
-
-
-@torch.no_grad()
 def apply_advanced_quant_algo(
     model: nn.Module,
     config: Config,
@@ -76,22 +48,26 @@ def apply_advanced_quant_algo(
     dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
                                DataLoader[Dict[str, torch.Tensor]]]] = None
 ) -> nn.Module:
-    if config.algo_config is not None:
-        logger.info("Advanced algorithm start.")
-
-        device_map = get_device_map(model, is_accelerate)
+    # apply algorithms sequentially
+    if config.algo_config is not None and len(config.algo_config) > 0:
 
         for module in model.modules():
             if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
                 module.disable_fake_quant()
                 module.disable_observer()
 
-        quantizer = PROCESSOR_MAP[config.algo_config.name](model, config.algo_config, dataloader)
-        quantizer.apply()
+        logger.info("Advanced algorithm start.")
 
-        model = set_device_map(model, device_map)
+        for i in range(len(config.algo_config)):
+            device_map = get_device_map(model, is_accelerate)
+
+            quantizer = PROCESSOR_MAP[config.algo_config[i].name](model, config.algo_config[i], dataloader)
+            quantizer.apply()
+
+            model = set_device_map(model, device_map)
 
         logger.info("Advanced algorithm end.")
+
     return model
 
 

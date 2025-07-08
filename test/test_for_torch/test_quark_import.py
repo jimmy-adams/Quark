@@ -190,7 +190,7 @@ def test_awq_import(tmpdir: str):
     EXCLUDE_LAYERS = ["lm_head"]
 
     W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
-    quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=AWQ_CONFIG, exclude=EXCLUDE_LAYERS)
+    quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=[AWQ_CONFIG], exclude=EXCLUDE_LAYERS)
     with torch.inference_mode():
         q_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
         ref_outputs = q_model(input_ids).to_tuple()
@@ -451,7 +451,7 @@ def test_gptq_import(tmpdir: str):
         Quantization Method:      GPTQ
     '''
     W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
-    quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=GPTQ_CONFIG)
+    quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=[GPTQ_CONFIG])
 
     EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)

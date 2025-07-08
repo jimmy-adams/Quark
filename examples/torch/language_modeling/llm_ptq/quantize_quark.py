@@ -211,8 +211,8 @@ if __name__ == "__main__":
     parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
     parser.add_argument("--pre_quantization_optimization", help="Pre Quantization Optimization.", choices=["rotation", "smoothquant", "quarot"], action='append', default=[])
     parser.add_argument("--pre_optimization_config_file_path", help="The JSON file path of pre-optimization config.", type=str, default=None)
-    parser.add_argument("--quant_algo", help="Quantization Algorithms.", default=None, choices=["awq", "gptq", "autosmoothquant", "quarot", None])
-    parser.add_argument("--quant_algo_config_file_path", help="The JSON file path of quantization algorithm config.", type=str, default=None)
+    parser.add_argument("--quant_algo", default=None, type=lambda s: s.split(","), metavar="alg1,alg2", help="Comma-separated list of algorithms. Options include awq, gptq, smoothquant, autosmoothquant, rotation, quarot.")
+    parser.add_argument("--quant_algo_config_file", default=None, type=lambda s: s.split(","), metavar="file1,file2", help="The JSON file path for the corresponding quant_alg.")
     parser.add_argument('--exclude_layers', type=str,
                         nargs='*',  # Allows to pass a list of strings
                         default=None,  # Default is None to allow model-specific layer exclusion

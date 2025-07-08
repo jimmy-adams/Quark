@@ -138,15 +138,15 @@ DEFAULT_W_UINT8_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(input_tensors=B
                                                                  weight=DEFAULT_UINT8_PER_GROUP_ASYM_SPEC)
 
 # Default AWQ Config
-DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=AWQConfig())
+DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=[AWQConfig()])
 
 # Default SmoothQuant Config
 DEFAULT_SMOOTH_QUANT_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
-                                     pre_quant_opt_config=SmoothQuantConfig())
+                                     algo_config=[SmoothQuantConfig()])
 
 # Default AutoSmoothQuant Config
 DEFAULT_AutoSmoothQuant_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
-                                        algo_config=AutoSmoothQuantConfig())
+                                        algo_config=[AutoSmoothQuantConfig()])
 
 # Exporting Config
 MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"],
@@ -543,7 +543,7 @@ def test_smoke_smooth_quant_quantization():
         Pre-Quant Optimization:   SmoothQuant
     '''
     quant_config = DEFAULT_SMOOTH_QUANT_CONFIG
-    quant_config.pre_quant_opt_config = [set_config_for_awq_or_smooth(quant_config.pre_quant_opt_config),]
+    quant_config.algo_config = [set_config_for_awq_or_smooth(quant_config.algo_config[0]),]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
@@ -556,7 +556,7 @@ def test_smoke_awq_quantization():
         Quant Algorithm:          AWQ
     '''
     quant_config = DEFAULT_AWQ_CONFIG
-    quant_config.algo_config = set_config_for_awq_or_smooth(quant_config.algo_config)
+    quant_config.algo_config = [set_config_for_awq_or_smooth(quant_config.algo_config[0])]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
@@ -569,22 +569,22 @@ def test_smoke_autosmoothquant_quantization():
         Quant Algorithm:          AWQ
     '''
     quant_config = DEFAULT_AutoSmoothQuant_CONFIG
-    quant_config.algo_config = set_config_for_autosmooth_mae(quant_config.algo_config)
+    quant_config.algo_config = [set_config_for_autosmooth_mae(quant_config.algo_config[0])]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
 
     quant_config = DEFAULT_AutoSmoothQuant_CONFIG
-    quant_config.algo_config = set_config_for_autosmooth_mse(quant_config.algo_config)
+    quant_config.algo_config = [set_config_for_autosmooth_mse(quant_config.algo_config[0])]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
 
     quant_config = DEFAULT_AutoSmoothQuant_CONFIG
-    quant_config.algo_config = set_config_for_autosmooth_rmse(quant_config.algo_config)
+    quant_config.algo_config = [set_config_for_autosmooth_rmse(quant_config.algo_config[0])]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
 
     quant_config = DEFAULT_AutoSmoothQuant_CONFIG
-    quant_config.algo_config = set_config_for_autosmooth_rmae(quant_config.algo_config)
+    quant_config.algo_config = [set_config_for_autosmooth_rmae(quant_config.algo_config[0])]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
     try:
         quantize_model(quant_config)
@@ -601,11 +601,9 @@ def test_smoke_smooth_quant_and_awq_quantization():
         Quant Algorithm:          AWQ
     '''
     quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
-                          pre_quant_opt_config=[SmoothQuantConfig(),],
-                          algo_config=AWQConfig(),
+                          algo_config=[SmoothQuantConfig(), AWQConfig()],
                           exclude=EXCLUDE_LAYERS)
-    quant_config.pre_quant_opt_config = [set_config_for_awq_or_smooth(quant_config.pre_quant_opt_config[0]),]
-    quant_config.algo_config = set_config_for_awq_or_smooth(quant_config.algo_config)
+    quant_config.algo_config = [set_config_for_awq_or_smooth(quant_config.algo_config[0]), set_config_for_awq_or_smooth(quant_config.algo_config[1])]
     quantize_model(quant_config)
 
 def set_config_for_rotation_quarot():
@@ -653,7 +651,7 @@ def test_smoke_rotation():
                                      model_decoder_layers="model.layers")
 
     quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
-                          pre_quant_opt_config=[rotation_config,],
+                          algo_config=[rotation_config,],
                           exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B")
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
@@ -673,7 +671,7 @@ def test_smoke_quarot():
                                  online_had=False)  # type: ignore
 
     quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
-                          pre_quant_opt_config=[quarot_config,],
+                          algo_config=[quarot_config,],
                           exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B")
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU

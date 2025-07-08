@@ -624,7 +624,10 @@ class GptqProcessor(BaseAlgoProcessor):
                 matched_names = fnmatch.filter(
                     full.keys(), "*" + names
                 )  # e.g., 'self_attn.k_proj' <- '*self_attn.k_proj', 'feed_forward.experts.0.down_proj' <- '*down_proj'
-                subset = {name: full[name] for name in matched_names}
+                subset = {
+                    name: full[name]
+                    for name in matched_names if getattr(full[name], '_weight_quantizer', None) is not None
+                }
 
                 gptq = {}
                 for name in subset:

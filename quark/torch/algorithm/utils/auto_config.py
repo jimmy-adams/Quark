@@ -12,7 +12,7 @@ from operator import add, mul
 from typing import Tuple, Dict, List, Any, Type, Union, cast
 
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import Config, RotationConfig, SmoothQuantConfig, AWQConfig, AlgoConfig
+from quark.torch.quantization.config.config import Config, AWQConfig, AlgoConfig
 
 logger = ScreenLogger(__name__)
 
@@ -30,15 +30,9 @@ def is_auto_config_needed(config: Config) -> Tuple[int, int, bool]:
     rotation_position = -1  # Position of rotation config in pre-optimization, -1 if not found. We cannot use bool here because pre-optizization is a list related to orders. If we want to do smooth then do rotation, it will be like smooth_position=0 and rotation_position=1
     is_awq_needed = False  # Here we use bool because
 
-    # Iterate over pre-quant optimization configs
-    for i, pre_optimization in enumerate(config.pre_quant_opt_config):
-        if isinstance(pre_optimization, RotationConfig) and len(pre_optimization.scaling_layers) == 0:
-            rotation_position = i
-        elif isinstance(pre_optimization, SmoothQuantConfig) and len(pre_optimization.scaling_layers) == 0:
-            smooth_position = i
-
     # Check if AWQ configuration is needed
-    if isinstance(config.algo_config, AWQConfig) and len(config.algo_config.scaling_layers) == 0:
+    if config.algo_config is not None and any(
+            isinstance(cfg, AWQConfig) and len(cfg.scaling_layers) == 0 for cfg in config.algo_config):
         is_awq_needed = True
 
     return smooth_position, rotation_position, is_awq_needed
@@ -52,21 +46,6 @@ def add_auto_config(model: nn.Module, dummy_input: torch.Tensor, config: Config,
 
     # Create EasyGraph instance for processing
     eg = EasyGraph(model, dummy_input, is_rotation_mode=(rotation_position >= 0))
-
-    # Generate rotation configuration if needed
-    if rotation_position >= 0:
-        logger.info("Auto generating rotation configuration...")
-        rotation_config_dict = eg.get_rotation_config()
-        # config.pre_quant_opt_config[rotation_position] = RotationConfig.from_dict(rotation_config_dict)
-        config.pre_quant_opt_config[rotation_position].update_from_dict(rotation_config_dict)
-        # dump_config_to_json(model, "rotations_config", rotation_config_dict)
-
-    # Generate smooth configuration if needed
-    if smooth_position >= 0:
-        logger.info("Auto generating smooth configuration...")
-        smooth_config = eg.get_parameterized_pair_config()
-        config.pre_quant_opt_config[smooth_position] = SmoothQuantConfig.from_dict(smooth_config)
-        # dump_config_to_json(model, "parameterized_pair_config", smooth_config)
 
     # Generate AWQ configuration if needed
     if is_awq_needed:
@@ -98,7 +77,10 @@ def add_auto_config(model: nn.Module, dummy_input: torch.Tensor, config: Config,
             'module2inspect': item[1],
             'layers': list(item[2:])
         } for item in scaling_layers_set]
-        config.algo_config = cast(AlgoConfig, AWQConfig.from_dict(awq_config))
+        config.algo_config = [
+            cast(AlgoConfig, AWQConfig.from_dict(awq_config)) if config.name == 'awq' else config
+            for config in config.algo_config
+        ] if config.algo_config is not None else None
         # dump_config_to_json(model, "parameterized_pair_config", awq_config)
 
     return config

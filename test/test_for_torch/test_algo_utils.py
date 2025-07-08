@@ -54,3 +54,33 @@ def test_load_quant_algo_config_from_dict():
     }
     loaded_config = _load_quant_algo_config_from_dict(config_dict)
     assert loaded_config.model_decoder_layers == "model.decoder.layers"
+
+
+def test_load_rotation_config_from_dict():
+    config_dict = {
+        "name": "rotation",
+        "scaling_layers": [{"prev_op": "self_attn_layer_norm"}],
+        "model_decoder_layers": "model.decoder.layers",
+    }
+    loaded_config = _load_quant_algo_config_from_dict(config_dict)
+    assert loaded_config.model_decoder_layers == "model.decoder.layers"
+
+
+def test_load_quarot_config_from_dict():
+    config_dict = {
+        "name": "quarot",
+        "scaling_layers": [{"prev_op": "self_attn_layer_norm"}],
+        "model_decoder_layers": "model.decoder.layers",
+    }
+    loaded_config = _load_quant_algo_config_from_dict(config_dict)
+    assert loaded_config.model_decoder_layers == "model.decoder.layers"
+
+
+def test_load_smoothquant_config_from_dict():
+    config_dict = {
+        "name": "smooth",
+        "scaling_layers": [{"prev_op": "self_attn_layer_norm"}],
+        "model_decoder_layers": "model.decoder.layers",
+    }
+    loaded_config = _load_quant_algo_config_from_dict(config_dict)
+    assert loaded_config.model_decoder_layers == "model.decoder.layers"
