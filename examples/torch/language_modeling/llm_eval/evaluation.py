@@ -90,9 +90,8 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
         batch = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)].to(dev)
         if file_format == "onnx_format":
             # onnx model logits using oga
-            params.input_ids = batch.cpu().numpy()
             generator = og.Generator(model, params)
-            generator.compute_logits()
+            generator.append_tokens(batch.cpu().numpy())
             shift_logits = torch.tensor(generator.get_output("logits")[0][:-1]).to(dev)
         else:
             lm_logits = model(batch)['logits']

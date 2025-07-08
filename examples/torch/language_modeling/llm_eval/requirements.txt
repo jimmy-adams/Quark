@@ -9,7 +9,7 @@ numpy==1.26.4
 onnx
 onnxruntime
 onnxruntime_extensions
-onnxruntime_genai
+onnxruntime_genai>=0.6.0
 optimum
 py7zr
 rouge_score
