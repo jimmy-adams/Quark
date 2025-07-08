@@ -85,7 +85,7 @@ jobs:
       with:
         python-version: ${{ env.PYTHON_VERSION }}
         check-latest: true
-        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
     - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_cuda_gpus
       run: |
@@ -207,7 +207,7 @@ jobs:
       with:
         python-version: ${{ env.PYTHON_VERSION }}
         check-latest: true
-        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
     - name: Build with sphinx
       run: |
         docker run \

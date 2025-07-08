@@ -37,6 +37,7 @@ runs:
       uses: actions/setup-python@v4
       with:
         python-version: ${{ inputs.python_version }}
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
     - name: Apply masks using Python
       shell: 'bash'
       run: python ${{ github.action_path }}/entrypoint.py

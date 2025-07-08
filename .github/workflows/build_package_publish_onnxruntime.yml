@@ -80,7 +80,7 @@ jobs:
       with:
         python-version: ${{ needs.parse_workflow_inputs.outputs.python_version }}
         check-latest: true
-        token: ${{ secrets.QUARK_CI_READONLY_TOKEN }}
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
     - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_cuda_gpus
       run: |
