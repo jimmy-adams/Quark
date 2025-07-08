@@ -209,8 +209,6 @@ if __name__ == "__main__":
                         )
     parser.add_argument("--kv_cache_dtype", "--kv_cache_quant_scheme", help="KV Cache dtype.", default=None, choices=["fp8", "fp8_dynamic", "int8_per_tensor_static", "int8_per_tensor_dynamic", "int8_per_token", "mxfp8", "fp6e2m3_per_group", "mxfp6_e2m3", "fp6e3m2_per_group", "mxfp6_e3m2", "fp4_per_group", "mxfp4", None])
     parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
-    parser.add_argument("--pre_quantization_optimization", help="Pre Quantization Optimization.", choices=["rotation", "smoothquant", "quarot"], action='append', default=[])
-    parser.add_argument("--pre_optimization_config_file_path", help="The JSON file path of pre-optimization config.", type=str, default=None)
     parser.add_argument("--quant_algo", default=None, type=lambda s: s.split(","), metavar="alg1,alg2", help="Comma-separated list of algorithms. Options include awq, gptq, smoothquant, autosmoothquant, rotation, quarot.")
     parser.add_argument("--quant_algo_config_file", default=None, type=lambda s: s.split(","), metavar="file1,file2", help="The JSON file path for the corresponding quant_alg.")
     parser.add_argument('--exclude_layers', type=str,

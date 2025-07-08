@@ -57,8 +57,6 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     fp8_attention_quant = args.fp8_attention_quant
     moe_experts_second_step_config = args.moe_experts_second_step_config
     exclude_layers = args.exclude_layers
-    pre_quantization_optimization = args.pre_quantization_optimization
-    pre_optimization_config_file_path = args.pre_optimization_config_file_path
     quant_algo = args.quant_algo
     quant_algo_config_file = args.quant_algo_config_file
     group_size_per_layer = args.group_size_per_layer
@@ -75,9 +73,9 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         logger.warning(f"OCP MX quantization requires a group_size of 32. The specified group_size {args.group_size} has been automatically replaced with 32.")
     group_size = args.group_size
 
-    if quant_algo and quant_algo_config_file_path:
-        if len(quant_algo) != len(quant_algo_config_file_path):
-            parser.error("Mismatch: The number of '--quant_algo' must match the number of '--quant_algo_config_file_path'.")
+    if quant_algo and quant_algo_config_file:
+        if len(quant_algo) != len(quant_algo_config_file):
+            parser.error("Mismatch: The number of '--quant_algo' must match the number of '--quant_algo_config_file'.")
 
     supported_kv_cache_type = {
         "fp8": FP8_PER_TENSOR_SPEC,
@@ -185,7 +183,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         for i in range(len(quant_algo)):
             algo = quant_algo[i]
             algo_config_file = quant_algo_config_file[i] if quant_algo_config_file is not None and quant_algo_config_file[i] != "" else None
-            algo_config = load_algo_config(quant_algo, quant_scheme, quant_algo_config_file, model_type)
+            algo_config = load_algo_config(algo, quant_scheme, algo_config_file, model_type)
             if algo_config.name == "quarot":
                 algo_config.kv_cache_quant = kv_cache_dtype is not None
             algo_configs.append(algo_config)
