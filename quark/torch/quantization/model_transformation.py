@@ -5,6 +5,7 @@
 
 from collections import OrderedDict
 import fnmatch
+import functools
 from functools import partial
 import torch
 import torch.nn as nn
@@ -154,20 +155,21 @@ def prepare_for_attention_quant(
 
                         original_forward = module.forward
 
+                        @functools.wraps(original_forward)
                         def q_softmax_forward(*args: Any, **kwargs: Any) -> Any:
                             nn.functional.softmax = partial(q_softmax, prob_quantizer)
                             try:
-                                output = original_forward(*args, **kwargs)
+                                return original_forward(*args, **kwargs)
                             finally:
                                 nn.functional.softmax = original_softmax
-                            return output
 
                         def q_softmax_state_dict(self: Any,
                                                  destination: Any = None,
                                                  prefix: str = "",
                                                  keep_vars: bool = False) -> Any:
-                            destination = (destination if destination is not None else OrderedDict()).__setattr__(
-                                '_metadata', OrderedDict()) or destination
+                            if destination is None:
+                                destination = OrderedDict()
+                                destination._metadata = OrderedDict()
 
                             if self.prob_quantizer is not None and hasattr(self.prob_quantizer, 'scale'):
                                 key = prefix + 'prob_output_scale'
