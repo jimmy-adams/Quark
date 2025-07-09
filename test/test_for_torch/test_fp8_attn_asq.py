@@ -63,7 +63,7 @@ def test_fp8_attn_asq():
                           layer_quant_config=layer_quant_config,
                           kv_cache_quant_config=kv_cache_quant_config,
                           softmax_quant_spec=attn_qspec,
-                          algo_config=algo_config,
+                          algo_config=[algo_config],
                           exclude=["lm_head"])
 
     # apply algorithm
