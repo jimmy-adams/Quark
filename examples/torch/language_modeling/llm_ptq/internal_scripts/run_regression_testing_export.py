@@ -116,7 +116,7 @@ def get_options(cfg, model_dir, model_name):
     elif cfg == "W_UInt4_Per_Group_Asym_with_GPTQ":
         opt_basic = f"--model_dir {model_dir} --output_dir output_dir --quant_scheme w_uint4_per_group_asym --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
     elif cfg == "W_UInt4_Per_Group_Asym_with_SmoothQuant":
-        opt_basic = f"--model_dir {model_dir} --output_dir output_dir --quant_scheme w_uint4_per_group_asym --pre_quantization_optimization smoothquant --dataset pileval_for_awq_benchmark --seq_len 512"
+        opt_basic = f"--model_dir {model_dir} --output_dir output_dir --quant_scheme w_uint4_per_group_asym --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512"
     return opt_basic, opt_ex
 
 def run_subprocess(model_name, cfg):

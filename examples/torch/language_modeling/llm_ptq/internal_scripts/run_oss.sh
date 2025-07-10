@@ -165,7 +165,7 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \
                           --quant_scheme w_uint4_per_group_asym \
                           --num_calib_data 128 \
-                          --pre_quantization_optimization smoothquant \
+                          --quant_algo smoothquant \
                           --dataset pileval_for_awq_benchmark \
                           --seq_len 512 \
                           # --model_export onnx

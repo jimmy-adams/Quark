@@ -46,7 +46,7 @@ do
                             --seq_len 512 \
                             --output_dir $MODEL_NAME-awq-int4-sym-g128-bf16-lmhead \
                             --save_ppl_to_txt \
-                            --quant_algo_config_file_path models/qwen2/qwen2_7b_awq_config.json \
+                            --quant_algo_config_file models/qwen2/qwen2_7b_awq_config.json \
                             --model_export hf_format \
                             # --device cpu \
 

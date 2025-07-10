@@ -155,7 +155,7 @@ do
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_GPTQ" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_SmoothQuant" ]];then
-            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --pre_quantization_optimization smoothquant --dataset pileval_for_awq_benchmark --seq_len 512"
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512"
         fi
         if [[ $model_name != "Meta_Llama_3_8B" && $cfg != "Without_Quantization" && $cfg != "W_Int8_A_Int8_Per_Tensor_Sym_Dynamic" && $cfg != "W_UInt4_Per_Group_Asym_with_GPTQ" ]]; then
             # export hf_format
@@ -407,7 +407,7 @@ for model_name in ${rotation_model_names[@]};do
   MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
   SECONDS=0
   log_file=${log_dir}/${model_name}_w_int8_a_int8_per_tensor_sym_with_rotation.log
-  cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --pre_quantization_optimization rotation --seq_len 512 >> ${log_file}
+  cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --quant_algo rotation --seq_len 512 >> ${log_file}
 2>&1"
   echo ${cmd} |tee -a ${log_file}
   eval ${cmd}
@@ -420,7 +420,7 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 
 SECONDS=0
 log_file=${log_dir}/${model_name}_w_int4_per_group_sym_with_AWQ.log
-cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --output_dir ${model_name}-W_Int4-Per_Group-AWQ-BFloat16 --quant_algo_config_file_path models/qwen2/qwen2_7b_awq_config.json >> ${log_file} 2>&1"
+cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --output_dir ${model_name}-W_Int4-Per_Group-AWQ-BFloat16 --quant_algo_config_file models/qwen2/qwen2_7b_awq_config.json >> ${log_file} 2>&1"
 echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
