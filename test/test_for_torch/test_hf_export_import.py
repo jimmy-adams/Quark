@@ -437,7 +437,7 @@ def test_awq_import(weight_format: str):
                 export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
 
                 model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-                model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+                model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config, custom_mode=custom_mode)
 
                 quant_model(INPUT_IDS).to_tuple()
 

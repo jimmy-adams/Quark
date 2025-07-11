@@ -606,10 +606,11 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
 
         if self._custom_mode == "awq":
             for quark_name, awq_name in AWQ_LOAD_MAP.items():
-                keys = [key for key in state_dict.keys() if (prefix + quark_name) == key]
-                for key in keys:
-                    state_dict[prefix + awq_name] = state_dict[key]
-                    del state_dict[key]
+                if quark_name != awq_name:
+                    keys = [key for key in state_dict.keys() if (prefix + quark_name) == key]
+                    for key in keys:
+                        state_dict[prefix + awq_name] = state_dict[key]
+                        del state_dict[key]
 
         super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys,
                                       error_msgs)  # type: ignore
