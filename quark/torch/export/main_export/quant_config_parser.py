@@ -60,10 +60,6 @@ def get_layer_quant_config(quant_config: Config, layer_type: Type[nn.Module],
     if layer_type not in [nn.Linear, nn.Conv2d]:
         return None
 
-    for exclude_layer in quant_config.exclude:
-        if fnmatch.fnmatch(layer_name, exclude_layer):
-            return None
-
     for name_pattern in quant_config.layer_quant_config.keys():
         if fnmatch.fnmatch(layer_name, name_pattern):
             layer_quantization_config = quant_config.layer_quant_config[name_pattern]
@@ -73,6 +69,30 @@ def get_layer_quant_config(quant_config: Config, layer_type: Type[nn.Module],
             layer_quantization_config = quant_config.layer_type_quant_config[layer_type]
         else:
             layer_quantization_config = quant_config.global_quant_config
+
+    # check if the layer is in the kv_cache_quant_config
+    kv_cache_quant_or_not = False
+    kv_cache_quant_config = None
+    for name_pattern in quant_config.kv_cache_quant_config.keys():
+        if fnmatch.fnmatch(layer_name, name_pattern):
+            kv_cache_quant_or_not = True
+            kv_cache_quant_config = quant_config.kv_cache_quant_config[name_pattern]
+            break
+
+    # check if the layer is in the exclude
+    for exclude_layer in quant_config.exclude:
+        if fnmatch.fnmatch(layer_name, exclude_layer):
+            # In some cases, the kv layers are excluded, while the kv cache still need to be quantized,
+            # and the kv cache quant config is reflected in the output_tensors of kv_cache_quant_config.
+            # In this case, we need to set the output_tensors of this layer to kv cache quant config
+            if kv_cache_quant_or_not and kv_cache_quant_config is not None:
+                output_tensors = kv_cache_quant_config.output_tensors
+                layer_quantization_config = QuantizationConfig(weight=None,
+                                                               bias=None,
+                                                               input_tensors=None,
+                                                               output_tensors=output_tensors)
+            else:
+                return None
 
     return layer_quantization_config
 
@@ -276,6 +296,7 @@ class QuantConfigParser:
             config = Config(
                 global_quant_config=global_quant_config,
                 layer_quant_config=KV_CACHE_CFG,
+                kv_cache_quant_config=KV_CACHE_CFG,
                 exclude=custom_config_dict["ignored_layers"],
                 quant_mode=QuantizationMode.eager_mode,
             )

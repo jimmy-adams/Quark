@@ -169,6 +169,11 @@ class Config(ConfigBase):
             layer_quant_config_dict[name] = config.to_dict()
         config_dict["layer_quant_config"] = layer_quant_config_dict
 
+        kv_cache_quant_config_dict: Dict[str, Any] = {}
+        for name, config in self.kv_cache_quant_config.items():
+            kv_cache_quant_config_dict[name] = config.to_dict()
+        config_dict["kv_cache_quant_config"] = kv_cache_quant_config_dict
+
         config_dict["quant_mode"] = self.quant_mode.name
 
         config_dict["version"] = self.version
@@ -208,6 +213,14 @@ class Config(ConfigBase):
         else:
             layer_quant_config = {}
 
+        if config_dict.get("kv_cache_quant_config", None) is not None:
+            kv_cache_quant_config = {
+                kv_cache_name: QuantizationConfig.from_dict(kv_cache_config_dict)
+                for kv_cache_name, kv_cache_config_dict in config_dict["kv_cache_quant_config"].items()
+            }
+        else:
+            kv_cache_quant_config = {}
+
         # TODO: Deprecate legacy (quark<1.0) configuration and remove the check here.
         # `exclude` used to be serialized as `None` when there was no exclude layer, instead of `[]`.
         if config_dict["exclude"] is None:  # pragma: no cover
@@ -243,6 +256,7 @@ class Config(ConfigBase):
         return cls(global_quant_config=global_quant_config,
                    layer_type_quant_config=layer_type_quant_config,
                    layer_quant_config=layer_quant_config,
+                   kv_cache_quant_config=kv_cache_quant_config,
                    exclude=exclude,
                    algo_config=algo_config,
                    softmax_quant_spec=softmax_quant_spec,

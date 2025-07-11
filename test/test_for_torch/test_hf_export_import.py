@@ -977,6 +977,78 @@ def test_wfp4_afp8_import(weight_format: str):
                     else:
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
+@require_torch_higher_or_equal("2.6")
+def test_kv_layers_exclude_import():
+    '''
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      wfp8_afp8, kv_layers excluded in quantization config, but kv cache still need to be quantized
+    '''
+    FP8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.fp8_e4m3,
+                                           qscheme=QSchemeType.per_tensor,
+                                           observer_cls=PerTensorMinMaxObserver,
+                                           is_dynamic=False)
+
+    EXCLUDE_LAYERS = ["lm_head", "*.k_proj", "*.v_proj"]
+
+    W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                                                       weight=FP8_PER_TENSOR_SPEC)
+    layer_quant_config = {
+            "*v_proj":
+            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                               weight=FP8_PER_TENSOR_SPEC,
+                               output_tensors=FP8_PER_TENSOR_SPEC),
+            "*k_proj":
+            QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC,
+                               weight=FP8_PER_TENSOR_SPEC,
+                               output_tensors=FP8_PER_TENSOR_SPEC),
+    }
+    kv_cache_quant_config = layer_quant_config.copy()
+
+    quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
+                          layer_quant_config=layer_quant_config,
+                          kv_cache_quant_config=kv_cache_quant_config,
+                          exclude=EXCLUDE_LAYERS)
+    with torch.inference_mode():
+        quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+
+        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", kv_cache_group=["*k_proj", "*v_proj"], pack_method="reorder")
+        export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
+            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config, custom_mode="quark")
+
+            ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+            for device in ["meta", torch_device]:
+                config = AutoConfig.from_pretrained(MODEL_DIR)
+                with torch.device(device):
+                    original_model = AutoModelForCausalLM.from_config(config)
+
+                original_model.eval()
+
+                importer = ModelImporter(tmpdir, saved_format="safetensors")
+                q_model = importer.import_model_info(original_model)
+                # scaled_mm has exclusive tests, only naive mode is tested here.
+                quark.torch.export.nn.modules.qparamslinear.SCALED_MM_AVAILABLE_DEV = None
+
+                for _, param in q_model.named_parameters():
+                    assert param.device != "meta"
+                for _, param in q_model.named_buffers():
+                    assert param.device != "meta"
+
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
+
+                outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
