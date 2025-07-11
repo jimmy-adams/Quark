@@ -258,6 +258,7 @@ jpg
 json
 Json
 JsonExporterConfig
+jupyter
 Kligys
 KV
 layernorm

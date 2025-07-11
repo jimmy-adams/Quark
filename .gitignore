@@ -153,3 +153,10 @@ _docs_build
 *_hip.cpp
 *.hip
 *.so
+
+# Quark logs and cache
+quark_logs/
+model_cache/
+
+# Debian packages
+*.deb

@@ -225,22 +225,22 @@ Notebooks are also executed by the CI. This will help show code snippets that ne
 
 Quark build is integrated with [MyST-NB](https://myst-nb.readthedocs.io/en/latest/) extension to leverage Sphinx and Docutils for compiling Jupyter Notebooks into high quality documentation formats.
 
-Because the tutorials embedded with Quark download the datasets and load models, which can take a lot of time, you can also set `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1` environment variable to skip the Jupyter tutorial build.
+Because the tutorials embedded with Quark download the datasets and load models, which can take a lot of time, you can also set `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1` environment variable to skip the Jupyter tutorial build. When the build is skipped,
+the CI scripts convert the *.ipynb Jupyter Notebooks into ReStructedText documentation pages without actually executing the
+notebook. This simple conversion creates documentation pages that do not execute the notebook source-code, but still produces documentation with the text content of the tutorials.
 By default, tutorials are not built by the CI, unless the PR itself modifies files under `quark/docs/tutorials` folder.
 
-To make the selective tutorial build to work properly, use `.. toctree-filter::` instead of `.. toctree::` directive to add a new tutorial to the documentation.
-For each jupyter notebook, prepend its file name with `:tutorials:` for the CI to recognize the page as a tutorial - and skip it when appropriate.
-This is an example
+For each jupyter notebook, update the [docs/source/jupyter_notebook_index.rst_](docs/source/jupyter_notebook_index.rst_) file and add a new entry. This is an example:
 
 ```restructuredtext
-    .. toctree-filter::
+    .. toctree::
     :maxdepth: 2
     :caption: Tutorials:
 
-    :tutorials:tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb
+    tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb
 ```
 
-By adding `:tutorials:tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb`, the file `tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb` will be compiled as a Jupyter Notebook tutorial when `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=0` is set.
+By adding `tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb`, the file `tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb` will be compiled as a Jupyter Notebook tutorial when `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=0` is set.
 
 ### Collapsible sections
 
@@ -290,7 +290,7 @@ By default, `sphinx-build` do not fail the build when warnings are raised, and a
 Common issues are headings length not matching the heading title, *.rst pages not being included by any table of content, etc.
 You can set the `QUARK_DOC_FAIL_ON_WARNING=1` environment variable to fail the documentation build when warnings are raised.
 
-The documentation builds both documentation pages under the ``./docs`` folder, but also the API pages based on Quark's source code. The latter can take several minutes to build. In case you don't need to preview the API documentation, users can run ``QUARK_SKIP_DOC_AUTOAPI=1 ./build_docs.sh``, which will greatly reduce the build time.
+The documentation builds both documentation pages under the ``./docs`` folder, but also the API pages based on Quark's source code. The latter can take several minutes to build. In case you don't need to preview the API documentation, users can run ``QUARK_SPHINX_BUILD_SKIP_AUTOAPI=1 ./build_docs.sh``, which will greatly reduce the build time.
 
 ## API documentation
 

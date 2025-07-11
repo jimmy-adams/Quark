@@ -256,7 +256,7 @@ jobs:
         if git status --porcelain | grep -q .; then
           echo "Need to push new documentation commit."
           git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} commit -a -m "Update documentation for ${{ github.ref_name }}"
-          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} push origin ${{ github.ref_name }}
+          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} push --force origin ${{ github.ref_name }}
         else
           echo "quark-documentation is already up to date. Do not need to push."
         fi
