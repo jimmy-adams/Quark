@@ -132,6 +132,7 @@ __global__ void qdq_mxfp4_kernel(float_type* inp, float_type* out) {
 }
 
 void qdq_mxfp4_(torch::Tensor a, int group_size) {
+    at::DeviceGuard device_guard(a.device());
     int numel = a.numel();
 
     dim3 dimGrid(numel / 128, 1, 1);
@@ -155,6 +156,7 @@ void qdq_mxfp4_(torch::Tensor a, int group_size) {
 }
 
 torch::Tensor qdq_mxfp4(torch::Tensor a, int group_size) {
+    at::DeviceGuard device_guard(a.device());
     int numel = a.numel();
 
     dim3 dimGrid(numel / 128, 1, 1);

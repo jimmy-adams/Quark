@@ -55,17 +55,27 @@ def test_compile_kernel_rocm():
 
 
 @pytest.mark.parametrize("scale", [1., 2., 0.5])
-def test_mxfp4_dequant(scale: float):
+@pytest.mark.parametrize("device", [
+    "cuda:0",
+    pytest.param(
+        "cuda:1",
+        marks=[
+            pytest.mark.require_dual_gpu,
+            pytest.mark.skipif(torch.cuda.device_count() < 2, reason="test requires CUDA multi-gpu")
+        ],
+    )
+])
+def test_mxfp4_dequant(scale: float, device: str):
     hidden_size = 512
     num_tokens = 1
 
-    inp = torch.zeros(num_tokens, hidden_size // 2, dtype=torch.uint8, device="cuda")
+    inp = torch.zeros(num_tokens, hidden_size // 2, dtype=torch.uint8, device=device)
 
-    scales = torch.ones(num_tokens, hidden_size // 32, dtype=torch.float16, device="cuda") * scale
+    scales = torch.ones(num_tokens, hidden_size // 32, dtype=torch.float16, device=device) * scale
 
     scales[:, 1] = scales[:, 1] * 4
 
-    out = torch.zeros(num_tokens, hidden_size, dtype=torch.float16, device="cuda")
+    out = torch.zeros(num_tokens, hidden_size, dtype=torch.float16, device=device)
 
     ref = [0., 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0]
     for i in range(16):
@@ -182,7 +192,17 @@ def test_mxfp4_fused_qdq():
         ),
     ],
 )
-def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[int], inplace: bool, kernel: str):
+@pytest.mark.parametrize("device", [
+    "cuda:0",
+    pytest.param(
+        "cuda:1",
+        marks=[
+            pytest.mark.require_dual_gpu,
+            pytest.mark.skipif(torch.cuda.device_count() < 2, reason="test requires CUDA multi-gpu")
+        ],
+    )
+])
+def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[int], inplace: bool, kernel: str, device: str):
     torch.manual_seed(0)
     qspec = FP4PerGroupSpec(
         ch_axis=-1,
@@ -195,11 +215,11 @@ def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[in
     quantizer = DynamicScaledQuantizer(
         qspec=qspec,
         float_dtype=float_dtype,
-        device="cuda",
+        device=device,
     )
 
     hidden_size = 64 * 32
-    inp = (torch.rand(1, hidden_size, dtype=float_dtype, device="cuda") - 0.5) * 2
+    inp = (torch.rand(1, hidden_size, dtype=float_dtype, device=device) - 0.5) * 2
     for i in range(hidden_size // 32):
         inp[:, i * 32: (i + 1) * 32] = inp[:, i * 32: (i + 1) * 32] * scalings[i % len(scalings)]
 
@@ -253,7 +273,17 @@ def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[in
         ),
     ],
 )
-def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.dtype, scalings: List[int], kernel: str):
+@pytest.mark.parametrize("device", [
+    "cuda:0",
+    pytest.param(
+        "cuda:1",
+        marks=[
+            pytest.mark.require_dual_gpu,
+            pytest.mark.skipif(torch.cuda.device_count() < 2, reason="test requires CUDA multi-gpu")
+        ],
+    )
+])
+def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.dtype, scalings: List[int], kernel: str, device: str):
     qspec = FP4PerGroupSpec(
         ch_axis=-1,
         group_size=32,
@@ -268,15 +298,15 @@ def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.d
         reorder=False,
         real_quantized=True,
         float_dtype=float_dtype,
-        device="cuda",
+        device=device,
     )
 
-    observer = qspec.observer_cls(qspec, device="cuda")
+    observer = qspec.observer_cls(qspec, device=device)
 
     hidden_size = 512
     shape = (11008, hidden_size)
 
-    w = (torch.rand(shape, device="cuda", dtype=float_dtype) - 0.5) * 2
+    w = (torch.rand(shape, device=device, dtype=float_dtype) - 0.5) * 2
 
     # Make it so that different groups have different scales.
     for i in range(hidden_size // 32):
@@ -286,7 +316,7 @@ def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.d
     scale, _ = observer._calculate_qparams()
     weight_quantizer.scale = scale
 
-    w_mxfp4 = weight_quantizer.to_real_quantize_params(w).to("cuda")
+    w_mxfp4 = weight_quantizer.to_real_quantize_params(w).to(device)
     weight_quantizer.maybe_convert_and_transpose_scale()
 
     if scale_dtype == "float":
@@ -296,7 +326,7 @@ def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.d
 
     w_qdq = weight_quantizer(w_mxfp4).to(float_dtype)
 
-    out = torch.zeros(shape, device="cuda", dtype=float_dtype)
+    out = torch.zeros(shape, device=device, dtype=float_dtype)
     if kernel == "hip":
         out = mx_kernel.dq_mxfp4_hip(w_mxfp4, scale, float_dtype)
     elif kernel == "triton":

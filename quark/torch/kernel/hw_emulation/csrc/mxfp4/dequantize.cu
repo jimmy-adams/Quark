@@ -65,6 +65,9 @@ __global__ void dq_uint8_mxfp4_to_half_kernel(uint8_t* inp, scale_type* scales, 
 }
 
 void dq_uint8_mxfp4_to_half(torch::Tensor inp, torch::Tensor scales, torch::Tensor out, int group_size) {
+    at::DeviceGuard device_guard(inp.device());
+    TORCH_CHECK(inp.device() == scales.device(), "Expected inp and scales to be on the same device");
+    TORCH_CHECK(inp.device() == out.device(), "Expected inp and out to be on the same device");
     int numel = out.numel();
     int block_size;
 
