@@ -15,6 +15,7 @@ from quark.torch.quantization.config.type import QSchemeType, Dtype
 from quark.torch.quantization.utils import get_dtype_params, reshape_to_blocks, t_exponent, calculate_qmin_qmax
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.quantization.utils import assert_no_nan
+import os
 
 # impl_abstract renamed to register_fake in PyTorch 2.4
 from packaging.version import Version
@@ -514,6 +515,10 @@ def fake_quantize_per_channel_affine(input, scale, zero_point, axis, quant_min, 
 
     The function ``torch.fake_quantize_per_channel_affine`` does not support CUDA Graph, but this one does.
     """
+    QUARK_AWQ_MEMORY_OPTIMIZATION = os.environ.get("QUARK_AWQ_MEMORY_OPTIMIZATION", None) == "1"
+    # Currently torch.fake_quantize_per_channel_affine saves more gpu memory
+    if QUARK_AWQ_MEMORY_OPTIMIZATION:
+        return torch.fake_quantize_per_channel_affine(input, scale, zero_point, axis, quant_min, quant_max)
     unsqueeze_slice = (None, ) * axis + (..., ) + (None, ) * (input.ndim - axis - 1)
     scale = scale[unsqueeze_slice]
     zero_point = zero_point[unsqueeze_slice]

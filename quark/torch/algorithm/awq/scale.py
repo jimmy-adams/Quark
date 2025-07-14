@@ -13,6 +13,7 @@ from quark.torch.algorithm.awq.modules.act import ScaledActivation
 from quark.torch.algorithm.utils.module import get_op_by_name, set_op_by_name
 from quark.torch.quantization.utils import assert_no_nan
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
 
 logger = ScreenLogger(__name__)
 
@@ -24,13 +25,17 @@ allowed_act_fns = ("BloomGelu", "NewGELUActivation", "PytorchGELUTanh", "GELUAct
 def apply_clip(module: nn.Module, clip_list: List[Tuple[str, torch.Tensor]], device: torch.device) -> None:
     for name, max_val in clip_list:
         layer: nn.Linear = cast(nn.Linear, get_op_by_name(module, name))
-        layer.to(device)
+        # When using accelerate, there will be meta data. accelerate will manage the meta data and does not need to be actively scheduled.
+        if "meta" not in str(device):
+            layer.to(device)
         max_val = max_val.to(layer.weight.device)
         org_shape = layer.weight.shape
         layer.weight.data = layer.weight.data.reshape(*max_val.shape[:2], -1)
         layer.weight.data = torch.clamp(layer.weight.data, -max_val, max_val)
         layer.weight.data = layer.weight.data.reshape(org_shape)
-        layer.cpu()
+        update_offload_parameter(layer, "weight", layer.weight)
+        if "meta" not in str(device):
+            layer.cpu()
 
 
 def apply_scale(module: nn.Module,
@@ -81,28 +86,34 @@ def apply_scale(module: nn.Module,
 def scale_ln_fcs(ln: nn.Module, fcs: List[nn.Module], scales: torch.Tensor) -> None:
     if not isinstance(fcs, list):
         fcs = [fcs]
+    with OffloadParameter(ln):
+        if hasattr(ln, 'weight') and ln.weight is not None:
+            scales = scales.to(ln.weight.device)
+            if "gemma" in str(ln.__class__).lower():
+                ln.weight.data = (ln.weight.data + 1.0) / scales.to(ln.weight.device) - 1.0
+            else:
+                ln.weight.div_(scales.to(ln.weight.device))
+            update_offload_parameter(ln, "weight", ln.weight)
+        else:  # for grok, the scale of RMSnorm is named by "scale"
+            scales = scales.to(ln.scale.device)
+            ln.scale.div_(scales.to(ln.scale.device))
+            update_offload_parameter(ln, "scale", ln.scale)
 
-    if hasattr(ln, 'weight') and ln.weight is not None:
-        scales = scales.to(ln.weight.device)
-        if "gemma" in str(ln.__class__).lower():
-            ln.weight.data = (ln.weight.data + 1.0) / scales.to(ln.weight.device) - 1.0
-        else:
-            ln.weight.div_(scales.to(ln.weight.device))
-    else:  # for grok, the scale of RMSnorm is named by "scale"
-        scales = scales.to(ln.scale.device)
-        ln.scale.div_(scales.to(ln.scale.device))
+        if hasattr(ln, 'bias') and ln.bias is not None:
+            ln.bias.div_(scales.to(ln.bias.device))
+            update_offload_parameter(ln, "bias", ln.bias)
 
-    if hasattr(ln, 'bias') and ln.bias is not None:
-        ln.bias.div_(scales.to(ln.bias.device))
+        for fc in fcs:
+            with OffloadParameter(fc):
+                fc.weight.mul_(scales.to(fc.weight.device).view(1, -1))
+                update_offload_parameter(fc, "weight", fc.weight)
 
-    for fc in fcs:
-        fc.weight.mul_(scales.to(fc.weight.device).view(1, -1))
-
-    for p in ln.parameters():
-        assert_no_nan(p, "LN parameters should not contain NaN")
-    for fc in fcs:
-        for p in fc.parameters():
-            assert_no_nan(p, "FC parameters should not contain NaN")
+        for p in ln.parameters():
+            assert_no_nan(p, "LN parameters should not contain NaN")
+        for fc in fcs:
+            with OffloadParameter(fc):
+                for name, p in fc.named_parameters():
+                    assert_no_nan(p, "FC parameters should not contain NaN")
 
 
 @torch.no_grad()
@@ -153,6 +164,9 @@ def scale_fc_fc(fc1: nn.Module,
     else:
         raise RuntimeError("Unable to perform scale (smooth) since the fc1-scale-fc2 pair has a mismatch tensor shape.")
 
+    update_offload_parameter(fc1, "weight", fc1.weight)
+    update_offload_parameter(fc2, "weight", fc2.weight)
+
     for p in fc1.parameters():
         assert_no_nan(p, "FC1 parameters should not contain NaN")
     for p in fc2.parameters():
@@ -163,8 +177,8 @@ def scale_fc_fc(fc1: nn.Module,
 def scale_gelu_fc(gelu: nn.Module, fc: nn.Module, scales: torch.Tensor) -> None:
     assert (isinstance(gelu, nn.GELU) or any(t.lower() in str(gelu.__class__).lower() for t in allowed_act_fns))
     assert isinstance(fc, nn.Linear)
-
-    fc.weight.mul_(scales.view(1, -1).to(fc.weight.device))
-
-    for p in fc.parameters():
-        assert_no_nan(p, "FC parameters should not contain NaN")
+    with OffloadParameter(fc):
+        fc.weight.mul_(scales.view(1, -1).to(fc.weight.device))
+        update_offload_parameter(fc, "weight", fc.weight)
+        for p in fc.parameters():
+            assert_no_nan(p, "FC parameters should not contain NaN")

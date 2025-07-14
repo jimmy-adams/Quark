@@ -4,6 +4,8 @@
 #
 
 from typing import Any, Dict, Optional, Tuple, List
+import gc
+import os
 import torch
 import torch.nn as nn
 
@@ -27,6 +29,11 @@ class TensorData(torch.utils.data.Dataset[Tuple[torch.Tensor, torch.Tensor]]):
 def clear_memory(weight: Optional[torch.Tensor] = None) -> None:
     if weight is not None:
         del weight
+    QUARK_AWQ_MEMORY_OPTIMIZATION = os.environ.get("QUARK_AWQ_MEMORY_OPTIMIZATION", None) == "1"
+    # When memory recycling is turned on in QUARK_AWQ_MEMORY_OPTIMIZATION mode
+    if QUARK_AWQ_MEMORY_OPTIMIZATION:
+        gc.collect()
+        torch.cuda.empty_cache()
 
 
 def get_device_map(model: nn.Module, is_accelerate: Optional[bool]) -> Dict[str, Any]:
