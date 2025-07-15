@@ -120,6 +120,9 @@ If CUDA is not available, install PyTorch without GPU support:
 
 Linux
 """""
+.. note::
+
+   The commands below assume **ROCm 6.2.4**, but for a different ROCm version or further options, consult the `PyTorch <https://pytorch.org/get-started/locally/>`__ install guide.
 
 To install **PyTorch with ROCm** 6.2.4 GPU support, in a Python environment using ``pip``:
 
@@ -138,9 +141,6 @@ If neither of these combinations is available on your system, you may install wi
 .. code-block:: bash
 
    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-
-
-For further options, see the `PyTorch <https://pytorch.org/get-started/locally/>`__ install guide.
 
 
 Install a C++ Compiler
