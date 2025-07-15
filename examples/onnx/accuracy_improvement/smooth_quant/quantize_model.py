@@ -56,6 +56,7 @@ def main(args: argparse.Namespace) -> None:
     quant_config = get_default_config(args.config)
     config_copy = copy.deepcopy(quant_config)
     config_copy.extra_options['OpTypesToExcludeOutputQuantization'] = ['MatMul', 'Gemm']
+    config_copy.include_cle = False
     config_copy.include_sq = args.include_sq
     if args.include_sq:
         config_copy.extra_options['SmoothAlpha'] = 0.8

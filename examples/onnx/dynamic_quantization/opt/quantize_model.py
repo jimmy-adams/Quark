@@ -16,6 +16,7 @@ def main(args: argparse.Namespace) -> None:
 
     # Get quantization configuration
     quant_config = get_default_config(args.config)
+    quant_config.include_cle = False
     config = Config(global_quant_config=quant_config)
     print(f"The configuration for quantization is {config}")
 

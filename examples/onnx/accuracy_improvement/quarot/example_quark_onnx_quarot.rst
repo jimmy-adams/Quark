@@ -36,7 +36,7 @@ Install the necessary python packages:
 
 .. code-block:: bash
 
-   python -m pip install -r requirements.txt
+   python -m pip install -r ../utils/requirements.txt
 
 Prepare model
 -------------

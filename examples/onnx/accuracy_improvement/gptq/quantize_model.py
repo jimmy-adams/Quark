@@ -62,7 +62,7 @@ def main(args: argparse.Namespace) -> None:
     elif args.config == "MATMUL_NBITS":
         config_copy.extra_options['MatMulNBitsParams']['AccuracyLevel'] = 0
         config_copy.extra_options['MatMulNBitsParams']['Algorithm'] = "GPTQ"
-
+    config_copy.include_cle = False
     config_copy.extra_options['GPTQParams'] = {'MSE': False,
                                                'GroupSize': 128,
                                                'ActOrder': False,

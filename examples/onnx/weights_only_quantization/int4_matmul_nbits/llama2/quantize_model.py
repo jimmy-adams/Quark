@@ -49,6 +49,7 @@ def main(args: argparse.Namespace) -> None:
     # Get quantization configuration
     quant_config = get_default_config(args.config)
     config_copy = copy.deepcopy(quant_config)
+    config_copy.include_cle = False
     config_copy.use_external_data_format = True
     config_copy.extra_options['MatMulNBitsParams']['AccuracyLevel'] = 0
     if args.hqq:

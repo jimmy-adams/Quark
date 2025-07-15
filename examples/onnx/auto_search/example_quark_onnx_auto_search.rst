@@ -12,15 +12,14 @@ This folder contains an example of Auto search for quantizing a yolov3 model bas
 -  `Prepare data <#prepare-data>`__
 -  `Quantization with auto_search <#quantization-with-auto_search>`__
 
-
 Pip requirements
 ----------------
 
 Install the necessary python packages:
 
-.. code-block:: bash
+::
 
-   python -m pip install -r ./requirements.txt
+   python -m pip install -r requirements.txt
 
 Prepare model
 -------------
@@ -60,22 +59,7 @@ so we only need to excute the start script run.sh
 
    python auto_search_model.py --model_name "yolov3" --input_model_path $YOLOV3_FLOAT_ONNX_PATH
 
-This command will generate a series of configs from the auto_search config. When stop condition is False, the instance will sample config from the whole search space according the search algorithm. Then the input model will be quantized using quark onnx and the sampled config. Based on the metric and the evaluator, the quantized model will calculate the metric and validate that if it is within the tolerance. If the metric satisfy the tolerance, the quantized model will be moved to the output dictionary, otherwise the model will be
-
-Evaluation
-----------
-
-Test the accuracy of the float model on ImageNet val dataset:
-
-.. code-block:: bash
-
-   python ../utils/onnx_validate.py val_data --model-name resnet152 --batch-size 1 --onnx-input models/resnet152.onnx
-
-Test the accuracy of the quantized model without CLE on ImageNet val dataset:
-
-.. raw:: html
-
-   <!-- omit in toc -->
+This command will generate a series of configs from the auto_search config. When stop condition is False, the instance will sample config from the whole search space according the search algorithm. Then the input model will be quantized using quark onnx and the sampled config. Based on the metric and the evaluator, the quantized model will calculate the metric and validate that if it is within the tolerance. If the metric satisfy the tolerance, the quantized model will be moved to the output dictionary, otherwise the model will be removed.
 
 License
 -------

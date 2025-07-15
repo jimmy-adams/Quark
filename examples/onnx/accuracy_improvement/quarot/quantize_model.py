@@ -121,7 +121,7 @@ def main(args: argparse.Namespace) -> None:
     config_copy.use_external_data_format = True
 
     config_copy.extra_options["CalibMovingAverage"] = args.use_moving_average
-
+    config_copy.include_cle = False
     config_copy.include_sq = args.include_sq
     if args.include_sq:
         config_copy.extra_options['SmoothAlpha'] = args.sq_alpha

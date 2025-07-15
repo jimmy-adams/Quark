@@ -18,7 +18,7 @@ Install the necessary python packages:
 
 ::
 
-   python -m pip install -r requirements.txt
+   python -m pip install -r ../utils/requirements.txt
 
 Prepare Model
 ^^^^^^^^^^^^^
