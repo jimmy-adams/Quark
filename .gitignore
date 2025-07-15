@@ -138,9 +138,10 @@ quark/version.py
 # test
 test/smoke_test_output/
 
-# model files
+# generated and fetched files
 *.onnx
-*.pth
+quantized_info.csv
+*.jpg
 
 # document generation
 _docs_build

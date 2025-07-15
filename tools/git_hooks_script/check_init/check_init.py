@@ -20,6 +20,7 @@ def check_init_files(root_dir, ignore_dirs):
 # root_directory = './quark'
 ignore_directories = ['.mypy_cache', '.venv', '.git', '.pre-commit-cache',
                       'docs', '__pycache__', 'examples', 'test', 'tools',
+                      'quark/cli/torch_llm/llm_ptq/models',
                       'quark/onnx/operators/custom_ops',
                       'quark/torch/kernel/hw_emulation/csrc',
                       'quark/torch/kernel/hw_emulation/compile_dir',
