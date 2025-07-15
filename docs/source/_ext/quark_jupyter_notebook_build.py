@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 
@@ -29,7 +29,6 @@ def update_jupyter_notebook_toc_placeholder(app, docname, source):
     generate_jupyter_notebook_docs = "QUARK_SPHINX_BUILD_SKIP_TUTORIALS" not in os.environ or os.environ["QUARK_SPHINX_BUILD_SKIP_TUTORIALS"].lower() in ("0", "false", "off")
     if not generate_jupyter_notebook_docs:
         quark_jupyter_notebook_toc = quark_jupyter_notebook_toc.replace('.ipynb', '.rst')
-        quark_jupyter_notebook_toc = quark_jupyter_notebook_toc.replace(':tutorials:', '')
 
     if jupyter_notebook_toc_placeholder in source[0]:  # Only process documents containing `jupyter_notebook_toc_placeholder`
         source[0] = source[0].replace(jupyter_notebook_toc_placeholder, quark_jupyter_notebook_toc)

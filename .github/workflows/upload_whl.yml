@@ -1,8 +1,6 @@
 name: Publish Quark package and documentation
 
 on:
-  schedule:
-  - cron: '00 12 * * *'
   workflow_dispatch:
     inputs:
       overwrite_wheel:
@@ -156,7 +154,15 @@ jobs:
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e QUARK_TEST_WITH_SLOW="0" \
-        ${{ env.DOCKER_IMAGE }} bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} all true ${{ github.ref_name }} ${{ env.HARDWARE_TYPE }}"
+        ${{ env.DOCKER_IMAGE }} bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+          ${{ env.PYTHON_VERSION }} \
+          ${GITHUB_WORKSPACE} \
+          ${{ env.ONNXRUNTIME_VERSION }} \
+          ${{ env.PYTORCH_VERSION }} \
+          all \
+          true \
+          ${{ github.ref_name }} \
+          ${{ env.HARDWARE_TYPE }}"
     - name: Publish artifacts binaries
       env:
         REPO_ROOT: uai-pip-local/com/amd/quark

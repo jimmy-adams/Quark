@@ -148,7 +148,7 @@ set_conda_for_regression 3.10 ${workspace_root_dir}
 if [[ -n "${TEST_FROM_SOURCE}" && ("${TEST_FROM_SOURCE}" == "1" || "${TEST_FROM_SOURCE,,}" == "true" || "${TEST_FROM_SOURCE,,}" == "yes") ]]; then
     install_quark_from_current_src "false" ${workspace_root_dir}
 else
-    install_quark_from_artifactory ${branch}
+    install_quark_from_artifactory amd-quark ${branch}
 fi
 
 # One could not print(quark.__version__) when there is a folder named "quark" under ${workspace_root_dir}

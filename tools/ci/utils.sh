@@ -92,3 +92,22 @@ has_required_cuda_device_count() {
         return 1 # Failure (false)
     fi
 }
+
+is_path() {
+  local input_string="$1"
+  if [[ -e "$input_string" ]]; then # Checks if the file or directory exists
+    return 0 # It's an existing path
+  else
+    return 1 # Not an existing path
+  fi
+}
+
+is_url() {
+  local input_string="$1"
+  # Basic regex for common URL schemes (http, https, ftp)
+  if [[ "$input_string" =~ ^(https?|ftp):// ]]; then
+    return 0 # It's a URL
+  else
+    return 1 # Not a URL
+  fi
+}

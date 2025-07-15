@@ -68,6 +68,7 @@ clean_quark_torch_extensions_cache() {
 
 install_quark_from_current_src() {
     # Installs quark on the already activated conda environment, if any
+
     editable_build=${1,,} # e.g., true or false
     root_dir=${2:-${workspace_root_dir}}
 
@@ -84,32 +85,79 @@ install_quark_from_current_src() {
 }
 
 install_quark_from_artifactory() {
-    branch_name=${1}  # e.g., main
+    package_name=${1}                   # e.g., amd-quark or amd-quark-nightly
+                                        #       amd-quark-nightly uses standard pip install mechanism
+                                        #       amd-quark downloads wheel using wget and install it using pip install with local wheel file
+    branch_name_or_version=${2:-""}     # e.g., main, release/0.9, 0.10.0.dev20250705
 
-    base_url="https://xcoartifactory.xilinx.com/artifactory"
-    search_url="/api/storage"
-    base_part_url="/uai-pip-local/com/amd/quark"
-    if echo "$branch_name" | grep -q "release"; then
-        part_url="/${branch_name}"
+    echo "Installing ${package_name} (${branch_name_or_version}) from artifactory..."
+
+    repo_name="uai-pip-local"
+    artifactory_host="xcoartifactory.xilinx.com"
+    base_url="https://${artifactory_host}/artifactory"
+
+    if [[ "${package_name}" == "amd-quark-nightly" ]]; then
+        package_version=""
+        version_regex='^([0-9]+)(\.[0-9]+)+(\.dev[0-9]{8})$'
+        if [[ -n ${branch_name_or_version} && "${branch_name_or_version}" =~ ${version_regex} ]]; then
+            package_version="==${branch_name_or_version}"
+        elif [[ -n ${branch_name_or_version} ]]; then
+            echo "ERROR: amd-quark-nightly version should either be with X.Y.Z.devYYYYMMDD or empty!"
+            exit 1
+        fi
+        echo pip install ${package_name}${package_version} --pre --no-cache --trusted-host ${artifactory_host} -i "${base_url}/api/pypi/${repo_name}/simple/"
+        pip install ${package_name}${package_version} --pre --no-cache --trusted-host ${artifactory_host} -i "${base_url}/api/pypi/${repo_name}/simple/"
+    elif [[ "${package_name}" == "amd-quark" ]]; then
+        if [[ "${branch_name_or_version}" =~ ^"release" ]]; then
+            part_url="/${branch_name_or_version}"
+            search_url="/api/storage"
+            base_part_url="/${repo_name}/com/amd/quark"
+
+            part_url="/${branch_name_or_version}"
+            if [[ ! "${branch_name_or_version}" =~ ^"release" ]]; then
+                echo "${package_name} only supports release branch (e.g., releaseX.Y.Z) or official release versions (e.g., 0.8.2)!"
+                # exit 1
+            fi
+
+            whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://${artifactory_host} | grep -o 'amd_quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')
+            whl_with_url="${base_url}${base_part_url}${part_url}/${whlname}"
+            wget --no-check-certificate ${whl_with_url}
+            if [[ "${whlname}" == *".whl" ]]; then
+                pip install --trusted-host ${artifactory_host} ${whlname}
+            fi
+            if [[ "${whlname}" == *".zip" ]]; then
+                unzip ${whlname}
+                zip_name=$(echo "${whlname}" | sed 's/\.zip$//')
+                pip install --trusted-host ${artifactory_host} ${zip_name}/*.whl
+            fi
+            if [[ "${whlname}" == *".tar.gz" ]]; then
+                tar -zxvf ${whlname}
+                tar_name=$(echo "${whlname}" | sed 's/\.tar\.gz$//')
+                pip install --trusted-host ${artifactory_host} ${tar_name}/*.whl
+            fi
+        else
+            echo "${package_name} only supports release branch!"
+            exit 1
+        fi
     else
-        part_url="/main/nightly"
+        echo "Invalid package_name (${package_name})."
+        exit 1
     fi
-    whlname=$(curl -s "${base_url}${search_url}${base_part_url}${part_url}?lastModified" --insecure https://xcoartifactory.xilinx.com | grep -o 'amd_quark-.*\.\(zip\|whl\|tar.gz\)"' | sed 's/"$//')
-    whl_with_url="${base_url}${base_part_url}${part_url}/${whlname}"
-    wget --no-check-certificate ${whl_with_url}
-    if [[ "${whlname}" == *".whl" ]]; then
-        pip install --trusted-host xcoartifactory.xilinx.com ${whlname}
+
+    # QUARK_SITE_PACKAGES_DIRECTORY is used by CI scripts to find kernels compiled during quark import
+    export QUARK_SITE_PACKAGES_DIRECTORY=`python -c "import site; print(site.getsitepackages()[0])"`
+}
+
+install_quark_from_wheel_file() {
+    wheel_filename=${1}  # e.g., /path/to/amd_quark-0.8.2-py3-none-any.whl
+
+    echo "Installing Quark from local wheel file ${wheel_filename}..."
+    artifactory_host="xcoartifactory.xilinx.com"
+
+    if [[ -e "${wheel_filename}" && "${wheel_filename}" == *".whl" ]]; then
+        pip install --no-cache --trusted-host ${artifactory_host} ${wheel_filename}
     fi
-    if [[ "${whlname}" == *".zip" ]]; then
-        unzip ${whlname}
-        zip_name=$(echo "${whlname}" | sed 's/\.zip$//')
-        pip install --trusted-host xcoartifactory.xilinx.com ${zip_name}/*.whl
-    fi
-    if [[ "${whlname}" == *".tar.gz" ]]; then
-        tar -zxvf ${whlname}
-        tar_name=$(echo "${whlname}" | sed 's/\.tar\.gz$//')
-        pip install --trusted-host xcoartifactory.xilinx.com ${tar_name}/*.whl
-    fi
+
     # QUARK_SITE_PACKAGES_DIRECTORY is used by CI scripts to find kernels compiled during quark import
     export QUARK_SITE_PACKAGES_DIRECTORY=`python -c "import site; print(site.getsitepackages()[0])"`
 }

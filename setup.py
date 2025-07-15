@@ -43,6 +43,10 @@ _version_txt = open("quark/version.txt", "r").read().strip()
 is_nightly = string_to_bool(os.getenv('QUARK_NIGHTLY', 'false')) is True
 is_release = string_to_bool(os.getenv('QUARK_RELEASE', 'false')) is True
 
+if is_nightly:
+    # Naming nightly packagse differently to allow easy pip install without conflicting with the release versions
+    # E.g., pip install amd-quark-nightly --trusted-host artifactory.domain.com -i "https://artifactory.domain.com/artifactory/api/pypi/repository_name/simple"
+    package_name += '-nightly'
 
 class CustomBdistWheel(_bdist_wheel):
     def run(self):

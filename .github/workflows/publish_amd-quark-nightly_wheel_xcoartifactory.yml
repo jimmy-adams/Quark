@@ -1,0 +1,168 @@
+name: Publish amd-quark-nightly wheel package at xcoartifactory.xilinx.com (Cron)
+
+on:
+  schedule:
+  - cron: '00 12 * * *'
+  workflow_dispatch:
+    inputs:
+      overwrite_wheel:
+        description: 'Overwrite the wheel in the repository if it already exists'
+        type: boolean
+        required: true
+        default: false
+      skip_tests:
+        description: 'Skips unit tests before publishing the wheel package'
+        type: boolean
+        required: true
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-main-branch
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: 3.11
+  ONNXRUNTIME_VERSION: 1.22.0
+  PYTORCH_VERSION: 2.6.0
+  HARDWARE_TYPE: rocm-6.2
+  DOCKER_IMAGE: rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview
+  HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+  LOCAL_MODEL_CACHE: /scratch/local_model_cache/
+  ARTIFACTORY_DIR: uai-pip-local/amd-quark-nightly
+  ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
+
+jobs:
+  parse_workflow_inputs:
+    outputs:
+      must_overwrite_wheel: ${{ steps.get_overwrite_wheel.outputs.must_overwrite_wheel }}
+      must_skip_tests: ${{ steps.get_skip_tests.outputs.must_skip_tests }}
+    runs-on: [Ubuntu]
+    steps:
+    - name: Select whether to overwrite Quark's wheel package
+      id: get_overwrite_wheel
+      run: |
+        echo "must_overwrite_wheel=${{ inputs.overwrite_wheel || false }}" >> ${GITHUB_OUTPUT}
+        echo "Setting must_overwrite_wheel=$(grep 'must_overwrite_wheel' ${GITHUB_OUTPUT})"
+    - name: Select whether to skip unit tests
+      id: get_skip_tests
+      run: |
+        echo "must_skip_tests=${{ inputs.skip_tests || false }}" >> ${GITHUB_OUTPUT}
+        echo "Setting must_skip_tests=$(grep 'must_skip_tests' ${GITHUB_OUTPUT})"
+  build_and_publish_binaries:
+    needs:
+      - parse_workflow_inputs
+    runs-on: [ROCm]
+    outputs:
+      wheel_filename:  ${{ steps.build_nightly_wheel.outputs.wheel_filename }}
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v3
+      with:
+        ref: main
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+        check-latest: true
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_cuda_gpus
+      run: |
+        ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+    - name: Build nightly wheel for main branch
+      id: build_nightly_wheel
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+      run: |
+        DOCKER_RUN_CMD="docker run \
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
+
+        echo "Building quark nightly package using main branch"
+        ${DOCKER_RUN_CMD} \
+          -e QUARK_NIGHTLY=TRUE \
+          ${{ env.DOCKER_IMAGE }} \
+          bash -c "cd ${GITHUB_WORKSPACE} && \
+                    ${GITHUB_WORKSPACE}/tools/packaging.sh \
+                    ${{ env.PYTHON_VERSION }} \
+                    ${GITHUB_WORKSPACE} \
+                    ${{ env.ONNXRUNTIME_VERSION }} \
+                    ${{ env.PYTORCH_VERSION }} \
+                    ${{ env.HARDWARE_TYPE }} \
+                    output_whl"
+        wheel_filename=$(ls output_whl/*.whl)
+        echo "wheel_filename=${wheel_filename}" >> ${GITHUB_OUTPUT}
+    - name: Setup JFrog CLI
+      uses: actions-ext/setup-jfrog-cli@v3.5.3
+      env:
+        JF_URL: ${{ vars.JF_URL }}
+        JF_USER: ${{ secrets.JF_USER }}
+        JF_PASSWORD: ${{ secrets.JF_PASSWORD }}
+
+    - name: Publish artifacts binaries
+      run: |
+        wheel_file=${{ steps.build_nightly_wheel.outputs.wheel_filename }}/
+        # check if there is a ${wheel_file} at the jf repository
+        # e.g., jf rt s --count uai-pip-local/com/amd/quark/main/nightly/amd_quark-0.8.1.dev20250125+55dbacf4c0*.whl
+        wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_file})
+
+        # only upload wheel if it doesn't exist or overwrite is enabled
+        # ${{ inputs.overwrite_wheel || false }} is needed to set false by default on SCHEDULE runs (https://stackoverflow.com/questions/72539900/schedule-trigger-github-action-workflow-with-input-parameters)
+        if [[ ${wheel_count} -gt 0 && ${{ inputs.overwrite_wheel || false }} ]]; then
+          echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${wheel_file}"
+          jf rt del ${ARTIFACTORY_DIR}/${wheel_file} --quiet
+        elif [[ ${wheel_count} -gt 0 && ! ${{ inputs.overwrite_wheel || false }} ]]; then
+          echo "${ARTIFACTORY_DIR}/${wheel_file} already exist and overwrite_wheel is False. Aborting upload!"
+          exit 1
+        fi
+
+        echo "Uploading ${ARTIFACTORY_DIR}/${wheel_file}"
+        jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
+
+    - name: Unit test to validate generated wheel
+      # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
+      # each push on release branch will trigger unit tests, so skip the unit tests here.
+      if: ${{ needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+      run: |
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G  \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e QUARK_TEST_WITH_SLOW="0" \
+        ${{ env.DOCKER_IMAGE }} bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+          ${{ env.PYTHON_VERSION }} \
+          ${GITHUB_WORKSPACE} \
+          ${{ env.ONNXRUNTIME_VERSION }} \
+          ${{ env.PYTORCH_VERSION }} \
+          all \
+          false \
+          main \
+          ${{ env.HARDWARE_TYPE }} \
+          '' \
+          output_whl/${{ steps.build_nightly_wheel.outputs.wheel_filename }}"

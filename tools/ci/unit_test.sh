@@ -58,9 +58,14 @@ fi
 #   LOG_INFO    = 3
 #   LOG_DEBUG   = 4
 # For CUDA: TBD
-debug=${8,,}
+debug=${9,,}
 if [[ -z ${debug} ]]; then
     echo "INFO: The input debug was not set (debug=${debug}), so let's not enable debug..."
+fi
+
+path_or_url_to_quark_wheel=${10:-""}
+if [[ -z "${path_or_url_to_quark_wheel}" ]]; then
+    echo "INFO: The input path_or_url_to_quark_wheel was not set. Local quark repo will be used instead."
 fi
 
 # Common functions needed by the unit test script
@@ -371,6 +376,12 @@ conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_versi
 set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
 if [[ -n "${run_code_coverage}" && ("${run_code_coverage}" == "1" || "${run_code_coverage}" == "true" || "${run_code_coverage}" == "yes") ]]; then
     install_quark_from_current_src "true" ${workspace_root_dir}
+elif [[ -n "${path_or_url_to_quark_wheel}" ]]; then
+    if ! is_path "${path_or_url_to_quark_wheel}"; then
+        echo "${path_or_url_to_quark_wheel} is not a valid quark file path or url."
+        exit 1
+    fi
+    install_quark_from_wheel_file ${path_or_url_to_quark_wheel}
 else
     install_quark_from_current_src "false" ${workspace_root_dir}
 fi
