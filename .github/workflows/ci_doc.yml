@@ -154,6 +154,7 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
+          -e QUARK_CI=1 \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' && ! needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build }} \

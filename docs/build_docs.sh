@@ -58,6 +58,8 @@ build_docs() {
 
     echo "[QUARK-INFO] Building Quark documentation..."
 
+    mkdir -p ./_docs/output/
+
     if [[ -n "${QUARK_DOC_FAIL_ON_WARNING}" && ( "${QUARK_DOC_FAIL_ON_WARNING}" == "1" || "${QUARK_DOC_FAIL_ON_WARNING,,}" == "true" || "${QUARK_DOC_FAIL_ON_WARNING,,}" == "yes" ) ]]; then
         echo "[QUARK-INFO] Quark documentation build will fail on warnings..."
         sphinx_build_fail_on_warning_args=" --keep-going --fail-on-warning --nitpicky"
@@ -70,6 +72,14 @@ build_docs() {
     SPHINX_BUILD_CMD="LC_ALL=C sphinx-build -M html ./_docs/ ../_docs_build/ --show-traceback ${sphinx_build_fail_on_warning_args}"
     echo "${SPHINX_BUILD_CMD}"
     bash -c "${SPHINX_BUILD_CMD}"
+
+    echo "[QUARK-INFO] Uploading results to dashboard"
+    for file in ./_docs/output/*; do
+        if [[ "$file" == *.json ]]; then
+            echo "$file"
+            python -m quark_dashboard.api --path "$file" --api_url "http://xcomx250-1.xilinx.com:8000/"
+        fi
+    done
 }
 
 cd ${THIS_DIR}

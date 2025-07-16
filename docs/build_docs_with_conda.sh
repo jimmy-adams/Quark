@@ -46,3 +46,4 @@ install_quark_from_current_src "false" ${workspace_root_dir}
 
 cd ${workspace_root_dir}
 source ./docs/build_docs.sh
+
