@@ -314,7 +314,7 @@ def save_tensor_hist_figure(input_model: Union[str, onnx.ModelProto],
 
     # Need to reload & save the file if the input_model_path does not have write permissions
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
-    tmp_path = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.")
+    tmp_path = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.", ignore_cleanup_errors=True)
 
     # Generate the calibrator
     calibrator = create_calibrator_float_scale(

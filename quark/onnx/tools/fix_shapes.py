@@ -30,7 +30,7 @@ logger = ScreenLogger(__name__)
 def create_infer_session_for_onnx_model(model_input: Union[str, Path, ModelProto],
                                         sess_options: Optional[ort.SessionOptions] = None) -> ort.InferenceSession:
     if isinstance(model_input, onnx.ModelProto) and model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
-        temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.")
+        temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.", ignore_cleanup_errors=True)
         temp_path = Path(temp_dir.name).joinpath("infer_model.onnx").as_posix()
         model_to_save = copy.deepcopy(model_input)
         onnx.save(model_to_save, temp_path, save_as_external_data=True)
@@ -184,7 +184,7 @@ def parse_args() -> Namespace:
 
 def fix_shapes(args: Namespace) -> None:
     try:
-        tmp_path = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.")
+        tmp_path = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.", ignore_cleanup_errors=True)
         tmp_model_path = Path(tmp_path.name).joinpath("fixed_shapes.onnx").as_posix()
         if args.fix_shapes:
             temp_model = fix_input_and_output_shapes(args.input_model_path, args.fix_shapes)

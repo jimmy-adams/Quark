@@ -7,14 +7,12 @@ from quark.shares.utils.log import ScreenLogger
 import onnxruntime
 import itertools
 import onnx
-import copy
 from onnx import TensorProto, ModelProto, numpy_helper
-import tempfile
 from pathlib import Path
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
 from .quant_utils import (inference_sub_model_with_data, get_output_nodes_of_node, dequantize_data, quantize_data_pof2s,
-                          get_tensor_type_from_qType, PowerOfTwoMethod)
+                          get_tensor_type_from_qType, PowerOfTwoMethod, create_infer_session_for_onnx_model)
 from typing import Tuple, Set, Optional, Any, Union, Dict, List
 from onnxruntime.quantization.quant_utils import QuantType, load_model_with_shape_infer, save_and_reload_model_with_shape_infer
 from .quant_utils import ExtendedQuantType, CachedDataReader
@@ -114,23 +112,10 @@ class BiasCorrection():
         """
         sess_options = onnxruntime.SessionOptions()
         sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
-        if self.use_external_data_format:
-            temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.bc.")
-            temp_path = Path(temp_dir.name).joinpath("infer_model.onnx").as_posix()
-            model_to_save = copy.deepcopy(model)
-            onnx.save(model_to_save, temp_path, save_as_external_data=True)
-            infer_session = onnxruntime.InferenceSession(
-                temp_path,
-                sess_options=sess_options,
-                providers=self.execution_providers,
-            )
-        else:
-            infer_session = onnxruntime.InferenceSession(
-                model.SerializeToString(),
-                sess_options=sess_options,
-                providers=self.execution_providers,
-            )
-        return infer_session
+        return create_infer_session_for_onnx_model(model,
+                                                   sess_options=sess_options,
+                                                   providers=self.execution_providers,
+                                                   use_external_data_format=self.use_external_data_format)
 
     def collect_data(self, data_reader: CachedDataReader, infer_session: onnxruntime.InferenceSession,
                      tensors_to_bc: Set[str]) -> Tuple[Dict[Any, Any], List[Any]]:

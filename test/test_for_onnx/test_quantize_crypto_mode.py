@@ -58,12 +58,14 @@ class DataReader(CalibrationDataReader):
 def prepare_static_config():
     quant_config = get_default_config('XINT8')
     quant_config.crypto_mode = True
+    quant_config.extra_options['EncryptionAlgorithm'] = None
     return Config(global_quant_config=quant_config)
 
 
 def prepare_dynamic_config():
     quant_config = get_default_config('UINT8_DYNAMIC_QUANT')
     quant_config.crypto_mode = True
+    quant_config.extra_options['EncryptionAlgorithm'] = None
     return Config(global_quant_config=quant_config)
 
 

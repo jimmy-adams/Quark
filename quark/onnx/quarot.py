@@ -38,7 +38,7 @@ class QuaRot():
         self.r3_matrix = r_matrixs.get("R3", None)
         self.r4_matrix = r_matrixs.get("R4", None)
 
-        self.base_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.quarot.").name
+        self.base_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.quarot.", ignore_cleanup_errors=True).name
         self.use_external_data_format = use_external_data_format
         self.rotation_config_info = rotation_config_info
         self.rotated_model_path = os.path.join(self.base_dir, "decoder_model_rotated.onnx")

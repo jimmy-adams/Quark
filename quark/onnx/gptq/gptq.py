@@ -14,7 +14,7 @@ import tempfile
 import onnx
 import onnxruntime
 from onnxruntime.transformers.onnx_model import OnnxModel
-
+from quark.onnx.quant_utils import create_infer_session_for_onnx_model
 from typing import Any, Dict, List, Tuple, Union
 from collections import OrderedDict
 from onnx import ModelProto, NodeProto, TensorProto
@@ -246,9 +246,8 @@ class GptqProcessor():
         self.extend_output_nodes: List[str] = []
         self.dataloader = dataloader
 
-        self.base_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.gptq.").name
+        self.base_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.gptq.", ignore_cleanup_errors=True).name
         self.gptq_model_path = os.path.join(self.base_dir, "decoder_model_gptq.onnx")
-        self.tmp_model_path = os.path.join(self.base_dir, "decoder_model_tmp.onnx")
         self.use_external_data_format = use_external_data_format
         self.providers = providers
         self.extra_options = extra_options
@@ -282,15 +281,10 @@ class GptqProcessor():
 
         sess_options = onnxruntime.SessionOptions()
         sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_ENABLE_ALL
-        if self.use_external_data_format:
-            self.onnx_model_float.save_model_to_file(self.tmp_model_path,
-                                                     use_external_data_format=True,
-                                                     all_tensors_to_one_file=True)
-            session = onnxruntime.InferenceSession(self.tmp_model_path, sess_options, providers=self.providers)
-        else:
-            session = onnxruntime.InferenceSession(self.float_model.SerializeToString(),
-                                                   sess_options,
-                                                   providers=self.providers)
+        session = create_infer_session_for_onnx_model(self.onnx_model_float.model,
+                                                      sess_options=sess_options,
+                                                      providers=self.providers,
+                                                      use_external_data_format=self.use_external_data_format)
 
         for inputs in tqdm(self.dataloader):
             inputs_dict = inputs

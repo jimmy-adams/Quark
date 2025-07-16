@@ -8,6 +8,8 @@
 # license information.
 # --------------------------------------------------------------------------
 from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.shares.utils.import_utils import _is_package_available
+
 import tempfile
 from pathlib import Path
 from typing import Union, Optional, List, Dict, Any, Tuple
@@ -104,6 +106,27 @@ def check_fast_fintune_arguments(extra_options: Dict[str, Any], activation_type:
 
 
 @log_errors
+def check_crypto_mode_arguments(extra_options: Dict[str, Any], model_input: Union[str, Path, onnx.ModelProto],
+                                use_external_data_format: bool) -> None:
+
+    if not isinstance(model_input, onnx.ModelProto):
+        raise ValueError("For the crypto mode, the input model should be in onnx.ModelProto format.")
+
+    if use_external_data_format:
+        raise ValueError(
+            "Can not use external data for onnx model since we can't save exposed data to disk in crypto mode.")
+
+    if extra_options.get("EncryptionAlgorithm", '') == 'AES-256':
+        if not _is_package_available("cryptography")[0]:
+            raise ImportError(
+                "The 'cryptography' is required but not installed. Please install it via 'pip install cryptography'.")
+
+    if extra_options.get('FastFinetune', {}).get('MemOptLevel', 1) == 2:
+        logger.warning("The 'MemOptLevel' cannot be set to 2 in crypto mode, change it back to the default value of 1.")
+        extra_options["FastFinetune"]["MemOptLevel"] = 1
+
+
+@log_errors
 def quantize_static(
     model_input: Union[str, Path, onnx.ModelProto],
     model_output: Optional[Union[str, Path]] = None,
@@ -165,18 +188,14 @@ def quantize_static(
             logger.warning("The model size is bigger than 2GB, have set use_external_data_format to True.")
 
     if crypto_mode:
-        if not isinstance(model_input, onnx.ModelProto):
-            logger.critical("For the crypto mode, the input model should be in onnx.ModelProto format.")
-            return None
-        if use_external_data_format:
-            logger.critical(
-                "The model size is too large to process since we can't save exposed data to disk in crypto mode.")
-            return None
+        check_crypto_mode_arguments(extra_options, model_input, use_external_data_format)
 
+    encrypt_algo = extra_options.get("EncryptionAlgorithm", None) if crypto_mode else None
     secret_key = os.urandom(48) if crypto_mode else None  # It's used to encrypt and decrypt data
-    cache_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.quant.")
+    cache_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.quant.", ignore_cleanup_errors=True)
     cache_path = Path(cache_dir.name).joinpath("cache_model.onnx").as_posix()
-    float_model = cache_onnx_model_and_infer_shapes(float_model, cache_path, use_external_data_format, secret_key)
+    float_model = cache_onnx_model_and_infer_shapes(float_model, cache_path, use_external_data_format, encrypt_algo,
+                                                    secret_key)
 
     if not convert_fp16_to_fp32 and not extra_options.get("QuantizeFP16", False):
         model_is_fp16 = check_model_is_fp16(float_model)
@@ -271,7 +290,8 @@ def quantize_static(
             logger.warning(f"Fail to convert fp16 to fp32 beacuse {e}, "
                            "skip fp16 to fp32 conversion.")
             model_simp = fp16_model
-        float_model = cache_onnx_model_and_infer_shapes(model_simp, cache_path, use_external_data_format, secret_key)
+        float_model = cache_onnx_model_and_infer_shapes(model_simp, cache_path, use_external_data_format, encrypt_algo,
+                                                        secret_key)
 
     mode = QuantizationMode.QLinearOps
 
@@ -313,7 +333,7 @@ def quantize_static(
     cached_data_reader = CachedDataReader(calibration_data_reader, None, convert_nchw_to_nhwc, quantize_fp16)
 
     if extra_options.get("SaveTensorHistFig", False):
-        with tempfile.TemporaryDirectory(prefix="quark_onnx.quant.") as quant_tmp_dir:
+        with tempfile.TemporaryDirectory(prefix="quark_onnx.calib.", ignore_cleanup_errors=True) as quant_tmp_dir:
             hist_calibrator = create_calibrator_float_scale(
                 float_model,
                 op_types_to_quantize,
@@ -354,7 +374,8 @@ def quantize_static(
     if extra_options.get("RemoveInputInit", True):
         try:
             model_opt = remove_initializer_from_input(float_model)
-            float_model = cache_onnx_model_and_infer_shapes(model_opt, cache_path, use_external_data_format, secret_key)
+            float_model = cache_onnx_model_and_infer_shapes(model_opt, cache_path, use_external_data_format,
+                                                            encrypt_algo, secret_key)
             logger.info("Removed initializers from input")
         except Exception as e:
             logger.debug(f"Fail to remove init from input because {e}")
@@ -363,7 +384,7 @@ def quantize_static(
         try:
             model_simp, check = simplify(float_model)
             float_model = cache_onnx_model_and_infer_shapes(model_simp, cache_path, use_external_data_format,
-                                                            secret_key)
+                                                            encrypt_algo, secret_key)
             logger.info("Simplified model sucessfully")
         except Exception as e:
             logger.warning(f"Fail to Simplify ONNX model because {e}")
@@ -374,7 +395,7 @@ def quantize_static(
         try:
             model_copied = convert_shared_initializer_to_unique.convert(float_model, shared_init_optypes)
             float_model = cache_onnx_model_and_infer_shapes(model_copied, cache_path, use_external_data_format,
-                                                            secret_key)
+                                                            encrypt_algo, secret_key)
             logger.info(
                 "Duplicate the shared initializers in the model for separate quantization use across different nodes!")
         except Exception as e:
@@ -396,7 +417,7 @@ def quantize_static(
                                                                             prefix="duplicated",
                                                                             only_bias=True)
                 float_model = cache_onnx_model_and_infer_shapes(model_copied, cache_path, use_external_data_format,
-                                                                secret_key)
+                                                                encrypt_algo, secret_key)
                 logger.info(
                     "Duplicate the shared bias initializers in the model for separate quantization use across different nodes!"
                 )
@@ -425,7 +446,7 @@ def quantize_static(
     else:
         try:
             float_model = cache_onnx_model_and_infer_shapes(float_model, cache_path, use_external_data_format,
-                                                            secret_key)
+                                                            encrypt_algo, secret_key)
         except Exception as e:
             raise RuntimeError(f"Model loading failed as {e}"
                                "Shape inference needs write access to the model input directory."
@@ -438,7 +459,7 @@ def quantize_static(
         try:
             model_converted = convert_func(float_model)
             float_model = cache_onnx_model_and_infer_shapes(model_converted, cache_path, use_external_data_format,
-                                                            secret_key)
+                                                            encrypt_algo, secret_key)
         except Exception as e:
             logger.warning(f"Failed to convert nchw to nhwc beacuse {e}, ")
 
@@ -466,7 +487,7 @@ def quantize_static(
         topo_model = ONNXModel(model_replaced)
         topo_model.topological_sort()
         float_model = cache_onnx_model_and_infer_shapes(topo_model.model, cache_path, use_external_data_format,
-                                                        secret_key)
+                                                        encrypt_algo, secret_key)
 
     if 'FixShapes' in extra_options:
         from .tools.fix_shapes import fix_input_and_output_shapes, infer_all_tensors_shape, save_all_tensors_shape
@@ -476,7 +497,7 @@ def quantize_static(
             tensor_name_shape_dict = infer_all_tensors_shape(model_temp, use_external_data_format)
             model_temp = save_all_tensors_shape(model_temp, tensor_name_shape_dict)
             float_model = cache_onnx_model_and_infer_shapes(model_temp, cache_path, use_external_data_format,
-                                                            secret_key)
+                                                            encrypt_algo, secret_key)
         except Exception as e:
             logger.warning(f"Fail to fix shapes of the quantized model beacuse {e}"
                            "skip fixing shapes for the quantized model.")
@@ -516,7 +537,7 @@ def quantize_static(
             cle_total_layer_diff_threshold,
         )
         float_model = cache_onnx_model_and_infer_shapes(model_transformed, cache_path, use_external_data_format,
-                                                        secret_key)
+                                                        encrypt_algo, secret_key)
 
     if include_rotation:
         from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix
@@ -536,7 +557,8 @@ def quantize_static(
         r_matrixs = {"R1": r1_matrix_np}
 
         model_rotated = rotation_transforms(float_model, r_matrixs, rotation_config_file, use_external_data_format)
-        float_model = cache_onnx_model_and_infer_shapes(model_rotated, cache_path, use_external_data_format, secret_key)
+        float_model = cache_onnx_model_and_infer_shapes(model_rotated, cache_path, use_external_data_format,
+                                                        encrypt_algo, secret_key)
         logger.info("Rotation complete!")
 
     if include_sq:
@@ -549,7 +571,7 @@ def quantize_static(
                                            alpha=smooth_alpha,
                                            use_external_data_format=use_external_data_format)
         float_model = cache_onnx_model_and_infer_shapes(model_smoothed, cache_path, use_external_data_format,
-                                                        secret_key)
+                                                        encrypt_algo, secret_key)
         cached_data_reader.reset_iter()
 
     skip_node_with_inf_tensor_list = skip_node_with_inf_tensor(float_model)
@@ -623,7 +645,8 @@ def quantize_static(
                                fold_batch_norm,
                                convert_clip_to_relu=False,
                                fold_batch_norm_after_concat=fold_batch_norm)
-        float_model = cache_onnx_model_and_infer_shapes(model_optim, cache_path, use_external_data_format, secret_key)
+        float_model = cache_onnx_model_and_infer_shapes(model_optim, cache_path, use_external_data_format, encrypt_algo,
+                                                        secret_key)
 
     calib_extra_options_keys = [
         ("CalibTensorRangeSymmetric", "symmetric"),
@@ -669,7 +692,8 @@ def quantize_static(
     # TODO: Refactor logics for quantize.py in the future.
     topo_model = ONNXModel(float_model)
     topo_model.topological_sort()
-    float_model = cache_onnx_model_and_infer_shapes(topo_model.model, cache_path, use_external_data_format, secret_key)
+    float_model = cache_onnx_model_and_infer_shapes(topo_model.model, cache_path, use_external_data_format,
+                                                    encrypt_algo, secret_key)
 
     if extra_options.get("UseMatMulNBits", False):
         matmul_nbits_quantize_dict = extra_options.get("MatMulNBitsParams", {})
@@ -736,7 +760,7 @@ def quantize_static(
             calib_dr = cached_data_reader
         # Do calibration
         if isinstance(calibrate_method, PowerOfTwoMethod):
-            with tempfile.TemporaryDirectory(prefix="quark_onnx.quant.") as quant_tmp_dir:
+            with tempfile.TemporaryDirectory(prefix="quark_onnx.calib.", ignore_cleanup_errors=True) as quant_tmp_dir:
                 calibrator = create_calibrator_power_of_two(
                     float_model,
                     op_types_to_quantize,
@@ -761,7 +785,7 @@ def quantize_static(
                     save_tensors_range(tensors_range, tensors_range_file)
                 del calibrator
         else:
-            with tempfile.TemporaryDirectory(prefix="quark_onnx.quant.") as quant_tmp_dir:
+            with tempfile.TemporaryDirectory(prefix="quark_onnx.calib.", ignore_cleanup_errors=True) as quant_tmp_dir:
                 calibrator = create_calibrator_float_scale(
                     float_model,
                     op_types_to_quantize,
@@ -789,10 +813,6 @@ def quantize_static(
             from onnxruntime.quantization.calibrate import TensorsData
             fake_tensor_range = get_fake_tensor_range(float_model)
             tensors_range = TensorsData(CalibrationMethod.MinMax, fake_tensor_range)
-
-    if not extra_options.get("UseMatMulNBits", False):
-        float_model = cache_onnx_model_and_infer_shapes(topo_model.model, cache_path, use_external_data_format,
-                                                        secret_key)
 
     if extra_options.get("RemoveQDQConvClip", True):
         remove_qdq_op_type.append("Clip")
@@ -1169,18 +1189,14 @@ def quantize_dynamic(
             logger.warning("The model size is bigger than 2GB, have set use_external_data_format to True.")
 
     if crypto_mode:
-        if not isinstance(model_input, onnx.ModelProto):
-            logger.critical("For the crypto mode, the input model should be in onnx.ModelProto format.")
-            return None
-        if use_external_data_format:
-            logger.critical(
-                "The model size is too large to process since we can't save exposed data to disk in crypto mode.")
-            return None
+        check_crypto_mode_arguments(extra_options, model_input, use_external_data_format)
 
+    encrypt_algo = extra_options.get("EncryptionAlgorithm", None) if crypto_mode else None
     secret_key = os.urandom(48) if crypto_mode else None  # It's used to encrypt and decrypt data
-    cache_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.quant.")
+    cache_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.quant.", ignore_cleanup_errors=True)
     cache_path = Path(cache_dir.name).joinpath("cache_model.onnx").as_posix()
-    float_model = cache_onnx_model_and_infer_shapes(float_model, cache_path, use_external_data_format, secret_key)
+    float_model = cache_onnx_model_and_infer_shapes(float_model, cache_path, use_external_data_format, encrypt_algo,
+                                                    secret_key)
 
     if not op_types_to_quantize or len(op_types_to_quantize) == 0:
         op_types_to_quantize = list(IntegerOpsRegistry.keys())

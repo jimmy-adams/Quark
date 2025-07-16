@@ -54,7 +54,7 @@ class Subgraph(object):
         if self.mem_opt_level == 2 and self.cache_dir is None or (isinstance(self.cache_dir, str)
                                                                   and not os.path.exists(self.cache_dir)):
             # Save the intermediate files to a temporary directory
-            self.temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.subgraph.")
+            self.temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.subgraph.", ignore_cleanup_errors=True)
             self.cache_dir = self.temp_dir.name
 
         self.ort_infer_device = extra_options.get('FastFinetune', {}).get('InferDevice', 'cpu').lower()

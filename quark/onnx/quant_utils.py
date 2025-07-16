@@ -28,7 +28,7 @@ import onnxruntime as ort
 from onnxruntime import __version__ as OrtVersion
 from onnxruntime.quantization.calibrate import (CalibrationDataReader, CalibrationMethod)
 from onnxruntime.quantization.onnx_model import ONNXModel
-from onnxruntime.quantization.quant_utils import (QuantType, QUANT_OP_NAME, DEQUANT_OP_NAME,
+from onnxruntime.quantization.quant_utils import (QuantType, QUANT_OP_NAME, DEQUANT_OP_NAME, add_infer_metadata,
                                                   load_model_with_shape_infer, save_and_reload_model_with_shape_infer)
 from onnxruntime import SessionOptions
 from packaging import version as pv
@@ -1669,7 +1669,7 @@ def save_tensor_hist_fig(calibrator: Any, dr: Any, extra_options: Dict[str, Any]
         return
 
     import matplotlib.pyplot as plt
-    with tempfile.TemporaryDirectory(prefix="quark_onnx.hist.") as hist_tmp_dir:
+    with tempfile.TemporaryDirectory(prefix="quark_onnx.hist.", ignore_cleanup_errors=True) as hist_tmp_dir:
         hist_tmp_dir = "./tensor_hist"
         check_and_create_path(hist_tmp_dir)
         hist_tmp_dir = os.path.abspath(hist_tmp_dir)
@@ -2358,12 +2358,13 @@ def inference_sub_model_with_data(input_model: onnx.ModelProto, start_node_map: 
         sub_model = extractor.extract_model(start_node_tensor, end_node_tensor)
         session = ort.InferenceSession(sub_model.SerializeToString())
     else:
-        sub_model_path = tempfile.TemporaryDirectory(prefix="quark_onnx.submodel.")
+        sub_model_path = tempfile.TemporaryDirectory(prefix="quark_onnx.submodel.", ignore_cleanup_errors=True)
         opt_model_output = Path(sub_model_path.name).joinpath("all.onnx").as_posix()
         sub_model_output = Path(sub_model_path.name).joinpath("sub_model.onnx").as_posix()
         onnx.save(input_model, opt_model_output, save_as_external_data=True)
         onnx.utils.extract_model(opt_model_output, sub_model_output, start_node_tensor, end_node_tensor, False)
         session = ort.InferenceSession(sub_model_output)
+        sub_model_path.cleanup()
     start_tensor_one_batch = {}
     end_tensor_list = []
     for key in start_tensor_map.keys():
@@ -2384,10 +2385,11 @@ def extract_sub_model(input_model: Union[str, Path, ModelProto], start_tensors: 
         extractor = onnx.utils.Extractor(model)
         sub_model = extractor.extract_model(start_tensors, end_tensors)
     else:
-        sub_model_path = tempfile.TemporaryDirectory(prefix="quark_onnx.submodel.")
+        sub_model_path = tempfile.TemporaryDirectory(prefix="quark_onnx.submodel.", ignore_cleanup_errors=True)
         sub_model_output = Path(sub_model_path.name).joinpath("sub_model.onnx").as_posix()
         onnx.utils.extract_model(input_model, sub_model_output, start_tensors, end_tensors, check_model=False)
         sub_model = onnx.load(sub_model_output)
+        sub_model_path.cleanup()
     return sub_model
 
 
@@ -3442,6 +3444,7 @@ def onnx_load_model_with_decryption(path: Union[str, Path], secret_key: bytes) -
 def cache_onnx_model_and_infer_shapes(input_model: Union[str, Path, ModelProto],
                                       path: Union[str, Path],
                                       save_as_external_data: bool = False,
+                                      encrypt_algo: Optional[str] = None,
                                       secret_key: Optional[bytes] = None) -> ModelProto:
     """
     Save the model and then load it with shape infer and cryption if secret key provided
@@ -3454,10 +3457,17 @@ def cache_onnx_model_and_infer_shapes(input_model: Union[str, Path, ModelProto],
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
 
     if secret_key is not None and len(secret_key) == 48:
-        # TODO: If needed, we can use encryption onnx_save_model_with_encryption(model, path, secret_key)
-        # and return onnx.shape_inference.infer_shapes(onnx_load_model_with_decryption(path, secret_key))
-        assert save_as_external_data is False
-        return onnx.shape_inference.infer_shapes(copy.deepcopy(model))
+        if encrypt_algo is not None and encrypt_algo == 'AES-256':
+            # TODO: support more algorithms
+            onnx_save_model_with_encryption(model, path, secret_key)
+            reloaded_model = onnx_load_model_with_decryption(path, secret_key)
+        else:
+            # If no encryption algorithm, just copying in memory
+            assert save_as_external_data is False
+            reloaded_model = copy.deepcopy(model)
+
+        add_infer_metadata(reloaded_model)  # It's a crucial step
+        return onnx.shape_inference.infer_shapes(reloaded_model)
 
     save_onnx_model_with_external_data(model, path, save_as_external_data=save_as_external_data)
     return load_model_with_shape_infer(Path(path))  # type: ignore
@@ -3473,13 +3483,17 @@ def save_onnx_model_with_external_data(model: ModelProto,
     :param save_as_external_data: this option is for >2GB ModelProto
     """
     if save_as_external_data:
-        data_path = Path(path).name + ".data"
-        if os.path.exists(data_path):
-            os.remove(data_path)  # Avoid appending
+        directory = Path(path).parent  # This is the directory to save the model
+        location = Path(path).name + ".data"  # Must be a relative path (to the model path)
+
+        # To avoid appending due to a duplicate name, remove it in advance
+        data_file_path = Path(directory).joinpath(location).as_posix()
+        if os.path.exists(data_file_path):
+            os.remove(data_file_path)
 
         onnx.external_data_helper.convert_model_to_external_data(model,
                                                                  all_tensors_to_one_file=True,
-                                                                 location=data_path,
+                                                                 location=location,
                                                                  convert_attribute=True)
     onnx.save(model, path)
 
@@ -3494,22 +3508,22 @@ def create_infer_session_for_onnx_model(model_input: Union[str, Path, ModelProto
     :param model_input: the onnx model, can be a path or ModelProto
     :param session_options: session options
     """
-    if use_external_data_format or (isinstance(model_input, onnx.ModelProto)
-                                    and model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF):
-        temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.utils.")
-        temp_path = Path(temp_dir.name).joinpath("infer_model.onnx").as_posix()
-        model_to_save = copy.deepcopy(model_input)
-        onnx.save(model_to_save, temp_path, save_as_external_data=True)  # type: ignore
-        return ort.InferenceSession(temp_path,
-                                    sess_options=sess_options,
-                                    providers=providers,
-                                    provider_options=provider_options)
+    if isinstance(model_input, onnx.ModelProto) and (use_external_data_format
+                                                     or model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF):
+        with tempfile.TemporaryDirectory(prefix="quark_onnx.utils.", ignore_cleanup_errors=True) as temp_dir:
+            temp_path = Path(temp_dir).joinpath("infer_model.onnx").as_posix()
+            save_onnx_model_with_external_data(copy.deepcopy(model_input), temp_path, True)
+            session = ort.InferenceSession(temp_path,
+                                           sess_options=sess_options,
+                                           providers=providers,
+                                           provider_options=provider_options)
     else:
         model = model_input.SerializeToString() if isinstance(model_input, onnx.ModelProto) else model_input
-        return ort.InferenceSession(model,
-                                    sess_options=sess_options,
-                                    providers=providers,
-                                    provider_options=provider_options)
+        session = ort.InferenceSession(model,
+                                       sess_options=sess_options,
+                                       providers=providers,
+                                       provider_options=provider_options)
+    return session
 
 
 def get_all_nodes_to_exclude(model: ModelProto, nodes_to_exclude: List[str]) -> List[str]:

@@ -22,6 +22,7 @@ AdjustShiftCut
 AdjustShiftRead
 AdjustShiftSwish
 AdjustShiftWrite
+AES
 AGGR
 ai
 AlignConcat
@@ -174,6 +175,7 @@ EarlyStop
 elif
 EMA
 EmbeddingBag
+EncryptionAlgorithm
 EnableSubgraph
 EnableVaimlBF
 EnableVaimlBF16

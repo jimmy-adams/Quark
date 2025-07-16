@@ -8,6 +8,7 @@ import onnxruntime
 import numpy as np
 from onnx import numpy_helper, helper, onnx_pb
 from onnxruntime.transformers.onnx_model import OnnxModel
+from quark.onnx.quant_utils import create_infer_session_for_onnx_model
 from tqdm.auto import tqdm
 from collections import OrderedDict
 from typing import List, Dict, Tuple, Any
@@ -38,9 +39,8 @@ class SmoothQuant():
         self.use_external_data_format = use_external_data_format
         self.providers = providers
 
-        self.base_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.sq.").name
+        self.base_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.sq.", ignore_cleanup_errors=True).name
         self.smoothed_model_path = os.path.join(self.base_dir, "decoder_model_smoothed.onnx")
-        self.tmp_model_path = os.path.join(self.base_dir, "decoder_model_tmp.onnx")
 
         self.model = copy.deepcopy(input_model) if use_external_data_format else input_model
         self.onnx_model = OnnxModel(self.model)
@@ -74,16 +74,10 @@ class SmoothQuant():
     def get_act_scale(self) -> None:
         sess_options = onnxruntime.SessionOptions()
         sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_ENABLE_ALL
-        if self.use_external_data_format:
-            self.onnx_model.save_model_to_file(self.tmp_model_path,
-                                               use_external_data_format=True,
-                                               all_tensors_to_one_file=True)
-            session = onnxruntime.InferenceSession(self.tmp_model_path, sess_options, providers=self.providers)
-        else:
-            session = onnxruntime.InferenceSession(self.model.SerializeToString(),
-                                                   sess_options,
-                                                   providers=self.providers)
-
+        session = create_infer_session_for_onnx_model(self.onnx_model.model,
+                                                      sess_options=sess_options,
+                                                      providers=self.providers,
+                                                      use_external_data_format=self.use_external_data_format)
         # calculate act_scale
         for inputs in tqdm(self.dataloader):
             inputs_dict = inputs
