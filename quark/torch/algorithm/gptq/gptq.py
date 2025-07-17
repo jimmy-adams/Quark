@@ -51,6 +51,9 @@ def record_graphs(kwargs: Dict[str, Any], columns: int, device: torch.device) ->
             if name != "Hinv":
                 assert inp.is_contiguous()
 
+            # As the `kwargs[name]` graph input pointer will be overriden with `copy_` operations, it needs not to be a pointer to the first tensors when the graph is recorded, but an other standalone buffer in memory.
+            kwargs[name] = inp.clone()
+
     # Unfortunately, the inner GPTQ loop can be quite large and there is a bug in ROCm
     # when recording large HIP Graphs, whereas captures succeeds on Nvidia devices.
     # Reference: https://github.com/pytorch/pytorch/issues/155720
@@ -58,6 +61,7 @@ def record_graphs(kwargs: Dict[str, Any], columns: int, device: torch.device) ->
     # Unfortunately, we can not record a single graph and use a different `columns_start_idx` integer input, as dynamically indexing into different input memory
     # locations is forbidden with CUDA/HIP Graphs.
     kwargs["columns_start_idx"] = 0
+
     for _ in range(columns // kwargs["columns_per_graph"]):
         g = torch.cuda.CUDAGraph()  # type: ignore[no-untyped-call]
 
@@ -86,6 +90,7 @@ def replay_fasterquant_inner_graphs(subgraphs: List[torch.cuda.CUDAGraph], input
 
     for subgraph in subgraphs:
         logger.debug(f"replaying subgraph with columns_per_graph={inputs['columns_per_graph']}")
+
         subgraph.replay()  # type: ignore[no-untyped-call]
 
         inputs["columns_start_idx"] += inputs['columns_per_graph']

@@ -268,9 +268,11 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
 
         for name, param in model_graph.named_parameters():
             absdiff = (param - model_params_no_graph[name]).abs()
-
             assert torch.equal(model_params_no_graph[name], param), f"{name} max absdiff: {absdiff.max()}"
 
+        for name, param in model_graph.named_buffers():
+            absdiff = (param - model_params_no_graph[name]).abs()
+            assert torch.equal(model_params_no_graph[name], param), f"{name} max absdiff: {absdiff.max()}"
 
 @slow
 @skip_if_no_gpu
