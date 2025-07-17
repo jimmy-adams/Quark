@@ -17,7 +17,7 @@ on:
         default: true
 
 concurrency:
-  group: ${{ github.workflow }}-main-branch
+  group: ${{ github.workflow }}-${{ github.ref_name }}
   cancel-in-progress: true
 
 env:
@@ -58,7 +58,7 @@ jobs:
     - name: Check out source code
       uses: actions/checkout@v3
       with:
-        ref: main
+        ref: ${{ github.ref_name }}
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -71,12 +71,13 @@ jobs:
         ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
         echo "Selected GPU IDs: ${ids}"
         echo "ids=${ids}" >> ${GITHUB_OUTPUT}
-    - name: Build nightly wheel for main branch
+    - name: Build nightly wheel for ${{ github.ref_name }} branch
       id: build_nightly_wheel
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
       run: |
-        DOCKER_RUN_CMD="docker run \
+        echo "Building quark nightly package using ${{ github.ref_name }} branch"
+        docker run \
           --rm \
           --network=host \
           --device=/dev/kfd \
@@ -89,20 +90,19 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
-
-        echo "Building quark nightly package using main branch"
-        ${DOCKER_RUN_CMD} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1 \
           -e QUARK_NIGHTLY=TRUE \
           ${{ env.DOCKER_IMAGE }} \
           bash -c "cd ${GITHUB_WORKSPACE} && \
-                    ${GITHUB_WORKSPACE}/tools/packaging.sh \
-                    ${{ env.PYTHON_VERSION }} \
-                    ${GITHUB_WORKSPACE} \
-                    ${{ env.ONNXRUNTIME_VERSION }} \
-                    ${{ env.PYTORCH_VERSION }} \
-                    ${{ env.HARDWARE_TYPE }} \
-                    output_whl"
+            ${GITHUB_WORKSPACE}/tools/packaging.sh \
+            ${{ env.PYTHON_VERSION }} \
+            ${GITHUB_WORKSPACE} \
+            ${{ env.ONNXRUNTIME_VERSION }} \
+            ${{ env.PYTORCH_VERSION }} \
+            ${{ env.HARDWARE_TYPE }} \
+            output_whl \
+            1"
         wheel_filename=$(ls output_whl/*.whl)
         echo "wheel_filename=${wheel_filename}" >> ${GITHUB_OUTPUT}
     - name: Setup JFrog CLI
@@ -114,7 +114,7 @@ jobs:
 
     - name: Publish artifacts binaries
       run: |
-        wheel_file=${{ steps.build_nightly_wheel.outputs.wheel_filename }}/
+        wheel_file=${{ steps.build_nightly_wheel.outputs.wheel_filename }}
         # check if there is a ${wheel_file} at the jf repository
         # e.g., jf rt s --count uai-pip-local/com/amd/quark/main/nightly/amd_quark-0.8.1.dev20250125+55dbacf4c0*.whl
         wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_file})
@@ -139,30 +139,34 @@ jobs:
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
       run: |
+        wheel_file=${{ steps.build_nightly_wheel.outputs.wheel_filename }}
+        wheel_name=$(basename ${wheel_file})
         docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G  \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e QUARK_TEST_WITH_SLOW="0" \
-        ${{ env.DOCKER_IMAGE }} bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
-          ${{ env.PYTHON_VERSION }} \
-          ${GITHUB_WORKSPACE} \
-          ${{ env.ONNXRUNTIME_VERSION }} \
-          ${{ env.PYTORCH_VERSION }} \
-          all \
-          false \
-          main \
-          ${{ env.HARDWARE_TYPE }} \
-          '' \
-          output_whl/${{ steps.build_nightly_wheel.outputs.wheel_filename }}"
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+          -e QUARK_TEST_WITH_SLOW="0" \
+          -v ${GITHUB_WORKSPACE}/${wheel_file}:/${wheel_name} \
+          ${{ env.DOCKER_IMAGE }} \
+          bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+            ${{ env.PYTHON_VERSION }} \
+            ${GITHUB_WORKSPACE} \
+            ${{ env.ONNXRUNTIME_VERSION }} \
+            ${{ env.PYTORCH_VERSION }} \
+            all \
+            false \
+            ${{ github.ref_name }} \
+            ${{ env.HARDWARE_TYPE }} \
+            '' \
+            /${wheel_name}"
