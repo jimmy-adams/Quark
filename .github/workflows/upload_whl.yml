@@ -3,6 +3,10 @@ name: Publish Quark package and documentation
 on:
   workflow_dispatch:
     inputs:
+      branch_name:
+        description: 'Branch name to publishing the wheel package and/or documentation for (e.g., release/0.9)'
+        type: string
+        required: true
       overwrite_wheel:
         description: 'Overwrite the wheel in the repository'
         type: boolean
@@ -42,6 +46,7 @@ jobs:
       must_update_docs_only: ${{ steps.get_update_docs_only.outputs.must_update_docs_only }}
       must_upload_wheel_only: ${{ steps.get_upload_wheel_only.outputs.must_upload_wheel_only }}
       must_skip_tests: ${{ steps.get_skip_tests.outputs.must_skip_tests }}
+      must_use_branch_name: ${{ steps.get_branch_name.outputs.must_use_branch_name }}
     runs-on: [Ubuntu]
     steps:
     - name: Validate workflow arguments
@@ -70,14 +75,26 @@ jobs:
       run: |
         echo "must_skip_tests=${{ inputs.skip_tests || false }}" >> ${GITHUB_OUTPUT}
         echo "Setting must_skip_tests=$(grep 'must_skip_tests' ${GITHUB_OUTPUT})"
+    - name: Select which branch to deploy
+      id: get_branch_name
+      run: |
+        echo "must_use_branch_name=${{ inputs.branch_name || 'release/0.9' }}" >> ${GITHUB_OUTPUT}
+        echo "Setting must_use_branch_name=$(grep 'must_use_branch_name' ${GITHUB_OUTPUT})"
   build_and_publish_binaries:
     if: ${{ needs.parse_workflow_inputs.outputs.must_update_docs_only == 'false' }}
     needs:
       - parse_workflow_inputs
     runs-on: [ROCm]
     steps:
-    - name: Check out source code
-      uses: actions/checkout@v3
+    - name: Check out quark with CI scripts
+      uses: actions/checkout@v4
+    - name: Check out quark on a subfolder to build the user-specified branch
+      uses: actions/checkout@v4
+      with:
+        github-server-url: https://gitenterprise.xilinx.com/
+        repository: AMDNeuralOpt/Quark
+        path: quark-local-copy
+        ref: ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -90,13 +107,7 @@ jobs:
         ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
         echo "Selected GPU IDs: ${ids}"
         echo "ids=${ids}" >> ${GITHUB_OUTPUT}
-    - name: Setup JFrog CLI
-      uses: actions-ext/setup-jfrog-cli@v3.5.3
-      env:
-        JF_URL: ${{ vars.JF_URL }}
-        JF_USER: ${{ secrets.JF_USER }}
-        JF_PASSWORD: ${{ secrets.JF_PASSWORD }}
-    - name: Build wheel for branch ${{ github.ref_name }}
+    - name: Build wheel for branch ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
       run: |
@@ -112,18 +123,34 @@ jobs:
           --group-add 1 \
           --group-add 2 \
           -v /scratch:/scratch \
-          -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1"
 
-        if [[ ${{ github.ref_name }} == 'main' ]]; then
-          echo "Building quark nightly package using main branch"
-          ${DOCKER_RUN_CMD} -e QUARK_NIGHTLY=TRUE ${{ env.DOCKER_IMAGE }} bash -c "cd ${GITHUB_WORKSPACE} && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.HARDWARE_TYPE }} output_whl"
-        elif [[ ${{ github.ref_type }} == "tag" || ${{ github.ref_name }} == release/* ]]; then
-          echo "Building quark release package using ${{ github.ref_type }} ${{ github.ref_name }}"
-          ${DOCKER_RUN_CMD} -e QUARK_RELEASE=TRUE ${{ env.DOCKER_IMAGE }} bash -c "cd ${GITHUB_WORKSPACE} && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.HARDWARE_TYPE }} output_whl"
-        elif [[ ${{ github.ref_name }} == customer/* ]]; then
-          echo "Building quark package for customer drop using ${{ github.ref_type }} ${{ github.ref_name }}"
-          ${DOCKER_RUN_CMD} ${{ env.DOCKER_IMAGE }} bash -c "cd ${GITHUB_WORKSPACE} && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.HARDWARE_TYPE }} output_whl"
+        if [[ ${{ github.ref_type }} == "tag" || ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} == release/* ]]; then
+          echo "Building quark release package using ${{ github.ref_type }} ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}"
+          ${DOCKER_RUN_CMD} \
+            -e QUARK_RELEASE=TRUE \
+            ${{ env.DOCKER_IMAGE }} \
+            bash -c "cd ${GITHUB_WORKSPACE}/quark-local-copy && \
+              ${GITHUB_WORKSPACE}/tools/packaging.sh \
+                ${{ env.PYTHON_VERSION }} \
+                ${GITHUB_WORKSPACE}/quark-local-copy \
+                ${{ env.ONNXRUNTIME_VERSION }} \
+                ${{ env.PYTORCH_VERSION }} \
+                ${{ env.HARDWARE_TYPE }} \
+                output_whl"
+        elif [[ ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} == customer/* ]]; then
+          echo "Building quark package for customer drop using ${{ github.ref_type }} ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}"
+          ${DOCKER_RUN_CMD} \
+          ${{ env.DOCKER_IMAGE }} \
+          bash -c "cd ${GITHUB_WORKSPACE}/quark-local-copy \
+            && ${GITHUB_WORKSPACE}/tools/packaging.sh \
+              ${{ env.PYTHON_VERSION }} \
+              ${GITHUB_WORKSPACE}/quark-local-copy \
+              ${{ env.ONNXRUNTIME_VERSION }} \
+              ${{ env.PYTORCH_VERSION }} \
+              ${{ env.HARDWARE_TYPE }} \
+              output_whl"
         else
           echo "Quark CI only build and upload main and release branches or tags!"
           exit 1
@@ -131,7 +158,7 @@ jobs:
     - name: Unit test to validate generated wheel
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
       # each push on release branch will trigger unit tests, so skip the unit tests here.
-      if: ${{ startsWith(github.ref_name, 'release/') == false && startsWith(github.ref_name, 'customer/') == false && needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
+      if: ${{ startsWith(needs.parse_workflow_inputs.outputs.must_use_branch_name, 'release/') == false && startsWith(needs.parse_workflow_inputs.outputs.must_use_branch_name, 'customer/') == false && needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
@@ -154,60 +181,72 @@ jobs:
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e QUARK_TEST_WITH_SLOW="0" \
-        ${{ env.DOCKER_IMAGE }} bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
-          ${{ env.PYTHON_VERSION }} \
-          ${GITHUB_WORKSPACE} \
-          ${{ env.ONNXRUNTIME_VERSION }} \
-          ${{ env.PYTORCH_VERSION }} \
-          all \
-          true \
-          ${{ github.ref_name }} \
-          ${{ env.HARDWARE_TYPE }}"
+        ${{ env.DOCKER_IMAGE }} \
+          bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+            ${{ env.PYTHON_VERSION }} \
+            ${GITHUB_WORKSPACE}/quark-local-copy \
+            ${{ env.ONNXRUNTIME_VERSION }} \
+            ${{ env.PYTORCH_VERSION }} \
+            all \
+            true \
+            ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} \
+            ${{ env.HARDWARE_TYPE }}"
+    - name: Setup JFrog CLI
+      uses: actions-ext/setup-jfrog-cli@v3.5.3
+      env:
+        JF_URL: ${{ vars.JF_URL }}
+        JF_USER: ${{ secrets.JF_USER }}
+        JF_PASSWORD: ${{ secrets.JF_PASSWORD }}
     - name: Publish artifacts binaries
       env:
         REPO_ROOT: uai-pip-local/com/amd/quark
         ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
       run: |
-        wheel_file=$(ls output_whl/*.whl)
+        wheel_file=$(ls quark-local-copy/output_whl/*.whl)
         zip_name_regex="^[^-]+-[^-]+" # "name-version" for either nightly or release versions
-        base_name=$(basename ${wheel_file} .whl)
-        zip_file=$(echo ${base_name} | grep -oP ${zip_name_regex}).zip
-        export ARTIFACTORY_DIR=${REPO_ROOT}/${{ github.ref_name }}
-        if [[ ${{ github.ref_name }} == 'main' ]]; then
-          export ARTIFACTORY_DIR=${ARTIFACTORY_DIR}/nightly
-        fi
-        # check if there is a ${wheel_file} at the jf repository
-        # e.g., jf rt s --count uai-pip-local/com/amd/quark/main/nightly/amd_quark-0.8.1.dev20250125+55dbacf4c0*.whl
-        wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_file})
+        base_name=$(basename ${wheel_file})
+        zip_file=$(echo ${base_name%.whl} | grep -oP ${zip_name_regex}).zip
+        export ARTIFACTORY_DIR=${REPO_ROOT}/${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}
+        # check if there is a ${base_name} at the jf repository
+        # e.g., jf rt s --count uai-pip-local/com/amd/quark/release/0.8/amd_quark-0.8.1*.whl
+        wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${base_name})
+        echo "Found ${wheel_count} wheels in ${ARTIFACTORY_DIR}/ with name ${base_name}"
+        echo "must_overwrite_wheel=${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }}"
 
-        # only upload wheel if it doesn't exist or overwrite is enabled
-        # ${{ inputs.overwrite_wheel || false }} is needed to set false by default on SCHEDULE runs (https://stackoverflow.com/questions/72539900/schedule-trigger-github-action-workflow-with-input-parameters)
-        if [[ ${wheel_count} -gt 0 && ${{ inputs.overwrite_wheel || false }} ]]; then
-          echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${wheel_file} and ${ARTIFACTORY_DIR}/${zip_file})"
-          jf rt del ${ARTIFACTORY_DIR}/${wheel_file} --quiet
+        # Only upload wheel if it doesn't exist or overwrite is enabled
+        if [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }} == true ]]; then
+          echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${base_name} and ${ARTIFACTORY_DIR}/${zip_file})"
+          jf rt del ${ARTIFACTORY_DIR}/${base_name} --quiet
           jf rt del ${ARTIFACTORY_DIR}/${zip_file} --quiet
-        elif [[ ${wheel_count} -gt 0 && ! ${{ inputs.overwrite_wheel || false }} ]]; then
-          echo "${ARTIFACTORY_DIR}/${wheel_file} already exist and overwrite_wheel is False. Aborting upload!"
+        elif [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }} == false ]]; then
+          echo "${ARTIFACTORY_DIR}/${base_name} already exist and overwrite_wheel is False. Aborting upload!"
           exit 1
         fi
-        echo "Uploading ${ARTIFACTORY_DIR}/${wheel_file} and ${ARTIFACTORY_DIR}/${zip_file}"
+        echo "Uploading ${ARTIFACTORY_DIR}/${base_name} and ${ARTIFACTORY_DIR}/${zip_file}"
         jf rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
-        jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
+        jf rt upload  --flat --recursive=false 'quark-local-copy/output_whl/*whl' ${ARTIFACTORY_DIR}/
   publish_docs:  # doc is compiled here because readthedocs.com doe not have access to source-code to use autoapi
-    if: ${{ needs.parse_workflow_inputs.outputs.must_upload_wheel_only == 'false' && ! startsWith(github.ref_name, 'customer/') && ( startsWith(github.ref_name, 'release/') || github.ref_type == 'tag' )}}
+    if: ${{ needs.parse_workflow_inputs.outputs.must_upload_wheel_only == 'false' && ! startsWith(needs.parse_workflow_inputs.outputs.must_use_branch_name, 'customer/') && ( startsWith(needs.parse_workflow_inputs.outputs.must_use_branch_name, 'release/') || github.ref_type == 'tag' )}}
     needs:
       - parse_workflow_inputs
     runs-on: [ROCm]
     steps:
-    - name: Check out Quark source code
-      uses: actions/checkout@v3
-    - name: Check out github.com/amd/quark-documentation
-      uses: actions/checkout@v3
+    - name: Check out quark with CI scripts
+      uses: actions/checkout@v4
+    - name: Check out quark on a subfolder to build the user-specified branch
+      uses: actions/checkout@v4
+      with:
+        github-server-url: https://gitenterprise.xilinx.com/
+        repository: AMDNeuralOpt/Quark
+        path: quark-local-copy
+        ref: ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}
+    - name: Check out github.com/amd/quark
+      uses: actions/checkout@v4
       with:
         github-server-url: https://github.com/
-        repository: amd/quark-documentation
-        path: quark-documentation
-        token: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}
+        repository: amd/quark
+        path: quark-public
+        token: ${{ secrets.QUARK_GITHUB_COM_AMD_QUARK_RW_TOKEN }}
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -228,41 +267,82 @@ jobs:
           --group-add 1 \
           --group-add 2 \
           -v /scratch:/scratch \
-          -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e QUARK_RELEASE=TRUE \
+          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1 \
           ${{ env.DOCKER_IMAGE }} \
-          bash -c "cd ${GITHUB_WORKSPACE}/docs && ./build_docs_with_conda.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.HARDWARE_TYPE }}"
+          bash -c "cd ${GITHUB_WORKSPACE}/quark-local-copy/docs && \
+            ${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh \
+            ${{ env.PYTHON_VERSION }} \
+            ${GITHUB_WORKSPACE}/quark-local-copy \
+            ${{ env.ONNXRUNTIME_VERSION }} \
+            ${{ env.PYTORCH_VERSION }} \
+            ${{ env.HARDWARE_TYPE }}"
 
-    - name: Deploy documentation to github.com/amd/quark-documentation
-      env:
-        GITHUB_TOKEN: ${{ secrets.QUARK_GITHUB_DOC_TOKEN }}
+    - name: Rename Quark repo's .git/ subfolder
       run: |
-        echo "Publishing quark documentation using release ${{ github.ref_type }} ${{ github.ref_name }}"
+        # Some `git` clients work with nested git repos (aka a github.com/amd/quark clone nested within internal quark repo),
+        # but this is not supported officially.
+        # Thus, we temporarily rename .git/ folder so that `git` client can manage `quark-public` within `Quark` repo folder
+        # Another way would be removing Quark/.git/ folder entirely as we don't need to work with `Quark` repo from here onwards
+        cd ${GITHUB_WORKSPACE}
+        mv .git .git.old
+    - name: Check out github.com/amd/quark
+      uses: actions/checkout@v4
+      with:
+        github-server-url: https://github.com/
+        repository: amd/quark
+        path: quark-public
+        token: ${{ secrets.QUARK_GITHUB_COM_AMD_QUARK_RW_TOKEN }}
+    - name: Deploy documentation to github.com/amd/quark
+      env:
+        GITHUB_TOKEN: ${{ secrets.QUARK_GITHUB_COM_AMD_QUARK_RW_TOKEN }}
+      run: |
+        echo "Publishing quark documentation using release ${{ github.ref_type }} ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}"
 
-        # Ensure quark-documentation has the same branch ${{ github.ref_name }} as quark and checkout to it
-        cd quark-documentation
-        if git branch -r | grep "origin/${{ github.ref_name }}"; then
-          echo "Branch ${{ github.ref_name }} exists in quark-documentation."
-          git checkout ${{ github.ref_name }}
+        # Ensure github.com/amd/quark has the same branch ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} as quark and checkout to it
+        cd quark-public
+        git fetch
+        git config --list --show-origin
+        if git branch -r | grep "origin/${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}"; then
+          echo "Branch ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} exists in github.com/amd/quark."
+          git checkout ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}
           git pull --rebase
           git submodule sync && git submodule update --init --recursive
         else
-          echo "Branch ${{ github.ref_name }} does not exist in quark-documentation."
-          git checkout -b ${{ github.ref_name }}
-          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} push origin ${{ github.ref_name }}
+          echo "Branch ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} does not exist in github.com/amd/quark."
+          git checkout -b ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}
+          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} push origin ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}
         fi
 
-        # Copy documentation source-code from <quark_git_repo>/docs to <quark-documentation>/docs
-        rm -rf docs/*
-        cp -r ../docs/_docs/* docs/
+        # Print last commit
+        git show
 
-        # Commit and push the changes to quark-documentation, if there are any changes
+        # Copy documentation source-code from <quark_git_repo>/docs to <quark-public>/docs
+        rm -rf docs/source/*
+        cp -r ../quark-local-copy/docs/_docs/* docs/source/
         git add docs
+
+        # Keep .gitignore at github.com in sync with the internal docs's .gitignore
+        if [[ -f ../quark-local-copy/docs/source/.gitignore ]]; then
+          cp -fv ../quark-local-copy/docs/source/.gitignore .
+          git add .gitignore
+        else
+          echo "No .gitignore found to sync."
+        fi
+
+        # Commit and push the changes to github.com/amd/quark, if there are any changes
         if git status --porcelain | grep -q .; then
           echo "Need to push new documentation commit."
-          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} commit -a -m "Update documentation for ${{ github.ref_name }}"
-          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} push --force origin ${{ github.ref_name }}
+          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} commit -a -m "Update documentation for ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}"
+          git -c user.name=${{ vars.QUARK_GITHUB_DOC_USERNAME }} -c user.email=${{ vars.QUARK_GITHUB_DOC_USERMAIL }} push --force origin ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}
         else
-          echo "quark-documentation is already up to date. Do not need to push."
+          echo "github.com/amd/quark is already up to date. Do not need to push."
         fi
+
+    - name: Restore Quark repo's .git/ subfolder
+      if: always()
+      run: |
+        # Rename .git.old back to .git after working with `github.com/amd/quark` repo
+        cd ${GITHUB_WORKSPACE}
+        mv .git.old .git

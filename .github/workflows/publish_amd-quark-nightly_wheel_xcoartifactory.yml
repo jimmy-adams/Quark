@@ -118,13 +118,13 @@ jobs:
         # check if there is a ${wheel_file} at the jf repository
         # e.g., jf rt s --count uai-pip-local/com/amd/quark/main/nightly/amd_quark-0.8.1.dev20250125+55dbacf4c0*.whl
         wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_file})
+        echo "Found ${wheel_count} wheels in ${ARTIFACTORY_DIR}/ with name ${base_name}"
+        echo "must_overwrite_wheel=${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }}"
 
-        # only upload wheel if it doesn't exist or overwrite is enabled
-        # ${{ inputs.overwrite_wheel || false }} is needed to set false by default on SCHEDULE runs (https://stackoverflow.com/questions/72539900/schedule-trigger-github-action-workflow-with-input-parameters)
-        if [[ ${wheel_count} -gt 0 && ${{ inputs.overwrite_wheel || false }} ]]; then
+        if [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }} == true ]]; then
           echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${wheel_file}"
           jf rt del ${ARTIFACTORY_DIR}/${wheel_file} --quiet
-        elif [[ ${wheel_count} -gt 0 && ! ${{ inputs.overwrite_wheel || false }} ]]; then
+        elif [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }} == false ]]; then
           echo "${ARTIFACTORY_DIR}/${wheel_file} already exist and overwrite_wheel is False. Aborting upload!"
           exit 1
         fi

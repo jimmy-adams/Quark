@@ -14,6 +14,7 @@
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 #
 import os
+import re
 import sys
 import urllib.parse
 from datetime import datetime
@@ -23,9 +24,14 @@ from dataclasses import is_dataclass
 sys.path.insert(0, os.path.abspath('_ext'))
 sys.path.insert(0, os.path.abspath('docs'))
 
-def get_version_from_file():
-    with open('version.txt', 'r') as f:
-        return f.read().strip()
+def get_version_from_file(version_file, full=True):
+    with open(version_file, 'r') as f:
+        version = f.read().strip()
+        if full:
+            return version
+        match = re.search(r"(\d+)(\.\d+)+", version)
+        return match.group(0)
+
 # -- Project information -----------------------------------------------------
 
 project = 'AMD Quark'
@@ -33,9 +39,10 @@ copyright = '2024, Advanced Micro Devices, Inc'
 author = 'Advanced Micro Devices, Inc'
 
 # The short X.Y version
-version = '.'.join(get_version_from_file().split('.')[:2])
+version = get_version_from_file(os.path.join('..', '..', 'quark', 'version.txt'), full=False)
 # The full version, including alpha/beta/rc tags
-release = get_version_from_file()
+release = get_version_from_file(os.path.join('..', '..', 'quark', 'version.txt'), full=True)
+# The short X.Y version
 html_last_updated_fmt = datetime.now().strftime('%b %d, %Y')
 
 # -- General configuration ---------------------------------------------------
@@ -48,12 +55,13 @@ html_last_updated_fmt = datetime.now().strftime('%b %d, %Y')
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
 extensions = [
+    'autoapi.extension',
     'breathe',
     'myst_nb',
     'notfound.extension',
     'quark_version_substitution',
-    'quark_autoapi_build',
     'quark_jupyter_notebook_build',
+    'sphinx.ext.autodoc',
     'sphinx.ext.coverage',
     'sphinx.ext.doctest',
     'sphinx.ext.githubpages',
@@ -65,22 +73,12 @@ extensions = [
     'sphinx.ext.viewcode',
 ]
 
-generate_autoapi_docs = "QUARK_SPHINX_BUILD_SKIP_AUTOAPI" not in os.environ or os.environ["QUARK_SPHINX_BUILD_SKIP_AUTOAPI"].lower() in ("0", "false", "off")
-if generate_autoapi_docs:
-    extensions.append('sphinx.ext.autodoc')
-
-if "READTHEDOCS" not in os.environ:
-    # TODO: Pages from https://quark.docs.amd.com are built by readthedocs.com based on github.com/amd/quark-documentation repo
-    # which does not contain source-code, thus autoapi cannot be ran on READTHEDOCS infra
-    # Instead, we must run sphinx-build locally and submit the generated autoapi rst files to github.com/amd/quark-documentation
-    # where it will be used to build the public documentation page for Quark
-    if generate_autoapi_docs:
-        extensions.append('autoapi.extension')
-        autoapi_dirs = ['../../quark']
-        autoapi_keep_files = True
-        autoapi_add_toctree_entry = False
-        autoapi_options = ["members", "show-module-summary"]
-        autoapi_ignore = []
+# Auto API settings
+autoapi_dirs = ['../../quark']
+autoapi_keep_files = True
+autoapi_add_toctree_entry = False
+autoapi_options = ["members", "show-module-summary"]
+autoapi_ignore = []
 
 FACTORY_TYPES = {"typing.List": "[]", "typing.Dict": "{}", "str": "''"}
 
@@ -154,7 +152,7 @@ breathe_projects = {
 pdf_documents = [('index', u'', u'', u'AMD, Inc.'),]
 
 # Configure 'Edit on GitHub' extension
-edit_on_github_project = '/amd/quark-documentation'
+edit_on_github_project = '/amd/quark'
 edit_on_github_branch = 'main/docs'
 
 # Add any paths that contain templates here, relative to this directory.
@@ -163,9 +161,7 @@ templates_path = ['_templates']
 # Expand/Collapse functionality
 def setup(app):
     app.add_css_file('custom.css')
-
-    if generate_autoapi_docs:
-        app.connect("autodoc-process-signature", fix_signature)
+    app.connect("autodoc-process-signature", fix_signature)
 
 # The master toctree document.
 master_doc = 'index'
@@ -181,15 +177,9 @@ language = 'en'
 # directories to ignore when looking for source files.
 # This patterns also effect to html_static_path and html_extra_path
 exclude_patterns = ['include', 'api_rst', '_build', 'Thumbs.db', '.DS_Store', '**.ipynb_checkpoints']
-nitpicky = True
-
-# 'autoapi' pages are included on main index.rst by a sphinx extension (docs/source/_ext/quark_autoapi_build.py)
-# This is hacky, but needed to allow QUARK_SPHINX_BUILD_SKIP_AUTOAPI=1 to pass without warnings during sphinx-build
-# that would the build to fail  when QUARK_DOC_FAIL_ON_WARNING=1
-if not generate_autoapi_docs:
-    exclude_patterns += ['autoapi']
-
 exclude_patterns.append('*autoapi/quark/index.rst')
+
+nitpicky = True
 
 # The name of the Pygments (syntax highlighting) style to use.
 pygments_style = 'sphinx'
