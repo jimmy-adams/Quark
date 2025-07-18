@@ -29,9 +29,9 @@ from onnxruntime.quantization.operators.where import QDQWhere, QLinearWhere
 from onnxruntime.quantization.quant_utils import QuantizationMode
 from typing import Union, Any
 
-from .operators.vai_ops.hardsigmoid import QDQHardSigmoid
-from .operators.vai_ops.layernorm import QDQLayerNorm
-from .operators.vai_ops.prelu import QDQPRelu
+from .operators.quant_ops.hardsigmoid import QDQHardSigmoid
+from .operators.quant_ops.layernorm import QDQLayerNorm
+from .operators.quant_ops.prelu import QDQPRelu
 from .quant_utils import is_ort_version_below
 
 CommonOpsRegistry = {
@@ -99,7 +99,7 @@ QDQRegistry["InstanceNormalization"] = QDQNormalization
 QDQRegistry["LayerNormalization"] = QDQLayerNorm
 
 if is_ort_version_below("1.18.0"):
-    from .operators.vai_ops.softmax import QDQSoftmax
+    from .operators.quant_ops.softmax import QDQSoftmax
     QDQRegistry["Softmax"] = QDQSoftmax
 
 NPUCnnRegistry = {

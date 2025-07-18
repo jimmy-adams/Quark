@@ -37,17 +37,13 @@ from .quant_utils import (
     __producer__,
     __version__,
     ExtendedQuantType,
-    FIX_OP_NAME,
-    FIX_OP_DEFAULT_ATTRS,
     COP_BFP_OP_NAME,
     BFP_OP_DEFAULT_ATTRS,
     COP_MX_OP_NAME,
     MX_OP_DEFAULT_ATTRS,
-    VAI_DOMAIN,
     COP_DOMAIN,
     COP_QUANT_OP_NAME,
     COP_DEQUANT_OP_NAME,
-    ONNX_WBIT_QTYPES_LIST,
     ONNX_FP_QTYPES_LIST,
     ONNX_BFP_QTYPES_LIST,
     get_annotate_tensors,
@@ -1241,37 +1237,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             return True
         return False
 
-    '''
-    def _create_fn_nodes(self,
-                         q_input: Any,
-                         dq_output: Any,
-                         dequant_node_name: str,
-                         scale_name: str,
-                         zp_name: str,
-                         axis: Any = None) -> None:
-        """
-        create fix_neuron node
-        """
-        fix_neuron_node = onnx.helper.make_node(
-            FIX_OP_NAME,
-            [q_input, scale_name, zp_name],
-            [dq_output],
-            dequant_node_name,
-            axis=axis,
-            domain=VAI_DOMAIN,
-        )
-        bit_width = onnx.helper.make_attribute("bit_width", "8")
-        fix_neuron_node.attribute.append(bit_width)
-
-        scale = find_by_name(scale_name, self.model.initializer())
-        scale = scale.float_data[0]
-        pos = int(np.rint(-np.log2(scale)))
-        pos_attr = onnx.helper.make_attribute("pos", str(pos))
-        fix_neuron_node.attribute.append(pos_attr)
-
-        self.model.add_nodes([fix_neuron_node])
-    '''
-
     def _fn_name_and_attrs(self, qType: Any) -> tuple[str, Dict[str, Any]]:
         if qType == ExtendedQuantType.QBFP:
             fn_name = COP_BFP_OP_NAME
@@ -1279,17 +1244,12 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             # Get attributes for custom BFP ops
             if self.extra_options is not None and "BFPAttributes" in self.extra_options:
                 fn_attrs.update(self.extra_options["BFPAttributes"])
-        elif qType == ExtendedQuantType.QMX:
+        else:
             fn_name = COP_MX_OP_NAME
             fn_attrs = copy.deepcopy(MX_OP_DEFAULT_ATTRS)
             # Get attributes for custom MX ops
             if self.extra_options is not None and "MXAttributes" in self.extra_options:
                 fn_attrs.update(self.extra_options["MXAttributes"])
-        else:
-            fn_name = FIX_OP_NAME
-            fn_attrs = {
-                **FIX_OP_DEFAULT_ATTRS,
-            }
         return fn_name, fn_attrs
 
     def _create_fn_nodes(self, q_input: Any, dq_output: Any, dequant_node_name: str, scale_name: str, zp_name: str,
@@ -1309,45 +1269,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             fix_neuron_node.attribute.append(onnx.helper.make_attribute(k, v))
 
         self.model.add_nodes([fix_neuron_node])
-
-    def _create_pof2qdq_nodes(self,
-                              q_input: Any,
-                              q_output: Any,
-                              quant_node_name: str,
-                              dq_input: Any,
-                              dq_output: Any,
-                              dequant_node_name: str,
-                              scale_name: str,
-                              zp_name: str,
-                              axis: Any = None) -> None:
-        qlinear_node = onnx.helper.make_node(
-            QUANT_OP_NAME,
-            [q_input, scale_name, zp_name],
-            [q_output],
-            quant_node_name,
-            axis=axis,
-            domain=VAI_DOMAIN,
-        )
-        dequant_node = onnx.helper.make_node(
-            DEQUANT_OP_NAME,
-            [dq_input, scale_name, zp_name],
-            [dq_output],
-            dequant_node_name,
-            axis=axis,
-            domain=VAI_DOMAIN,
-        )
-        bit_width = onnx.helper.make_attribute("bit_width", "8")
-
-        scale = find_by_name(scale_name, self.model.initializer())
-        scale = scale.float_data[0]
-        pos = int(np.rint(-np.log2(scale)))
-        pos_attr = onnx.helper.make_attribute("pos", str(pos))
-
-        qlinear_node.attribute.append(bit_width)
-        qlinear_node.attribute.append(pos_attr)
-        dequant_node.attribute.append(bit_width)
-        dequant_node.attribute.append(pos_attr)
-        self.model.add_nodes([qlinear_node, dequant_node])
 
     def _create_customqdq_nodes(self,
                                 q_input: Any,
@@ -1420,53 +1341,27 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             )
         elif self.add_qdq_pair_to_weight:
             weight_quant_output = add_quant_output_suffix(weight_name)
-            if zp_type in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
-                self._create_customqdq_nodes(
-                    weight_name,
-                    weight_quant_output,
-                    add_quant_suffix(weight_name),
-                    weight_quant_output,
-                    weight_dequant_output,
-                    add_dequant_suffix(weight_name),
-                    scale_name,
-                    zp_name,
-                    axis,
-                )
-            else:
-                self._create_pof2qdq_nodes(
-                    weight_name,
-                    weight_quant_output,
-                    add_quant_suffix(weight_name),
-                    weight_quant_output,
-                    weight_dequant_output,
-                    add_dequant_suffix(weight_name),
-                    scale_name,
-                    zp_name,
-                    axis,
-                )
+            self._create_customqdq_nodes(
+                weight_name,
+                weight_quant_output,
+                add_quant_suffix(weight_name),
+                weight_quant_output,
+                weight_dequant_output,
+                add_dequant_suffix(weight_name),
+                scale_name,
+                zp_name,
+                axis,
+            )
         else:
-            if zp_type in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
-                dequant_node = onnx.helper.make_node(
-                    COP_DEQUANT_OP_NAME,
-                    [q_weight_name, scale_name, zp_name],
-                    [weight_dequant_output],
-                    add_dequant_suffix(weight_name),
-                    axis=axis,
-                    domain=COP_DOMAIN,
-                )
-                self.model.add_node(dequant_node)
-            else:
-                dequant_node = onnx.helper.make_node(
-                    DEQUANT_OP_NAME,
-                    [q_weight_name, scale_name, zp_name],
-                    [weight_dequant_output],
-                    add_dequant_suffix(weight_name),
-                    axis=axis,
-                    domain=VAI_DOMAIN,
-                )
-                bit_width = onnx.helper.make_attribute("bit_width", "8")
-                dequant_node.attribute.append(bit_width)
-                self.model.add_node(dequant_node)
+            dequant_node = onnx.helper.make_node(
+                COP_DEQUANT_OP_NAME,
+                [q_weight_name, scale_name, zp_name],
+                [weight_dequant_output],
+                add_dequant_suffix(weight_name),
+                axis=axis,
+                domain=COP_DOMAIN,
+            )
+            self.model.add_node(dequant_node)
 
     def _add_fn_pair_for_activation(self, tensor_name: str, scale_name: str, zp_name: str, zp_type: Any = None) -> Any:
         if zp_type is not None:
@@ -1489,28 +1384,16 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                     self._create_fn_nodes(tensor_name, tensor_name_dequant_output_postfix, dequant_node_name_postfix,
                                           scale_name, zp_name, fn_name, fn_attrs)
                 else:
-                    if zp_type in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
-                        self._create_customqdq_nodes(
-                            tensor_name,
-                            tensor_name_quant_output_postfix,
-                            quant_node_name_postfix,
-                            tensor_name_quant_output_postfix,
-                            tensor_name_dequant_output_postfix,
-                            dequant_node_name_postfix,
-                            scale_name,
-                            zp_name,
-                        )
-                    else:
-                        self._create_pof2qdq_nodes(
-                            tensor_name,
-                            tensor_name_quant_output_postfix,
-                            quant_node_name_postfix,
-                            tensor_name_quant_output_postfix,
-                            tensor_name_dequant_output_postfix,
-                            dequant_node_name_postfix,
-                            scale_name,
-                            zp_name,
-                        )
+                    self._create_customqdq_nodes(
+                        tensor_name,
+                        tensor_name_quant_output_postfix,
+                        quant_node_name_postfix,
+                        tensor_name_quant_output_postfix,
+                        tensor_name_dequant_output_postfix,
+                        dequant_node_name_postfix,
+                        scale_name,
+                        zp_name,
+                    )
 
                 node = self.tensor_to_its_receiving_nodes[tensor_name][i]
                 self.model.replace_node_input(node, tensor_name, tensor_name_dequant_output_postfix)
@@ -1537,28 +1420,16 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                 self._create_fn_nodes(q_input, dq_output, add_dequant_suffix(tensor_name), scale_name, zp_name, fn_name,
                                       fn_attrs)
             else:
-                if zp_type in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
-                    self._create_customqdq_nodes(
-                        q_input,
-                        add_quant_output_suffix(tensor_name),
-                        add_quant_suffix(tensor_name),
-                        add_quant_output_suffix(tensor_name),
-                        dq_output,
-                        add_dequant_suffix(tensor_name),
-                        scale_name,
-                        zp_name,
-                    )
-                else:
-                    self._create_pof2qdq_nodes(
-                        q_input,
-                        add_quant_output_suffix(tensor_name),
-                        add_quant_suffix(tensor_name),
-                        add_quant_output_suffix(tensor_name),
-                        dq_output,
-                        add_dequant_suffix(tensor_name),
-                        scale_name,
-                        zp_name,
-                    )
+                self._create_customqdq_nodes(
+                    q_input,
+                    add_quant_output_suffix(tensor_name),
+                    add_quant_suffix(tensor_name),
+                    add_quant_output_suffix(tensor_name),
+                    dq_output,
+                    add_dequant_suffix(tensor_name),
+                    scale_name,
+                    zp_name,
+                )
 
             quantized_value = QuantizedValue(
                 tensor_name,
@@ -1644,46 +1515,23 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             node_name = add_dequant_suffix(bias_name)
 
             # Keep the QDQ type of bias consistent with the weights
-            if self.weight_qType in ONNX_WBIT_QTYPES_LIST or self.use_qdq_vitis_custom_ops:
-                if quant_value.axis is not None:
-                    dequant_node = onnx.helper.make_node(
-                        COP_DEQUANT_OP_NAME,
-                        inputs,
-                        [bias_name],
-                        node_name,
-                        axis=quant_value.axis,
-                        domain=COP_DOMAIN,
-                    )
-                else:
-                    dequant_node = onnx.helper.make_node(
-                        COP_DEQUANT_OP_NAME,
-                        inputs,
-                        [bias_name],
-                        node_name,
-                        domain=COP_DOMAIN,
-                    )
-                self.model.add_node(dequant_node)
-                continue
-
             if quant_value.axis is not None:
                 dequant_node = onnx.helper.make_node(
-                    DEQUANT_OP_NAME,
+                    COP_DEQUANT_OP_NAME,
                     inputs,
                     [bias_name],
                     node_name,
                     axis=quant_value.axis,
-                    domain=VAI_DOMAIN,
+                    domain=COP_DOMAIN,
                 )
             else:
                 dequant_node = onnx.helper.make_node(
-                    DEQUANT_OP_NAME,
+                    COP_DEQUANT_OP_NAME,
                     inputs,
                     [bias_name],
                     node_name,
-                    domain=VAI_DOMAIN,
+                    domain=COP_DOMAIN,
                 )
-            bit_width = onnx.helper.make_attribute("bit_width", "8")
-            dequant_node.attribute.append(bit_width)
             self.model.add_node(dequant_node)
 
     def quantize_bias_tensor(self, bias_name: str, input_name: str, weight_name: str, beta: float = 1.0) -> None:
@@ -1700,21 +1548,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                             self.quantize_weight_tensor(bias_name)
         else:
             logger.warning(f"Expected {bias_name} to be a weight")
-
-    def _adjust_model_scale(self) -> None:
-        for node in self.model.model.graph.node:
-            if node.op_type == "DequantizeLinear" or node.op_type == "QuantizeLinear":
-                pos = None
-                for attr in node.attribute:
-                    if attr.name == "pos":
-                        pos = int(attr.s)
-                if pos is None:
-                    continue
-                new_scale = float(np.power(2., -pos))
-                for i in self.model.model.graph.initializer:
-                    if i.name == node.input[1]:
-                        if i.float_data[0] != new_scale:
-                            i.float_data[0] = new_scale
 
     def _quantize_refine(self) -> None:
         max_loop_num = 5
@@ -1754,11 +1587,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             align_reshape=align_reshape,
             adjust_bias_scale=adjust_bias_scale,
         )
-
-        if self.weight_qType in [TensorProto.INT8, TensorProto.UINT8] and self.activation_qType in [
-                TensorProto.INT8, TensorProto.UINT8
-        ] and self.use_qdq_vitis_custom_ops:
-            self._adjust_model_scale()
 
     def _simulate_transforms(self) -> None:
         convert_leaky_relu_to_dpu_version = False

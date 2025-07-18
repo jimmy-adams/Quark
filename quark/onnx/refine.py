@@ -10,11 +10,9 @@ import onnx.numpy_helper
 from onnx import NodeProto, ModelProto, TensorProto
 from typing import Any, List
 from .quant_utils import (pos2scale, scale2pos, is_node_needs_annotated, annotate_op_type, avg_pool_op_type,
-                          check_hard_sigmoid_condition, ONNXQuantizedModel, FIX_OP_NAME, QUANT_OP_TYPES,
-                          DEQUANT_OP_TYPES)
+                          check_hard_sigmoid_condition, ONNXQuantizedModel, QUANT_OP_TYPES, DEQUANT_OP_TYPES)
 
-refine_pos_op_type = [FIX_OP_NAME]
-refine_scale_op_type = QUANT_OP_TYPES + DEQUANT_OP_TYPES
+REFINE_OP_TYPES = QUANT_OP_TYPES + DEQUANT_OP_TYPES
 
 postfix = "_Output"
 
@@ -48,28 +46,18 @@ class QuantPosManager(object):
                         np.frombuffer(i.raw_data, dtype=np.float32).tolist()[0] = new_scale
 
     def get_pos(self, node: NodeProto) -> Any:
-        if node.op_type in refine_pos_op_type:
-            for attr in node.attribute:
-                if attr.name == "pos":
-                    return attr.s
-        if node.op_type in refine_scale_op_type:
+        if node.op_type in REFINE_OP_TYPES:
             return scale2pos(self.get_scale(node))
         return None
 
     def set_pos(self, node: NodeProto, new_pos: int) -> None:
-        if node.op_type in refine_pos_op_type:
-            for attr in node.attribute:
-                if attr.name == "pos":
-                    attr.s = str(new_pos).encode()
-
-        elif node.op_type in QUANT_OP_TYPES:
+        if node.op_type in QUANT_OP_TYPES:
             new_scale = pos2scale(new_pos)
             self.set_scale(node, new_scale)
             if node.output:
                 for n in self.model.model.graph.node:
                     if n.name == node.output[0].strip(postfix) and n.op_type in DEQUANT_OP_TYPES:
                         self.set_scale(node, new_scale)
-
         elif node.op_type in DEQUANT_OP_TYPES:
             new_scale = pos2scale(new_pos)
             self.set_scale(node, new_scale)
@@ -79,8 +67,7 @@ class QuantPosManager(object):
 
     def find_node_name(self, name: str) -> Any:
         for node in self.model.model.graph.node:
-            if len(node.output
-                   ) > 0 and node.output[0] == name and node.op_type in refine_pos_op_type + refine_scale_op_type:
+            if len(node.output) > 0 and node.output[0] == name and node.op_type in REFINE_OP_TYPES:
                 return node.name
         return None
 
@@ -115,19 +102,14 @@ class QuantPosManager(object):
 
     def get_pos_by_name(self, name: str) -> Any:
         for node in self.model.model.graph.node:
-            if node.op_type in refine_pos_op_type and node.name == name:
-                for attr in node.attribute:
-                    if attr.name == "pos":
-                        return int(attr.s), node
-            elif node.op_type in refine_scale_op_type and node.name == name:
+            if node.op_type in REFINE_OP_TYPES and node.name == name:
                 return self.get_pos(node), node
 
         return None, None
 
     def find_o_name(self, o_name: str) -> Any:
         for node in self.model.model.graph.node:
-            if (len(node.input) >= 1 and node.input[0] == o_name
-                    and node.op_type in refine_pos_op_type + refine_scale_op_type):
+            if (len(node.input) >= 1 and node.input[0] == o_name and node.op_type in REFINE_OP_TYPES):
                 return node.name
         return None
 
@@ -752,7 +734,7 @@ class QuantInfoManager(object):
         self.parser = ONNXQuantizedModel(self.model.model)
 
     def get_quant_info(self, node: NodeProto) -> List[TensorProto]:
-        assert node.op_type in refine_scale_op_type
+        assert node.op_type in REFINE_OP_TYPES
 
         quant_info = [
             self.model.get_initializer(node.input[1]),
@@ -762,7 +744,7 @@ class QuantInfoManager(object):
         return quant_info
 
     def set_quant_info(self, node: NodeProto, quant_info: List[TensorProto]) -> None:
-        assert node.op_type in refine_scale_op_type
+        assert node.op_type in REFINE_OP_TYPES
 
         scale = self.model.get_initializer(node.input[1])
         scale.CopyFrom(quant_info[0])

@@ -65,9 +65,6 @@ logger = ScreenLogger(__name__)
 __producer__ = "quark.onnx"
 __version__ = '{}+{}'.format(versions, commitid)
 
-VAI_DOMAIN = "ai.onnx.contrib"  # domain for vai ops that inherited from python class
-FIX_OP_NAME = "FixNeuron"
-
 COP_DOMAIN = _COP_DOMAIN  # domain for custom ops that implemented using c api
 COP_QUANT_OP_NAME = _COP_QUANT_OP_NAME
 COP_DEQUANT_OP_NAME = _COP_DEQUANT_OP_NAME
@@ -79,17 +76,13 @@ COP_VERSION = _COP_VERSION
 
 QUANT_OP_TYPES = [QUANT_OP_NAME, COP_QUANT_OP_NAME]
 DEQUANT_OP_TYPES = [DEQUANT_OP_NAME, COP_DEQUANT_OP_NAME]
-FN_OP_TYPES = [FIX_OP_NAME, COP_BFP_OP_NAME, COP_MX_OP_NAME]
+FN_OP_TYPES = [COP_BFP_OP_NAME, COP_MX_OP_NAME]
 
 HARD_SIGMOID_SCALE = (2731. / 16384.) / (1. / 6.)
 annotate_op_type = ["Conv", "Add", "MaxPool", "AveragePool", "GlobalAveragePool", "MatMul", "Gemm", "ConvTranspose"]
 avg_pool_op_type = ["AveragePool", "GlobalAveragePool"]
 remove_qdq_op_type: List[str] = []
 
-FIX_OP_DEFAULT_ATTRS = {
-    'bit_width': 8,
-    'pos': 0,
-}
 BFP_OP_DEFAULT_ATTRS = {
     'bfp_method': "to_bfp",
     'axis': 1,
@@ -1026,7 +1019,7 @@ def dump_model(model_input: Union[str, Path, onnx.ModelProto],
     fn_node_pos = {}
     has_fixneuron = False
     for n in model.graph.node:
-        if n.op_type == FIX_OP_NAME:
+        if n.op_type == "FixNeuron":
             fn_node_pos[n.output[0]] = 2**int(n.attribute[1].s)
             has_fixneuron = True
     if not has_fixneuron:
