@@ -27,6 +27,7 @@ import inspect
 from quark.torch.quantization.utils import assert_no_nan
 from quark.torch.quantization import OCP_MXFP4Spec
 from quark.torch.kernel import mx
+from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
 
 from quark.shares.utils.log import ScreenLogger
 
@@ -94,10 +95,16 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
             # [STEP 2]: Compute and apply scale list
             module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
                                                                          self.module_kwargs, self.scaling_layers)
-            scales_list = [
-                scales for layer in module_config
-                if (scales := self._search_best_scale(self.modules[i], **layer)) is not None
-            ]
+            scales_list = []
+            for layer in module_config:
+                scales = self._search_best_scale(self.modules[i],
+                                                 **layer)  # scales: (pre_layer, layer, best_scales, best_ratio)
+                if QUARK_ALGO_DEBUG:
+                    logger.info(
+                        f"AutoSmoothQuant for layer {i}: {scales[1]}, best_ratio={scales[3]}, scales_max={scales[2].max().item()}, scales_min={scales[2].min().item()}"
+                    )
+                scales_list.append(scales[:-1])
+
             apply_scale(self.modules[i],
                         scales_list,
                         input_feat_dict=None,
@@ -115,7 +122,8 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
                              feat_dict: Dict[str, List[torch.Tensor]]) -> None:
             x = x[0]
             x = x.detach().cpu()
-            feat_dict[name].append(x)
+            if x.numel() > 0:  # for moe layer
+                feat_dict[name].append(x)
 
         input_feat: Dict[str, List[torch.Tensor]] = defaultdict(list)
         handles = []
@@ -144,7 +152,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
                            layers: List[nn.Linear],
                            inp: torch.Tensor,
                            module2inspect: Optional[nn.Module] = None,
-                           kwargs: Dict[str, Any] = {}) -> Tuple[str, Tuple[str, ...], torch.Tensor]:
+                           kwargs: Dict[str, Any] = {}) -> Tuple[str, Tuple[str, ...], torch.Tensor, float]:
         if module2inspect is None:
             assert len(layers) == 1
             module2inspect = layers[0]
@@ -158,13 +166,10 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
         # Put x on the right device
         inp = inp.to(next(module2inspect.parameters()).device)
 
-        # NOTE(bowenbao): This step is unused.
-        # [STEP 1]: Compute maximum of weight
-
-        # [STEP 2]: Compute maximum of x
+        # [STEP 1]: Compute maximum of x
         x_max = inp.abs().view(-1, inp.shape[-1]).max(0)[0]
 
-        # [STEP 3]: Compute output of module
+        # [STEP 2]: Compute output of module
         with torch.no_grad():
             forward_params = inspect.signature(module2inspect.forward).parameters
             filtered_kwargs = {
@@ -175,10 +180,10 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
             if isinstance(fp16_output, tuple):
                 fp16_output = fp16_output[0]
 
-        # [STEP 4]: Compute loss
-        best_scales = self._compute_best_scale(inp, x_max, module2inspect, layers, fp16_output, kwargs)
+        # [STEP 3]: Compute loss
+        best_scales, best_ratio = self._compute_best_scale(inp, x_max, module2inspect, layers, fp16_output, kwargs)
 
-        return (get_op_name(module, prev_op), tuple([get_op_name(module, m) for m in layers]), best_scales)
+        return (get_op_name(module, prev_op), tuple([get_op_name(module, m) for m in layers]), best_scales, best_ratio)
 
     def _compute_best_scale(
         self,
@@ -188,7 +193,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
         linears2scale: List[nn.Linear],
         fp16_output: torch.Tensor,
         kwargs: Dict[str, Any] = {},
-    ) -> torch.Tensor:
+    ) -> Tuple[torch.Tensor, float]:
         n_grid = 10
 
         org_sd = {k: v.clone() for k, v in module2inspect.state_dict().items()}
@@ -198,6 +203,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
 
         losses = []
         candidate_scales = []
+        candidate_ratios = []
 
         for i in range(n_grid):
             ratio = i / n_grid
@@ -236,15 +242,17 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
             loss = (fp16_output - int_w_output).float().abs().pow(pow_num).mean()  # NOTE: float prevents overflow
             losses.append(loss)
             candidate_scales.append(scales)
+            candidate_ratios.append(ratio)
 
             module2inspect.load_state_dict(org_sd)
 
         best_idx = torch.stack(losses).argmin().item()
         best_scales = candidate_scales[best_idx]  # type: ignore[index]
+        best_ratio = candidate_ratios[best_idx]  # type: ignore[index]
 
         assert_no_nan(best_scales, "best_scales should not contain NaN values")
 
-        return best_scales.detach()
+        return best_scales.detach(), best_ratio
 
     @torch.no_grad()
     def pseudo_quantize_tensor(

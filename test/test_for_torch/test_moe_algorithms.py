@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 #
 
+import os
+os.environ["QUARK_ALGO_DEBUG"] = "1"
 import pytest
 import sys
 import torch
@@ -16,7 +18,6 @@ from quark.shares.utils.testing_utils import torch_device
 from quark.torch.quantization import load_pre_optimization_config_from_file, load_quant_algo_config_from_file
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import FP8E4M3PerTensorSpec, Uint4PerChannelSpec, OCP_MXFP4Spec
-
 from transformers import AutoModelForCausalLM, AutoConfig, Llama4Config, Llama4ForConditionalGeneration
 
 logger = ScreenLogger(__name__)

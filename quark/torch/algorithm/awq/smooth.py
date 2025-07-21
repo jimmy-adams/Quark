@@ -22,6 +22,11 @@ from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_laye
 from quark.torch.algorithm.utils.utils import get_num_attn_heads_from_model
 from quark.torch.quantization.utils import clear_memory
 from tqdm import tqdm
+from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
+
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import SmoothQuantConfig
 
@@ -61,10 +66,18 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
             assert self.scaling_layers is not None
             module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
                                                                          self.module_kwargs, self.scaling_layers)
-            scales_list = [
-                scales for layer in module_config
-                if (scales := self._search_best_scale(self.modules[i], act_scales, **layer)) is not None
-            ]
+            scales_list = []
+            for layer in module_config:
+                scales = self._search_best_scale(self.modules[i], act_scales,
+                                                 **layer)  # scales: (pre_layer, layer, best_scales)
+                if scales is not None:
+                    if QUARK_ALGO_DEBUG:
+                        logger.info(
+                            f"SmoothQuant for layer {i}: {scales[1]}, scales_max={scales[2].max().item()}, scales_min={scales[2].min().item()}"
+                        )
+                    scales_list.append(scales)
+                else:
+                    logger.warning(f"SmoothQuant is skipped for layer {i}: {scales[1]}!")
             apply_scale(self.modules[i],
                         scales_list,
                         input_feat_dict=None,

@@ -28,6 +28,7 @@ import math
 import os
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
+from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
 
 __all__ = ["AwqProcessor"]
 logger = ScreenLogger(__name__)
@@ -82,10 +83,17 @@ class AwqProcessor(BaseAlgoProcessor):
             # [STEP 2]: Compute and apply scale list
             module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
                                                                          self.module_kwargs, self.scaling_layers)
-            scales_list = [
-                scales for layer in module_config
-                if (scales := self._search_best_scale(self.modules[i], **layer)) is not None
-            ]
+            scales_list = []
+            for layer in module_config:
+                scales = self._search_best_scale(self.modules[i],
+                                                 **layer)  # scales: (pre_layer, layer, best_scales, best_ratio)
+                if scales is not None:
+                    if QUARK_ALGO_DEBUG:
+                        logger.info(
+                            f"AWQ for layer {i}: {scales[1]}, best_ratio={scales[3]}, scales_max={scales[2].max().item()}, scales_min={scales[2].min().item()}"
+                        )
+                    scales_list.append(scales[:-1])
+
             apply_scale(self.modules[i],
                         scales_list,
                         input_feat_dict=input_feat,
@@ -121,7 +129,7 @@ class AwqProcessor(BaseAlgoProcessor):
                            layers: List[nn.Linear],
                            inp: torch.Tensor,
                            module2inspect: Optional[nn.Module] = None,
-                           kwargs: Dict[str, Any] = {}) -> Tuple[str, Tuple[str, ...], torch.Tensor]:
+                           kwargs: Dict[str, Any] = {}) -> Tuple[str, Tuple[str, ...], torch.Tensor, float]:
         if module2inspect is None:
             assert len(layers) == 1
             module2inspect = layers[0]
@@ -169,9 +177,10 @@ class AwqProcessor(BaseAlgoProcessor):
                 fp16_output = fp16_output[0]
 
         # [STEP 4]: Compute loss
-        best_scales = self._compute_best_scale(inp, w_max, x_max, module2inspect, layers, fp16_output, kwargs)
+        best_scales, best_ratio = self._compute_best_scale(inp, w_max, x_max, module2inspect, layers, fp16_output,
+                                                           kwargs)
 
-        return (get_op_name(module, prev_op), tuple([get_op_name(module, m) for m in layers]), best_scales)
+        return (get_op_name(module, prev_op), tuple([get_op_name(module, m) for m in layers]), best_scales, best_ratio)
 
     @torch.no_grad()
     def _compute_loss(
@@ -202,7 +211,7 @@ class AwqProcessor(BaseAlgoProcessor):
                             module2inspect: nn.Module,
                             linears2scale: List[nn.Linear],
                             fp16_output: torch.Tensor,
-                            kwargs: Dict[str, Any] = {}) -> torch.Tensor:
+                            kwargs: Dict[str, Any] = {}) -> Tuple[torch.Tensor, float]:
 
         n_grid = 20
         best_ratio = -1.0
@@ -276,7 +285,7 @@ class AwqProcessor(BaseAlgoProcessor):
 
         assert best_scales is not None
         assert_no_nan(best_scales, message="best_scales contains NaN!")
-        return best_scales.detach().cpu()
+        return best_scales.detach().cpu(), best_ratio
 
     @torch.no_grad()
     def _search_best_clip(self, named_linears: Dict[str, nn.Linear],
@@ -363,7 +372,8 @@ class AwqProcessor(BaseAlgoProcessor):
                              feat_dict: Dict[str, List[torch.Tensor]]) -> None:
             x = x[0]
             x = x.detach().cpu()
-            feat_dict[name].append(x)
+            if x.numel() > 0:  # for moe layer
+                feat_dict[name].append(x)
 
         input_feat: Dict[str, List[torch.Tensor]] = defaultdict(list)
         handles = []

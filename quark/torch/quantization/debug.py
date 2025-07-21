@@ -41,6 +41,8 @@ QUARK_GRAPH_DEBUG = os.environ.get("QUARK_GRAPH_DEBUG", "0") == "1"
 # Available: "hip", "triton". Default is "hip".
 QUARK_MXFP4_IMPL = os.environ.get("QUARK_MXFP4_IMPL", "hip")
 
+QUARK_ALGO_DEBUG = os.environ.get("QUARK_ALGO_DEBUG", "0") == "1"
+
 
 def weight_stats_hook(module: FakeQuantizeBase, args: Tuple[Any, ...], output: torch.Tensor, module_name: str,
                       log_dir: str, n_bins: int, stats: Dict[str, Any]) -> None:
