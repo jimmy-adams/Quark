@@ -35,7 +35,7 @@ export_onnx_list = [
     ('Facebook_Opt_125m', 'w_int8_per_tensor_percentile'),
     ('Facebook_Opt_125m', 'w_uint4_per_channel_asym'),
     ('Facebook_Opt_125m', 'w_uint4_per_channel_sym'),
-    ('Facebook_Opt_125m', 'w_uint4_per_group_sym'),
+    ('Facebook_Opt_125m', 'w_uint4_per_group_asym'),
     ('Facebook_Opt_125m', 'w_uint8_per_tensor_mse'),
     ('Facebook_Opt_125m', 'w_uint8_per_tensor_percentile')
 ]
@@ -74,7 +74,7 @@ export_qsafetensors_list = [
     ('Facebook_Opt_125m', 'w_int8_per_tensor_percentile'),
     ('Facebook_Opt_125m', 'w_uint4_per_channel_asym'),
     ('Facebook_Opt_125m', 'w_uint4_per_channel_sym'),
-    ('Facebook_Opt_125m', 'w_uint4_per_group_sym'),
+    ('Facebook_Opt_125m', 'w_uint4_per_group_asym'),
     ('Facebook_Opt_125m', 'w_uint8_per_tensor_mse'),
     ('Facebook_Opt_125m', 'w_uint8_per_tensor_percentile')
 ]

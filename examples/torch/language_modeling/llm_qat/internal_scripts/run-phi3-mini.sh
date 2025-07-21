@@ -55,7 +55,7 @@ else
     echo "No need to install torch 2.6.0"
 fi
 
-for evaluate steps
+# for evaluate steps
 pip install -r ../llm_eval/requirements.txt
 pip install -r requirements.txt
 pip install pillow
