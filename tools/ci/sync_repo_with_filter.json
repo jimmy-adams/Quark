@@ -17,6 +17,7 @@
         "setup.py"
     ],
     "exclude_patterns": [
-        "examples/**/internal_scripts"
+        "examples/**/internal_scripts",
+        "quark/contrib/README.md"
     ]
 }
