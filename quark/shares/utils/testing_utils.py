@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+import importlib.metadata
 import os
 import sys
 import unittest
@@ -135,6 +136,18 @@ def retry_flaky_test(max_attempts: int = 5):  # type: ignore
         return wrapper
 
     return decorator
+
+
+def skip_if_amd_quark_nightly_wheel_is_installed(test_case: Any) -> Any:  # pragma: no cover
+    """Decorator marking a test that require non-nightly amd-quark packages."""
+
+    is_not_nightly_package = True
+    try:
+        importlib.metadata.metadata('amd-quark') is not None
+    except importlib.metadata.PackageNotFoundError:
+        is_not_nightly_package = False
+
+    return unittest.skipUnless(is_not_nightly_package, "test requires official `amd-quark` package")(test_case)
 
 
 class PatchEverywhere:

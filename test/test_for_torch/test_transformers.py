@@ -8,6 +8,8 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 import huggingface_hub
 
 from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
+from quark.shares.utils.testing_utils import skip_if_amd_quark_nightly_wheel_is_installed
+
 
 """
 Reference reproduction:
@@ -53,6 +55,8 @@ and logits before export are saved identically:
 """
 
 
+# `transformers` checks whether `amd-quark` (not `amd-quark-nightly`) is installed and raises an error if not found
+@skip_if_amd_quark_nightly_wheel_is_installed
 @pytest.mark.parametrize("model_id", [
     pytest.param(model_id, id=model_id) for model_id in ["amd-quark/llama-tiny-w-int8-per-tensor", "amd-quark/llama-tiny-w-fp8-a-fp8-o-fp8", "amd-quark/llama-tiny-w-fp8-a-fp8", "amd-quark/llama-tiny-int4-per-group-sym", "amd-quark/llama-small-int4-per-group-sym-awq", "amd-quark/llama-tiny-w-int8-b-int8-per-tensor"]
 ])

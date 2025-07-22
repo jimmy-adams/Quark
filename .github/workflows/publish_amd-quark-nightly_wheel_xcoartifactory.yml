@@ -115,22 +115,23 @@ jobs:
     - name: Publish artifacts binaries
       run: |
         wheel_file=${{ steps.build_nightly_wheel.outputs.wheel_filename }}
-        # check if there is a ${wheel_file} at the jf repository
-        # e.g., jf rt s --count uai-pip-local/com/amd/quark/main/nightly/amd_quark-0.8.1.dev20250125+55dbacf4c0*.whl
-        wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_file})
-        echo "Found ${wheel_count} wheels in ${ARTIFACTORY_DIR}/ with name ${base_name}"
+        wheel_name=$(basename ${wheel_file})
+        # check if there is a ${wheel_name} at the jf repository
+        # e.g., jf rt s --count uai-pip-local/amd-quark-nightly/amd_quark-0.10.dev20250722*.whl
+        wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_name})
+        echo "Found ${wheel_count} wheels in ${ARTIFACTORY_DIR}/ with name ${wheel_name}"
         echo "must_overwrite_wheel=${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }}"
 
         if [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }} == true ]]; then
-          echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${wheel_file}"
-          jf rt del ${ARTIFACTORY_DIR}/${wheel_file} --quiet
+          echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${wheel_name}"
+          jf rt del ${ARTIFACTORY_DIR}/${wheel_name} --quiet
         elif [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }} == false ]]; then
-          echo "${ARTIFACTORY_DIR}/${wheel_file} already exist and overwrite_wheel is False. Aborting upload!"
+          echo "${ARTIFACTORY_DIR}/${wheel_name} already exist and overwrite_wheel is False. Aborting upload!"
           exit 1
         fi
 
-        echo "Uploading ${ARTIFACTORY_DIR}/${wheel_file}"
-        jf rt upload  --flat --recursive=false 'output_whl/*whl' ${ARTIFACTORY_DIR}/
+        echo "Uploading ${ARTIFACTORY_DIR}/${wheel_name}"
+        jf rt upload  --flat --recursive=false ${wheel_file} ${ARTIFACTORY_DIR}/
 
     - name: Unit test to validate generated wheel
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!

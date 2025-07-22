@@ -155,7 +155,6 @@ unit_test() {
             mv .coverage .coverage_torch
         elif [[ "${test_quark_component}" == "onnx" || "${test_quark_component}" == "all" ]]; then
             # TODO: Enable $debug mode for ONNX part based on input ${debug}
-
             echo "Running ONNX tests which require at most 1 GPU..."
             pytest -s \
                    --cov-config=setup.cfg \
@@ -166,6 +165,7 @@ unit_test() {
                    -m "not require_dual_gpu" \
                    --durations=0 \
                    test_for_onnx/
+
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 echo "Running ONNX tests which require at least 2 GPUs..."
@@ -375,14 +375,17 @@ conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_versi
 # set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version>
 set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
 if [[ -n "${run_code_coverage}" && ("${run_code_coverage}" == "1" || "${run_code_coverage}" == "true" || "${run_code_coverage}" == "yes") ]]; then
+    echo "Installing Quark from source in editable mode with code-coverage analysis..."
     install_quark_from_current_src "true" ${workspace_root_dir}
 elif [[ -n "${path_or_url_to_quark_wheel}" ]]; then
+    echo "Installing Quark from local wheel without code-coverage analysis..."
     if ! is_path "${path_or_url_to_quark_wheel}"; then
         echo "${path_or_url_to_quark_wheel} is not a valid quark file path or url."
         exit 1
     fi
     install_quark_from_wheel_file ${path_or_url_to_quark_wheel}
 else
+    echo "Installing Quark from source without code-coverage analysis..."
     install_quark_from_current_src "false" ${workspace_root_dir}
 fi
 verify_quark_basic_import
