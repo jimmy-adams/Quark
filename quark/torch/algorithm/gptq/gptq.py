@@ -8,7 +8,6 @@
 from __future__ import annotations
 import math
 import copy
-from collections import OrderedDict
 import os
 import time
 from typing import Any, Callable, List, Optional, Tuple, TYPE_CHECKING, Dict
@@ -613,15 +612,6 @@ class GptqProcessor(BaseAlgoProcessor):
             full = get_named_quant_linears(layer)
             assert self.inside_layer_modules is not None
             inside_layer_modules: List[str] = self.inside_layer_modules
-
-            full_copy = OrderedDict()
-            for key, value in full.items():
-                if key.endswith(".module"):
-                    new_key = key[:-len(".module")]
-                else:
-                    new_key = key
-                full_copy[new_key] = value
-            full = copy.copy(full_copy)
 
             # inside_layer_modules: ['self_attn.k_proj', 'down_proj', ...]
             for names in inside_layer_modules:
