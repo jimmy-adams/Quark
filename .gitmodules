@@ -1,0 +1,3 @@
+[submodule "quark/contrib/onnx_utils"]
+	path = quark/contrib/onnx_utils/onnx_utils
+	url = https://gitenterprise.xilinx.com/varunsh/onnx_utils.git
