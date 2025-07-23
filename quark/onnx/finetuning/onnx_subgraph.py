@@ -62,9 +62,17 @@ class Subgraph(object):
         self.device = self.providers[0][:-len("ExecutionProvider")]
         self.origin_launch_mode: Optional[str] = None
         if 'CUDAExecutionProvider' in self.providers:
-            # To avoid the randomness of CUDAEP
-            self.origin_launch_mode = os.environ.get('CUDA_LAUNCH_BLOCKING')
-            os.environ['CUDA_LAUNCH_BLOCKING'] = '1'
+            torch_devices = extra_options.get('FastFinetune', {}).get('OptimDevice', 'cpu').lower()
+            if torch_devices.startswith('cuda') and len(torch_devices) > 6:
+                # Multiple devices will be used for fine-tuning using data parallelism,
+                # to prevent thread deadlocks, here we cannot set CUDA_LAUNCH_BLOCKING to 1.
+                # In this case, the result of onnx model inference will have randomness.
+                logger.warning("Inference results may vary slightly due to randomness introduced "
+                               "by running onnx models with CUDA execution provider on GPU")
+            else:
+                # To avoid the randomness of onnx model inference
+                self.origin_launch_mode = os.environ.get('CUDA_LAUNCH_BLOCKING')
+                os.environ['CUDA_LAUNCH_BLOCKING'] = '1'
 
         self.qbatch_size = get_batch_size(self.quant_model)
         if self.dynamic_batch:
@@ -109,7 +117,7 @@ class Subgraph(object):
             # In this mode, input data of each laye can be obtained in parallel,
             # which is faster but hurts the accuracy because it ignores the
             # parameters that have been optimized
-            logger.warning("Parallel fast finetuning, this will be faster but will have slightly impact on accuracy")
+            logger.warning("Parallel fine-tuning, this will be faster but will have slightly impact on accuracy")
             self.q_input_data = self.get_q_input_data_in_parallel()
             self.q_input_data_list = list(self.q_input_data.values())
 
@@ -126,7 +134,7 @@ class Subgraph(object):
             elif 'CUDAExecutionProvider' in available_providers:
                 providers = ['CUDAExecutionProvider']
             else:
-                logger.warning("No GPUEPs available in current ORT version, falling back to CPU")
+                logger.warning("No GPU EPs available in current ORT version, falling back to CPU")
 
             # If users only filled in 'cuda', then there is no need to specify the device id
             if len(self.ort_infer_device) > 5:
@@ -138,6 +146,8 @@ class Subgraph(object):
                         provider_options = [{'device_id': ids}]
 
             if provider_options is not None and len(provider_options) > 1:
+                logger.warning(f"Multiple devices {self.ort_infer_device} have been specified for inference,"
+                               f" but only the first one of the {len(provider_options)} devices will be used")
                 providers = providers * len(provider_options)
 
         return providers, provider_options
