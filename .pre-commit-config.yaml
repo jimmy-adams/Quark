@@ -9,11 +9,10 @@ repos:
     hooks:
     -   id: check-added-large-files
     -   id: check-yaml
+    -   id: debug-statements
     -   id: end-of-file-fixer
         exclude: ^(docs/.*|quark/onnx/operators/custom_ops/.*)$
     -   id: mixed-line-ending
-        args: [--fix=lf]
-        exclude: ^(docs/.*|quark/onnx/operators/custom_ops/.*)$
     -   id: requirements-txt-fixer
     -   id: trailing-whitespace
         exclude: ^(docs/.*|quark/onnx/operators/custom_ops/.*)$
@@ -27,11 +26,6 @@ repos:
 
 -   repo: local
     hooks:
-    -   id: check-pdb-statement
-        name: check-pdb-statement
-        language: python
-        entry: ./tools/git_hooks_script/check_pdb/check_pdb.py
-        args: ['.']
     -   id: check-init-file
         name: check-init-file
         language: python
