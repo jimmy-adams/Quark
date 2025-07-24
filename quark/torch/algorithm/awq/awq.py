@@ -385,32 +385,13 @@ class AwqProcessor(BaseAlgoProcessor):
             model_device = torch.device("cuda")
         for i, inp in enumerate(self.inps):
             if inp is not None:
-                self.inps[i] = inp.to(model_device)
+                inp = inp.to(next(layer.parameters()).device)
         # get output as next layer's input
 
         if "kwargs" in self.module_kwargs and self.module_kwargs["kwargs"] is None:
             self.module_kwargs.pop("kwargs")
-        # run as batch size = 1, opt for oom
-        outputs = []
-        if "attention_mask" in self.module_kwargs and isinstance(self.module_kwargs["attention_mask"], torch.Tensor):
-            module_kwargs = {k: v for k, v in self.module_kwargs.items() if k != "attention_mask"}
-            for i in range(self.inps[0].size(0)):
-                input_i = self.inps[0][i].unsqueeze(0)
-                out_i = layer(input_i,
-                              attention_mask=self.module_kwargs["attention_mask"][i].unsqueeze(0),
-                              **module_kwargs)
-                if isinstance(out_i, tuple):
-                    out_i = out_i[0]
-                outputs.append(out_i)
-            output = torch.cat(outputs, dim=0)
-        else:
-            for i in range(self.inps[0].size(0)):
-                input_i = self.inps[0][i].unsqueeze(0)
-                out_i = layer(input_i, **self.module_kwargs)
-                if isinstance(out_i, tuple):
-                    out_i = out_i[0]
-                outputs.append(out_i)
-            output = torch.cat(outputs, dim=0)
+        self.layer_inps = self.inps[0]
+        output = layer(self.inps[0], **self.module_kwargs)
         self.inps = [output[0]] if isinstance(output, tuple) else [output]
 
         for h in handles:
