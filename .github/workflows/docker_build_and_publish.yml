@@ -68,6 +68,7 @@ jobs:
       quark-version: ${{ inputs.quark-version }}
       quark-from-source: ${{ inputs.quark-from-source }}
       test-runs-on: ${{ inputs.test-runs-on }}
+      tag-as-latest: false
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
       XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}

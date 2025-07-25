@@ -105,6 +105,8 @@ jobs:
       onnxruntime-version: ${{ matrix.onnxruntime-version }}
       image-name: "amd_quark"
       image-version: ${{ needs.parse_workflow_inputs.outputs.selected_image_version }}
+      tag-as-latest: true
+
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
       XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}

@@ -31,6 +31,10 @@ on:
         required: true
         type: string
         description: "Name for the new Docker image. (e.g., amd_quark)."
+      tag-as-latest:
+        required: false
+        type: boolean
+        description: "Whether to tag the image as 'latest'. `image-version` is replaced by `latest` and everything else is maintained."
       image-version:
         required: true
         type: string
@@ -81,8 +85,13 @@ jobs:
         echo docker_username=${{ secrets.XCOARTIFACTORY_USERNAME }} >> ${GITHUB_OUTPUT}
         echo docker_secret=${{ secrets.XCOARTIFACTORY_SECRET }} >> ${GITHUB_OUTPUT}
 
+        tag_as_latest_arg=""
         quark_version_arg=""
         quark_from_source_arg=""
+        if [[ ${{ inputs.tag-as-latest }} == true ]]; then
+          echo "Setting image version to 'latest'..."
+          tag_as_latest_arg="--tag-as-latest "
+        fi
         if [[ "${{ inputs.image-type }}" != "base" ]]; then
           if [[ "${{ inputs.quark-from-source }}" == "true" ]]; then
             echo "Building Quark from source..."
@@ -98,6 +107,7 @@ jobs:
         else
           echo "Skipping Quark installation..."
         fi
+        echo "tag_as_latest_arg=${tag_as_latest_arg}" >> ${GITHUB_OUTPUT}
         echo "quark_from_source_arg=${quark_from_source_arg}" >> ${GITHUB_OUTPUT}
         echo "quark_version_arg=${quark_version_arg}" >> ${GITHUB_OUTPUT}
 
@@ -127,6 +137,7 @@ jobs:
         python manage_docker_image.py \
           ${quark_from_source_arg} \
           ${quark_version_arg} \
+          ${tag_as_latest_arg} \
           --accelerator-version ${{ inputs.accelerator-version }} \
           --image-type ${{ inputs.image-type }} \
           --os-version ${{ inputs.os-version }} \
@@ -145,6 +156,7 @@ jobs:
         python manage_docker_image.py \
           ${{ steps.build_docker_image.outputs.quark_from_source_arg }} \
           ${{ steps.build_docker_image.outputs.quark_version_arg }} \
+          ${{ steps.build_docker_image.outputs.tag_as_latest_arg }} \
           --skip-build \
           --push \
           --docker-registry ${{ secrets.XCOARTIFACTORY_REGISTRY }} \

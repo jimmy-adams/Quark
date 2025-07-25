@@ -20,6 +20,11 @@ from typing import Union
 
 import json_parser
 
+def tag_docker_image(source_tag: str, destination_tag: str) -> None:
+    logger.info(f"Creating docker image tag '{destination_tag}' from '{source_tag}'...")
+    tag_command = ["docker", "tag", source_tag, destination_tag]
+    subprocess.run(tag_command, check=True)
+
 def build_docker_image(tag: str,
                        accelerator_version: str,
                        image_type: str,
@@ -207,6 +212,12 @@ def cli_parser() -> argparse.Namespace:
         default=None,
         help="Optional: Delete the all images from the registry older than the specified date using format YYYY/MM/DD. Can be used with --delete to specify a name pattern for deletion in addition to the date."
     )
+    parser.add_argument(
+        "--tag-as-latest",
+        action="store_true",
+        help="Optional. When specified, the docker image will be tagged as latest by replacing --image-version with latest."
+    )
+
     args = parser.parse_args()
     if args.delete:
         assert args.docker_registry and args.docker_username and args.docker_secret, "When --delete is specified, --docker-registry --docker-username and --docker-secret must be specified."
@@ -318,6 +329,8 @@ def main():
     else:
 
         tag = f"{args.image_name}:{args.image_version}-{args.accelerator_version.replace('-', '')}-{args.image_type}-py{args.python_version}-torch{args.pytorch_version}-onnxruntime{args.onnxruntime_version}-{args.os_version.replace('-', '')}"
+        latest_tag = f"{args.image_name}:latest-{args.accelerator_version.replace('-', '')}-{args.image_type}-py{args.python_version}-torch{args.pytorch_version}-onnxruntime{args.onnxruntime_version}-{args.os_version.replace('-', '')}"
+
         if args.save_image_name_to_file:
             with open(args.save_image_name_to_file, "w") as f:
                 f.write(tag)
@@ -344,14 +357,21 @@ def main():
                                git_token_from_env=args.git_token_from_env,
                                no_cache=args.no_cache)
             logger.info(f"Docker image '{tag}' was built successfully.")
+            if args.tag_as_latest:
+                tag_docker_image(source_tag=tag, destination_tag=latest_tag)
+                logger.info(f"Docker image '{latest_tag}' was tagged as latest successfully.")
 
         if args.push:
             logger.info(f"Pushing Docker image '{tag}'...")
             image_name = f"{args.docker_registry}/{tag}"
-            tag_command = ["docker", "tag", f"{tag}", f"{image_name}"]
-            subprocess.run(tag_command, check=True)
+            tag_docker_image(source_tag=tag, destination_tag=image_name)
             push_docker_image(image_name=image_name)
             logger.info(f"Push docker image '{tag}' to {args.docker_registry} successfully.")
+            if args.tag_as_latest:
+                latest_image_name = f"{args.docker_registry}/{latest_tag}"
+                tag_docker_image(source_tag=latest_tag, destination_tag=latest_image_name)
+                push_docker_image(image_name=latest_image_name)
+                logger.info(f"Push docker image '{latest_tag}' to {args.docker_registry} successfully.")
 
 
 if __name__ == "__main__":
