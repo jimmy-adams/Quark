@@ -70,9 +70,9 @@ Key Features
 
    Introduction to Quantization <intro.rst>
    Installation <install.rst>
-   Gettting started: Introduction <basic_usage.rst>
-   Gettting started: Quark for ONNX <onnx/basic_usage_onnx.rst>
-   Gettting started: Quark for PyTorch <pytorch/basic_usage_pytorch.rst>
+   Getting started: Introduction <basic_usage.rst>
+   Getting started: Quark for ONNX <onnx/basic_usage_onnx.rst>
+   Getting started: Quark for PyTorch <pytorch/basic_usage_pytorch.rst>
    PyTorch Examples <pytorch/pytorch_examples.rst>
    ONNX Examples <onnx/onnx_examples.rst>
 
