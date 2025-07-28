@@ -258,8 +258,8 @@ def bias_correction(fmodel_input: Union[str, Path, onnx.ModelProto],
                     quantized_data = np.asarray(quantized_data, dtype=np.int32).reshape(bias_init.dims)
                 if quantized_data is not None:
                     bias_bc = numpy_helper.from_array(quantized_data, bias_name)
-                quant_model.graph.initializer.extend([bias_bc])
-                quant_model.graph.initializer.remove(bias_init)
+                    quant_model.graph.initializer.extend([bias_bc])
+                    quant_model.graph.initializer.remove(bias_init)
     calibration_data_reader.reset_iter()
     logger.info('BiasCorrection Done...')
     return quant_model
