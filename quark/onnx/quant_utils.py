@@ -3649,3 +3649,11 @@ def eval_metrics(float_model: Union[str, Path], quant_model: Union[str, Path],
     logger.info(f"Max L2 Distance: {np.max(metric_values_l2)}")
 
     return None
+
+
+def recursive_update(base: Dict[str, Any], new: Dict[str, Any]) -> None:
+    for k, v in new.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            recursive_update(base[k], v)
+        else:
+            base[k] = v

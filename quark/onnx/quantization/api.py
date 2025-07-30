@@ -10,13 +10,15 @@ import warnings
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from pathlib import Path
-from typing import Union, Optional
+from typing import Union, Optional, List
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantize import quantize_static, quantize_dynamic
+from quark.onnx.quant_utils import recursive_update
+from .config.algorithm import AlgoConfig, SmoothQuantConfig, CLEConfig, AutoMixprecisionConfig, AdaRoundConfig, AdaQuantConfig, QuarotConfig, _algo_flag
 
 __all__ = ["ModelQuantizer"]
 
@@ -72,20 +74,25 @@ class ModelQuantizer:
                        model_input: Union[str, Path, onnx.ModelProto],
                        model_output: Optional[Union[str, Path]] = None,
                        calibration_data_reader: Optional[CalibrationDataReader] = None,
-                       calibration_data_path: Optional[str] = None) -> Optional[onnx.ModelProto]:
+                       calibration_data_path: Optional[str] = None,
+                       algorithms: Optional[List[AlgoConfig]] = None) -> Optional[onnx.ModelProto]:
         """
         Quantizes the given ONNX model and saves the output to the specified path or returns a ModelProto.
 
         :param Union[str, Path, onnx.ModelProto] model_input: Path to the input ONNX model file or a ModelProto.
         :param Optional[Union[str, Path]] model_output: Path where the quantized ONNX model will be saved. Defaults to ``None``, in which case the model is not saved but the function returns a ModelProto.
         :param Union[CalibrationDataReader, None] calibration_data_reader: Data reader for model calibration. Defaults to ``None``.
+        :param List[AlgoConfig] algorithms: List of algorithms like CLE, SmoothQuant and AdaRound. Defaults to ``None``.
 
         :return: ``None``
         """
+        algorithms = algorithms or []
         if isinstance(model_input, (str, Path)) and not os.path.exists(model_input):
             raise FileNotFoundError(f"Input model file {model_input} does not exist.")
 
         if not self.config.use_dynamic_quant:
+            for algo in algorithms:
+                recursive_update(self.config.extra_options, algo._get_config(self.config.extra_options))
             return quantize_static(model_input=model_input,
                                    model_output=model_output,
                                    calibration_data_reader=calibration_data_reader,
@@ -109,11 +116,15 @@ class ModelQuantizer:
                                    use_external_data_format=self.config.use_external_data_format,
                                    convert_fp16_to_fp32=self.config.convert_fp16_to_fp32,
                                    convert_nchw_to_nhwc=self.config.convert_nchw_to_nhwc,
-                                   include_sq=self.config.include_sq,
-                                   include_rotation=self.config.include_rotation,
-                                   include_cle=self.config.include_cle,
-                                   include_auto_mp=self.config.include_auto_mp,
-                                   include_fast_ft=self.config.include_fast_ft,
+                                   include_sq=(self.config.include_sq or _algo_flag(algorithms, SmoothQuantConfig)),
+                                   include_rotation=(self.config.include_rotation
+                                                     or _algo_flag(algorithms, QuarotConfig)),
+                                   include_cle=(self.config.include_cle or _algo_flag(algorithms, CLEConfig)),
+                                   include_auto_mp=(self.config.include_auto_mp
+                                                    or _algo_flag(algorithms, AutoMixprecisionConfig)),
+                                   include_fast_ft=(self.config.include_fast_ft
+                                                    or _algo_flag(algorithms, AdaRoundConfig)
+                                                    or _algo_flag(algorithms, AdaQuantConfig)),
                                    enable_npu_cnn=self.config.enable_npu_cnn,
                                    enable_npu_transformer=self.config.enable_npu_transformer,
                                    debug_mode=self.config.debug_mode,

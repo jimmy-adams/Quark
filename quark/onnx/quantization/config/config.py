@@ -5,12 +5,13 @@
 """Quark Quantization Config API for ONNX"""
 from __future__ import annotations
 from dataclasses import dataclass, field
-from typing import Dict, Any, List, Union, Tuple
+from typing import Dict, Any, List, Union, Tuple, Optional
 
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType, QuantFormat
 
 from quark.onnx.quant_utils import (PowerOfTwoMethod, ExtendedQuantType, ExtendedQuantFormat)
+from .algorithm import AlgoConfig
 
 
 @dataclass(eq=True)
@@ -34,6 +35,7 @@ class QuantizationConfig:
     :param Union[QuantFormat, ExtendedQuantType] quant_format: Format of quantization. Default is ``QuantFormat.QDQ``.
     :param Union[QuantType, ExtendedQuantType] activation_type: Type of quantization for activations. Default is ``QuantType.QInt8``.
     :param Union[QuantFormat, ExtendedQuantType] weight_type: Type of quantization for weights. Default is ``QuantType.QInt8``.
+    :param List[AlgoConfig] algorithms: List of algorithms like CLE, SmoothQuant and AdaRound. Default is ``None``.
     :param List[str] input_nodes: List of input nodes to be quantized. Default is ``[]``.
     :param List[str] output_nodes: List of output nodes to be quantized. Default is ``[]``.
     :param List[str] op_types_to_quantize: List of operation types to be quantized. Default is ``[]``.
@@ -67,6 +69,8 @@ class QuantizationConfig:
     quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ
     activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8
     weight_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8
+
+    algorithms: Optional[List[AlgoConfig]] = None
 
     input_nodes: List[str] = field(default_factory=list)
     output_nodes: List[str] = field(default_factory=list)

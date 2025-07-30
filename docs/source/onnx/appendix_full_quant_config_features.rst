@@ -629,10 +629,10 @@ Quantization Configuration
       -  **TargetQuantType**: (QuantType) Activation data type to be mixed in the model if 'ActTargetQuantType' is not given. Error will be raised if TargetQuantType is not specified.
       -  **ActTargetQuantType**: (QuantType) Activation data type to be mixed in the model.
          If both ActTargetQuantType and WeightTargetQuantType are not specified, the ActTargetQuantType will be same as TargetQuantType.
-         If only ActTargetQuantType is not specified, the ActTargetQuantType will be the original activation_type.
+         If only ActTargetQuantType is not specified, it will be the original activation_type.
       -  **WeightTargetQuantType**: (QuantType) Weight data type to be mixed in the model.
-         If both ActTargetQuantType and WeightTargetQuantType are not specified, the ActTargetQuantType will be same as TargetQuantType.
-         If only WeightTargetQuantType is not specified, the WeightTargetQuantType will be the original weight_type.
+         If both ActTargetQuantType and WeightTargetQuantType are not specified, the WeightTargetQuantType will be same as TargetQuantType.
+         If only WeightTargetQuantType is not specified, it will be the original weight_type.
       -  **BiasTargetQuantType**: (QuantType) Bias data type to be mixed in the model.
          If BiasTargetQuantType is not specified and Int32Bias is True, the BiasTargetQuantType will be int32.
          If BiasTargetQuantType is not specified and Int32Bias is False, the BiasTargetQuantType will be same as WeightTargetQuantType.
