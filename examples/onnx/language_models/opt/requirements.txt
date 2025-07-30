@@ -1,7 +1,6 @@
 datasets
 huggingface-hub~=0.24.5
 onnx==1.17.0
-onnxconverter-common==1.14.0
 onnxruntime~=1.21.1
 onnxruntime-genai==0.4.0
 onnxruntime_extensions>=0.4.2

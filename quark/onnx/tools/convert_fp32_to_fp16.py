@@ -37,7 +37,7 @@ It is recommended to use onnx-simplifier to remove these redundant nodes.
 '''
 
 import onnx
-from . import float16
+from onnxruntime.transformers import float16
 import onnxsim
 from argparse import ArgumentParser, Namespace
 
