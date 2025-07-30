@@ -38,7 +38,9 @@ MODEL_NAME_KV_LAYERS_MAP = {
     "dbrx": ["*Wqkv"],
     "deepseekv2v3": ["*kv_b_proj"],
     "deepseek": ["*k_proj", "*v_proj"],
-    "gemma2": ["*k_proj", "*v_proj"]
+    "gemma2": ["*k_proj", "*v_proj"],
+    "gemma3_llm": ["*k_proj", "*v_proj"],
+    "gemma3_mllm": ["*language_model.*k_proj", "*language_model.*v_proj"]
 }
 
 MODEL_NAME_Q_LAYERS_MAP = {
@@ -59,6 +61,8 @@ MODEL_NAME_Q_LAYERS_MAP = {
     "dbrx": ["*Wqkv"],
     "deepseek": "*q_proj",
     "deepseekv2v3": ["*q_a_proj", "*q_b_proj"],
+    "gemma3_llm": "*q_proj",
+    "gemma3_mllm": "*language_model.*q_proj",
 }
 
 MODEL_NAME_EXCLUDE_LAYERS_MAP = {
@@ -83,6 +87,8 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "deepseekv2v3": ["lm_head", "*self_attn*", "*mlp.gate"],  # quant mlp and moe, excluding attn
         "olmo": ["lm_head"],
         "gemma2": ["lm_head"],
+        "gemma3_llm": ["*lm_head"],
+        "gemma3_mllm": ["*vision_tower*", "*multi_modal_projector*", "*lm_head"],
         "instella": ["lm_head"],
 }
 
@@ -113,6 +119,8 @@ MODEL_NAME_PATTERN_MAP = {
         "Deepseek": "deepseek",
         "olmo": "olmo",
         "gemma2": "gemma2",
+        "Gemma3ForCausalLM": "gemma3_llm",
+        "Gemma3ForConditionalGeneration": "gemma3_mllm",
         "instella": "instella",
 }
 

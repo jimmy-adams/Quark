@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from typing import List, Dict, Any, Optional, Tuple, cast
+from typing import List, Dict, Any, Optional, Tuple, cast, Generator, Callable
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -16,19 +16,19 @@ from tqdm import tqdm
 from quark.torch.algorithm.utils.utils import clear_memory, get_num_attn_heads_from_model
 from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_quant_linears, get_moe_layers
 from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
-from quark.torch.algorithm.utils.prepare import cache_model_inps
-import functools
-from collections import defaultdict
-from quark.torch.algorithm.utils.prepare import get_layers_for_scaling, get_model_layers, init_device_map, reset_model_kv_cache
+from quark.torch.algorithm.utils.prepare import cache_model_inps, get_layers_for_scaling, get_model_layers, init_device_map, reset_model_kv_cache
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-import inspect
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
 from quark.torch.quantization.utils import assert_no_nan
-import math
-import os
+from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
-from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
+from collections import defaultdict
+from contextlib import contextmanager
+import functools
+import inspect
+import math
+import os
 
 __all__ = ["AwqProcessor"]
 logger = ScreenLogger(__name__)
@@ -167,18 +167,25 @@ class AwqProcessor(BaseAlgoProcessor):
 
         # [STEP 3]: Compute output of module
         with torch.no_grad():
-            forward_params = inspect.signature(module2inspect.forward).parameters
-            filtered_kwargs = {
-                k: v
-                for k, v in kwargs.items() if k in forward_params
-            }  # the parameters of module2inspect may or may not be the same as the decoder, so need it
-            fp16_output = module2inspect(inp, **filtered_kwargs)
+            if "attention" in module2inspect.__class__.__name__.lower():
+                with self._capture_layer_output(module2inspect) as hook_outputs:
+                    _ = module(self.inps[0], **self.module_kwargs)
+                fp16_output = hook_outputs['output']
+            else:
+                forward_params = inspect.signature(module2inspect.forward).parameters
+                filtered_kwargs = {
+                    k: v
+                    for k, v in kwargs.items() if k in forward_params
+                }  # the parameters of module2inspect may or may not be the same as the decoder, so need it
+                fp16_output = module2inspect(inp, **filtered_kwargs)
+
+            assert fp16_output is not None
             if isinstance(fp16_output, tuple):
                 fp16_output = fp16_output[0]
 
         # [STEP 4]: Compute loss
-        best_scales, best_ratio = self._compute_best_scale(inp, w_max, x_max, module2inspect, layers, fp16_output,
-                                                           kwargs)
+        best_scales, best_ratio = self._compute_best_scale(module, inp, w_max, x_max, module2inspect, layers,
+                                                           fp16_output, kwargs)
 
         return (get_op_name(module, prev_op), tuple([get_op_name(module, m) for m in layers]), best_scales, best_ratio)
 
@@ -205,6 +212,7 @@ class AwqProcessor(BaseAlgoProcessor):
         return loss / num_elements
 
     def _compute_best_scale(self,
+                            module: nn.Module,
                             x: torch.Tensor,
                             w_max: torch.Tensor,
                             x_max: torch.Tensor,
@@ -263,11 +271,18 @@ class AwqProcessor(BaseAlgoProcessor):
             scales_view = scales.view(1, -1).to(device)
 
             # W * X
-            forward_params = inspect.signature(
-                module2inspect.forward
-            ).parameters  # the parameters of module2inspect may or may not be the same as the decoder, so need it
-            filtered_kwargs = {k: v for k, v in kwargs.items() if k in forward_params}
-            int_w_output = module2inspect(x, **filtered_kwargs)
+            if "attention" in module2inspect.__class__.__name__.lower():
+                with self._capture_layer_output(module2inspect) as hook_outputs:
+                    _ = module(self.inps[0], **self.module_kwargs)
+                int_w_output = hook_outputs['output']
+            else:
+                forward_params = inspect.signature(
+                    module2inspect.forward
+                ).parameters  # the parameters of module2inspect may or may not be the same as the decoder, so need it
+                filtered_kwargs = {k: v for k, v in kwargs.items() if k in forward_params}
+                int_w_output = module2inspect(x, **filtered_kwargs)
+
+            assert int_w_output is not None
             if isinstance(int_w_output, tuple):
                 int_w_output = int_w_output[0]
 
@@ -277,6 +292,8 @@ class AwqProcessor(BaseAlgoProcessor):
                 best_error = loss
                 best_ratio = ratio
                 best_scales = scales.clone()
+
+            clear_memory()
 
         for hook in hook_list:
             hook.remove()
@@ -452,3 +469,27 @@ class AwqProcessor(BaseAlgoProcessor):
                     linear_layer = linear_layer.to(self.device)
                 self.pseudo_quantize_tensor(linear_layer.weight.data, linear_layer, get_scale_zp=True)
                 update_offload_parameter(linear_layer, "weight", linear_layer.weight)
+
+    @contextmanager
+    def _capture_layer_output(self, module: nn.Module) -> Generator[Dict[str, Any], None, None]:
+
+        class _StopForward(Exception):
+            pass
+
+        outputs: Dict[str, Any] = {}
+
+        def create_hook() -> Callable[[nn.Module, Tuple[Any, ...], Any], Optional[Any]]:
+
+            def hook(module: nn.Module, args: Tuple[Any, ...], output: Any) -> Optional[Any]:
+                outputs['output'] = output
+                raise _StopForward(output)
+
+            return hook
+
+        handle = module.register_forward_hook(create_hook())
+        try:
+            yield outputs
+        except _StopForward:
+            pass
+        finally:
+            handle.remove()

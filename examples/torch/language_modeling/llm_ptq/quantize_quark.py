@@ -44,7 +44,7 @@ def main(args: argparse.Namespace) -> None:
 
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
-    multimodal = True if model_type in ["mllama", "llama4"] else False
+    multimodal = True if model_type in ["mllama", "llama4", "gemma3_mllm"] else False
     if multimodal:
         processor = AutoProcessor.from_pretrained(args.model_dir)
         if args.model_export is not None:
@@ -246,6 +246,7 @@ if __name__ == "__main__":
 
     # Argument for evaluation
     parser.add_argument("--skip_evaluation", action='store_true')
+    parser.add_argument("--use_ppl_eval_model", action="store_true")
     parser.add_argument("--save_metrics_to_csv", action="store_true")
     parser.add_argument("--metrics_output_dir", default="metrics_output_dir", help="Output path of csv with metrics.")
     parser.add_argument("--tasks", default=None, type=str, metavar="task1,task2", help="Comma-separated list of task names or task groupings to evaluate on.")

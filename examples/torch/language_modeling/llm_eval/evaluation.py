@@ -42,10 +42,11 @@ def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_met
                               args.ppl_eval_for_kv_cache_sample_size, args.ppl_eval_for_kv_cache_patch_size,
                               main_device)
     # eval model ppl
-    else:
+    elif args.use_ppl_eval_model:
         ppl = ppl_eval(model, testenc, main_device)
         print("\n[INFO] Perplexity: {}".format(ppl.item()))
         metrics.append(['Perplexity', ppl.cpu().numpy()])
+
     # eval model mlperf_rouge
     if args.use_mlperf_rouge:
         mlperf_rouge_eval(args, model, args.model_dir, main_device, args.eval_batch_size)
@@ -56,7 +57,7 @@ def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_met
         task_eval(model, tokenizer, args.eval_batch_size, args.max_eval_batch_size, args.tasks, args.num_fewshot, args.apply_chat_template, device=main_device, multimodal=multimodal)  # batch_size: N|auto|auto:1
 
     # save result into csv
-    if save_metrics_to_csv:
+    if save_metrics_to_csv and len(metrics) > 0:
         Path(output_dir).mkdir(parents=True, exist_ok=True)
         evaluation_metrics_path = Path(output_dir, 'evaluation_metrics.csv').as_posix()
         with open(evaluation_metrics_path, mode='w', newline='') as file:
@@ -117,15 +118,18 @@ def task_eval(model: nn.Module, tokenizer: AutoTokenizer, batch_size: int = 1, m
 
     def create_from_arg_obj(cls: Type[T], arg_dict: dict, additional_config: Optional[dict] = None) -> T:
         model_obj = arg_dict.pop('pretrained')
-        tokenizer = arg_dict.pop('tokenizer')
-        model_obj = cls(pretrained=model_obj, tokenizer=tokenizer)
+        if multimodal:
+            model_obj = cls(pretrained=model_obj)
+        else:
+            tokenizer = arg_dict.pop('tokenizer')
+            model_obj = cls(pretrained=model_obj, tokenizer=tokenizer)
         return model_obj
 
     HFLM.create_from_arg_obj = classmethod(create_from_arg_obj)
     parser = setup_parser()
     parser.set_defaults(
                         model='hf-multimodal' if multimodal else 'hf',
-                        model_args={'pretrained': model, 'tokenizer': tokenizer},
+                        model_args={'pretrained': model} if multimodal else {'pretrained': model, 'tokenizer': tokenizer},
                         batch_size=batch_size,
                         max_batch_size=max_batch_size,
                         tasks=tasks,

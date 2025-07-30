@@ -37,6 +37,13 @@ def cache_model_inps(model: nn.Module, modules: nn.ModuleList,
             self.layer_args = layer_args
             self.layer_kwargs = layer_kwargs
 
+        # in case need module's attribute is explicitly needed
+        def __getattr__(self, name: str) -> Any:
+            try:
+                return super().__getattr__(name)
+            except AttributeError:
+                return getattr(self.module, name)
+
         def forward(self, *args: torch.Tensor, **kwargs: Any) -> None:
             # assume first input to forward is hidden states
             if len(args) > 0:
