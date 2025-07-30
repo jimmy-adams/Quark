@@ -4,49 +4,68 @@
 #
 '''
 ========================================================
-AMD Quark Command Line Interface
+quark-cli - AMD Quark Command Line Interface
 ========================================================
 
---------------------------------------------------------
-Notes
---------------------------------------------------------
-- help screens for subcommands come up if you move the -h to after the command name
+SYNOPSIS
+    quark-cli [SUBCOMMAND] [ARGUMENTS ...] ...
+    quark-cli onnx-ptq [ARGUMENTS ...] ...
+    quark-cli torch-ptq [ARGUMENTS ...] ...
 
-python main.py -h                -- gives main help menu and lists subparsers
-python main.py torch-llm-ptq -h  -- gives help menu for torch-llm-ptq command
+DESCRIPTION
+    quark-cli is the main command-line interface to the AMD Quark quantizer.
+    List available subcommands with:
 
---------------------------------------------------------
-Asumptions
---------------------------------------------------------
+    quark-cli -h
 
- - Quark is already installed and can be called on with #import quark
- - Same for dependencies like #import onnxruntime
+    Subcommands are followed by arguments that specify configuration options for a particular quantization recipe.
+    Moving the help option, -h, after the subcommand lists available arguments for each subcommand. e.g.
 
---------------------------------------------------------
-Example Recipes
---------------------------------------------------------
+    quark-cli torch-llm-ptq -h    Help menu for torch-llm-ptq subcommand.
 
-# Replace with input and output directories of your choice:
-MODEL_DIR=/scratch/agerdela/models/Llama-3.1-8b/
-OUTPUT_DIR=my_output_dir/
+    Recipe suggestion for different models may be found in Quark's documentation at https://quark.docs.amd.com/.
 
-# Simple Torch PTQ Perplexity eval.
-python main.py torch-llm-ptq --model_dir $MODEL_DIR --skip_quantization
+REQUIREMENTS
+    AMD Quark must already be installed in a Python environment.
 
-# MX Quantization
-python main.py torch-llm-ptq --model_dir /scratch/agerdela/models/Llama-3.1-8b/ --output_dir $OUTPUT_DIR --quant_scheme w_mxfp8 --num_calib_data 32 --group_size 32
+    pip3 install amd-quark
+
+    This requires installation of PyTorch for either CPU and GPU.
+    See https://quark.docs.amd.com/ for detailed Quark installation instructions.
+
+    Additionally, Quark-CLI has its own dependencies. From a local copy of Quark:
+
+    pip3 install -r quark/cli/requirements.txt
+
+EXAMPLES
+    Replace with input and output directories of your choice:
+
+    MODEL_DIR=dev/models/Llama-3.1-8b/
+    OUTPUT_DIR=dev/models_output/
+
+    Simple Torch PTQ Perplexity evaluation:
+
+    quark-cli torch-llm-ptq --model_dir $MODEL_DIR --skip_quantization
+
+    MX Quantization:
+
+    quark-cli torch-llm-ptq --model_dir $MODEL_DIR --output_dir $OUTPUT_DIR --quant_scheme w_mxfp8 --num_calib_data 32 --group_size 32
 '''
+
+# Note that this file doesn't have a dash in its name because it needs to be easily importable as a module.
+# The dash is retained in the name of the command however, to align with popular tools' name convention.
 
 # Gracefully handle package import, as user may not be aware of dependencies.
 try:
     import argparse
+    import sys
 except ImportError:
-    print("AMD Quark CLI dependencies need to be installed with `pip3 install -r requirements.txt`.")
+    print("AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/cli/requirements.txt`.")
     exit(1)
 
 # Subcommand parsers, defined in separate files.
-import quark.cli.onnx_ptq as onnx_ptq
-import quark.cli.torch_llm_ptq as torch_llm_ptq
+from quark.cli import onnx_ptq
+from quark.cli import torch_llm_ptq
 
 
 def get_cli_parser() -> argparse.ArgumentParser:
@@ -92,4 +111,5 @@ and feeds those forward into the appropriate subcommand's parser.
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[1:]
+    main(args)

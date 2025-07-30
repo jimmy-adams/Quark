@@ -29,12 +29,12 @@ try:
     import onnx
     from typing import List, Tuple
 except ImportError:
-    print("AMD Quark CLI dependencies need to be installed with `pip3 install -r requirements.txt`.")
+    print("AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/cli/requirements.txt`.")
     exit(1)
 
 # Gracefully handle imports, as user may not have Quark installed.
 try:
-    import quark.cli.base_cli as base_cli
+    from quark.cli import base_cli
     from quark.onnx.quantization.config.config import Config
     from quark.onnx.quantization.config.custom_config import get_default_config
     from onnxruntime.quantization import CalibrationDataReader

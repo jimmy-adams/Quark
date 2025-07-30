@@ -12,12 +12,12 @@ try:
     from transformers import AutoProcessor
     import warnings
 except ImportError:
-    print("AMD Quark CLI dependencies need to be installed with `pip3 install -r requirements.txt`.")
+    print("AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/cli/requirements.txt`.")
     exit(1)
 
 # Gracefully handle imports, as user may not have Quark installed.
 try:
-    import quark.cli.base_cli as base_cli
+    from quark.cli import base_cli
     from quark.cli.torch_llm.llm_eval.evaluation import eval_model
     from quark.cli.torch_llm.llm_ptq.configuration_preparation import get_config, get_export_config
     from quark.cli.torch_llm.llm_ptq.customized_configuration import SUPPORTED_QUANT_SCHEME
@@ -263,7 +263,7 @@ Subroutines and utilities invoked here are found under the `torch_llm/` subdirec
         """
         args = self.args
 
-        # Set Working Directory (some of the files here depend on relative paths).
+        # Set CWD - Current Working Directory (some of the files here depend on relative paths).
         abspath = os.path.abspath(__file__)
         dname = os.path.dirname(abspath)
         dname += "/torch_llm/llm_ptq/"

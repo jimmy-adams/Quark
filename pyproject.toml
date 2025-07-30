@@ -32,6 +32,9 @@ homepage = "https://github.com/amd/quark"
 issues = "https://github.com/amd/quark/issues"
 repository = "https://github.com/amd/quark.git"
 
+[project.scripts]
+quark-cli = "quark.cli.main:main"
+
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
 version = { attr = 'quark.__version__' }
