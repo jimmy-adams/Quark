@@ -25,7 +25,7 @@ jobs:
       matrix:
         python-version: ["3.12"]
         onnxruntime-version: ["1.22.0"]
-        torch-version: ["2.6.0"]
+        torch-version: ["2.7.1"]
     runs-on: [Ubuntu, ROCm]
     steps:
     - name: Check out source code

@@ -23,7 +23,7 @@ if [[ -z "${github_run_number}" ]]; then
 fi
 
 onnxruntime_version="1.19.2"
-torch_version="2.5.1"
+torch_version="2.6.0"
 
 source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir} cpu
 

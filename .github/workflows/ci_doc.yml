@@ -41,6 +41,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
   cancel-in-progress: true
 
+# TODO: Hardware type actually depends on ort vs torch combination
+env:
+  HARDWARE_TYPE: rocm-6.2.4
+
 jobs:
   parse_workflow_inputs:
     outputs:
@@ -93,7 +97,7 @@ jobs:
       matrix:
         python-version: ["3.12"]
         onnxruntime-version: ["1.22.0"]
-        torch-version: ["2.6.0"]
+        torch-version: ["2.7.1"]
     runs-on: [Ubuntu,ROCm]
     outputs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}
@@ -158,7 +162,7 @@ jobs:
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' && ! needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build }} \
-          rocm/pytorch bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} rocm-6.2"
+          rocm/pytorch bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ env.HARDWARE_TYPE }}"
       - name: Save branch name for deployment
         id: save_branch_name_for_deployment
         run: |

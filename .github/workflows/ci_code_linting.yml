@@ -11,6 +11,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event_name == 'workflow_dispatch' }}
   cancel-in-progress: true
 
+env:
+  PYTHON_VERSION: 3.12
+  ONNXRUNTIME_VERSION: 1.22.0
+  TORCH_VERSION: 2.7.1
+  HARDWARE_TYPE: rocm-6.2.4
+
 jobs:
   lint-code-with-pre-commit:
     runs-on: [ROCm]
@@ -22,9 +28,9 @@ jobs:
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
         set -e
-        python_version=3.10
-        onnxruntime_version=1.21.1
-        torch_version=2.5.1
+        python_version=${{ env.PYTHON_VERSION }}
+        onnxruntime_version=${{ env.ONNXRUNTIME_VERSION}}
+        torch_version=${{ env.TORCH_VERSION }}
         conda_env_name="quark_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
         docker run \
                 --rm \
@@ -45,8 +51,8 @@ jobs:
                 rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview \
                 bash -c "cd ${GITHUB_WORKSPACE} && \
                   git clean -fdx && \
-                  source ${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${python_version} ${GITHUB_WORKSPACE} rocm-6.2 && \
-                  set_conda ${python_version} ${conda_env_name} ${GITHUB_WORKSPACE} ${onnxruntime_version} ${torch_version} rocm-6.2 && \
+                  source ${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${python_version} ${GITHUB_WORKSPACE} ${{ env.HARDWARE_TYPE }} && \
+                  set_conda ${python_version} ${conda_env_name} ${GITHUB_WORKSPACE} ${onnxruntime_version} ${torch_version} ${{ env.HARDWARE_TYPE }} && \
                   pip install pre-commit && \
                   pre-commit run --verbose --show-diff-on-failure --color=always --all-files"
   lint-md-with-markdownlint:

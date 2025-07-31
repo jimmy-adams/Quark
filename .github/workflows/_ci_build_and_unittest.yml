@@ -66,6 +66,10 @@ on:
 
   workflow_dispatch:
 
+# TODO: Hardware type actually depends on ort vs torch combination
+env:
+  HARDWARE_TYPE: rocm-6.2.4
+
 jobs:
   build-and-test:
     runs-on: [ "${{ inputs.runs-on }}", "${{ inputs.required-cuda-devices }}_gpu_count" ]
@@ -127,10 +131,10 @@ jobs:
         docker_run_gpu_args=""
         if [[ ${{ inputs.hardware-type }} == "cpu" ]]; then
           echo "Using docker run with CPU-only support."
-        elif [[ ${{ inputs.hardware-type }} == "rocm" ]]; then
+        elif [[ ${{ inputs.hardware-type }} =~ ^rocm* ]]; then
         echo "Using docker run with ROCm support."
           docker_run_gpu_args="--group-add 1 --group-add 2 --device=/dev/kfd --device=/dev/dri"
-        elif [[ ${{ inputs.hardware-type }} == "cuda" ]]; then
+        elif [[ ${{ inputs.hardware-type }} =~ ^cuda* ]]; then
           echo "Using docker run with CUDA support."
           docker_run_gpu_args="--group-add 1 --group-add 2 --gpus all"
         fi
@@ -159,8 +163,9 @@ jobs:
                    ${{ inputs.test-quark-component}} \
                    ${{ inputs.with-code-coverage }} \
                    ${{ inputs.branch-name }} \
-                   rocm-6.2 \
+                   ${{ env.HARDWARE_TYPE }} \
                    ${{ inputs.debug }}"
+
     - name: Upload code coverage result
       if: ${{ inputs.with-code-coverage && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
       id: check_and_upload_cov

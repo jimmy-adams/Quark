@@ -37,6 +37,10 @@ on:
         type: string
         description: "Run tests marked with `@quark.testing.slow_test` when set to '1'. Skip slow tests otherwise."
 
+# TODO: Hardware type actually depends on ort vs torch combination
+env:
+  HARDWARE_TYPE: rocm-6.2.4
+
 jobs:
   run-test:
     runs-on: [ROCm, "${{ inputs.required-cuda-devices }}_gpu_count" ]
@@ -93,4 +97,4 @@ jobs:
                               ${{ inputs.test-quark-component }} \
                               ${{ inputs.with-code-coverage }} \
                               ${{ inputs.branch-name }} \
-                              rocm-6.2"
+                              ${{ env.HARDWARE_TYPE }}"

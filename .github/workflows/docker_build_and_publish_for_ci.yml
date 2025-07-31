@@ -71,7 +71,7 @@ jobs:
     - name: Select pytorch version for the new image
       id: select_pytorch_version
       run: |
-        echo "selected_pytorch_version=[${{ inputs.pytorch-version || '\"2.6.0\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "selected_pytorch_version=[${{ inputs.pytorch-version || '\"2.7.1\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_pytorch_version=$(grep 'selected_pytorch_version' ${GITHUB_OUTPUT})"
     - name: Select onnxruntime version for the new image
       id: select_onnxruntime_version

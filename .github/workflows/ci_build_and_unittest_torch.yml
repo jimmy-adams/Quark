@@ -31,7 +31,7 @@ jobs:
       matrix:
         python-version: ["3.12"]
         onnxruntime-version: ["1.22.0"]
-        torch-version: ["2.5.1"]
+        torch-version: ["2.6.0"]
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
       python-version: ${{ matrix.python-version }}
