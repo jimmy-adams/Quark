@@ -2,7 +2,7 @@ name: Nightly Main Reg
 
 on:
   workflow_run:
-    workflows: ["Publish Quark package and documentation"]
+    workflows: ["Publish amd-quark-nightly wheel package at xcoartifactory.xilinx.com (Cron)"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -38,7 +38,7 @@ jobs:
         run: |
           if [[ ${{ github.event_name }} == "workflow_run" ]]; then
             # Use workflow input to select build from source or artifactory
-            echo "is_test_from_source=false" >> ${GITHUB_OUTPUT}
+            echo "is_test_from_source=true" >> ${GITHUB_OUTPUT}
           else
             echo "is_test_from_source=${{ inputs.test_from_source }}" >> ${GITHUB_OUTPUT}
           fi
