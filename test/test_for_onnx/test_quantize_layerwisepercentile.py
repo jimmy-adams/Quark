@@ -11,11 +11,10 @@ import onnxruntime
 
 from pathlib import Path
 from onnxruntime.quantization import CalibrationDataReader
-from quark.onnx import ModelQuantizer
+from quark.onnx import ModelQuantizer, LayerWiseMethod
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
 from quark.shares.utils.testing_utils import use_temporary_directory
-from quark.onnx.calibrate import LayerWiseMethod
 
 input_tensor = np.array([[[[0.26921557, 0.79500909, 0.6102178, 0.04375664],
                            [0.06221361, 0.98258356, 0.38635129, 0.06492238],

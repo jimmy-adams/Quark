@@ -10,8 +10,7 @@ import onnxruntime as ort
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 from quark.onnx.quantization.config import (Config, get_default_config)
-from quark.onnx.quant_utils import (PowerOfTwoMethod, ExtendedQuantType, ExtendedQuantFormat)
-from quark.onnx import auto_search
+from quark.onnx import auto_search, PowerOfTwoMethod, ExtendedQuantType, ExtendedQuantFormat
 from yolo_nas import yolo_nas_infer as evaluator
 
 

@@ -115,7 +115,7 @@ Example Configuration:
 
     from quark.onnx.auto_search import AutoSearch
     from quark.onnx.auto_search import AutoSearchConfig
-    from quark.onnx.quant_utils import PowerOfTwoMethod
+    from quark.onnx import PowerOfTwoMethod
     from onnxruntime.quantization.calibrate import CalibrationMethod
 
     auto_search_config = AutoSearchConfig

@@ -10,9 +10,9 @@ import onnxruntime
 
 from pathlib import Path
 from onnxruntime.quantization import CalibrationDataReader
-from quark.onnx import ModelQuantizer, QuantFormat
+
+from quark.onnx import ModelQuantizer, PowerOfTwoMethod, QuantFormat, QuantType
 from quark.onnx.quantization.config.config import Config, QuantizationConfig
-from quark.onnx.quant_utils import PowerOfTwoMethod, QuantType
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 

@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Union, Optional, List, Dict, Any, Tuple
 
 import os
-import time
 import onnx
 from onnxruntime.quantization.calibrate import (CalibrationDataReader, CalibrationMethod)
 from onnxruntime.quantization.quant_utils import (ms_domain, QuantizationMode, QuantType, QuantFormat,
@@ -23,20 +22,22 @@ from onnxruntime.quantization.quant_utils import (ms_domain, QuantizationMode, Q
                                                   save_and_reload_model_with_shape_infer)
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxsim import simplify
-from .calibrate import LayerWiseMethod
-from .calibrate import (create_calibrator_power_of_two, create_calibrator_float_scale)
+
+from quark.onnx.calibration import (Int16Method, PowerOfTwoMethod, LayerWiseMethod, create_calibrator_float_scale,
+                                    CachedDataReader, get_data_reader, run_calibration, fake_calibration)
+
 from .optimize import optimize
 from .equalization import cle_transforms, replace_all_clip6_to_relu
-from .quant_utils import (
-    COP_DOMAIN, ExtendedQuantType, ExtendedQuantFormat, VitisQuantFormat, VitisQuantType, get_exclude_nodes,
-    get_matmul_nodes_without_weights, CachedDataReader, RandomDataReader, check_onnx_model, run_onnx_model,
-    print_quantize_info, print_quantize_dynamic_info, is_ort_version_below, Int16Method, PathDataReader,
-    remove_initializer_from_input, fp32_nodes, print_fp32_nodes, check_model_quantizable, save_tensor_hist_fig,
-    PowerOfTwoMethod, customqdq_to_contribqdq, skip_node_with_inf_tensor, add_or_update_opset_import, check_ir_version,
-    check_opset_version, check_qdq_model, print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32,
-    get_eltwise_op, get_fake_tensor_range, match_exclude_subgraphs, check_model_is_fp16, remove_qdq_op_type,
-    annotate_op_type, cache_onnx_model_and_infer_shapes, save_onnx_model_with_external_data, get_all_nodes_to_exclude,
-    save_tensors_range, load_tensors_range, eval_metrics)
+from .quant_utils import (COP_DOMAIN, ExtendedQuantType, ExtendedQuantFormat, VitisQuantFormat, VitisQuantType,
+                          get_exclude_nodes, get_matmul_nodes_without_weights, check_onnx_model, run_onnx_model,
+                          print_quantize_info, print_quantize_dynamic_info, is_ort_version_below,
+                          remove_initializer_from_input, fp32_nodes, print_fp32_nodes, check_model_quantizable,
+                          save_tensor_hist_fig, customqdq_to_contribqdq, skip_node_with_inf_tensor,
+                          add_or_update_opset_import, check_ir_version, check_opset_version, check_qdq_model,
+                          print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32, get_eltwise_op,
+                          match_exclude_subgraphs, check_model_is_fp16, remove_qdq_op_type, annotate_op_type,
+                          cache_onnx_model_and_infer_shapes, save_onnx_model_with_external_data,
+                          get_all_nodes_to_exclude, save_tensors_range, load_tensors_range, eval_metrics)
 from .mprecision.auto_mixprecision import auto_mixprecision
 from .finetuning.fast_finetune import fast_finetune
 
@@ -309,28 +310,10 @@ def quantize_static(
     if not quantize_fp16 and use_fp32_scale:
         logger.warning("The parameter UseFP32Scale could be True only if the parameter QuantizeFP16 is True.")
 
-    if not skip_calibration:
-        if calibration_data_reader is not None and calibration_data_path is not None:
-            logger.warning(
-                "Both calibration_data_reader and calibration_data_path are provided. Will use the calibration_data_reader for calibration."
-            )
-        elif calibration_data_reader is None and calibration_data_path is not None:
-            logger.info(f"calibration_data_reader is None, using {calibration_data_path} to do calibration.")
-            calibration_data_reader = PathDataReader(float_model, calibration_data_path)
-        check_onnx_model(float_model)
+    check_onnx_model(float_model)
 
-    if calibration_data_reader is None:
-        if not extra_options.get("UseRandomData", False):
-            raise ValueError(
-                "A calibration data reader is required for static quantization, but none was provided."
-                "Please provide a calibration data reader, or alternatively enable random data generation "
-                "for calibration by setting config.global_quant_config.extra_options['UseRandomData'] to True.")
-        else:
-            calibration_data_reader = RandomDataReader(float_model,
-                                                       input_shape=extra_options.get("RandomDataReaderInputShape", {}),
-                                                       input_data_range=extra_options.get(
-                                                           "RandomDataReaderInputDataRange", None))
-    cached_data_reader = CachedDataReader(calibration_data_reader, None, convert_nchw_to_nhwc, quantize_fp16)
+    data_reader = get_data_reader(float_model, calibration_data_reader, calibration_data_path, extra_options)
+    cached_data_reader = CachedDataReader(data_reader, None, convert_nchw_to_nhwc, quantize_fp16)
 
     if extra_options.get("SaveTensorHistFig", False):
         with tempfile.TemporaryDirectory(prefix="quark_onnx.calib.", ignore_cleanup_errors=True) as quant_tmp_dir:
@@ -648,23 +631,6 @@ def quantize_static(
         float_model = cache_onnx_model_and_infer_shapes(model_optim, cache_path, use_external_data_format, encrypt_algo,
                                                         secret_key)
 
-    calib_extra_options_keys = [
-        ("CalibTensorRangeSymmetric", "symmetric"),
-        ("CalibMovingAverage", "moving_average"),
-        ("CalibMovingAverageConstant", "averaging_constant"),
-        ("MinMSEMode", "minmse_mode"),
-        ("Percentile", "percentile"),
-        ("NumBins", "num_bins"),
-        ("NumQuantizedBins", "num_quantized_bins"),
-        ("LWPMetric", "lwp_metric"),
-        ("ActivationBitWidth", "activation_bitwidth"),
-        ("PercentileCandidates", "percentile_candidates"),
-    ]
-    calib_extra_options = {
-        key: extra_options.get(name)
-        for (name, key) in calib_extra_options_keys if name in extra_options
-    }
-
     quantized_tensor_type = {}
     if specific_tensor_precision:
         if extra_options.get("MixedPrecisionTensor"):
@@ -748,71 +714,18 @@ def quantize_static(
         cached_data_reader.reset_iter()
 
     if not skip_calibration:
-        logger.info("Start calibration...")
-        start_time = time.perf_counter()
-        # Get calib data reader with specified data size
-        calib_data_size = extra_options.get('CalibDataSize', None)
-        if calib_data_size is not None:
-            logger.info(f'CalibDataSize is {calib_data_size}, use the {calib_data_size} data for calibration')
-            calib_data_size = int(calib_data_size)
-            calib_dr = CachedDataReader(cached_data_reader, calib_data_size, convert_nchw_to_nhwc, quantize_fp16)
-        else:
-            calib_dr = cached_data_reader
-        # Do calibration
-        if isinstance(calibrate_method, PowerOfTwoMethod):
-            with tempfile.TemporaryDirectory(prefix="quark_onnx.calib.", ignore_cleanup_errors=True) as quant_tmp_dir:
-                calibrator = create_calibrator_power_of_two(
-                    float_model,
-                    op_types_to_quantize,
-                    augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
-                    activation_type=activation_type,
-                    method=calibrate_method,
-                    use_external_data_format=use_external_data_format,
-                    execution_providers=execution_providers,
-                    quantized_tensor_type=quantized_tensor_type,
-                    extra_options=calib_extra_options,
-                )
-                logger.info(
-                    "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
-                calibrator.collect_data(calib_dr)
-                if calibrate_method == PowerOfTwoMethod.MinMSE:
-                    tensors_range = calibrator.compute_range()
-                    from onnxruntime.quantization.calibrate import TensorsData
-                    tensors_range = TensorsData(CalibrationMethod.MinMax, tensors_range)
-                else:
-                    tensors_range = calibrator.compute_data()
-                if not crypto_mode:
-                    save_tensors_range(tensors_range, tensors_range_file)
-                del calibrator
-        else:
-            with tempfile.TemporaryDirectory(prefix="quark_onnx.calib.", ignore_cleanup_errors=True) as quant_tmp_dir:
-                calibrator = create_calibrator_float_scale(
-                    float_model,
-                    op_types_to_quantize,
-                    augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
-                    calibrate_method=calibrate_method,
-                    use_external_data_format=use_external_data_format,
-                    execution_providers=execution_providers,
-                    extra_options=calib_extra_options,
-                )
-                logger.info(
-                    "Start collecting data, runtime depends on your model size and the number of calibration dataset.")
-                calibrator.collect_data(calib_dr)
-                tensors_range = calibrator.compute_data()
-                if not crypto_mode:
-                    save_tensors_range(tensors_range, tensors_range_file)
-                del calibrator
-        end_time = time.perf_counter()
-        calib_time = end_time - start_time
-        logger.info(f"Finished the calibration of {calibrate_method} which costs {calib_time:.1f}s")
+        tensors_range = run_calibration(float_model, cached_data_reader, op_types_to_quantize, activation_type,
+                                        calibrate_method, use_external_data_format, execution_providers,
+                                        quantized_tensor_type, extra_options)
         cached_data_reader.reset_iter()
+
+        if tensors_range_file is not None and not crypto_mode:
+            save_tensors_range(tensors_range, tensors_range_file)
     else:
-        if tensors_range_file is not None and os.path.exists(tensors_range_file) and (not crypto_mode):
+        if tensors_range_file is not None and not crypto_mode:
             tensors_range = load_tensors_range(tensors_range_file)
         else:
-            from onnxruntime.quantization.calibrate import TensorsData
-            fake_tensor_range = get_fake_tensor_range(float_model)
-            tensors_range = TensorsData(CalibrationMethod.MinMax, fake_tensor_range)
+            tensors_range = fake_calibration(float_model)
 
     if extra_options.get("RemoveQDQConvClip", True):
         remove_qdq_op_type.append("Clip")

@@ -6,20 +6,19 @@ import unittest
 import torch
 import torch.nn as nn
 import numpy as np
-import onnxruntime
 import copy
-
+from typing import Any
 from pathlib import Path
+
+import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.config import Config
-from quark.onnx.quantization.config.config import QuantizationConfig
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType, QuantFormat
 
-from quark.onnx.quant_utils import is_ort_version_below, PowerOfTwoMethod
-from typing import Any
+from quark.onnx import ModelQuantizer, PowerOfTwoMethod
+from quark.onnx.quantization.config.config import Config, QuantizationConfig
 from quark.onnx.quantization.config.custom_config import DEFAULT_ADAROUND_PARAMS
+from quark.onnx.quant_utils import is_ort_version_below
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 

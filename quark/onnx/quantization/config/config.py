@@ -10,7 +10,9 @@ from typing import Dict, Any, List, Union, Tuple, Optional
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType, QuantFormat
 
-from quark.onnx.quant_utils import (PowerOfTwoMethod, ExtendedQuantType, ExtendedQuantFormat)
+from quark.onnx.quant_utils import ExtendedQuantType, ExtendedQuantFormat
+from quark.onnx.calibration import PowerOfTwoMethod
+
 from .algorithm import AlgoConfig
 
 

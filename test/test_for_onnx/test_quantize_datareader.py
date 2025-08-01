@@ -7,8 +7,8 @@ import os
 import shutil
 import numpy as np
 import onnxruntime
-from quark.onnx.quant_utils import RandomDataReader
 from quark.onnx import ModelQuantizer
+from quark.onnx.calibration import RandomDataReader
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
 import torch
@@ -143,7 +143,7 @@ class TestTensorQuantize(unittest.TestCase):
         with self.assertRaises(Exception) as context:
             quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, calibration_data_reader=None)
 
-        self.assertIn("calibration data reader is required for static quantization", str(context.exception))
+        self.assertIn("A calibration data reader is required for quantization", str(context.exception))
         delete_directory_content(tmpdir)
 
         # Enable random data reader.

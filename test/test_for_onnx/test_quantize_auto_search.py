@@ -6,19 +6,20 @@ import unittest
 import torch
 import torch.nn as nn
 import numpy as np
-import onnxruntime
 import copy
 import logging
 import shutil
 import os
 from pathlib import Path
+
+import onnxruntime
+from onnxruntime.quantization.calibrate import CalibrationMethod
+from onnxruntime.quantization.quant_utils import QuantType
+
 from quark.shares.utils.testing_utils import use_temporary_directory
-from quark.onnx import ModelQuantizer
+from quark.onnx import ModelQuantizer, PowerOfTwoMethod
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.onnx.quantization.config.config import Config
-from onnxruntime.quantization.calibrate import CalibrationMethod
-from quark.onnx.quant_utils import PowerOfTwoMethod
-from onnxruntime.quantization.quant_utils import QuantType
 from quark.onnx.auto_search import AutoSearchConfig, SearchSpace, AutoSearch
 from quark.onnx.auto_search import split_config_levels, logger_config
 from quark.onnx.auto_search import l2_metric, l1_metric, cos_metric, psnr_metric, ssim_metric

@@ -13,18 +13,17 @@ import os
 import random
 import time
 import logging
-import onnxruntime as ort
 import numpy as np
 from typing import Union, Optional, Any, Dict, Tuple
 
+import onnxruntime as ort
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
-from quark.onnx.quant_utils import CachedDataReader
+
+from quark.onnx.calibration import CachedDataReader, PowerOfTwoMethod, LayerWiseMethod
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.api import ModelQuantizer
-from quark.onnx.quant_utils import PowerOfTwoMethod
-from quark.onnx.calibrate import LayerWiseMethod
 from quark.onnx.operators.custom_ops import get_library_path
 
 Level1_config_keys = [

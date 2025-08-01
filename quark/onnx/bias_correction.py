@@ -2,20 +2,24 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import numpy as np
-from quark.shares.utils.log import ScreenLogger
-import onnxruntime
 import itertools
+import numpy as np
+from pathlib import Path
+from typing import Tuple, Set, Optional, Any, Union, Dict, List
+
 import onnx
 from onnx import TensorProto, ModelProto, numpy_helper
-from pathlib import Path
+
+import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
-from .quant_utils import (inference_sub_model_with_data, get_output_nodes_of_node, dequantize_data, quantize_data_pof2s,
-                          get_tensor_type_from_qType, PowerOfTwoMethod, create_infer_session_for_onnx_model)
-from typing import Tuple, Set, Optional, Any, Union, Dict, List
 from onnxruntime.quantization.quant_utils import QuantType, load_model_with_shape_infer, save_and_reload_model_with_shape_infer
-from .quant_utils import ExtendedQuantType, CachedDataReader
+
+from quark.shares.utils.log import ScreenLogger
+from quark.onnx.quant_utils import (ExtendedQuantType, inference_sub_model_with_data, get_output_nodes_of_node,
+                                    dequantize_data, quantize_data_pof2s, get_tensor_type_from_qType,
+                                    create_infer_session_for_onnx_model)
+from quark.onnx.calibration import PowerOfTwoMethod, CachedDataReader
 
 logger = ScreenLogger(__name__)
 

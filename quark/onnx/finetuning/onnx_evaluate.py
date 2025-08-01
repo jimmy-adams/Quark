@@ -3,14 +3,16 @@
 # SPDX-License-Identifier: MIT
 #
 
-from quark.shares.utils.log import ScreenLogger, log_errors
 import numpy as np
 import onnx
 import onnxruntime
 
 from pathlib import Path
 from typing import Union, List, Any
-from quark.onnx.quant_utils import (register_custom_ops_library, CachedDataReader, create_infer_session_for_onnx_model)
+
+from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.onnx.calibration import CachedDataReader
+from quark.onnx.quant_utils import register_custom_ops_library, create_infer_session_for_onnx_model
 
 logger = ScreenLogger(__name__)
 

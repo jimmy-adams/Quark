@@ -18,7 +18,7 @@ import copy
 from typing import List, Tuple
 from argparse import ArgumentParser, Namespace
 
-from quark.onnx.quant_utils import PowerOfTwoMethod
+from quark.onnx.calibration import PowerOfTwoMethod
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import get_default_config
 from quark.onnx.quantization.api import ModelQuantizer

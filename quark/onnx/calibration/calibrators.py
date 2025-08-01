@@ -9,29 +9,38 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-from quark.shares.utils.log import ScreenLogger, log_errors
-from tqdm import tqdm
-from enum import Enum
-import numpy as np
 import uuid
-import onnx
 import copy
-from onnx import helper, numpy_helper
+import numpy as np
 from pathlib import Path
+from tqdm import tqdm
+from typing import List, Dict, Any, Union, Optional, Sequence
+
+import onnx
+from onnx import helper, numpy_helper
+
 import onnxruntime
+from onnxruntime.quantization.quant_utils import QuantType
 from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataCollector, CalibrationDataReader,
                                                 CalibrationMethod, TensorsData, MinMaxCalibrater as OrtMinMaxCalibrater,
                                                 HistogramCalibrater as OrtHistogramCalibrater, HistogramCollector as
                                                 OrtHistogramCollector)
-from onnxruntime.quantization.quant_utils import QuantType
-from .quant_utils import (PowerOfTwoMethod, get_tensor_type_from_qType, quantize_data_pof2s, get_memory_usage,
-                          ExtendedQuantType)
-from typing import List, Dict, Any, Union, Optional, Sequence
+
+from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.onnx.quant_utils import (ExtendedQuantType, get_tensor_type_from_qType, quantize_data_pof2s,
+                                    get_memory_usage)
+
+from .methods import PowerOfTwoMethod, LayerWiseMethod
 
 logger = ScreenLogger(__name__)
-calib_quant_type = [
+
+calib_quant_types = [
     QuantType.QInt8,
     QuantType.QUInt8,
+    QuantType.QInt16,
+    QuantType.QUInt16,
+    ExtendedQuantType.QInt8,
+    ExtendedQuantType.QUInt8,
     ExtendedQuantType.QInt16,
     ExtendedQuantType.QUInt16,
     ExtendedQuantType.QInt32,
@@ -695,7 +704,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
 
         self.clear_collected_data()
 
-    def compute_range(self) -> Any:
+    def compute_data(self) -> TensorsData:
         """
         Compute the min-max range of tensor
 
@@ -704,7 +713,8 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         if not self.collector:
             raise ValueError("No collector created and can't generate calibration data.")
 
-        return self.collector.compute_collection_result()
+        cal = CalibrationMethod.MinMax
+        return TensorsData(cal, self.collector.compute_collection_result())
 
     def create_inference_session(self) -> None:
         """
@@ -787,7 +797,7 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
             for tensor, data_arr in tqdm(self.name_to_arr.items(), desc="Computing range", unit="tensor"):
                 act_type = self.activation_qType
                 method = self.method
-                if tensor in self.quantized_tensor_type and self.quantized_tensor_type[tensor] in calib_quant_type:
+                if tensor in self.quantized_tensor_type and self.quantized_tensor_type[tensor] in calib_quant_types:
                     logger.info(
                         f"The type of tensor {tensor} is {self.quantized_tensor_type[tensor]}: using specific tensor precision"
                     )
@@ -821,7 +831,7 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
             for tensor, data_arr in tqdm(self.name_to_arr.items(), desc="Computing range", unit="tensor"):
                 act_type = self.activation_qType
                 method = self.method
-                if tensor in self.quantized_tensor_type and self.quantized_tensor_type[tensor] in calib_quant_type:
+                if tensor in self.quantized_tensor_type and self.quantized_tensor_type[tensor] in calib_quant_types:
                     logger.info(
                         f"The type of tensor {tensor} is {self.quantized_tensor_type[tensor]}: using specific tensor precision"
                     )
@@ -857,7 +867,7 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
             for tensor, data_arr in tqdm(self.name_to_arr.items(), desc="Computing range", unit="tensor"):
                 act_type = self.activation_qType
                 method = self.method
-                if tensor in self.quantized_tensor_type and self.quantized_tensor_type[tensor] in calib_quant_type:
+                if tensor in self.quantized_tensor_type and self.quantized_tensor_type[tensor] in calib_quant_types:
                     logger.info(
                         f"The type of tensor {tensor} is {self.quantized_tensor_type[tensor]}: using specific tensor precision"
                     )
@@ -866,10 +876,6 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
                 rmin_mse, rmax_mse, _, _, _ = quantize_data_pof2s(d, act_type, self.symmetric, method=method)
                 thresholds_dict[tensor] = (rmin_mse, rmax_mse)
         return thresholds_dict
-
-
-class LayerWiseMethod(Enum):
-    LayerWisePercentile = 0
 
 
 class LayerWisePercentileCalibrater(PercentileCalibrater):
@@ -1008,7 +1014,7 @@ def create_calibrator_power_of_two(
     op_types_to_calibrate: Optional[Sequence[str]] = None,
     augmented_model_path: str = "augmented_model.onnx",
     activation_type: Union[ExtendedQuantType, QuantType] = QuantType.QInt8,
-    method: PowerOfTwoMethod = PowerOfTwoMethod.NonOverflow,
+    calibrate_method: PowerOfTwoMethod = PowerOfTwoMethod.NonOverflow,
     use_external_data_format: bool = False,
     execution_providers: Union[List[str], None] = ['CPUExecutionProvider'],
     quantized_tensor_type: Dict[Any, Any] = {},
@@ -1021,7 +1027,7 @@ def create_calibrator_power_of_two(
     :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
     :param str augmented_model_path: Path to save the augmented ONNX model.
     :param Union[ExtendedQuantType, QuantType] activation_type: Type of quantization for activations.
-    :param PowerOfTwoMethod method: Calibration method to use.
+    :param PowerOfTwoMethod calibrate_method: Calibration method to use.
     :param bool use_external_data_format: Whether to use external data format for large models.
     :param Union[List[str], None] execution_providers: List of execution providers for ONNX Runtime.
     :param Dict[Any, Any] quantized_tensor_type: Dictionary specifying the quantized tensor type.
@@ -1031,16 +1037,10 @@ def create_calibrator_power_of_two(
     """
     calibrator = None
 
-    # default settings for min-max algorithm
-    method = method
     symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
     moving_average = False if "moving_average" not in extra_options else extra_options["moving_average"]
     averaging_constant = 0.01 if "averaging_constant" not in extra_options else extra_options["averaging_constant"]
-    minmse_mode = 'All' if "minmse_mode" not in extra_options else extra_options["minmse_mode"]
-    percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
-
-    activation_type = QuantType.QInt8 if activation_type not in calib_quant_type else activation_type
-    if method == PowerOfTwoMethod.NonOverflow:
+    if calibrate_method == PowerOfTwoMethod.NonOverflow:
         calibrator = MinMaxCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1050,14 +1050,17 @@ def create_calibrator_power_of_two(
             moving_average=moving_average,
             averaging_constant=averaging_constant,
         )
-    elif method == PowerOfTwoMethod.MinMSE:
+    elif calibrate_method == PowerOfTwoMethod.MinMSE:
+        activation_type = QuantType.QInt8 if activation_type not in calib_quant_types else activation_type
+        minmse_mode = 'All' if "minmse_mode" not in extra_options else extra_options["minmse_mode"]
+        percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         calibrator = PowOfTwoCalibrater(
             model_input,
             op_types_to_calibrate,
             augmented_model_path,
             use_external_data_format=use_external_data_format,
             activation_type=activation_type,
-            method=method,
+            method=calibrate_method,
             symmetric=symmetric,
             minmse_mode=minmse_mode,
             percentile=percentile,
@@ -1070,13 +1073,15 @@ def create_calibrator_power_of_two(
         calibrator.create_inference_session()
         return calibrator
 
+    raise ValueError(f"Unsupported calibration method {calibrate_method}")
+
 
 @log_errors
 def create_calibrator_float_scale(
         model_input: Union[str, Path, onnx.ModelProto],
         op_types_to_calibrate: Optional[Sequence[str]] = None,
         augmented_model_path: str = "augmented_model.onnx",
-        calibrate_method: Union[CalibrationMethod, LayerWisePercentileCalibrater] = CalibrationMethod.MinMax,
+        calibrate_method: Union[CalibrationMethod, LayerWiseMethod] = CalibrationMethod.MinMax,
         use_external_data_format: bool = False,
         execution_providers: Union[List[str], None] = ['CPUExecutionProvider'],
         extra_options: Dict[str, Any] = {},  # noqa: B006
@@ -1095,6 +1100,7 @@ def create_calibrator_float_scale(
     :return: Initialized calibrator object.
     """
     calibrator = None
+
     if calibrate_method == CalibrationMethod.MinMax:
         # default settings for min-max algorithm
         symmetric = False if "symmetric" not in extra_options else extra_options["symmetric"]
@@ -1137,7 +1143,6 @@ def create_calibrator_float_scale(
             num_bins=num_bins,
             percentile=percentile,
         )
-
     elif calibrate_method == CalibrationMethod.Distribution:
         # default settings for distribution algorithm
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]

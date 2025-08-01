@@ -18,7 +18,7 @@ import os
 import re
 import csv
 import json
-from typing import Any, Union, Tuple, List, Dict, Optional, Iterator
+from typing import Any, Union, Tuple, List, Dict, Optional
 from onnx import onnx_pb as onnx_proto
 import onnx.helper as helper
 from onnx.reference import ReferenceEvaluator
@@ -34,6 +34,8 @@ from onnxruntime import SessionOptions
 from packaging import version as pv
 from quark.version import __version__ as versions
 from quark.version import git_version as commitid
+
+from quark.onnx.calibration.methods import Int16Method, PowerOfTwoMethod
 from quark.onnx.operators.custom_ops import (
     get_library_path,
     _COP_DOMAIN,
@@ -131,15 +133,6 @@ def register_custom_ops_library(session_options: SessionOptions, device: str = '
     except Exception as e:
         logger.warning(f"Failed to register custom op library {get_library_path(device)} to ORT with {e},"
                        "please check if the library has been compiled successfully.")
-
-
-class Int16Method(Enum):
-    MinMax = 0
-
-
-class PowerOfTwoMethod(Enum):
-    NonOverflow = 0
-    MinMSE = 1
 
 
 class ExtendedQuantType(Enum):
@@ -458,519 +451,6 @@ def quantize_nparray(qType: Any,
         return _check_type(arr_fp32.astype(dtype))
 
 
-class CachedDataReader(CalibrationDataReader):  # type: ignore
-    """
-    A CalibrationDataReader cached input data from the user provided data reader.
-    """
-
-    @log_errors
-    def __init__(self,
-                 dr: CalibrationDataReader,
-                 data_size: Optional[int] = None,
-                 convert_nchw_to_nhwc: bool = False,
-                 quantize_fp16: bool = False):
-        """
-        :param dr : Original calibration data reader
-        """
-        self.data_size = data_size
-        self.convert_nchw_to_nhwc = convert_nchw_to_nhwc
-        self._data_cache = []
-        self.quantize_fp16 = quantize_fp16
-        n = 1
-        while True:
-            inputs = dr.get_next()
-            if not inputs:
-                break
-            elif self.data_size is not None and n > self.data_size:
-                break
-            n = n + 1
-            if self.quantize_fp16:
-                new_inputs = {}
-                for input_name, input_array in inputs.items():
-                    if input_array.dtype == np.float32:
-                        new_inputs[input_name] = input_array.astype(np.float16)
-                    else:
-                        new_inputs[input_name] = input_array
-                inputs = new_inputs
-            if self.convert_nchw_to_nhwc:
-                for input_name, input_array in inputs.items():
-                    shape_tuple = input_array.shape
-                    if len(shape_tuple) != 4:
-                        logger.info(
-                            f"Expected 4-dimension output shape but got {shape_tuple}, skip the nchw to nhwc conversion."
-                        )
-                        continue
-
-                    C, H, W = shape_tuple[1:]
-                    if not all(isinstance(_, int) for _ in [C, H, W]):
-                        logger.warning(
-                            f"Expected integer output shape but got [{C}, {H}, {W}], skip the nchw to nhwc conversion.")
-                        continue
-
-                    if not (H > C and W > C):
-                        logger.warning(f"Expected H,W > C but got [{C}, {H}, {W}].")
-                    inputs[input_name] = np.transpose(input_array, axes=(0, 2, 3, 1))
-            self._data_cache.append(inputs)
-
-        if len(self._data_cache) == 0:
-            raise ValueError("No data in the input calibration data reader")
-        else:
-            logger.info("Obtained calibration data with {} iters".format(len(self._data_cache)))
-
-        self.enum_data_dicts = iter(self._data_cache)
-
-    def __len__(self) -> int:
-        """
-        Get the num of inputs
-        """
-        return len(self._data_cache)
-
-    def reset_iter(self) -> None:
-        """
-        Recreate the iter so that it can iterate again
-        """
-        self.enum_data_dicts = iter(self._data_cache)
-        logger.debug("Reset the iter of the data reader once")
-
-    def get_next(self) -> Optional[Dict[str, np.ndarray[Any, Any]]]:
-        """
-        Get next feed data
-        :return: feed dict for the model
-        """
-        return next(self.enum_data_dicts, None)
-
-
-class RandomDataReader(CalibrationDataReader):  # type: ignore
-    """
-    A CalibrationDataReader using random data for rapid quantiation.
-    """
-
-    def __init__(self,
-                 model_input: Union[str, Path, onnx.ModelProto],
-                 input_shape: Dict[str, List[int]] = {},
-                 input_data_range: Optional[Dict[str, List[int]]] = None):
-        """
-        :param Union[str, Path, onnx.ModelProto] model_input: Full path or ModelProto of the input model.
-        :param input_shape: If dynamic axes of inputs require specific value, users should provide its shapes.
-                            The basic format of shape for single input is `list(int)` or `tuple(int)`,
-                            and all dimensions should have concrete values (batch dimensions can be set to 1).
-                            For example, input_shape=[1, 3, 224, 224] or input_shape=(1, 3, 224, 224).
-                            If the model has multiple inputs, it can be fed in `list(shape)` format,
-                            where the list order is the same as the onnxruntime got inputs.
-                            For example, input_shape=[[1, 1, 224, 224], [1, 2, 224, 224]] for 2 inputs.
-                            Moreover, it is possible to use `dict{name:shape}` to specify a certain input,
-                            for example, input_shape={"image":[1, 3, 224, 224]} for the input named "image".
-        :param input_data_range: How to deal with input data range in the generated random data.
-                            Default is none which means ignore data type, otherwise consider data type.
-        """
-        self._model_input = model_input
-        self._input_shape = input_shape
-        self._input_data_range: Optional[Dict[str, List[int]]] = input_data_range
-
-        self.enum_data_dicts: Optional[Iterator[Dict[str, np.ndarray[Any, Any]]]] = None
-        self.batch_size = 1
-
-    def _parse_input_shape(self, input_index: int, input_name: str) -> Any:
-        """
-        Parse input shape of model from user's input
-        :param input_index: the input index in session.get_inputs()
-        :param input_name: the input name string
-        :return: input shape required for the input node
-        """
-
-        def _deal_shape_value(list_or_tuple_shape: Union[int, List[int], Any]) -> Any:
-            if not isinstance(list_or_tuple_shape, (list, tuple)):
-                logger.warning("Invalid input shape {}".format(list_or_tuple_shape))
-                return []
-
-            input_shape = []
-            for index, shape in enumerate(list_or_tuple_shape):
-                if isinstance(shape, int) and shape > 0:
-                    input_shape.append(shape)
-                else:
-                    if index == 0:
-                        input_shape.append(self.batch_size)
-                    else:
-                        logger.warning("Invalid input shape {} in #{} : {}".format(list_or_tuple_shape, index, shape))
-                        return []
-            return input_shape
-
-        if isinstance(self._input_shape, dict):
-            if input_name in self._input_shape.keys():
-                return _deal_shape_value(self._input_shape[input_name])
-            elif self._input_shape != {}:
-                raise ValueError(
-                    f"Input name \"{input_name}\" is not found in RandomDataReaderInputShape. Please check whether the parameter config.global_quant_config.extra_options[\"RandomDataReaderInputShape\"] is correct."
-                )
-        else:
-            raise TypeError("The RandomDataReaderInputShape must be a Dict[str, List[int]] type!")
-
-        return []
-
-    def _get_input_name(self, input_node: NodeProto) -> str:
-        """
-        :param input_node: the input node
-        :return: name of the input node
-        """
-        input_name = input_node.name
-        return input_name
-
-    def _get_input_shape(self, input_node: NodeProto) -> List[int]:
-        """
-        :param input_node: the input node
-        :return: input shape of the input node
-        """
-        input_shape = []
-
-        if len(input_node.shape):
-            for index, shape in enumerate(input_node.shape):
-                if isinstance(shape, int) and shape > 0:
-                    input_shape.append(shape)
-                else:
-                    if index == 0:
-                        input_shape.append(self.batch_size)  # default batch size
-                    elif index == 1:
-                        if len(input_node.shape) == 2:
-                            input_shape.append(16)  # maybe sequence length
-                        elif len(input_node.shape) == 4:
-                            input_shape.append(3)  # maybe image channel
-                        else:
-                            input_shape.append(1)
-                    elif index == 2:
-                        if len(input_node.shape) == 4:
-                            input_shape.append(32)  # maybe image height
-                        else:
-                            input_shape.append(1)
-                    elif index == 3:
-                        if len(input_node.shape) == 4:
-                            input_shape.append(32)  # maybe image width
-                        else:
-                            input_shape.append(1)
-                    else:
-                        input_shape.append(1)  # unknown or None
-
-        if input_shape == []:
-            # workaround empty shape
-            return [self.batch_size]
-        else:
-            return input_shape
-
-    def _get_input_type(self, input_node: NodeProto) -> Any:
-        """
-        :param input_node: the input node
-        :return: data type of the input node
-        """
-        input_type: Union[Any, None] = None
-
-        if 'tensor(int8)' in input_node.type:
-            input_type = np.int8
-        elif 'tensor(uint8)' in input_node.type:
-            input_type = np.uint8
-        elif 'tensor(int16)' in input_node.type:
-            input_type = np.int16
-        elif 'tensor(uint16)' in input_node.type:
-            input_type = np.uint16
-        elif 'tensor(int32)' in input_node.type:
-            input_type = np.int32
-        elif 'tensor(uint32)' in input_node.type:
-            input_type = np.uint32
-        elif 'tensor(int64)' in input_node.type:
-            input_type = np.int64
-        elif 'tensor(uint64)' in input_node.type:
-            input_type = np.uint64
-        elif 'tensor(float16)' in input_node.type:
-            input_type = np.float16
-        elif 'tensor(float)' in input_node.type:
-            input_type = np.float32
-        elif 'tensor(double)' in input_node.type:
-            input_type = np.float64
-        elif 'tensor(bool)' in input_node.type:
-            input_type = np.bool_
-
-        return input_type
-
-    @log_errors
-    def get_next(self) -> Optional[Dict[str, np.ndarray[Any, Any]]]:
-        """
-        Get next feed data
-        :return: feed dict for the model
-        """
-        if self.enum_data_dicts is None:
-            so = ort.SessionOptions()
-            # TODO: register_custom_ops_library(so)
-            session = create_infer_session_for_onnx_model(self._model_input, so)
-
-            enum_data: Dict[str, np.ndarray[Any, Any]] = {}
-            for input_index, input_node in enumerate(session.get_inputs()):
-                input_name = self._get_input_name(input_node)
-                input_shape = self._parse_input_shape(input_index, input_name)
-                if input_shape == [] or input_shape is None:
-                    input_shape = self._get_input_shape(input_node)
-                input_type = self._get_input_type(input_node)
-
-                if input_shape is not None:
-                    np.random.seed(42)
-                    if 'tensor(string)' in input_node.type:
-                        input_data = np.chararray(tuple(input_shape))
-                    else:
-                        if self._input_data_range is None:
-                            input_data = np.random.random(input_shape).astype(input_type)
-                        else:
-                            if input_name not in self._input_data_range.keys():
-                                raise ValueError(
-                                    f"Input name \"{input_name}\" is not found in RandomDataReaderInputDataRange. Please check whether the parameter config.global_quant_config.extra_options[\"RandomDataReaderInputDataRange\"] is correct."
-                                )
-                            range_pair: List[int] = self._input_data_range[input_name]  # Upper bound will be reached.
-                            low: int = range_pair[0]
-                            high: int = range_pair[1]
-                            if 'uint' in input_node.type:
-                                input_data = np.random.randint(low, high=high + 1, size=input_shape).astype(input_type)
-                            elif 'int' in input_node.type:
-                                input_data = np.random.randint(low, high=high + 1, size=input_shape).astype(input_type)
-                            else:
-                                input_data = np.random.uniform(low, high=high, size=input_shape).astype(input_type)
-                else:
-                    raise ValueError("Unsupported input name {} shape {} type {} ".format(
-                        input_node.name, input_node.shape, input_node.type))
-                enum_data[input_name] = input_data
-                logger.info("Random input name {} shape {} type {} ".format(input_name, input_shape, input_type))
-            self.enum_data_dicts = iter([enum_data])
-
-        return next(self.enum_data_dicts, None)
-
-
-# PathData reader
-class PathDataReader(CalibrationDataReader):  # type: ignore
-    """
-    A CalibrationDataReader loading data from specified paths for model calibration.
-    """
-
-    def __init__(self,
-                 model_input: Union[str, Path, onnx.ModelProto],
-                 data_path: str,
-                 input_shape: List[Any] = []) -> None:
-        """
-        :param Union[str, Path, onnx.ModelProto] model_path: Full path of the input model.
-        :param str data_path: Full path of the input data.
-        :param List[Any] input_shape: List or dictionary specifying the input shapes. Defaults to ``[]``.
-        """
-        self._model_input = model_input
-        self._data_path = data_path
-        self._input_shape = input_shape
-
-        self.data_dict: Dict[str, List[np.ndarray[Any, Any]]] = {}
-        self.enum_data_list: List[Dict[str, np.ndarray[Any, Any]]] = []
-        self.enum_data_iter: Optional[Iterator[Dict[str, np.ndarray[Any, Any]]]] = None
-
-        self.batch_size = 1
-
-    def _parse_input_shape(self, input_index: int, input_name: str) -> Any:
-        """
-        Parse input shape of model from user's input
-        :param input_index: the input index in session.get_inputs()
-        :param input_name: the input name string
-        :return: input shape required for the input node
-        """
-
-        def _deal_shape_value(
-                list_or_tuple_shape: Union[List[int], Tuple[int], List[List[int]], List[Any], Any]) -> Any:
-            if not isinstance(list_or_tuple_shape, (list, tuple)):
-                logger.warning("Invalid input shape {}".format(list_or_tuple_shape))
-                return []
-
-            input_shape = []
-            for index, shape in enumerate(list_or_tuple_shape):
-                if isinstance(shape, int) and shape > 0:
-                    input_shape.append(shape)
-                else:
-                    if index == 0:
-                        input_shape.append(self.batch_size)
-                    else:
-                        logger.warning("Invalid input shape {} in #{} : {}".format(list_or_tuple_shape, index, shape))
-                        return []
-            return input_shape
-
-        if isinstance(self._input_shape, dict):
-            if input_name in self._input_shape.keys():
-                return _deal_shape_value(self._input_shape[input_name])
-        elif all(isinstance(n, (list, tuple)) for n in self._input_shape):
-            if input_index < len(self._input_shape):
-                return _deal_shape_value(self._input_shape[input_index])
-        else:
-            return _deal_shape_value(self._input_shape)
-
-        return []
-
-    def _get_input_name(self, input_node: NodeProto) -> str:
-        """
-        :param input_node: the input node
-        :return: name of the input node
-        """
-        input_name = input_node.name
-        return input_name
-
-    def _get_input_shape(self, input_node: NodeProto) -> List[Optional[int]]:
-        """
-        :param input_node: the input node
-        :return: input shape of the input node
-        """
-        input_shape: List[Any] = []
-
-        if len(input_node.shape):
-            for index, shape in enumerate(input_node.shape):
-                if isinstance(shape, int) and shape > 0:
-                    input_shape.append(shape)
-                else:
-                    input_shape.append(None)
-
-        return input_shape
-
-    def _get_input_type(self, input_node: NodeProto) -> Any:
-        """
-        :param input_node: the input node
-        :return: data type of the input node
-        """
-        input_type: Any = None
-
-        if 'tensor(int8)' in input_node.type:
-            input_type = np.int8
-        elif 'tensor(uint8)' in input_node.type:
-            input_type = np.uint8
-        elif 'tensor(int16)' in input_node.type:
-            input_type = np.int16
-        elif 'tensor(uint16)' in input_node.type:
-            input_type = np.uint16
-        elif 'tensor(int32)' in input_node.type:
-            input_type = np.int32
-        elif 'tensor(uint32)' in input_node.type:
-            input_type = np.uint32
-        elif 'tensor(int64)' in input_node.type:
-            input_type = np.int64
-        elif 'tensor(uint64)' in input_node.type:
-            input_type = np.uint64
-        elif 'tensor(float16)' in input_node.type:
-            input_type = np.float16
-        elif 'tensor(float)' in input_node.type:
-            input_type = np.float32
-        elif 'tensor(double)' in input_node.type:
-            input_type = np.float64
-        elif 'tensor(bool)' in input_node.type:
-            input_type = np.bool_
-
-        return input_type
-
-    @log_errors
-    def load_npy_data(self, data_path: str, file_names: List[str],
-                      input_shape: Union[List[int], Tuple[int, ...]]) -> Dict[str, np.ndarray[Any, Any]]:
-        data_dict: Dict[str, np.ndarray[Any, Any]] = {}
-
-        for file_name in file_names:
-            file_path = os.path.join(data_path, file_name)
-            npy_data = np.load(file_path)
-
-            if npy_data.ndim == 1 and None not in input_shape and npy_data.size == np.prod(input_shape):
-                npy_data = np.reshape(npy_data, input_shape)
-                logger.debug(
-                    f"Detected npy_data with 1 dimension. Reshaped to input node shape. Please check npy shape for file '{file_path}'."
-                )
-
-            if npy_data.ndim != len(input_shape):
-
-                if npy_data.ndim + 1 == len(input_shape):
-                    npy_data = np.expand_dims(npy_data, axis=0)
-                    logger.debug(
-                        f"Detected npy_data shape {npy_data.shape} with ndim {npy_data.ndim}. "
-                        f"Expanded dimensions to match input shape length {len(input_shape)} for file '{file_path}'. "
-                        "Please check npy shape.")
-                else:
-                    raise ValueError(
-                        f"Provided npy data from file '{file_path}' and model input shape do not match in number of dimensions."
-                    )
-
-            for i, (npy_dim, input_node_dim) in enumerate(zip(npy_data.shape, input_shape)):
-                if isinstance(input_node_dim, int) and npy_dim != input_node_dim:
-                    raise ValueError(f"Shape mismatch in file '{file_path}': provided npy data and model input "
-                                     f"shape do not match (expected {input_shape}, got {npy_data.shape}).")
-
-            data_dict[file_name] = npy_data
-
-        return data_dict
-
-    # Load data from data path and support raw data, npy data and image data,
-    # return a dict, key is file name and value is numpy arrary
-    def load_data(self, data_path: str, input_shape: Union[List[int], Tuple[int, ...]],
-                  input_name: str) -> Dict[str, np.ndarray[Any, Any]]:
-        files = [f for f in os.listdir(data_path) if f.endswith('.npy')]
-        if files != []:
-            logger.info("Loading npy data from {}".format(data_path))
-            return self.load_npy_data(data_path, files, input_shape)
-        else:
-            data_dir_path = os.path.join(data_path, input_name)
-            files = [f for f in os.listdir(data_dir_path) if f.endswith('.npy')]
-            if files != []:
-                logger.info("Loading npy data from {}".format(data_dir_path))
-                return self.load_npy_data(data_dir_path, files, input_shape)
-            else:
-                raise FileNotFoundError("Not found data in {}".format(data_path))
-
-    @log_errors
-    def get_next(self) -> Optional[Dict[str, np.ndarray[Any, Any]]]:
-        """
-        Get next feed data
-        :return: feed dict for the model
-        """
-        if self.enum_data_iter is None:
-            so = ort.SessionOptions()
-            # TODO: register_custom_ops_library(so)
-            session = create_infer_session_for_onnx_model(self._model_input, so)
-
-            # load data from data path
-            for input_index, input_node in enumerate(session.get_inputs()):
-                input_name = self._get_input_name(input_node)
-
-                input_shape = self._parse_input_shape(input_index, input_name)
-                if not input_shape:
-                    input_shape = self._get_input_shape(input_node)
-                    if not input_shape:
-                        raise ValueError("Cannot get the input shape of the model.")
-                input_type = self._get_input_type(input_node)
-
-                data_dict = {}
-                data_dict = self.load_data(self._data_path, input_shape, input_name)
-
-                if len(data_dict) <= 0:
-                    raise ValueError("Load data from the path {} failed for input{} {}".format(
-                        self._data_path, input_index, input_name))
-
-                else:
-                    logger.info("Load data from the path {} for input{} with {} samples ".format(
-                        self._data_path, input_index, len(data_dict)))
-
-                # save to data_dict
-                for key, value in data_dict.items():
-                    if value.dtype is not input_type:
-                        value = value.astype(input_type)
-                    if key in self.data_dict:
-                        self.data_dict[key].append(value)
-                    else:
-                        self.data_dict[key] = [value]
-
-                logger.info("Real input name {} shape {} type {} ".format(input_name, input_shape, input_type))
-
-            self.enum_data_list = []
-
-            for arrays in self.data_dict.values():
-                enum_data = {}
-                for i, arr in enumerate(arrays):
-                    name = self._get_input_name(session.get_inputs()[i])
-                    enum_data[name] = arr
-                self.enum_data_list.append(enum_data)
-
-            self.enum_data_iter = iter(self.enum_data_list)
-
-        return next(self.enum_data_iter, None)
-
-
 def infer_shape(model: ModelProto) -> ModelProto:
     """
     :param model: the source model
@@ -995,85 +475,6 @@ def get_datatype_shape(tensor: TensorProto) -> Tuple[str, List[Any]]:
     n = len(dims)
     shape = [dims[i].dim_value if dims[i].dim_value else -1 for i in range(n)]
     return (data_type, shape)
-
-
-@log_errors
-def dump_model(model_input: Union[str, Path, onnx.ModelProto],
-               dump_data_reader: Optional[object] = None,
-               random_data_reader_input_shape: Dict[str, List[int]] = {},
-               dump_float: bool = False,
-               output_dir: str = './dump_results') -> None:
-    """
-    This function dumps the simulation results of the quantized model,
-    including weights and activation results.
-
-    :param Union[str, Path, onnx.ModelProto] model_input: path or ModelProto of the input model
-    :param Optional[object] dump_data_reader: data reader for dumpping. Defaults to ``None``.
-    :param Dict[str, List[int]] random_data_reader_input_shape: if use internal random data reader, this is used to configure input node's shape. Defaults to ``{}``.
-    :param bool dump_float: dump results of the float model or not. Defaults to ``False``.
-    :param str output_dir: output directory for results. Defaults to ``'./dump_results'``.
-    """
-    model = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
-
-    # Modify_output_nodes, currently it supports FixNeuron quantized model only
-    fn_node_pos = {}
-    has_fixneuron = False
-    for n in model.graph.node:
-        if n.op_type == "FixNeuron":
-            fn_node_pos[n.output[0]] = 2**int(n.attribute[1].s)
-            has_fixneuron = True
-    if not has_fixneuron:
-        if not dump_float:
-            raise ValueError(
-                "No FixNeuron node detected in the model, the results of the quantized tensor values will not be saved. "
-                "Please use the parameter quant_format=VitisQuantFormat.FixNeuron to quantize the float model.")
-            return
-        else:
-            logger.warning(
-                "No FixNeuron node detected in the model, the results of the quantized tensor values will not be saved. "
-                "Please use the parameter quant_format=VitisQuantFormat.FixNeuron to quantize the float model "
-                "if you want to dump the quantized tensor value.")
-            logger.info("The float output results of each node in the model will be saved. ")
-
-    node_output = []
-    model.graph.ClearField("output")
-    for node in model.graph.node:
-        for output in node.output:
-            model.graph.output.extend([onnx.ValueInfoProto(name=output)])
-            node_output.append(output)
-
-    so = ort.SessionOptions()
-    # TODO: register_custom_ops_library(so)
-    sess = create_infer_session_for_onnx_model(model, so)
-
-    if dump_data_reader is None:
-        dump_data_reader = RandomDataReader(model, input_shape=random_data_reader_input_shape)
-
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-
-    if isinstance(dump_data_reader, CalibrationDataReader):
-        input = dump_data_reader.get_next()
-        if not input:
-            raise ValueError("dump_data_reader returned None, "
-                             "please confirm if the dump_data_reader is correct")
-        else:
-            logger.info("Dumping activations and weights...")
-            results_outputs = sess.run(None, input)
-            for node, res in zip(node_output, results_outputs):
-                filename = os.path.join(output_dir, node.replace('/', '_'))
-                res = res.flatten()
-                if node in fn_node_pos:
-                    res_q = np.round(res * fn_node_pos[node])
-                    res_q = res_q.clip(-128, 127)
-                    res_q.astype(np.int8).tofile(filename + ".bin")
-                    np.savetxt(filename + ".txt", res_q.astype(np.int8), fmt="%s", delimiter=",")
-                if dump_float:
-                    res.tofile(filename + '_float.bin')
-                    np.savetxt(filename + "_float.txt", res, fmt="%s", delimiter=",")
-    else:
-        raise ValueError("dump_data_reader is used for the dumping process. "
-                         "It should be an instance of CalibrationDataReader.")
 
 
 def is_approximately_equal(a: float, b: float, epsilon: float = 1e-6) -> bool:
@@ -2053,15 +1454,14 @@ def check_relu_like_node(model: ModelProto, node: NodeProto) -> bool:
 
 
 def print_quantize_info(model_input: Union[str, Path, onnx.ModelProto], model_output: Union[str, Path, None],
-                        calibration_data_reader: Union[CalibrationDataReader, None], calibration_data_path: Union[str,
-                                                                                                                  None],
+                        calibration_data_reader: Optional[CalibrationDataReader], calibration_data_path: Optional[str],
                         quant_format: Union[Any, ExtendedQuantFormat], input_nodes: Union[List[str], None],
                         output_nodes: Union[List[str], None], op_types_to_quantize: Union[List[str], None],
                         extra_op_types_to_quantize: Union[List[str], None], per_channel: bool, reduce_range: bool,
                         activation_type: Union[Any, ExtendedQuantType], weight_type: Union[Any, ExtendedQuantType],
                         nodes_to_quantize: List[str], nodes_to_exclude: List[str],
                         subgraphs_to_exclude: List[Tuple[List[str]]], optimize_model: bool,
-                        use_external_data_format: bool, calibrate_method: Union[Any, PowerOfTwoMethod, Int16Method],
+                        use_external_data_format: bool, calibrate_method: Any,
                         execution_providers: Union[List[str], None], enable_npu_cnn: bool, enable_npu_transformer: bool,
                         specific_tensor_precision: bool, debug_mode: bool, convert_fp16_to_fp32: bool,
                         convert_nchw_to_nhwc: bool, include_cle: bool, include_sq: bool, include_rotation: bool,
@@ -3140,16 +2540,6 @@ def get_opset_version(model: onnx.ModelProto) -> Any:
     return opset_version
 
 
-def get_fake_tensor_range(model: onnx.ModelProto) -> Dict[str, tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]]:
-    fake_dict = {}
-    for node in model.graph.node:
-        for input_ in node.input:
-            fake_dict[input_] = (np.array([0.0]).astype(np.float32), np.array([1.0]).astype(np.float32))
-        for output_ in node.output:
-            fake_dict[output_] = (np.array([0.0]).astype(np.float32), np.array([1.0]).astype(np.float32))
-    return fake_dict
-
-
 def convert_nparray(qType: Any, arr: np.ndarray[Any, Any]) -> Any:
     onnx_model = helper.make_model(
         helper.make_graph(
@@ -3562,8 +2952,10 @@ def save_tensors_range(tensors_range: Any, tensors_range_file: Union[None, str])
 
 
 def load_tensors_range(tensors_range_file: Union[None, str]) -> Any:
+    from onnxruntime.quantization.calibrate import TensorsData
+    tensors_range: Optional[TensorsData] = None
     if tensors_range_file is not None:
-        from onnxruntime.quantization.calibrate import TensorsData
+        assert os.path.exists(tensors_range_file) and "The tensors range file does not exist."
         with open(tensors_range_file, 'r') as json_file:
             loaded_dict = json.load(json_file)
         tensors_range_dict = {}
