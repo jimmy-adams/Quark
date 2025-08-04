@@ -75,10 +75,7 @@ def get_dataloader(pretrained_model_path, args):
     # data_path = "/group/dphi_algo_scratch_08/zijunx/language_model_dataset/" + mapping[args.dataset]
     mapping = {"c4": get_c4_data, "wikitext2": get_wiki2_data, "wikitext2-raw": get_wiki2_raw_data}
     load_data = mapping[args.dataset]
-    try:
-        tokenizer = AutoTokenizer.from_pretrained(pretrained_model_path, legacy=False, use_fast=False)
-    except Exception as ex:
-        tokenizer = AutoTokenizer.from_pretrained(pretrained_model_path, use_fast=True)
+    tokenizer = AutoTokenizer.from_pretrained(pretrained_model_path)
 
     valloader = loader(load_data(data_path, tokenizer, args.seqlen))
     optloader = loader(load_data(data_path, tokenizer, args.seqlen, seed = args.seed, nsamples = args.q_opt_samples))

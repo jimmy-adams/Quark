@@ -126,11 +126,9 @@ MODEL_NAME_PATTERN_MAP = {
 
 def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
     print(f"Initializing tokenizer from {ckpt_path}")
-    use_fast = True if model_type in ["grok", "cohere", "olmo", "instella", "deepseekv2v3", "llama4"] else False
     tokenizer = AutoTokenizer.from_pretrained(ckpt_path,
                                               padding_side="left",
-                                              trust_remote_code=True,
-                                              use_fast=use_fast)
+                                              trust_remote_code=True)
     if model_type and model_type in ["qwen", "qwen2"]:
         # qwen2 use token id 151643 as pad and eos tokens
         tokenizer.pad_token = tokenizer.convert_ids_to_tokens(151643)
