@@ -674,7 +674,6 @@ class AutoSearch():
 
     def __init__(self,
                  model_input: str,
-                 model_output: str,
                  config: Config,
                  auto_search_config: Optional[AutoSearchConfig] = None,
                  eval_dataloader: Any = None,
@@ -684,7 +683,6 @@ class AutoSearch():
         self.config = config
         self.config_backup = copy.deepcopy(config)
         self.model_input = model_input
-        self.model_output = model_output
         self.calibration_data_reader = CachedDataReader(calibration_data_reader)
         self.calibration_data_path = calibration_data_path
         self.eval_dataloader = eval_dataloader if eval_dataloader is not None else calibration_data_reader

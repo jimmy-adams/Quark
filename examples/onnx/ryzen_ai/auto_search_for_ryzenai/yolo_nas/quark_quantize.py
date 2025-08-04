@@ -328,7 +328,6 @@ def main(args: argparse.Namespace) -> None:
         config = config,
         auto_search_config=auto_search_config,
         model_input=input_model_path,
-        model_output=output_model_path,
         calibration_data_reader=dr,
     )
 

@@ -462,7 +462,6 @@ class TestTensorQuantize(unittest.TestCase):
             config=quantize_config,
             auto_search_config=l1_autosearch_config,
             model_input=input_model_path,
-            model_output=output_model_path,
             eval_dataloader=None,
             calibration_data_reader=data_reader,
             calibration_data_path = None
@@ -511,7 +510,6 @@ class TestTensorQuantize(unittest.TestCase):
             config=quantize_config,
             auto_search_config=l12_autosearch_config,
             model_input=input_model_path,
-            model_output=output_model_path,
             eval_dataloader=None,
             calibration_data_reader=data_reader,
             calibration_data_path = None
@@ -564,7 +562,6 @@ class TestTensorQuantize(unittest.TestCase):
             config=quantize_config,
             auto_search_config=l12_autosearch_config,
             model_input=input_model_path,
-            model_output=output_model_path,
             eval_dataloader=None,
             calibration_data_reader=data_reader,
             calibration_data_path = None
@@ -619,7 +616,6 @@ class TestTensorQuantize(unittest.TestCase):
             config=quantize_config,
             auto_search_config=l12_autosearch_config,
             model_input=input_model_path,
-            model_output=output_model_path,
             eval_dataloader=None,
             calibration_data_reader=data_reader,
             calibration_data_path = None
@@ -650,7 +646,6 @@ class TestTensorQuantize(unittest.TestCase):
             config=quantize_config,
             auto_search_config=auto_search_config,
             model_input=input_model_path,
-            model_output=output_model_path,
             eval_dataloader=None,
             calibration_data_reader=data_reader,
             calibration_data_path = None
@@ -688,7 +683,6 @@ class TestTensorQuantize(unittest.TestCase):
             config=quantize_config,
             auto_search_config=l1_autosearch_config,
             model_input=input_model_path,
-            model_output=output_model_path,
             eval_dataloader=None,
             calibration_data_reader=data_reader,
             calibration_data_path = None
@@ -742,7 +736,6 @@ class TestTensorQuantize(unittest.TestCase):
             config=quantize_config,
             auto_search_config=l1_autosearch_config,
             model_input=input_model_path,
-            model_output=output_model_path,
             eval_dataloader=None,
             calibration_data_reader=data_reader,
             calibration_data_path = None
