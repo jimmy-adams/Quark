@@ -66,17 +66,17 @@ jobs:
     - name: Select python version for the new image
       id: select_python_version
       run: |
-        echo "selected_python_version=[${{ inputs.python-version || '\"3.11\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "selected_python_version=[${{ inputs.python-version || '\"3.10\",\"3.11\",\"3.12\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_python_version=$(grep 'selected_python_version' ${GITHUB_OUTPUT})"
     - name: Select pytorch version for the new image
       id: select_pytorch_version
       run: |
-        echo "selected_pytorch_version=[${{ inputs.pytorch-version || '\"2.7.1\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "selected_pytorch_version=[${{ inputs.pytorch-version || '\"2.6.0\",\"2.7.1\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_pytorch_version=$(grep 'selected_pytorch_version' ${GITHUB_OUTPUT})"
     - name: Select onnxruntime version for the new image
       id: select_onnxruntime_version
       run: |
-        echo "selected_onnxruntime_version=[${{ inputs.onnxruntime-version || '\"1.22.0\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "selected_onnxruntime_version=[${{ inputs.onnxruntime-version || '\"1.20.1\",\"1.21.1\",\"1.22.0\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_onnxruntime_version=$(grep 'selected_onnxruntime_version' ${GITHUB_OUTPUT})"
     - name: Select image version for the new image
       id: select_image_version
