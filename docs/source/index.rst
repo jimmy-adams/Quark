@@ -131,6 +131,13 @@ Key Features
 
 .. toctree::
    :hidden:
+   :caption: Third-party contributions
+   :maxdepth: 1
+
+   Introduction and guidelines <intro_contrib.rst>
+
+.. toctree::
+   :hidden:
    :caption: APIs
    :maxdepth: 1
 

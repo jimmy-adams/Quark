@@ -6,17 +6,21 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # This script compare current branch code-coverage with if a user specified branch
 # If you need to view the diff-cover report in your local env, please open this file in a browser：test/diff_cov_result/index.html
 
-# Usage Examples:
+# Usage Examples (running from Quark repo root dir):
 # to run all torch cases:
-# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test_for_torch
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test/test_for_torch
+# to run all quark contrib cases:
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test/test_for_torch
 # to run all onnx cases:
-# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test_for_onnx
-# to run all torch and onnx cases:
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test/test_for_onnx
+# to run your-component-name contrib cases:
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main quark/contrib/your-component-name/test
+# to run all torch and onnx cases and contrib cases:
 # ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main
 # to run all cases in a single file:
-# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test_for_torch/test_lsq_FakeQuantize.py
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test/test_for_torch/test_lsq_FakeQuantize.py
 # to run a single case:
-# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test_for_torch/test_lsq_FakeQuantize.py::test_lsq_FakeQuantize
+# ./generate_code_coverage_diff_report.sh /path/to/workspace 3.11 1.19.0 2.5.1 cpu remotes/origin/main test/test_for_torch/test_lsq_FakeQuantize.py::test_lsq_FakeQuantize
 
 workspace_root_dir=${1}
 if [[ -z "${workspace_root_dir}" ]]; then
@@ -50,10 +54,16 @@ if [[ -z "${branch}" ]]; then
 fi
 test_cases=${7}
 if [[ -z "${test_cases}" ]]; then
-    echo "ERROR: The input test_cases was not set, all tests within ${workspace_root_dir}."
-    exit 1
+    echo "WARNING: The input test_cases was not set, all tests within ${workspace_root_dir}."
+    # Add Contrib tests to pytest check
+    CONTRIB_TESTS_FOLDER=""
+    for subfolder in ${THIS_DIR}/../quark/contrib/*/; do
+        if [[ -d "$subfolder" && -d "$subfolder/test" ]]; then
+            CONTRIB_TESTS_FOLDER+="$(realpath $subfolder/test) "
+        fi
+    done
+    test_cases="${workspace_root_dir}/test/test_for_torch ${workspace_root_dir}/test/test_for_onnx ${CONTRIB_TESTS_FOLDER}"
 fi
-test_cases="${test_cases#*test/}"
 
 # Common functions needed by the unit test script
 source ${THIS_DIR}/ci/utils.sh
@@ -66,7 +76,7 @@ install_quark_from_current_src "true" ${workspace_root_dir}
 pip install coverage diff-cover
 
 # Docker environments need the current path added to git safe.dir, otherwise cannot use 'diff-cover' to compare with main branch.
-cd ${WORKSPACE_ROOT_DIR}
+cd ${workspace_root_dir}
 if ! git config --local --get-all safe.directory | grep -q "^${workspace_root_dir}$"; then
     git config --local --add safe.directory ${workspace_root_dir}
 fi
@@ -79,7 +89,7 @@ fi
 
 # Run unit tests on the selected quark components and produce code coverage report.
 export HF_HOME="./"
-pytest -s --cov-config=setup.cfg --cov=../quark/ ${test_cases}
+pytest -s --cov-config=${workspace_root_dir}/test/setup.cfg --cov=../quark/ ${test_cases}
 coverage xml
 if [ -d "diff_cov_result" ]; then
     rm -rf diff_cov_result

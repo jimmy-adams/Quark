@@ -4,14 +4,15 @@
 /quark/torch/algorithm @zhaofeng @zhaolin @luow
 /quark/torch/export @kewang2 @haoyanli @felmarty
 /quark/torch/kernel @meng @zhaofeng @luow @bowenbao @tfernand
-/quark/torch/quantization @meng @zhaofeng @haoliang @ruiyingy @luow @yuw
+/quark/torch/quantization @meng @zhaofeng @haoliang @ruiyingy @luow
 /quark/torch/quantization/graph @hangy @haoliang @bowenbao
-/quark/torch/quantization/tensor_quantize.py @meng @zhaofeng @haoliang @ruiyingy @bowenbao @luow @yuw @tfernand
-/quark/torch/quantization/api.py @zhaofeng @kewang2 @bowenbao @tfernand @luow @xniu @yuw
+/quark/torch/quantization/tensor_quantize.py @meng @zhaofeng @haoliang @ruiyingy @bowenbao @luow @tfernand
+/quark/torch/quantization/api.py @zhaofeng @kewang2 @bowenbao @tfernand @luow @xniu
 /quark/torch/extensions/brevitas @luow @tcostiga @agerdela @bowenbao
 /quark/torch/utils @zhaofeng @bowenbao @luow @tfernand
 /tools @luow @zhaofeng @AMDNeuralOpt/quark_infra_team
 /.github @luow @AMDNeuralOpt/quark_infra_team
 /test/test_for_torch @meng @zhaofeng @kewang2 @luow @AMDNeuralOpt/quark_infra_team
 /test/test_for_torch/extensions/brevitas @luow @tcostiga @agerdela @bowenbao @AMDNeuralOpt/quark_infra_team
-/quark/contrib/onnx_utils @AMDNeuralOpt/quark_infra_team @varunsh @aaronn
+/quark/contrib @AMDNeuralOpt/quark_infra_team @AMDNeuralOpt/quark-managers
+/quark/contrib/onnx_utils @varunsh @aaronn

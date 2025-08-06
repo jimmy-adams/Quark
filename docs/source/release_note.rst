@@ -1,6 +1,16 @@
 Release Notes
 ==============
 
+Release 0.10
+------------
+
+-  **AMD Quark for PyTorch**
+
+   -  New Features
+
+      - Support PyTorch 2.7.1
+
+
 Release 0.9
 -----------
 
@@ -57,7 +67,7 @@ Release 0.9
 
    -  Model Support:
 
-      -  Support Gemma2 in OGA flow. 
+      -  Support Gemma2 in OGA flow.
 
    -  Quantization and Export:
 
