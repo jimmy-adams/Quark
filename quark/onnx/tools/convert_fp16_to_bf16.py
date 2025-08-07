@@ -12,7 +12,6 @@ python convert_fp16_to_bf16.py --input $FLOAT_16_ONNX_MODEL_PATH --output $BFLOA
 ```
 
 '''
-import tempfile
 import copy
 import onnx
 from . import float16
@@ -20,7 +19,7 @@ from pathlib import Path
 from typing import Dict, List
 from onnx import onnx_pb as onnx_proto
 from argparse import ArgumentParser, Namespace
-from quark.onnx.quant_utils import convert_to_bf16
+from quark.onnx.quant_utils import convert_to_bf16, create_tmp_dir
 from quark.onnx.quantization.config.custom_config import BF16_CONFIG
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.api import ModelQuantizer
@@ -106,7 +105,7 @@ def convert(args: Namespace) -> None:
 
     else:
         fp32_model = float16.convert_float16_to_float(fp16_model)
-        fp32_path = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.", ignore_cleanup_errors=True)
+        fp32_path = create_tmp_dir(prefix="quark_onnx.tools.")
         fp32_input_path = Path(fp32_path.name).joinpath("fp32.onnx").as_posix()
         onnx.save(fp32_model, fp32_input_path, save_as_external_data=args.save_as_external_data)
         config_copy = copy.deepcopy(BF16_CONFIG)
@@ -119,7 +118,7 @@ def convert(args: Namespace) -> None:
             config_copy.extra_options['EnableVaimlBF16'] = True
         quant_config = Config(global_quant_config=config_copy)
         quantizer = ModelQuantizer(quant_config)
-        bf16_path = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.", ignore_cleanup_errors=True)
+        bf16_path = create_tmp_dir(prefix="quark_onnx.tools.")
         bf16_with_fp32_input_output_path = Path(bf16_path.name).joinpath("bf16.onnx").as_posix()
         quantizer.quantize_model(fp32_input_path, bf16_with_fp32_input_output_path, None)
         bf16_with_fp32_input_output_model = onnx.load(bf16_with_fp32_input_output_path)

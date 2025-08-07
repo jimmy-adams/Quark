@@ -10,7 +10,6 @@
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.shares.utils.import_utils import _is_package_available
 
-import tempfile
 from pathlib import Path
 from typing import Union, Optional, List, Dict, Any, Tuple
 
@@ -28,16 +27,16 @@ from quark.onnx.calibration import (Int16Method, PowerOfTwoMethod, LayerWiseMeth
 
 from .optimize import optimize
 from .equalization import cle_transforms, replace_all_clip6_to_relu
-from .quant_utils import (COP_DOMAIN, ExtendedQuantType, ExtendedQuantFormat, VitisQuantFormat, VitisQuantType,
-                          get_exclude_nodes, get_matmul_nodes_without_weights, check_onnx_model, run_onnx_model,
-                          print_quantize_info, print_quantize_dynamic_info, is_ort_version_below,
-                          remove_initializer_from_input, fp32_nodes, print_fp32_nodes, check_model_quantizable,
-                          save_tensor_hist_fig, customqdq_to_contribqdq, skip_node_with_inf_tensor,
-                          add_or_update_opset_import, check_ir_version, check_opset_version, check_qdq_model,
-                          print_quantized_info, check_extra_quant_op_types, convert_fp16_scale_to_fp32, get_eltwise_op,
-                          match_exclude_subgraphs, check_model_is_fp16, remove_qdq_op_type, annotate_op_type,
-                          cache_onnx_model_and_infer_shapes, save_onnx_model_with_external_data,
-                          get_all_nodes_to_exclude, save_tensors_range, load_tensors_range, eval_metrics)
+from .quant_utils import (
+    COP_DOMAIN, ExtendedQuantType, ExtendedQuantFormat, VitisQuantFormat, VitisQuantType, get_exclude_nodes,
+    get_matmul_nodes_without_weights, check_onnx_model, run_onnx_model, print_quantize_info,
+    print_quantize_dynamic_info, is_ort_version_below, remove_initializer_from_input, fp32_nodes, print_fp32_nodes,
+    check_model_quantizable, save_tensor_hist_fig, customqdq_to_contribqdq, skip_node_with_inf_tensor,
+    add_or_update_opset_import, check_ir_version, check_opset_version, check_qdq_model, print_quantized_info,
+    check_extra_quant_op_types, convert_fp16_scale_to_fp32, get_eltwise_op, match_exclude_subgraphs,
+    check_model_is_fp16, remove_qdq_op_type, annotate_op_type, cache_onnx_model_and_infer_shapes,
+    save_onnx_model_with_external_data, get_all_nodes_to_exclude, save_tensors_range, load_tensors_range, eval_metrics,
+    create_tmp_dir)
 from .mprecision.auto_mixprecision import auto_mixprecision
 from .finetuning.fast_finetune import fast_finetune
 
@@ -182,6 +181,7 @@ def quantize_static(
         extra_options = {}
 
     tensors_range_file = extra_options.get("TensorsRangeFile", None)
+    TMP_DIR = extra_options.get("TmpDir", None)
 
     if not use_external_data_format:
         if float_model.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
@@ -193,7 +193,8 @@ def quantize_static(
 
     encrypt_algo = extra_options.get("EncryptionAlgorithm", None) if crypto_mode else None
     secret_key = os.urandom(48) if crypto_mode else None  # It's used to encrypt and decrypt data
-    cache_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.quant.", ignore_cleanup_errors=True)
+
+    cache_dir = create_tmp_dir(prefix="quark_onnx.quant.")
     cache_path = Path(cache_dir.name).joinpath("cache_model.onnx").as_posix()
     float_model = cache_onnx_model_and_infer_shapes(float_model, cache_path, use_external_data_format, encrypt_algo,
                                                     secret_key)
@@ -316,7 +317,7 @@ def quantize_static(
     cached_data_reader = CachedDataReader(data_reader, None, convert_nchw_to_nhwc, quantize_fp16)
 
     if extra_options.get("SaveTensorHistFig", False):
-        with tempfile.TemporaryDirectory(prefix="quark_onnx.calib.", ignore_cleanup_errors=True) as quant_tmp_dir:
+        with create_tmp_dir(prefix="quark_onnx.quant.") as quant_tmp_dir:
             hist_calibrator = create_calibrator_float_scale(
                 float_model,
                 op_types_to_quantize,
@@ -1106,7 +1107,7 @@ def quantize_dynamic(
 
     encrypt_algo = extra_options.get("EncryptionAlgorithm", None) if crypto_mode else None
     secret_key = os.urandom(48) if crypto_mode else None  # It's used to encrypt and decrypt data
-    cache_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.quant.", ignore_cleanup_errors=True)
+    cache_dir = create_tmp_dir(prefix="quark_onnx.quant.")
     cache_path = Path(cache_dir.name).joinpath("cache_model.onnx").as_posix()
     float_model = cache_onnx_model_and_infer_shapes(float_model, cache_path, use_external_data_format, encrypt_algo,
                                                     secret_key)

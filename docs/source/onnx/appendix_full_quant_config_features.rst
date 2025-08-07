@@ -557,11 +557,6 @@ Quantization Configuration
          saves layer data to a cache directory on disk and loads only
          one batch at a time, greatly lowering memory consumption but further
          increasing training time. The default value is 1.
-      -  **CacheDir**: (String) Specifies the directory used to cache
-         intermediate files during fine-tuning. This option is only effective
-         when the MemOptLevel is set to 2. Please note that after fine-tuning,
-         some intermediate files may remain in this directory. The default value
-         is None, in which case a temporary directory will be used for the caching.
       -  **LogPeriod**: (Int) Indicate how many iterations to print the
          log once. The default value is NumIterations/10.
 
@@ -695,6 +690,7 @@ Quantization Configuration
    *  **EvalDataReader**: (DataReader) This parameter is used only when EvalMetrics is set to True.
       It allows the user to provide a custom data reader for evaluating the quantized
       model's cosine similarity and L2 loss metrics against the float model.
+   *   **TmpDir**: (String) Specifies the directory used to cache intermediate files. The default value is None, in which case the system temporary directory will be used for the caching.
 
    *  **EncryptionAlgorithm**: (String) A parameter used to specify the encryption algorithm for crypto mode,
       only "AES-256" algorithm is supported currently. The default value is None, which means it will not save

@@ -13,7 +13,6 @@ import os
 import argparse
 import numpy as np
 import onnx
-import tempfile
 import pathlib
 import onnxruntime as ort
 import matplotlib.pyplot as plt
@@ -22,7 +21,7 @@ from tqdm import tqdm
 
 from quark.shares.utils.log import ScreenLogger
 from quark.onnx.calibration import CachedDataReader, RandomDataReader, create_calibrator_float_scale
-from quark.onnx.quant_utils import check_and_create_path
+from quark.onnx.quant_utils import check_and_create_path, create_tmp_dir
 
 from onnxruntime.quantization.calibrate import (CalibrationDataReader, CalibrationMethod, CalibraterBase)
 
@@ -315,7 +314,7 @@ def save_tensor_hist_figure(input_model: Union[str, onnx.ModelProto],
 
     # Need to reload & save the file if the input_model_path does not have write permissions
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
-    tmp_path = tempfile.TemporaryDirectory(prefix="quark_onnx.tools.", ignore_cleanup_errors=True)
+    tmp_path = create_tmp_dir(prefix="quark_onnx.tools.")
 
     # Generate the calibrator
     calibrator = create_calibrator_float_scale(

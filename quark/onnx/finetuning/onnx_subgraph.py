@@ -12,7 +12,7 @@ import onnxruntime as ort
 from pathlib import Path
 from quark.onnx.quant_utils import (register_custom_ops_library, extract_sub_model, infer_custom_op_shape,
                                     make_batch_size_dynamic, make_batch_size_fixed, get_batch_size,
-                                    create_infer_session_for_onnx_model)
+                                    create_infer_session_for_onnx_model, create_tmp_dir)
 from onnx import numpy_helper, TensorProto, NodeProto
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
@@ -49,12 +49,9 @@ class Subgraph(object):
         self.dynamic_batch = extra_options.get('FastFinetune', {}).get('DynamicBatch', False)
         self.parallel = extra_options.get('FastFinetune', {}).get('Parallel', False)
         self.mem_opt_level = extra_options.get('FastFinetune', {}).get('MemOptLevel', 1)
-        self.cache_dir = extra_options.get('FastFinetune', {}).get('CacheDir', None)
         self.temp_dir: Optional[tempfile.TemporaryDirectory[str]] = None
-        if self.mem_opt_level == 2 and self.cache_dir is None or (isinstance(self.cache_dir, str)
-                                                                  and not os.path.exists(self.cache_dir)):
-            # Save the intermediate files to a temporary directory
-            self.temp_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.subgraph.", ignore_cleanup_errors=True)
+        if self.mem_opt_level == 2:
+            self.temp_dir = create_tmp_dir(prefix="quark_onnx.subgraph.")
             self.cache_dir = self.temp_dir.name
 
         self.ort_infer_device = extra_options.get('FastFinetune', {}).get('InferDevice', 'cpu').lower()

@@ -14,7 +14,7 @@ from collections import OrderedDict
 from typing import List, Dict, Tuple, Any
 import os
 import copy
-import tempfile
+from .quant_utils import create_tmp_dir
 
 
 class SmoothQuant():
@@ -39,7 +39,7 @@ class SmoothQuant():
         self.use_external_data_format = use_external_data_format
         self.providers = providers
 
-        self.base_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.sq.", ignore_cleanup_errors=True).name
+        self.base_dir = create_tmp_dir(prefix="quark_onnx.sq.").name
         self.smoothed_model_path = os.path.join(self.base_dir, "decoder_model_smoothed.onnx")
 
         self.model = copy.deepcopy(input_model) if use_external_data_format else input_model

@@ -79,7 +79,6 @@ Bool
 BRECQ
 Brevitas
 bysource
-CacheDir
 calib
 CalibDataSize
 CalibMovingAverage
@@ -522,6 +521,7 @@ TensorsRangeFile
 THUDM
 TIMM
 tisQuantType
+TmpDir
 toc
 toctree
 TODO

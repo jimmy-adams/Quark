@@ -7,12 +7,12 @@ import numpy as np
 from onnx import numpy_helper, helper, onnx_pb
 from onnxruntime.quantization.onnx_model import ONNXModel
 from typing import Dict, Tuple, Any
-import tempfile
 import os
 from quark.shares.utils.log import ScreenLogger
 import json
 import copy
 from typing import Optional
+from .quant_utils import create_tmp_dir
 
 logger = ScreenLogger(__name__)
 
@@ -38,7 +38,7 @@ class QuaRot():
         self.r3_matrix = r_matrixs.get("R3", None)
         self.r4_matrix = r_matrixs.get("R4", None)
 
-        self.base_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.quarot.", ignore_cleanup_errors=True).name
+        self.base_dir = create_tmp_dir(prefix="quark_onnx.quarot.").name
         self.use_external_data_format = use_external_data_format
         self.rotation_config_info = rotation_config_info
         self.rotated_model_path = os.path.join(self.base_dir, "decoder_model_rotated.onnx")

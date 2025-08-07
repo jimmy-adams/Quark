@@ -135,6 +135,14 @@ def main(args: argparse.Namespace) -> None:
 
     config_copy.extra_options["ActivationSymmetric"] = True  # Must activate
     config_copy.extra_options["MatMulConstBOnly"] = True  # Must activate
+
+    # Make a tmp directory under the same folder as the example. Llama2 may cause out of memory because it generates and saves an extra .data file on the disk temperarily.
+    # We assume that your current folder has more space than your system folder.
+    config_copy.extra_options["TmpDir"] = '.'
+
+    # The default sets CLE as True, which causes Quarot to break. Need to set as False manually.
+    config_copy.include_cle = False
+
     if "percentile" in args.calib_method:
         percentile_ratio = args.calib_method.split('+')[-1]  # get num
         assert is_number(percentile_ratio)

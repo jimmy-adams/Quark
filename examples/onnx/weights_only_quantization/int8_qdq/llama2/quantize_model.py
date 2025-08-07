@@ -28,6 +28,7 @@ def main(args: argparse.Namespace) -> None:
     config_copy.extra_options['UseRandomData'] = True
     config_copy.extra_options['RandomDataReaderInputDataRange'] = {'input_ids': [1, 32000], 'position_ids': [1, 768], 'attention_mask': [1, 1]}
     config_copy.extra_options['RandomDataReaderInputShape'] = {'input_ids': [1, 768], 'position_ids': [1, 768], 'attention_mask': [1, 768]}
+    config_copy.extra_options["TmpDir"] = '.'
     config = Config(global_quant_config=config_copy)
     print(f"The configuration for quantization is {config}")
 

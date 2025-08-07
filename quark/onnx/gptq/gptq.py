@@ -9,7 +9,6 @@ import math
 import numpy as np
 from tqdm.auto import tqdm
 import copy
-import tempfile
 
 import onnx
 import onnxruntime
@@ -21,6 +20,7 @@ from onnx import ModelProto, NodeProto, TensorProto
 from numpy.typing import NDArray
 
 from quark.shares.utils.log import ScreenLogger
+from quark.onnx.quant_utils import create_tmp_dir
 
 logger = ScreenLogger(__name__)
 
@@ -246,7 +246,7 @@ class GptqProcessor():
         self.extend_output_nodes: List[str] = []
         self.dataloader = dataloader
 
-        self.base_dir = tempfile.TemporaryDirectory(prefix="quark_onnx.gptq.", ignore_cleanup_errors=True).name
+        self.base_dir = create_tmp_dir(prefix="quark_onnx.gptq.").name
         self.gptq_model_path = os.path.join(self.base_dir, "decoder_model_gptq.onnx")
         self.use_external_data_format = use_external_data_format
         self.providers = providers

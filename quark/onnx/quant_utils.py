@@ -102,6 +102,8 @@ MX_OP_DEFAULT_ATTRS = {
     'rounding_mode': 0,
 }
 
+TMP_DIR: str | None = None
+
 
 def check_and_create_path(path: str) -> str:
     path = os.path.abspath(path)
@@ -1063,7 +1065,7 @@ def save_tensor_hist_fig(calibrator: Any, dr: Any, extra_options: Dict[str, Any]
         return
 
     import matplotlib.pyplot as plt
-    with tempfile.TemporaryDirectory(prefix="quark_onnx.hist.", ignore_cleanup_errors=True) as hist_tmp_dir:
+    with create_tmp_dir(prefix="quark_onnx.hist.") as hist_tmp_dir:
         hist_tmp_dir = "./tensor_hist"
         check_and_create_path(hist_tmp_dir)
         hist_tmp_dir = os.path.abspath(hist_tmp_dir)
@@ -1751,7 +1753,7 @@ def inference_sub_model_with_data(input_model: onnx.ModelProto, start_node_map: 
         sub_model = extractor.extract_model(start_node_tensor, end_node_tensor)
         session = ort.InferenceSession(sub_model.SerializeToString())
     else:
-        sub_model_path = tempfile.TemporaryDirectory(prefix="quark_onnx.submodel.", ignore_cleanup_errors=True)
+        sub_model_path = create_tmp_dir(prefix="quark_onnx.submodel.")
         opt_model_output = Path(sub_model_path.name).joinpath("all.onnx").as_posix()
         sub_model_output = Path(sub_model_path.name).joinpath("sub_model.onnx").as_posix()
         onnx.save(input_model, opt_model_output, save_as_external_data=True)
@@ -1778,7 +1780,7 @@ def extract_sub_model(input_model: Union[str, Path, ModelProto], start_tensors: 
         extractor = onnx.utils.Extractor(model)
         sub_model = extractor.extract_model(start_tensors, end_tensors)
     else:
-        sub_model_path = tempfile.TemporaryDirectory(prefix="quark_onnx.submodel.", ignore_cleanup_errors=True)
+        sub_model_path = create_tmp_dir(prefix="quark_onnx.submodel.")
         sub_model_output = Path(sub_model_path.name).joinpath("sub_model.onnx").as_posix()
         onnx.utils.extract_model(input_model, sub_model_output, start_tensors, end_tensors, check_model=False)
         sub_model = onnx.load(sub_model_output)
@@ -2893,7 +2895,7 @@ def create_infer_session_for_onnx_model(model_input: Union[str, Path, ModelProto
     """
     if isinstance(model_input, onnx.ModelProto) and (use_external_data_format
                                                      or model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF):
-        with tempfile.TemporaryDirectory(prefix="quark_onnx.utils.", ignore_cleanup_errors=True) as temp_dir:
+        with create_tmp_dir(prefix="quark_onnx.utils.") as temp_dir:
             temp_path = Path(temp_dir).joinpath("infer_model.onnx").as_posix()
             save_onnx_model_with_external_data(copy.deepcopy(model_input), temp_path, True)
             session = ort.InferenceSession(temp_path,
@@ -3041,6 +3043,24 @@ def eval_metrics(float_model: Union[str, Path], quant_model: Union[str, Path],
     logger.info(f"Max L2 Distance: {np.max(metric_values_l2)}")
 
     return None
+
+
+def create_tmp_dir(prefix: str) -> tempfile.TemporaryDirectory[str]:
+    cache_dir: Optional[tempfile.TemporaryDirectory[str]] = None
+    if TMP_DIR is not None:
+        try:
+            # If the dir is specified as '', the tmp dir is under the same working directory as the main or program entry file
+            if TMP_DIR != '' or TMP_DIR != '.':
+                # Add this line to valid the provided path, and create a such dir just in case if the use forgets to do so
+                os.makedirs(TMP_DIR, exist_ok=True)
+            cache_dir = tempfile.TemporaryDirectory(prefix=prefix, dir=TMP_DIR, ignore_cleanup_errors=True)
+        except Exception as e:
+            logger.warning(
+                f"Fall back to your system tmp directory because failed to locate your specified tmp directory {TMP_DIR}, due to {e}."
+            )
+    if cache_dir is None:
+        cache_dir = tempfile.TemporaryDirectory(prefix=prefix)
+    return cache_dir
 
 
 def recursive_update(base: Dict[str, Any], new: Dict[str, Any]) -> None:
