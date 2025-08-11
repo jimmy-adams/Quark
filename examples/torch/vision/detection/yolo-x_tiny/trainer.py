@@ -22,12 +22,11 @@ import math
 from copy import deepcopy
 from data import DataPrefetcher
 from utils import MeterBuffer, adjust_status, gpu_mem_usage, mem_usage
-from quark.torch import ModelQuantizer, ModelExporter
+from quark.torch import ModelQuantizer, export_onnx
 from quark.torch.quantization.graph.torch_utils import _enable_observer, _enable_fake_quant, _active_bn
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
 from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMSEObserver
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from yolo_x_tiny_exp import Exp
 
 
@@ -310,11 +309,13 @@ class Trainer:
         # Freeze model and do post-quant optimization to meet hardware(NPU) compile requirements
         freezeded_model = self.quantizer.freeze(self.model.base_model.eval())
         self.model.base_model = freezeded_model
-        config = ExporterConfig(json_export_config=JsonExporterConfig())
-        exporter = ModelExporter(config=config, export_dir=self.file_name)
         # NOTE for NPU compile, it is better using batch-size = 1 for better compliance
         example_inputs = (torch.rand(1, 3, 416, 416).to(self.device), )
-        exporter.export_onnx_model(self.model, example_inputs[0])
+        export_onnx(
+            model=self.model,
+            output_dir=self.file_name,
+            input_args=example_inputs[0]
+        )
         # For better visualization, user can use simplify tool
         # from onnxsim import simplify
         # import onnx

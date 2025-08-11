@@ -109,11 +109,13 @@ Preparation & Workflow
          # Freeze model and do post-quant optimization to meet hardware(NPU) compile requirements.
          freezeded_model = self.quantizer.freeze(self.model.base_model.eval())
          self.model.base_model = freezeded_model
-         config = ExporterConfig(json_export_config=JsonExporterConfig())
-         exporter = ModelExporter(config=config, export_dir=self.file_name)
          # NOTE for NPU compile, it is better using batch-size = 1 for better compliance
          example_inputs = (torch.rand(1, 3, 416, 416).to(self.device), )
-         exporter.export_onnx_model(self.model, example_inputs[0])
+         export_onnx(
+             model=freezeded_model,
+             output_dir=self.file_name,
+             input_args=example_inputs[0]
+         )
          # For better visualization, user can use simplify tool
          from onnxsim import simplify
          quant_model = onnx.load("./***/quark_model.onnx")

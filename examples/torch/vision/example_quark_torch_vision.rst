@@ -147,15 +147,16 @@ In this section, we give an overall method of using the Quark Fx quantization to
    .. code-block:: python
 
       validate(val_loader, quantized_model) # use the quantized_model to validate the accuracy
-      from quark.torch import ModelExporter
-      from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+      from quark.torch import export_onnx
       # Export to ONNX model
       freezeded_model = quantizer.freeze(quantized_model.eval())
-      config = ExporterConfig(json_export_config=JsonExporterConfig())
-      exporter = ModelExporter(config=config, export_dir=args.export_dir)
       # NOTE: using batch size 1 for better hardware deploy compile
       example_inputs = (torch.rand(1, 3, 224, 224),)
-      exporter.export_onnx_model(freezed_model, example_inputs[0])
+      export_onnx(
+          model=freezed_model,
+          output_dir=args.export_dir,
+          input_args=example_inputs[0]
+      )
 
 .. note::
    The above gives a brief workflow about the Quark Fx-Graph quantization, code can not be directly run.

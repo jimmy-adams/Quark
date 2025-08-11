@@ -13,7 +13,7 @@ from torchvision import datasets
 from torch.utils.data import DataLoader, Subset
 import torch.fx
 import torchvision.transforms as transforms
-from quark.torch import ModelQuantizer
+from quark.torch import ModelQuantizer, export_onnx
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config, TQTSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode, TQTThresholdInitMeth
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerTensorPowOf2MinMSEObserver, PerTensorPowOf2MinMaxObserver
@@ -568,13 +568,13 @@ def main():
         # quantized_model.load_state_dict(torch.load(checkpoint)['state_dict'])
         freezeded_model = quantizer.freeze(quantized_model.eval())
         if "onnx" in args.model_export:
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-            config = ExporterConfig(json_export_config=JsonExporterConfig())
-            exporter = ModelExporter(config=config, export_dir=args.export_dir)
             # NOTE for NPU compile, it is better using batch-size = 1 for better compliance
             example_inputs = (torch.rand(1, 3, 224, 224).to(device), )
-            exporter.export_onnx_model(freezeded_model, example_inputs[0])
+            export_onnx(
+                model=freezeded_model,
+                output_dir=args.export_dir,
+                input_args=example_inputs[0]
+            )
         if "torch_save" in args.model_export:
             # save session
             from quark.torch.export.api import save_params

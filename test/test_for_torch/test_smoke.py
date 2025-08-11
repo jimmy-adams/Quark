@@ -17,8 +17,7 @@ from quark.torch.quantization import Config, QuantizationConfig, AWQConfig, Smoo
 from quark.torch.quantization.observer.observer import PerTensorPercentileObserver, PerTensorMSEObserver
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.shares.utils.testing_utils import torch_device
-from quark.torch import ModelExporter
-from quark.torch import save_params, load_params
+from quark.torch import export_safetensors, ModelExporter, save_params, load_params, export_onnx
 from quark.shares.utils.testing_utils import use_temporary_directory, require_torch_higher_or_equal
 from quark.testing import slow_test
 
@@ -269,11 +268,15 @@ def test_smoke_fp8_attn_quant(global_config, softmax_quant_spec):
 
     with torch.inference_mode():
         with tempfile.TemporaryDirectory() as tmpdir:
-            exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
             #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
             for multi_gpu in [False]:
                 model = quantize_model(quant_config, multi_gpu=multi_gpu)
-                exporter.export_safetensors_model(model, quant_config=quant_config)
+                export_safetensors(
+                    model=model,
+                    output_dir=tmpdir,
+                    weight_format="real_quantized",
+                    pack_method="reorder"
+                )
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
@@ -381,11 +384,14 @@ def test_smoke_export_onnx(global_config):
         input_args = next(batch_iter)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
             # for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
             for multi_gpu in [False]:
                 model = quantize_model(quant_config, multi_gpu=multi_gpu)
-                exporter.export_onnx_model(model, input_args.to(model.device))
+                export_onnx(
+                    model=model,
+                    output_dir=tmpdir,
+                    input_args=input_args.to(model.device)
+                )
 
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620

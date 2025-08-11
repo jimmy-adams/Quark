@@ -9,7 +9,7 @@ import torch.nn as nn
 from tqdm import tqdm
 from datasets import load_dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from quark.torch import ModelQuantizer, ModelImporter, ModelExporter
+from quark.torch import ModelQuantizer, ModelImporter, export_safetensors, import_model_from_safetensors
 from quark.torch.export.api import _move_quantizer_to_dict
 from quark.torch.utils.device import TPDeviceManager
 import subprocess
@@ -25,7 +25,6 @@ from dataclasses import replace
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from typing import Optional, Tuple
 from quark.shares.utils.testing_utils import torch_device
 import argparse
@@ -161,8 +160,11 @@ def test_eval_tp(skip_mesh: bool, import_dir: str, import_file_format: str = "hf
     if not skip_mesh:
         TPDeviceManager.tp_mesh_init()
 
-    importer = ModelImporter(model_info_dir=import_dir, saved_format=import_file_format)
-    model = importer.import_model_info(model)
+    if import_file_format in ["safetensors", "hf_format"]:
+        model = import_model_from_safetensors(model, model_dir=import_dir, multi_device=False)
+    else:
+        importer = ModelImporter(model_info_dir=import_dir, saved_format=import_file_format)
+        model = importer.import_model_info(model)
 
     _move_quantizer_to_dict(model.model)
 
@@ -203,11 +205,12 @@ def test_load_multi_device(working_dir: str, weight_format: str):
     if working_dir is not None:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
-
-            model_exporter = ModelExporter(config=export_config, export_dir=working_dir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=working_dir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
 @pytest.mark.tensor_parallel
 class TestTensorParallel(TestCasePlus):

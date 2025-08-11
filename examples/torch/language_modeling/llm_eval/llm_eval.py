@@ -28,7 +28,7 @@ import json
 import custom_lm_eval_harness
 import argparse
 
-from quark.torch import ModelImporter
+from quark.torch import ModelImporter, import_model_from_safetensors
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -52,9 +52,12 @@ def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, i
     else:
         if model_reload:
             print(f"\nRestore quantized model from {import_file_format} file ...")
-            importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
-
-            model = importer.import_model_info(model)
+            if import_file_format in ["safetensors", "hf_format"]:
+                model = import_model_from_safetensors(model, model_dir=import_model_dir, multi_device=False)
+            else:
+                # TODO: This will be removed/deprecated for post Quark 1.0 release
+                importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
+                model = importer.import_model_info(model)
         model_obj = model
 
 
@@ -108,8 +111,12 @@ def create_from_arg_obj(
     if model_reload:
         import_file_format = arg_dict.pop("import_file_format", None)
 
-        importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
-        importer.import_model_info(model_obj.model)
+        if import_file_format in ["safetensors", "hf_format"]:
+            model_obj.model = import_model_from_safetensors(model_obj.model, model_dir=import_model_dir, multi_device=False)
+        else:
+            # TODO: This will be removed/deprecated for post Quark 1.0 release
+            importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
+            importer.import_model_info(model_obj.model)
 
     return model_obj
 

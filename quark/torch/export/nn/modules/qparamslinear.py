@@ -9,18 +9,15 @@ import re
 from torch import nn
 from torch.nn.parameter import Parameter
 from torch.nn import functional as F
-import torch.version
 from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.utils.pack import create_pack_method
 from quark.torch.quantization.config.type import QSchemeType
-from quark.torch.export.constants import AWQ_LOAD_MAP, AWQ_SAVE_MAP
+from quark.torch.export.constants import AWQ_LOAD_MAP, AWQ_SAVE_MAP, SCALED_MM_AVAILABLE_DEV
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer, get_real_quantizer
 from torch.distributed._tensor import distribute_tensor, DTensor, Replicate
 from quark.torch.utils.device import e4m3fn_to_e4m3fnuz
-
-SCALED_MM_AVAILABLE_DEV: Optional[str] = None
 
 
 def normalize_e4m3fn_to_e4m3fnuz(weight: torch.Tensor,

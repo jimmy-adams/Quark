@@ -131,6 +131,12 @@ class Config(ConfigBase):
     # A dictionary mapping from layer names to kv_cache quantization configurations.
     kv_cache_quant_config: Dict[str, QuantizationConfig] = field(default_factory=dict)
 
+    # A list of layer names to be grouped for kv_cache quantization, enabling per-group customization.
+    kv_cache_group: List[str] = field(default_factory=list)
+
+    # The minimum scale of kv_cache quantization.
+    min_kv_scale: float = 0.0
+
     # A quantization specifications of nn.functional.softmax output.
     softmax_quant_spec: Optional[QuantizationSpec] = None
 

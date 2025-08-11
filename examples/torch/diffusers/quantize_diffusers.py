@@ -22,7 +22,7 @@ from diffusers import DiffusionPipeline, ControlNetModel, \
     FluxPipeline
 from diffusers.models.lora import LoRACompatibleConv, LoRACompatibleLinear
 from diffusers.utils import load_image
-from quark.torch import ModelQuantizer, ModelExporter, load_params
+from quark.torch import ModelQuantizer, load_params, export_onnx
 from quark.torch.quantization import Bfloat16Spec, \
     FP8E4M3PerTensorSpec, Int8PerTensorSpec, Int8PerChannelSpec, \
     Int4PerTensorSpec, Int4PerChannelSpec
@@ -655,9 +655,12 @@ def main(g_args: argparse.Namespace):
                         else:
                             uint4_int4_flag = False
                         export_dir = g_args.export_path + f"/{module_name}"
-                        export_config = get_export_config()
-                        exporter = ModelExporter(config=export_config, export_dir=export_dir)
-                        exporter.export_onnx_model(pipe.__dict__[module_name], input_data, uint4_int4_flag=uint4_int4_flag)
+                        export_onnx(
+                            model=pipe.__dict__[module_name],
+                            output_dir=export_dir,
+                            input_args=input_data,
+                            uint4_int4_flag=uint4_int4_flag
+                        )
 
         elif g_args.export == "safetensor":
             from quark.torch import save_params

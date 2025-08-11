@@ -34,8 +34,7 @@ from quark.torch.quantization.graph.processor.processor import post_calib_optimi
 # Step 7 optmize before export
 from quark.torch.quantization.graph.processor.processor import freeze_model
 # export to onnx
-from quark.torch import ModelExporter
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+from quark.torch import export_onnx
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -175,6 +174,4 @@ class FxGraphQuantizer(ModelQuantizer):
                           export_dir: Path) -> None:
         # Step 7 post quant optimize
         freezed_model = self._optimization_befor_export(model)
-        config = ExporterConfig(json_export_config=JsonExporterConfig())
-        exporter = ModelExporter(config=config, export_dir=export_dir)
-        exporter.export_onnx_model(freezed_model, input_args)
+        export_onnx(model=freezed_model, output_dir=str(export_dir), input_args=input_args)

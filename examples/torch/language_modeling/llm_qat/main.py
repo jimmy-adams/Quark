@@ -19,8 +19,7 @@ from llm_utils.data_preparation import get_loader, get_trainer_dataset
 
 from util.api import weight_only_quantize
 
-from quark.torch.export import ExporterConfig, JsonExporterConfig
-from quark.torch.export.api import ModelExporter, ModelImporter
+from quark.torch import export_safetensors, import_model_from_safetensors
 from quark.torch.export.safetensors import _load_weights_from_safetensors
 from quark.torch.quantization.tensor_quantize import FreezedScaledFakeQuantize
 
@@ -268,8 +267,7 @@ def run(training_args, data_args, export_args):
     # 2. (Optional) Reload quantized model that is exported by Quark
     if training_args.model_reload:
         accelerator.print("\nRestore quantized model from hf_format file ...")
-        importer = ModelImporter(model_info_dir=training_args.import_model_dir, saved_format="safetensors")
-        model = importer.import_model_info(model)
+        model = import_model_from_safetensors(model, model_dir=training_args.import_model_dir, multi_device=False)
         training_args.skip_quantization = True
 
     # 3. PTQ and load checkpoint (optional)
@@ -332,12 +330,15 @@ def run(training_args, data_args, export_args):
     if export_args.model_export is not None:
         if trainer.is_world_process_zero():
             os.makedirs(export_args.model_export_dir, exist_ok=True)
-            json_export_config = JsonExporterConfig(weight_format=export_args.export_weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=json_export_config)
-            exporter = ModelExporter(config=export_config, export_dir=export_args.model_export_dir)
-
             with torch.no_grad():
-                exporter.export_safetensors_model(model, quant_config=quant_config, custom_mode="quark", tokenizer=tokenizer)
+                export_safetensors(
+                    model=model,
+                    output_dir=export_args.model_export_dir,
+                    custom_mode="quark",
+                    weight_format=export_args.export_weight_format,
+                    pack_method="reorder",
+                )
+                tokenizer.save_pretrained(export_args.model_export_dir)
 
     accelerator.wait_for_everyone()
 

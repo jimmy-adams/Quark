@@ -17,6 +17,7 @@ from quark.torch.quantization.config.config import Config, QuantizationSpec, Qua
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver
 from quark.torch import ModelExporter, ModelImporter
+from quark.torch.export.utils import _build_quantized_model
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory, retry_flaky_test, require_torch_higher_or_equal
@@ -120,7 +121,7 @@ def test_int4_import(qscheme: QSchemeType, weight_format: str):
         importer = ModelImporter(tmpdir)
         model_config = importer.get_model_config()
         model_state_dict = importer.get_model_state_dict()
-        q_model = importer._build_model(q_model, model_config, model_state_dict)
+        q_model = _build_quantized_model(q_model, model_config, model_state_dict)
         q_model_state_dict = q_model.state_dict()
 
         if weight_format == "real_quantized":

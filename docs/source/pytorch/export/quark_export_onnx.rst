@@ -34,8 +34,10 @@ Example of Onnx Exporting
    else:
        uint4_int4_flag = False
 
-   from quark.torch import ModelExporter
-   from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-   export_config = ExporterConfig(json_export_config=JsonExporterConfig())
-   exporter = ModelExporter(config=export_config, export_dir=export_path)
-   exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
+   from quark.torch import export_onnx
+   export_onnx(
+        model=model,
+        output_dir="./export_onnx/",
+        input_args=input_args,
+        uint4_int4_flag=uint4_int4_flag
+    )

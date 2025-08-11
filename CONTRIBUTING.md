@@ -264,7 +264,7 @@ It is possible to link to elements documented in the API reference (https://page
 
 * For classes, e.g. using ``` :py:class:`.QuantizationSpec` ``` or ``` :py:class:`.quark.torch.quantization.config.config.Config` ``` (as `Config` exists in multiple namespaces, `quark.onnx.quantization.config.config.Config`, `quark.torch.pruning.config.Config`, `quark.torch.quantization.config.config.Config`, etc).
 * For functions, e.g. using ``` :py:func:`quark.torch.export.api.save_params` ```.
-* For class methods, e.g. using ``` :py:meth:`.ModelExporter.export_safetensors_model` ```.
+* For class methods, e.g. using ``` :py:meth:`.export_safetensors` ```.
 
 See Sphinx documentation for cross-references: https://www.sphinx-doc.org/en/master/usage/domains/python.html#cross-referencing-python-objects
 

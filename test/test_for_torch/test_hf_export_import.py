@@ -16,15 +16,14 @@ from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, GPTQConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver, PerChannelMinMaxObserver
-from quark.torch import ModelExporter, ModelImporter
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+from quark.torch.export.main_import.pretrained_config import PretrainedConfig
+from quark.torch import export_safetensors, import_model_from_safetensors
 from quark.torch.export.safetensors import _load_weights_from_safetensors
+from quark.torch.export.utils import _build_quantized_model
 from quark.torch.quantization import OCP_MXFP8E4M3Spec, OCP_MXFP4Spec, FP8E4M3PerTensorSpec, Int4PerChannelSpec, \
                                      FP4PerGroupSpec, ScaleQuantSpec, FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec
-from quark.shares.utils.testing_utils import require_accelerate, require_torch_multi_gpu
+from quark.shares.utils.testing_utils import require_accelerate, require_torch_multi_gpu, PatchEverywhere
 from quark.testing import slow_test
-
-import quark
 
 import tempfile
 from typing import Optional, List
@@ -99,11 +98,12 @@ def test_load_multi_device(weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
-
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -120,8 +120,7 @@ def test_load_multi_device(weight_format: str):
 
             original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR, device_map=device_map)
 
-            importer = ModelImporter(tmpdir, saved_format="safetensors")
-            q_model = importer.import_model_info(original_model)
+            q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
             q_model = q_model.eval()
 
             with torch.no_grad():
@@ -178,10 +177,12 @@ def test_int2_import_export(qscheme: QSchemeType, weight_format: str):
     quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False, device_map=None)
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        export_config = ExporterConfig(json_export_config=JsonExporterConfig(weight_format=weight_format))
-
-        model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-        model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+        export_safetensors(
+            model=quant_model,
+            output_dir=tmpdir,
+            weight_format=weight_format,
+            pack_method="reorder"
+        )
 
         quant_model(INPUT_IDS).to_tuple()
 
@@ -196,8 +197,7 @@ def test_int2_import_export(qscheme: QSchemeType, weight_format: str):
             # Used for later comparison.
             model_state_dict = _load_weights_from_safetensors(tmpdir)
 
-            importer = ModelImporter(tmpdir, saved_format="safetensors")
-            q_model = importer.import_model_info(original_model)
+            q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
             q_model = q_model.eval()
 
             q_model_state_dict = q_model.state_dict()
@@ -262,10 +262,12 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
     quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False, device_map=None)
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        export_config = ExporterConfig(json_export_config=JsonExporterConfig(weight_format=weight_format))
-
-        model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-        model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+        export_safetensors(
+            model=quant_model,
+            output_dir=tmpdir,
+            weight_format=weight_format,
+            pack_method="reorder"
+        )
 
         quant_model(INPUT_IDS).to_tuple()
 
@@ -280,8 +282,7 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
             # Used for later comparison.
             model_state_dict = _load_weights_from_safetensors(tmpdir)
 
-            importer = ModelImporter(tmpdir, saved_format="safetensors")
-            q_model = importer.import_model_info(original_model)
+            q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
             q_model = q_model.eval()
 
             q_model_state_dict = q_model.state_dict()
@@ -348,11 +349,12 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
-
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -364,8 +366,7 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
                 with torch.device(device):
                     original_model = AutoModelForCausalLM.from_config(config)
 
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
                 q_model = q_model.eval()
 
@@ -433,11 +434,14 @@ def test_awq_import(weight_format: str):
                 if custom_mode == "awq" and weight_format == "fake_quantized":
                     continue
                 quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-                NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
-                export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
 
-                model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-                model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config, custom_mode=custom_mode)
+                export_safetensors(
+                    model=quant_model,
+                    output_dir=tmpdir,
+                    weight_format=weight_format,
+                    pack_method="reorder",
+                    custom_mode=custom_mode
+                )
 
                 quant_model(INPUT_IDS).to_tuple()
 
@@ -449,8 +453,7 @@ def test_awq_import(weight_format: str):
                     with torch.device(device):
                         original_model = AutoModelForCausalLM.from_config(config)
 
-                    importer = ModelImporter(tmpdir, saved_format="safetensors")
-                    q_model = importer.import_model_info(original_model)
+                    q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
                     for _, param in q_model.named_parameters():
                         assert param.device != "meta"
@@ -496,11 +499,13 @@ def test_fp8_inp_weight_out_import(weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"], ["*q_proj", "*k_proj", "*v_proj"]], weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG)
 
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -512,28 +517,27 @@ def test_fp8_inp_weight_out_import(weight_format: str):
                 with torch.device(device):
                     original_model = AutoModelForCausalLM.from_config(config)
 
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
                 for _, param in q_model.named_parameters():
                     assert param.device != "meta"
                 for _, param in q_model.named_buffers():
                     assert param.device != "meta"
 
                 q_model = q_model.eval()
+
                 # scaled_mm has exclusive tests, only naive mode is tested here.
-                quark.torch.export.nn.modules.qparamslinear.SCALED_MM_AVAILABLE_DEV = None
+                with PatchEverywhere("SCALED_MM_AVAILABLE_DEV", None, module_name_prefix="quark"):
+                    if device == "meta":
+                        q_model = q_model.to(torch_device)
 
-                if device == "meta":
-                    q_model = q_model.to(torch_device)
+                    with torch.no_grad():
+                        outputs = q_model(INPUT_IDS).to_tuple()
 
-                with torch.no_grad():
-                    outputs = q_model(INPUT_IDS).to_tuple()
-
-                for ref_output, output in zip(ref_outputs[0], outputs[0]):
-                    if torch_device.type == "cpu":
-                        assert torch.equal(ref_output, output)
-                    else:
-                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+                    for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                        if torch_device.type == "cpu":
+                            assert torch.equal(ref_output, output)
+                        else:
+                            assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
@@ -577,20 +581,23 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str], weight_format: str):
     quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
                           layer_quant_config=layer_quant_config,
                           kv_cache_quant_config=kv_cache_quant_config,
+                          kv_cache_group=kv_cache_group,
                           exclude=EXCLUDE_LAYERS)
     with torch.inference_mode():
         quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-
-        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, kv_cache_group=kv_cache_group, pack_method="reorder")
-        export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             for custom_mode in ["quark", "fp8"]:
                 if custom_mode == "fp8" and weight_format == "fake_quantized":
                     continue
 
-                model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-                model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config, custom_mode=custom_mode)
+                export_safetensors(
+                    model=quant_model,
+                    output_dir=tmpdir,
+                    custom_mode=custom_mode,
+                    weight_format=weight_format,
+                    pack_method="reorder"
+                )
 
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
@@ -601,29 +608,28 @@ def test_fp8_kv_cache_import(kv_cache_group: List[str], weight_format: str):
 
                     original_model.eval()
 
-                    importer = ModelImporter(tmpdir, saved_format="safetensors")
-                    q_model = importer.import_model_info(original_model)
+                    q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
+
                     # scaled_mm has exclusive tests, only naive mode is tested here.
-                    quark.torch.export.nn.modules.qparamslinear.SCALED_MM_AVAILABLE_DEV = None
+                    with PatchEverywhere("SCALED_MM_AVAILABLE_DEV", None, module_name_prefix="quark"):
+                        for _, param in q_model.named_parameters():
+                            assert param.device != "meta"
+                        for _, param in q_model.named_buffers():
+                            assert param.device != "meta"
 
-                    for _, param in q_model.named_parameters():
-                        assert param.device != "meta"
-                    for _, param in q_model.named_buffers():
-                        assert param.device != "meta"
+                        if device == "meta":
+                            q_model = q_model.to(torch_device)
 
-                    if device == "meta":
-                        q_model = q_model.to(torch_device)
+                        outputs = q_model(INPUT_IDS).to_tuple()
 
-                    outputs = q_model(INPUT_IDS).to_tuple()
-
-                    for ref_output, output in zip(ref_outputs[0], outputs[0]):
-                        # When `kv_cache_group` is specified, a single scale is used for key/value linear after export,
-                        # which does not match the behavior prior to export.
-                        if len(kv_cache_group) == 0:
-                            if torch_device.type == "cpu":
-                                assert torch.equal(ref_output, output)
-                            else:
-                                assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+                        for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                            # When `kv_cache_group` is specified, a single scale is used for key/value linear after export,
+                            # which does not match the behavior prior to export.
+                            if len(kv_cache_group) == 0:
+                                if torch_device.type == "cpu":
+                                    assert torch.equal(ref_output, output)
+                                else:
+                                    assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 @slow_test
 @pytest.mark.parametrize("weight_format", [
@@ -644,11 +650,13 @@ def test_gptq_import(weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
 
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -660,8 +668,7 @@ def test_gptq_import(weight_format: str):
                 with torch.device(device):
                     original_model = AutoModelForCausalLM.from_config(config)
 
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
                 for _, param in q_model.named_parameters():
                     assert param.device != "meta"
@@ -691,11 +698,10 @@ def test_non_quantized_import(tmpdir: str):
         with torch.device("meta"):
             original_model = AutoModelForCausalLM.from_config(config)
 
-        importer = ModelImporter(model_info_dir=tmpdir)
-        model_config = importer.get_model_config()
+        model_config = PretrainedConfig(pretrained_dir=tmpdir)
         model_state_dict = _load_weights_from_safetensors(tmpdir)
         model_config.config_dict["quantization_config"] = None
-        _ = importer._build_model(original_model, model_config, model_state_dict)
+        _ = _build_quantized_model(original_model, model_config, model_state_dict)
 
 @slow_test
 @use_temporary_directory
@@ -751,12 +757,11 @@ def test_dbrx_import(tmpdir: str):
             quant_model(i)
         quant_model = quantizer.freeze(quant_model)
 
-        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", kv_cache_group=["*Wqkv"], pack_method="reorder")
-
-        export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
-
-        model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-        model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+        export_safetensors(
+            model=quant_model,
+            output_dir=tmpdir,
+            pack_method="reorder"
+        )
         gc.collect()
         torch.cuda.empty_cache()
 
@@ -773,8 +778,7 @@ def test_dbrx_import(tmpdir: str):
                     new_experts = DbrxExperts_.from_float(module)
                     set_op_by_name(original_model2, name, new_experts)
 
-        importer = ModelImporter(tmpdir, saved_format="safetensors")
-        q_model = importer.import_model_info(original_model2)
+        q_model = import_model_from_safetensors(original_model2, model_dir=tmpdir, multi_device=False)
         q_model = q_model.to(torch_device)
 
 
@@ -813,10 +817,13 @@ def test_custom_mode_export(tmpdir: str):
     EXCLUDE_LAYERS = ["lm_head"]
     quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=[AWQ_CONFIG], exclude=EXCLUDE_LAYERS)
     quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-    export_config = ExporterConfig(json_export_config=JsonExporterConfig(weight_format="real_quantized"))
 
-    model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-    model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config, custom_mode="awq")
+    export_safetensors(
+        model=quant_model,
+        output_dir=tmpdir,
+        custom_mode="awq",
+        weight_format="real_quantized",
+        pack_method="reorder")
 
     config = AutoConfig.from_pretrained(tmpdir)
     assert config.quantization_config["quant_method"] == "awq"
@@ -834,16 +841,73 @@ def test_custom_mode_export(tmpdir: str):
                                                        weight=FP8_PER_TENSOR_SPEC)
     quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
     quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-    export_config = ExporterConfig(json_export_config=JsonExporterConfig(weight_format="real_quantized"))
 
-    model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-    model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config, custom_mode="fp8")
+    export_safetensors(
+        model=quant_model,
+        output_dir=tmpdir,
+        custom_mode="fp8",
+        weight_format="real_quantized",
+        pack_method="reorder")
 
     config = AutoConfig.from_pretrained(tmpdir)
     assert config.quantization_config["quant_method"] == "fp8"
     assert "activation_scheme" in config.quantization_config
     assert "kv_cache_scheme" in config.quantization_config
     assert "export" in config.quantization_config
+
+@require_torch_higher_or_equal("2.6")
+def test_export_safetensors_invalid_parameters():
+    """Test that export_safetensors raises ValueError for invalid custom_mode, weight_format, pack_method, and quant_config=None."""
+    quant_spec = QuantizationSpec(dtype=Dtype.int4,
+                                  qscheme=QSchemeType.per_tensor,
+                                  observer_cls=PerTensorMinMaxObserver,
+                                  symmetric=True,
+                                  scale_type=ScaleType.float,
+                                  round_method=RoundType.half_even,
+                                  is_dynamic=False)
+    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+    quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        # Invalid custom_mode
+        with pytest.raises(ValueError, match=r"Custom_mode must be one of `quark`, `fp8`, `awq`.*invalid_mode"):
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                custom_mode="invalid_mode",
+                weight_format="real_quantized",
+                pack_method="reorder"
+            )
+        # Invalid weight_format
+        with pytest.raises(ValueError, match=r"Weight_format must be one of `real_quantized`, `fake_quantized`.*invalid_weight"):
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                custom_mode="quark",
+                weight_format="invalid_weight",
+                pack_method="reorder"
+            )
+        # Invalid pack_method
+        with pytest.raises(ValueError, match=r"Pack_method must be one of `reorder`, `order`.*invalid_pack"):
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                custom_mode="quark",
+                weight_format="real_quantized",
+                pack_method="invalid_pack"
+            )
+
+        # Model without quant_config attribute
+        if hasattr(quant_model, 'quant_config'):
+            delattr(quant_model, 'quant_config')
+        with pytest.raises(ValueError, match=r"Model must have a 'quant_config' attribute. Ensure the model was quantized with quark."):
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                custom_mode="quark",
+                weight_format="real_quantized",
+                pack_method="reorder"
+            )
+
 
 def test_multi_safetensors_load():
     script_dir = os.path.dirname(__file__)
@@ -878,8 +942,7 @@ def test_custom_import(model_id: str):
 
     custom_model_path = huggingface_hub.snapshot_download(repo_id=model_id, repo_type="model")
 
-    importer = ModelImporter(custom_model_path, saved_format="safetensors")
-    _ = importer.import_model_info(model)
+    _ = import_model_from_safetensors(model, model_dir=custom_model_path, multi_device=False)
 
 
 # TODO: When the import function of mx is complete, this function should be upgraded to "import"
@@ -907,11 +970,13 @@ def test_wmxfp4_afp8_export(weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            MERGE_REALQ_CONFIG = JsonExporterConfig(weight_merge_groups=[["*up_proj", "*gate_proj"], ["*q_proj", "*k_proj", "*v_proj"]], weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG)
 
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -944,11 +1009,13 @@ def test_wfp4_afp8_import(weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
 
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -960,8 +1027,7 @@ def test_wfp4_afp8_import(weight_format: str):
                 with torch.device(device):
                     original_model = AutoModelForCausalLM.from_config(config)
 
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
                 q_model = q_model.eval()
 
@@ -1012,12 +1078,12 @@ def test_kv_layers_exclude_import():
     with torch.inference_mode():
         quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
 
-        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", kv_cache_group=["*k_proj", "*v_proj"], pack_method="reorder")
-        export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
-
         with tempfile.TemporaryDirectory() as tmpdir:
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config, custom_mode="quark")
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                pack_method="reorder"
+            )
 
             ref_outputs = quant_model(INPUT_IDS).to_tuple()
 
@@ -1028,26 +1094,25 @@ def test_kv_layers_exclude_import():
 
                 original_model.eval()
 
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
+
                 # scaled_mm has exclusive tests, only naive mode is tested here.
-                quark.torch.export.nn.modules.qparamslinear.SCALED_MM_AVAILABLE_DEV = None
+                with PatchEverywhere("SCALED_MM_AVAILABLE_DEV", None, module_name_prefix="quark"):
+                    for _, param in q_model.named_parameters():
+                        assert param.device != "meta"
+                    for _, param in q_model.named_buffers():
+                        assert param.device != "meta"
 
-                for _, param in q_model.named_parameters():
-                    assert param.device != "meta"
-                for _, param in q_model.named_buffers():
-                    assert param.device != "meta"
+                    if device == "meta":
+                        q_model = q_model.to(torch_device)
 
-                if device == "meta":
-                    q_model = q_model.to(torch_device)
+                    outputs = q_model(INPUT_IDS).to_tuple()
 
-                outputs = q_model(INPUT_IDS).to_tuple()
-
-                for ref_output, output in zip(ref_outputs[0], outputs[0]):
-                    if torch_device.type == "cpu":
-                        assert torch.equal(ref_output, output)
-                    else:
-                        assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+                    for ref_output, output in zip(ref_outputs[0], outputs[0]):
+                        if torch_device.type == "cpu":
+                            assert torch.equal(ref_output, output)
+                        else:
+                            assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
 
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620
@@ -1077,11 +1142,13 @@ def test_wfp6_e2m3_afp6_e2m3_import(weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
 
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -1093,8 +1160,7 @@ def test_wfp6_e2m3_afp6_e2m3_import(weight_format: str):
                 with torch.device(device):
                     original_model = AutoModelForCausalLM.from_config(config)
 
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
                 q_model = q_model.eval()
 
@@ -1138,11 +1204,13 @@ def test_wfp6_e3m2_afp6_e3m2_import(weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
 
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -1154,8 +1222,7 @@ def test_wfp6_e3m2_afp6_e3m2_import(weight_format: str):
                 with torch.device(device):
                     original_model = AutoModelForCausalLM.from_config(config)
 
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
                 q_model = q_model.eval()
 
@@ -1202,11 +1269,13 @@ def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
 
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -1218,8 +1287,7 @@ def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str):
                 with torch.device(device):
                     original_model = AutoModelForCausalLM.from_config(config)
 
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
                 q_model = q_model.eval()
 
@@ -1264,11 +1332,13 @@ def test_wfp8_int4perchannel_afp8_import(weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format=weight_format, pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
 
-            model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format=weight_format,
+                pack_method="reorder"
+            )
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -1280,8 +1350,7 @@ def test_wfp8_int4perchannel_afp8_import(weight_format: str):
                 with torch.device(device):
                     original_model = AutoModelForCausalLM.from_config(config)
 
-                importer = ModelImporter(tmpdir, saved_format="safetensors")
-                q_model = importer.import_model_info(original_model)
+                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
                 q_model = q_model.eval()
 

@@ -8,9 +8,10 @@ import os
 from quark.torch.export.gguf_export.tensor_convert import convert_to_gguf, convert_from_gguf
 from gguf import GGMLQuantizationType
 import pytest
-from quark.torch import ModelExporter
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.shares.utils.testing_utils import use_temporary_directory, require_torch_higher_or_equal, torch_device
+from unittest.mock import patch
+from quark.torch.quantization import Config, QuantizationConfig, Uint4PerGroupSpec
+from quark.torch import export_gguf
 
 # flake8: noqa: C901
 def generate_test_data():
@@ -206,9 +207,6 @@ def test_gguf_export(tmpdir: str):
         Export Format:            GGUF
     '''
 
-    from unittest.mock import patch
-    from quark.torch.quantization import Config, QuantizationConfig, Uint4PerGroupSpec
-
     UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(symmetric=False,
                                                   scale_type="float",
                                                   round_method="half_even",
@@ -217,9 +215,8 @@ def test_gguf_export(tmpdir: str):
                                                   group_size=32).to_quantization_spec()
     W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
     quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
-    with patch('quark.torch.export.gguf_export.api.convert_exported_model_to_gguf'):
+    with patch('quark.torch.export.api.convert_exported_model_to_gguf'):
         with torch.inference_mode():
-            exporter = ModelExporter(config=ExporterConfig(json_export_config=JsonExporterConfig()), export_dir=tmpdir)
             for multi_gpu in [False]:
                 model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu)
-                exporter.export_gguf_model(model, tokenizer_path="facebook/opt-125m", model_type="llama")
+                export_gguf(model, output_dir=tmpdir, model_type="llama", tokenizer_path="facebook/opt-125m")

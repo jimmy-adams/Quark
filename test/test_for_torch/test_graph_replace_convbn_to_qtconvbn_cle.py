@@ -9,7 +9,7 @@ import torch
 import torch.nn as nn
 
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-from quark.torch import ModelQuantizer
+from quark.torch import ModelQuantizer, export_onnx
 from torch.fx import GraphModule
 
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
@@ -331,13 +331,13 @@ def test_quant_res18_and_export(tmpdir: str):
     freezeded_model = quantizer.freeze(prepared_model)
 
     # ===========================test onnx ===========================
-    from quark.torch import ModelExporter
-    from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
     try:
-        config = ExporterConfig(json_export_config=JsonExporterConfig())
-        exporter = ModelExporter(config=config, export_dir="./")
         example_inputs = (torch.rand(15, 3, 224, 224).to(torch_device), )
-        exporter.export_onnx_model(freezeded_model, example_inputs[0])
+        export_onnx(
+            model=freezeded_model,
+            output_dir="./",
+            input_args=example_inputs[0]
+        )
     except Exception:
         print("Graph model  onnx export faild")
     print("Graph model  onnx export successful")

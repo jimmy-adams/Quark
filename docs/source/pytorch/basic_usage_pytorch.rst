@@ -90,7 +90,7 @@ Exporting a model is only needed when users want to deploy models in another Dee
 .. code-block:: python
 
     freezed_quantized_model = quantizer.freeze(quant_model)
-    from quark.torch import ModelExporter
+    from quark.torch import export_onnx
 
     # Generate dummy input
     for data in calib_dataloader:
@@ -99,8 +99,12 @@ Exporting a model is only needed when users want to deploy models in another Dee
 
     quant_model = quant_model.to('cuda')
     input_args = input_args.to('cuda')
-    exporter = ModelExporter('export_path')
-    exporter.export_onnx_model(quant_model, input_args)
+    export_onnx(
+        model=quant_model,
+        output_dir="./export_onnx/",
+        input_args=input_args,
+        opset_version=17
+    )
 
 If the code runs successfully, the terminal displays `[QUARK-INFO]: Model quantization has been completed.`
 

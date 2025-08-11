@@ -183,6 +183,9 @@ class ModelQuantizer:
         if os.getenv("QUARK_CHECK_SCALE") == "1":
             check_scale_stats(model, self.config)
 
+        # Add quant_config to attribute of the quantized model, so that it can be used for export
+        setattr(model, 'quant_config', self.config)
+
         return model
 
     def _check_model_device(self, model: nn.Module) -> None:

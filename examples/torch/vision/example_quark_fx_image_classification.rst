@@ -59,12 +59,13 @@ Initialize the Exporter to export to an ONNX model for hardware deployment (opti
 
 .. code-block:: python
 
-    config = ExporterConfig(json_export_config=JsonExporterConfig())
-    exporter = ModelExporter(config=config, export_dir=args.export_dir)
-
     # NOTE: For NPU compilation, it is recommended to use batch-size = 1 for better compliance
     example_inputs = (torch.rand(1, 3, 224, 224).to(device), )
-    exporter.export_onnx_model(freezeded_model, example_inputs[0])
+    export_onnx(
+        model=freezeded_model,
+        output_dir=args.export_dir,
+        input_args=example_inputs[0]
+    )
 
 Experiment Results
 ------------------

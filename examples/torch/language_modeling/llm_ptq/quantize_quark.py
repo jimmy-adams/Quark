@@ -10,7 +10,7 @@ import torch
 import warnings
 import argparse
 
-from quark.torch import ModelQuantizer, ModelImporter, ModelExporter, load_params, save_params
+from quark.torch import ModelQuantizer, ModelExporter, ModelImporter, load_params, save_params, export_safetensors, export_onnx, export_gguf, import_model_from_safetensors
 
 from customized_configuration import SUPPORTED_QUANT_SCHEME
 from configuration_preparation import get_config, get_export_config
@@ -63,8 +63,12 @@ def main(args: argparse.Namespace) -> None:
     elif args.model_reload:
         print(f"\nRestore quantized model from {args.import_file_format} file ...")
 
-        importer = ModelImporter(model_info_dir=args.import_model_dir, saved_format=args.import_file_format, multi_device=args.multi_device)
-        model = importer.import_model_info(model)
+        if args.import_file_format in ["safetensors", "hf_format"]:
+            model = import_model_from_safetensors(model, model_dir=args.import_model_dir, multi_device=args.multi_device)
+        else:
+            # TODO: This will be removed/deprecated for post Quark 1.0 release
+            importer = ModelImporter(model_info_dir=args.import_model_dir, saved_format=args.import_file_format, multi_device=args.multi_device)
+            model = importer.import_model_info(model)
 
         args.skip_quantization = True
 
@@ -111,11 +115,8 @@ def main(args: argparse.Namespace) -> None:
 
     # 6. (Optional) Model exporting
     if args.model_export is not None:
-        export_config = get_export_config(args, model_type)
         if args.custom_mode != "quark" and args.export_weight_format == "fake_quantized":
             raise ValueError("Exporting with 'fake_quantized' only supports custom_mode=quark")
-        export_config.json_export_config.weight_format = args.export_weight_format
-        exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
 
         # Export option 1: quark format: native json-pth format
         if "quark_format" in args.model_export:
@@ -124,20 +125,23 @@ def main(args: argparse.Namespace) -> None:
             print("\n[INFO]: Exporting quark native json and pth...")
             with torch.no_grad():
                 quant_config = get_config(args, model_type)
+                export_config = get_export_config(args, model_type)
+                export_config.json_export_config.weight_format = args.export_weight_format
+                exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
                 exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
-
         # Export option 2: hugging-face safetensors format
         if "hf_format" in args.model_export:
             print("\n[INFO]: Exporting hugging face format safetensors...")
             with torch.no_grad():
-                quant_config = get_config(args, model_type)
-                exporter.export_safetensors_model(
-                    model,
-                    quant_config=quant_config,
+                export_safetensors(
+                    model=model,
+                    output_dir=args.output_dir,
                     custom_mode=args.custom_mode,
-                    tokenizer=tokenizer if not multimodal else None
+                    weight_format=args.export_weight_format,
+                    pack_method=args.pack_method,
                 )
-
+                if not multimodal:
+                    tokenizer.save_pretrained(args.output_dir)
         # Export option 3: onnx
         if "onnx" in args.model_export:
             print("\n[INFO]: Exporting onnx graph...")
@@ -149,12 +153,17 @@ def main(args: argparse.Namespace) -> None:
                 else:
                     uint4_int4_flag = False
 
-                exporter.export_onnx_model(model, input_args, uint4_int4_flag=uint4_int4_flag)
+                export_onnx(
+                    model=model,
+                    output_dir=args.output_dir,
+                    input_args=input_args,
+                    uint4_int4_flag=uint4_int4_flag
+                )
         # Export option 3: gguf
         if "gguf" in args.model_export:
             print("\n[INFO]: Exporting gguf model...")
             with torch.inference_mode():
-                exporter.export_gguf_model(model, args.model_dir, model_type)
+                export_gguf(model, output_dir=args.output_dir, model_type=model_type, tokenizer_path=args.model_dir)
 
     # 7. (Optional) Torch compile
     if args.torch_compile:

@@ -62,6 +62,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     group_size_per_layer = args.group_size_per_layer
     scale_format = args.scale_format
     scale_calculation_mode = args.scale_calculation_mode
+    min_kv_scale = args.min_kv_scale
 
     if quant_scheme in DEPRECATED_QUANT_SCHEME:
         print(f"[WARNING] The quantization scheme `'{quant_scheme}'` is deprecated and will be removed in the next AMD Quark release in favor of `'{DEPRECATED_QUANT_SCHEME[quant_scheme]}'`. Please use `--quant_scheme {DEPRECATED_QUANT_SCHEME[quant_scheme]}`.")
@@ -101,6 +102,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     # Set up `layer_quant_config` and `kv_cache_quant_config`
     layer_quant_config = {}
     kv_cache_quant_config = {}
+    kv_cache_group = []
     if kv_cache_dtype is not None:
         kv_cache_spec = supported_kv_cache_type[kv_cache_dtype]
 
@@ -109,6 +111,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
                              "please add the KV layers in MODEL_NAME_KV_LAYERS_MAP")
 
         kv_layers_name = MODEL_NAME_KV_LAYERS_MAP[model_type]
+        kv_cache_group = kv_layers_name
         for layer_name in kv_layers_name:
             kv_cache_quant_config[layer_name] = QuantizationConfig(input_tensors=global_quant_config.input_tensors,
                                                                    weight=global_quant_config.weight,
@@ -192,6 +195,8 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         global_quant_config=global_quant_config,
         layer_quant_config=layer_quant_config,
         kv_cache_quant_config=kv_cache_quant_config,
+        kv_cache_group=kv_cache_group,
+        min_kv_scale=min_kv_scale,
         softmax_quant_spec=attn_qspec,
         exclude=EXCLUDE_LAYERS,
         algo_config=algo_configs

@@ -13,7 +13,7 @@ import torch.fx
 from torch.utils.data import DataLoader
 import numpy as np
 from torch.fx import GraphModule
-from quark.torch import ModelQuantizer
+from quark.torch import ModelQuantizer, export_onnx
 from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMaxObserver
 from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
@@ -222,15 +222,15 @@ def main():
         modified_mode = ModifiedModel(freezeded_model)
         # val_coco(modified_mode)
         if "onnx" in args.model_export:
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-            config = ExporterConfig(json_export_config=JsonExporterConfig())
-            exporter = ModelExporter(config=config, export_dir=args.export_dir)
             # for NPU deployment, please select batchsize 1
             example_inputs = (torch.rand(1, 3, 640, 640).to(device), )
             # NOTE the exported model can be usde for NPU deployment compile
             # But for more fluent visiualization, Please use another scrip to simplify this onnx
-            exporter.export_onnx_model(modified_mode, example_inputs[0])
+            export_onnx(
+                model=modified_mode,
+                output_dir=args.export_dir,
+                input_args=example_inputs[0]
+            )
         if "torch_save" in args.model_export:
             from quark.torch.export.api import save_params
             example_inputs = (dummy_input, )

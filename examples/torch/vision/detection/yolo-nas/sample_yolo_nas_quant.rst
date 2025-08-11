@@ -388,13 +388,13 @@ NOTE: the training result (QAT) rely on training and other parameters.
 .. code-block:: python
 
     # export to onnx model
-    from quark.torch import ModelExporter
-    from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-
-    config = ExporterConfig(json_export_config=JsonExporterConfig())
-    exporter = ModelExporter(config=config, export_dir=args.export_dir)
+    from quark.torch import export_onnx
     example_inputs = (torch.rand(1, 3, 640, 640).to(device), )  # As NPU compile can better compile with batch-size 1
-    exporter.export_onnx_model(modified_mode, example_inputs[0])
+    export_onnx(
+        model=modified_mode,
+        output_dir=args.export_dir,
+        input_args=example_inputs[0]
+    )
 
 
 

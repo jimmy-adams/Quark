@@ -21,7 +21,7 @@ from lm_eval.models.utils import (
 from optimum.onnxruntime import ORTModelForCausalLM
 from onnxruntime import InferenceSession
 
-from quark.torch import ModelImporter
+from quark.torch import ModelImporter, import_model_from_safetensors
 
 
 eval_logger = evaluator.eval_logger
@@ -85,8 +85,11 @@ class LMEvalModelWrapper(HFLM):
             self._model = self._model.to(get_dtype(dtype))
 
         if self.model_reload:
-            importer = ModelImporter(model_info_dir=self.import_model_dir, saved_format=self.import_file_format)
-            self._model = importer.import_model_info(self._model)
+            if self.import_file_format in ["safetensors", "hf_format"]:
+                self._model = import_model_from_safetensors(self._model, model_dir=self.import_model_dir, multi_device=False)
+            else:
+                importer = ModelImporter(model_info_dir=self.import_model_dir, saved_format=self.import_file_format)
+                self._model = importer.import_model_info(self._model)
 
             if dtype != "auto":
                 self._model = self._model.to(get_dtype(dtype))
