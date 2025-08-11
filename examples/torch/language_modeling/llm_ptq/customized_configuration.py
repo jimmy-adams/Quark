@@ -42,6 +42,7 @@ OCP_MX_QUANT_SCHEME = [
 
 
 SUPPORTED_QUANT_SCHEME = [
+    "no_quant",  # This scheme is useful to test some pre-processing methods, that should not impact the model quality before quantization (rotation, smoothquant, etc.)
     "w_bfp16",
     "w_bfp16_a_bfp16",
     "w_bfp16_per_group_sym",
@@ -446,6 +447,7 @@ W_INT2_PER_GROUP_CONFIG = QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
 
 
 QUANT_SCHEME_TO_CONFIG = {
+    "no_quant": QuantizationConfig(),
     "w_bfp16": W_BFP16_CONFIG,
     "w_bfp16_a_bfp16": W_BFP16_A_BFP16_CONFIG,
     "w_bfp16_per_group_sym": W_BFP16_PER_GROUP_SYM_CONFIG,
