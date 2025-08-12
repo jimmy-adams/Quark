@@ -9,6 +9,7 @@ Release 0.10
    -  New Features
 
       - Support PyTorch 2.7.1
+      - Support for int3 quantization and exporting of models.
 
 
 Release 0.9

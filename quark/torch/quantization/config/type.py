@@ -4,6 +4,7 @@
 #
 
 from enum import Enum, auto
+from typing import Dict
 import torch
 
 
@@ -44,6 +45,8 @@ class Dtype(Enum):
     - `int32`: Signed 32-bit integer, range from -2**31 to 2**31 - 1.
     - `int4`: Signed 4-bit integer, range from -8 to 7.
     - `uint4`: Unsigned 4-bit integer, range from 0 to 15.
+    - `int3`: Signed 3-bit integer, range from -4 to 3.
+    - `int2`: Signed 2-bit integer, range from -2 to 1.
     - `bfloat16`: Bfloat16 format.
     - `float16`: Standard 16-bit floating point format.
     - `fp8_e4m3`: FP8 format with 4 exponent bits and 3 bits of mantissa.
@@ -62,6 +65,7 @@ class Dtype(Enum):
     int32 = "int32"
     int4 = "int4"
     uint4 = "uint4"
+    int3 = "int3"
     int2 = "int2"
     bfloat16 = "bfloat16"
     float16 = "float16"
@@ -77,8 +81,8 @@ class Dtype(Enum):
 
     @staticmethod
     def from_torch_dtype(torch_dtype: torch.dtype) -> "Dtype":
-        if torch_dtype in DTYPE_MAP:
-            return DTYPE_MAP[torch_dtype]
+        if torch_dtype in TORCH_TO_DTYPE_MAP:
+            return TORCH_TO_DTYPE_MAP[torch_dtype]
         else:
             raise ValueError(f"The torch dtype {torch_dtype} does not correspond to a dtype in quark.")
 
@@ -89,61 +93,79 @@ class Dtype(Enum):
         if hasattr(Dtype, s):
             return getattr(Dtype, s)  # type: ignore
         else:
-            raise Exception("Undefined dtype", s)
+            raise ValueError("Undefined dtype", s)
 
     def to_bitwidth(self) -> int:  # pragma: no cover
-        if self.value in ["int8", "uint8", "fp8_e5m2", "fp8_e4m3", "mx"]:
-            return 8
-        elif self.value in ["int16", "uint16"]:
-            return 16
-        elif self.value in ["int4", "uint4", "fp4"]:
-            return 4
-        elif self.value in ["bfloat16", "float16"]:
-            return 16
-        elif self.value in ["int2"]:
-            return 2
-        elif self.value in ["fp6_e3m2", "fp6_e2m3", "mx6"]:
-            return 6
-        elif self.value in ["mx9"]:
-            return 9
-        else:
-            raise ValueError("Unknown Dtype")
+        try:
+            return DTYPE_TO_BITWIDTH[self.value]
+        except KeyError:
+            raise ValueError(f"Unknown bitwidth for dtype: {self.value}")
 
     def to_torch_packed_dtype(self) -> torch.dtype:  # pragma: no cover
-        if self.value == "int8":
-            return torch.int8
-        elif self.value in ["uint8", "fp4", "fp6_e3m2", "fp6_e2m3"]:
-            return torch.uint8
-        elif self.value in ["int16", "uint16"]:
-            return torch.int16
-        elif self.value == "fp8_e5m2":
-            return torch.float8_e5m2
-        elif self.value == "fp8_e4m3":
-            return torch.float8_e4m3fn
-        elif self.value == "int2":
-            return torch.int32  # need to optimize
-        elif self.value in ["int4", "uint4"]:
-            return torch.int32  # Packing of uint4/int4 data is always done on torch.int32.
-        elif self.value in ["int2", "mx", "mx6", "mx9"]:
-            # Not supported by `ModelExporter.export_model_info`.
+        if self.value in UNSUPPORTED_TYPES:
             raise NotImplementedError(
-                "Serialization of int2, OCP MX, MX6 and MX9 models is not yet supported in Quark. Please open an issue."
-            )
-        else:
-            raise ValueError("Unknown Dtype")
+                f"Serialization of {self.value} models is not yet supported in Quark. Please open an issue.")
+        try:
+            return DTYPE_TO_PACKED_DTYPE[self.value]
+        except KeyError:
+            raise ValueError(f"Unknown Dtype: {self.value}")
 
 
-DTYPE_MAP = {
-    torch.int8: Dtype.int8,
-    torch.uint8: Dtype.uint8,
-    torch.float8_e4m3fn: Dtype.fp8_e4m3,
-    torch.float8_e5m2: Dtype.fp8_e5m2,
+DTYPE_TO_BITWIDTH: Dict[str, int] = {
+    "int2": 2,
+    "int3": 3,
+    "int4": 4,
+    "uint4": 4,
+    "fp4": 4,
+    "fp6_e3m2": 6,
+    "fp6_e2m3": 6,
+    "mx6": 6,
+    "int8": 8,
+    "uint8": 8,
+    "fp8_e4m3": 8,
+    "fp8_e5m2": 8,
+    "mx": 8,
+    "mx9": 9,
+    "int16": 16,
+    "uint16": 16,
+    "bfloat16": 16,
+    "float16": 16,
+    "bfp16": 16,
+    "int32": 32,
+}
+
+DTYPE_TO_PACKED_DTYPE: Dict[str, torch.dtype] = {
+    "int8": torch.int8,
+    "uint8": torch.uint8,
+    "int3": torch.uint8,
+    "fp4": torch.uint8,
+    "fp6_e3m2": torch.uint8,
+    "fp6_e2m3": torch.uint8,
+    "int16": torch.int16,
+    "uint16": torch.int16,
+    "int32": torch.int32,
+    "int4": torch.int32,
+    "uint4": torch.int32,
+    "int2": torch.int32,
+    "bfloat16": torch.bfloat16,
+    "float16": torch.float16,
+    "fp8_e4m3": torch.float8_e4m3fn,
+    "fp8_e5m2": torch.float8_e5m2,
+}
+
+TORCH_TO_DTYPE_MAP: Dict[torch.dtype, Dtype] = {
     torch.int32: Dtype.int32,
     torch.int16: Dtype.int16,
     torch.uint16: Dtype.uint16,
+    torch.int8: Dtype.int8,
+    torch.uint8: Dtype.uint8,
     torch.bfloat16: Dtype.bfloat16,
     torch.float16: Dtype.float16,
+    torch.float8_e4m3fn: Dtype.fp8_e4m3,
+    torch.float8_e5m2: Dtype.fp8_e5m2,
 }
+
+UNSUPPORTED_TYPES = frozenset(["mx", "mx6", "mx9", "bfp16"])
 
 
 class ScaleType(Enum):

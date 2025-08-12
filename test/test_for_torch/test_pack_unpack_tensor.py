@@ -35,7 +35,6 @@ def test_pack_unpack(qscheme):
     other_tensor1 = torch.randn(M, N * 3)
     other_tensor2 = torch.randn(M,)
 
-
     tensor_list = [int32_int4_tensor1, int32_int4_tensor2, int32_uint4_tensor1, int32_uint4_tensor2, int32_int8_tensor1, int32_int8_tensor2, int32_uint8_tensor1, int32_uint8_tensor2, other_tensor1, other_tensor2]
 
     for i in range(len(tensor_list)):
@@ -223,3 +222,69 @@ def test_pack_unpack_fp6(dtype: str):
     unpacked_tensor = pack_method.unpack(packed_tensor, reorder=False)
 
     assert torch.equal(unpacked_tensor, original_tensor)
+
+@pytest.mark.parametrize("qscheme", ["per_channel", "per_group"])
+def test_pack_unpack_int3(qscheme):
+    pack_method = create_pack_method(qscheme, dtype="int3")
+
+    tensor_1d = torch.tensor([-4, -3, -2, -1, 0, 1, 2, 3], dtype=torch.int8)
+    packed_1d = pack_method.pack(tensor_1d, reorder=True)
+    unpacked_1d = pack_method.unpack(packed_1d, reorder=True)
+    assert torch.equal(tensor_1d, unpacked_1d)
+
+    tensor_2d = torch.tensor([
+        [3, -2, 1, 0, -4, 2, -1, 3],
+        [-1, 0, 2, -3, 1, -2, 0, 1]
+    ], dtype=torch.int8)
+    packed_2d = pack_method.pack(tensor_2d, reorder=True)
+    unpacked_2d = pack_method.unpack(packed_2d, reorder=True)
+    assert torch.equal(tensor_2d, unpacked_2d)
+
+@pytest.mark.parametrize("qscheme", ["per_channel", "per_group"])
+def test_int3_nonmultiple8_should_throw_error(qscheme):
+    pack_method = create_pack_method(qscheme, dtype="int3")
+
+    tensor_not_mult8 = torch.tensor([3, -2, 1, 0, -4, 2, -1, 3, 1, 2], dtype=torch.int8)
+    try:
+        pack_method.pack(tensor_not_mult8)
+    except NotImplementedError:
+        pass
+    else:
+        raise NotImplementedError("Not Impl error should be raised for non-multiples of 8.")
+
+@pytest.mark.parametrize("qscheme", ["per_channel", "per_group"])
+def test_int3_random_data(qscheme):
+    pack_method = create_pack_method(qscheme, dtype="int3")
+
+    tensor_1d = torch.randint(-4, 4, (32,), dtype=torch.int8)
+    packed_1d = pack_method.pack(tensor_1d, reorder=True)
+    unpacked_1d = pack_method.unpack(packed_1d, reorder=True)
+    assert torch.equal(tensor_1d, unpacked_1d)
+
+    large_tensor_2d = torch.randint(-4, 4, (256, 512), dtype=torch.int8)
+    packed = pack_method.pack(large_tensor_2d, reorder=True)
+    unpacked = pack_method.unpack(packed, reorder=True)
+    assert torch.equal(large_tensor_2d, unpacked)
+
+@pytest.mark.parametrize("qscheme", ["per_channel", "per_group"])
+def test_int3_pack_size(qscheme):
+    pack_method = create_pack_method(qscheme, dtype="int3")
+
+    large_tensor_2d = torch.randint(-4, 4, (256, 512), dtype=torch.int8)
+    packed = pack_method.pack(large_tensor_2d, reorder=True)
+
+    original_size = large_tensor_2d.numel()
+    packed_size = packed.numel()
+    expected_packed_size = (original_size * 3) // 8
+    assert packed_size == expected_packed_size, f"Expected {expected_packed_size} bytes, got {packed_size}"
+
+@pytest.mark.parametrize("qscheme", ["per_channel", "per_group"])
+def test_int3_infer_tensor_shape(qscheme):
+    pack_method = create_pack_method(qscheme, "int3")
+
+    assert pack_method._infer_tensor_shape((8,)) == (3,)
+    assert pack_method._infer_tensor_shape((16,)) == (6,)
+    assert pack_method._infer_tensor_shape((32,)) == (12,)
+    assert pack_method._infer_tensor_shape((4, 8)) == (4, 3)
+    assert pack_method._infer_tensor_shape((2, 16)) == (2, 6)
+    assert pack_method._infer_tensor_shape((3, 32)) == (3, 12)

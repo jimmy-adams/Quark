@@ -10,6 +10,7 @@ from torch import Tensor
 from quark.torch.quantization.config.config import QuantizationSpec
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.config.type import Dtype
+from quark.torch.quantization.constants import PER_GROUP_INT_TRANSPOSE_DTYPES
 from quark.torch.quantization.utils import get_dtype_params
 
 T = TypeVar('T', bound='PackMethod')
@@ -82,9 +83,7 @@ class PackMethod:
                     "Per-group quantization is only supported for 2D tensors. Got a tensor with shape {shape_list}.")
             group_size = quantization_spec.group_size
             if quantization_spec.ch_axis in [1, -1]:
-                if not legacy and quantization_spec.dtype in [
-                        Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.int2
-                ]:
+                if not legacy and quantization_spec.dtype in PER_GROUP_INT_TRANSPOSE_DTYPES:
                     scale_shape = (shape_list[-1] // group_size, shape_list[0])
                 elif legacy and custom_mode == "awq":
                     scale_shape = (shape_list[-1] // group_size, shape_list[0])
@@ -151,6 +150,88 @@ class Pack_2_bits(PackMethod):
             shape = (out_features, in_features)
 
         return shape
+
+
+class Pack_3_bits(PackMethod):
+    """
+    Packs 8 INT3 values (3 bits each) into 3 bytes (24 bits):
+
+    - Byte 0: bits[7:0] = [v2[1:0], v1, v0]
+    - Byte 1: bits[15:8] = [v5[0], v4, v3, v2[2]]
+    - Byte 2: bits[23:16] = [v7, v6, v5[2:1]],
+
+    where vi_[j:k] represents bits j through k of value i.
+    """
+
+    def __init__(self, qscheme: Optional[str], dtype: str) -> None:
+        super().__init__(qscheme, dtype)
+        self.qparams_per_item = 8
+
+    def pack(self, tensor: torch.Tensor, reorder: bool = True) -> torch.Tensor:
+        if tensor.numel() % 8 != 0:
+            raise NotImplementedError(
+                f"Currently the INT3 packing logic only supports input sizes that are multiples of 8. Got {tensor.numel()}"
+            )
+
+        input_shape = list(tensor.shape)
+        tensor = tensor.reshape(-1, 8)
+
+        # Mask to 3 bits for int3
+        if self.dtype == "int3":
+            tensor = tensor & 0b00000111
+
+        # convert for left shift operations
+        tensor = tensor.to(torch.uint32)
+        tensor = tensor.view(torch.int32)
+
+        # pack 8 values into 24 bits -> [v7, ..., v0]
+        packed_24bit = ((tensor[..., 0] << 0) | (tensor[..., 1] << 3) | (tensor[..., 2] << 6) | (tensor[..., 3] << 9) |
+                        (tensor[..., 4] << 12) | (tensor[..., 5] << 15) | (tensor[..., 6] << 18) |
+                        (tensor[..., 7] << 21))
+
+        byte0 = packed_24bit & 0b11111111  # byte0 = [v2[1:0], v1, v0]
+        byte1 = (packed_24bit >> 8) & 0b11111111  # byte1 = [v5[0], v4, v3, v2[2]]
+        byte2 = (packed_24bit >> 16) & 0b11111111  # byte2 = [v7, v6, v5[2:1]]
+
+        # stack bytes and convert to uint8
+        tensor = torch.stack([byte0, byte1, byte2], dim=-1).to(torch.uint8)
+
+        # calculate output shape: 8 values -> 3 bytes
+        input_shape[-1] = input_shape[-1] // 8 * 3
+        return tensor.reshape(input_shape)
+
+    def unpack(self,
+               tensor: torch.Tensor,
+               reorder: bool = True,
+               origin_packed_axis_size: Optional[int] = None) -> torch.Tensor:
+        input_shape = list(tensor.shape)
+
+        # reshape to groups of 3 bytes
+        tensor = tensor.reshape(-1, 3)
+
+        # reconstruct packed 24 bit tensor
+        byte0 = tensor[..., 0].to(torch.int32)
+        byte1 = tensor[..., 1].to(torch.int32)
+        byte2 = tensor[..., 2].to(torch.int32)
+        packed_24bit = byte0 | (byte1 << 8) | (byte2 << 16)
+
+        # extract the 8 values using bit shifts
+        unpacked = torch.stack([(packed_24bit >> (i * 3)) & 0b00000111 for i in range(8)], dim=-1).to(torch.int8)
+
+        if self.dtype == "int3":
+            mask = (unpacked & 0b00000100).bool()
+            unpacked = torch.where(mask, unpacked | 0b11111000, unpacked)
+
+        # output shape: 3 bytes -> 8 values
+        input_shape[-1] = input_shape[-1] * 8 // 3
+
+        return unpacked.reshape(input_shape)
+
+    def _infer_tensor_shape(self, unpacked_shape: Tuple[int, ...]) -> Tuple[int, ...]:
+        shape_list = list(unpacked_shape)
+        # 8 values -> 3 bytes
+        shape_list[-1] = shape_list[-1] // 8 * 3
+        return tuple(shape_list)
 
 
 class Pack_4_bits(PackMethod):
@@ -589,23 +670,29 @@ class Pack_fp6(PackMethod):
 
 
 def create_pack_method(qscheme: Optional[str], dtype: str, mx_element_dtype: Optional[str] = None) -> PackMethod:
-    if dtype == "int4" or dtype == "uint4":
-        return Pack_4_bits(qscheme, dtype)
-    elif dtype == "int2":
-        return Pack_2_bits(qscheme, dtype)
-    elif dtype == "int8" or dtype == "uint8":
-        return Pack_8_bits(qscheme, dtype)
-    elif dtype == "mx" and mx_element_dtype == "fp4":
-        return Pack_mxfp4(qscheme, dtype)
-    elif dtype == "mx" and mx_element_dtype in ["fp6_e2m3", "fp6_e3m2"]:
-        element_dtype = Dtype(mx_element_dtype)
-        e_bits, m_bits, _ = get_dtype_params(element_dtype)
-        return Pack_mxfp6(qscheme, dtype, e_bits, m_bits)
-    elif dtype == "fp4":
-        return Pack_fp4(qscheme, dtype)
-    elif dtype in ["fp6_e2m3", "fp6_e3m2"]:
-        element_dtype = Dtype(dtype)
-        e_bits, m_bits, _ = get_dtype_params(element_dtype)
+    if dtype == "mx":
+        if mx_element_dtype == "fp4":
+            return Pack_mxfp4(qscheme, dtype)
+        elif mx_element_dtype in ["fp6_e2m3", "fp6_e3m2"]:
+            element_dtype = Dtype.from_str(mx_element_dtype)
+            e_bits, m_bits, _ = get_dtype_params(element_dtype)
+            return Pack_mxfp6(qscheme, dtype, e_bits, m_bits)
+        else:
+            raise ValueError(f"Unsupported MX element dtype: {mx_element_dtype}")
+
+    if dtype in ["fp6_e2m3", "fp6_e3m2"]:
+        e_bits, m_bits, _ = get_dtype_params(dtype)
         return Pack_fp6(qscheme, dtype, e_bits, m_bits)
-    else:
-        return PackMethod(qscheme, dtype)
+
+    pack_methods = {
+        "int2": Pack_2_bits,
+        "int3": Pack_3_bits,
+        "int4": Pack_4_bits,
+        "uint4": Pack_4_bits,
+        "int8": Pack_8_bits,
+        "uint8": Pack_8_bits,
+        "fp4": Pack_fp4,
+    }
+
+    pack_class = pack_methods.get(dtype, PackMethod)
+    return pack_class(qscheme, dtype)

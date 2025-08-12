@@ -62,6 +62,8 @@ def calculate_qmin_qmax(dtype: Dtype) -> tuple[Union[int, float], Union[int, flo
         return -8, 7
     elif dtype == Dtype.uint4:
         return 0, 15
+    elif dtype == Dtype.int3:
+        return -4, 3
     elif dtype == Dtype.int2:
         return -2, 1
     elif dtype == Dtype.fp8_e4m3:
@@ -162,6 +164,9 @@ def get_dtype_params(dtype: Union[str, Dtype]) -> tuple[int, int, int]:
         emax = 0
     elif dtype == Dtype.int4:
         ebits, mbits = 0, 4
+        emax = 0
+    elif dtype == Dtype.int3:
+        ebits, mbits = 0, 3
         emax = 0
     elif dtype == Dtype.int2:
         ebits, mbits = 0, 2

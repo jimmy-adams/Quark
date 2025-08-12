@@ -244,3 +244,105 @@ def test_fp8_int4_perchannel_quantize():
     scale2 = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
     zero_point2 = torch.tensor([0])
     process_fp8_int4_perchannel_quantize(FP4_PER_TENSOR_INT4_PER_CHANNEL_SPEC, torch_device, scale1, scale2, zero_point2)
+
+
+def test_int3_per_tensor_quantize():
+    DEFAULT_INT3_PER_TENSOR_SPEC = QuantizationSpec(
+        dtype=Dtype.int3,
+        qscheme=QSchemeType.per_tensor,
+        observer_cls=PerTensorMinMaxObserver,
+        symmetric=True,
+        scale_type=ScaleType.float,
+        round_method=RoundType.half_even,
+        is_dynamic=False
+    )
+
+    fake_quantize = ScaledFakeQuantize(DEFAULT_INT3_PER_TENSOR_SPEC)
+    fake_quantize.observer_enabled = torch.tensor([1], dtype=torch.uint8)
+
+    scale = torch.tensor([0.25])
+    zero_point = torch.tensor([0])
+    fake_quantize.scale = scale.to(torch_device)
+    fake_quantize.zero_point = zero_point.to(torch_device)
+
+    int3_input = torch.tensor([[-1.0, -0.5, 0.0, 0.25, 0.5, 0.75, 1.0, -1.0]], dtype=torch.float32)
+    int3_input = int3_input.to(torch_device)
+
+    output_tensor = fake_quantize(int3_input)
+
+    golden_tensor = quark.torch.kernel.scaled_fake_quantize(
+        "int3", int3_input, fake_quantize.scale, fake_quantize.zero_point,
+        None, None, -4, 3, fake_quantize.round_method, "per_tensor", None)
+
+    assert torch.equal(output_tensor, golden_tensor)
+
+def test_int3_per_channel_quantize():
+    DEFAULT_INT3_PER_CHANNEL_SPEC = QuantizationSpec(
+        dtype=Dtype.int3,
+        qscheme=QSchemeType.per_channel,
+        observer_cls=PerChannelMinMaxObserver,
+        symmetric=True,
+        scale_type=ScaleType.float,
+        round_method=RoundType.half_even,
+        ch_axis=1,
+        is_dynamic=False
+    )
+
+    fake_quantize = ScaledFakeQuantize(DEFAULT_INT3_PER_CHANNEL_SPEC)
+    fake_quantize.observer_enabled = torch.tensor([1], dtype=torch.uint8)
+
+    int3_input = torch.tensor([
+        [-1.0, -0.5, 0.0, 0.25, 0.5, 0.75, 1.0, -1.0],
+        [-0.8, -0.4, 0.2, 0.3, 0.6, 0.9, 0.8, -0.6]
+    ], dtype=torch.float32)
+    int3_input = int3_input.to(torch_device)
+
+    scale = torch.tensor([4.0624, 5.7138, 7.5172, 9.7354, 6.5853, 2.2768, 1.7770, 0.7387, 1.3623, 5.6237])
+    zero_point = torch.tensor([0, 0, 0, 0, 0, 0, 0, 0])
+    fake_quantize.scale = scale.to(torch_device)
+    fake_quantize.zero_point = zero_point.to(torch_device)
+
+    output_tensor = fake_quantize(int3_input)
+
+    golden_tensor = quark.torch.kernel.scaled_fake_quantize(
+        "int3", int3_input, fake_quantize.scale, fake_quantize.zero_point,
+        1, None, -4, 3, fake_quantize.round_method, "per_channel", None)
+
+    assert torch.equal(output_tensor, golden_tensor)
+
+def test_int3_per_group_quantize():
+    from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
+
+    DEFAULT_INT3_PER_GROUP_SPEC = QuantizationSpec(
+        dtype=Dtype.int3,
+        qscheme=QSchemeType.per_group,
+        observer_cls=PerGroupMinMaxObserver,
+        symmetric=True,
+        scale_type=ScaleType.float,
+        round_method=RoundType.half_even,
+        ch_axis=1,
+        is_dynamic=False,
+        group_size=4
+    )
+
+    fake_quantize = ScaledFakeQuantize(DEFAULT_INT3_PER_GROUP_SPEC)
+    fake_quantize.observer_enabled = torch.tensor([1], dtype=torch.uint8)
+
+    scale = torch.tensor([[0.25, 0.3], [0.28, 0.32]], dtype=torch.float32)
+    zero_point = torch.tensor([[0, 0], [0, 0]], dtype=torch.float32)
+    fake_quantize.scale = scale.to(torch_device)
+    fake_quantize.zero_point = zero_point.to(torch_device)
+
+    int3_input = torch.tensor([
+        [-1.0, -0.5, 0.0, 0.25, 0.5, 0.75, 1.0, -1.0],
+        [-0.8, -0.4, 0.2, 0.3, 0.6, 0.9, 0.8, -0.6]
+    ], dtype=torch.float32)
+    int3_input = int3_input.to(torch_device)
+
+    output_tensor = fake_quantize(int3_input)
+
+    golden_tensor = quark.torch.kernel.scaled_fake_quantize(
+        "int3", int3_input, fake_quantize.scale, fake_quantize.zero_point,
+        None, 4, -4, 3, fake_quantize.round_method, "per_group", None)
+
+    assert torch.equal(output_tensor, golden_tensor)

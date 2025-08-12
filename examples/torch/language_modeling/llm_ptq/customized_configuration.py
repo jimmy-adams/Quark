@@ -7,7 +7,9 @@ from quark.torch.quantization import QuantizationConfig, FP8E4M3PerTensorSpec, \
     Int4PerTensorSpec, Int4PerChannelSpec, Int8PerChannelSpec, Int4PerGroupSpec, Uint4PerGroupSpec, Int8PerTensorSpec, \
     Uint8PerTensorSpec, Int8PerGroupSpec, Uint8PerGroupSpec, BFP16Spec, MX6Spec, Float16Spec, Bfloat16Spec, \
     FP8E4M3PerChannelSpec, Uint4PerChannelSpec, FP4PerGroupSpec, FP8E4M3PerGroupSpec, FP8E5M2PerGroupSpec, OCP_MXFP4DiffsSpec, \
-    FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec, ScaleQuantSpec, OCP_MXFP4Spec, OCP_MXFP6E2M3Spec, OCP_MXFP6E3M2Spec, OCP_MXFP8E4M3Spec, OCP_MXFP8E5M2Spec, OCP_MXINT8Spec, Int2PerGroupSpec
+    FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec, ScaleQuantSpec, OCP_MXFP4Spec, OCP_MXFP6E2M3Spec, OCP_MXFP6E3M2Spec, OCP_MXFP8E4M3Spec, \
+    OCP_MXFP8E5M2Spec, OCP_MXINT8Spec, Int3PerChannelSpec, Int3PerGroupSpec, Int2PerGroupSpec
+
 from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
@@ -58,6 +60,8 @@ SUPPORTED_QUANT_SCHEME = [
     "w_fp8_per_channel_sym",
     "w_fp8_per_channel_static_a_fp8_per_token_dynamic",
     "w_int2_per_group_asym",
+    "w_int3_per_group_asym",
+    "w_int3_per_channel_asym",
     "w_int4_per_channel_asym",
     "w_int4_per_channel_sym",
     "w_int4_per_group_asym",
@@ -432,6 +436,17 @@ INT4_PER_GROUP_SYM_SPEC = Int4PerGroupSpec(symmetric=True,
                                            ch_axis=1,
                                            is_dynamic=False,
                                            group_size=128).to_quantization_spec()
+INT3_PER_CHANNEL_ASYM_SPEC = Int3PerChannelSpec(symmetric=False,
+                                                scale_type="float",
+                                                round_method="half_even",
+                                                ch_axis=0,
+                                                is_dynamic=False).to_quantization_spec()
+INT3_PER_GROUP_ASYM_SPEC = Int3PerGroupSpec(symmetric=False,
+                                            scale_type="float",
+                                            round_method="half_even",
+                                            ch_axis=1,
+                                            is_dynamic=False,
+                                            group_size=128).to_quantization_spec()
 INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(symmetric=False,
                                             scale_type="float",
                                             round_method="half_even",
@@ -443,6 +458,8 @@ W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_
 W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
 W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
 W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+W_INT3_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT3_PER_CHANNEL_ASYM_SPEC)
+W_INT3_PER_GROUP_CONFIG = QuantizationConfig(weight=INT3_PER_GROUP_ASYM_SPEC)
 W_INT2_PER_GROUP_CONFIG = QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
 
 
@@ -487,6 +504,7 @@ QUANT_SCHEME_TO_CONFIG = {
     "w_uint8_per_group_asym": W_UINT8_PER_GROUP_CONFIG,
     "w_uint8_per_tensor_mse": W_UINT8_A_UINT8_PER_TENSOR_MSE_CONFIG,
     "w_uint8_per_tensor_percentile": W_UINT8_A_UINT8_PER_TENSOR_PERCENTILE_CONFIG,
+    "w_int3_per_channel_asym": W_INT3_PER_CHANNEL_CONFIG
 }
 
 def get_global_config(quant_scheme: str, group_size: int, scale_format: str = 'e4m3', scale_calculation_mode: str = 'even') -> QuantizationConfig:
@@ -537,6 +555,9 @@ def get_global_config(quant_scheme: str, group_size: int, scale_format: str = 'e
         global_quant_config.weight.set_group_size(group_size)
     elif quant_scheme == 'w_uint4_per_group_asym':
         global_quant_config = W_UINT4_PER_GROUP_CONFIG
+        global_quant_config.weight.set_group_size(group_size)
+    elif quant_scheme == 'w_int3_per_group_asym':
+        global_quant_config = W_INT3_PER_GROUP_CONFIG
         global_quant_config.weight.set_group_size(group_size)
     elif quant_scheme == 'w_int2_per_group_asym':
         global_quant_config = W_INT2_PER_GROUP_CONFIG

@@ -544,6 +544,64 @@ class Uint4PerGroupSpec(DataTypeSpec):
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
+        "int3 per group quantization", "Int3PerGroupSpec", r"""
+        symmetric=True,
+        scale_type="float",
+        round_method="half_even",
+        is_dynamic=False,
+        group_size=32,
+    """))
+class Int3PerGroupSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+    group_size: Optional[int] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.int3,
+                                observer_cls=PerGroupMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_group,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic,
+                                group_size=self.group_size)
+
+
+@dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "int3 per channel quantization", "Int3PerChannelSpec", r"""
+        symmetric=False,
+        scale_type="float",
+        round_method="half_even",
+        ch_axis=0,
+        is_dynamic=False
+    """))
+class Int3PerChannelSpec(DataTypeSpec):
+    symmetric: Optional[bool] = None
+    scale_type: Optional[str] = None
+    round_method: Optional[str] = None
+    ch_axis: Optional[int] = None
+    is_dynamic: Optional[bool] = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(dtype=Dtype.int3,
+                                observer_cls=PerChannelMinMaxObserver,
+                                symmetric=self.symmetric,
+                                scale_type=get_scale_type(self.scale_type),
+                                round_method=get_round_method(self.round_method),
+                                qscheme=QSchemeType.per_channel,
+                                ch_axis=self.ch_axis,
+                                is_dynamic=self.is_dynamic)
+
+
+@dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
         "int2 per group quantization", "Int2PerGroupSpec", r"""
         symmetric=True,
         scale_type="float",

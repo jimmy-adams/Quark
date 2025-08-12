@@ -13,7 +13,7 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.utils import calculate_qmin_qmax
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
 from quark.torch.utils.pack import create_pack_method
-from quark.torch.quantization.constants import INT_QUANT_DTYPES
+from quark.torch.quantization.constants import INT_QUANT_DTYPES, PER_GROUP_INT_TRANSPOSE_DTYPES
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
 from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver
@@ -89,9 +89,7 @@ class StaticRealQuantizer(RealQuantizerBase, ABC):
                                               dtype=self.qspec.dtype.value,
                                               mx_element_dtype=getattr(self.qspec.mx_element_dtype, "value", None))
 
-        if self.qspec.qscheme == QSchemeType.per_group and self.qspec.dtype in [
-                Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8, Dtype.int2
-        ]:
+        if self.qspec.qscheme == QSchemeType.per_group and self.qspec.dtype in PER_GROUP_INT_TRANSPOSE_DTYPES:
             self.transpose_scale = True
         else:
             self.transpose_scale = False
