@@ -58,7 +58,7 @@ runs:
       if: ${{ inputs.deploy_type == 'testreports' }}
       uses: actions/setup-python@v4
       with:
-        python-version: '3.10'
+        python-version: '3.12'
     - name: Update gh-pages and Record commit id of testreports
       shell: bash
       env:
@@ -87,8 +87,8 @@ runs:
           index_path=$(dirname "${{ steps.get_subdir.outputs.target_subdir }}")
           cp update_report_table.html ${index_path}/index.html
         fi
-        git config --local user.name "yuzho"
-        git config --local user.email "yuzho@users.noreply.github.com"
+        git config --local user.name "z1aieinfra"
+        git config --local user.email "z1aieinfra@users.noreply.github.com"
         git add --all
         git fetch origin ${{ inputs.page_branch }}
         git merge -X ours origin/${{ inputs.page_branch }}
@@ -103,7 +103,7 @@ runs:
 
     - name: Checkout Wiki repository
       if: github.event_name != 'pull_request'
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         repository: ${{ github.repository }}.wiki
         path: wiki
@@ -146,8 +146,8 @@ runs:
         git add --all
         if git status --porcelain | grep -q .; then
           echo "Need to push new commit of wiki."
-          git config --local user.name "yuzho"
-          git config --local user.email "yuzho@users.noreply.github.com"
+          git config --local user.name "z1aieinfra"
+          git config --local user.email "z1aieinfra@users.noreply.github.com"
           git pull
           if [ "${{ inputs.deploy_type }}" == "testreports" ]; then
             git commit -a -m "update ${{ steps.get_subdir.outputs.target_subdir }} ${QUARK_VERSION}"

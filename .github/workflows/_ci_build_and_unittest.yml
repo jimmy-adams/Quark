@@ -63,8 +63,18 @@ on:
       XCOARTIFACTORY_SECRET:
         required: false
         description: "Docker secret to pull the image from. When not set, it is assumed that the image is public."
+      GITENTERPRISE_PAT_GITHUB_CLI_TOKEN:
+        required: false
+        description: "gitenterprise.xilinx.com PAT Token with read:org access needed by Github CLI auth"
 
   workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  pages: write
+  pull-requests: write
+  checks: write
 
 # TODO: Hardware type actually depends on ort vs torch combination
 env:
@@ -78,12 +88,12 @@ jobs:
       uses: actions/checkout@v3
       with:
         fetch-depth: 0
-    - name: Check out .coverage files
-      if: ${{ inputs.with-code-coverage }}
+    - name: Check out gh-pages
+      if: ${{ inputs.with-code-coverage && inputs.branch-name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       uses: actions/checkout@v3
       with:
         ref: gh-pages
-        path: gh-pages_branch
+        path: gh-pages
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -96,6 +106,31 @@ jobs:
         ids=$(.github/scripts/select_gpus.py --required-gpus ${{ inputs.required-cuda-devices }} --stride ${stride} --action generate_gpu_ids)
         echo "Selected GPU IDs: ${ids}"
         echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+    - name: Install Github CLI
+      if: ${{ github.event_name == 'pull_request' }}
+      run: |
+        ${HOME}/.local/bin/gh --version || curl -sS https://webi.sh/gh | sh
+
+    - name: Check Github CLI installation
+      if: ${{ github.event_name == 'pull_request' }}
+      run: |
+        ${HOME}/.local/bin/gh --version || curl -sS https://webi.sh/gh | sh
+        echo ${{ secrets.GITHUB_TOKEN }} | ${HOME}/.local/bin/gh auth login --hostname gitenterprise.xilinx.com --git-protocol ssh --skip-ssh-key --with-token
+    - name: Setup .NET Core (required for ReportGenerator)
+      env:
+        DOTNET_INSTALL_DIR: /scratch/z1aieinfra/dotnet
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 8.x
+        dotnet-quality: 'ga'
+    - name: Prepare filesystem to store code coverage reports
+      continue-on-error: true
+      run: |
+        echo "Preparing directories for code coverage reports."
+        cd /group/amdneuralopt2/  # force mounting NFS folders
+        mkdir -p ${{ github.workspace }}/_coveragereport/${{ inputs.branch-name }}/coverage
+        chmod -Rf a+w /group/amdneuralopt2/_CodeCoverageReportGenerator/_history/${{ inputs.branch-name }}
+        mkdir -p /group/amdneuralopt2/_CodeCoverageReportGenerator/_history/${{ inputs.branch-name }}
     - name: Configure Docker login (when needed) and pull image
       run: |
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
@@ -116,7 +151,7 @@ jobs:
         echo "Test Quark component: ${{ inputs.test-quark-component }}"
         echo "Enable code coverage: ${{ inputs.with-code-coverage }}"
         echo "Branch: ${{ inputs.branch-name }}"
-        echo "Github Workspace: ${GITHUB_WORKSPACE}"
+        echo "Github Workspace: ${{ github.workspace }}"
         echo "HUGGINGFACE_HUB_CACHE: ${HUGGINGFACE_HUB_CACHE}"
         echo "LOCAL_MODEL_CACHE: ${LOCAL_MODEL_CACHE}"
         echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES}"
@@ -155,9 +190,9 @@ jobs:
         -e QUARK_DEBUG_NAN=1 \
         ${include_slow_tests_env_var_arg} \
         rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview \
-          bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+          bash -c "${{ github.workspace }}/tools/ci/unit_test.sh \
                    ${{ inputs.python-version }} \
-                   ${GITHUB_WORKSPACE} \
+                   ${{ github.workspace }} \
                    ${{ inputs.onnxruntime-version }} \
                    ${{ inputs.torch-version }} \
                    ${{ inputs.test-quark-component}} \
@@ -165,29 +200,75 @@ jobs:
                    ${{ inputs.branch-name }} \
                    ${{ env.HARDWARE_TYPE }} \
                    ${{ inputs.debug }}"
-
-    - name: Upload code coverage result
-      if: ${{ inputs.with-code-coverage && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-      id: check_and_upload_cov
-      uses: ./.github/actions/check_and_upload
-      with:
-        upload_path: ./test/htmlcov
-        artifact_name: ${{ github.run_id }}_ci_cov_result
-    - name: Generate code coverage diff against remotes/origin/${{ github.event.pull_request.base.ref }} branch
-      if: ${{ inputs.with-code-coverage && github.event_name == 'pull_request' }}
+    - name: Prepare code coverage files for upload as artifact
+      if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       run: |
-        pip install diff-cover
-        mkdir diff_cov_result
-        if [ -f test/coverage.xml ]; then
-          echo "Found local code test/coverage.xml. Running diff-cover"
-          diff-cover --compare-branch remotes/origin/${{ github.event.pull_request.base.ref }} --html-report diff_cov_result/index.html test/coverage.xml
-        else
-          echo "Not found local code coverage test/coverage.xml. Skipping diff-cover!"
-        fi
-    - name: Upload coverage diff result
-      if: ${{ inputs.with-code-coverage && github.event_name == 'pull_request' && hashFiles('./diff_cov_result') }}
-      id: check_and_upload_diff_cov
-      uses: ./.github/actions/check_and_upload
+        echo "Copying .coverage and coverage.xml"
+        cp -fv test/coverage.xml ${{ github.workspace }}/coverage_original_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}.xml
+        cp -fv test/.coverage ${{ github.workspace }}/coverage_original_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}
+        cp -fv test/coverage.xml ${{ github.workspace }}/coverage_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}.xml
+        python ${{ github.workspace }}/.github/scripts/update_coverage_xml_paths.py ${{ github.workspace }}/coverage_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}.xml
+    - name: Upload coverage report artifact
+      if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+      uses: actions/upload-artifact@v3
       with:
-        upload_path: ./diff_cov_result
-        artifact_name: ${{ github.run_id }}_ci_diff_cov_result
+        name: coverage_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}
+        path: |
+          ${{ github.workspace }}/coverage_*
+    - name: Code coverage report generator
+      if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+      uses: actions-ext/danielpalme-ReportGenerator-GitHub-Action@5.4.11
+      with:
+        reports: ./test/coverage.xml
+        targetdir: ${{ github.workspace }}/_coveragereport/${{ inputs.branch-name }}/coverage
+        reporttypes: Html;MarkdownSummaryGithub;Badges
+        historydir: /group/amdneuralopt2/_CodeCoverageReportGenerator/_history/${{ inputs.branch-name }}
+        verbosity: Warning
+        title: 'Quark Code Coverage Report for ${{ github.head_ref || github.ref_name }}'
+
+    - name: Publish coverage in build summary
+      if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+      run: cat ${{ github.workspace }}/_coveragereport/${{ inputs.branch-name }}/coverage/SummaryGithub.md >> ${GITHUB_STEP_SUMMARY}
+      shell: bash
+
+    - name: Deploy code coverage report to GitHub Pages (/coverage subfolder)
+      if: ${{ inputs.with-code-coverage && inputs.branch-name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+      run: |
+        cd ${{ github.workspace }}/gh-pages
+        git config --local user.name "z1aieinfra"
+        git config --local user.email "z1aieinfra@users.noreply.github.com"
+        git checkout gh-pages
+        git pull --rebase origin gh-pages
+        git status
+        dest_dir=${{ github.workspace }}/gh-pages/${{ inputs.branch-name}}/coverage
+        if [[ "${{ inputs.branch-name }}" == "main" ]]; then
+          dest_dir="${{ github.workspace }}/gh-pages/coverage"
+        fi
+        echo "Destination dir is ${dest_dir}"
+        mkdir -p ${dest_dir}/
+        RC=1
+        while [[ $RC -ne 0 ]]
+        do
+          rsync -av --delete ${{ github.workspace }}/_coveragereport/${{ inputs.branch-name }}/coverage/ ${dest_dir}
+          RC=$?
+          sleep 1
+        done
+        echo "New coverage report copied to gh-pages..."
+        git add ${dest_dir}
+        echo "New coverage report staged to gh-pages..."
+        git status
+        git merge -X ours origin/gh-pages
+        git commit -a -m "Deploy gh-pages for ${{ inputs.branch-name }}"
+        echo "New coverage report committed to gh-pages..."
+        RC=1
+        while [[ $RC -ne 0 ]]
+        do
+          rsync -av --delete ${{ github.workspace }}/_coveragereport/${{ inputs.branch-name }}/coverage/ ${dest_dir}
+          RC=$?
+          sleep 1
+        done
+        git push -f origin gh-pages
+        echo "New coverage report pushed to gh-pages..."
+        echo "Visit the code coverage page at https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/${{ inputs.branch-name }}/coverage"
+        git config --local --unset user.name
+        git config --local --unset user.email

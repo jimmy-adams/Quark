@@ -22,6 +22,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+  checks: write
+  pull-requests: write
+  id-token: write
+  pages: write
 jobs:
   test-quark-onnx:
     strategy:
@@ -43,3 +49,5 @@ jobs:
       runs-on: ROCm
       docker-image: rocm/pytorch
       hardware-type: rocm
+    secrets:
+      GITENTERPRISE_PAT_GITHUB_CLI_TOKEN: ${{ secrets.GITENTERPRISE_PAT_GITHUB_CLI_TOKEN }}

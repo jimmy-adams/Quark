@@ -110,7 +110,7 @@ unit_test() {
     conda activate ${conda_env_name}
     if [[ -n "${run_code_coverage}" && ( "${run_code_coverage}" == "1" || "${run_code_coverage,,}" == "true" || "${run_code_coverage,,}" == "yes" ) ]]; then
         echo "Running unit test with coverage test on conda environment ${conda_env_name} for component ${test_quark_component}..."
-        if [[ "${test_quark_component}" == "contrib" || "${test_quark_component}" == "all" ]]; then
+        if [[ "${test_quark_component}" == "contrib" ]]; then
             echo "Running Contrib tests..."
 
             # Make sure the CI actually runs tests on GPU.
@@ -165,12 +165,9 @@ unit_test() {
                 echo "Skipping Contrib tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
 
-            mv .coverage .coverage_contrib
-            echo "Save coverage report for Contrib tests to .coverage_contrib"
-        fi
-
-        if [[ "${test_quark_component}" == "torch" || "${test_quark_component}" == "all" ]]; then
-            echo "Running PyTorch tests..."
+            # mv .coverage .coverage_contrib
+            echo "Save coverage report for Contrib tests to .coverage"
+        elif [[ "${test_quark_component}" == "torch" ]]; then
             # Make sure the CI actually runs tests on GPU.
             if [[ $(count_cuda_visible_devices) -eq 0 ]]; then
                 echo "ERROR: At least one GPU is required to run unit tests."
@@ -208,6 +205,7 @@ unit_test() {
                    -m "not require_dual_gpu" \
                    --durations=0 \
                    test_for_torch/
+            mv .coverage .coverage_torch_single_gpu
 
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
@@ -224,14 +222,9 @@ unit_test() {
             else
                 echo "Skipping PyTorch tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
-
-            mv .coverage .coverage_torch
-            echo "Save coverage report for PyTorch tests to .coverage_torch"
-        fi
-
-        if [[ "${test_quark_component}" == "onnx" || "${test_quark_component}" == "all" ]]; then
-            echo "Running ONNX tests..."
-
+            mv .coverage .coverage_torch_multi_gpu
+            coverage combine --rcfile=setup.cfg .coverage_torch_*
+        elif [[ "${test_quark_component}" == "onnx" ]]; then
             # TODO: Enable $debug mode for ONNX part based on input ${debug}
             echo "Running ONNX tests which require at most 1 GPU..."
             pytest -s \
@@ -243,6 +236,7 @@ unit_test() {
                    -m "not require_dual_gpu" \
                    --durations=0 \
                    test_for_onnx/
+            mv .coverage .coverage_onnx_single_gpu
 
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
@@ -259,8 +253,72 @@ unit_test() {
             else
                 echo "Skipping ONNX tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
-            mv .coverage .coverage_onnx
-            echo "Save coverage report for ONNX tests to .coverage_onnx"
+            mv .coverage .coverage_onnx_multi_gpu
+            coverage combine --rcfile=setup.cfg .coverage_onnx_*
+        elif [[ "${test_quark_component}" == "all" ]]; then
+            # Make sure the CI actually runs tests on GPU.
+            if [[ $(count_cuda_visible_devices) -eq 0 ]]; then
+                echo "ERROR: At least one GPU is required to run unit tests."
+                exit 1
+            else
+                python -c "import torch; print(f\"torch.cuda.is_available()={torch.cuda.is_available()}\n\"); \
+                           print(f\"torch.version.cuda={torch.version.cuda}\" if torch.version.cuda else f\"torch.version.hip={torch.version.hip}\n\"); \
+                           print(f\"torch.cuda.device_count()={torch.cuda.device_count()}\n\"); \
+                           print(f\"torch.cuda.get_arch_list()={torch.cuda.get_arch_list()}\n\"); \
+                           props=[f\"torch.cuda.get_device_properties({i})={torch.cuda.get_device_properties(i)}\" \
+                                for i in range(torch.cuda.device_count())]; print(*(i for i in props), sep='\n');"
+                hip_version=$(python -c "import torch; print(torch.version.hip if torch.version.hip else '')")
+                cuda_version=$(python -c "import torch; print(torch.version.cuda if torch.version.cuda else '')")
+                if [[ -n ${debug} ]]; then
+                    if [[ -n "${hip_version}" ]]; then
+                        echo "Setting AMD_LOG_LEVEL=${debug}..."
+                        export AMD_LOG_LEVEL=${debug}
+                    elif [[ -n "${cuda_version}" ]]; then
+                        # TODO: Set env var to debug CUDA
+                        echo "TODO: CUDA debug mode not implemented yet"
+                    fi
+                else
+                    echo "Debug mode is disabled ${debug}..."
+                fi
+            fi
+
+            # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
+            echo "Running ALL tests which require at most 1 GPU..."
+            pytest -s \
+                   --cov-config=setup.cfg \
+                   --cov=../quark/onnx \
+                   --cov=../quark/torch \
+                   --cov=../quark/shares \
+                   --cov=../quark/__init__.py \
+                   --cov-append \
+                   -m "not require_dual_gpu" \
+                   --durations=0 \
+                   ${THIS_DIR}/../../test \
+                   ${CONTRIB_TESTS_FOLDER}
+            mv .coverage .coverage_all_single_gpu
+
+            # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
+            if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
+                echo "Running ALL tests which require at least 2 GPUs..."
+                pytest -s \
+                       --cov-config=setup.cfg \
+                       --cov=../quark/onnx \
+                       --cov=../quark/torch \
+                       --cov=../quark/shares \
+                       --cov=../quark/__init__.py \
+                       --cov-append \
+                       -m "require_dual_gpu" \
+                       --durations=0 \
+                       ${THIS_DIR}/../../test \
+                       ${CONTRIB_TESTS_FOLDER}
+            else
+                echo "Skipping ALL tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
+            fi
+            mv .coverage .coverage_all_multi_gpu
+            coverage combine --rcfile=setup.cfg .coverage_all_*
+        else
+            echo "Invalid test_quark_component (${test_quark_component})."
+            exit 1
         fi
     else
         echo "Running unit test without coverage test on conda environment ${conda_env_name}..."
@@ -314,43 +372,22 @@ unit_test() {
             # TODO: Enable $debug mode for ONNX part based on input ${debug}
 
             echo "Running ONNX tests which require at most 1 GPU..."
-            pytest -s -m "not require_dual_gpu" --durations=0 test_for_onnx/
+            pytest -s \
+                -m "not require_dual_gpu" \
+                --durations=0 \
+                test_for_onnx/
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 echo "Running ONNX tests which require at least 2 GPUs..."
-                pytest -s -m "require_dual_gpu" --durations=0 test_for_onnx/
+                pytest -s \
+                    -m "require_dual_gpu" \
+                    --durations=0 \
+                    test_for_onnx/
             else
                 echo "Skipping ONNX tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
         elif [[ "${test_quark_component}" == "contrib" ]]; then
             echo "Running Contrib tests without coverage..."
-
-            if [[ $(count_cuda_visible_devices) -eq 0 ]]; then
-                echo "ERROR: At least one GPU is required to run unit tests."
-                exit 1
-            else
-                python -c "import torch; print(f\"torch.cuda.is_available()={torch.cuda.is_available()}\n\"); \
-                           print(f\"torch.version.cuda={torch.version.cuda}\" if torch.version.cuda else f\"torch.version.hip={torch.version.hip}\n\"); \
-                           print(f\"torch.cuda.device_count()={torch.cuda.device_count()}\n\"); \
-                           print(f\"torch.cuda.get_arch_list()={torch.cuda.get_arch_list()}\n\"); \
-                           props=[f\"torch.cuda.get_device_properties({i})={torch.cuda.get_device_properties(i)}\" \
-                                for i in range(torch.cuda.device_count())]; print(*(i for i in props), sep='\n');"
-                hip_version=$(python -c "import torch; print(torch.version.hip if torch.version.hip else '')")
-                cuda_version=$(python -c "import torch; print(torch.version.cuda if torch.version.cuda else '')")
-                if [[ -n ${debug} ]]; then
-                    if [[ -n "${hip_version}" ]]; then
-                        echo "Setting AMD_LOG_LEVEL=${debug}..."
-                        export AMD_LOG_LEVEL=${debug}
-                    elif [[ -n "${cuda_version}" ]]; then
-                        # TODO: Set env var to debug CUDA
-                        echo "TODO: CUDA debug mode not implemented yet"
-                    fi
-                else
-                    echo "Debug mode is disabled ${debug}..."
-                fi
-            fi
-
-            # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
             echo "Running Contrib tests which require at most 1 GPU..."
             pytest -s \
                 -m "not require_dual_gpu" \
@@ -395,12 +432,20 @@ unit_test() {
             fi
 
             # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
-            pytest -s -m "not require_dual_gpu" --durations=0 ${THIS_DIR}/../../test ${CONTRIB_TESTS_FOLDER}
+            pytest -s \
+                -m "not require_dual_gpu" \
+                --durations=0 \
+                ${THIS_DIR}/../../test \
+                ${CONTRIB_TESTS_FOLDER}
 
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
                 echo "Running ONNX, PyTorch and Contrib tests which require at least 2 GPUs..."
-                pytest -s -m "require_dual_gpu" --durations=0 ${THIS_DIR}/../../test ${CONTRIB_TESTS_FOLDER}
+                pytest -s \
+                    -m "require_dual_gpu" \
+                    --durations=0 \
+                    ${THIS_DIR}/../../test \
+                    ${CONTRIB_TESTS_FOLDER}
             else
                 echo "Skipping ONNX, PyTorch and Contrib tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
@@ -412,102 +457,13 @@ unit_test() {
 }
 
 generate_code_coverage() {
-    echo "Generating code coverage report for '${test_quark_component}' quark component(s) on branch ${branch}..."
-
-    if [[ "${test_quark_component}" != "torch" && "${test_quark_component}" != "onnx" && "${test_quark_component}" != "contrib" && "${test_quark_component}" != "all"  ]]; then
-        echo "Invalid test_quark_component (${test_quark_component})."
-        exit 1
-    fi
+    echo "Generating code coverage report for branch ${branch}..."
 
     # Code coverage must be done from within test folder
     cd ${workspace_root_dir}/test
 
-    # When computing coverage for one quark API (e.g. onnx or torch), try to copy cache for the other components from gh-pages branch
-    target_subdir="$([ "${branch}" == "main" ] && echo "coverage" || echo "${branch}/coverage")"
-    if [[ "${test_quark_component}" == "torch" ]]; then
-        if [[ -f "${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_onnx" ]]; then
-            echo "Copying coverage cache from ${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_onnx"
-            cp ${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_onnx ./
-        else
-            echo "${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_onnx not found..."
-        fi
-    elif [[ "${test_quark_component}" == "onnx" ]]; then
-        if [[ -f "${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_torch" ]]; then
-            echo "Copying coverage cache from ${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_torch"
-            cp ${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_torch ./
-        else
-            echo "${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_torch not found..."
-        fi
-    elif [[ "${test_quark_component}" == "contrib" ]]; then
-        if [[ -f "${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_contrib" ]]; then
-            echo "Copying coverage cache from ${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_contrib"
-            cp ${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_contrib ./
-        else
-            echo "${workspace_root_dir}/gh-pages_branch/${target_subdir}/.coverage_contrib not found..."
-        fi
-    else
-        echo "Skipping copy from ${workspace_root_dir}/gh-pages_branch/${target_subdir} because all 'onnx', 'torch' and 'contrib' coverage will be generated."
-    fi
-
-    # Combine Quark ONNX and Quark Torch report, if applicable
-    if [[ -f .coverage_torch && -f .coverage_onnx && -f .coverage_contrib ]]; then
-        echo "Combine code coverage report with .coverage_torch, .coverage_onnx and .coverage_contrib"
-        coverage combine --rcfile=setup.cfg --keep .coverage_torch .coverage_onnx .coverage_contrib
-    else
-        echo "Either or all .coverage_torch, .coverage_onnx or .coverage_contrib were not found. Generating coverage with all the local .coverage_* files."
-        [[ -f .coverage_torch ]] || echo "   .coverage_torch NOT found."
-        [[ -f .coverage_onnx ]] || echo "   .coverage_onnx NOT found."
-        [[ -f .coverage_contrib ]] || echo "   .coverage_contrib NOT found."
-        coverage combine --rcfile=setup.cfg --keep .coverage_*  # .coverage is renamed to .coverage_onnx, .coverage_torch or .coverage_contrib in previous steps
-    fi
-
-    # Generate HTML code coverage
-    coverage html --rcfile=setup.cfg -d htmlcov
-
-    ## Update .coverage_torch and .coverage_onnx to gh-pages for next use
-    cp .coverage_* ./htmlcov/
-
-    # Removing .gitignore to allow upload to gh-branches in next steps
-    rm -f ./htmlcov/.gitignore
-
-    ## Calculate coverage rate of quark/torch and/or quark/onnx
-    if [[ "${test_quark_component}" == "torch" || "${test_quark_component}" == "all" ]]; then
-        coverage html --include="../quark/torch/*,../quark/shares/*" -d coverage_torch
-    fi
-    if [[ "${test_quark_component}" == "onnx" || "${test_quark_component}" == "all" ]]; then
-        coverage html --include="../quark/onnx/*,../quark/shares/*" -d coverage_onnx
-    fi
-    if [[ "${test_quark_component}" == "contrib" || "${test_quark_component}" == "all" ]]; then
-        coverage html --include="../quark/contrib/*,../quark/shares/*" -d coverage_contrib
-    fi
-
     # Generate XML code coverage needed for diff-cover in next steps
     coverage xml
-
-    # Update auto generated HTML files with coverage rate for both quark/torch and/or quark/onnx
-    if [[ -f htmlcov/index.html && -f htmlcov/class_index.html && -f htmlcov/function_index.html && -f coverage_torch/index.html && -f coverage_onnx/index.html && -f coverage_contrib/index.html ]]; then
-        coverage_torch=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_torch/index.html)
-        coverage_onnx=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_onnx/index.html)
-        coverage_contrib=$(grep -oP '<span class="pc_cov">\K[0-9]+%' coverage_contrib/index.html)
-        echo "Coverage of quark/torch: ${coverage_torch}"
-        echo "Coverage of quark/onnx: ${coverage_onnx}"
-        echo "Coverage of quark/contrib: ${coverage_contrib}"
-        sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/index.html
-        sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">${coverage_torch}</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">${coverage_onnx}</span>\n</h2> \n<h2>Coverage of quark/contrib:\n\t<span class=\"pc_cov\">${coverage_contrib}</span>\n</h2>" htmlcov/index.html
-        sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/class_index.html
-        sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">${coverage_torch}</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">${coverage_onnx}</span>\n</h2> \n<h2>Coverage of quark/contrib:\n\t<span class=\"pc_cov\">${coverage_contrib}</span>\n</h2>" htmlcov/class_index.html
-        sed -i "s|<h1>Coverage report|<h1>Coverage of quark|g" htmlcov/function_index.html
-        sed -i "/<\/h1>/a <br>\n<h2>Coverage of quark/torch:\n\t<span class=\"pc_cov\">${coverage_torch}</span>\n</h2> \n<h2>Coverage of quark/onnx:\n\t<span class=\"pc_cov\">${coverage_onnx}</span>\n</h2> \n<h2>Coverage of quark/contrib:\n\t<span class=\"pc_cov\">${coverage_contrib}</span>\n</h2>" htmlcov/function_index.html
-    else
-        echo "Something went wrong. Code coverage files not found!"
-        [[ -f htmlcov/index.html ]] || echo "   htmlcov/index.html NOT found."
-        [[ -f htmlcov/class_index.html ]] || echo "   htmlcov/class_index.html NOT found."
-        [[ -f htmlcov/function_index.html ]] || echo "   htmlcov/function_index.html NOT found."
-        [[ -f coverage_torch/index.html ]] || echo "   coverage_torch/index.html NOT found."
-        [[ -f coverage_onnx/index.html ]] || echo "   coverage_onnx/index.html NOT found."
-        [[ -f coverage_contrib/index.html ]] || echo "   coverage_contrib/index.html NOT found."
-        exit 1
-    fi
 }
 
 configure_env_vars
