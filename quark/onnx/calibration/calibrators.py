@@ -9,43 +9,30 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
+
+import os
 import uuid
 import copy
 import numpy as np
 from pathlib import Path
-from tqdm import tqdm
 from typing import List, Dict, Any, Union, Optional, Sequence
 
 import onnx
-from onnx import helper, numpy_helper
+from onnx import numpy_helper
 
 import onnxruntime
 from onnxruntime.quantization.quant_utils import QuantType
-from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataCollector, CalibrationDataReader,
-                                                CalibrationMethod, TensorsData, MinMaxCalibrater as OrtMinMaxCalibrater,
-                                                HistogramCalibrater as OrtHistogramCalibrater, HistogramCollector as
-                                                OrtHistogramCollector)
+from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataReader, CalibrationMethod, TensorsData,
+                                                MinMaxCalibrater as OrtMinMaxCalibrater, HistogramCalibrater as
+                                                OrtHistogramCalibrater)
 
 from quark.shares.utils.log import ScreenLogger, log_errors
-from quark.onnx.quant_utils import (ExtendedQuantType, get_tensor_type_from_qType, quantize_data_pof2s,
-                                    get_memory_usage)
+from quark.onnx.quant_utils import ExtendedQuantType
 
 from .methods import PowerOfTwoMethod, LayerWiseMethod
+from .collectors import OverridedHistogramCollector, PowOfTwoCollector
 
 logger = ScreenLogger(__name__)
-
-calib_quant_types = [
-    QuantType.QInt8,
-    QuantType.QUInt8,
-    QuantType.QInt16,
-    QuantType.QUInt16,
-    ExtendedQuantType.QInt8,
-    ExtendedQuantType.QUInt8,
-    ExtendedQuantType.QInt16,
-    ExtendedQuantType.QUInt16,
-    ExtendedQuantType.QInt32,
-    ExtendedQuantType.QUInt32,
-]
 
 
 def GenerateAnEmptyOnnxModel() -> onnx.ModelProto:
@@ -54,42 +41,6 @@ def GenerateAnEmptyOnnxModel() -> onnx.ModelProto:
     graph = onnx.helper.make_graph(name='EmptyGraph', inputs=[], outputs=[], nodes=[])
     model = onnx.helper.make_model(graph, producer_name='empty-model')
     return model
-
-
-class OverridedHistogramCollector(OrtHistogramCollector):  # type: ignore
-    """
-    Collecting histogram for each tensor. Distribution, Percentile and Entropy method are supported.
-
-    :param str method: A string. One of ['entropy', 'percentile', 'distribution'].
-    :param bool symmetric: make range of tensor symmetric (central point is 0).
-    :param int num_bins: number of bins to create a new histogram for collecting tensor values.
-    :param int num_quantized_bins: number of quantized bins.
-    :param float percentile: A float number between [0, 100].
-    :param str scenario: scenario string for Distribution method.
-    """
-
-    def __init__(self,
-                 method: str,
-                 symmetric: bool,
-                 num_bins: int,
-                 num_quantized_bins: int,
-                 percentile: float,
-                 scenario: str = "same") -> None:
-        super().__init__(method, symmetric, num_bins, num_quantized_bins, percentile, scenario)
-
-    def collect(self, name_to_arr: Dict[Any, Any]) -> Any:
-
-        # TODO: Currently we have different collect() for entropy and percentile method respectively.
-        #       Need unified collect in the future.
-        if self.method in {"distribution", "entropy"}:
-            return self.collect_value(name_to_arr)
-        elif self.method == "percentile":
-            if self.symmetric:
-                return self.collect_absolute_value(name_to_arr)
-            else:
-                return self.collect_value(name_to_arr)
-        else:
-            raise ValueError("Only 'entropy', 'percentile' or 'distribution' methods are supported")
 
 
 class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
@@ -180,7 +131,7 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
             else:
                 raise ValueError(f"Unable to guess tensor type for tensor {tensor_name!r}, "
                                  f"running shape inference before quantization may resolve this issue.")
-            self.model.graph.output.append(helper.make_tensor_value_info(reduce_output, onnx_type, [1]))
+            self.model.graph.output.append(onnx.helper.make_tensor_value_info(reduce_output, onnx_type, [1]))
 
         for tensor in tensors:
             add_reduce_min_max(tensor, "ReduceMin")
@@ -227,7 +178,11 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
     :param int num_bins: number of bins to create a new histogram for collecting tensor values.
     :param int num_quantized_bins: number of quantized bins. Default 128.
     :param float percentile: A float number between [0, 100]. Default 99.99.
-    :param str scenario: see :class:`DistributionCalibrater`
+    :param str scenario: for float 8 only, if ``scenario="same"``,
+        the algorithm weights and float 8 follow the same distribution,
+        if ``scenario="p3"``, it assumes the weights follow
+        a gaussian law and float 8 ~ X^3 where X is a gaussian law. Defaults to ``"same"``.
+    :param int worker_num: Number of workers to do the data collection. Default is 1.
     """
 
     def __init__(
@@ -242,6 +197,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         num_quantized_bins: int = 2048,
         percentile: float = 99.999,
         scenario: str = "same",
+        worker_num: int = 1,
     ):
         if isinstance(model_input, onnx.ModelProto):
             onnx.save(GenerateAnEmptyOnnxModel(), augmented_model_path)
@@ -266,6 +222,8 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
             # Replace the empty model with the real input model.
             # The copy is to avoid modifying the input model.
             self.model = copy.deepcopy(model_input)
+
+        self.worker_num = worker_num
 
     def augment_graph(self) -> None:
         """
@@ -303,6 +261,61 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
                 sess_options=sess_options,
                 providers=self.execution_providers,
             )
+
+    def collect_data(self, data_reader: CalibrationDataReader) -> None:
+        # initialize the collector
+        if not self.collector:  # type: ignore
+            self.collector = OverridedHistogramCollector(
+                method=self.method,
+                symmetric=self.symmetric,
+                num_bins=self.num_bins,
+                num_quantized_bins=self.num_quantized_bins,
+                percentile=self.percentile,
+                scenario=self.scenario,
+                worker_num=self.worker_num,
+            )
+
+        input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
+        output_names = [node_arg.name for node_arg in self.infer_session.get_outputs()]
+
+        calibration_counter = 0
+
+        while True:
+
+            self.intermediate_outputs = []
+            inputs = data_reader.get_next()
+            if not inputs:
+                break
+            calibration_counter = calibration_counter + 1
+            outputs = self.infer_session.run(None, inputs)
+
+            fixed_outputs = []
+            for output_index, output in enumerate(outputs):
+                if output_names[output_index] in input_names_set:
+                    fixed_outputs.append(copy.copy(output))
+                else:
+                    fixed_outputs.append(output)
+
+            self.intermediate_outputs.append(fixed_outputs)
+
+            output_dicts_list = [
+                dict(zip(output_names, intermediate_output, strict=False))
+                for intermediate_output in self.intermediate_outputs
+            ]
+
+            merged_dict: Dict[str, Any] = {}
+            for d in output_dicts_list:
+                for k, v in d.items():
+                    merged_dict.setdefault(k, []).append(v)
+
+            clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
+
+            self.collector.collect(clean_merged_dict)
+
+        if calibration_counter == 0:
+            raise ValueError("No data is collected.")
+
+        self.clear_collected_data()
 
     def compute_data(self) -> TensorsData:
         """
@@ -379,6 +392,7 @@ class EntropyCalibrater(OverridedHistogramCalibrater):
     :param bool symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is ``False``.
     :param int num_bins: Number of bins to create a new histogram for collecting tensor values. Default is ``128``.
     :param int num_quantized_bins: Number of quantized bins. Default is ``128``.
+    :param int worker_num: Number of workers to do the data collection. Default is 1.
     """
 
     def __init__(
@@ -391,6 +405,7 @@ class EntropyCalibrater(OverridedHistogramCalibrater):
         symmetric: bool = False,
         num_bins: int = 128,
         num_quantized_bins: int = 128,
+        worker_num: int = 1,
     ) -> None:
         super().__init__(
             model_input,
@@ -401,59 +416,9 @@ class EntropyCalibrater(OverridedHistogramCalibrater):
             symmetric=symmetric,
             num_bins=num_bins,
             num_quantized_bins=num_quantized_bins,
+            worker_num=worker_num,
         )
         self.collector: Any = None
-
-    def collect_data(self, data_reader: CalibrationDataReader) -> None:
-        # initialize the collector
-        if not self.collector:
-            self.collector = OverridedHistogramCollector(
-                method=self.method,
-                symmetric=self.symmetric,
-                num_bins=self.num_bins,
-                num_quantized_bins=self.num_quantized_bins,
-                percentile=self.percentile,
-                scenario=self.scenario,
-            )
-        input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
-        output_names = [node_arg.name for node_arg in self.infer_session.get_outputs()]
-        calibration_counter = 0
-
-        while True:
-
-            self.intermediate_outputs = []
-            inputs = data_reader.get_next()
-            if not inputs:
-                break
-            calibration_counter = calibration_counter + 1
-            outputs = self.infer_session.run(None, inputs)
-
-            fixed_outputs = []
-            for output_index, output in enumerate(outputs):
-                if output_names[output_index] in input_names_set:
-                    fixed_outputs.append(copy.copy(output))
-                else:
-                    fixed_outputs.append(output)
-
-            self.intermediate_outputs.append(fixed_outputs)
-
-            output_dicts_list = [
-                dict(zip(output_names, intermediate_output, strict=False))
-                for intermediate_output in self.intermediate_outputs
-            ]
-
-            merged_dict: Dict[str, Any] = {}
-            for d in output_dicts_list:
-                for k, v in d.items():
-                    merged_dict.setdefault(k, []).append(v)
-
-            clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
-
-            self.collector.collect(clean_merged_dict)
-
-        if calibration_counter == 0:
-            raise ValueError("No data is collected.")
-        self.clear_collected_data()
 
 
 class PercentileCalibrater(OverridedHistogramCalibrater):
@@ -468,6 +433,7 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
     :param bool symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is ``False``.
     :param int num_bins: Number of bins to create a new histogram for collecting tensor values. Default is ``2048``.
     :param float percentile: Percentile value for calibration, a float between [0, 100]. Default is ``99.999``.
+    :param int worker_num: Number of workers to do the data collection. Default is 1.
     """
 
     def __init__(
@@ -480,6 +446,7 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
         symmetric: bool = False,
         num_bins: int = 2048,
         percentile: float = 99.999,
+        worker_num: int = 1,
     ):
         super().__init__(
             model_input,
@@ -490,59 +457,9 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
             symmetric=symmetric,
             num_bins=num_bins,
             percentile=percentile,
+            worker_num=worker_num,
         )
         self.collector: Any = None
-
-    def collect_data(self, data_reader: CalibrationDataReader) -> None:
-        # initialize the collector
-        if not self.collector:
-            self.collector = OverridedHistogramCollector(
-                method=self.method,
-                symmetric=self.symmetric,
-                num_bins=self.num_bins,
-                num_quantized_bins=self.num_quantized_bins,
-                percentile=self.percentile,
-                scenario=self.scenario,
-            )
-        input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
-        output_names = [node_arg.name for node_arg in self.infer_session.get_outputs()]
-        calibration_counter = 0
-
-        while True:
-
-            self.intermediate_outputs = []
-            inputs = data_reader.get_next()
-            if not inputs:
-                break
-            calibration_counter = calibration_counter + 1
-            outputs = self.infer_session.run(None, inputs)
-
-            fixed_outputs = []
-            for output_index, output in enumerate(outputs):
-                if output_names[output_index] in input_names_set:
-                    fixed_outputs.append(copy.copy(output))
-                else:
-                    fixed_outputs.append(output)
-
-            self.intermediate_outputs.append(fixed_outputs)
-
-            output_dicts_list = [
-                dict(zip(output_names, intermediate_output, strict=False))
-                for intermediate_output in self.intermediate_outputs
-            ]
-
-            merged_dict: Dict[str, Any] = {}
-            for d in output_dicts_list:
-                for k, v in d.items():
-                    merged_dict.setdefault(k, []).append(v)
-
-            clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
-
-            self.collector.collect(clean_merged_dict)
-
-        if calibration_counter == 0:
-            raise ValueError("No data is collected.")
-        self.clear_collected_data()
 
 
 class DistributionCalibrater(OverridedHistogramCalibrater):
@@ -559,6 +476,7 @@ class DistributionCalibrater(OverridedHistogramCalibrater):
         the algorithm weights and float 8 follow the same distribution,
         if ``scenario="p3"``, it assumes the weights follow
         a gaussian law and float 8 ~ X^3 where X is a gaussian law. Defaults to ``"same"``.
+    :param int worker_num: Number of workers to do the data collection. Default is 1.
     """
 
     def __init__(
@@ -570,6 +488,7 @@ class DistributionCalibrater(OverridedHistogramCalibrater):
         method: str = "distribution",
         num_bins: int = 128,
         scenario: str = "same",
+        worker_num: int = 1,
     ):
         super().__init__(
             model_input,
@@ -579,6 +498,7 @@ class DistributionCalibrater(OverridedHistogramCalibrater):
             method=method,
             num_bins=num_bins,
             scenario=scenario,
+            worker_num=worker_num,
         )
 
 
@@ -596,6 +516,8 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
     :param bool symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is ``True``.
     :param str minmse_mode: Mode for the MinMSE method. Default is ``"All"``.
     :param float percentile: Percentile value for calibration, a float between 0 and 100. Default is ``99.999``.
+    :param bool optimize_mem: Whether to optimize memory consumption. Default is True.
+    :param int worker_num: Number of workers to do the data collection. Default is 1.
     :param Dict[Any, Any] quantized_tensor_type: Dictionary specifying the quantized tensor type. Default is ``{}``.
     """
 
@@ -610,6 +532,8 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         symmetric: bool = True,
         minmse_mode: str = "All",
         percentile: float = 99.999,
+        optimize_mem: bool = True,
+        worker_num: int = 1,
         quantized_tensor_type: Dict[Any, Any] = {},
     ) -> None:
         if isinstance(model_input, onnx.ModelProto):
@@ -626,7 +550,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
             # The copy is to avoid modifying the input model.
             self.model = copy.deepcopy(model_input)
 
-        self.intermediate_outputs: List[str] = []
+        self.intermediate_outputs: List[Any] = []
         self.calibrate_tensors_range = None
         self.num_model_outputs = len(self.model.graph.output)
         self.model_original_outputs = set(output.name for output in self.model.graph.output)
@@ -638,6 +562,8 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         self.use_external_data_format = use_external_data_format
         self.minmse_mode = minmse_mode
         self.percentile = percentile
+        self.optimize_mem = optimize_mem
+        self.worker_num = worker_num
         self.quantized_tensor_type = quantized_tensor_type
 
     def augment_graph(self) -> None:
@@ -663,23 +589,42 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         self.intermediate_outputs = []
 
     def collect_data(self, data_reader: CalibrationDataReader) -> None:
-        memory_ratio_threshold = 99.9
-        while True:
-            if get_memory_usage() >= memory_ratio_threshold:
-                logger.warning(
-                    f"CPU memory usage ratio is over {memory_ratio_threshold}, stop collecting data and to do calibration!"
-                )
-                break
+        """
+        MinMSE Calibrator collects operators' tensors.
+        """
+        input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
+        output_names = [node_arg.name for node_arg in self.infer_session.get_outputs()]
 
+        cache_dir = os.path.dirname(self.augmented_model_path)  # For caching tensors
+
+        while True:
             inputs = data_reader.get_next()
             if not inputs:
                 break
-            self.intermediate_outputs.append(self.infer_session.run(None, inputs))
+            outputs = self.infer_session.run(None, inputs)
+
+            fixed_outputs: List[Any] = []
+            for output_index, output in enumerate(outputs):
+                if not self.optimize_mem:
+                    # Copy np.ndarray only for graph outputs that are also graph inputs to workaround bug:
+                    # https://github.com/microsoft/onnxruntime/issues/21922
+                    if output_names[output_index] in input_names_set:
+                        fixed_outputs.append(copy.copy(output))
+                    else:
+                        fixed_outputs.append(output)
+                else:
+                    # To save memory, each time we cache the output to a file in appending style,
+                    # note that the content in the list will be file paths instead of numpy arrays
+                    file_path = os.path.join(cache_dir, f"output{output_index}_data.npz")
+                    with open(file_path, 'ab') as f:
+                        np.save(f, output)
+                    fixed_outputs.append(file_path)
+
+            self.intermediate_outputs.append(fixed_outputs)
 
         if len(self.intermediate_outputs) == 0:
             raise ValueError("No data is collected.")
 
-        output_names = [self.infer_session.get_outputs()[i].name for i in range(len(self.intermediate_outputs[0]))]
         output_dicts_list = [
             dict(zip(output_names, intermediate_output)) for intermediate_output in self.intermediate_outputs
         ]
@@ -688,19 +633,22 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         for d in output_dicts_list:
             for k, v in d.items():
                 merged_dict.setdefault(k, []).append(v)
-        if self.tensors_to_calibrate is not None:
-            clean_merged_dict: Dict[Any, Any] = dict(
-                (i, merged_dict[i]) for i in merged_dict if i in self.tensors_to_calibrate)
 
-        if self.collector is None:
+        clean_merged_dict: Dict[Any, Any] = merged_dict
+        if self.tensors_to_calibrate is not None:
+            clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
+
+        if not self.collector:
             self.collector = PowOfTwoCollector(activation_type=self.activation_type,
                                                method=self.method,
                                                symmetric=self.symmetric,
                                                minmse_mode=self.minmse_mode,
                                                percentile=self.percentile,
+                                               optimize_mem=self.optimize_mem,
+                                               worker_num=self.worker_num,
                                                quantized_tensor_type=self.quantized_tensor_type)
-        if self.collector is not None:
-            self.collector.collect(clean_merged_dict)
+
+        self.collector.collect(clean_merged_dict)
 
         self.clear_collected_data()
 
@@ -736,148 +684,6 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
             )
 
 
-class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
-    """
-    Collecting PowOfTwoCollector quantize for each tensor. Support MinMSE method.
-
-    :param Union[QuantType, ExtendedQuantType] activation_type: Type of quantization for activations. Default is QuantType.QInt8.
-    :param PowerOfTwoMethod method: Calibration method. Default is PowerOfTwoMethod.MinMSE.
-    :param bool symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is True.
-    :param str minmse_mode: Mode for the MinMSE method. Default is "All".
-    :param float percentile: Percentile value for calibration, a float between 0 and 100. Default is 99.999.
-    :param Dict[Any, Any] quantized_tensor_type: Dictionary specifying the quantized tensor type. Default is an empty dictionary.
-    """
-
-    def __init__(self,
-                 activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
-                 method: PowerOfTwoMethod = PowerOfTwoMethod.MinMSE,
-                 symmetric: bool = True,
-                 minmse_mode: str = "All",
-                 percentile: float = 99.999,
-                 quantized_tensor_type: Dict[Any, Any] = {}):
-        self.name_to_arr: Dict[Any, Any] = {}
-        self.method = method
-        self.symmetric = symmetric
-        self.minmse_mode = minmse_mode
-        self.activation_qType = get_tensor_type_from_qType(activation_type)
-        self.percentile = percentile
-        self.quantized_tensor_type = quantized_tensor_type
-
-    def check_uniform_length(self, lst: List[Any]) -> bool:
-        if isinstance(lst, list) and len(lst) > 2:
-            reference_length = len(lst[0])
-
-            for element in lst[1:]:
-                if len(element) != reference_length:
-                    return False
-
-        return True
-
-    def collect(self, name_to_arr: Dict[Any, Any]) -> None:
-
-        self.name_to_arr = name_to_arr
-
-        return
-
-    def compute_collection_result(self) -> Any:
-        if not self.name_to_arr or len(self.name_to_arr) == 0:
-            raise ValueError("PowerOfTwoMethod has not been collected. Please run collect() first.")
-        logger.info("Finding optimal threshold for each tensor using {} algorithm ...".format(self.method))
-
-        if self.method == PowerOfTwoMethod.MinMSE:
-            return self.compute_minmse_range()
-        else:
-            raise ValueError("Only 'MinMSE' method are supported")
-
-    @log_errors
-    def compute_minmse_range(self) -> Dict[Any, Any]:
-        thresholds_dict = {}
-        if self.minmse_mode == "MostCommon" and self.symmetric:
-            logger.info("Use the most common min mse from each batch")
-            for tensor, data_arr in tqdm(self.name_to_arr.items(), desc="Computing range", unit="tensor"):
-                act_type = self.activation_qType
-                method = self.method
-                if tensor in self.quantized_tensor_type and self.quantized_tensor_type[tensor] in calib_quant_types:
-                    logger.info(
-                        f"The type of tensor {tensor} is {self.quantized_tensor_type[tensor]}: using specific tensor precision"
-                    )
-                    act_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor])
-                scale_list = []
-                scale2threshold = {}
-                for d in data_arr:
-                    rmin_mse, rmax_mse, zp_mse, scale_mse, quantized_data_mse = quantize_data_pof2s(d,
-                                                                                                    act_type,
-                                                                                                    self.symmetric,
-                                                                                                    method=method)
-                    scale2threshold[float(scale_mse)] = (rmin_mse, rmax_mse)
-                    scale_list.append(scale_mse)
-                # get most common pos
-                u, indices = np.unique(scale_list, return_inverse=True)
-                scale = u[np.argmax(np.bincount(indices))]
-                thresholds_dict[tensor] = scale2threshold[scale]
-
-        elif self.minmse_mode == "Percentile":
-            logger.info("Use the percentile to calculate min mse, "
-                        f"CalibTensorRangeSymmetric: {self.symmetric}, Percentile: {self.percentile}")
-            for _, data_arr in (self.name_to_arr.items()):
-                if not self.check_uniform_length(data_arr):
-                    raise ValueError("The batch size cannot be evenly divided by all data, "
-                                     f"Under {self.method} settings, it must be divisible by the total number of data. "
-                                     "Please check the batch size configuration.")
-                    break
-                else:
-                    break
-
-            for tensor, data_arr in tqdm(self.name_to_arr.items(), desc="Computing range", unit="tensor"):
-                act_type = self.activation_qType
-                method = self.method
-                if tensor in self.quantized_tensor_type and self.quantized_tensor_type[tensor] in calib_quant_types:
-                    logger.info(
-                        f"The type of tensor {tensor} is {self.quantized_tensor_type[tensor]}: using specific tensor precision"
-                    )
-                    act_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor])
-                d = np.array(data_arr).flatten()
-                if self.symmetric:
-                    lower_limit = -np.percentile(np.abs(d), self.percentile)
-                    upper_limit = np.percentile(np.abs(d), self.percentile)
-                else:
-                    lower_limit = np.percentile(d, (100 - self.percentile) / 2)
-                    upper_limit = np.percentile(d, 100 - (100 - self.percentile) / 2)
-
-                d = d[(d >= lower_limit) & (d <= upper_limit)]
-
-                rmin_mse, rmax_mse, _, _, _ = quantize_data_pof2s(d, act_type, self.symmetric, method=method)
-                thresholds_dict[tensor] = (rmin_mse, rmax_mse)
-
-        else:
-            if self.minmse_mode == "MostCommon":
-                logger.warning("Activation asymmetric does not support using 'most common' to calculate min mse")
-            if self.minmse_mode != "All":
-                logger.warning("Currently MinMSEMode only supports 'All' and 'MostCommon'."
-                               f"Does not support {self.minmse_mode}")
-            logger.info("Use all calibration data to calculate min mse")
-            for _, data_arr in (self.name_to_arr.items()):
-                if not self.check_uniform_length(data_arr):
-                    raise ValueError("The batch size cannot be evenly divided by all data,"
-                                     f"under {self.method} settings, it must be divisible by the total number of data."
-                                     "Please check the batch size configuration.")
-                    break
-                else:
-                    break
-            for tensor, data_arr in tqdm(self.name_to_arr.items(), desc="Computing range", unit="tensor"):
-                act_type = self.activation_qType
-                method = self.method
-                if tensor in self.quantized_tensor_type and self.quantized_tensor_type[tensor] in calib_quant_types:
-                    logger.info(
-                        f"The type of tensor {tensor} is {self.quantized_tensor_type[tensor]}: using specific tensor precision"
-                    )
-                    act_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor])
-                d = np.array(data_arr).flatten()
-                rmin_mse, rmax_mse, _, _, _ = quantize_data_pof2s(d, act_type, self.symmetric, method=method)
-                thresholds_dict[tensor] = (rmin_mse, rmax_mse)
-        return thresholds_dict
-
-
 class LayerWisePercentileCalibrater(PercentileCalibrater):
     """
     :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
@@ -888,6 +694,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
     :param bool symmetric: make range of tensor symmetric (central point is 0).
     :param int num_bins: number of quantized bins. Default 128.
     :param float percentile: A float number between [0, 100]. Default 99.99.
+    :param int worker_num: Number of workers to do the data collection. Default is 1.
     :param str lwp_mtric: A str value which is use to judge the percentile's metric. One of ['mae', 'mse']. Defaults to ``"mae"``.
     :param int activation_bitwidth: Bitwidth for activations. Defaults to ``8``.
     :param List[float] percentile_candidates: Percentile candidates. Defaults to ``[99.99, 99.999, 99.9999]``.
@@ -902,6 +709,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                  symmetric: bool = False,
                  num_bins: int = 2048,
                  percentile: float = 99.999,
+                 worker_num: int = 1,
                  lwp_metric: str = "mae",
                  activation_bitwidth: int = 8,
                  percentile_candidates: List[float] = [99.99, 99.999, 99.9999]):
@@ -914,10 +722,12 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             symmetric=symmetric,
             num_bins=num_bins,
             percentile=percentile,
+            worker_num=worker_num,
         )
         self.minmax_dict: Dict[str, float] = {}
         self.percentile_dict: Dict[str, float] = {}
         self.collector: Any = None
+        self.worker_num = worker_num
         self.lwp_metric = lwp_metric
         self.activation_bitwidth = activation_bitwidth
         self.q_min = 0
@@ -934,10 +744,12 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                 num_quantized_bins=self.num_quantized_bins,
                 percentile=self.percentile,
                 scenario=self.scenario,
+                worker_num=self.worker_num,
             )
 
         # onnx model inference and get the histogram
         calibration_counter = 0
+
         while True:
             # clear the intermediate outpus
             self.intermediate_outputs = []
@@ -1009,11 +821,12 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         return TensorsData(cal, self.minmax_dict)
 
 
+@log_errors
 def create_calibrator_power_of_two(
     model_input: Union[str, Path, onnx.ModelProto],
     op_types_to_calibrate: Optional[Sequence[str]] = None,
     augmented_model_path: str = "augmented_model.onnx",
-    activation_type: Union[ExtendedQuantType, QuantType] = QuantType.QInt8,
+    activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
     calibrate_method: PowerOfTwoMethod = PowerOfTwoMethod.NonOverflow,
     use_external_data_format: bool = False,
     execution_providers: Union[List[str], None] = ['CPUExecutionProvider'],
@@ -1026,7 +839,7 @@ def create_calibrator_power_of_two(
     :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
     :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
     :param str augmented_model_path: Path to save the augmented ONNX model.
-    :param Union[ExtendedQuantType, QuantType] activation_type: Type of quantization for activations.
+    :param Union[QuantType, ExtendedQuantType] activation_type: Type of quantization for activations.
     :param PowerOfTwoMethod calibrate_method: Calibration method to use.
     :param bool use_external_data_format: Whether to use external data format for large models.
     :param Union[List[str], None] execution_providers: List of execution providers for ONNX Runtime.
@@ -1037,10 +850,10 @@ def create_calibrator_power_of_two(
     """
     calibrator = None
 
-    symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
-    moving_average = False if "moving_average" not in extra_options else extra_options["moving_average"]
-    averaging_constant = 0.01 if "averaging_constant" not in extra_options else extra_options["averaging_constant"]
     if calibrate_method == PowerOfTwoMethod.NonOverflow:
+        symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
+        moving_average = False if "moving_average" not in extra_options else extra_options["moving_average"]
+        averaging_constant = 0.01 if "averaging_constant" not in extra_options else extra_options["averaging_constant"]
         calibrator = MinMaxCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1051,9 +864,11 @@ def create_calibrator_power_of_two(
             averaging_constant=averaging_constant,
         )
     elif calibrate_method == PowerOfTwoMethod.MinMSE:
-        activation_type = QuantType.QInt8 if activation_type not in calib_quant_types else activation_type
+        symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
         minmse_mode = 'All' if "minmse_mode" not in extra_options else extra_options["minmse_mode"]
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
+        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
+        worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = PowOfTwoCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1064,6 +879,8 @@ def create_calibrator_power_of_two(
             symmetric=symmetric,
             minmse_mode=minmse_mode,
             percentile=percentile,
+            optimize_mem=optimize_mem,
+            worker_num=worker_num,
             quantized_tensor_type=quantized_tensor_type,
         )
 
@@ -1120,6 +937,7 @@ def create_calibrator_float_scale(
         num_bins = 128 if "num_bins" not in extra_options else extra_options["num_bins"]
         num_quantized_bins = 128 if "num_quantized_bins" not in extra_options else extra_options["num_quantized_bins"]
         symmetric = False if "symmetric" not in extra_options else extra_options["symmetric"]
+        worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = EntropyCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1128,12 +946,14 @@ def create_calibrator_float_scale(
             symmetric=symmetric,
             num_bins=num_bins,
             num_quantized_bins=num_quantized_bins,
+            worker_num=worker_num,
         )
     elif calibrate_method == CalibrationMethod.Percentile:
         # default settings for percentile algorithm
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
+        worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = PercentileCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1142,11 +962,13 @@ def create_calibrator_float_scale(
             symmetric=symmetric,
             num_bins=num_bins,
             percentile=percentile,
+            worker_num=worker_num,
         )
     elif calibrate_method == CalibrationMethod.Distribution:
         # default settings for distribution algorithm
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         scenario = "same" if "scenario" not in extra_options else extra_options["scenario"]
+        worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = DistributionCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1154,12 +976,14 @@ def create_calibrator_float_scale(
             use_external_data_format=use_external_data_format,
             num_bins=num_bins,
             scenario=scenario,
+            worker_num=worker_num,
         )
     elif calibrate_method == LayerWiseMethod.LayerWisePercentile:
         # default settings for layerwise percentile algorithm
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
+        worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         lwp_metric = "mae" if "lwp_metric" not in extra_options else extra_options["lwp_metric"]
         activation_bitwidth = 8 if "activation_bitwidth" not in extra_options else extra_options["activation_bitwidth"]
         percentile_candidates = [
@@ -1173,6 +997,7 @@ def create_calibrator_float_scale(
             symmetric=symmetric,
             num_bins=num_bins,
             percentile=percentile,
+            worker_num=worker_num,
             lwp_metric=lwp_metric,
             activation_bitwidth=activation_bitwidth,
             percentile_candidates=percentile_candidates,

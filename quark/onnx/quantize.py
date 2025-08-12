@@ -125,6 +125,10 @@ def check_crypto_mode_arguments(extra_options: Dict[str, Any], model_input: Unio
         logger.warning("The 'MemOptLevel' cannot be set to 2 in crypto mode, change it back to the default value of 1.")
         extra_options["FastFinetune"]["MemOptLevel"] = 1
 
+    if extra_options.get("CalibOptimizeMem", True):
+        logger.warning("The optimization of memory consumption for calibration will be disabled in crypto mode.")
+        extra_options["CalibOptimizeMem"] = False
+
 
 @log_errors
 def quantize_static(

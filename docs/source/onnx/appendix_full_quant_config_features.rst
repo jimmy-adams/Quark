@@ -655,6 +655,15 @@ Quantization Configuration
    *  **CalibDataSize**: (Int) This parameter controls how many data are
       used for calibration. The default to using all the data in the
       calibration dataloader.
+   *  **CalibOptimizeMem**: (Boolean) If True, caches intermediate data of
+      activations on disk to reduce the memory consumption during calibration.
+      This option is only effective for the PowerOfTwoMethod.MinMSE method.
+      The default is True.
+   *  **CalibWorkerNum**: (Int) This parameter controls how many workers (processes)
+      to collect data. The more workers there are, the less time it takes, but
+      the more memory it consumes (because each worker requires independent
+      memory space). It supports all methods except for CalibrationMethod.MinMax
+      and PowerOfTwoMethod.NonOverflow. The default is 1.
    *  **SaveTensorHistFig**: (Boolean) If True, save the tensor
       histogram to the file 'tensor_hist' in the working directory. The
       default is False.

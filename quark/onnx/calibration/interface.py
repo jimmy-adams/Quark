@@ -4,7 +4,6 @@
 #
 
 import time
-import tempfile
 import numpy as np
 from pathlib import Path
 from typing import List, Dict, Any, Union, Optional, Sequence
@@ -18,6 +17,7 @@ from .methods import LayerWiseMethod, PowerOfTwoMethod
 from .calibrators import create_calibrator_float_scale, create_calibrator_power_of_two
 from .data_readers import CachedDataReader
 
+from quark.onnx.quant_utils import create_tmp_dir
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
@@ -35,6 +35,8 @@ extra_options_keys_mapping = [
     ("ActivationBitWidth", "activation_bitwidth"),
     ("PercentileCandidates", "percentile_candidates"),
     ("MinMSEMode", "minmse_mode"),
+    ("CalibOptimizeMem", "optimize_mem"),
+    ("CalibWorkerNum", "worker_num"),
 ]
 
 
@@ -61,9 +63,9 @@ def run_calibration(
     calib_data_size = calib_extra_options.get('data_size', None)
     calib_data_reader = data_reader if calib_data_size is None else CachedDataReader(data_reader, calib_data_size)
 
-    logger.info(f"Start running calibration using method {calibrate_method} ...")
+    logger.info(f"Start running calibration using {calibrate_method} with options {calib_extra_options} ...")
 
-    with tempfile.TemporaryDirectory(prefix="quark_onnx.calib.", ignore_cleanup_errors=True) as quant_tmp_dir:
+    with create_tmp_dir("quark_onnx.calib.") as quant_tmp_dir:
         if isinstance(calibrate_method, PowerOfTwoMethod):
             calibrator = create_calibrator_power_of_two(
                 model_input,
@@ -86,9 +88,7 @@ def run_calibration(
                 execution_providers=execution_providers,
                 extra_options=calib_extra_options,
             )
-        logger.info(
-            "Data collection in progress. Runtime will depend on your model size and the number of calibration samples."
-        )
+        logger.info("Data collection in progress. Runtime will depend on your model size and calibration data size.")
         start_time = time.perf_counter()
 
         calibrator.collect_data(calib_data_reader)
@@ -97,7 +97,7 @@ def run_calibration(
 
         end_time = time.perf_counter()
         calib_time = end_time - start_time
-        logger.info(f"Finished the calibration of {calibrate_method} which costs {calib_time:.1f}s")
+        logger.info(f"The calibration has been finished. It took {calib_time:.1f}s to complete.")
 
         return tensors_range
 
