@@ -40,6 +40,10 @@ class SmoothQuant():
         self.providers = providers
 
         self.base_dir = create_tmp_dir(prefix="quark_onnx.sq.").name
+        if self.use_external_data_format:
+            for prop in input_model.metadata_props:
+                if prop.key == 'cache_path':
+                    self.base_dir = prop.value
         self.smoothed_model_path = os.path.join(self.base_dir, "decoder_model_smoothed.onnx")
 
         self.model = copy.deepcopy(input_model) if use_external_data_format else input_model

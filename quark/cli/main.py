@@ -64,7 +64,12 @@ except ImportError:
     exit(1)
 
 # Subcommand parsers, defined in separate files.
-from quark.cli import onnx_ptq
+from quark.cli.quark_onnx.onnx_ptq import OnnxPTQ_CLI
+from quark.cli.quark_onnx.export_onnx import ExportONNX_CLI
+from quark.cli.quark_onnx.export_oga import ExportOGA_CLI
+from quark.cli.quark_onnx.onnx_ptq_autosearch import OnnxAutoSearch_CLI
+from quark.cli.quark_onnx.onnx_prepare_data import ONNXPrepareData_CLI
+from quark.cli.quark_onnx.onnx_validate import ONNXValidate_CLI
 from quark.cli import torch_llm_ptq
 
 
@@ -83,8 +88,29 @@ Subcommand parsers have a consistent structure, set by the BaseQuarkCLICommand c
                                        help='-h after command for additional help')
 
     onnx_ptq_parser = subparsers.add_parser('onnx-ptq', help='ONNX workflow Post-Training Quantization')
-    onnx_ptq.OnnxPTQ_CLI.register_subcommand(onnx_ptq_parser)
-    onnx_ptq_parser.set_defaults(func=onnx_ptq.OnnxPTQ_CLI)
+    OnnxPTQ_CLI.register_subcommand(onnx_ptq_parser)
+    onnx_ptq_parser.set_defaults(func=OnnxPTQ_CLI)
+
+    onnx_autosearch_parser = subparsers.add_parser('onnx-autosearch',
+                                                   help='Automatically sample config space to quantize ONNX models')
+    OnnxAutoSearch_CLI.register_subcommand(onnx_autosearch_parser)
+    onnx_autosearch_parser.set_defaults(func=OnnxAutoSearch_CLI)
+
+    export_onnx_parser = subparsers.add_parser('export-onnx', help='Create ONNX model')
+    ExportONNX_CLI.register_subcommand(export_onnx_parser)
+    export_onnx_parser.set_defaults(func=ExportONNX_CLI)
+
+    export_oga_parser = subparsers.add_parser('export-oga', help='Create AWQ-quantized ONNX model')
+    ExportOGA_CLI.register_subcommand(export_oga_parser)
+    export_oga_parser.set_defaults(func=ExportOGA_CLI)
+
+    onnx_validate_parser = subparsers.add_parser('onnx-validate', help='Test the accuracy of the ONNX model')
+    ONNXValidate_CLI.register_subcommand(onnx_validate_parser)
+    onnx_validate_parser.set_defaults(func=ONNXValidate_CLI)
+
+    onnx_prepare_data_parser = subparsers.add_parser('onnx-prepare-data', help='Prepare data for ONNX model')
+    ONNXPrepareData_CLI.register_subcommand(onnx_prepare_data_parser)
+    onnx_prepare_data_parser.set_defaults(func=ONNXPrepareData_CLI)
 
     torch_llm_ptq_parser = subparsers.add_parser('torch-llm-ptq', help='PyTorch LLM Post-Training Quantization')
     torch_llm_ptq.TorchLLM_PTQ_CLI.register_subcommand(torch_llm_ptq_parser)

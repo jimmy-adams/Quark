@@ -554,6 +554,10 @@ def quantize_static(
         if "SmoothAlpha" in extra_options:
             smooth_alpha = extra_options['SmoothAlpha']
         logger.info(f"Start smoothing model, the smooth alpha was set as {smooth_alpha}")
+        if use_external_data_format:
+            new_prop = float_model.metadata_props.add()
+            new_prop.key = "cache_path"
+            new_prop.value = os.path.dirname(cache_path)
         model_smoothed = smooth_transforms(float_model,
                                            cached_data_reader,
                                            alpha=smooth_alpha,
