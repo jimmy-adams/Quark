@@ -4,7 +4,7 @@
 #
 
 from __future__ import annotations
-from typing import Any, Union, Dict, List, Tuple, cast, TypeVar
+from typing import Any, Union, Dict, List, Tuple, TypeVar
 import torch
 import torch.nn as nn
 from functools import reduce
@@ -23,22 +23,6 @@ def get_moe_layers(module: nn.Module) -> Dict[str, nn.Linear]:
     return {name: m for name, m in module.named_modules() if "MoeBlock" in m.__class__.__name__}
 
 
-def get_op_by_name(module: nn.Module, op_name: str) -> nn.Module:
-    # get the op by its name relative to the module
-    for name, m in module.named_modules():
-        if name == op_name:
-            return cast(nn.Module, m)
-    raise ValueError(f"Cannot find op {op_name} in module {module}")
-
-
-def get_op_name(module: nn.Module, op: nn.Module) -> str:
-    # get the name of the op relative to the module
-    for name, m in module.named_modules():
-        if m is op:
-            return cast(str, name)
-    raise ValueError(f"Cannot find op {op} in module {module}")
-
-
 NestedStrListTuple = Union[List[Tuple[str, Union[Tuple[str, ...], torch.Tensor], torch.Tensor]],
                            Tuple[str, Union[Tuple[str, ...], torch.Tensor], torch.Tensor], object]
 
@@ -52,20 +36,6 @@ def append_str_prefix(x: NestedStrListTuple, prefix: str) -> Any:
         return [append_str_prefix(y, prefix) for y in x]
     else:
         return x
-
-
-def set_op_by_name(layer: Union[nn.Module, nn.ModuleList], name: str, new_module: nn.Module) -> None:
-    levels = name.split('.')
-    if len(levels) > 1:
-        mod_ = layer
-        for l_idx in range(len(levels) - 1):
-            if levels[l_idx].isdigit() and isinstance(mod_, nn.ModuleList):
-                mod_ = mod_[int(levels[l_idx])]
-            else:
-                mod_ = getattr(mod_, levels[l_idx])
-        setattr(mod_, levels[-1], new_module)
-    else:
-        setattr(layer, name, new_module)
 
 
 def get_device(obj: Union[torch.Tensor, nn.Module]) -> torch.device:

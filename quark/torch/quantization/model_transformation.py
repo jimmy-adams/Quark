@@ -14,7 +14,7 @@ from tqdm import tqdm
 from typing import Any, Dict, Optional, Union, Callable
 from types import MethodType
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
-from quark.torch.quantization.utils import set_op_by_name
+from quark.torch.utils import setattr_recursive
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
@@ -229,7 +229,7 @@ def in_place_replace_layer(model: nn.Module, config: Config, named_modules: Dict
 
                 if hasattr(quant_module_class, "from_float"):
                     quant_module = quant_module_class.from_float(module, module_configs[name])
-                    set_op_by_name(model, name, quant_module)
+                    setattr_recursive(model, name, quant_module)
                     in_place_replace_ops.debug(name)
                 else:
                     raise ValueError(f"The class {str(quant_module_class)} does not have a method `from_float`.")

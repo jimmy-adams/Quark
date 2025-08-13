@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import Config
 
-from quark.torch.quantization.utils import set_op_by_name
+from quark.torch.utils import setattr_recursive
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.config.config import JsonExporterConfig, ExporterConfig
 from quark.torch.quantization.config.type import QuantizationMode
@@ -1136,7 +1136,7 @@ def _map_to_quark(model: nn.Module, quantization_config: Config, pack_method: st
                                               skip_keys=hook.skip_keys,
                                               tied_params_map=hook.tied_params_map)
                 add_hook_to_module(qparams_linear, quark_hook)
-            set_op_by_name(model, op_name, qparams_linear)
+            setattr_recursive(model, op_name, qparams_linear)
             float_module.to("meta")
             del float_module
             # You have to add this func to lower the peak memory.

@@ -16,6 +16,8 @@ from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.algorithm.quarot.utils import add_qk_rotation_after_function_call_in_forward, R4Wrapper, rotate_in_channels2, rotate_out_channels2
 
+from quark.torch.utils.accelerate_helper import untie_parameters
+
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QuaRotConfig
 
@@ -36,6 +38,14 @@ class QuaRotProcessor(RotationProcessor):
         self.layers = get_model_layers(self.model, self.quarot_opt_config.model_decoder_layers)
 
     def apply(self) -> None:
+        # R1 needs to be applied on embed_tokens as:
+        # W_e' = W_e @ R1
+        # R1^(-1) needs to be applied on lm_head as:
+        # W_lm' = R1^(-1) @ W_lm.
+        # With tied weights we have W_e = W_lm in memory,
+        # and end up with `R1^(-1) @ W_e @ R1` which is wrong.
+        self.model = untie_parameters(self.model)
+
         if self.optimized_rotation_path is None:
             rotation1 = get_rotation_matrix(self.model.config.hidden_size, random=self.quarot_opt_config.random)
         else:

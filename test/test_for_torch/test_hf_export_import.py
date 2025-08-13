@@ -28,7 +28,7 @@ from quark.testing import slow_test
 import tempfile
 from typing import Optional, List
 
-from quark.torch.quantization.utils import set_op_by_name
+from quark.torch.utils import setattr_recursive
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory, retry_flaky_test, delete_directory_content
 import os
 import gc
@@ -746,7 +746,7 @@ def test_dbrx_import(tmpdir: str):
             for name, module in original_model.named_modules(remove_duplicate=False):
                 if isinstance(module, DbrxExperts):
                     new_experts = DbrxExperts_.from_float(module)
-                    set_op_by_name(original_model, name, new_experts)
+                    setattr_recursive(original_model, name, new_experts)
                     print(f"module {name} has been replaced")
         # Get dataloader, if multi_gpu, give the first layer's device
         calib_dataloader = get_dataloader()
@@ -776,7 +776,7 @@ def test_dbrx_import(tmpdir: str):
             for name, module in original_model2.named_modules(remove_duplicate=False):
                 if isinstance(module, DbrxExperts):
                     new_experts = DbrxExperts_.from_float(module)
-                    set_op_by_name(original_model2, name, new_experts)
+                    setattr_recursive(original_model2, name, new_experts)
 
         q_model = import_model_from_safetensors(original_model2, model_dir=tmpdir, multi_device=False)
         q_model = q_model.to(torch_device)

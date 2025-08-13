@@ -1713,8 +1713,6 @@ class RotationConfig(AlgoConfig):
     :param bool random: A boolean flag indicating whether the rotation should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
     :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is ``[]``.
 
-    The parameter ``scaling_layers`` can be left to an empty list (default), in which case they will be automatically detected.
-
     Example:
 
     .. code-block:: python
@@ -1736,12 +1734,15 @@ class RotationConfig(AlgoConfig):
             }
         ]
 
-        rotation_config = RotationConfig(scaling_layers=scaling_layers)
+        rotation_config = RotationConfig(
+            scaling_layers=scaling_layers,
+            model_decoder_layers="model.layers"
+        )
     """
+    model_decoder_layers: str
+    scaling_layers: Dict[str, List[Dict[str, str]]]
     name: str = "rotation"
     random: bool = False
-    model_decoder_layers: str = field(default_factory=str)
-    scaling_layers: Dict[str, List[Dict[str, str]]] = field(default_factory=dict)
 
 
 @dataclass
@@ -1764,8 +1765,6 @@ class QuaRotConfig(AlgoConfig):
     :param str self_attn: A string indicating the path to the self attention block, starting from the decoder layer it is in.
     :param str mlp: A string indicating the path to the multilayer perceptron layer, starting from the decoder layer it is in.
 
-    The parameter ``scaling_layers`` can be left to an empty list (default), in which case they will be automatically detected.
-
     Example:
 
     .. code-block:: python
@@ -1780,10 +1779,10 @@ class QuaRotConfig(AlgoConfig):
             mlp="mlp"
         )
     """
+    scaling_layers: Dict[str, List[Dict[str, str]]]
     name: str = "quarot"
     random: bool = False
     random2: bool = False
-    scaling_layers: Dict[str, List[Dict[str, str]]] = field(default_factory=dict)
     online_had: bool = True
     optimized_rotation_path: Optional[str] = None
     kv_cache_quant: bool = True

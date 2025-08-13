@@ -13,8 +13,9 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
+from quark.torch.utils.torch_utils import get_op_name
 from quark.torch.algorithm.utils.utils import clear_memory, get_num_attn_heads_from_model
-from quark.torch.algorithm.utils.module import get_op_name, append_str_prefix, get_named_quant_linears, get_moe_layers
+from quark.torch.algorithm.utils.module import append_str_prefix, get_named_quant_linears, get_moe_layers
 from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
 from quark.torch.algorithm.utils.prepare import cache_model_inps, get_layers_for_scaling, get_model_layers, init_device_map, reset_model_kv_cache
 from quark.torch.algorithm.processor import BaseAlgoProcessor

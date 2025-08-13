@@ -9,7 +9,7 @@ from typing import Optional, Tuple
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.utils import get_device_map, set_device_map
 from quark.torch.pruning.config import Config
-from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
+from quark.torch.utils import setattr_recursive, getattr_recursive
 
 from quark.shares.utils.log import ScreenLogger
 
@@ -136,19 +136,20 @@ def model_pruning_on_cpu(model: nn.Module, config: Config) -> Tuple[nn.Module, i
 
                     pruned_layer = prune_layer(module, zero_input_channels)
 
-                    set_op_by_name(model, name, pruned_layer)
+                    setattr_recursive(model, name, pruned_layer)
 
                     for prev_name in config.algo_config.mlp_scaling_layers[mlp_pruning_module]:
 
                         prev_module_name = name.replace(mlp_pruning_module, prev_name)
 
-                        prev_pruned_module = prune_layer(get_op_by_name(model, prev_module_name), zero_input_channels)
+                        prev_pruned_module = prune_layer(getattr_recursive(model, prev_module_name),
+                                                         zero_input_channels)
 
                         logger.info(
                             f"Start pruning prev_layer {prev_module_name}, original out channel: {original_input_channel} -> pruned out channel {pruned_size}"
                         )
 
-                        set_op_by_name(model, prev_module_name, prev_pruned_module)
+                        setattr_recursive(model, prev_module_name, prev_pruned_module)
 
         return model, pruned_size
     else:

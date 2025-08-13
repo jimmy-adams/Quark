@@ -15,6 +15,8 @@ from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.rotation.rotation_utils import transform_norm_and_linear, get_rotation_matrix, rotate_in_channels, rotate_out_channels
 from quark.torch.algorithm.utils.module import get_nested_attr_from_module
 
+from quark.torch.utils.accelerate_helper import untie_parameters
+
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import RotationConfig
 
@@ -32,6 +34,14 @@ class RotationProcessor(BaseAlgoProcessor):
         self.model = model
 
     def apply(self) -> None:
+        # R1 needs to be applied on embed_tokens as:
+        # W_e' = W_e @ R1
+        # R1^(-1) needs to be applied on lm_head as:
+        # W_lm' = R1^(-1) @ W_lm.
+        # With tied weights we have W_e = W_lm in memory,
+        # and end up with `R1^(-1) @ W_e @ R1` which is wrong.
+        self.model = untie_parameters(self.model)
+
         rotation = get_rotation_matrix(self.model.config.hidden_size, random=self.pre_quant_opt_config.random)
         self.rotate(rotation)
         clear_memory()

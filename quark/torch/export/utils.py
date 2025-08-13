@@ -15,7 +15,7 @@ from quark.shares.utils.import_utils import is_accelerate_available
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
-from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
+from quark.torch.utils import setattr_recursive, getattr_recursive
 from quark.torch.quantization.nn.modules import QuantLinear
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
 from quark.torch.quantization.config.config import Config
@@ -223,7 +223,7 @@ def _build_quantized_model(model: nn.Module, model_config: "PretrainedConfig",
 
                 quant_module = QuantLinear.from_float(float_module, layer_quantization_config, device=device)
                 quant_module.register_buffer('export_enabled', torch.tensor([1], dtype=torch.uint8), persistent=False)
-                set_op_by_name(model, name, quant_module)
+                setattr_recursive(model, name, quant_module)
 
         # Enable observers and fake quantization for dynamic quantization
         for name, module in model.named_modules():
@@ -337,7 +337,7 @@ def _convert_e4m3fn_to_e4m3fnuz(model: nn.Module) -> None:
     named_modules = dict(model.named_modules(remove_duplicate=False))
     for module_name, float_module in tqdm(named_modules.items()):
         if isinstance(float_module, QParamsLinear):
-            qparams_linear = get_op_by_name(model, module_name)
+            qparams_linear = getattr_recursive(model, module_name)
             # Use DTensor to speed up the conversion
             placements = [Replicate()]
             dweight = distribute_tensor(qparams_linear.weight.data.to(torch.float16),
@@ -355,4 +355,4 @@ def _convert_e4m3fn_to_e4m3fnuz(model: nn.Module) -> None:
 
             qparams_linear.weight = torch.nn.Parameter(dweight)
             qparams_linear.weight_quantizer.scale = torch.nn.Parameter(dwscale)
-            set_op_by_name(model, module_name, qparams_linear)
+            setattr_recursive(model, module_name, qparams_linear)

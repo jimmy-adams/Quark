@@ -10,7 +10,7 @@ import torch
 import torch.nn as nn
 from typing import Tuple, List, Optional, Dict, cast
 from quark.torch.algorithm.awq.modules.act import ScaledActivation
-from quark.torch.algorithm.utils.module import get_op_by_name, set_op_by_name
+from quark.torch.utils import getattr_recursive, setattr_recursive
 from quark.torch.quantization.utils import assert_no_nan
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
@@ -24,7 +24,7 @@ allowed_act_fns = ("BloomGelu", "NewGELUActivation", "PytorchGELUTanh", "GELUAct
 @torch.no_grad()
 def apply_clip(module: nn.Module, clip_list: List[Tuple[str, torch.Tensor]], device: torch.device) -> None:
     for name, max_val in clip_list:
-        layer: nn.Linear = cast(nn.Linear, get_op_by_name(module, name))
+        layer: nn.Linear = cast(nn.Linear, getattr_recursive(module, name))
         # When using accelerate, there will be meta data. accelerate will manage the meta data and does not need to be actively scheduled.
         if "meta" not in str(device):
             layer.to(device)
@@ -45,8 +45,8 @@ def apply_scale(module: nn.Module,
                 num_attention_heads: int = 1,
                 num_key_value_heads: int = 1) -> None:
     for prev_op_name, layer_names, scales in scales_list:
-        prev_op = get_op_by_name(module, prev_op_name)
-        layers = [get_op_by_name(module, name) for name in layer_names]
+        prev_op = getattr_recursive(module, prev_op_name)
+        layers = [getattr_recursive(module, name) for name in layer_names]
 
         if isinstance(prev_op, nn.Linear):
             assert len(layers) == len(layer_names) == 1
@@ -66,7 +66,7 @@ def apply_scale(module: nn.Module,
 
         elif isinstance(prev_op, nn.GELU) or any(t.lower() in str(prev_op.__class__).lower() for t in allowed_act_fns):
             new_module = ScaledActivation(prev_op, scales)
-            set_op_by_name(module, prev_op_name, new_module)
+            setattr_recursive(module, prev_op_name, new_module)
             assert len(layers) == 1
             scale_gelu_fc(prev_op, layers[0], scales)
 

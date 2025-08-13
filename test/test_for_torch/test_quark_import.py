@@ -19,7 +19,7 @@ from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, P
 from quark.torch import ModelExporter, ModelImporter
 from quark.torch.export.utils import _build_quantized_model
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
+from quark.torch.utils import setattr_recursive, getattr_recursive
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory, retry_flaky_test, require_torch_higher_or_equal
 from quark.testing import slow_test
 
@@ -137,12 +137,12 @@ def test_int4_import(qscheme: QSchemeType, weight_format: str):
         for name, param in q_model.named_parameters():
             if param.device.type == "meta":
                 assert "inv_freq" in name
-                set_op_by_name(q_model, name, get_op_by_name(original_model, name))
+                setattr_recursive(q_model, name, getattr_recursive(original_model, name))
 
         for name, param in q_model.named_buffers():
             if param.device.type == "meta":
                 assert "inv_freq" in name
-                set_op_by_name(q_model, name, get_op_by_name(original_model, name))
+                setattr_recursive(q_model, name, getattr_recursive(original_model, name))
         q_model = q_model.to(torch_device)
 
         with torch.no_grad():

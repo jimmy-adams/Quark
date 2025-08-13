@@ -14,7 +14,7 @@ from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 from transformers.models.dbrx.modeling_dbrx import DbrxForCausalLM, DbrxExperts
 from module_replacement.dbrx_expert import DbrxExperts_
 from module_replacement.replacement_utils import replace_llama4_experts_with_sequential
-from quark.torch.quantization.utils import set_op_by_name
+from quark.torch.utils import setattr_recursive
 import torch
 import torch.nn as nn
 import psutil
@@ -149,7 +149,7 @@ def prepare_for_moe_quant(model: nn.Module):
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, DbrxExperts):
                 new_experts = DbrxExperts_.from_float(module)
-                set_op_by_name(model, name, new_experts)
+                setattr_recursive(model, name, new_experts)
                 print(f"Module {name} has been replaced")
             elif isinstance(module, Llama4TextMoe):
                 replace_llama4_experts_with_sequential(module, model.config.text_config)

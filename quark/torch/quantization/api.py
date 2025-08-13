@@ -21,7 +21,7 @@ from quark.torch.quantization.config.config_verification import init_quantizatio
 from quark.torch.quantization.graph.processor.processor import prepare_quant_model, post_calib_optimize
 from quark.torch.quantization.graph.processor.pre_check_befor_quant import check_supported_model_and_config
 from quark.torch.quantization.graph.processor.processor import post_quant_optimize
-from quark.torch.quantization.utils import set_op_by_name, get_op_by_name
+from quark.torch.utils import setattr_recursive, getattr_recursive
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, NonScaledFakeQuantize, SequentialQuantize, enable_or_disable_quantizer
 from quark.torch.quantization.utils import deep_compare, count_calibration_tokens
@@ -236,7 +236,7 @@ class ModelQuantizer:
                     pass
                 else:
                     freezed_quantized_module = module.to_freezed_module()
-                    set_op_by_name(model, name, freezed_quantized_module)
+                    setattr_recursive(model, name, freezed_quantized_module)
 
         # ----if model is quantized in fx.graph mode--------------
         if isinstance(model, torch.fx.GraphModule):
@@ -608,7 +608,7 @@ def load_params(model: Optional[nn.Module] = None,
 
         logger.info("In-place OPs replacement start.")
         for name, module_info in get_name_and_info(model_dict["structure"]):
-            float_module = get_op_by_name(model, name)
+            float_module = getattr_recursive(model, name)
             if module_info["type"] in QUARK_QUANT_OPS:
                 module = from_float_and_dict(float_module,
                                              module_info,
@@ -616,7 +616,7 @@ def load_params(model: Optional[nn.Module] = None,
                                              layer_name=name,
                                              compressed=compressed,
                                              reorder=reorder)
-                set_op_by_name(model, name, module)
+                setattr_recursive(model, name, module)
             else:
                 device = float_module.weight.device
                 float_module.weight.data = params_dict[module_info.get("weight", None)].to(device)

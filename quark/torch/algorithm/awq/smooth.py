@@ -14,9 +14,10 @@ from typing import Any, Dict, List, Optional, Tuple, cast, TYPE_CHECKING
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
+from quark.torch.utils.torch_utils import get_op_name
 from quark.torch.algorithm.awq.scale import apply_scale
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.module import (get_device, get_named_linears, get_op_name, move_to_device)
+from quark.torch.algorithm.utils.module import (get_device, get_named_linears, move_to_device)
 from quark.torch.algorithm.utils.prepare import cache_model_inps, get_model_layers, get_layers_for_scaling, \
                                                 init_device_map, reset_model_kv_cache
 from quark.torch.algorithm.utils.utils import get_num_attn_heads_from_model

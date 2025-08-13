@@ -35,8 +35,8 @@ def test_set_algo_config():
     config = Config(global_quant_config=QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC))
 
     # Create an AlgoConfig object to be set
-    new_rotation_config = RotationConfig()  # Assuming AlgoConfig has no required arguments
-    new_awq_config = AWQConfig()  # Assuming AlgoConfig has no required arguments
+    new_rotation_config = RotationConfig(model_decoder_layers="model.layers", scaling_layers={})
+    new_awq_config = AWQConfig()
 
     # Set the algo_config
     config.set_algo_config([new_rotation_config])

@@ -120,6 +120,7 @@ Here is the algorithms configuration of Llama2-7b as an example:
    )
 
    ALGORITHM_CONFIG = RotationConfig(
+       model_decoder_layers="model.layers",
        scaling_layers = {
            "first_layer": [
                {"prev_modules": ["model.embed_tokens"],

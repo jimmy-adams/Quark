@@ -6,8 +6,40 @@
 from typing import List, Optional, Union, Any, Type, Literal, Dict
 import torch
 import torch.nn as nn
-from accelerate.utils import (OffloadedWeightsLoader, PrefixedDataset)
-from accelerate.hooks import AlignDevicesHook
+
+from quark.shares.utils.import_utils import is_accelerate_available
+
+from quark.torch.utils import setattr_recursive, getattr_recursive
+
+if is_accelerate_available():
+    from accelerate.utils import (OffloadedWeightsLoader, PrefixedDataset)
+    from accelerate.hooks import AlignDevicesHook
+    from accelerate.utils import find_tied_parameters
+else:
+    raise ImportError(
+        "`accelerate_helper.py` requires the package `accelerate` to be available to be initialized, but it was not found in the current environment."
+    )
+
+
+def untie_parameters(model: nn.Module) -> nn.Module:
+    """
+    Unties parameters from the PyTorch ``model``.
+
+    Some parameters of the model may share the underlying data. This is e.g. the case with token embedding weight, and lm head weight in transformer models.
+
+    This function makes it so that no weights are shared.
+    """
+    tied_params = find_tied_parameters(model)
+
+    for weight_group in tied_params:
+        for param_name in weight_group:
+            param = getattr_recursive(model, param_name)
+            if isinstance(param, torch.nn.Parameter):
+                setattr_recursive(model, param_name, torch.nn.Parameter(param.clone()))
+            else:
+                setattr_recursive(model, param_name, param.clone())
+
+    return model
 
 
 class OffloadParameter:
