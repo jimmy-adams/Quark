@@ -3049,11 +3049,14 @@ def create_tmp_dir(prefix: str) -> tempfile.TemporaryDirectory[str]:
     cache_dir: Optional[tempfile.TemporaryDirectory[str]] = None
     if TMP_DIR is not None:
         try:
-            # If the dir is specified as '', the tmp dir is under the same working directory as the main or program entry file
-            if TMP_DIR != '' or TMP_DIR != '.':
-                # Add this line to valid the provided path, and create a such dir just in case if the use forgets to do so
-                os.makedirs(TMP_DIR, exist_ok=True)
-            cache_dir = tempfile.TemporaryDirectory(prefix=prefix, dir=TMP_DIR, ignore_cleanup_errors=True)
+            if os.path.isabs(TMP_DIR) is False:
+                if TMP_DIR == '.':
+                    abs_path = os.getcwd()
+                else:
+                    abs_path = os.path.join(os.getcwd(), TMP_DIR)
+            # Add this line to valid the provided path, and create a such dir just in case if the use forgets to do so
+            os.makedirs(abs_path, exist_ok=True)
+            cache_dir = tempfile.TemporaryDirectory(prefix=prefix, dir=abs_path, ignore_cleanup_errors=True)
         except Exception as e:
             logger.warning(
                 f"Fall back to your system tmp directory because failed to locate your specified tmp directory {TMP_DIR}, due to {e}."
@@ -3061,6 +3064,11 @@ def create_tmp_dir(prefix: str) -> tempfile.TemporaryDirectory[str]:
     if cache_dir is None:
         cache_dir = tempfile.TemporaryDirectory(prefix=prefix)
     return cache_dir
+
+
+def update_tmp_dir(tmp_dir: str) -> None:
+    global TMP_DIR
+    TMP_DIR = tmp_dir
 
 
 def recursive_update(base: Dict[str, Any], new: Dict[str, Any]) -> None:

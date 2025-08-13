@@ -702,8 +702,9 @@ Quantization Configuration
    *  **EvalDataReader**: (DataReader) This parameter is used only when EvalMetrics is set to True.
       It allows the user to provide a custom data reader for evaluating the quantized
       model's cosine similarity and L2 loss metrics against the float model.
-   *   **TmpDir**: (String) Specifies the directory used to cache intermediate files. The default value is None, in which case the system temporary directory will be used for the caching.
-
+   *  **TmpDir**: (String) Specifies the directory used to cache intermediate files. The default value
+      is None, in which case the system temporary directory will be used for the caching. This argument
+      can be set for either absolute or relative path.
    *  **EncryptionAlgorithm**: (String) A parameter used to specify the encryption algorithm for crypto mode,
       only "AES-256" algorithm is supported currently. The default value is None, which means it will not save
       any intermediate models/files to disk in crypto mode.

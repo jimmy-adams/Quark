@@ -36,7 +36,7 @@ from .quant_utils import (
     check_extra_quant_op_types, convert_fp16_scale_to_fp32, get_eltwise_op, match_exclude_subgraphs,
     check_model_is_fp16, remove_qdq_op_type, annotate_op_type, cache_onnx_model_and_infer_shapes,
     save_onnx_model_with_external_data, get_all_nodes_to_exclude, save_tensors_range, load_tensors_range, eval_metrics,
-    create_tmp_dir)
+    create_tmp_dir, update_tmp_dir)
 from .mprecision.auto_mixprecision import auto_mixprecision
 from .finetuning.fast_finetune import fast_finetune
 
@@ -185,7 +185,7 @@ def quantize_static(
         extra_options = {}
 
     tensors_range_file = extra_options.get("TensorsRangeFile", None)
-    TMP_DIR = extra_options.get("TmpDir", None)
+    update_tmp_dir(extra_options.get("TmpDir", None))
 
     if not use_external_data_format:
         if float_model.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
