@@ -54,7 +54,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     quant_scheme = args.quant_scheme
     model_dir = args.model_dir
     kv_cache_dtype = args.kv_cache_dtype
-    fp8_attention_quant = args.fp8_attention_quant
+    attention_dtype = args.attention_dtype
     moe_experts_second_step_config = args.moe_experts_second_step_config
     exclude_layers = args.exclude_layers
     quant_algo = args.quant_algo
@@ -130,8 +130,11 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         layer_config.weight.group_size = group_size
         layer_quant_config[layer] = layer_config
 
-    if fp8_attention_quant:
-        attn_qspec = FP8_PER_TENSOR_SPEC
+    if attention_dtype is not None:
+        if attention_dtype == "fp8":
+            attn_qspec = FP8_PER_TENSOR_SPEC
+        else:
+            raise ValueError(f"Attention dtype {attention_dtype} is not supported currently.")
 
         if model_type not in MODEL_NAME_Q_LAYERS_MAP.keys():
             raise ValueError(f"Q_proj configuration of {model_type} could not be supported automaticly,"

@@ -8,11 +8,14 @@ import json
 import torch.nn as nn
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, asdict
-from typing import Union, Optional, Dict, List, Type, Any, cast, TypeVar
+from typing import Union, Optional, Dict, List, Type, Any, cast, TypeVar, TYPE_CHECKING
 from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXObserver, PerBlockMXDiffsObserver, PlaceholderObserver, \
     PerTensorMinMaxObserver, PerTensorHistogramObserver, PerTensorMSEObserver, PerTensorPercentileObserver, \
     PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver, PerTensorHistogramObserverPro, OBSERVER_MAP
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth, ZeroPointType
+
+if TYPE_CHECKING:
+    from quark.torch.quantization.config.template import LLMTemplate
 from quark.torch.quantization.constants import QUARK_LAYER_TYPES
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.utils import dataclass_pretty_string
@@ -270,6 +273,23 @@ class Config(ConfigBase):
                    log_severity_level=log_severity_level,
                    version=version)
 
+    @staticmethod
+    def with_llm_template(template: 'LLMTemplate',
+                          scheme: str,
+                          algorithm: Optional[str] = None,
+                          kv_cache_scheme: Optional[str] = None,
+                          attention_scheme: Optional[str] = None,
+                          layer_config: Optional[Dict[str, str]] = None,
+                          layer_type_config: Optional[Dict[Type[nn.Module], str]] = None,
+                          exclude_layers: Optional[List[str]] = None) -> Config:
+        return template.get_config(scheme=scheme,
+                                   algorithm=algorithm,
+                                   kv_cache_scheme=kv_cache_scheme,
+                                   attention_scheme=attention_scheme,
+                                   layer_config=layer_config,
+                                   layer_type_config=layer_type_config,
+                                   exclude_layers=exclude_layers)
+
     def set_algo_config(self, algo_config: Optional[List[AlgoConfig]]) -> None:
         """
         Sets the algorithm configuration for quantization.
@@ -522,11 +542,10 @@ class Uint4PerChannelSpec(DataTypeSpec):
         group_size=128
     """))
 class Uint4PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
+    symmetric: bool = False
     ch_axis: Optional[int] = None
     is_dynamic: Optional[bool] = None
+    scale_type: Optional[str] = None
     group_size: Optional[int] = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
@@ -534,7 +553,7 @@ class Uint4PerGroupSpec(DataTypeSpec):
                                 observer_cls=PerGroupMinMaxObserver,
                                 symmetric=self.symmetric,
                                 scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
+                                round_method=RoundType.half_even,
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,
@@ -696,11 +715,10 @@ class Int4PerChannelSpec(DataTypeSpec):
         group_size=128
     """))
 class Int4PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
+    symmetric: bool = True
     ch_axis: Optional[int] = None
     is_dynamic: Optional[bool] = None
+    scale_type: Optional[str] = None
     group_size: Optional[int] = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
@@ -708,7 +726,7 @@ class Int4PerGroupSpec(DataTypeSpec):
                                 observer_cls=PerGroupMinMaxObserver,
                                 symmetric=self.symmetric,
                                 scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
+                                round_method=RoundType.half_even,
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,
@@ -895,17 +913,15 @@ class Int8PerGroupSpec(DataTypeSpec):
     """))
 class FP8E4M3PerTensorSpec(DataTypeSpec):
     observer_method: Optional[str] = None
-    symmetric: Optional[bool] = None
     scale_type: Optional[str] = None
-    round_method: Optional[str] = None
     is_dynamic: Optional[bool] = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.fp8_e4m3,
                                 observer_cls=get_per_tensor_observer(self.observer_method),
-                                symmetric=self.symmetric,
+                                symmetric=True,
                                 scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
+                                round_method=RoundType.half_even,
                                 qscheme=QSchemeType.per_tensor,
                                 is_dynamic=self.is_dynamic)
 
@@ -1650,7 +1666,7 @@ class SmoothQuantConfig(AlgoConfig):
     :param str name: The name of the configuration, typically used to identify different quantization settings. Default is ``"smooth"``.
     :param int alpha: The factor of adjustment in the quantization formula, influencing how aggressively weights are quantized. Default is ``1``.
     :param float scale_clamp_min: The minimum scaling factor to be used during quantization, preventing the scale from becoming too small. Default is ``1e-3``.
-    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is ``None``.
+    :param List[Dict[str, Any]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is ``None``.
     :param str model_decoder_layers: Specifies any particular decoder layers in the model that might have unique quantization requirements. Default is ``None``.
 
     The parameter ``scaling_layers`` can be left to an empty list (default), in which case they will be automatically detected.
@@ -1684,7 +1700,7 @@ class SmoothQuantConfig(AlgoConfig):
     name: str = "smooth"
     alpha: float = 1
     scale_clamp_min: float = 1e-3
-    scaling_layers: List[Dict[str, str]] = field(default_factory=list)
+    scaling_layers: List[Dict[str, Any]] = field(default_factory=list)
     model_decoder_layers: str = ""
 
 
@@ -1786,7 +1802,7 @@ class AutoSmoothQuantConfig(AlgoConfig):
     A data class that defines the specifications for AutoSmoothQuant.
 
     :param str name: The name of the quantization configuration. Default is ``"autosmoothquant"``.
-    :param List[Dict[str, str]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is ``None``.
+    :param List[Dict[str, Any]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is ``None``.
     :param str compute_scale_loss: Calculate the best scale loss, "MSE" or "MAE". Default is ``"MSE"``.
     :param str model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is ``None``.
 
@@ -1827,7 +1843,7 @@ class AutoSmoothQuantConfig(AlgoConfig):
         )
     """
     name: str = "autosmoothquant"
-    scaling_layers: Optional[List[Dict[str, str]]] = None
+    scaling_layers: Optional[List[Dict[str, Any]]] = None
     model_decoder_layers: Optional[str] = None
     compute_scale_loss: Optional[str] = "MSE"
 
@@ -1838,7 +1854,7 @@ class AWQConfig(AlgoConfig):
     Configuration for Activation-aware Weight Quantization (AWQ).
 
     :param str name: The name of the quantization configuration. Default is ``"awq"``.
-    :param List[Dict[str, str]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is ``None``.
+    :param List[Dict[str, Any]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is ``None``.
     :param str model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is ``None``.
 
     The parameter ``scaling_layers`` can be left to an empty list (default), in which case they will be automatically detected.
@@ -1870,7 +1886,7 @@ class AWQConfig(AlgoConfig):
         )
     """
     name: str = "awq"
-    scaling_layers: List[Dict[str, str]] = field(default_factory=list)
+    scaling_layers: List[Dict[str, Any]] = field(default_factory=list)
     model_decoder_layers: str = field(default_factory=str)
 
 

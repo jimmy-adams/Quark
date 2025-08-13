@@ -117,10 +117,8 @@ def test_gptq_fasterquant_inner_correctness():
     H = torch.linalg.cholesky(H, upper=True)
     Hinv = H.contiguous()
 
-    qspec_per_group = Uint4PerGroupSpec(symmetric=False,
-                                        group_size=group_size,
+    qspec_per_group = Uint4PerGroupSpec(group_size=group_size,
                                         scale_type="float",
-                                        round_method="half_even",
                                         ch_axis=1,
                                         is_dynamic=False).to_quantization_spec()
 
@@ -204,9 +202,7 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
 
     if dtype == "uint4":
         if qscheme == "per_group":
-            qspec = Uint4PerGroupSpec(symmetric=False,
-                                      scale_type="float",
-                                      round_method="half_even",
+            qspec = Uint4PerGroupSpec(scale_type="float",
                                       ch_axis=1,
                                       is_dynamic=False,
                                       group_size=128).to_quantization_spec()

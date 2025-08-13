@@ -1,0 +1,663 @@
+#
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+from __future__ import annotations
+from typing import Dict, List, Optional, Type, Union, Any
+import torch.nn as nn
+
+from quark.torch.quantization.config.config import (Config, QuantizationConfig, Uint4PerGroupSpec, Int4PerGroupSpec,
+                                                    FP8E4M3PerTensorSpec, OCP_MXFP4Spec, AWQConfig, GPTQConfig,
+                                                    SmoothQuantConfig, OCP_MXFP6E2M3Spec, OCP_MXFP6E3M2Spec)
+from quark.torch.quantization.config.algo_configs import get_algo_config
+
+__all__ = ["LLMTemplate"]
+
+
+class QuantizationScheme:
+    """Abstract base class for quantization schemes."""
+
+    def __init__(self, config: QuantizationConfig):
+        self._config = config
+
+    @property
+    def config(self) -> QuantizationConfig:
+        return self._config
+
+
+class Int4WeightOnlyScheme(QuantizationScheme):
+    """Scheme for INT4 weight-only quantization."""
+
+    def __init__(self, group_size: int):
+        self.group_size = group_size
+
+    @property
+    def config(self) -> QuantizationConfig:
+        weight_spec = Int4PerGroupSpec(ch_axis=-1, is_dynamic=False, scale_type="float",
+                                       group_size=self.group_size).to_quantization_spec()
+        return QuantizationConfig(weight=weight_spec)
+
+
+class Uint4WeightOnlyScheme(QuantizationScheme):
+    """Scheme for UINT4 weight-only quantization."""
+
+    def __init__(self, group_size: int):
+        self.group_size = group_size
+
+    @property
+    def config(self) -> QuantizationConfig:
+        weight_spec = Uint4PerGroupSpec(ch_axis=-1, is_dynamic=False, scale_type="float",
+                                        group_size=self.group_size).to_quantization_spec()
+        return QuantizationConfig(weight=weight_spec)
+
+
+class FP8Scheme(QuantizationScheme):
+    """Scheme for FP8 quantization (e4m3 format)."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QuantizationConfig:
+        spec = FP8E4M3PerTensorSpec(observer_method="min_max", scale_type="float",
+                                    is_dynamic=False).to_quantization_spec()
+        return QuantizationConfig(weight=spec, input_tensors=spec)
+
+
+class MXFP4Scheme(QuantizationScheme):
+    """Scheme for MXFP4 quantization."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QuantizationConfig:
+        spec = OCP_MXFP4Spec(is_dynamic=True).to_quantization_spec()
+        return QuantizationConfig(weight=spec, input_tensors=spec)
+
+
+class MXFP6E3M2Scheme(QuantizationScheme):
+    """Scheme for MXFP6E3M2 quantization."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QuantizationConfig:
+        spec = OCP_MXFP6E3M2Spec(is_dynamic=True).to_quantization_spec()
+        return QuantizationConfig(weight=spec, input_tensors=spec)
+
+
+class MXFP6E2M3Scheme(QuantizationScheme):
+    """Scheme for MXFP6E2M3 quantization."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QuantizationConfig:
+        spec = OCP_MXFP6E2M3Spec(is_dynamic=True).to_quantization_spec()
+        return QuantizationConfig(weight=spec, input_tensors=spec)
+
+
+class QuantizationSchemeCollection:
+    """Collection for quantization schemes."""
+
+    def __init__(self) -> None:
+        self._schemes: Dict[str, QuantizationScheme] = {}
+        self._collect_supported_schemes()
+
+    def _collect_supported_schemes(self) -> None:
+        """Collect all supported quantization schemes."""
+        # INT4 weight-only schemes
+        self._schemes["int4_wo_32"] = Int4WeightOnlyScheme(group_size=32)
+        self._schemes["int4_wo_64"] = Int4WeightOnlyScheme(group_size=64)
+        self._schemes["int4_wo_128"] = Int4WeightOnlyScheme(group_size=128)
+
+        # UINT4 weight-only schemes
+        self._schemes["uint4_wo_32"] = Uint4WeightOnlyScheme(group_size=32)
+        self._schemes["uint4_wo_64"] = Uint4WeightOnlyScheme(group_size=64)
+        self._schemes["uint4_wo_128"] = Uint4WeightOnlyScheme(group_size=128)
+
+        # Other quantization schemes
+        self._schemes["fp8"] = FP8Scheme()
+        self._schemes["mxfp4"] = MXFP4Scheme()
+        self._schemes["mxfp6_e3m2"] = MXFP6E3M2Scheme()
+        self._schemes["mxfp6_e2m3"] = MXFP6E2M3Scheme()
+
+    def register_scheme(self, scheme_name: str, scheme: QuantizationScheme) -> None:
+        """Register a quantization scheme."""
+        self._schemes[scheme_name] = scheme
+
+    def unregister_scheme(self, scheme_name: str) -> None:
+        """Unregister a quantization scheme."""
+        del self._schemes[scheme_name]
+
+    def get_supported_schemes(self) -> List[str]:
+        """Get list of supported quantization schemes."""
+        return list(self._schemes.keys())
+
+    def get_scheme(self, scheme_name: str) -> QuantizationScheme:
+        """Get a quantization scheme by name."""
+        return self._schemes[scheme_name]
+
+
+class LLMTemplate:
+    """
+    A configuration template that defines how to quantize specific types of LLM models.
+
+    Each LLM architecture (like llama, qwen, deepseek, etc.) has its own unique structure and naming patterns
+    for layers. This template allows specifying those patterns and quantization settings in a reusable way.
+
+    :param str model_type: Type of the LLM model.
+    :param List[str] kv_layers_name: List of k_proj and v_proj layer name patterns to match. Default is ``None``.
+    :param str q_layer_name: q_proj layer name pattern to match. Default is ``None``.
+    :param List[str] exclude_layers_name: List of layer name patterns to exclude from quantization. Default is ``None``.
+    :param AWQConfig awq_config: Configuration for AWQ algorithm. Default is ``None``.
+    :param GPTQConfig gptq_config: Configuration for GPTQ algorithm. Default is ``None``.
+    :param SmoothQuantConfig smoothquant_config: Configuration for SmoothQuant algorithm. Default is ``None``.
+
+    Note:
+        - The quantization schemes supported by the template are:
+            - fp8
+            - int4_wo_32
+            - int4_wo_64
+            - int4_wo_128
+            - uint4_wo_32
+            - uint4_wo_64
+            - uint4_wo_128
+            - mxfp4
+            - mxfp6_e3m2
+            - mxfp6_e2m3
+        - The quantization algorithms supported by the template are:
+            - awq
+            - gptq
+            - smoothquant
+        - The KV cache schemes supported by the template are:
+            - fp8
+        - The attention schemes supported by the template are:
+            - fp8
+    """
+    _templates: Dict[str, 'LLMTemplate'] = {}
+    _SCHEME_COLLECTION = QuantizationSchemeCollection()
+    _SUPPORTED_SCHEMES = _SCHEME_COLLECTION.get_supported_schemes()
+    _SUPPORTED_ALGORITHMS = ["awq", "gptq", "smoothquant"]
+    _SUPPORTED_KV_CACHE_SCHEMES = ["fp8"]
+    _SUPPORTED_ATTENTION_SCHEMES = ["fp8"]
+
+    def __init__(self,
+                 model_type: str,
+                 kv_layers_name: Optional[List[str]] = None,
+                 q_layer_name: Optional[str] = None,
+                 exclude_layers_name: Optional[List[str]] = None,
+                 awq_config: Optional[AWQConfig] = None,
+                 gptq_config: Optional[GPTQConfig] = None,
+                 smoothquant_config: Optional[SmoothQuantConfig] = None):
+        self.model_type = model_type
+        self.kv_layers_name = kv_layers_name
+        self.q_layer_name = q_layer_name
+        self.exclude_layers_name = exclude_layers_name
+
+        # Algorithm-specific configuration fields
+        self.awq_config = awq_config
+        self.gptq_config = gptq_config
+        self.smoothquant_config = smoothquant_config
+
+    @classmethod
+    def list_available(cls: Type[LLMTemplate]) -> List[str]:
+        """
+        List all available model names of registered templates.
+
+        :return: List of template names.
+        :rtype: List[str]
+
+        Example:
+
+        .. code-block:: python
+
+            from quark.torch import LLMTemplate
+
+            templates = LLMTemplate.list_available()
+            print(templates)  # ['llama', 'opt', 'gpt2', ...]
+        """
+        return list(cls._templates.keys())
+
+    @classmethod
+    def register_template(cls, template: 'LLMTemplate') -> None:
+        """
+        Register a template.
+
+        :param LLMTemplate template: The template to register.
+
+        Example:
+
+        .. code-block:: python
+
+            from quark.torch import LLMTemplate
+
+            # Create template
+            template = LLMTemplate(
+                model_type="llama",
+                kv_layers_name=["*k_proj", "*v_proj"],
+                q_layer_name="*q_proj"
+            )
+
+            # Register template
+            LLMTemplate.register_template(template)
+        """
+        cls._templates[template.model_type] = template
+
+    @classmethod
+    def get(cls, model_type: str) -> 'LLMTemplate':
+        """
+        Get a template by model type.
+
+        :param str model_type: Type of the model.
+        :return: The template object.
+        :rtype: LLMTemplate
+
+        Example:
+
+        .. code-block:: python
+
+            from quark.torch import LLMTemplate
+
+            template = LLMTemplate.get("llama")
+            print(template)
+        """
+        if model_type not in cls._templates:
+            available = ", ".join(cls.list_available())
+            raise ValueError(
+                f"There is no model template defined for the model type '{model_type}'. Available templates: {available}."
+            )
+
+        return cls._templates[model_type]
+
+    # Register a new quantization scheme for the template
+    @classmethod
+    def register_scheme(cls, scheme_name: str, config: QuantizationConfig) -> None:
+        """
+        Register a new quantization scheme for LLMTemplate class.
+
+        :param str scheme_name: Name of the scheme.
+        :param QuantizationConfig config: Configuration for the scheme.
+
+        Example:
+
+        .. code-block:: python
+
+            # Register a new quantization scheme ``int8`` to the template
+            from quark.torch import LLMTemplate
+            from quark.torch.quantization.config.config import Int8PerTensorSpec, QuantizationConfig
+
+            quant_spec = Int8PerTensorSpec(observer_method="min_max", symmetric=True, scale_type="float",
+                                           round_method="half_even", is_dynamic=False).to_quantization_spec()
+            global_config = QuantizationConfig(weight=quant_spec, input_tensors=quant_spec)
+
+            LLMTemplate.register_scheme("int8", config=global_config)
+        """
+        cls._SCHEME_COLLECTION.register_scheme(scheme_name, QuantizationScheme(config))
+        cls._SUPPORTED_SCHEMES = cls._SCHEME_COLLECTION.get_supported_schemes()
+
+    @classmethod
+    def unregister_scheme(cls, scheme_name: str) -> None:
+        """
+        Unregister a quantization scheme.
+
+        :param str scheme_name: Name of the scheme to unregister.
+
+        Example:
+
+        .. code-block:: python
+
+            from quark.torch import LLMTemplate
+
+            LLMTemplate.unregister_scheme("int8")
+        """
+        cls._SCHEME_COLLECTION.unregister_scheme(scheme_name)
+        cls._SUPPORTED_SCHEMES = cls._SCHEME_COLLECTION.get_supported_schemes()
+
+    def get_config(self,
+                   scheme: str,
+                   algorithm: Optional[Union[str, List[str]]] = None,
+                   kv_cache_scheme: Optional[str] = None,
+                   attention_scheme: Optional[str] = None,
+                   layer_config: Optional[Dict[str, str]] = None,
+                   layer_type_config: Optional[Dict[Type[nn.Module], str]] = None,
+                   exclude_layers: Optional[List[str]] = None) -> Config:
+        """
+        Create a quantization configuration based on the provided parameters.
+
+        :param str scheme: Name of the quantization scheme.
+        :param Optional[Union[str, List[str]]] algorithm: Name or list of names of quantization algorithms to apply.
+        :param Optional[str] kv_cache_scheme: Name of the KV cache quantization scheme.
+        :param Optional[str] attention_scheme: Name of the attention quantization scheme.
+        :param Optional[Dict[str, str]] layer_config: Dictionary of layer name patterns and quantization scheme names.
+        :param Optional[Dict[Type[nn.Module], str]] layer_type_config: Dictionary of layer types and quantization scheme names.
+        :param Optional[List[str]] exclude_layers: List of layer names to exclude from quantization.
+
+        Example:
+
+        .. code-block:: python
+
+            from quark.torch import LLMTemplate
+
+            template = LLMTemplate.get("llama")
+            config = template.get_config(scheme="fp8", kv_cache_scheme="fp8")
+        """
+        # Check if the scheme is supported
+        if scheme not in LLMTemplate._SUPPORTED_SCHEMES:
+            raise ValueError(f"Unsupported quantization scheme: {scheme}")
+        # Check if the algorithm is supported
+        if algorithm:
+            if isinstance(algorithm, str):
+                algorithm = [algorithm]
+            for algo in algorithm:
+                if algo not in self._SUPPORTED_ALGORITHMS:
+                    raise ValueError(f"Unsupported algorithm: {algo}")
+        # Check if the KV cache scheme is supported
+        if kv_cache_scheme and kv_cache_scheme not in self._SUPPORTED_KV_CACHE_SCHEMES:
+            raise ValueError(f"Unsupported KV cache scheme: {kv_cache_scheme}")
+        # Check if the attention scheme is supported
+        if attention_scheme and attention_scheme not in self._SUPPORTED_ATTENTION_SCHEMES:
+            raise ValueError(f"Unsupported attention scheme: {attention_scheme}")
+
+        # Set up base global configuration
+        global_config = self._create_global_config(scheme)
+
+        # Create config object
+        config = Config(global_quant_config=global_config)
+
+        # Apply algorithm if specified
+        if algorithm:
+            config = self._set_algorithm(config, algorithm)
+
+        # Apply KV cache quantization if specified
+        if kv_cache_scheme:
+            config = self._set_kv_cache_config(config, kv_cache_scheme)
+
+        # Apply attention quantization if specified
+        if attention_scheme:
+            config = self._set_attention_config(config, attention_scheme)
+
+        # Apply per-layer configuration overrides
+        if layer_config:
+            config = self._set_layer_name_config(config, layer_config)
+        if layer_type_config:
+            config = self._set_layer_type_config(config, layer_type_config)
+
+        # Apply exclude layers configuration
+        if exclude_layers:
+            config = self._set_exclude_layers_config(config, exclude_layers)
+
+        return config
+
+    def _create_global_config(self, scheme: str) -> QuantizationConfig:
+        return LLMTemplate._SCHEME_COLLECTION.get_scheme(scheme).config
+
+    def _set_algorithm(self, config: Config, algorithm: Union[str, List[str]]) -> Config:
+        if isinstance(algorithm, str):
+            algorithm = [algorithm]
+        for algo in algorithm:
+            if config.algo_config is None:
+                config.algo_config = []
+            if algo.lower() == "awq":
+                if self.awq_config:
+                    config.algo_config.append(self.awq_config)
+                else:
+                    # Fallback to default AWQ config
+                    config.algo_config.append(AWQConfig())
+            elif algo.lower() == "gptq":
+                if self.gptq_config:
+                    config.algo_config.append(self.gptq_config)
+                else:
+                    # Fallback to default GPTQ config
+                    config.algo_config.append(GPTQConfig())
+            elif algo.lower() == "smoothquant":
+                if self.smoothquant_config:
+                    config.algo_config.append(self.smoothquant_config)
+                else:
+                    # Fallback to default SmoothQuant config
+                    config.algo_config.append(SmoothQuantConfig())
+            else:
+                raise ValueError(f"Unsupported algorithm: {algo}")
+        return config
+
+    def _set_kv_cache_config(self, config: Config, kv_cache_scheme: str) -> Config:
+        # Use pattern matching to identify KV projection layers
+        if self.kv_layers_name is None:
+            return config
+
+        if kv_cache_scheme == "fp8":
+            spec = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
+
+            for layer_name in self.kv_layers_name:
+                layer_config = QuantizationConfig(weight=config.global_quant_config.weight,
+                                                  input_tensors=config.global_quant_config.input_tensors,
+                                                  output_tensors=spec)
+                config.layer_quant_config[layer_name] = layer_config
+                # Create a separate config for KV cache
+                kv_cache_config = QuantizationConfig(weight=config.global_quant_config.weight,
+                                                     input_tensors=config.global_quant_config.input_tensors,
+                                                     output_tensors=spec)
+                config.kv_cache_quant_config[layer_name] = kv_cache_config
+        else:
+            raise ValueError(f"Unsupported KV cache quantization scheme: {kv_cache_scheme}")
+        return config
+
+    def _set_attention_config(self, config: Config, attention_scheme: str) -> Config:
+
+        if attention_scheme == "fp8":
+            spec = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
+            config.softmax_quant_spec = spec
+        else:
+            raise ValueError(f"Unsupported attention quantization scheme: {attention_scheme}")
+        return config
+
+    def _set_layer_name_config(self, config: Config, layer_name_config: Dict[str, str]) -> Config:
+        for layer_name, layer_scheme in layer_name_config.items():
+            config.layer_quant_config[layer_name] = LLMTemplate._SCHEME_COLLECTION.get_scheme(layer_scheme).config
+        return config
+
+    def _set_layer_type_config(self, config: Config, layer_type_config: Dict[Type[nn.Module], str]) -> Config:
+        for layer_type, layer_scheme in layer_type_config.items():
+            config.layer_type_quant_config[layer_type] = LLMTemplate._SCHEME_COLLECTION.get_scheme(layer_scheme).config
+        return config
+
+    def _set_exclude_layers_config(self, config: Config, exclude_layers: List[str]) -> Config:
+        config.exclude.clear()
+        for layer_name in exclude_layers:
+            config.exclude.append(layer_name)
+        return config
+
+
+# Default template configurations
+DEFAULT_TEMPLATES = {
+    "llama": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "llama",
+        "gptq_config": "llama",
+        "smoothquant_config": "llama"
+    },
+    "mllama": {
+        "kv_layers_name": ["*self_attn.k_proj", "*self_attn.v_proj"],
+        "q_layer_name": "*self_attn.q_proj",
+        "exclude_layers_name": ["*lm_head", "*patch_embedding", "multi_modal_projector"],
+        "awq_config": "mllama",
+        "gptq_config": "mllama",
+        "smoothquant_config": "mllama"
+    },
+    "opt": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "opt",
+        "gptq_config": "opt",
+        "smoothquant_config": "opt"
+    },
+    "qwen2moe": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head", "*.gate", "*.shared_expert_gate"],
+        "awq_config": "opt",
+        "gptq_config": "opt",
+        "smoothquant_config": "opt"
+    },
+    "qwen2": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "opt",
+        "gptq_config": "opt",
+        "smoothquant_config": "opt"
+    },
+    "qwen": {
+        "kv_layers_name": ["*c_attn"],
+        "q_layer_name": "*c_attn",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "qwen",
+        "gptq_config": "qwen",
+        "smoothquant_config": "qwen"
+    },
+    "qwq": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "qwq",
+        "gptq_config": "qwq",
+        "smoothquant_config": "qwq"
+    },
+    "chatglm": {
+        "kv_layers_name": ["*query_key_value"],
+        "q_layer_name": "*query_key_value",
+        "exclude_layers_name": ["transformer.output_layer"],
+        "awq_config": "chatglm",
+        "gptq_config": "chatglm",
+        "smoothquant_config": "chatglm"
+    },
+    "phi3": {
+        "kv_layers_name": ["*qkv_proj"],
+        "q_layer_name": "*qkv_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "phi3",
+        "gptq_config": "phi3",
+        "smoothquant_config": "phi3"
+    },
+    "phi": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "phi",
+        "gptq_config": "phi",
+        "smoothquant_config": "phi"
+    },
+    "mistral": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "mistral",
+        "gptq_config": "mistral",
+        "smoothquant_config": "mistral"
+    },
+    "mixtral": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head", "*.gate"],
+        "awq_config": "mixtral",
+        "gptq_config": "mixtral",
+        "smoothquant_config": "mixtral"
+    },
+    "gptj": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "gptj",
+        "gptq_config": "gptj",
+        "smoothquant_config": "gptj"
+    },
+    "grok": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head", "*.gate"],
+        "awq_config": "grok",
+        "gptq_config": "grok",
+        "smoothquant_config": "grok"
+    },
+    "cohere": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "cohere",
+        "gptq_config": "cohere",
+        "smoothquant_config": "cohere"
+    },
+    "dbrx": {
+        "kv_layers_name": ["*Wqkv"],
+        "q_layer_name": "*Wqkv",
+        "exclude_layers_name": ["lm_head", "*router.layer"],
+        "awq_config": "dbrx",
+        "gptq_config": "dbrx",
+        "smoothquant_config": "dbrx"
+    },
+    "deepseekv2v3": {
+        "kv_layers_name": ["*kv_b_proj"],
+        "q_layer_name": "*q_a_proj",
+        "exclude_layers_name": ["lm_head", "*.gate"],
+        "awq_config": "deepseekv2v3",
+        "gptq_config": "deepseekv2v3",
+        "smoothquant_config": "deepseekv2v3"
+    },
+    "deepseek": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head", "*.gate"],
+        "awq_config": "deepseek",
+        "gptq_config": "deepseek",
+        "smoothquant_config": "deepseek"
+    },
+    "olmo": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "olmo",
+        "gptq_config": "olmo",
+        "smoothquant_config": "olmo"
+    },
+    "gemma2": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "gemma2",
+        "gptq_config": "gemma2",
+        "smoothquant_config": "gemma2"
+    },
+    "instella": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "instella",
+        "gptq_config": "instella",
+        "smoothquant_config": "instella"
+    }
+}
+
+
+def _create_template_from_config(model_type: str, config: Dict[str, Any]) -> LLMTemplate:
+    """create a template from configuration dictionary."""
+    return LLMTemplate(
+        model_type=model_type,
+        kv_layers_name=config["kv_layers_name"],
+        q_layer_name=config["q_layer_name"],
+        exclude_layers_name=config["exclude_layers_name"],
+        awq_config=get_algo_config("awq", config["awq_config"]),  # type: ignore
+        gptq_config=get_algo_config("gptq", config["gptq_config"]),  # type: ignore
+        smoothquant_config=get_algo_config("smoothquant", config["smoothquant_config"]))  # type: ignore
+
+
+# Register built-in templates
+for model_type, config in DEFAULT_TEMPLATES.items():
+    if model_type not in LLMTemplate._templates:
+        template = _create_template_from_config(model_type, config)
+        LLMTemplate.register_template(template)

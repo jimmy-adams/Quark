@@ -51,9 +51,7 @@ def get_quark_model(model, batch_size=59):
 
 
     UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(
-        symmetric=False,
         scale_type="float",
-        round_method="half_even",
         ch_axis=1,
         is_dynamic=False,
         group_size=128).to_quantization_spec()

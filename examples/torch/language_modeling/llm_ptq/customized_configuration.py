@@ -121,9 +121,7 @@ INT8_PER_CHANNEL_SPEC = Int8PerChannelSpec(symmetric=True,
 
 
 
-UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(symmetric=False,
-                                              scale_type="float",
-                                              round_method="half_even",
+UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(scale_type="float",
                                               ch_axis=1,
                                               is_dynamic=False,
                                               group_size=128).to_quantization_spec()
@@ -195,16 +193,12 @@ INT4_PER_CHANNEL_ASYM_SPEC = Int4PerChannelSpec(symmetric=False,
                                                 ch_axis=0,
                                                 is_dynamic=False).to_quantization_spec()
 
-INT4_PER_GROUP_ASYM_SPEC = Int4PerGroupSpec(symmetric=False,
-                                            scale_type="float",
-                                            round_method="half_even",
+INT4_PER_GROUP_ASYM_SPEC = Int4PerGroupSpec(scale_type="float",
                                             ch_axis=1,
                                             is_dynamic=False,
                                             group_size=128).to_quantization_spec()
 
-UINT4_PER_GROUP_SYM_SPEC = Uint4PerGroupSpec(symmetric=True,
-                                             scale_type="float",
-                                             round_method="half_even",
+UINT4_PER_GROUP_SYM_SPEC = Uint4PerGroupSpec(scale_type="float",
                                              ch_axis=1,
                                              is_dynamic=False,
                                              group_size=128).to_quantization_spec()

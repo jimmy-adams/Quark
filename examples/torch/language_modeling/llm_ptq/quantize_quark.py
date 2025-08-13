@@ -229,7 +229,7 @@ if __name__ == "__main__":
     parser.add_argument("--scale_calculation_mode", help="Scale calculation mode", default="even", choices=["even", "floor", "ceil"])
 
     # Argument for custom quantization
-    parser.add_argument("--fp8_attention_quant", action="store_true", help="Enable fp8 attention quantization")
+    parser.add_argument("--attention_dtype", help="The dtype of attention quantization.", type=str, default=None, choices=["fp8"])
     parser.add_argument("--moe_experts_second_step_config", help="The second step quantization config for MoE experts weights.", type=str, default=None, choices=["w_int4_per_channel_sym"])
 
     # Argument for reloading
