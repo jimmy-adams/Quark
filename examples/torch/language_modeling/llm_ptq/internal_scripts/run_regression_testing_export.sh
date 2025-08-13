@@ -54,6 +54,12 @@ echo "CUDA_VISIBLE_DEVICES in run_regression_test_export.sh is: ${CUDA_VISIBLE_D
 pip install -r requirements.txt
 pip install -r ../llm_eval/requirements.txt
 
+# Daily testing, functional testing
+
+echo "${log_dir}/awq_memory_test.log"
+python ./internal_scripts/awq_memory_test.py >> "${log_dir}/awq_memory_test.log" 2>&1
+
+# Daily testing, model testing
 declare -a order=(
 'Facebook_Opt_125m' \
 'Qwen_Qwen1.5-0.5B' \

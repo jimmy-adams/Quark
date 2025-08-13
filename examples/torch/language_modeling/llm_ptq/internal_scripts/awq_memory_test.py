@@ -109,7 +109,8 @@ def test_gpu_memory():
             quant_model = get_quark_model(model)
         peak_memory = torch.cuda.max_memory_reserved() / 1024**3
         std_memory = 10.583984375
-        assert(peak_memory < (std_memory * 1.1))
+    if (peak_memory < (std_memory * 1.1)):
+        print("AWQ_Memory_Limit_Test_Passed")
 
 
 def test_eager_mode():
@@ -119,8 +120,9 @@ def test_eager_mode():
         model = get_model(path)
         with torch.no_grad():
             quant_model = get_quark_model(model, batch_size=1)
+            print("AWQ_Memory_Eager_Mode_Test_Passed")
 
 
 if __name__ == "__main__":
-    test_eager_mode()
     test_gpu_memory()
+    test_eager_mode()
