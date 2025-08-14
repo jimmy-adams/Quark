@@ -19,7 +19,7 @@ from typing import Any, Callable, ContextManager, Iterator, Sequence, TypeVar, c
 import torch
 from .tensor_convert import convert_to_gguf
 from quark.shares.utils.log import ScreenLogger, log_errors
-from quark.shares.utils.import_utils import is_transformers_available, is_safetensors_available
+from quark.shares.utils.import_utils import is_transformers_available, is_safetensors_available, is_gguf_available_and_version_0_6_0
 
 if is_transformers_available():
     from transformers import AutoTokenizer
@@ -29,11 +29,8 @@ if is_safetensors_available():
 
 logger = ScreenLogger(__name__)
 
-try:
+if is_gguf_available_and_version_0_6_0():
     import gguf  # type: ignore
-except ImportError as e:
-    logger.exception(str(e))
-    raise ImportError("please install gguf==0.6.0")
 
 from .utils import permute
 

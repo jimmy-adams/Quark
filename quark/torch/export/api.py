@@ -34,7 +34,7 @@ from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
 
 from quark.torch.export.safetensors import export_hf_model, import_hf_model
 from quark.torch.export.onnx import convert_model_to_uint4_int4, export_onnx_model_optimization
-from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available, is_safetensors_available
+from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available, is_safetensors_available, is_gguf_available_and_version_0_6_0
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.export.safetensors import _load_weights_from_safetensors
 from quark.torch.export.utils import _untie_parameters, _build_quantized_model, _handle_multi_device_loading, _convert_quantized_model
@@ -507,6 +507,11 @@ def export_gguf(
         Currently, only support asymetric int4 per_group weight-only quantization, and the group_size must be 32.
         Supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
     """
+    if not is_gguf_available_and_version_0_6_0():
+        raise ImportError(
+            "The function `export_gguf` requires the package `gguf==0.6.0` to be installed, but it was not found. Please install `gguf==0.6.0`."
+        )
+
     exporter = GgufExporter(model=model,
                             output_dir=Path(output_dir),
                             model_type=model_type,
@@ -859,6 +864,10 @@ class ModelExporter:
             Currently, only support asymetric int4 per_group weight-only quantization, and the group_size must be 32.
             Supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
         """
+        if not is_gguf_available_and_version_0_6_0():
+            raise ImportError(
+                "The function `export_gguf_model` requires the package `gguf==0.6.0` to be installed, but it was not found. Please install `gguf==0.6.0`."
+            )
 
         logger.info("Start exporting gguf quantized model ...")
 
@@ -915,6 +924,11 @@ class ModelExporter:
         if not is_safetensors_available():
             raise ImportError(
                 "The function `export_model_info_from_gguf` requires the package `safetensors` to be installed, but it was not found. Please install `safetensors`."
+            )
+
+        if not is_gguf_available_and_version_0_6_0():
+            raise ImportError(
+                "The function `export_model_info_from_gguf` requires the package `gguf==0.6.0` to be installed, but it was not found. Please install `gguf==0.6.0`."
             )
 
         logger.info("Start exporting quantized model from gguf model ...")

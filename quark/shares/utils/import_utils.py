@@ -66,6 +66,7 @@ _transformers_available, _transformers_version = _is_package_available("transfor
 _matplotlib_available, _ = _is_package_available("matplotlib")  # pragma: no cover
 _safetensors_available, _ = _is_package_available("safetensors")  # pragma: no cover
 _triton_available, _ = _is_package_available("triton")  # pragma: no cover
+_gguf_available, _gguf_version = _is_package_available("gguf")  # pragma: no cover
 
 
 def is_torch_available() -> bool:  # pragma: no cover
@@ -102,3 +103,7 @@ def is_safetensors_available() -> bool:  # pragma: no cover
 
 def is_triton_available() -> bool:  # pragma: no cover
     return _triton_available
+
+
+def is_gguf_available_and_version_0_6_0() -> bool:  # pragma: no cover
+    return _gguf_available and version.parse(_gguf_version) == version.parse("0.6.0")

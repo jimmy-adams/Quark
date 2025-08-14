@@ -5,10 +5,10 @@
 import numpy as np
 import torch
 from typing import Tuple, List, Dict, Union
-try:
+from quark.shares.utils.import_utils import is_gguf_available_and_version_0_6_0
+
+if is_gguf_available_and_version_0_6_0():
     from gguf import GGMLQuantizationType  # type: ignore
-except ImportError as e:
-    raise ImportError("please install gguf==0.6.0") from e
 
 
 def quantize_row_q4_1(inpt: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor) -> torch.Tensor:

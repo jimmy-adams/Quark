@@ -8,15 +8,14 @@ import json
 from pathlib import Path
 from typing import Any, ClassVar, Iterable, Protocol, runtime_checkable
 from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.import_utils import is_gguf_available_and_version_0_6_0
 
 logger = ScreenLogger(__name__)
 
 import torch
-try:
+
+if is_gguf_available_and_version_0_6_0():
     import gguf  # type: ignore
-except ImportError as e:
-    logger.error(f"{e}")
-    raise ImportError(f"Please install gguf==0.6.0. {str(e)}")
 
 ADDED_TOKENS_FILE = 'added_tokens.json'
 FAST_TOKENIZER_FILE = 'tokenizer.json'
