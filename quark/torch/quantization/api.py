@@ -185,6 +185,8 @@ class ModelQuantizer:
 
         # Add quant_config to attribute of the quantized model, so that it can be used for export
         setattr(model, 'quant_config', self.config)
+        # Add a flag to indicate that the model is quantized
+        setattr(model, 'quark_quantized', True)
 
         return model
 

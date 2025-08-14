@@ -897,9 +897,9 @@ def test_export_safetensors_invalid_parameters():
             )
 
         # Model without quant_config attribute
-        if hasattr(quant_model, 'quant_config'):
+        if getattr(quant_model, 'quark_quantized', False) and hasattr(quant_model, 'quant_config'):
             delattr(quant_model, 'quant_config')
-        with pytest.raises(ValueError, match=r"Model must have a 'quant_config' attribute. Ensure the model was quantized with quark."):
+        with pytest.raises(ValueError, match=r"Model must have a 'quant_config' attribute if it is quantized with quark."):
             export_safetensors(
                 model=quant_model,
                 output_dir=tmpdir,

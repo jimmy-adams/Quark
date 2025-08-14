@@ -105,8 +105,8 @@ class SafetensorsExporter(BaseExporter):
             )
 
         # Validate that model has quant_config
-        if getattr(self.model, 'quant_config', None) is None:
-            raise ValueError("Model must have a 'quant_config' attribute. Ensure the model was quantized with quark.")
+        if getattr(self.model, 'quark_quantized', False) and getattr(self.model, 'quant_config', None) is None:
+            raise ValueError("Model must have a 'quant_config' attribute if it is quantized with quark.")
 
         # Validate model type
         if not is_transformers_available() or not isinstance(self.model, PreTrainedModel):
@@ -121,9 +121,8 @@ class SafetensorsExporter(BaseExporter):
 
     def _export_impl(self) -> None:
         """Export model to Safetensors format."""
-        # After quantization, we know quant_config is not None
-        quant_config = self.model.quant_config
-        assert quant_config is not None, "quant_config should not be None after quantization"
+        # Get quant_config from the model
+        quant_config = getattr(self.model, 'quant_config', None)
 
         # Create a copy of the model to avoid modifying the original
         original_config = self.model.config.__dict__.copy()
@@ -131,23 +130,25 @@ class SafetensorsExporter(BaseExporter):
         # Create temporary config objects for processing
         temp_json_config = JsonExporterConfig(weight_format=self.weight_format,
                                               pack_method=self.pack_method,
-                                              kv_cache_group=quant_config.kv_cache_group,
-                                              min_kv_scale=quant_config.min_kv_scale)
+                                              kv_cache_group=getattr(quant_config, 'kv_cache_group', []),
+                                              min_kv_scale=getattr(quant_config, 'min_kv_scale', 0.0))
 
-        # Parse quantization config
-        config_parser = QuantConfigParser(quant_config, temp_json_config)
+        if quant_config is not None:
+            # Parse quantization config
+            config_parser = QuantConfigParser(quant_config, temp_json_config)
 
-        # Prepare quantization configuration
-        quantization_config_dict = self._prepare_quantization_config(quant_config, temp_json_config, config_parser)
+            # Prepare quantization configuration
+            quantization_config_dict = self._prepare_quantization_config(quant_config, temp_json_config, config_parser)
 
-        # Update model config with quantization info
-        self.model.config.update({"quantization_config": quantization_config_dict})
+            # Update model config with quantization info
+            self.model.config.update({"quantization_config": quantization_config_dict})
 
         # Process model for export
         processor = ModelPostProcessor(self.model,
                                        temp_json_config,
                                        custom_mode=self.custom_mode,
-                                       output_quant=quant_config.global_quant_config.output_tensors is not None)
+                                       output_quant=quant_config is not None
+                                       and quant_config.global_quant_config.output_tensors is not None)
         processor.merge_scale()
         processed_model = processor.get_processed_model()
 
@@ -402,14 +403,14 @@ def export_safetensors(
             export_safetensors(model, export_path, custom_mode="quark", weight_format="real_quantized", pack_method="reorder")
     """
     # Get quant_config from the model
-    if getattr(model, 'quant_config', None) is None:
-        raise ValueError("Model must have a 'quant_config' attribute. Ensure the model was quantized with quark.")
+    if getattr(model, 'quark_quantized', False) and getattr(model, 'quant_config', None) is None:
+        raise ValueError("Model must have a 'quant_config' attribute if it is quantized with quark.")
 
     if custom_mode != "quark":
         logger.warning(
             f"The 'custom_mode' parameter is deprecated and will be removed in version 1.0. "
             f"Currently using custom_mode='{custom_mode}', but only 'quark' mode will be supported in the future. "
-            f"Please migrate to using custom_mode='quark'.", )
+            f"Please migrate to using custom_mode='quark'.")
 
     # Choose the appropriate exporter based on custom_mode
     if custom_mode == "quark":
