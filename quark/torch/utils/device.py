@@ -4,7 +4,7 @@
 #
 import os
 import torch
-from typing import Tuple
+from typing import Tuple, Optional
 from torch.distributed import device_mesh
 '''
 Reserved code
@@ -33,6 +33,30 @@ class TPDeviceManager():
     _tp_mesh = None
     _device = None
     _rank = None
+
+    @property
+    def tp_mesh(self) -> Optional[device_mesh.DeviceMesh]:
+        """Getter for the name attribute."""
+        return TPDeviceManager._tp_mesh
+
+    @tp_mesh.setter
+    def tp_mesh(self, mesh: device_mesh.DeviceMesh) -> None:
+        """Setter for the name attribute with validation."""
+        if not isinstance(mesh, device_mesh.DeviceMesh):
+            raise TypeError("Name must be a device_mesh.")
+        TPDeviceManager._tp_mesh = mesh
+
+    @property
+    def device(self) -> Optional[torch.device]:
+        """Getter for the name attribute."""
+        return TPDeviceManager._device
+
+    @device.setter
+    def device(self, device: torch.device) -> None:
+        """Setter for the name attribute with validation."""
+        if not isinstance(device, torch.device):
+            raise TypeError("Name must be a device_mesh.")
+        TPDeviceManager._device = device
 
     @staticmethod
     def tp_mesh_init() -> None:
