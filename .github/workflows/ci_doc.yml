@@ -9,6 +9,7 @@ on:
       - 'quark/**'
       - 'docs/**'
       - '**.rst'
+      - '**.ipynb'
   pull_request:
     branches:
       - 'release/**'
@@ -168,7 +169,7 @@ jobs:
           -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e QUARK_DOC_FAIL_ON_WARNINGS=1 \
-          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' && ! needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build }} \
+          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' && needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build == 'false' }} \
           rocm/pytorch bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ env.HARDWARE_TYPE }}"
       - name: Save branch name for deployment
         id: save_branch_name_for_deployment
