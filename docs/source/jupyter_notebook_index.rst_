@@ -3,3 +3,4 @@
    :caption: Tutorials
 
    tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb
+   tutorials/torch/diffusion_tutorial/diffusion_tutorial.ipynb
