@@ -546,6 +546,7 @@ class Uint4PerGroupSpec(DataTypeSpec):
     ch_axis: Optional[int] = None
     is_dynamic: Optional[bool] = None
     scale_type: Optional[str] = None
+    round_method: Optional[str] = "half_even"
     group_size: Optional[int] = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
@@ -553,7 +554,7 @@ class Uint4PerGroupSpec(DataTypeSpec):
                                 observer_cls=PerGroupMinMaxObserver,
                                 symmetric=self.symmetric,
                                 scale_type=get_scale_type(self.scale_type),
-                                round_method=RoundType.half_even,
+                                round_method=get_round_method(self.round_method),
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,
@@ -719,6 +720,7 @@ class Int4PerGroupSpec(DataTypeSpec):
     ch_axis: Optional[int] = None
     is_dynamic: Optional[bool] = None
     scale_type: Optional[str] = None
+    round_method: Optional[str] = "half_even"
     group_size: Optional[int] = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
@@ -726,7 +728,7 @@ class Int4PerGroupSpec(DataTypeSpec):
                                 observer_cls=PerGroupMinMaxObserver,
                                 symmetric=self.symmetric,
                                 scale_type=get_scale_type(self.scale_type),
-                                round_method=RoundType.half_even,
+                                round_method=get_round_method(self.round_method),
                                 qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 is_dynamic=self.is_dynamic,

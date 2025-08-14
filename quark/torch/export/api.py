@@ -38,8 +38,9 @@ from quark.shares.utils.import_utils import is_transformers_available, is_accele
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.export.safetensors import _load_weights_from_safetensors
 from quark.torch.export.utils import _untie_parameters, _build_quantized_model, _handle_multi_device_loading, _convert_quantized_model
-from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf, insert_quant_info_from_gguf
 
+if is_gguf_available_and_version_0_6_0():
+    from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf, insert_quant_info_from_gguf
 if is_transformers_available():
     from transformers import PreTrainedModel
 if is_accelerate_available():
