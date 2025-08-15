@@ -16,6 +16,7 @@ import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
 from quark.onnx.quantization.config.config import Config
+from quark.shares.data_type import DataType
 from quark.onnx.quantize import quantize_static, quantize_dynamic
 from quark.onnx.quant_utils import recursive_update
 from .config.algorithm import AlgoConfig, SmoothQuantConfig, CLEConfig, AutoMixprecisionConfig, AdaRoundConfig, AdaQuantConfig, QuarotConfig, _algo_flag
@@ -75,6 +76,8 @@ class ModelQuantizer:
                        model_output: Optional[Union[str, Path]] = None,
                        calibration_data_reader: Optional[CalibrationDataReader] = None,
                        calibration_data_path: Optional[str] = None,
+                       activation_type: Optional[DataType] = None,
+                       weight_type: Optional[DataType] = None,
                        algorithms: Optional[List[AlgoConfig]] = None) -> Optional[onnx.ModelProto]:
         """
         Quantizes the given ONNX model and saves the output to the specified path or returns a ModelProto.
@@ -82,6 +85,8 @@ class ModelQuantizer:
         :param Union[str, Path, onnx.ModelProto] model_input: Path to the input ONNX model file or a ModelProto.
         :param Optional[Union[str, Path]] model_output: Path where the quantized ONNX model will be saved. Defaults to ``None``, in which case the model is not saved but the function returns a ModelProto.
         :param Union[CalibrationDataReader, None] calibration_data_reader: Data reader for model calibration. Defaults to ``None``.
+        :param DataType[ActivationType] activation_type: DataType of activation like Int8, Int16 and BFloat16. Defaults to ``None``.
+        :param DataType[WeightType] weight_type: DataType of weight like Int8, Int16 and BFloat16. Defaults to ``None``.
         :param List[AlgoConfig] algorithms: List of algorithms like CLE, SmoothQuant and AdaRound. Defaults to ``None``.
 
         :return: ``None``
@@ -89,6 +94,11 @@ class ModelQuantizer:
         algorithms = algorithms or []
         if isinstance(model_input, (str, Path)) and not os.path.exists(model_input):
             raise FileNotFoundError(f"Input model file {model_input} does not exist.")
+
+        if isinstance(activation_type, DataType):
+            self.config.activation_type = activation_type.map_onnx_format
+        if isinstance(weight_type, DataType):
+            self.config.weight_type = weight_type.map_onnx_format
 
         if not self.config.use_dynamic_quant:
             for algo in algorithms:
