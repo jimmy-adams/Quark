@@ -5,7 +5,7 @@
 
 from quark.torch.quantization.config.config import QuaRotConfig
 
-from testing_utils import assert_non_destructive_transform
+from testing_algorithms_utils import assert_non_destructive_transform
 
 def test_non_destructive_transform():
     # scaling_layers taken from quarot_config.json in quark examples.

@@ -9,7 +9,7 @@ import torch.nn as nn
 from quark.torch.algorithm.rotation.rotation_utils import rotate_out_channels
 from quark.torch.quantization.config.config import RotationConfig
 
-from testing_utils import assert_non_destructive_transform
+from testing_algorithms_utils import assert_non_destructive_transform
 
 def test_rotate_out_channels():
     # Create a Linear layer with bias
