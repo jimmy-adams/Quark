@@ -231,10 +231,10 @@ class CustomSafetensorsExporter(SafetensorsExporter):
 class OnnxExporter(BaseExporter):
     """Exporter for ONNX format."""
 
-    def __init__(self, model: torch.nn.Module, output_dir: Path, input_args: Union[torch.Tensor, Tuple[float]],
-                 opset_version: Optional[int], input_names: List[str], output_names: List[str], verbose: bool,
-                 do_constant_folding: bool, operator_export_type: torch.onnx.OperatorExportTypes,
-                 uint4_int4_flag: bool) -> None:
+    def __init__(self, model: torch.nn.Module, output_dir: Path, input_args: Tuple[Any,
+                                                                                   ...], opset_version: Optional[int],
+                 input_names: List[str], output_names: List[str], verbose: bool, do_constant_folding: bool,
+                 operator_export_type: torch.onnx.OperatorExportTypes, uint4_int4_flag: bool) -> None:
         super().__init__()
         # Declare attributes that will be set by _export method
 
@@ -432,7 +432,7 @@ def export_safetensors(
 def export_onnx(
     model: torch.nn.Module,
     output_dir: Union[str, Path],
-    input_args: Union[torch.Tensor, Tuple[float]],
+    input_args: Tuple[Any, ...],
     opset_version: Optional[int] = None,
     input_names: List[str] = [],
     output_names: List[str] = [],

@@ -170,8 +170,7 @@ class FxGraphQuantizer(ModelQuantizer):
 
         return model.eval()
 
-    def export_onnx_model(self, model: GraphModule, input_args: Union[torch.Tensor, Tuple[float]],
-                          export_dir: Path) -> None:
+    def export_onnx_model(self, model: GraphModule, input_args: Tuple[Any, ...], export_dir: Path) -> None:
         # Step 7 post quant optimize
         freezed_model = self._optimization_befor_export(model)
         export_onnx(model=freezed_model, output_dir=str(export_dir), input_args=input_args)
