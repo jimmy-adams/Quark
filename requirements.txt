@@ -1,4 +1,5 @@
 evaluate
+joblib
 ninja
 numpy<=2.1.3
 onnx>=1.16.0

@@ -32,6 +32,7 @@ AlignPool
 AlignReshape
 AlignSlice
 AlignTranspose
+algo
 amd
 apis
 APL
@@ -99,6 +100,7 @@ CLEScaleAppendBias
 CLESteps
 CLETotalLayerDiffThreshold
 cls
+CmaEs
 cnn
 CohereForAI
 concat
@@ -201,6 +203,8 @@ facebook
 FakeQuantize
 faq
 FastFinetune
+Fastft
+fastft
 fc
 FID
 finetune
@@ -347,9 +351,11 @@ npu
 NPU
 NPULimitationCheck
 NPY
+NSGAII
 num
 NumBatches
 NumIterations
+NumIterLR
 numpy
 NumTarget
 oga
@@ -420,6 +426,7 @@ QFloat
 QInt
 QK
 QKV
+QMC
 QMX
 QOperator
 qs
@@ -532,6 +539,7 @@ toc
 toctree
 TODO
 toolkits
+TPE
 TQT
 typedef
 uint

@@ -14,6 +14,8 @@ import random
 import time
 import logging
 import numpy as np
+from joblib import Parallel, delayed  # type: ignore
+from functools import partial
 from typing import Union, Optional, Any, Dict, Tuple
 
 import onnxruntime as ort
@@ -366,6 +368,13 @@ class AutoSearchConfig:
     # for two_stage_search
     # 1. find the best config for Calibration; 2. find the best the config for FastFinetune based the best Calibration config
     two_stage_search: bool = False
+    # for advanced_fastft_search
+    advanced_fastft_search: bool = False
+    advanced_fastft_params: Dict[str, Any] = {"sampler_algo": "TPE", "direction": "minimize", "n_trials": 10}
+    # for parallel computation. this function only be supported for advanced_fastft_search right now
+    # parallel computation for original search and two_stage_search is on the way.
+    n_jobs: int = 2
+    search_devices: str = "cuda:0,1"
 
     search_stop_condition: dict[str, Any] = {
         "find_n_candidates": 1e3,
@@ -438,9 +447,9 @@ class SearchSpace():
         Because the search space is in difference levels, so we need to split the level of the search space.
     """
 
-    def __init__(self, conf: Dict[str, Any]) -> None:
+    def __init__(self, conf: Dict[str, Any], logger: logging.Logger = logger_config()) -> None:
         self.raw_search_space: dict[str, Any] = conf
-
+        self.logger = logger
         self.all_configs: list[dict[str, str]] = []
         self.all_spaces: list[Any] = []
 
@@ -459,19 +468,19 @@ class SearchSpace():
         if len(self.level1_space_config) > 0:
             for level1_key in self.level1_space_config.keys():
                 if level1_key not in Level1_config_keys:
-                    print(
+                    self.logger.info(
                         f"{level1_key} is not supported yet or your input config is wrong! Please check it! And this setting will be ignored!"
                     )
         if len(self.level2_space_config) > 0:
             for level2_key in self.level2_space_config.keys():
                 if level2_key not in Level2_config_keys:
-                    print(
+                    self.logger.info(
                         f"{level2_key} is not supported yet or your input config is wrong! Please check it! And this setting will be ignored!"
                     )
         if len(self.level3_space_config) > 0:
             for level3_key in self.level3_space_config.keys():
                 if level3_key not in Level3_config_keys:
-                    print(
+                    self.logger.info(
                         f"{level3_key} is not supported yet or your input config is wrong! Please check it! And this setting will be ignored!"
                     )
 
@@ -591,20 +600,20 @@ class SearchSpace():
         valid_flag = True
         if base_item not in base_config.keys():
             valid_flag = False
-            print(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
+            self.logger.info(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
         elif base_item in base_config.keys() and base_config[base_item] != verify_standard:
             valid_flag = False
-            print(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
+            self.logger.info(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
         return valid_flag
 
     def verify_one_config(self, verify_item: str, verify_config: Dict[str, Any], base_item: str,
                           base_config: Dict[str, Any], verify_standard: Any) -> Dict[str, Any]:
         if verify_item in verify_config.keys():
             if base_item not in base_config.keys():
-                print(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
+                self.logger.info(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
                 del verify_config[verify_item]
             elif base_item in base_config.keys() and base_config[base_item] != verify_standard:
-                print(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
+                self.logger.info(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
                 del verify_config[verify_item]
         return verify_config
 
@@ -665,7 +674,8 @@ class SearchSpace():
             if item_config_l1 not in valid_configs:
                 valid_configs.append(item_config_l1)
 
-        print(f"The invalid configs ratio is {len(self.all_configs) - len(valid_configs)} / {len(self.all_configs)}")
+        self.logger.info(
+            f"The invalid configs ratio is {len(self.all_configs) - len(valid_configs)} / {len(self.all_configs)}")
 
         return valid_configs
 
@@ -705,6 +715,10 @@ class AutoSearch():
             "search_stop_condition",
             "search_evaluator",
             "two_stage_search",
+            "advanced_fastft_search",
+            "advanced_fastft_params",
+            "n_jobs",
+            "search_devices",
         ]
 
         # Fill in missing or None fields with values from the default config
@@ -762,7 +776,7 @@ class AutoSearch():
         if "crypto_mode" in search_space_config.keys():
             self.logger.warning("crypto_mode has not been supported! Please set it False and try it again!")
             raise NotImplementedError("crypo_mode has not been suppoted in Auto search!")
-        search_space = SearchSpace(search_space_config)
+        search_space = SearchSpace(search_space_config, self.logger)
         all_configs = search_space.get_all_configs()
         del search_space
         return all_configs
@@ -777,7 +791,7 @@ class AutoSearch():
                 f"{self.auto_search_config.search_algo} is not supported yet! return grid_search method!")
             return input_idxs
 
-    def runner(self, one_config: Dict[str, Any]) -> None:
+    def runner(self, one_config: Dict[str, Any]) -> float:
         # step 1: set the search config to the self.config
         temp_level1_config, temp_level2_config, temp_level3_config = split_config_levels(one_config)
         level1_keys = list(temp_level1_config.keys())
@@ -799,21 +813,102 @@ class AutoSearch():
                 self.config.global_quant_config.extra_options["FastFinetune"][temp_level3_key] = temp_level3_config[
                     temp_level3_key]
 
-        # step2: change the config and run
+        self.logger.info(f"Executing search {self.iterations} with config {one_config}")
+        diff = self.quantize_one_time(quant_one_time_param=[self.iterations, -1])
+        self.iterations += 1
+        return diff
+
+    def two_stage_search(self, ) -> Dict[Any, Any]:
+        # step 1: split all_configs into twp parts, stage1_configs, stage2_configs
+        stage1_configs = []
+        stage2_configs = []
+        for one_config in self.all_configs:
+            temp_level1_config, temp_level2_config, temp_level3_config = split_config_levels(one_config)
+            # In stage 1, bypass the include_fast_ft
+            temp_level1_config["include_fast_ft"] = False
+            if temp_level2_config != {}:
+                temp_level1_config["extra_options"] = temp_level2_config
+            stage1_configs.append(temp_level1_config)
+
+            if temp_level3_config not in stage2_configs:
+                stage2_configs.append(temp_level3_config)
+
+        self.logger.info(
+            f"Two stage search: stage1 iterations {len(stage1_configs)}, stage2 iterations {len(stage2_configs)}")
+
+        # step 2: search the best stage1_config and record it
+        self.searched_space = {}
+        self.logger.info("Start stage one searching...")
+        for item in stage1_configs:
+            self.runner(item)
+        min_item = min(self.searched_space.items(), key=lambda item: item[1])
+        min_index = min_item[0]
+        best_calib_config = stage1_configs[min_index]
+        # In stage 2, activate the include_fast_ft
+        best_calib_config["include_fast_ft"] = True
+
+        # step 3: merge the best stage1_config into stage2_configs
+        best_level1_config, best_level2_config, _ = split_config_levels(best_calib_config)
+        valid_stage2_configs = []
+        for item in stage2_configs:
+            one_valid_config = best_level1_config
+            if best_level2_config != {}:
+                one_valid_config["extra_options"] = best_level2_config
+            else:
+                one_valid_config["extra_options"] = {}
+
+            one_valid_config["extra_options"]["FastFinetune"] = item
+            valid_stage2_configs.append(copy.deepcopy(one_valid_config))
+
+        # step 4: run the stage2_configs which merged with the best stage1_config
+        self.searched_space = {}
+        self.iterations = 0
+        self.logger.info("Start stage two searching...")
+        for item in valid_stage2_configs:
+            self.runner(item)
+
+        min_index = 0
+        min_diff = 1e6
+        for key, val in self.searched_space.items():
+            if val < min_diff:
+                min_index = key
+                min_diff = val
+        best_config = valid_stage2_configs[min_index]
+        return best_config
+
+    def include_two_stage_config(self, ) -> bool:
+        include_two_stage_config = False
+        include_stage_one_config = False
+        include_stage_two_config = False
+        for one_item in self.all_configs:
+            l1_config, l2_config, l3_config = split_config_levels(one_item)
+            if l1_config != {} or l2_config != {}:
+                include_stage_one_config = True
+            if l3_config != {}:
+                include_stage_two_config = True
+            if include_stage_one_config and include_stage_two_config:
+                include_two_stage_config = True
+                break
+        return include_two_stage_config
+
+    def quantize_one_time(self, quant_one_time_param: list[Any] = [0, -1]) -> float:
+        iteration_num = quant_one_time_param[0]
+        device_number = quant_one_time_param[1]
+        # change the config and run
         quantize_start_time = time.time()
         self.calibration_data_reader.reset_iter()
         self.quantizer.config = self.config.global_quant_config
-        temp_output_path = os.path.join(self.cache_dir, f"iter_{self.iterations}.onnx")
+        temp_output_path = os.path.join(self.cache_dir, f"iter_{iteration_num}.onnx")
         self.quantizer.quantize_model(self.model_input, temp_output_path, self.calibration_data_reader)
         quantize_end_time = time.time()
 
         quantize_time_consumed = quantize_end_time - quantize_start_time
         self.time_consumed += quantize_time_consumed
 
-        # step 3: evalute the quantized model and decide if remove it and log it
+        # evalute the quantized model and decide if remove it and log it
         if self.auto_search_config.search_evaluator is None:
             prefix = "model_output"
-            quantized_model_res_path = os.path.join(self.cache_dir, "quantized_" + prefix)
+            quantized_model_res_path = os.path.join(self.cache_dir, "quantized_" + prefix + str(device_number))
             if not os.path.exists(quantized_model_res_path):
                 os.makedirs(quantized_model_res_path)
             self.quantized_model_output = self.evaluator(temp_output_path,
@@ -824,13 +919,13 @@ class AutoSearch():
             self.quantized_model_output = self.evaluator(temp_output_path)
 
         if self.auto_search_config.search_evaluator is None:
-            self.logger.info(f"config_index:{self.iterations}")
+            self.logger.info(f"config_index:{iteration_num}")
         else:
-            self.logger.info(f"config_index:{self.iterations}, custom metric:{self.quantized_model_output}")
-        self.logger.info(f"config: {one_config}")
+            self.logger.info(f"config_index:{iteration_num}, custom metric:{self.quantized_model_output}")
         self.logger.info(f"quantized time consumed:{quantize_time_consumed}s")
 
         # step 4: calculate the metric difference
+        diff: float = 99999.0
         if self.auto_search_config.search_evaluator is None:
             diffs = []
             fp_output_files = os.listdir(self.base_model_output)
@@ -851,102 +946,168 @@ class AutoSearch():
 
         self.logger.info(
             f"{metric_name} distance is:{diff}, with tolerance:{self.auto_search_config.search_metric_tolerance}")
-        self.searched_space[self.iterations] = diff
+        self.searched_space[iteration_num] = diff
 
-        # step 5: judge the tolerance
         if diff <= self.auto_search_config.search_metric_tolerance:
-            save_output_path = os.path.join(self.output_dir, f"iter_{self.iterations}.onnx")
+            save_output_path = os.path.join(self.output_dir, f"iter_{iteration_num}.onnx")
             shutil.move(temp_output_path, save_output_path)
             temp_one_candidate = {
-                "config_index": self.iterations,
+                "config_index": iteration_num,
                 "difference": diff,
                 "model_path": save_output_path,
-                "config": one_config
             }
             self.candidates.append(temp_one_candidate)
         else:
             os.remove(temp_output_path)
 
-        # step 6: rebase the config
         self.config = self.config_backup
 
-    def two_stage_search(self, ) -> Dict[Any, Any]:
-        # step 1: split all_configs into twp parts, stage1_configs, stage2_configs
-        stage1_configs = []
-        stage2_configs = []
-        for one_config in self.all_configs:
-            temp_level1_config, temp_level2_config, temp_level3_config = split_config_levels(one_config)
-            if temp_level1_config == {} and temp_level2_config != {}:
-                stage1_configs.append(temp_level2_config)
-            elif temp_level1_config != {} and temp_level2_config == {}:
-                stage1_configs.append(temp_level1_config)
-            elif temp_level1_config != {} and temp_level2_config != {}:
-                temp_level1_config["extra_options"] = temp_level2_config
-                stage1_configs.append(temp_level1_config)
+        return diff
 
-            stage2_configs.append(temp_level3_config)
+    def objective(self, trial: Any, quant_one_time_param: list[Any] = [0, -1]) -> float:
+        stage_name = "FastFinetune"
+        advanced_fastfinetune_keys = ['NumIterations', 'LearningRate']
+        if self.min_num_iter is not None and self.max_num_iter is not None:
+            num_iters = trial.suggest_int(advanced_fastfinetune_keys[0], self.min_num_iter, self.max_num_iter, step=1e3)
+        if self.min_lr is not None and self.max_lr is not None:
+            # TODO: validate it on a lot of real experiments
+            # optuna can sample values logarithmically. log is a flag to sample the value from the log domain or not.
+            lr = trial.suggest_float(advanced_fastfinetune_keys[1], self.min_lr, self.max_lr, log=True)
 
-        # step 2: search the best stage1_config and record it
-        self.searched_space = {}
-        print("Start stage one searching...")
-        for item in stage1_configs:
-            self.runner(item)
-            self.iterations += 1
-        min_item = min(self.searched_space.items(), key=lambda item: item[1])
-        min_index = min_item[0]
-        best_calib_config = stage1_configs[min_index]
+        if stage_name not in self.config.global_quant_config.extra_options.keys():
+            self.config.global_quant_config.extra_options[stage_name] = {}
 
-        # step 3: merge the best stage1_config into stage2_configs
-        best_level1_config, best_level2_config, best_level3_config = split_config_levels(best_calib_config)
-        valid_stage2_configs = []
-        for item in stage2_configs:
-            one_valid_config = {}
-            if best_level1_config != {}:
-                one_valid_config = best_level1_config
-            if best_level2_config != {}:
-                one_valid_config["extra_options"] = best_level2_config
-            else:
-                one_valid_config["extra_options"] = {}
-            if best_level3_config != {}:
-                print(f"Wrong config for stage1 search:{best_calib_config}")
-            one_valid_config["extra_options"]["FastFinetune"] = item
-            valid_stage2_configs.append(copy.deepcopy(one_valid_config))
+        if self.min_num_iter is not None and self.max_num_iter is not None:
+            self.config.global_quant_config.extra_options[stage_name][advanced_fastfinetune_keys[0]] = num_iters
+        if self.min_lr is not None and self.max_lr is not None:
+            self.config.global_quant_config.extra_options[stage_name][advanced_fastfinetune_keys[1]] = lr
 
-        # step 4: run the stage2_configs which merged with the best stage1_config
-        self.searched_space = {}
-        self.iterations = 0
-        print("Start stage two searching...")
-        for item in valid_stage2_configs:
-            self.runner(item)
-            self.iterations += 1
+        # add support for cuda
+        device_number = quant_one_time_param[1]
+        if device_number >= 0:
+            self.config.global_quant_config.extra_options[stage_name]["InferDevice"] = f"cuda:{device_number}"
+            self.config.global_quant_config.extra_options[stage_name]["OptimDevice"] = f"cuda:{device_number}"
 
-        min_index = 0
-        min_diff = 1e6
-        for key, val in self.searched_space.items():
-            if val < min_diff:
-                min_index = key
-                min_diff = val
-        best_config = valid_stage2_configs[min_index]
-        return best_config
+        quant_diff = self.quantize_one_time(quant_one_time_param)
+        return quant_diff
 
-    def include_two_stage_config(self, ) -> bool:
-        include_two_stage_config = False
-        include_stage_one_config = False
-        include_stage_two_config = True
-        for one_item in self.all_configs:
-            l1_config, l2_config, l3_config = split_config_levels(one_item)
-            if l1_config != {} or l2_config != {}:
-                include_stage_one_config = True
-            if l3_config != {}:
-                include_stage_two_config = True
-            if include_stage_one_config and include_stage_two_config:
-                include_two_stage_config = True
+    def create_objective(self, quant_one_param: list[Any] = [[0, -1]]) -> Any:
+        return partial(self.objective, quant_one_time_param=quant_one_param)
+
+    def optimize_parallel(self, quant_one_param: list[Any] = [[0, -1]]) -> Any:
+        try:
+            import optuna  # type: ignore
+        except Exception as e:
+            self.logger.warning("Please install optuna before using advanced_fastft_search!")
+        # TODO apply pruner to speedup the process
+        sampler_algo = self.auto_search_config.advanced_fastft_params.get("sampler_algo", "TPE")
+        direction = self.auto_search_config.advanced_fastft_params.get("direction", "minimize")
+        sampler_dict = {
+            "TPE": optuna.samplers.TPESampler(),
+            "Random": optuna.samplers.RandomSampler(),
+            "CmaEs": optuna.samplers.CmaEsSampler(),
+            "GPS": optuna.samplers.GPSampler(),
+            "NSGAII": optuna.samplers.NSGAIISampler(),
+            "QMC": optuna.samplers.QMCSampler(),
+            # these two sampler not supported yet which need extral params
+            # "Grid": optuna.samplers.GridSampler(),
+            # "PartialFixed":optuna.samplers.PartialFixedSampler(),
+        }
+        if sampler_algo not in list(sampler_dict.keys()):
+            self.logger.warning(f"{sampler_algo} is not supported yet! TPE will be set as the sampler_algo.")
+            sampler_algo = "TPE"
+
+        optuna_sampler = sampler_dict[sampler_algo]
+        study = optuna.create_study(direction=direction, sampler=optuna_sampler)
+        objective_with_extra_param = self.create_objective(quant_one_param)
+        study.optimize(objective_with_extra_param, n_trials=1)
+        return study
+
+    def fastft_search(self, ) -> Any:
+        l1_param, l2_param, l3_param = split_config_levels(self.auto_search_config.search_space)
+        num_iterations_name = 'NumIterations'
+        lr_name = 'LearningRate'
+        advanced_fastfinetune_keys = [num_iterations_name, lr_name]
+        l3_param_keys = list(l3_param.keys())
+        if l1_param != {} or l2_param != {}:
+            self.logger.warning("Advanced_fastft_search only support to search FastFinetune parameters!")
+        flag_support_l3_keys = True
+        for key in l3_param_keys:
+            if key not in advanced_fastfinetune_keys:
+                flag_support_l3_keys = False
                 break
-        return include_two_stage_config
+        if flag_support_l3_keys:
+            advanced_fastfinetune_keys = l3_param_keys
+        else:
+            raise NotImplementedError(f"Your search space {l3_param} are not supported in advanced_fastft_search!")
 
-    def search_model(self, ) -> list[Dict[str, Any]]:
+        # suport one of and both ["NumIterations", "LearningRate"]
+        if num_iterations_name in advanced_fastfinetune_keys:
+            self.min_num_iter = min(l3_param.get(num_iterations_name, [1e3]))
+            self.max_num_iter = max(l3_param.get(num_iterations_name, [1e5]))
+        else:
+            self.min_num_iter = None
+            self.max_num_iter = None
+        if lr_name in advanced_fastfinetune_keys:
+            self.min_lr = min(l3_param.get(lr_name, [1e-7]))
+            self.max_lr = max(l3_param.get(lr_name, [1e-3]))
+        else:
+            self.min_lr = None
+            self.max_lr = None
+
+        n_trials = self.auto_search_config.advanced_fastft_params.get("n_trials", 10)
+        n_jobs = self.auto_search_config.n_jobs
+
+        if "cuda:" in self.auto_search_config.search_devices:
+            device_numbers = self.auto_search_config.search_devices.split(":")[1].split(",")
+            device_numbers = [int(item) for item in device_numbers]
+        else:
+            device_numbers = [-1 * i for i in range(n_jobs)]
+
+        if n_jobs != len(device_numbers):
+            n_jobs = len(device_numbers)
+            self.logger.warning(
+                f"n_jobs {n_jobs} is not equal to len({self.auto_search_config.search_devices})! We force n_jobs = len(search_devices)!"
+            )
+
+        # Consider the situation: n_jobs > 1 and base quant_config OptimDevice:"cuda:0"
+        if n_jobs > 1 and "cuda:" in self.auto_search_config.search_devices:
+            self.logger.warning(
+                f"When set n_jobs > 1 and search_devices is {self.auto_search_config.search_devices}, OptimDevice in quant_config lose its function!"
+            )
+        if n_trials < n_jobs:
+            n_jobs = n_trials
+
+        trial_params = []
+        for i in range(n_trials):
+            device_num = device_numbers[i % len(device_numbers)]
+            trial_params.append([i, device_num])
+
+        studies = Parallel(n_jobs=n_jobs)(delayed(self.optimize_parallel)(quant_one_param)
+                                          for quant_one_param in trial_params)
+
+        best_study = min(studies, key=lambda s: s.best_value)
+        self.logger.info(f"Best trial: {best_study.best_trial.params}")
+        return best_study.best_trial.params
+
+    def process_joint_param(self, all_configs: list[Dict[str, Any]]) -> list[Dict[str, Any]]:
+        numiter_lr_key = "NumIterLR"
+        numiter = "NumIterations"
+        lr = "LearningRate"
+        results = []
+        for item_config in all_configs:
+            _, _, l3_conf = split_config_levels(item_config)
+            if numiter_lr_key in l3_conf.keys():
+                item_config["extra_options"]["FastFinetune"][numiter] = l3_conf[numiter_lr_key][0]
+                item_config["extra_options"]["FastFinetune"][lr] = l3_conf[numiter_lr_key][1]
+                del item_config["extra_options"]["FastFinetune"][numiter_lr_key]
+            results.append(item_config)
+        return results
+
+    def search_model(self, ) -> Any:
         # step 1: get all configs
         all_configs = self.all_configs
+        all_configs = self.process_joint_param(all_configs)
 
         #  step 2: get the baseline metric
         if self.auto_search_config.search_evaluator is None:
@@ -962,14 +1123,31 @@ class AutoSearch():
             self.base_model_output = self.evaluator(self.model_input)
             self.logger.info(f"float model baseline metric:{self.base_model_output}")
 
-        # TODO: judge stage1 config or stage2 config is empty or not and go on to use two_stage_search
-        if self.auto_search_config.two_stage_search and self.include_two_stage_config():
+        if self.auto_search_config.two_stage_search:
+            # Force include_fast_ft to be true
+            self.config.global_quant_config.include_fast_ft = True
+            if not self.include_two_stage_config():
+                raise NotImplementedError("Input search space does not include two stage configs!")
             try:
                 two_stage_res = self.two_stage_search()
-                print(f"Two stage search result is:{two_stage_res}")
+                self.logger.info(f"Two stage search result is:{two_stage_res}")
+
+                if self.auto_search_config.search_evaluator is None:
+                    shutil.rmtree(fp_model_res_path)
+
                 return [two_stage_res]
             except Exception as e:
-                print("Two stage search failed, {e}! Continue one stage search...")
+                self.logger.info("Two stage search failed, {e}! Continue one stage search...")
+
+        if self.auto_search_config.advanced_fastft_search:
+            # Force include_fast_ft to be True
+            self.config.global_quant_config.include_fast_ft = True
+            search_config = self.fastft_search()
+
+            if self.auto_search_config.search_evaluator is None:
+                shutil.rmtree(fp_model_res_path)
+
+            return search_config
 
         # step 3: use sampler to sample the configs
         all_configs = self.sampler(all_configs)
@@ -991,7 +1169,6 @@ class AutoSearch():
         while not stop_flag:
             # set the initial data reader and run the config
             self.runner(all_configs[self.iterations])
-            self.iterations += 1
 
             # stop condition list
             if self.iterations == len(all_configs):
