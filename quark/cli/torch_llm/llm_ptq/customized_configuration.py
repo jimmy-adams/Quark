@@ -96,7 +96,6 @@ FP8_PER_TENSOR_SPEC_DYNAMIC = FP8E4M3PerTensorSpec(observer_method="min_max", is
 INT4_PER_TENSOR_SPEC = Int4PerTensorSpec(observer_method="min_max",
                                          symmetric=True,
                                          scale_type="float",
-                                         round_method="half_even",
                                          is_dynamic=False).to_quantization_spec()
 
 INT8_PER_CHANNEL_SPEC = Int8PerChannelSpec(symmetric=True,
@@ -107,7 +106,6 @@ INT8_PER_CHANNEL_SPEC = Int8PerChannelSpec(symmetric=True,
 
 UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(symmetric=False,
                                               scale_type="float",
-                                              round_method="half_even",
                                               ch_axis=1,
                                               is_dynamic=False,
                                               group_size=128).to_quantization_spec()
@@ -179,14 +177,12 @@ INT4_PER_CHANNEL_ASYM_SPEC = Int4PerChannelSpec(symmetric=False,
 
 INT4_PER_GROUP_ASYM_SPEC = Int4PerGroupSpec(symmetric=False,
                                             scale_type="float",
-                                            round_method="half_even",
                                             ch_axis=1,
                                             is_dynamic=False,
                                             group_size=128).to_quantization_spec()
 
 UINT4_PER_GROUP_SYM_SPEC = Uint4PerGroupSpec(symmetric=True,
                                              scale_type="float",
-                                             round_method="half_even",
                                              ch_axis=1,
                                              is_dynamic=False,
                                              group_size=128).to_quantization_spec()
@@ -422,7 +418,6 @@ INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(symmetric=True,
                                            is_dynamic=False).to_quantization_spec()
 INT4_PER_GROUP_SYM_SPEC = Int4PerGroupSpec(symmetric=True,
                                            scale_type="float",
-                                           round_method="half_even",
                                            ch_axis=1,
                                            is_dynamic=False,
                                            group_size=128).to_quantization_spec()
