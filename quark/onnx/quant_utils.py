@@ -3054,6 +3054,8 @@ def create_tmp_dir(prefix: str) -> tempfile.TemporaryDirectory[str]:
                     abs_path = os.getcwd()
                 else:
                     abs_path = os.path.join(os.getcwd(), TMP_DIR)
+            else:
+                abs_path = TMP_DIR
             # Add this line to valid the provided path, and create a such dir just in case if the use forgets to do so
             os.makedirs(abs_path, exist_ok=True)
             cache_dir = tempfile.TemporaryDirectory(prefix=prefix, dir=abs_path, ignore_cleanup_errors=True)
@@ -3062,7 +3064,7 @@ def create_tmp_dir(prefix: str) -> tempfile.TemporaryDirectory[str]:
                 f"Fall back to your system tmp directory because failed to locate your specified tmp directory {TMP_DIR}, due to {e}."
             )
     if cache_dir is None:
-        cache_dir = tempfile.TemporaryDirectory(prefix=prefix)
+        cache_dir = tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True)
     return cache_dir
 
 
