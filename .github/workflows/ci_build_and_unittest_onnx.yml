@@ -6,16 +6,17 @@ on:
       - 'release/**'
       - 'main'
     paths:
+      - '.github/workflows/_ci_build_and_unittest.yml'
+      - '.github/workflows/ci_build_and_unittest_onnx.yml'
       - 'quark/onnx/**'
       - 'quark/shares/**'
       - 'quark/__init__.py'
-      - 'test/test_for_onnx/**'
-      - 'test/requirements.txt'
-      - 'test/setup.cfg'
-      - 'test/unit_test.sh'
+      - 'test/**'
       - 'pyproject.toml'
       - 'requirements.txt'
       - 'setup.py'
+    paths-ignore:
+      - 'test/test_for_torch/**'
   workflow_dispatch:
 
 concurrency:
