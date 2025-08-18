@@ -11,6 +11,7 @@ from quark.shares.utils.testing_utils import require_torch_cuda, torch_device
 
 DEFAULT_QAT_INT8_PER_CHANNEL_SPEC_LSQ_WEIGHT = QuantizationSpec(
     dtype=Dtype.int8,
+    qscheme=QSchemeType.per_channel,
     ch_axis=1,
     observer_cls=LSQObserver,
     symmetric=True,
@@ -43,3 +44,7 @@ def test_lsq_FakeQuantize():
     loss = torch.nn.CrossEntropyLoss()(output1, output1)
     loss.backward()
     output3 = lsq_quantizer_input(data)
+
+
+if __name__ == "__main__":
+    test_lsq_FakeQuantize()

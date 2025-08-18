@@ -170,13 +170,13 @@ OCP_MXFP8_STATIC_SPEC = OCP_MXFP8E4M3Spec(ch_axis=-1,
 OCP_MXFP8_DYNAMIC_SPEC = OCP_MXFP8E4M3Spec(ch_axis=-1,
                                            is_dynamic=True).to_quantization_spec()
 
-W_BFP16_SPEC = BFP16Spec(is_dynamic=False, ch_axis=-1).to_quantization_spec()
+W_BFP16_SPEC = BFP16Spec(ch_axis=-1).to_quantization_spec()
 
-A_BFP16_SPEC = BFP16Spec(is_dynamic=True, ch_axis=-1).to_quantization_spec()
+A_BFP16_SPEC = BFP16Spec(ch_axis=-1).to_quantization_spec()
 
-W_MX6_SPEC = MX6Spec(ch_axis=-1, block_size=32, is_dynamic=False).to_quantization_spec()
+W_MX6_SPEC = MX6Spec(ch_axis=-1, block_size=32).to_quantization_spec()
 
-A_MX6_SPEC = MX6Spec(ch_axis=-1, block_size=32, is_dynamic=True).to_quantization_spec()
+A_MX6_SPEC = MX6Spec(ch_axis=-1, block_size=32).to_quantization_spec()
 
 # Data type spec for testing, not applied on the specific backend
 UINT8_PER_TENSOR_SPEC = Uint8PerTensorSpec(observer_method="min_max",
@@ -341,7 +341,7 @@ def FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format="e8m0", scale_calculati
                                is_dynamic=is_dynamic).to_quantization_spec()
 
 # BFloat16 config
-BFP16_PER_GROUP_SYM_SPEC = BFP16Spec(is_dynamic=True, ch_axis=-1).to_quantization_spec()
+BFP16_PER_GROUP_SYM_SPEC = BFP16Spec(ch_axis=-1).to_quantization_spec()
 
 
 # Float16 config

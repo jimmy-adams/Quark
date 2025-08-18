@@ -2,13 +2,17 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-
-from quark.torch.quantization.observer.observer import UniformScalingObserver
-from quark.torch.quantization.config.config import QuantizationSpec
-from quark.torch.quantization.utils import get_num_bits, calculate_qmin_qmax
+from __future__ import annotations
 import math
 import torch
-from typing import Tuple, Optional
+from typing import Tuple, TYPE_CHECKING, Optional
+if TYPE_CHECKING:
+    from quark.torch.quantization.config.config import QuantizationSpec
+from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
+from quark.torch.quantization.observer.observer import UniformScalingObserver
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 class LSQObserver(UniformScalingObserver):

@@ -268,6 +268,11 @@ class UniformScalingObserver(ObserverBase):
         if self.is_dynamic:
             self.reset_min_max_vals()
 
+    # NOTE this class should not be instance, so we set to abs class
+    @abstractmethod
+    def forward(self, x: torch.Tensor) -> Any:
+        pass
+
 
 class PerTensorMinMaxObserver(UniformScalingObserver):
 
@@ -668,19 +673,9 @@ class PerBlockMXObserver(ObserverBase):
                  eps: float = torch.finfo(torch.float32).eps) -> None:
         super().__init__(qspec=qspec, device=device)
         self.qspec = qspec
-        assert self.qspec.dtype in [
-            Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.fp4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp6_e2m3, Dtype.fp6_e3m2
-        ]
+        assert self.qspec.dtype in [Dtype.fp4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp6_e2m3, Dtype.fp6_e3m2]
         assert qspec.group_size is not None
         assert qspec.ch_axis is not None
-        if self.qspec.dtype == Dtype.mx:
-            assert qspec.mx_element_dtype is not None
-            self.quant_bit = None
-        else:
-            if self.qspec.dtype == Dtype.mx6:
-                self.quant_bit = 5
-            elif self.qspec.dtype == Dtype.mx9:
-                self.quant_bit = 8
 
         self.block_size = qspec.group_size
         self.axis = qspec.ch_axis
@@ -693,8 +688,6 @@ class PerBlockMXObserver(ObserverBase):
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         block_x = reshape_to_blocks(x_orig, self.block_size, self.axis)
-        if self.qspec.dtype in [Dtype.mx6, Dtype.mx9]:
-            block_x.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
         amax, _ = torch.max(torch.abs(block_x), dim=-1, keepdim=True)
         amax = amax.squeeze(-1)
         if self.is_dynamic:

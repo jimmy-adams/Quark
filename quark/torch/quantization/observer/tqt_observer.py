@@ -2,9 +2,12 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-
+from __future__ import annotations
 from quark.torch.quantization.observer.observer import UniformScalingObserver
-from quark.torch.quantization.config.config import QuantizationSpec, TQTSpec
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from quark.torch.quantization.config.config import QuantizationSpec
+import quark.torch.quantization.config.config as quantconfig
 from quark.torch.quantization.config.type import TQTThresholdInitMeth
 from quark.torch.quantization.utils import get_num_bits
 import numpy as np
@@ -24,7 +27,7 @@ class TQTObserver(UniformScalingObserver):
         self.register_buffer("_warmup_enable", torch.tensor([1], dtype=torch.uint8))
         self._zero_point = torch.tensor([0], dtype=torch.int)
         self._log_threshold = torch.nn.Parameter(torch.tensor([0.0]))
-        assert isinstance(qspec.qat_spec, TQTSpec)
+        assert isinstance(qspec.qat_spec, quantconfig.TQTSpec)
         self.threshold_init_meth = qspec.qat_spec.threshold_init_meth
 
     def forward(self, x_orig: torch.Tensor) -> None:

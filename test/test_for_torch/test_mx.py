@@ -90,12 +90,13 @@ valid_configs = [
 def test_mx_valid_config_verification(dtype, is_dynamic, spec_class, group_size,
                                       weight_only):
     if dtype == "mx":
-        partial_spec = partial(spec_class,
-                               is_dynamic=is_dynamic)
+        partial_spec = partial(spec_class, is_dynamic=is_dynamic)
     elif dtype == "mx6":
-        partial_spec = partial(spec_class, block_size=group_size, is_dynamic=is_dynamic)
+        partial_spec = partial(spec_class, block_size=group_size)
+    elif dtype == "mx9":
+        partial_spec = partial(spec_class, block_size=group_size)
     else:
-        partial_spec = partial(spec_class, block_size=group_size, is_dynamic=is_dynamic)
+        assert 0
 
     if weight_only:
         linear_config = QuantizationConfig(weight=partial_spec(ch_axis=-1).to_quantization_spec())

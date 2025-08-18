@@ -7,20 +7,27 @@ from __future__ import annotations
 import json
 import torch.nn as nn
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, fields
 from typing import Union, Optional, Dict, List, Type, Any, cast, TypeVar, TYPE_CHECKING
-from quark.torch.quantization.observer.observer import ObserverBase, PerBlockMXObserver, PerBlockMXDiffsObserver, PlaceholderObserver, \
-    PerTensorMinMaxObserver, PerTensorHistogramObserver, PerTensorMSEObserver, PerTensorPercentileObserver, \
-    PerChannelMinMaxObserver, PerGroupMinMaxObserver, PerBlockBFPObserver, PerTensorHistogramObserverPro, OBSERVER_MAP
-from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth, ZeroPointType
-
 if TYPE_CHECKING:
     from quark.torch.quantization.config.template import LLMTemplate
-from quark.torch.quantization.constants import QUARK_LAYER_TYPES
-from quark.shares.utils.log import ScreenLogger
+from quark.torch.quantization.observer.observer import ObserverBase, OBSERVER_MAP
+# BLOCK/GROUP WISE OBSERVER
+from quark.torch.quantization.observer.observer import PerBlockMXObserver, PerBlockMXDiffsObserver, PerBlockBFPObserver, PerGroupMinMaxObserver
+# PLACE HOLDER OBSERVER
+from quark.torch.quantization.observer.observer import PlaceholderObserver
+# CHANNEL WISE OBSERVER
+from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver, PerChannelPowOf2MinMaxObserver, PerChannelPowOf2MinMSEObserver
+# TENSOR WISE OBSERVER
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver, PerTensorHistogramObserver, PerTensorHistogramObserverPro, PerTensorPercentileObserver, PerTensorMSEObserver
+from quark.torch.quantization.observer.lsq_observer import LSQObserver
+from quark.torch.quantization.observer.tqt_observer import TQTObserver
+
+from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth, ZeroPointType
+from quark.torch.quantization.constants import QUARK_LAYER_TYPES, USING_NON_SCALED_QUANT, ONLY_DTYPE_CHANGE
+from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.quantization.config.utils import dataclass_pretty_string
 from quark.version import __version__
-
 from quark.shares.utils.doc import add_start_docstring
 
 logger = ScreenLogger(__name__)
@@ -334,6 +341,8 @@ class QuantizationConfig:
     target_device: Optional[DeviceType] = None
 
     def to_dict(self) -> Dict[str, Any]:
+        # TODO need to solve circle import problem
+        # let the check_and_adjust_quant_config to be self.check_and_adjust_quant_config()
         from quark.torch.quantization.config.config_verification import check_and_adjust_quant_config
         self = check_and_adjust_quant_config(self)
 
@@ -1133,7 +1142,7 @@ class FP6E3M2PerGroupSpec(DataTypeSpec):
 class Float16Spec(DataTypeSpec):
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
+        return QuantizationSpec(dtype=Dtype.float16)
 
 
 @dataclass(eq=True)
@@ -1143,7 +1152,7 @@ class Float16Spec(DataTypeSpec):
 class Bfloat16Spec(DataTypeSpec):
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=PlaceholderObserver)
+        return QuantizationSpec(dtype=Dtype.bfloat16)
 
 
 class OCP_MXSpec(DataTypeSpec):
@@ -1302,19 +1311,12 @@ class OCP_MXFP4DiffsSpec(DataTypeSpec):
 class MX6Spec(DataTypeSpec):
     ch_axis: int = -1
     block_size: int = 32
-    is_dynamic: bool = True
-    scale_format: Optional[str] = "e8m0"
     scale_calculation_mode: Optional[str] = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.mx6,
-                                observer_cls=PerBlockMXObserver,
-                                qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 group_size=self.block_size,
-                                is_dynamic=self.is_dynamic,
-                                round_method=RoundType.half_even,
-                                scale_format=self.scale_format,
                                 scale_calculation_mode=self.scale_calculation_mode)
 
 
@@ -1326,41 +1328,25 @@ class MX6Spec(DataTypeSpec):
 class MX9Spec(DataTypeSpec):
     ch_axis: int = -1
     block_size: int = 32
-    is_dynamic: bool = True
-    scale_format: Optional[str] = "e8m0"
     scale_calculation_mode: Optional[str] = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.mx9,
-                                observer_cls=PerBlockMXObserver,
-                                qscheme=QSchemeType.per_group,
                                 ch_axis=self.ch_axis,
                                 group_size=self.block_size,
-                                is_dynamic=self.is_dynamic,
-                                round_method=RoundType.half_even,
-                                scale_format=self.scale_format,
                                 scale_calculation_mode=self.scale_calculation_mode)
 
 
 @dataclass
 @add_start_docstring(DATA_TYPE_SPEC_DOCSTRING.format("bfp16 data type", "BFP16Spec", "is_dynamic=False"))
 class BFP16Spec(DataTypeSpec):
-    is_dynamic: bool = True
     ch_axis: int = -1
-    scale_format: Optional[str] = "e8m0"
     scale_calculation_mode: Optional[str] = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.bfp16,
-                                symmetric=True,
-                                observer_cls=PerBlockBFPObserver,
-                                qscheme=QSchemeType.per_group,
-                                is_dynamic=self.is_dynamic,
                                 ch_axis=self.ch_axis,
-                                scale_type=ScaleType.float,
                                 group_size=8,
-                                round_method=RoundType.half_even,
-                                scale_format=self.scale_format,
                                 scale_calculation_mode=self.scale_calculation_mode)
 
 
@@ -1444,13 +1430,187 @@ class QuantizationSpec:
     # Indicates whether this spec is for quantizing scales rather than tensors
     is_scale_quant: bool = False
 
-    def __post_init__(self) -> None:
-        self._verify_config()
+    @log_errors
+    def _valid_check(self) -> None:
+        '''
+        When the user init a QuantizationSpec, we need to check whether the config is valid.
+        for example:
+            1. observer_cls -> PerTensorPowOf2MinMSEObserver
+            2. qscheme      -> QSchemeType.per_channel
 
-    def _verify_config(self) -> None:
-        if self.qscheme == QSchemeType.per_group:
-            assert self.ch_axis is not None
-            assert self.group_size is not None
+        For the above config, the `per_channel` is in conflict with PerTensorPowOf2MinMSEObserver
+        Target:
+            Once user config a Config like above that contains any conflict, we need to \
+                throw an exception and tell the user what the conflict is.
+
+        scale_type (None): float, pof2, float32, float16, bfloat16 TODO
+        symmetric  (None):: True / False  TODO
+        is_dynamic (None): True / False TODO
+        '''
+
+        # --------------------------predefine some----------------------------
+        # NOTE: In this session, every developer should modify this function when a new observer/dtype is added.
+        _PLACE_HOLDER_OBSERVER = (PlaceholderObserver, )
+        _CHANNEL_WISE_OBSERVER = (
+            PerChannelMinMaxObserver,
+            PerChannelPowOf2MinMaxObserver,
+            PerChannelPowOf2MinMSEObserver,
+            LSQObserver,
+        )
+        _TENSOR_WISE_OBSERVER = (PerTensorMinMaxObserver, PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver,
+                                 PerTensorHistogramObserver, PerTensorHistogramObserverPro, PerTensorPercentileObserver,
+                                 PerTensorMSEObserver, TQTObserver, LSQObserver)
+
+        _BLOCK_OR_GROUP_WISE_OBSERVER = (PerBlockMXObserver, PerBlockMXDiffsObserver, PerBlockBFPObserver,
+                                         PerGroupMinMaxObserver)
+
+        _ALL_DATA_TYPE = (  # dtype decided the quant function
+            # -----------scale quant----------
+            Dtype.int8,
+            Dtype.uint8,
+            Dtype.uint16,
+            Dtype.int16,
+            Dtype.int32,
+            Dtype.int4,
+            Dtype.uint4,
+            Dtype.int3,
+            Dtype.int2,  # fake_quantize_int
+            Dtype.bfloat16,
+            Dtype.float16,  # quant call: fake_quantize_with_dtype_convert
+            Dtype.fp8_e5m2,
+            Dtype.fp8_e4m3,
+            Dtype.fp4,  # fake_quantize_fp8_e4m3
+            Dtype.fp6_e3m2,
+            Dtype.fp6_e2m3,  # fake_quantize_fp4_fp6
+
+            # --------------non scale quant------------
+            Dtype.mx,
+            Dtype.mx6,
+            Dtype.mx9,  # fake_quantize_mx/fake_quantize_mx6_mx9
+            Dtype.bfp16  # fake_quantize_bfp16
+        )
+        # NOTE: for developers, every time a new dtype is added, please add the corresponding check for the new dtype.
+        assert self.dtype in _ALL_DATA_TYPE, "Please modify this functon for new dtype check"
+        # NOTE: for developers, every time a new observer is added, please add the corresponding check for the new observer
+        if self.observer_cls is not None:
+            assert self.observer_cls in _PLACE_HOLDER_OBSERVER + _CHANNEL_WISE_OBSERVER + _BLOCK_OR_GROUP_WISE_OBSERVER + _TENSOR_WISE_OBSERVER, "Please modify this functon for new type observer"
+
+        if self.dtype in [
+                Dtype.int8, Dtype.uint8, Dtype.int16, Dtype.uint16, Dtype.int4, Dtype.uint4, Dtype.int3, Dtype.int2,
+                Dtype.int32, Dtype.fp8_e4m3, Dtype.fp8_e5m2
+        ]:
+            if self.is_dynamic is None:
+                raise ValueError(
+                    f"The field `is_dynamic` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec.")
+            if self.observer_cls is None:
+                raise ValueError(
+                    f"The field `observer_cls` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec.")
+            if self.qscheme is None:
+                raise ValueError(
+                    f"The field `qscheme` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                )
+        if self.dtype in [
+                Dtype.int8, Dtype.uint8, Dtype.int16, Dtype.uint16, Dtype.int4, Dtype.uint4, Dtype.int3, Dtype.int32
+        ]:
+            if self.symmetric is None:
+                raise ValueError(
+                    f"The field `symmetric` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                )
+            if self.round_method is None:
+                raise ValueError(
+                    f"The field `round_method` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                )
+            if self.scale_type is None:
+                raise ValueError(
+                    f"The field `scale_type` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                )
+        # CASE 1:  will only init NonScaledFakeQuantize and PlaceholderObserver,
+        #   NOTE: quark/torch/quantization/tensor_quantize.py FakeQuantizeBase:get_fake_quantize
+        #   in this case will using NonScaledFakeQuantize, and only init PlaceholderObserver()
+        #   As a results, quant forward func: quark.torch.kernel.non_scaled_fake_quantize
+        #   /torch/kernel/hw_emulation/hw_emulation_interface.py: def non_scaled_fake_quantize
+        if self.dtype in USING_NON_SCALED_QUANT:
+            # 1.In quark/torch/kernel/__init__.py: class NonScaledFakeQuantizeFunction
+            #   During quantization: the following needed
+            #    1.input_tensor 2.quant_dtype 2.mx_element_dtype 3.axis 4.block_size 5.scale_calculation_mode needed
+            # 2.In init PlaceholderObserver, only qspec.dtype needed
+            # Summary for QuantizationSpec: 1.dtype(r) 2.mx_element_dtype(o) 3.axis(r) 4.group_size(r) 5.scale_calculation_mode(o)
+
+            required_fields = ['dtype', 'ch_axis', 'group_size']
+            oprional_fields = ['mx_element_dtype', 'scale_calculation_mode']
+
+            # Required session:
+            assert self.ch_axis is not None, "In: {} quant, quantization_spec.ch_axis must be supplied.".format(
+                self.dtype)
+            assert self.group_size is not None, "In: {} quant, quantization_spec.group_size must be supplied.".format(
+                self.dtype)
+
+            # NOTE copy from old version check_quantization_spec
+            assert not (self.dtype == Dtype.mx and self.mx_element_dtype
+                        is None), "In: {} quant, quantization_spec.mx_element_dtype must be supplied.".format(
+                            self.dtype)
+
+            for each_field in fields(self):
+                if each_field.name not in required_fields + oprional_fields:
+                    value = getattr(self, each_field.name)
+                    default_value = each_field.default
+                    if value != default_value:
+                        logger.warning(
+                            "In {} quant, QuantizationSpec.{} will not take effect. User supplied: {} User should skip setting this field"
+                            .format(self.dtype, each_field.name, value))
+            return
+
+        # CASE 2: # NOTE only quantization_spec.dtype is needed
+        # in quantization actually call: fake_quantize_with_dtype_convert
+        if self.dtype in ONLY_DTYPE_CHANGE:
+            required_fields = ['dtype']
+            for each_field in fields(self):
+                if each_field.name not in required_fields:
+                    value = getattr(self, each_field.name)
+                    default_value = each_field.default
+                    if value != default_value:
+                        logger.warning(
+                            "In {} quant, QuantizationSpec.{} will not take effect. User supplied: {} User should skip setting this field"
+                            .format(self.dtype, each_field.name, value))
+
+            return
+
+        # CASE 3
+        # NOTE: quark/torch/quantization/tensor_quantize.py FakeQuantizeBase:get_fake_quantize
+        # we will init ScaledFakeQuantize and the corresponding observer
+        # def scaled_fake_quantize, in Quark/quark/torch/kernel/hw_emulation/hw_emulation_interface.py
+        #    1. fake_quantize_int:      qscheme, axis (if channel/group), group_size, round_mode
+        #    2. fake_quantize_fp8_e4m3: qscheme, axis (if channel/group), group_size
+        #    3. fake_quantize_fp8_e5m2: qscheme, axis (if channel/group), group_size
+        #    4. fake_quantize_fp4_fp6:  qscheme, axis (if channel/group), group_size, quant_dtype(channel/group)
+        assert self.observer_cls is not None, "Supplied QuantizationSpec's observer_cls is None"
+        assert self.qscheme is not None, "Supplied QuantizationSpec's qscheme is None"
+
+        if self.qscheme == QSchemeType.per_tensor:
+            assert self.observer_cls in _TENSOR_WISE_OBSERVER, "You select Tensor wise quant, the observer_cls you select is {} not support tesnor wise quant.".format(
+                self.observer_cls)
+
+        elif self.qscheme == QSchemeType.per_channel:
+            assert self.observer_cls in _CHANNEL_WISE_OBSERVER, "You select channel wise quant, the observer_cls you select is {} not support channel wise quant.".format(
+                self.observer_cls)
+            assert isinstance(self.ch_axis,
+                              int), "You select channel wise quant, user must assigned int num to ch_axis."
+
+        elif self.qscheme == QSchemeType.per_group:
+            assert self.observer_cls in _BLOCK_OR_GROUP_WISE_OBSERVER, "You select block wise quant, the observer_cls you select is {} not support block wise quant.".format(
+                self.observer_cls)
+            assert isinstance(self.ch_axis,
+                              int), "You select block/channel wise quant, user must assigned int num to ch_axis."
+            assert isinstance(self.group_size,
+                              int), "You select block/channel wise quant, user must assigned int num to group_size."
+        else:  # NOTE for developer
+            raise ModuleNotFoundError("Please decide {} belongs to which kind of quant (tensor/channel/group).".format(
+                self.observer_cls.__name__))
+        return
+
+    def __post_init__(self) -> None:
+        # NOTE when new dtype/observer/ e.g. added, developed need to enrich the _valid_check function
+        self._valid_check()
 
     def set_group_size(self, group_size: int) -> None:
         assert isinstance(group_size, int) and (group_size > 0 or group_size == -1), \

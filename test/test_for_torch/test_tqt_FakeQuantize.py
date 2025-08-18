@@ -46,3 +46,6 @@ def test_tqt_FakeQuantize():
     loss = torch.nn.CrossEntropyLoss()(output1, output1)
     loss.backward()
     output3 = tqt_quantizer_input(data)
+
+if __name__ == "__main__":
+    test_tqt_FakeQuantize()

@@ -17,7 +17,7 @@ from quark.torch.quantization.config.type import QuantizationMode, Dtype, QSchem
 from quark.torch.quantization.config.config_verification import check_and_adjust_quant_config
 from quark.torch.quantization.model_transformation import process_model_transformation
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
-from quark.torch.quantization.config.config_verification import init_quantization_config, verify_quantization_spec
+from quark.torch.quantization.config.config_verification import init_quantization_config
 from quark.torch.quantization.graph.processor.processor import prepare_quant_model, post_calib_optimize
 from quark.torch.quantization.graph.processor.pre_check_befor_quant import check_supported_model_and_config
 from quark.torch.quantization.graph.processor.processor import post_quant_optimize
@@ -433,7 +433,6 @@ class ModelQuantizer:
         self.set_logging_level()  # set log level: default info
         logger.info("Configuration checking start.")
         config = self.config
-        verify_quantization_spec(config)
         # TODO: Verify quant algo
 
         for field in fields(Config):

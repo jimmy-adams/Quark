@@ -15,7 +15,7 @@ from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType, ScaleType
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
-from quark.torch.quantization.constants import INT_QUANT_DTYPES, ALL_QUANT_DTYPES
+from quark.torch.quantization.constants import INT_QUANT_DTYPES, ALL_QUANT_DTYPES, USING_NON_SCALED_QUANT, ONLY_DTYPE_CHANGE
 from quark.torch.quantization.utils import assert_no_nan
 
 
@@ -115,7 +115,7 @@ class FakeQuantizeBase(ABC, nn.Module):
             # return SequentialQuantize(*quantizers)
 
         # Handle single spec case
-        if quant_spec.dtype in [Dtype.mx, Dtype.mx6, Dtype.mx9, Dtype.bfp16]:
+        if quant_spec.dtype in USING_NON_SCALED_QUANT:
             return NonScaledFakeQuantize(quant_spec=quant_spec, device=device)
         else:
             return ScaledFakeQuantize(quant_spec=quant_spec, device=device, **kwargs)
@@ -150,16 +150,8 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         self.scale_torch_dtype = None
         if self.scale_type in [ScaleType.float32, ScaleType.float16, ScaleType.bfloat16]:
             self.scale_torch_dtype = self.scale_type.to_torch_dtype()
-
         self.zero_point_type = quant_spec.zero_point_type
-
-        if self.dtype is Dtype.mx:
-            assert self.mx_element_dtype is not None
-            self.quant_min, self.quant_max = calculate_qmin_qmax(self.mx_element_dtype)
-        elif self.dtype in [Dtype.mx6, Dtype.mx9]:
-            self.quant_min = self.quant_max = 0.0
-        else:
-            self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
+        self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
         self.observer = self.create_observer(quant_spec, device)
         self.verify_observer(quant_spec, self.observer)
 
@@ -186,14 +178,8 @@ class ScaledFakeQuantize(FakeQuantizeBase):
     # TODO: Add verify_observer to init.
     @staticmethod
     def verify_observer(quant_spec: QuantizationSpec, observer: ObserverBase) -> None:
-        if quant_spec.dtype in [Dtype.bfloat16, Dtype.float16]:
+        if quant_spec.dtype in ONLY_DTYPE_CHANGE:
             assert isinstance(observer, PlaceholderObserver), f"{quant_spec.dtype} only support for PlaceholderObserver"
-        # elif quant_spec.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]:
-        #     assert isinstance(observer, UniformScalingObserver)
-        # elif quant_spec.dtype in [Dtype.fp8_e4m3]:
-        #     assert isinstance(
-        #         observer,
-        #         (PerTensorMinMaxObserver, PerTensorMSEObserver, PerTensorPercentileObserver, PerChannelMinMaxObserver))
 
     def calculate_qparams(self, X: torch.Tensor) -> None:
         assert_no_nan(X, message="tensor contains NaN!")
@@ -218,35 +204,20 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                 self.ch_axis, self.round_method)
         else:
             mx_element_dtype_value = 'None' if self.mx_element_dtype is None else self.mx_element_dtype.value
-
-            if self.zero_point_type == ZeroPointType.float32:
-                X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                    self.dtype.value,
-                    X,
-                    scale,
-                    zero_point.to(torch.float),
-                    self.ch_axis,
-                    self.group_size,
-                    self.quant_min,
-                    self.quant_max,
-                    self.round_method,
-                    self.qscheme_str_name,
-                    mx_element_dtype_value,
-                )
-            else:
-                X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                    self.dtype.value,
-                    X,
-                    scale,
-                    zero_point.to(torch.int),
-                    self.ch_axis,
-                    self.group_size,
-                    self.quant_min,
-                    self.quant_max,
-                    self.round_method,
-                    self.qscheme_str_name,
-                    mx_element_dtype_value,
-                )
+            X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+                self.dtype.value,
+                X,
+                scale,
+                zero_point.to(torch.float)
+                if self.zero_point_type == ZeroPointType.float32 else zero_point.to(torch.int),
+                self.ch_axis,
+                self.group_size,
+                self.quant_min,
+                self.quant_max,
+                self.round_method,
+                self.qscheme_str_name,
+                mx_element_dtype_value,
+            )
 
         return X
 
@@ -431,9 +402,7 @@ class NonScaledFakeQuantize(FakeQuantizeBase):
         self.mx_element_dtype = quant_spec.mx_element_dtype
         self.axis = quant_spec.ch_axis
         self.group_size = quant_spec.group_size
-        self.is_dynamic = quant_spec.is_dynamic
         self.scale_calculation_mode = quant_spec.scale_calculation_mode
-        self.is_scale_quant = quant_spec.is_scale_quant
         self.observer = self.create_observer(quant_spec, device)
 
     @staticmethod

@@ -75,7 +75,7 @@ def test_PerTensorMinMaxObserver():
 
 def test_PerChannelMinMaxObserver():
     DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                                        qscheme=QSchemeType.per_tensor,
+                                                        qscheme=QSchemeType.per_channel,
                                                         observer_cls=PerChannelMinMaxObserver,
                                                         symmetric=True,
                                                         scale_type=ScaleType.float,

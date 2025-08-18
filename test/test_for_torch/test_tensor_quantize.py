@@ -346,3 +346,8 @@ def test_int3_per_group_quantize():
         None, 4, -4, 3, fake_quantize.round_method, "per_group", None)
 
     assert torch.equal(output_tensor, golden_tensor)
+
+
+
+if __name__ == "__main__":
+    test_int3_per_tensor_quantize()
