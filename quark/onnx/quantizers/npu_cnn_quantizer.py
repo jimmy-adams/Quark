@@ -75,22 +75,24 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
 
         if per_channel:
             raise ValueError(
-                "Only per-tensor quantization is supported when enable_dpu=True, `per_channel` must be set to False.")
+                "Only per-tensor quantization is supported when enable_npu_cnn=True, `per_channel` must be set to False."
+            )
 
         if reduce_range:
-            raise ValueError("reduce_range is not supported when enable_dpu=True, `reduce_range` must be set to False.")
+            raise ValueError(
+                "reduce_range is not supported when enable_npu_cnn=True, `reduce_range` must be set to False.")
 
         if weight_qType != QuantType.QInt8:
-            raise ValueError("Only QuantType.QInt8 weight_type is supported when enable_dpu=True.")
+            raise ValueError("Only QuantType.QInt8 weight_type is supported when enable_npu_cnn=True.")
 
-        # If using nable_dpu, QDQ should always set WeightSymmetric as True.
+        # If using enable_npu_cnn, QDQ should always set WeightSymmetric as True.
         if "WeightSymmetric" in self.extra_options and not self.extra_options["WeightSymmetric"]:
-            raise ValueError("When enable_dpu=True, WeightSymmetric must be set to true.")
+            raise ValueError("When enable_npu_cnn=True, WeightSymmetric must be set to true.")
         self.is_weight_symmetric = True
 
-        # If using enable_dpu, QDQ should always always set ActivationSymmetric as True.
+        # If using enable_npu_cnn, QDQ should always always set ActivationSymmetric as True.
         if "ActivationSymmetric" in self.extra_options and not self.extra_options["ActivationSymmetric"]:
-            raise ValueError("When enable_dpu=True, ActivationSymmetric must be set to true.")
+            raise ValueError("When enable_npu_cnn=True, ActivationSymmetric must be set to true.")
         self.is_activation_symmetric = True
         self.int32_bias = False if extra_options is None or "Int32Bias" not in extra_options else extra_options[
             "Int32Bias"]
