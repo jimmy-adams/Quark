@@ -21,6 +21,7 @@ from quark.torch.algorithm.utils.prepare import cache_model_inps, get_layers_for
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
 from quark.torch.quantization.utils import assert_no_nan
+from quark.torch.utils.exceptions import LossError
 from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
@@ -223,7 +224,8 @@ class AwqProcessor(BaseAlgoProcessor):
                             kwargs: Dict[str, Any] = {}) -> Tuple[torch.Tensor, float]:
 
         n_grid = 20
-        best_ratio = -1.0
+        BEST_RATIO_INIT = -1.0
+        best_ratio = BEST_RATIO_INIT
         best_scales = None
         best_error = float('inf')
 
@@ -298,10 +300,12 @@ class AwqProcessor(BaseAlgoProcessor):
 
         for hook in hook_list:
             hook.remove()
-        if best_ratio == -1.0:
-            raise Exception
 
-        assert best_scales is not None
+        if best_ratio == BEST_RATIO_INIT or best_scales is None:
+            raise LossError(
+                "The best_ratio and best_scales were not updated. Please check whether the loss computation contains any NaN or Inf values."
+            )
+
         assert_no_nan(best_scales, message="best_scales contains NaN!")
         return best_scales.detach().cpu(), best_ratio
 
