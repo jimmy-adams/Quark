@@ -18,7 +18,7 @@ on:
       test-quark-component:
         required: true
         type: string
-        description: "Quark component to test. One of 'torch', 'onnx', 'all'"
+        description: "Quark component to test. One of 'torch', 'onnx', 'cli', 'all'"
       with-code-coverage:
         required: true
         type: boolean
