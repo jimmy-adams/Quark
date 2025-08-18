@@ -6,7 +6,10 @@
 
 import torch
 import pytest
+from pathlib import Path
 from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig
+from safetensors import safe_open
+
 from quark.shares.utils.testing_utils import require_torch_higher_or_equal
 
 from torch.utils.data import DataLoader
@@ -1212,6 +1215,11 @@ def test_wfp6_e3m2_afp6_e3m2_import(weight_format: str):
                 pack_method="reorder"
             )
 
+            with safe_open(Path(tmpdir, "model.safetensors"), framework="pt") as f:
+                checkpoint_keys = f.keys()
+
+                assert "model.decoder.layers.11.self_attn.k_proj.weight_scale" in checkpoint_keys
+
             quant_model(INPUT_IDS).to_tuple()
 
             with torch.no_grad():
@@ -1276,6 +1284,12 @@ def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str):
                 weight_format=weight_format,
                 pack_method="reorder"
             )
+
+            with safe_open(Path(tmpdir, "model.safetensors"), framework="pt") as f:
+                checkpoint_keys = f.keys()
+
+                assert "model.decoder.layers.11.self_attn.k_proj.weight_scale" in checkpoint_keys
+                assert "model.decoder.layers.11.self_attn.k_proj.weight_scale_2" in checkpoint_keys
 
             quant_model(INPUT_IDS).to_tuple()
 
@@ -1365,3 +1379,37 @@ def test_wfp8_int4perchannel_afp8_import(weight_format: str):
                         assert torch.equal(ref_output, output)
                     else:
                         assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+
+@use_temporary_directory
+def test_import_raise_error_non_persistent_buffer(tmpdir: str):
+    model_dir = "amd-quark/tiny-llama-fast-tokenizer"
+
+    quant_spec = QuantizationSpec(dtype=Dtype.int8,
+                                  qscheme=QSchemeType.per_tensor,
+                                  observer_cls=PerTensorMinMaxObserver,
+                                  symmetric=True,
+                                  scale_type=ScaleType.float,
+                                  round_method=RoundType.half_even,
+                                  is_dynamic=False)
+
+    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        with torch.inference_mode():
+            quant_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
+
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                weight_format="real_quantized",
+                pack_method="reorder"
+            )
+
+            config = AutoConfig.from_pretrained(model_dir)
+            with torch.device("meta"):
+                original_model = AutoModelForCausalLM.from_config(config)
+
+            with pytest.raises(Exception) as exc_info:
+                _ = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
+
+            assert "on meta device while it contains non-persistent buffers is not supported" in str(exc_info.value)

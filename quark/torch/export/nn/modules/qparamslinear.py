@@ -55,6 +55,9 @@ class QparamsOperator(torch.nn.Module):
 
 
 class QParamsLinear(torch.nn.Linear, QparamsOperator):
+    SCALE_PARAMETERS_NAMES = [
+        "weight_quantizer.*scale", "bias_quantizer.*scale", "input_quantizer.*scale", "output_quantizer.*scale"
+    ]
 
     def __init__(self,
                  linear: nn.Linear,
@@ -489,50 +492,80 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
                 quantizer.pack_zero_point()
 
     def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:
-        # Save scale, zeropoint of realquantizer directly at the qparamlinear level.
-        # Since the recursive call of `state_dict`, Overloading `_save_to_state_dict` can not prevent real_quantizer from calling its `_save_to_state_dict`.
-        destination = super().state_dict(*args, destination=destination, prefix=prefix, keep_vars=keep_vars)
-        params_names = [
-            "weight_quantizer.*scale", "bias_quantizer.*scale", "input_quantizer.*scale", "output_quantizer.*scale"
-        ]
-        for param_name in params_names:
-            # find all keys that both contains prefix string and param_name, param_name is a regex
-            keys = [key for key in destination.keys() if re.match(prefix + param_name, key)]
-            if len(keys) == 0:
+        """
+        We consider state_dict keys to be `weight_scale`, `weight_zero_point` as in the serialized checkpoint / external user-facing keys, instead of `weight_quantizer.scale`, etc. that are used only internally.
+
+        Thus the logic below does the mapping from keys as:
+
+        - `weight_quantizer.scale` to `weight_scale`.
+        - `weight_quantizer.0.scale` to `weight_scale`.
+        - `weight_quantizer.1.scale` to `weight_scale_2`.
+        - etc.
+        """
+        destination_local = super().state_dict(*args, prefix=prefix, keep_vars=keep_vars)
+
+        for scale_name_pattern in self.SCALE_PARAMETERS_NAMES:
+            # Example: matching_internal_names = ['model.layers.0.self_attn.q_proj.weight_quantizer.scale', 'model.layers.0.self_attn.q_proj.input_quantizer.scale']
+            matching_internal_names = [
+                key for key in destination_local.keys() if re.match(prefix + scale_name_pattern, key)
+            ]
+            if len(matching_internal_names) == 0:
                 continue
-            index_keys = [key.split(".")[-2] for key in keys]
-            if len(keys) == 1 and not index_keys[0].isdigit():
+
+            index_keys = [key.split(".")[-2] for key in matching_internal_names]
+
+            # We have two layouts:
+            # - `weight_quantizer.scale` (historical).
+            # - and e.g.`weight_quantizer.0.scale`, `weight_quantizer.1.scale` for multi-stage quantization.
+            # TODO: Simplify that and use a single layout.
+            if len(matching_internal_names) == 1 and not index_keys[0].isdigit():
+                # Handle `weight_quantizer.scale` layout case.
+
+                # `tensor_name` is e.g. "weight", "bias", "input", "output".
                 tensor_name = index_keys[0].split("_")[-2]
-                destination[prefix + tensor_name + "_" + "scale"] = destination[keys[0]]
-                # replace the last "scale" in keys[0] with "zero_point"
-                zero_point_key = keys[0].rsplit(".", 1)[0] + ".zero_point"
-                if zero_point_key in destination:
-                    destination[prefix + tensor_name + "_" + "zero_point"] = destination[zero_point_key]
-                    del destination[zero_point_key]
-                del destination[keys[0]]
+
+                internal_scale_name = matching_internal_names[0]
+                external_scale_name = prefix + tensor_name + "_scale"
+
+                destination_local[external_scale_name] = destination_local.pop(internal_scale_name)
+
+                # replace the last "scale" in keys[0] with "zero_point".
+                zero_point_key = internal_scale_name.rsplit(".", 1)[0] + ".zero_point"
+                if zero_point_key in destination_local:
+                    zero_point_external_name = prefix + tensor_name + "_" + "zero_point"
+                    destination_local[zero_point_external_name] = destination_local.pop(zero_point_key)
             elif all(index_key.isdigit() for index_key in index_keys):
+                # Handle `weight_quantizer.0.scale`, `weight_quantizer.1.scale` layout case.
+
                 # sort keys by index_keys from small to large
-                keys = [x for _, x in sorted(zip(index_keys, keys), key=lambda pair: pair[0])]
-                tensor_name = keys[0].split(".")[-3].split("_")[-2]
-                for i, key in enumerate(keys):
+                matching_internal_names = [
+                    x for _, x in sorted(zip(index_keys, matching_internal_names), key=lambda pair: pair[0])
+                ]
+
+                # `tensor_name` is e.g. "weight", "bias", "input", "output".
+                tensor_name = matching_internal_names[0].split(".")[-3].split("_")[-2]
+
+                for i, key in enumerate(matching_internal_names):
                     if i == 0:
                         suffix = ""
                     else:
                         suffix = "_" + str(i + 1)
-                    destination[prefix + tensor_name + "_" + "scale" + suffix] = destination[key]
-                    # replace the last "scale" in key with "zero_point"
+                    destination_local[prefix + tensor_name + "_" + "scale" + suffix] = destination_local[key]
+
+                    # replace the last "scale" in key with "zero_point".
                     zero_point_key = key.rsplit(".", 1)[0] + ".zero_point"
-                    if zero_point_key in destination:
-                        destination[prefix + tensor_name + "_" + "zero_point" + suffix] = destination[zero_point_key]
-                        del destination[zero_point_key]
-                    del destination[key]
+                    if zero_point_key in destination_local:
+                        destination_local[prefix + tensor_name + "_" + "zero_point" +
+                                          suffix] = destination_local[zero_point_key]
+                        del destination_local[zero_point_key]
+                    del destination_local[key]
 
         if self._custom_mode == "awq":
             for quark_name, awq_name in AWQ_SAVE_MAP.items():
-                for key in list(destination.keys()):
+                for key in list(destination_local.keys()):
                     if (prefix + quark_name) == key:
-                        destination[prefix + awq_name] = destination[key]
-                        del destination[key]
+                        destination_local[prefix + awq_name] = destination_local[key]
+                        del destination_local[key]
 
         is_mx_export = self.weight_quantizer is not None and \
             not isinstance(self.weight_quantizer, SequentialRealQuantizer) and \
@@ -546,8 +579,13 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
             scale_weight = self.weight.reshape(-1, reshape_shape)
             scale = scale_weight[:, :1].reshape(scale_weight_shape[0], -1).contiguous()
             weight = scale_weight[:, 1:].reshape(scale_weight_shape[0], -1).contiguous()
-            destination[prefix + "weight"] = weight
-            destination[prefix + "weight_scale"] = scale.view(torch.uint8)
+            destination_local[prefix + "weight"] = weight
+            destination_local[prefix + "weight_scale"] = scale.view(torch.uint8)
+
+        if destination is not None:
+            destination.update(destination_local)
+        else:
+            destination = destination_local
 
         return destination
 

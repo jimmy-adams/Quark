@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 import json
+from itertools import chain
 import shutil
 from pathlib import Path
 from typing import Union, List, Dict, Tuple, Optional, Any
@@ -569,8 +570,23 @@ class SafetensorsImporter(BaseImporter):
         # Create temporary model config object
         model_config = PretrainedConfig(pretrained_dir=self.model_dir)
 
-        # Load weights from safetensors
+        # Load weights from file, on cpu device.
         checkpoint_weights = _load_weights_from_safetensors(self.model_dir)
+
+        original_model_on_meta_device = False
+        for name, param in chain(self.model.named_parameters(), self.model.named_buffers()):
+            if param.device.type == "meta":
+                original_model_on_meta_device = True
+                break
+
+        if original_model_on_meta_device:
+            has_non_persistent_buffers = any(
+                len(submodule._non_persistent_buffers_set) > 0 for submodule in self.model.modules())
+
+            if has_non_persistent_buffers:
+                raise NotImplementedError(
+                    "Reloading a safetensors model using the original non-quantized model placed on meta device while it contains non-persistent buffers is not supported, as the non-persistent buffers can not be reloaded from the serialized checkpoint. Please consider initializing the original non-quantized model on cpu or cuda device. Please open an issue for the feature to be supported."
+                )
 
         # Build model with quantization support
         model = _build_quantized_model(self.model, model_config, checkpoint_weights)
