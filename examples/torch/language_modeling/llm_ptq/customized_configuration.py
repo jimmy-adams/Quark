@@ -21,7 +21,7 @@ DEPRECATED_QUANT_SCHEME = {
     "w_mxfp4_a_mxfp4_sym": "w_mxfp4_a_mxfp4",
     "w_mx_fp6_e2m3_a_mx_fp6_e2m3": "w_mxfp6_e2m3_a_mxfp6_e2m3",
     "w_mx_fp6_e3m2_a_mx_fp6_e3m2": "w_mxfp6_e3m2_a_mxfp6_e3m2",
-    "w_mx_fp4_a_mx_fp6_sym": "w_mxfp4_a_mxfp6",
+    "w_mx_fp4_a_mx_fp6_sym": "w_mxfp4_a_mxfp6_e2m3",
     "w_mx_fp8_a_mx_fp8": "w_mxfp8_a_mxfp8"
 }
 
@@ -30,7 +30,8 @@ OCP_MX_QUANT_SCHEME = [
     "w_mx6_a_mx6",
     "w_mxfp4",
     "w_mxfp4_a_mxfp4",
-    "w_mxfp4_a_mxfp6",
+    "w_mxfp4_a_mxfp6_e3m2",
+    "w_mxfp4_a_mxfp6_e2m3",
     "w_mxfp4_a_mxfp8",
     "w_mxfp4_diffs",
     "w_mxfp6_e2m3_a_mxfp6_e2m3",
@@ -522,8 +523,10 @@ def get_global_config(quant_scheme: str, group_size: int, scale_format: str = 'e
         global_quant_config = QuantizationConfig(input_tensors=FP4_PER_GROUP_SYM_SPEC(group_size, "e8m0", scale_calculation_mode, True), weight=FP4_PER_GROUP_SYM_SPEC(group_size, "e8m0", scale_calculation_mode, False))
     elif quant_scheme == 'w_fp4_a_fp4_dynamic_per_group_sym_gs16_scale_e8m0':
         global_quant_config = QuantizationConfig(input_tensors=FP4_PER_GROUP_SYM_DYNAMIC_GS16_SPEC, weight=FP4_PER_GROUP_SYM_STATIC_GS16_SPEC)
-    elif quant_scheme == 'w_mxfp4_a_mxfp6':
+    elif quant_scheme == 'w_mxfp4_a_mxfp6_e2m3':
         global_quant_config = QuantizationConfig(input_tensors=OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, True), weight=OCP_MXFP4_SPEC(scale_calculation_mode, False))
+    elif quant_scheme == 'w_mxfp4_a_mxfp6_e3m2':
+        global_quant_config = QuantizationConfig(input_tensors=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, True), weight=OCP_MXFP4_SPEC(scale_calculation_mode, False))
     elif quant_scheme == 'w_int4_per_group_asym':
         global_quant_config = W_INT4_PER_GROUP_ASYM_CONFIG
         global_quant_config.weight.set_group_size(group_size)
