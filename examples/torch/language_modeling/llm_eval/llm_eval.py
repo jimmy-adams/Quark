@@ -65,9 +65,9 @@ def prepare_model(model_dir: str, model_reload: bool, import_file_format: str, i
     tokenizer = get_tokenizer(model_dir, max_seq_len=seq_len, model_type=model_type)
 
     if args.num_eval_data != -1:
-        testenc = tokenizer("\n\n".join(testdata['text'][:args.num_eval_data]), return_tensors='pt')
+        testenc = tokenizer("\n\n".join(testdata['text'][:args.num_eval_data]), max_length = tokenizer.model_max_length, truncation=True, return_tensors='pt')
     else:
-        testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
+        testenc = tokenizer("\n\n".join(testdata['text']), max_length = tokenizer.model_max_length, truncation=True, return_tensors='pt')
     return model_obj, tokenizer, testenc
 
 # Save evaluation results to JSON file
