@@ -60,9 +60,9 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
 
         # Extract weights for the i-th expert
         # Transpose gate_up_weights[i] from (hidden_size, 2*expert_dim) to (2*expert_dim, hidden_size) to match Linear layer format (out_features, in_features)
-        expert_gate_up_w = gate_up_weights[i].t()  # Shape (2*expert_dim, hidden_size)
+        expert_gate_up_w = gate_up_weights[i].t().contiguous()  # Shape (2*expert_dim, hidden_size)
         # Transpose down_weights[i] from (expert_dim, hidden_size) to (hidden_size, expert_dim) to match Linear layer format
-        down_w = down_weights[i].t()               # Shape (hidden_size, expert_dim)
+        down_w = down_weights[i].t().contiguous()               # Shape (hidden_size, expert_dim)
 
         # Split gate_up weights into gate and up weights
         gate_w = expert_gate_up_w[:intermediate_size, :]  # Shape (expert_dim, hidden_size)
