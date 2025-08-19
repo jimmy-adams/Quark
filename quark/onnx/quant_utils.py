@@ -3068,9 +3068,10 @@ def create_tmp_dir(prefix: str) -> tempfile.TemporaryDirectory[str]:
     return cache_dir
 
 
-def update_tmp_dir(tmp_dir: str) -> None:
-    global TMP_DIR
-    TMP_DIR = tmp_dir
+def update_tmp_dir(tmp_dir: str | None) -> None:
+    if tmp_dir is not None:
+        global TMP_DIR
+        TMP_DIR = tmp_dir
 
 
 def recursive_update(base: Dict[str, Any], new: Dict[str, Any]) -> None:
