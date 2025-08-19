@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from quark.torch.quantization.config.config import Int4PerGroupSpec, Config, RotationConfig, AWQConfig, QuantizationConfig
+from quark.torch.quantization.config.config import Int4PerGroupSpec
 
 INT4_PER_GROUP_SYM_SPEC = Int4PerGroupSpec(scale_type="float",
                                            ch_axis=1,
@@ -29,21 +29,3 @@ def test_set_group_size():
         INT4_PER_GROUP_SYM_SPEC.set_group_size(0.1)
     except AssertionError as e:
         assert str(e) == "Group size must be a positive integer or -1 (which means group size equals to dimension size).", "Expected AssertionError for invalid group size"
-
-def test_set_algo_config():
-    # Initialize a Config object
-    config = Config(global_quant_config=QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC))
-
-    # Create an AlgoConfig object to be set
-    new_rotation_config = RotationConfig(model_decoder_layers="model.layers", scaling_layers={})
-    new_awq_config = AWQConfig()
-
-    # Set the algo_config
-    config.set_algo_config([new_rotation_config])
-    config.add_algo_config(new_awq_config)
-
-    # Assert algo_config is correctly updated
-    assert config.algo_config[0] == new_rotation_config, "algo_config should be updated with the new AlgoConfig object"
-    assert isinstance(config.algo_config[0], RotationConfig), "algo_config should be an instance of AlgoConfig"
-    assert config.algo_config[1] == new_awq_config, "algo_config should be updated with the new AlgoConfig object"
-    assert isinstance(config.algo_config[1], AWQConfig), "algo_config should be an instance of AlgoConfig"

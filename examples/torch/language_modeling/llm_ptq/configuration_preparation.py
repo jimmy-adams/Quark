@@ -190,8 +190,6 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
             algo = quant_algo[i]
             algo_config_file = quant_algo_config_file[i] if quant_algo_config_file is not None and quant_algo_config_file[i] != "" else None
             algo_config = load_algo_config(algo, quant_scheme, algo_config_file, model_type)
-            if algo_config.name == "quarot":
-                algo_config.kv_cache_quant = kv_cache_dtype is not None
             algo_configs.append(algo_config)
 
     quant_config = Config(

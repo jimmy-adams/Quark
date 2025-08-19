@@ -12,7 +12,7 @@ import torch.nn as nn
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.rotation.rotation_utils import transform_norm_and_linear, get_rotation_matrix, rotate_in_channels, rotate_out_channels
+from quark.torch.algorithm.rotation.rotation_utils import transform_norm_and_linear, get_rotation_matrix, rotate_in_channels_, rotate_out_channels_
 from quark.torch.algorithm.utils.module import get_nested_attr_from_module
 
 from quark.torch.utils.accelerate_helper import untie_parameters
@@ -50,7 +50,7 @@ class RotationProcessor(BaseAlgoProcessor):
 
         rotated_list = []
 
-        for layers_pattern in tqdm(self.scaling_layers, desc="Rotation:"):
+        for layers_pattern in tqdm(self.scaling_layers, desc="R1 Rotation"):
             prev_modules = [
                 get_nested_attr_from_module(self.model, layer_name) for layer_name in layers_pattern["prev_modules"]
             ]
@@ -68,16 +68,16 @@ class RotationProcessor(BaseAlgoProcessor):
 
             for index in range(len(prev_out_channels_dims)):
                 if prev_out_channels_dims[index] == 0 and prev_modules[index] not in rotated_list:
-                    rotate_out_channels(prev_modules[index], rotation=rotation)
+                    rotate_out_channels_(prev_modules[index], rotation=rotation)
                     rotated_list.append(prev_modules[index])
                 else:
                     if prev_modules[index] not in rotated_list:
-                        rotate_in_channels(prev_modules[index], rotation=rotation)
+                        rotate_in_channels_(prev_modules[index], rotation=rotation)
                         rotated_list.append(prev_modules[index])
 
             for fc in next_modules:
                 if fc not in rotated_list:
-                    rotate_in_channels(fc, rotation=rotation)
+                    rotate_in_channels_(fc, rotation=rotation)
                     rotated_list.append(fc)
 
     def get_prev_out_channels_dims(self, prev_modules: List[nn.Module]) -> List[int]:
@@ -95,6 +95,7 @@ class RotationProcessor(BaseAlgoProcessor):
         scaling_layers = []
         for i in range(len(self.modules)):
             scaling_layers_cur = []
+
             if i == 0:
                 for layers_pattern in self.scaling_modules["first_layer"]:
                     scaling_layers_cur.append({

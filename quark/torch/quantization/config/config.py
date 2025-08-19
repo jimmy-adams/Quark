@@ -297,25 +297,19 @@ class Config(ConfigBase):
                                    layer_type_config=layer_type_config,
                                    exclude_layers=exclude_layers)
 
-    def set_algo_config(self, algo_config: Optional[List[AlgoConfig]]) -> None:
-        """
-        Sets the algorithm configuration for quantization.
-
-        :param Optional[List[AlgoConfig]] algo_config: The quantization algorithm configuration to be set.
-        """
-        assert isinstance(algo_config, List), "algo_config shall be type of List[AlgoConfig]"
-        self.algo_config = algo_config
-
-    def add_algo_config(self, algo_config: AlgoConfig) -> None:
-        """
-        Add the algorithm configuration for quantization.
-
-        :param Optional[List[AlgoConfig]] algo_config: The quantization algorithm configuration to be set.
-        """
+    def __post_init__(self) -> None:
         if self.algo_config is not None:
-            self.algo_config.append(algo_config)
-        else:
-            self.algo_config = [algo_config]
+            for algo_config in self.algo_config:
+                if algo_config.name == "quarot":
+                    if len(self.kv_cache_quant_config) > 0 and not algo_config.r3:  # type: ignore
+                        logger.warning(
+                            f"Quarot R3 rotation is disabled, but the KV cache is configured to quantized with: {self.kv_cache_quant_config}. KV cache quantization may benefit from R3 rotation if keys are quantized. Consider using `r3=True` in Quarot configuration."
+                        )
+
+                    if len(self.kv_cache_quant_config) == 0 and algo_config.r3:  # type: ignore
+                        logger.warning(
+                            "No KV cache quantization configuration provided, but `QuaRotConfig.r3` is set to `True`. This setting is only useful in case KV cache quantization is used. Consider using `r3=False`."
+                        )
 
 
 @dataclass(eq=True)
@@ -1873,7 +1867,7 @@ class RotationConfig(AlgoConfig):
 
     :param str name: The name of the configuration, typically used to identify different rotation settings. Default is ``"rotation"``.
     :param bool random: A boolean flag indicating whether the rotation should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
-    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is ``[]``.
+    :param List[Dict[str, Any]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is ``[]``.
 
     Example:
 
@@ -1902,7 +1896,7 @@ class RotationConfig(AlgoConfig):
         )
     """
     model_decoder_layers: str
-    scaling_layers: Dict[str, List[Dict[str, str]]]
+    scaling_layers: Dict[str, List[Dict[str, Any]]]
     name: str = "rotation"
     random: bool = False
 
@@ -1913,13 +1907,15 @@ class QuaRotConfig(AlgoConfig):
     A data class that defines the specifications for the QuaRot algorithm.
 
     :param str name: The name of the configuration, typically used to identify different rotation settings. Default is ``"quarot"``.
-    :param bool random: A boolean flag indicating whether R1 should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
-    :param bool random2: A boolean flag indicating whether R2 should be applied randomly. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``. ``random`` and ``random2`` are only relevant if we are using Hadamard rotations for R1 and R2. If optimized_rotation_path specified, then we will load R1 and R2 matrices from a file instad of using Hadamard matrices.
+    :param bool r1: Whether to apply ``R1`` rotation. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. Defaults to ``True``.
+    :param bool r2: Whether to apply ``R2`` rotation. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. Defaults to ``True``.
+    :param bool r3: Whether to apply ``R3`` rotation. It is only useful when using KV cache quantization. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. Defaults to ``True``.
+    :param bool r4: Whether to apply ``R4`` rotation. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. Defaults to ``True``.
+    :param Optional[int] rotation_size: The size of rotations to apply on activations/weights. By default, the activation last dimension (e.g. ``hidden_size``), or weight input/output channel dimension is used as rotation size. In case the parameter ``rotation_size`` is specified, smaller rotations of size ``(rotation_size, rotation_size)`` are applied per-block. Defaults to ``None``.
+    :param bool random_r1: A boolean flag indicating whether ``R1`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
+    :param bool random_r2: A boolean flag indicating whether ``R2`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``. ``random_r1`` and ``random_r2`` are only relevant if we are using Hadamard rotations for ``R1`` and ``R2``. If the argument ``optimized_rotation_path`` is specified, then we will load ``R1`` and ``R2`` matrices from a file instad of using Hadamard matrices.
     :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, allowing customization of quantization parameters for different layers within the model. Default is ``None``.
-    :param bool had: A boolean flag indicating whether online hadamard operations R3 and R4 should be performed.
-    :param Optional[str] optimized_rotation_path: The path to the file 'R.bin' that has saved optimized R1 and (per decoder) R2 matrices. If this is specified, R1 and R2 rotations will be loaded from this file. Otherwise they will be Hadamard matrices.
-    :param bool kv_cache_quant: A boolean flag indicating whether there is kv-cache quantization. R3 rotation is applied only if there is.
-    :param bool act_quant: A boolean flag indicating whether there is kv-cache quantization. R3 rotation is applied only if there is.
+    :param Optional[str] optimized_rotation_path: The path to the file 'R.bin' that has saved optimized ``R1`` (per model) and ``R2`` (per decoder) matrices. If this is specified, ``R1`` and ``R2`` rotations will be loaded from this file. Otherwise they will be Hadamard matrices.
     :param str backbone: A string indicating the path to the model backbone.
     :param str model_decoder_layers: A string indicating the path to the list of decoder layers.
     :param str v_proj: A string indicating the path to the v projection layer, starting from the decoder layer it is in.
@@ -1941,20 +1937,33 @@ class QuaRotConfig(AlgoConfig):
             mlp="mlp"
         )
     """
-    scaling_layers: Dict[str, List[Dict[str, str]]]
+    scaling_layers: Dict[str, List[Dict[str, Any]]]
     name: str = "quarot"
-    random: bool = False
-    random2: bool = False
-    online_had: bool = True
+    r1: bool = True
+    r2: bool = True
+    r3: bool = True
+    r4: bool = True
+    rotation_size: Optional[bool] = None
+    random_r1: bool = False
+    random_r2: bool = False
     optimized_rotation_path: Optional[str] = None
-    kv_cache_quant: bool = True
-    act_quant: bool = True
     backbone: str = "model"
     model_decoder_layers: str = "model.layers"
     v_proj: str = "self_attn.v_proj"
     o_proj: str = "self_attn.o_proj"
     self_attn: str = "self_attn"
     mlp: str = "mlp"
+
+    def __post_init__(self) -> None:
+        if (self.random_r1 or self.random_r2) and self.rotation_size is not None:
+            raise NotImplementedError(
+                f"random_r1=True or random_r2=True along with a custom rotation_size={self.rotation_size} is not supported at the moment in QuaRotConfig. Please open an issue."
+            )
+
+        if self.optimized_rotation_path is not None and self.rotation_size is not None:
+            raise NotImplementedError(
+                f"Using a preset optimized_rotation_path={self.optimized_rotation_path} along with a custom rotation_size={self.rotation_size} is not supported. Please open an issue."
+            )
 
 
 @dataclass
@@ -1963,7 +1972,7 @@ class AutoSmoothQuantConfig(AlgoConfig):
     A data class that defines the specifications for AutoSmoothQuant.
 
     :param str name: The name of the quantization configuration. Default is ``"autosmoothquant"``.
-    :param List[Dict[str, Any]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is ``None``.
+    :param List[Dict[str, str]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is ``None``.
     :param str compute_scale_loss: Calculate the best scale loss, "MSE" or "MAE". Default is ``"MSE"``.
     :param str model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is ``None``.
 

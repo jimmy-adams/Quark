@@ -6,6 +6,9 @@
     "o_proj":"self_attn.o_proj",
     "self_attn": "self_attn",
     "mlp": "mlp",
+    "r2": true,
+    "r3": false,
+    "r4": true,
     "scaling_layers":{
         "first_layer":[
             {

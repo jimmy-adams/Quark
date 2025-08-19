@@ -670,7 +670,8 @@ def test_smoke_quarot():
                                  o_proj="self_attn.o_proj",
                                  self_attn="self_attn",
                                  mlp="mlp",
-                                 online_had=False)  # type: ignore
+                                 r3=False,
+                                 r4=False)
 
     quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
                           algo_config=[quarot_config,],

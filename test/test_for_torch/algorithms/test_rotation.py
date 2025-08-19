@@ -6,10 +6,43 @@
 import torch
 import torch.nn as nn
 
-from quark.torch.algorithm.rotation.rotation_utils import rotate_out_channels
+from quark.torch.algorithm.rotation.rotation_utils import rotate_out_channels_
 from quark.torch.quantization.config.config import RotationConfig
 
 from testing_algorithms_utils import assert_non_destructive_transform
+
+from quark.torch.algorithm.rotation.hadamard import matmul_hadU
+from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix
+
+import pytest
+
+def is_power_of_two(n: int):
+    return (n != 0) and (n & (n - 1) == 0)
+
+# TODO: e.g. 2 * 12 or 4 * 40 is broken = not equivalent.
+# There should be a way to get the inverse of `get_rotation_matrix` for
+# these dimensions as well.
+@pytest.mark.parametrize("n", [12, 1024, 40])
+def test_hadamard(n: int):
+    inp = torch.rand(n, device="cuda")
+
+    res_custom = matmul_hadU(inp.clone())
+
+    rotation_matrix = get_rotation_matrix(
+        n,
+        random=False
+    )
+    rotation_matrix = rotation_matrix.to(inp.dtype)
+    rotation_matrix = rotation_matrix.to(inp.device)
+
+    if not is_power_of_two(n):
+        rotation_matrix = rotation_matrix.T.contiguous()
+
+    res_matmul = inp @ rotation_matrix
+
+    absdiff = (res_matmul - res_custom).abs()
+
+    assert torch.allclose(res_matmul, res_custom, atol=1e-2, rtol=1e-2)
 
 def test_rotate_out_channels():
     # Create a Linear layer with bias
@@ -25,7 +58,7 @@ def test_rotate_out_channels():
     original_bias = module.bias.data.clone()
 
     # Apply the rotation
-    rotate_out_channels(module, rotation)
+    rotate_out_channels_(module, rotation)
 
     # Check if weights and biases remain the same (since rotation is identity)
     assert torch.allclose(module.weight.data, original_weight, atol=1e-6), "Weights were incorrectly modified."
@@ -41,7 +74,7 @@ def test_rotate_out_channels():
     expected_bias = torch.matmul(rotation.T, original_bias.to(dtype=torch.float64))
 
     # Apply the rotation
-    rotate_out_channels(module, rotation)
+    rotate_out_channels_(module, rotation)
 
     # Check if weights and biases match the expected values
     assert torch.allclose(module.weight.data, expected_weight.to(dtype=module.weight.dtype), atol=1e-6), "Weights were not rotated correctly."

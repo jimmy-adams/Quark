@@ -61,6 +61,7 @@ def apply_advanced_quant_algo(
         for i in range(len(config.algo_config)):
             device_map = get_device_map(model, is_accelerate)
 
+            logger.info(f"Applying {config.algo_config[i].name} processing/algorithm...")
             quantizer = PROCESSOR_MAP[config.algo_config[i].name](model, config.algo_config[i], dataloader)
             quantizer.apply()
 
