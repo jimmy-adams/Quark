@@ -11,12 +11,13 @@ on:
       - 'quark/torch/**'
       - 'quark/shares/**'
       - 'quark/__init__.py'
-      - 'test/**'
+      - 'test/test_for_torch/**'
+      - 'test/requirements.txt'
+      - 'test/setup.cfg'
+      - 'test/unit_test.sh'
       - 'pyproject.toml'
       - 'requirements.txt'
       - 'setup.py'
-    paths-ignore:
-      - 'test/test_for_onnx/**'
   workflow_dispatch:
 
 concurrency:
