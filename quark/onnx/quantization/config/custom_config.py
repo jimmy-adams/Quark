@@ -103,6 +103,26 @@ XINT8_ADAQUANT_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.Min
                                                'FastFinetune': DEFAULT_ADAQUANT_PARAMS
                                            })
 
+VINT8_CONFIG = QuantizationConfig(calibrate_method=PowerOfTwoMethod.MinMSE,
+                                  activation_type=QuantType.QInt8,
+                                  weight_type=QuantType.QInt8,
+                                  optimize_model=False,
+                                  enable_npu_cnn=True,
+                                  extra_options={
+                                      'ActivationSymmetric': True,
+                                      "UseRandomData": True,
+                                      "ConvertBNToConv": True,
+                                      "ConvertSigmoidToHardSigmoid": False,
+                                      "ConvertClipToRelu": True,
+                                      "SplitLargeKernelPool": False,
+                                      "ReplaceClip6Relu": True,
+                                      "ConvertReduceMeanToGlobalAvgPool": False,
+                                      "RemoveQDQConvClip": False,
+                                      "RemoveQDQConvPRelu": False,
+                                      "RemoveQDQConvRelu": False,
+                                      "RemoveQDQConvLeakyRelu": False
+                                  })
+
 S8S8_AAWS_CONFIG = QuantizationConfig(calibrate_method=CalibrationMethod.Percentile,
                                       quant_format=QuantFormat.QDQ,
                                       activation_type=QuantType.QInt8,
@@ -746,6 +766,7 @@ DefaultConfigMapping = {
     'XINT8': XINT8_CONFIG,
     'XINT8_ADAROUND': XINT8_ADAROUND_CONFIG,
     'XINT8_ADAQUANT': XINT8_ADAQUANT_CONFIG,
+    'VINT8': VINT8_CONFIG,
     'S8S8_AAWS': S8S8_AAWS_CONFIG,
     'S8S8_AAWS_ADAROUND': S8S8_AAWS_ADAROUND_CONFIG,
     'S8S8_AAWS_ADAQUANT': S8S8_AAWS_ADAQUANT_CONFIG,
