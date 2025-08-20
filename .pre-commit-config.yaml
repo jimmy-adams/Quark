@@ -11,11 +11,9 @@ repos:
     -   id: check-yaml
     -   id: debug-statements
     -   id: end-of-file-fixer
-        exclude: ^(docs/.*|quark/onnx/operators/custom_ops/.*)$
     -   id: mixed-line-ending
     -   id: requirements-txt-fixer
     -   id: trailing-whitespace
-        exclude: ^(docs/.*|quark/onnx/operators/custom_ops/.*)$
 
 -   repo: https://github.com/google/yapf
     rev: v0.43.0
@@ -29,7 +27,7 @@ repos:
     -   id: check-init-file
         name: check-init-file
         language: python
-        entry: ./tools/git_hooks_script/check_init/check_init.py
+        entry: python ./tools/git_hooks_script/check_init/check_init.py
         args: ['./quark']
 
 -   repo: https://github.com/pycqa/flake8
@@ -39,9 +37,9 @@ repos:
         args: ['--config=.flake8']
 
 -   repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.6.1
+    rev: v1.16.0
     hooks:
     -   id: mypy
-        args: ['--config-file=mypy.ini']
+        args: ['--config-file=pyproject.toml']
         files: ^quark/
-        additional_dependencies: [torch==2.4.1, numpy==2.0.1, onnx==1.16.2, onnxruntime==1.18.0, onnxsim==0.4.36, onnxruntime_extensions==0.12.0, opencv-python==4.10.0.84, pillow==10.4.0]
+        additional_dependencies: [numpy<=2.1.3, onnx>=1.16.0, onnxsim==0.4.36, onnxruntime_extensions>=0.4.2, opencv-python==4.10.0.84, pillow==10.4.0]

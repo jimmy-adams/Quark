@@ -83,8 +83,8 @@ static inline float addmac32( float a, float b, float c, float d ) {
 // msc32 = c - a * b
 float msc32( float a, float b, float c ) {
     float a0 = float2bfloat_cpu( a );
-    float a1 = float2bfloat_cpu( a - (float) a0 );                    
-    float a2 = float2bfloat_cpu( a - (float) a0 - (float) a1 );       
+    float a1 = float2bfloat_cpu( a - (float) a0 );
+    float a2 = float2bfloat_cpu( a - (float) a0 - (float) a1 );
     float b0 = float2bfloat_cpu( -b );
     float b1 = float2bfloat_cpu( -b - (float) b0 );
     float b2 = float2bfloat_cpu( -b - (float) b0 - (float) b1 );

@@ -127,7 +127,7 @@ def parse_options_to_params(extra_options: Dict[str, Any]) -> TrainParameters:
     return train_params
 
 
-class TrainDataset(Dataset[Any]):
+class TrainDataset(Dataset[Any]):  # type: ignore
     """
     Dataset for training, which can load a mini-batch only at each time.
     """

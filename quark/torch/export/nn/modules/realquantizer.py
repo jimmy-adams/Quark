@@ -20,7 +20,7 @@ from quark.torch.quantization.observer.observer import ObserverBase, Placeholder
 from quark.torch.quantization.utils import get_num_bits
 from quark.torch.quantization.config.type import ZeroPointType
 from quark.torch.quantization.utils import assert_no_nan
-from torch.distributed._tensor.experimental import implicit_replication
+from torch.distributed._tensor.experimental import implicit_replication  # type: ignore
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)

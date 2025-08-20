@@ -54,6 +54,8 @@ class GGUFModelConverter():
             if name not in self.name_map.mapping:
                 continue
             gguf_name = self.name_map.get_name(name)
+            if gguf_name is None:
+                continue
             weight_name = gguf_name + ".weight"
             if weight_name not in self.gguf_name_tensor_map:
                 continue
@@ -72,8 +74,10 @@ class GGUFModelConverter():
                 gguf_weight_data = inverse_permute(gguf_weight_data, n_head, n_kv_head)
 
             if gguf_weight_dtype in [
-                    GGMLQuantizationType.F32, GGMLQuantizationType.F16, GGMLQuantizationType.F64,
-                    GGMLQuantizationType.BF16
+                    GGMLQuantizationType.F32,
+                    GGMLQuantizationType.F16,
+                    GGMLQuantizationType.F64,  # type: ignore[attr-defined]
+                    GGMLQuantizationType.BF16  # type: ignore[attr-defined]
             ]:
                 self._param_info[quark_name] = gguf_weight_data.to(weight_dtype)
             else:

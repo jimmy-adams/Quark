@@ -49,15 +49,15 @@ from quark.onnx.operators.custom_ops import (
 )
 
 try:
-    from onnx.reference.custom_element_types import float8e4m3fn
+    from onnx.reference.custom_element_types import float8e4m3fn  # type: ignore
 except ImportError:
     float8e4m3fn = None  # type: ignore
 
 # INT4 np.dtypes added in ONNX 1.16. These map to np.int8/np.uint8 because numpy
 # does not support sub-byte types.
 try:
-    from onnx.reference.custom_element_types import int4, uint4
-    from onnx.reference import custom_element_types
+    from onnx.reference.custom_element_types import int4, uint4  # type: ignore
+    from onnx.reference import custom_element_types  # type: ignore
 except ImportError:
     int4 = None  # type: ignore
     uint4 = None  # type: ignore
@@ -441,7 +441,7 @@ def quantize_nparray(qType: Any,
                 [helper.make_tensor_value_info("Y", qType, None)],
             ))
         ref = ReferenceEvaluator(onnx_model)
-        return ref.run(None, {"X": arr_fp32})[0]
+        return ref.run(None, {"X": arr_fp32})[0]  # type: ignore
     else:
         dtype = ONNX_TYPE_TO_NP_TYPE[qType]
         (qmin, qmax) = get_qmin_qmax_for_qType(qType, reduce_range=False, symmetric=True)
@@ -985,16 +985,16 @@ def quantize_data_pof2s(data: np.ndarray[Any, Any],
     """
     if not isinstance(data, np.ndarray):
         raise TypeError(f"Weight must be given as an array not {type(data)}.")
-    if rmin_override is not None:
-        rmin = rmin_override
+    if rmin_override is not None and rmin_override.size > 0:
+        rmin_value = float(rmin_override[0])
     else:
-        rmin = data.min() if len(data) else 0.0
-    if rmax_override is not None:
-        rmax = rmax_override
+        rmin_value = data.min() if len(data) else 0.0
+    if rmax_override is not None and rmax_override.size > 0:
+        rmax_value = float(rmax_override[0])
     else:
-        rmax = data.max() if len(data) else 0.0
-    rmin = np.array(rmin, dtype=data.dtype)
-    rmax = np.array(rmax, dtype=data.dtype)
+        rmax_value = data.max() if len(data) else 0.0
+    rmin = np.array(rmin_value, dtype=data.dtype)
+    rmax = np.array(rmax_value, dtype=data.dtype)
     zero_point = 0
     scale = np.array(1.0, dtype=data.dtype)
 
@@ -2243,11 +2243,13 @@ def print_quantized_info(model_quant: Union[str, Path, ModelProto], debug_mode: 
                             onnx_model.model, weights_dq_node):
                         if len(weights_dq_node.input) >= 3 and weights_dq_node.input[2] in tensor_to_init_dict:
                             weights_init = tensor_to_init_dict[weights_dq_node.input[2]]
+                        assert weights_init is not None
                         weights_dq_data_type = weights_init.data_type
                     if bias_dq_node is not None and node.op_type in op_type_with_weights_bias and check_weights_in_node(
                             onnx_model.model, bias_dq_node):
                         if len(bias_dq_node.input) >= 3 and bias_dq_node.input[2] in tensor_to_init_dict:
                             bias_init = tensor_to_init_dict[bias_dq_node.input[2]]
+                        assert bias_init is not None
                         bias_dq_data_type = bias_init.data_type
                     nodes_quantized_info_list.append(
                         [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type])
@@ -2551,7 +2553,7 @@ def convert_nparray(qType: Any, arr: np.ndarray[Any, Any]) -> Any:
             [helper.make_tensor_value_info("Y", qType, None)],
         ))
     ref = ReferenceEvaluator(onnx_model)
-    return ref.run(None, {"X": arr})[0]
+    return ref.run(None, {"X": arr})[0]  # type: ignore
 
 
 def convert_to_bf16(model: ModelProto, qType: Any, original_data_type: int = 1) -> ModelProto:

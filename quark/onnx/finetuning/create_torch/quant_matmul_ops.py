@@ -10,7 +10,7 @@ from torch.nn import Linear
 from typing import Any
 
 
-class QMatMul(QuantizeWrapper, Linear):
+class QMatMul(QuantizeWrapper, Linear):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)

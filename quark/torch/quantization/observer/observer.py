@@ -1125,7 +1125,7 @@ class PerTensorPercentileObserver(PerTensorHistogramObserver):
 
         # Return None if no data is available
         if bin_edges is None and histogram is None:
-            return None
+            raise ValueError("no data available")
 
         # Calculate cumulative distribution function
         hist_total = histogram.sum()
@@ -1181,7 +1181,7 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
         """Returns amax that minimizes MSE of the collected histogram."""
         # If calibrator hasn't collected any data, return none
         if calib_bin_edges is None and calib_hist is None:
-            return None
+            raise ValueError("no data available")
 
         counts = calib_hist
         edges = calib_bin_edges

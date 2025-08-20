@@ -116,10 +116,10 @@ Quantization Configuration
    replacing the existing configuration (e.g., ['Gemm'] to include Gemm
    layers in addition to the currently specified types). By default, no
    extra operator types will be added for quantization.
-*  **nodes_to_exclude**:(List of Strings or None) If specified, the nodes 
+*  **nodes_to_exclude**:(List of Strings or None) If specified, the nodes
    in this list will be excluded from quantization. The elements in this list
-   can be either regular expression patterns with .\* or exact node names. 
-   For instance, to exclude all nodes whose names start with /layer0/, you can 
+   can be either regular expression patterns with .\* or exact node names.
+   For instance, to exclude all nodes whose names start with /layer0/, you can
    include a pattern like ^/layer0/.* in the list. The default value is an empty
    list ([]).
 *  **subgraphs_to_exclude**:(List or None) If specified, the
@@ -243,9 +243,9 @@ Quantization Configuration
       default is True.
    -  **Int16Bias**: (Boolean) If True, bias will be quantized in int16
       data type; The default is False. **Note**: 1. ONNXRuntime only supports
-      Int16 Bias inference when the opset version is 21 or higher, so please 
-      ensure that the input model's opset version is 21 or higher. 2. It is 
-      recommended to use this together with ADAROUND or ADAQUANT; otherwise, 
+      Int16 Bias inference when the opset version is 21 or higher, so please
+      ensure that the input model's opset version is 21 or higher. 2. It is
+      recommended to use this together with ADAROUND or ADAQUANT; otherwise,
       the quantized model with Int16 bias may suffer from poor accuracy.
    -  **RemoveInputInit**: (Boolean) If True, initializer in graph
       inputs will be removed because it will not be treated as constant
@@ -425,11 +425,11 @@ Quantization Configuration
       multiply by weights scale. The default is True.
    -  **TensorsRangeFile**: (None or String) This parameter is used to manage tensor range information,
       and it should has a ".json" suffix because this file will be save in that format.
-      When set to None, the tensor ranges will be calculated from scratch and will not be saved. 
-      If set to a string representing a file path, and the file does not exist, the tensor range 
-      information will be computed and saved to that file. If the file already exists, the tensor 
-      range information will be loaded from it and will not be recalculated. This file can help to 
-      save the calibration time when to rerun FastFinetune algorithm or to reproduce some calibrated 
+      When set to None, the tensor ranges will be calculated from scratch and will not be saved.
+      If set to a string representing a file path, and the file does not exist, the tensor range
+      information will be computed and saved to that file. If the file already exists, the tensor
+      range information will be loaded from it and will not be recalculated. This file can help to
+      save the calibration time when to rerun FastFinetune algorithm or to reproduce some calibrated
       models. The default value is None.
    -  **BFPAttributes**: (Dictionary) A parameter used to specify the
       attributes for BFP quantization nodes.
@@ -477,18 +477,18 @@ Quantization Configuration
       utilizing CrossLayerEqualization. The default is 2e-7.
    *  **CLEScaleAppendBias**: (Boolean) Whether the bias be included
       when calculating the scale of the weights, The default is True.
-   *  **CopySharedInit**: (List or None) Specifies the node op_types to run 
-      duplicating initializer in the model for separate quantization use across 
-      different nodes, e.g. ['Conv', 'Gemm', 'Mul'] input, only shared initializer 
-      in these nodes will be duplicated. None means that skip this conversion 
-      while empty list means that run this for all op_types included in the 
+   *  **CopySharedInit**: (List or None) Specifies the node op_types to run
+      duplicating initializer in the model for separate quantization use across
+      different nodes, e.g. ['Conv', 'Gemm', 'Mul'] input, only shared initializer
+      in these nodes will be duplicated. None means that skip this conversion
+      while empty list means that run this for all op_types included in the
       given model, default is None.
-   *  **CopyBiasInit**: (List or None) Specifies the node operation types to run 
-      duplicating bias initializer in the model for separate quantization use across 
-      different nodes, e.g. ['Conv', 'Gemm', 'Mul'] input, only shared bias initializer 
-      in these nodes will be duplicated. None means that skip this conversion 
-      while empty list means that run this for all operation types included in the 
-      given model. The default is an empty list when using quantization with float scale 
+   *  **CopyBiasInit**: (List or None) Specifies the node operation types to run
+      duplicating bias initializer in the model for separate quantization use across
+      different nodes, e.g. ['Conv', 'Gemm', 'Mul'] input, only shared bias initializer
+      in these nodes will be duplicated. None means that skip this conversion
+      while empty list means that run this for all operation types included in the
+      given model. The default is an empty list when using quantization with float scale
       like A8W8 and A16W8. The default is None otherwise.
    *  **FastFinetune**: (Dictionary) A parameter used to specify the
       settings for fast finetune.
@@ -568,7 +568,7 @@ Quantization Configuration
       default value is 0.5.
    *  **RMatrixDim**: (Int) Specifies the dimension for constructing
       rotation matrix. The default value is 4096.
-   *  **UseRandomHad**: (Boolean) If True, the rotation matrix will be 
+   *  **UseRandomHad**: (Boolean) If True, the rotation matrix will be
       generated by the random Hadamard scheme. The default is False.
    *  **RConfigPath**: (String) Set the path for rotation config file.
       This is necessary when using QuaRot. The default is "".

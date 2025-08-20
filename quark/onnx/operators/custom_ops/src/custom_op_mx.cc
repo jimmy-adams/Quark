@@ -87,14 +87,14 @@ void ParseElementDataTypeString(std::string& dtype,
 }
 
 MXFixNeuronKernel::MXFixNeuronKernel(
-    const OrtApi& ort_api, 
+    const OrtApi& ort_api,
     const OrtKernelInfo* k_info,
     std::string& scale_dtype,
     std::string& element_dtype,
     int64_t axis,
-    int64_t block_size, 
-    int64_t rounding_mode) : 
-      ort_(ort_api), 
+    int64_t block_size,
+    int64_t rounding_mode) :
+      ort_(ort_api),
       scale_dtype_(scale_dtype),
       element_dtype_(element_dtype),
       axis_(axis),
@@ -125,8 +125,8 @@ void MXFixNeuronKernel::Compute(OrtKernelContext* context) {
   std::vector<int64_t> dimensions = input_value.GetTensorTypeAndShapeInfo().GetShape();
   auto input_tensor = Ort::Value::CreateTensor<float>(
     input_value.GetTensorMemoryInfo(),
-    const_cast<float*>(input_value.GetTensorData<float>()), 
-    input_value.GetTensorTypeAndShapeInfo().GetElementCount(), 
+    const_cast<float*>(input_value.GetTensorData<float>()),
+    input_value.GetTensorTypeAndShapeInfo().GetElementCount(),
     dimensions.data(), dimensions.size());
 
 #ifdef USE_CUDA
@@ -136,8 +136,8 @@ void MXFixNeuronKernel::Compute(OrtKernelContext* context) {
   if (input_tensor.GetTensorTypeAndShapeInfo().GetElementCount() == 1) {
     ret = Ort::Value::CreateTensor<float>(
         input_value.GetTensorMemoryInfo(),
-        const_cast<float*>(input_value.GetTensorData<float>()), 
-        input_value.GetTensorTypeAndShapeInfo().GetElementCount(), 
+        const_cast<float*>(input_value.GetTensorData<float>()),
+        input_value.GetTensorTypeAndShapeInfo().GetElementCount(),
         dimensions.data(), dimensions.size());
   } else if (dimensions.size() == 1) {
     auto padded_tensor = pad(context, input_tensor, block_size_);
@@ -158,10 +158,10 @@ void MXFixNeuronKernel::Compute(OrtKernelContext* context) {
 
 #ifdef USE_CUDA
   cudaMemcpy(
-    output.GetTensorMutableRawData(), ret.GetTensorMutableRawData(), 
+    output.GetTensorMutableRawData(), ret.GetTensorMutableRawData(),
     output.GetTensorTypeAndShapeInfo().GetElementCount() * 4, cudaMemcpyKind::cudaMemcpyDeviceToDevice);
 #else
-  memcpy(output.GetTensorMutableRawData(), ret.GetTensorMutableRawData(), 
+  memcpy(output.GetTensorMutableRawData(), ret.GetTensorMutableRawData(),
     output.GetTensorTypeAndShapeInfo().GetElementCount() * 4);
 #endif
 
@@ -193,7 +193,7 @@ Ort::Value MXFixNeuronKernel::pad(OrtKernelContext* context, Ort::Value &input, 
   if (!op_pad_init_) {
     create_pad_op();
   }
-  int channels_to_pad = dimensions[dimensions.size() - 1] % block_size == 0 ? 
+  int channels_to_pad = dimensions[dimensions.size() - 1] % block_size == 0 ?
     0 : block_size - dimensions[dimensions.size() - 1] % block_size;
   int64_t pad_size = 2 * dimensions.size();
   std::vector<int64_t> pad(pad_size);
@@ -201,12 +201,12 @@ Ort::Value MXFixNeuronKernel::pad(OrtKernelContext* context, Ort::Value &input, 
   pad[2 * dimensions.size() - 1] = channels_to_pad;
   auto pad_tensor = Ort::Value::CreateTensor<int64_t>(
     input.GetTensorMemoryInfo(), &pad[0], pad_size, &pad_size, 1);
-  
+
   int64_t const_value_size = 1;
   float const_value = 0;
   auto const_value_tensor = Ort::Value::CreateTensor<float>(
     input.GetTensorMemoryInfo(), &const_value, 1, &const_value_size, 1);
-  
+
   dimensions[dimensions.size() - 1] += channels_to_pad;
   size_t element_count = 1;
   for (int i : dimensions) {
@@ -217,7 +217,7 @@ Ort::Value MXFixNeuronKernel::pad(OrtKernelContext* context, Ort::Value &input, 
 
   auto output = Ort::Value::CreateTensor<float>(
     input.GetTensorMemoryInfo(), (float*)b.get_data_ptr(), element_count, dimensions.data(), dimensions.size());
-  
+
   const OrtValue* inputs[3] = {input, pad_tensor, const_value_tensor};
   OrtValue* outputs[1] = {output};
   op_pad_.Invoke(context, inputs, 3, outputs, 1);
@@ -275,10 +275,10 @@ Ort::Value MXFixNeuronKernel::transpose(OrtKernelContext* context, Ort::Value &i
 void MXFixNeuronKernel::create_slice_op() {
   const char* add_type_constraint_names[] = {"T", "T", "T", "T", "T"};
   ONNXTensorElementDataType add_type_constraint_values[] = {
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, 
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64, 
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64, 
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64, 
+    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
+    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
+    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
+    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
     ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64};
   op_slice_ = Ort::Op::Create(info_copy_, "Slice", "", 13,
                             add_type_constraint_names,
@@ -311,7 +311,7 @@ Ort::Value MXFixNeuronKernel::slice(OrtKernelContext* context, Ort::Value &input
     input.GetTensorMemoryInfo(), &axes[0], num_dims, &num_dims, 1);
   auto steps_tensor = Ort::Value::CreateTensor<int64_t>(
     input.GetTensorMemoryInfo(), &steps[0], num_dims, &num_dims, 1);
-  
+
   size_t element_count = 1;
   for (auto i : dimensions) {
     element_count *= i;

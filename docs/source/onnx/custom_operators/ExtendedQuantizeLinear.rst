@@ -95,7 +95,7 @@ The type of the input ‘y_zero_point‘ and the output ‘y‘.
 
 .. raw:: html
 
-   <!-- 
+   <!--
    ## License
    Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
    -->

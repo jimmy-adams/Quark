@@ -451,6 +451,7 @@ class AdjustShiftBase(OptPassBase):
             logger.warning("AdjustShiftBase Skip as Node: {} args[0] is not Node/quantized.".format(
                 conv_like_node.name))
             return None
+        assert isinstance(i_or_i_qt_node.target, str)
         input_quantizer = getattr(m, i_or_i_qt_node.target)
 
         # 2. get weight quantizer
@@ -460,9 +461,11 @@ class AdjustShiftBase(OptPassBase):
                 logger.warning("AdjustShiftBase Skip as Node: {} args[1] is not Node/quantized".format(
                     conv_like_node.name))
                 return None
+            assert isinstance(w_or_w_qt_node.target, str)
             weight_quantizer = getattr(m, w_or_w_qt_node.target)
         else:
-            conv_like_module = getattr(m, conv_like_node.target)  # type:ignore
+            assert isinstance(conv_like_node.target, str)
+            conv_like_module = getattr(m, conv_like_node.target)
             weight_quantizer = conv_like_module._weight_quantizer
             if (weight_quantizer is None) or (not is_quantizer(weight_quantizer)):
                 logger.warning("AdjustShiftBase Skip as Node: {} weight are not quantized".format(conv_like_node.name))
@@ -621,6 +624,8 @@ class AdjustHardSigmoidQOPass(OptPassBase):
                     "AdjustHardSigmoid for node: {}, scale is not single scale, skip optimize for NPU".format(
                         hardsigmoid_node.name))
                 continue
+            assert isinstance(i_qt_node.target, str)
+            assert isinstance(o_qt_node.target, str)
             input_quantizer = getattr(m, i_qt_node.target)
             output_quantizer = getattr(m, o_qt_node.target)
 

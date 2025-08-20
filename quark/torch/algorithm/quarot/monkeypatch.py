@@ -30,7 +30,7 @@ def copy_func_with_new_globals(f: Callable[..., Any], globals: Optional[Dict[str
     )
     g = functools.update_wrapper(g, f)
     g.__module__ = f.__module__
-    g.__kwdefaults__ = copy.copy(f.__kwdefaults__)
+    g.__kwdefaults__ = copy.copy(f.__kwdefaults__)  # type: ignore[attr-defined]
     return g
 
 

@@ -72,7 +72,7 @@ if custom_torch_ops is None:
     custom_torch_ops = FakeCustomTorchOps
 
 
-class BFPQuantDequantFunction(torch.autograd.Function):
+class BFPQuantDequantFunction(torch.autograd.Function):  # type: ignore
 
     @staticmethod
     def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, bit_width: int, block_size: int, rounding_mode: int,
@@ -89,7 +89,7 @@ class BFPQuantDequantFunction(torch.autograd.Function):
         return grad_input, None, None, None, None
 
 
-class BFPPrimeQuantDequantFunction(torch.autograd.Function):
+class BFPPrimeQuantDequantFunction(torch.autograd.Function):  # type: ignore
 
     @staticmethod
     def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, bit_width: int, block_size: int,
@@ -115,7 +115,7 @@ bfp_quant_dequant_func = BFPQuantDequantFunction.apply
 bfp_prime_quant_dequant_func = BFPPrimeQuantDequantFunction.apply
 
 
-class BFPQuantizer(torch.nn.Module):
+class BFPQuantizer(torch.nn.Module):  # type: ignore
     """ A quantizer has a similar behavior as custom BFP ops
     """
 
@@ -194,7 +194,7 @@ class BFPQuantizer(torch.nn.Module):
         return out_tensor
 
 
-class MXQuantDequantFunction(torch.autograd.Function):
+class MXQuantDequantFunction(torch.autograd.Function):  # type: ignore
 
     @staticmethod
     def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, block_size: int, ebits: int, mbits: int, emax: int,

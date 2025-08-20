@@ -112,7 +112,10 @@ def build_quant_cfg(tensor_name: str,
 
 def gguf_shape(tensor_shape: List[int], gguf_type: GGMLQuantizationType = GGMLQuantizationType.Q4_1) -> List[int]:
     if gguf_type in [
-            GGMLQuantizationType.F32, GGMLQuantizationType.F16, GGMLQuantizationType.F64, GGMLQuantizationType.BF16
+            GGMLQuantizationType.F32,
+            GGMLQuantizationType.F16,
+            GGMLQuantizationType.F64,
+            GGMLQuantizationType.BF16  # type: ignore[attr-defined]
     ]:
         return tensor_shape
     elif gguf_type == GGMLQuantizationType.Q4_1:

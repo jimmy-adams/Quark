@@ -32,9 +32,129 @@ homepage = "https://github.com/amd/quark"
 issues = "https://github.com/amd/quark/issues"
 repository = "https://github.com/amd/quark.git"
 
+[project.optional-dependencies]
+lint = [
+    "pyyaml",
+    "yapf",
+    "ruff",
+    "mypy",
+    "opencv-python"
+]
+
 [project.scripts]
 quark-cli = "quark.cli.main:main"
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
 version = { attr = 'quark.__version__' }
+
+[tool.yapf]
+based_on_style = "google"
+column_limit = 120
+
+#[tool.ruff.format]
+#quote-style = "double"
+#indent-style = "space"
+#line-ending = "lf"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+exclude = [
+  "setup.py",
+  "__init__.py",
+  "docs/source/conf.py"
+]
+
+[tool.ruff.lint]
+select = ["B", "C", "E", "F", "G", "SIM", "W", "T20"]
+ignore = [
+    "E203", "E305", "E402", "E501", "E721", "E741", "F405", "F821", "F841", "C408", "E302", "W291", "E303",
+    # fix these lints in the future
+    "E275",
+    # yapf issue
+    "E251",
+    # shebang has extra meaning in fbcode lints, so I think it's not worth trying to line this up with executable bit
+    "EXE001",
+    # these ignores are from flake8-bugbear; please fix!
+    "B007", "B008", "B017", "B019", "B023", "B028", "B903", "B904", "B905",
+    # these ignores are from flake8-logging-format; please fix!
+    "G101", "G201", "G202",
+    # these ignores are from flake8-simplify. please fix or ignore with commented reason
+    "SIM105", "SIM108", "SIM110", "SIM113", "SIM114", "SIM115", "SIM116", "SIM117", "SIM118",
+    # flake8-simplify code styles
+    "SIM102", "SIM103", "SIM112",
+
+    # new ignore for ruff
+    "B006", "B009", "B010", "B011", "B015", "B020", "B024", "B026", "B027",
+    "C401", "C402", "C403", "C405", "C409", "C414", "C415", "C416", "C417", "C419", "C420", "C901",
+    "F601",
+    "G001", "G003", "G004",
+    "T201",
+    "SIM101", "SIM201", "SIM210", "SIM211", "SIM300", "SIM401", "SIM910"
+]
+# extend-select = ["ALL"]
+
+[tool.mypy]
+strict = true
+disable_error_code = ["method-assign", "unused-ignore"]
+
+[[tool.mypy.overrides]]
+module = ["quark.*"]
+allow_redefinition = true
+disable_error_code = ["misc", "no-any-return", "arg-type", "index"]
+
+[[tool.mypy.overrides]]
+module = [
+  "quark.torch.quantization.fake_quantize.*",
+  "quark.onnx.*",
+  "quark.onnxsim.*",
+]
+allow_untyped_calls = true
+
+[[tool.mypy.overrides]]
+module = ["quark.torch.quantization.observer.*"]
+allow_untyped_calls = true
+disable_error_code = ["override"]
+
+[[tool.mypy.overrides]]
+module = [
+  "examples.*",
+  "quark.cli.*",
+  "quark.torch.export.json_export.converter.*",
+]
+ignore_errors = true
+
+# From mypy.ini, TODO: this is temporary while the submodule persists. Tracked in #2791
+[[tool.mypy.overrides]]
+module = ["quark.contrib.onnx_utils.*"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = [
+  "accelerate.*",
+  "bokeh.*",
+  "brevitas.*",
+  "cv2",
+  "datasets.*",
+  "google.*",
+  "matplotlib.*",
+  "onnx.*",
+  "onnxruntime.*",
+  "onnxruntime_extensions.*",
+  "onnxsim.*",
+  "packaging",
+  "packaging.version",
+  "packaging.*",
+  "pandas.*",
+  "quark.contrib.*",
+  "quark.version.*",
+  "rich.*",
+  "safetensors.*",
+  "scipy.*",
+  "six.*",
+  "torch.*",
+  "transformers.*",
+  "tqdm.*",
+]
+ignore_missing_imports = true

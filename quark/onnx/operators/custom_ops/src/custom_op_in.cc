@@ -27,7 +27,7 @@ static void PrepareForBF16(const Ort::ConstValue& data,
     else if (data_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
         const onnxruntime::BFloat16* pdata = data.GetTensorData<onnxruntime::BFloat16>();
         for (size_t k = 0; k < data.GetTensorTypeAndShapeInfo().GetElementCount(); k ++) {
-            buf.push_back(pdata->ToFloat());  // Get float value from BFloat16 structure 
+            buf.push_back(pdata->ToFloat());  // Get float value from BFloat16 structure
             pdata ++;
         }
     }

@@ -248,7 +248,9 @@ def _annotate_single_input_output_node(
     input_act = node.args[0]
     if input_act_qspec is None and isinstance(input_act, Node):
         if hasattr(input_act, 'meta') and 'quantization_annotation' in input_act.meta:
-            input_act_qspec = input_act.meta.get("quantization_annotation").output_qspec
+            annotation_inst = input_act.meta.get("quantization_annotation")
+            assert isinstance(annotation_inst, QuantizationAnnotation)
+            input_act_qspec = annotation_inst.output_qspec
     assert isinstance(input_act, Node)
     if input_act_qspec:
         input_qspec_map[input_act] = input_act_qspec

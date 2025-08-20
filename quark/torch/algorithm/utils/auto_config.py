@@ -126,7 +126,7 @@ class EasyGraph():
             model_graph = "model_graph"
             if not os.path.exists(model_graph):
                 os.makedirs(model_graph)
-            graph_str = gm.print_readable()
+            graph_str = gm.print_readable()  # type: ignore[no-untyped-call]
             with open(os.path.join(model_graph, self.model.__class__.__name__ + ".txt"), 'w') as f:
                 f.write(graph_str)
             self.gm = gm
@@ -227,7 +227,7 @@ class EasyGraph():
                 if module_info[-1][-1] is torch.nn.Linear or module_info[-1][-1] == torch.nn.functional.linear:
                     args_name_list = node.args
                     module_name = self.get_module_name_by_node(node)
-                    self.find_merge_pair(args_name_list[0], [module_name])
+                    self.find_merge_pair(args_name_list[0], [module_name])  # type: ignore[arg-type]
 
     def _add_pair_list(self, node: torch.fx.node.Node, prefix_model: List[str]) -> None:
         prefix_model = [*prefix_model]
@@ -319,16 +319,16 @@ class EasyGraph():
             return self._add_pair_list(node, prefix_model)
         elif self._is_target_type(node_type, node_has_double_input_tensor):
             # double input tensor
-            self.find_merge_pair(node.args[0], prefix_model)
-            self.find_merge_pair(node.args[1], prefix_model)
+            self.find_merge_pair(node.args[0], prefix_model)  # type: ignore[arg-type]
+            self.find_merge_pair(node.args[1], prefix_model)  # type: ignore[arg-type]
 
         elif self._is_target_type(node_type, node_has_double_input_tensor_only_left):
             # double input tensor
-            self.find_merge_pair(node.args[1], prefix_model)
+            self.find_merge_pair(node.args[1], prefix_model)  # type: ignore[arg-type]
 
         elif self._is_target_type(node_type, node_has_one_input_tensor):
             # single input tensor
-            self.find_merge_pair(node.args[0], prefix_model)
+            self.find_merge_pair(node.args[0], prefix_model)  # type: ignore[arg-type]
 
         else:
             logger.info(f"except: {node.name} {node_type}")

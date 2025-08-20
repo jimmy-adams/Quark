@@ -10,7 +10,7 @@ from torch.nn import (Conv1d, Conv2d, Conv3d, ConvTranspose1d, ConvTranspose2d, 
 from typing import Any
 
 
-class QConv1d(QuantizeWrapper, Conv1d):
+class QConv1d(QuantizeWrapper, Conv1d):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)
@@ -26,7 +26,7 @@ class QConv1d(QuantizeWrapper, Conv1d):
                                           groups=self.groups)
 
 
-class QConv2d(QuantizeWrapper, Conv2d):
+class QConv2d(QuantizeWrapper, Conv2d):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)
@@ -42,7 +42,7 @@ class QConv2d(QuantizeWrapper, Conv2d):
                                           groups=self.groups)
 
 
-class QConv3d(QuantizeWrapper, Conv3d):
+class QConv3d(QuantizeWrapper, Conv3d):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)
@@ -58,7 +58,7 @@ class QConv3d(QuantizeWrapper, Conv3d):
                                           groups=self.groups)
 
 
-class QConvTranspose1d(QuantizeWrapper, ConvTranspose1d):
+class QConvTranspose1d(QuantizeWrapper, ConvTranspose1d):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)
@@ -76,7 +76,7 @@ class QConvTranspose1d(QuantizeWrapper, ConvTranspose1d):
                                                     groups=self.groups)
 
 
-class QConvTranspose2d(QuantizeWrapper, ConvTranspose2d):
+class QConvTranspose2d(QuantizeWrapper, ConvTranspose2d):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)
@@ -94,7 +94,7 @@ class QConvTranspose2d(QuantizeWrapper, ConvTranspose2d):
                                                     groups=self.groups)
 
 
-class QConvTranspose3d(QuantizeWrapper, ConvTranspose3d):
+class QConvTranspose3d(QuantizeWrapper, ConvTranspose3d):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)

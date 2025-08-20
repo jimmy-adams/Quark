@@ -10,7 +10,7 @@ from torch.nn import InstanceNorm1d, InstanceNorm2d, InstanceNorm3d, LayerNorm
 from typing import Any
 
 
-class QInstanceNorm1d(QuantizeWrapper, InstanceNorm1d):
+class QInstanceNorm1d(QuantizeWrapper, InstanceNorm1d):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)
@@ -28,7 +28,7 @@ class QInstanceNorm1d(QuantizeWrapper, InstanceNorm1d):
             eps=self.eps)
 
 
-class QInstanceNorm2d(QuantizeWrapper, InstanceNorm2d):
+class QInstanceNorm2d(QuantizeWrapper, InstanceNorm2d):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)
@@ -46,7 +46,7 @@ class QInstanceNorm2d(QuantizeWrapper, InstanceNorm2d):
             eps=self.eps)
 
 
-class QInstanceNorm3d(QuantizeWrapper, InstanceNorm3d):
+class QInstanceNorm3d(QuantizeWrapper, InstanceNorm3d):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)
@@ -64,7 +64,7 @@ class QInstanceNorm3d(QuantizeWrapper, InstanceNorm3d):
             eps=self.eps)
 
 
-class QLayerNorm(QuantizeWrapper, LayerNorm):
+class QLayerNorm(QuantizeWrapper, LayerNorm):  # type: ignore
 
     def __init__(self, **kwargs: Any) -> None:
         QuantizeWrapper.__init__(self, **kwargs)

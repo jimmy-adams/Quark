@@ -16,7 +16,7 @@ from quark.torch.utils.pack import create_pack_method
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.export.constants import AWQ_LOAD_MAP, AWQ_SAVE_MAP, SCALED_MM_AVAILABLE_DEV
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer, get_real_quantizer
-from torch.distributed._tensor import distribute_tensor, DTensor, Replicate
+from torch.distributed._tensor import distribute_tensor, DTensor, Replicate  # type: ignore[attr-defined]
 from quark.torch.utils.device import e4m3fn_to_e4m3fnuz
 
 
@@ -344,7 +344,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
                                           scale_b=weight_scale.to(torch.float32),
                                           bias=bias)
                 # returns tuple for torch < 2.5 and a single value in torch >= 2.5
-                if type(output) is tuple and len(output) == 2:
+                if isinstance(output, tuple) and len(output) == 2:
                     output = output[0]
             else:
                 assert self._quant_dict is not None

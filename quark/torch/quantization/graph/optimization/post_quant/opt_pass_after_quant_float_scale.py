@@ -6,10 +6,9 @@
 from typing import Iterable, Union, Any, Tuple
 from torch.fx import GraphModule, Node
 from quark.torch.quantization.graph.torch_utils import MAX_POOL_2D_OP, AVG_POOL_2D_OP, ADAPTIVE_AVG_POOL_OP, CAT_OPS, PAD_OP, RESHAPE_OP, SLICE_OP, PERMUTE_OP
-from quark.torch.quantization.graph.torch_utils import is_call_module_node
 from quark.torch.quantization.nn.modules import QuantAdaptiveAvgPool2d, QuantAvgPool2d
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassBase
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, FreezedScaledFakeQuantize
+from quark.torch.quantization.graph.optimization.utils import is_quantizer_node
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -19,16 +18,8 @@ __all__ = [
 ]
 
 
-def _check_contain_quantizer(m: GraphModule, n: Node) -> bool:
-    if (not isinstance(n, Node)) or (not is_call_module_node(n)) or (not isinstance(getattr(
-            m, n.target), (FreezedScaledFakeQuantize, ScaledFakeQuantize))):
-        logger.warning("Node: {} not contain quantizer, please check".format(n.name))
-        return False
-    return True
-
-
 def _is_has_one_user_and_followed_quantizer(m: GraphModule, n: Node) -> bool:
-    if len(n.users) != 1 or (not _check_contain_quantizer(m, next(iter(n.users)))):
+    if len(n.users) != 1 or (not is_quantizer_node(m, next(iter(n.users)))):
         logger.warning(
             "node: {} user num != 1 or not followed by quantizer node, Please check whether meet the quant demand.".
             format(n.name))
@@ -74,7 +65,7 @@ class AliginScaleOutputToInputBase(OptPassBase):
             skip_optimize_this_concat = False
             for input_node in _make_iterable(cat_node.args[0]):
 
-                if not _check_contain_quantizer(m, input_node):
+                if not is_quantizer_node(m, input_node):
                     skip_optimize_this_concat = True
                     continue
 
@@ -127,7 +118,7 @@ class AliginScaleInputToOutputBase(OptPassBase):
             scale_list = []
             # Session 1: get the scale from inputs & outputs quantizer
             for input_node in _make_iterable(cat_node.args[0]):
-                if not _check_contain_quantizer(m, input_node):
+                if not is_quantizer_node(m, input_node):
                     skip_optimize_this_concat = True
                     continue
                 input_quantizer = getattr(m, input_node.target)
@@ -138,7 +129,7 @@ class AliginScaleInputToOutputBase(OptPassBase):
                 scale_list.append(input_quantizer.scale.item())
 
             output_node = next(iter(cat_node.users))
-            if not _check_contain_quantizer(m, output_node):
+            if not is_quantizer_node(m, output_node):
                 skip_optimize_this_concat = True
                 continue
             output_quantizer = getattr(m, output_node.target)

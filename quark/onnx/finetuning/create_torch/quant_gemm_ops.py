@@ -10,7 +10,7 @@ from torch.nn import Linear
 from typing import Any
 
 
-class QGemm(QuantizeWrapper, Linear):
+class QGemm(QuantizeWrapper, Linear):  # type: ignore
 
     def __init__(self, transA: int = 0, transB: int = 0, **kwargs: Any) -> None:
         # These parameters are defined by ourself

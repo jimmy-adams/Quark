@@ -68,6 +68,8 @@ def load_img_data(data_path: str, file_names: List[str], input_shape: List[int])
 
     for file_name in file_names:
         img_data = cv2.imread(os.path.join(data_path, file_name))
+        if img_data is None:
+            continue
 
         if input_shape[3] == 3:
             input_shape_copy = [input_shape[0], input_shape[3], input_shape[1],
@@ -75,6 +77,7 @@ def load_img_data(data_path: str, file_names: List[str], input_shape: List[int])
         else:
             input_shape_copy = input_shape  # [N, C, H, W]
 
+        assert img_data is not None
         if (img_data.shape[0] != input_shape_copy[2] or img_data.shape[1] != input_shape_copy[3]):
             img_data = cv2.resize(img_data, (input_shape_copy[2], input_shape_copy[3]))
 
@@ -95,7 +98,7 @@ def load_img_data(data_path: str, file_names: List[str], input_shape: List[int])
 
 # Used PIL instead of opencv
 def load_img_data2(data_path: str, file_names: List[str], input_shape: List[int]) -> Dict[str, NDArray[np.float32]]:
-    from PIL import Image
+    from PIL import Image  # type: ignore
     print(f"load image data and pre-process with range {preprocess_range} expected shape {input_shape}")
 
     data_dict = {}

@@ -477,6 +477,7 @@ class GPTQ:
             invperm = torch.argsort(perm)
         else:
             perm = None
+            invperm = None
 
         damp = percdamp * torch.mean(torch.diag(H))
         diag = torch.arange(self.columns, device=self.dev)
@@ -524,7 +525,7 @@ class GPTQ:
             logger.info(f'avg loss: {torch.sum(Losses).item() / self.nsamples}')  # type: ignore[arg-type]
 
         group_size_for_order = group_size if per_group else self.columns
-        if static_groups and actorder:
+        if static_groups and actorder and perm is not None and invperm is not None:
             g_idx = perm // group_size_for_order
 
             Q = Q[:, invperm]

@@ -74,8 +74,10 @@ class TorchModuleImporter(GraphImporter):
         if not self._pre_check(model, args, kwargs):
             raise ValueError("This torch.nn.Module is not supported please check")
         graph_module: GraphModule
-        graph_module = torch.export.export_for_training(  # type: ignore [attr-defined]
-            mod=model, args=args, kwargs=kwargs, dynamic_shapes=dynamic_shapes).module()
+        graph_module = torch.export.export_for_training(mod=model,
+                                                        args=args,
+                                                        kwargs=kwargs,
+                                                        dynamic_shapes=dynamic_shapes).module()  # type: ignore
         return graph_module
 
 

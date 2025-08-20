@@ -7,7 +7,7 @@ import torch
 from typing import Optional, Tuple, Any
 
 
-class RoundHalfToEven(torch.autograd.Function):
+class RoundHalfToEven(torch.autograd.Function):  # type: ignore
 
     @staticmethod
     def forward(ctx: torch.autograd.Function, t: torch.Tensor) -> torch.Tensor:
@@ -19,7 +19,7 @@ class RoundHalfToEven(torch.autograd.Function):
         return grad_input
 
 
-class INTQuantFunction(torch.autograd.Function):
+class INTQuantFunction(torch.autograd.Function):  # type: ignore
 
     @staticmethod
     def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
@@ -37,7 +37,7 @@ class INTQuantFunction(torch.autograd.Function):
         return grad_output, None, None, None, None, None
 
 
-class INTDeQuantFunction(torch.autograd.Function):
+class INTDeQuantFunction(torch.autograd.Function):  # type: ignore
 
     @staticmethod
     def forward(ctx: Any, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor) -> torch.Tensor:
@@ -50,7 +50,7 @@ class INTDeQuantFunction(torch.autograd.Function):
         return (grad_output - zero_point) * scale, None, None
 
 
-class INTQuantDequantFunction(torch.autograd.Function):
+class INTQuantDequantFunction(torch.autograd.Function):  # type: ignore
 
     @staticmethod
     def forward(ctx: torch.autograd.Function, tensor: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor,
@@ -80,7 +80,7 @@ def int_quant_dequant_func(tensor: torch.Tensor, scale: torch.Tensor, zero_point
     return quant_t
 
 
-class INTQuantizer(torch.nn.Module):
+class INTQuantizer(torch.nn.Module):  # type: ignore
     """ Standard integer quantizer has three functions including quantize,
     dequantize and quantize_dequantize, which is corresponding to ONNX
     QuantizeLinear, DequantizeLinear and Q/DQ pair separately.

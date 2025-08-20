@@ -14,7 +14,7 @@ from abc import ABC, abstractmethod
 from enum import IntEnum
 from pathlib import Path
 from hashlib import sha256
-from typing import Any, Callable, ContextManager, Iterator, Sequence, TypeVar, cast, Dict
+from typing import Any, Callable, ContextManager, Iterator, Sequence, TypeVar, cast, Dict, Optional
 
 import torch
 from .tensor_convert import convert_to_gguf
@@ -42,7 +42,7 @@ class QuantSpec(object):
                  tensor: torch.Tensor,
                  scales: torch.Tensor | None = None,
                  zero_points: torch.Tensor | None = None,
-                 quant_type: gguf.GGMLQuantizationType = None) -> None:
+                 quant_type: Optional[gguf.GGMLQuantizationType] = None) -> None:
         self.tensor_name = tensor_name
         self.tensor = tensor
         self.scales = scales
@@ -137,7 +137,7 @@ class ModelWriter(ABC):
 
     def get_tensors(self) -> Iterator[tuple[str, torch.Tensor]]:
         ctx: ContextManager[Any]
-        ctx = cast(ContextManager[Any], safe_open(self.safetensor_path, framework="pt", device="cpu"))
+        ctx = cast(ContextManager[Any], safe_open(self.safetensor_path, framework="pt", device="cpu"))  # type: ignore
 
         with ctx as model_part:
             for name in model_part.keys():
@@ -165,24 +165,24 @@ class ModelWriter(ABC):
         logger.info(f"gguf: head count = {n_head}")
 
         if (n_head_kv := self.hparams.get("num_key_value_heads")) is not None:
-            self.gguf_writer.add_head_count_kv(n_head_kv)
+            self.gguf_writer.add_head_count_kv(n_head_kv)  # type: ignore[arg-type]
             logger.info(f"gguf: key-value head count = {n_head_kv}")
 
         if (rope_theta := self.hparams.get("rope_theta")) is not None:
-            self.gguf_writer.add_rope_freq_base(rope_theta)
+            self.gguf_writer.add_rope_freq_base(rope_theta)  # type: ignore[arg-type]
             logger.info(f"gguf: rope theta = {rope_theta}")
         if (f_rms_eps := self.hparams.get("rms_norm_eps")) is not None:
-            self.gguf_writer.add_layer_norm_rms_eps(f_rms_eps)
+            self.gguf_writer.add_layer_norm_rms_eps(f_rms_eps)  # type: ignore[arg-type]
             logger.info(f"gguf: rms norm epsilon = {f_rms_eps}")
         if (f_norm_eps := self.find_hparam(["layer_norm_eps", "layer_norm_epsilon", "norm_epsilon"],
                                            optional=True)) is not None:
             self.gguf_writer.add_layer_norm_eps(f_norm_eps)
             logger.info(f"gguf: layer norm epsilon = {f_norm_eps}")
         if (n_experts := self.hparams.get("num_local_experts")) is not None:
-            self.gguf_writer.add_expert_count(n_experts)
+            self.gguf_writer.add_expert_count(n_experts)  # type: ignore
             logger.info(f"gguf: expert count = {n_experts}")
         if (n_experts_used := self.hparams.get("num_experts_per_tok")) is not None:
-            self.gguf_writer.add_expert_used_count(n_experts_used)
+            self.gguf_writer.add_expert_used_count(n_experts_used)  # type: ignore
             logger.info(f"gguf: experts used count = {n_experts_used}")
 
         self.gguf_writer.add_file_type(gguf.GGMLQuantizationType.F32)
@@ -340,7 +340,7 @@ class ModelWriter(ABC):
 
         tokenizer_path = self.tokenizer_dir / 'tokenizer.model'
 
-        tokens: list[bytes | str] = []
+        tokens: list[bytes] = []
         scores: list[float] = []
         toktypes: list[int] = []
 
@@ -384,7 +384,8 @@ class ModelWriter(ABC):
         if vocab_size > len(tokens):
             pad_count = vocab_size - len(tokens)
             for i in range(1, pad_count + 1):
-                tokens.append(f"[PAD{i}]")
+                pad_token = f"[PAD{i}]".encode("utf-8")  # 🔄 转为 bytes
+                tokens.append(pad_token)
                 scores.append(-1000.0)
                 toktypes.append(SentencePieceTokenTypes.UNUSED)
 
@@ -411,7 +412,7 @@ class LlamaModelWriter(ModelWriter):
         if self.hparams.get("vocab_size", 32000) == 32016:
             special_vocab = gguf.SpecialVocab(self.tokenizer_dir,
                                               load_merges=False,
-                                              special_token_types=['prefix', 'suffix', 'middle', 'eot'])
+                                              special_token_types=('prefix', 'suffix', 'middle', 'eot'))
             special_vocab._set_special_token("prefix", 32007)
             special_vocab._set_special_token("suffix", 32008)
             special_vocab._set_special_token("middle", 32009)
@@ -421,7 +422,8 @@ class LlamaModelWriter(ModelWriter):
     def set_gguf_parameters(self) -> None:
         super().set_gguf_parameters()
         hparams = self.hparams
-        self.gguf_writer.add_uint32(f"{self.gguf_writer.arch}.vocab_size", hparams["vocab_size"])
+        self.gguf_writer.add_uint32(f"{self.gguf_writer.arch}.vocab_size",
+                                    hparams["vocab_size"])  # type: ignore[arg-type]
         self.gguf_writer.add_rope_dimension_count(hparams["hidden_size"] //  # type: ignore
                                                   hparams["num_attention_heads"])
 
@@ -433,7 +435,7 @@ class LlamaModelWriter(ModelWriter):
     # Same as super class, but permuting q_proj, k_proj
     def write_tensors(self) -> None:
         block_count = int(
-            self.hparams.get("n_layers", self.hparams.get("num_hidden_layers", self.hparams.get("n_layer"))))
+            self.hparams.get("n_layers") or self.hparams.get("num_hidden_layers") or self.hparams.get("n_layer") or 0)
         tensor_map = gguf.get_tensor_name_map(self.model_arch, block_count)
         n_head = int(self.hparams.get("num_attention_heads"))  # type: ignore
         n_kv_head = int(self.hparams.get("num_key_value_heads"))  # type: ignore
@@ -467,6 +469,7 @@ class LlamaModelWriter(ModelWriter):
                 quant_spec = quant_spec_map[tensor_name]
                 quant_spec.scales = data_torch
                 if self.is_quant_spec_complete(quant_spec):
+                    assert quant_spec.quant_type is not None, f"quant_spec.quant_type is None for {tensor_name}"
                     data_torch = convert_to_gguf(
                         inpt=quant_spec.tensor,
                         scale=quant_spec.scales,
@@ -482,6 +485,7 @@ class LlamaModelWriter(ModelWriter):
                 assert tensor_name in quant_spec_map, f"tensor : {tensor_name} has to be in quant_spec_map"
                 quant_spec_map[tensor_name].zero_points = data_torch
                 if self.is_quant_spec_complete(quant_spec):
+                    assert quant_spec.quant_type is not None, "quant_spec.quant_type must not be None"
                     data_torch = convert_to_gguf(
                         inpt=quant_spec.tensor,
                         scale=quant_spec.scales,  # type: ignore

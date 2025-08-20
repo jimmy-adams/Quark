@@ -48,7 +48,7 @@ However, notice that the number of input features to the down-projection (interm
 
      {
         "name": "quarot",
-        "online-had": false, 
+        "online-had": false,
         "backbone": "model",
         "model_decoder_layers": "model.layers",
         "v_proj": "self_attn.v_proj",
@@ -78,7 +78,7 @@ To further improve W8A8 quantization, we might combine QuaRot with SmoothQuant.
 
 .. raw:: html
 
-   <!-- 
+   <!--
    ## License
    Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
    -->

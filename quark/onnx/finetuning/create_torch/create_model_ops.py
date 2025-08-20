@@ -388,7 +388,7 @@ def convert_norm(node: onnx.NodeProto, layer_params: List[Any],
     return layer, None
 
 
-class Clip(nn.Module):
+class Clip(nn.Module):  # type: ignore
 
     def __init__(self, min: Optional[float] = None, max: Optional[float] = None) -> None:
         super().__init__()

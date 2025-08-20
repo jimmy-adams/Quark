@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 from typing import Any
 
 
-class TorchModel(torch.nn.Module):
+class TorchModel(torch.nn.Module):  # type: ignore
     """
     A torch model converted from a onnx model.
     """

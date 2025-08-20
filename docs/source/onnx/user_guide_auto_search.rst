@@ -23,8 +23,8 @@ The core idea is to explore different configurations to find the optimal setting
 
 Auto Search Premium Features
 ----------------------------
-1. **Two-Stage Search**: Divides the search process into two parts: **Calibration** and **FastFinetune**. 
-2. **Advanced-Fastft Search**: Design for **FastFinetune** parameter search. 
+1. **Two-Stage Search**: Divides the search process into two parts: **Calibration** and **FastFinetune**.
+2. **Advanced-Fastft Search**: Design for **FastFinetune** parameter search.
 3. **Joint-parameter Search**: Design new parameter **NumIterLR** to represent the coupling relationship between **NumIterations** and **LearningRate**.
 
 Components
@@ -126,7 +126,7 @@ To enable **advanced_fastft_search**, set the corresponding option in the `auto_
                 }
             }
         }
- 
+
 Important notes:\
 - Search Space Requirements:\
 Only **search_space** attribute in auto_search_config can make the search space work.
@@ -140,7 +140,7 @@ Both CPU and GPU support parallel computation.
 **Joint-parameter Search**
 
 To account for the coupling between different search parameters and to reduce the overall search space, we designed a Joint-parameter search strategy.
-Specifically, parameters like **NumIterations** and **LearningRate** are combined into a single joint parameter, **NumIterLR**. 
+Specifically, parameters like **NumIterations** and **LearningRate** are combined into a single joint parameter, **NumIterLR**.
 By grouping well-matched parameter pairs together, we transform the original multiplicative search space into a smaller discrete space, thereby improving search efficiency and accelerating the optimization process.
 One example for **Joint-parameter Search** is like:
 
@@ -156,7 +156,7 @@ One example for **Joint-parameter Search** is like:
                 }
             }
         }
- 
+
 Important notes:\
 This joint parameter is not applicable to the **advanced_fastft_search** method.
 

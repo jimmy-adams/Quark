@@ -181,10 +181,10 @@ void BFPCPUKernelCompiler(const float* input,
   }
 }
 
-uint32_t round_bits(int sign, 
-                    uint32_t x, 
-                    uint32_t num_tail_bits, 
-                    uint32_t upper_bound, 
+uint32_t round_bits(int sign,
+                    uint32_t x,
+                    uint32_t num_tail_bits,
+                    uint32_t upper_bound,
                     rounding_mode_enum rounding_mode) {
   if (num_tail_bits == 0) return x;
   if (num_tail_bits > 25) return 0;

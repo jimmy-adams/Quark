@@ -255,7 +255,7 @@ void lstm_core(
 
 void lstm(
     unsigned short* y_o, const unsigned short* x_i,
-    unsigned short* w_i, const unsigned short* r_i, 
+    unsigned short* w_i, const unsigned short* r_i,
     const unsigned short* b_i,
     float x_scale, float w_scale, float r_scale, float b_scale, float y_scale,
     unsigned short x_zerop_i, unsigned short w_zerop_i, unsigned short r_zerop_i, unsigned short b_zerop_i, unsigned short y_zerop_i,
@@ -266,14 +266,14 @@ void lstm(
     int wlen = input_len * hidden_len * 4;
     int rlen = hidden_len * hidden_len * 4;
     int blen = hidden_len * 4;
-    
+
     // Reshape and conversion
     std::vector<std::vector<short>> x(seq_len, std::vector<short>(input_len));
     std::vector<std::vector<short>> w(input_len, std::vector<short>(hidden_len * 4));
     std::vector<std::vector<short>> r(hidden_len, std::vector<short>(hidden_len * 4));
     std::vector<std::vector<short>> xb(seq_len, std::vector<short>(input_len));
     std::vector<std::vector<short>> wb(input_len, std::vector<short>(hidden_len * 4));
-    std::vector<std::vector<short>> rb(hidden_len, std::vector<short>(hidden_len * 4));    
+    std::vector<std::vector<short>> rb(hidden_len, std::vector<short>(hidden_len * 4));
     std::vector<short> bx(hidden_len * 4);
     std::vector<short> bh(hidden_len * 4);
     std::vector<short> bxb(hidden_len * 4);

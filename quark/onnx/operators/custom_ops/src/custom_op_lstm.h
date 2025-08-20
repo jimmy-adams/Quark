@@ -17,7 +17,7 @@ struct KernelCustomLSTM {
   KernelCustomLSTM(const OrtApi& api,
 		    const OrtKernelInfo* info);
   ~KernelCustomLSTM();
- 
+
   void Compute(OrtKernelContext* context);
 #if ORT_API_VERSION >= 17
   // This is for adapting to onnxruntime_cxx_api.h in ORT 1.17.0 (and higher)

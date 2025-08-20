@@ -14,10 +14,10 @@ from quark.torch.quantization.graph.processor.insert_quantizer import insert_qua
 from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR, STATIC_OPS
 from quark.torch.quantization.graph.processor.processor_utils import propagate_annotation
 from quark.torch.quantization.graph.processor.tag_quant_node import tag_quant_nodes, mask_op_with_no_grad_no_quant
+from quark.torch.quantization.graph.optimization.remove_dropout_node import RemoveDropoutNode
 from quark.torch.quantization.graph.torch_utils import allow_exported_model_train_eval
 from quark.torch.quantization.graph.torch_utils import QUANT_CONV_WITH_BN
 from quark.shares.utils.log import ScreenLogger
-# from quark.torch.quantization.graph.optimization.remove_dropout_node import RemoveDropoutNode
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
 # from quark.torch.quantization.config.config import QuantizationConfig
 logger = ScreenLogger(__name__)
@@ -100,7 +100,7 @@ def freeze_model(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
         if isinstance(module, QUANT_CONV_WITH_BN):
             module.merge_bn_to_conv()
     # 2 if find dropout layer, delete them
-    # model = RemoveDropoutNode().apply(model)
+    model = RemoveDropoutNode().apply(model)
     logger.info('Freeze quantized torch.fx.GraphModule ')
     return model
 

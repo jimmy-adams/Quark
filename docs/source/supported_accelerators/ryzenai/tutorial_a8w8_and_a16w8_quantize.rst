@@ -1,28 +1,28 @@
 Float Scales (A8W8 and A16W8) Quantization
 ==========================================
 
-.. note::  
-  
+.. note::
+
     In this documentation, **AMD Quark** is sometimes referred to simply as **"Quark"** for ease of reference. When you  encounter the term "Quark" without the "AMD" prefix, it specifically refers to the AMD Quark quantizer unless otherwise stated. Please do not confuse it with other products or technologies that share the name "Quark".
 
 Introduction
 ------------
 
 A8W8 and A16W8 are two commonly used quantization configurations for the Ryzen AI NPU.
- 
+
     A8W8: Uses symmetric INT8 activation, symmetric INT8 weight, and symmetric INT32 bias quantization with float scales.
 
     A16W8: Uses symmetric INT16 activation, symmetric INT8 weight, and symmetric INT32 bias quantization with float scales.
 
 As the activation bit width increases, the quantized model's accuracy improves. This means A16W8 generally offers better accuracy than A8W8. However, A8W8 provides better performance compared to A16W8.
- 
+
 Please choose the appropriate quantization configuration based on your specific needs. This guide explains how to quantize a float model using the A8W8 or A16W8 configuration and provides strategies to improve accuracy.
 
 How to Quantize a Float Model with A8W8/A16W8 Config
 ----------------------------------------------------
 
 .. figure:: ../../_static/a8w8_and_a16w8_quantize.png
-   :width: 30%  
+   :width: 30%
    :align: center
 
    **Figure 1. How to Quantize a Float Model with A8W8/A16W8 Config**
@@ -78,8 +78,8 @@ As the Figure 1 shows, you can refer to codes below:
     # Quantize the ONNX model and save to specified path
     quantizer.quantize_model(float_model_path, quantized_model_path, calib_data_reader)
 
-.. note::  
-  
+.. note::
+
     In the quantization, graph optimization will be automatically performed.
 
 How to Measure Accuracy (Compare Differences between FP32 and A8W8/A16W8)

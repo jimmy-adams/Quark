@@ -51,15 +51,15 @@ def _check_foldable(m: GraphModule, cat_node: Node) -> bool:
             # check whether groups is 1
             if parent_node.target in CONVTRANSPOSE2D_OPS:
                 conv_groups = parent_node.args[6] if len(
-                    parent_node.args) >= 7 else parent_node.target._schema.arguments[6].default_value
+                    parent_node.args) >= 7 else parent_node.target._schema.arguments[6].default_value  # type: ignore
                 if conv_groups != 1:
                     return False
             # check (conv, linear, transposeconv2d)'s param
             weight_node = parent_node.args[1]
             bias_node = parent_node.args[2] if len(parent_node.args) > 2 else None
             need_check_node = [weight_node] if bias_node is None else [weight_node, bias_node]
-            if (not all(isinstance(item, Node)
-                        for item in need_check_node)) or (not is_all_nodes_save_parameters(m, need_check_node)):
+            if (False in [isinstance(item, Node) for item in need_check_node
+                          ]) or (not is_all_nodes_save_parameters(m, need_check_node)):  # type: ignore
                 return False
         else:
             return False
@@ -105,10 +105,10 @@ def fold_bn_after_concat(m: GraphModule) -> GraphModule:
             logger.warning("BN {}: weight & bias not all Parameters.".format(bn_node.name))
             continue
 
-        bn_w = _get_tensor_constant_from_node(bn_w_node, m)  # type: ignore [no-untyped-call]
-        bn_b = _get_tensor_constant_from_node(bn_b_node, m)  # type: ignore [no-untyped-call]
-        bn_run_m = _get_tensor_constant_from_node(bn_rm_node, m)  # type: ignore [no-untyped-call]
-        bn_run_v = _get_tensor_constant_from_node(bn_rv_node, m)  # type: ignore [no-untyped-call]
+        bn_w = _get_tensor_constant_from_node(bn_w_node, m)  # type: ignore
+        bn_b = _get_tensor_constant_from_node(bn_b_node, m)  # type: ignore
+        bn_run_m = _get_tensor_constant_from_node(bn_rm_node, m)  # type: ignore
+        bn_run_v = _get_tensor_constant_from_node(bn_rv_node, m)  # type: ignore
         bn_momentum = bn_node.args[5] if bn_node.target in BATCHNORM_OPS_WO_TRAIN else bn_node.args[6]
         bn_eps = bn_node.args[6] if bn_node.target in BATCHNORM_OPS_WO_TRAIN else bn_node.args[7]
         assert isinstance(bn_run_m, torch.Tensor)
@@ -124,9 +124,8 @@ def fold_bn_after_concat(m: GraphModule) -> GraphModule:
             input_activation_node = target_node.args[0]
             weight_node = target_node.args[1]
             bias_node = target_node.args[2] if len(target_node.args) > 2 else None
-            param_weigit = _get_tensor_constant_from_node(weight_node, m)  # type: ignore [no-untyped-call]
-            param_bias = _get_tensor_constant_from_node(
-                bias_node, m) if bias_node is not None else None  # type: ignore [no-untyped-call]
+            param_weigit = _get_tensor_constant_from_node(weight_node, m)  # type: ignore
+            param_bias = _get_tensor_constant_from_node(bias_node, m) if bias_node is not None else None  # type: ignore
 
             # used param uniq id
             used_param_id = "_".join(
@@ -211,7 +210,7 @@ def fold_bn_after_concat(m: GraphModule) -> GraphModule:
                 conv_bn_module.weight.data = param_weigit.data.clone()
                 if bias_node is not None:
                     assert conv_bn_module.bias is not None
-                    conv_bn_module.bias.data = param_bias.data.clone()
+                    conv_bn_module.bias.data = param_bias.data.clone()  # type: ignore
                 conv_bn_module.bn.weight.data = bn_w.data[start_idx:end_idx].clone()
                 conv_bn_module.bn.bias.data = bn_b.data[start_idx:end_idx].clone()
                 assert isinstance(conv_bn_module.bn.running_mean, torch.Tensor)

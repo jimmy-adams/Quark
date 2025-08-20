@@ -102,7 +102,7 @@ class FakeQuantizeBase(ABC, nn.Module):
     @staticmethod  # type: ignore
     def get_fake_quantize(quant_spec: Union[QuantizationSpec, List[QuantizationSpec]],
                           device: Optional[torch.device] = None,
-                          **kwargs) -> Union['FakeQuantizeBase', 'SequentialQuantize']:
+                          **kwargs: Any) -> Union['FakeQuantizeBase', 'SequentialQuantize']:
         # Handle list of specs for sequential quantization
         if isinstance(quant_spec, list):
             return SequentialQuantize(quant_specs=quant_spec, device=device)

@@ -7,7 +7,7 @@ import fnmatch
 from typing import List, Optional, Dict, Any
 import torch
 import torch.nn as nn
-from torch.distributed._tensor import distribute_tensor, Replicate, DTensor
+from torch.distributed._tensor import distribute_tensor, Replicate, DTensor  # type: ignore[attr-defined]
 from functools import partial
 from tqdm import tqdm
 

@@ -47,7 +47,7 @@ def create_fn_quantizer(quant_info: Dict[str, Any]) -> Union[BFPQuantizer, MXQua
         return BFPQuantizer(quant_info['op_attrs'])
 
 
-class QuantizationModule(torch.nn.Module):
+class QuantizationModule(torch.nn.Module):  # type: ignore
     """ A pytorch module that behaves as ONNX quantization nodes """
 
     def __init__(
@@ -75,7 +75,7 @@ class QuantizationModule(torch.nn.Module):
             return self.quantizer(tensor)
 
 
-class QuantizeWrapper(torch.nn.Module, ABC):
+class QuantizeWrapper(torch.nn.Module, ABC):  # type: ignore
     """ A wrapper for torch layer's input/weight/bias quantization """
 
     def __init__(self, w_alpha: float = 1.0, b_beta: float = 1.0, **kwargs: Dict[str, Any]) -> None:

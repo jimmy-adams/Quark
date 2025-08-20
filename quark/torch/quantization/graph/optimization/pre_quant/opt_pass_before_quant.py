@@ -209,9 +209,9 @@ class ConvertReduceMean2GapQOPass(OptPassBase):
     def _check_replace_condition(
         self, parent_node: Node, mean_node: Node
     ) -> bool:  # func: mean.dim(Tensor self, int[1]? dim, bool keepdim=False, *, ScalarType? dtype=None)
-        mean_dim = mean_node.args[1] if len(
+        mean_dim: List[int] = mean_node.args[1] if len(  # type: ignore [assignment]
             mean_node.args) >= 2 else mean_node.target._schema.arguments[1].default_value  # type: ignore[union-attr]
-        keep_dim = mean_node.args[2] if len(
+        keep_dim: bool = mean_node.args[2] if len(  # type: ignore [assignment]
             mean_node.args) >= 3 else mean_node.target._schema.arguments[2].default_value  # type: ignore[union-attr]
 
         actual_dim = []
@@ -235,9 +235,11 @@ class ConvertReduceMean2GapQOPass(OptPassBase):
                 if isinstance(may_flatten_node, Node) and is_flatten_node(may_flatten_node):
                     flatten_node = may_flatten_node
                     start_idx = flatten_node.args[1] if len(
-                        flatten_node.args) > 1 else flatten_node.target._schema.arguments[1].default_value
+                        flatten_node.args
+                    ) > 1 else flatten_node.target._schema.arguments[1].default_value  # type: ignore [union-attr]
                     end_idx = flatten_node.args[2] if len(
-                        flatten_node.args) > 2 else flatten_node.target._schema.arguments[2].default_value
+                        flatten_node.args
+                    ) > 2 else flatten_node.target._schema.arguments[2].default_value  # type: ignore [union-attr]
                     if start_idx == 1 and end_idx == -1:
                         return True
             return False

@@ -45,7 +45,7 @@ QUARK_ALGO_DEBUG = os.environ.get("QUARK_ALGO_DEBUG", "0") == "1"
 
 
 def weight_stats_hook(module: FakeQuantizeBase, args: Tuple[Any, ...], output: torch.Tensor, module_name: str,
-                      log_dir: str, n_bins: int, stats: Dict[str, Any]) -> None:
+                      log_dir: Path, n_bins: int, stats: Dict[str, Any]) -> None:
     """
     Hook to collect statistics on the weight and bias quantization. This hook should only be attached to `FakeQuantizeBase` layers corresponding to weight and bias quantization.
 
@@ -56,7 +56,7 @@ def weight_stats_hook(module: FakeQuantizeBase, args: Tuple[Any, ...], output: t
         args (Tuple[Any, ...]): The module inputs, as specified in `torch.nn.Module.register_forward_hook` documentation.
         output (torch.Tensor): The module output, as specified in `torch.nn.Module.register_forward_hook` documentation.
         module_name (str): The module name, set with `functools.partial`. This is useful to access the module name from within the hook.
-        log_dir (str): The directory the weight statistics will be saved to, set with `functools.partial`.
+        log_dir (Path): The directory the weight statistics will be saved to, set with `functools.partial`.
         n_bins (int): The number of bins inthe histograms of values that are saved for visualization.
         stats (Dict[str, Any]): The dictionary used to store statistics on the weight and bias quantization. It can be set using an empty handle using `functools.partial`. Passing a dictionary is useful to access outside of the hook its content that was modified from within the hook.
     """
@@ -185,8 +185,8 @@ def barplot(labels: Collection[str], values: Iterable[float], name: str, log_dir
     x_range = range(len(labels))
     plt.clf()
     plt.figure(figsize=(2 + int(0.2 * len(x_range)), 5))  # Dynamic x axis size to avoid having its ticks overlap.
-    plt.bar(x_range, values, edgecolor='black')
-    plt.xticks(x_range, labels, rotation=65, fontsize=9, ha='right', rotation_mode='anchor')
+    plt.bar(x_range, list(values), edgecolor='black')
+    plt.xticks(x_range, list(labels), rotation=65, fontsize=9, ha='right', rotation_mode='anchor')
     plt.xlim([-1, len(x_range)])
     plt.grid()
     plt.savefig(Path(log_dir, f"{name}.png"), dpi=300, bbox_inches="tight")

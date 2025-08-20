@@ -35,7 +35,7 @@ void LaunchBFPCUDAKernel(const float* input,
                            const int block_size,
                            const int rounding_mode,
                            int use_compiler_version_cpu_kernel);
-                           
+
 void LaunchBFloatCUDAKernel(float* input, int n);
 
 void LaunchBFPPrimeCUDAKernel(const float* input,

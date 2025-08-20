@@ -69,17 +69,17 @@ AMD Quark includes built-in templates for popular LLM architectures. You can get
 .. code-block:: python
 
     from quark.torch import LLMTemplate
-    
+
     # List available templates
     templates = LLMTemplate.list_available()
     print(templates)  # ['llama', 'opt', 'qwen', 'mistral', ...]
-    
+
     # Get a specific template
     llama_template = LLMTemplate.get("llama")
-    
+
     # Create a basic configuration
     config = llama_template.get_config(scheme="fp8", kv_cache_scheme="fp8")
-    
+
 
 2. Creating Configurations with Advanced Options
 ------------------------------------------------
@@ -89,10 +89,10 @@ The template system supports various quantization options including algorithms, 
 .. code-block:: python
 
     from quark.torch import LLMTemplate
-    
+
     # Get a specific template
     llama_template = LLMTemplate.get("llama")
-    
+
     # Create configuration with multiple options
     config = llama_template.get_config(
         scheme="int4_wo_128",          # Global quantization scheme
@@ -155,7 +155,7 @@ You can register custom quantization schemes for use with templates:
 
     from quark.torch.quantization.config.config import Int8PerTensorSpec, QuantizationConfig
     from quark.torch import LLMTemplate
-    
+
     # Create custom quantization specification
     quant_spec = Int8PerTensorSpec(
         observer_method="min_max",
@@ -164,14 +164,14 @@ You can register custom quantization schemes for use with templates:
         round_method="half_even",
         is_dynamic=False
     ).to_quantization_spec()
-    
+
     # Create and register custom scheme
     global_config = QuantizationConfig(weight=quant_spec, input_tensors=quant_spec)
     LLMTemplate.register_scheme("custom_int8", config=global_config)
 
     # Get a specific template
     llama_template = LLMTemplate.get("llama")
-    
+
     # Use custom scheme
     config = llama_template.get_config(scheme="custom_int8")
 

@@ -20,12 +20,12 @@ private:
 
 struct BFPFixNeuronKernel {
   BFPFixNeuronKernel(
-    const OrtApi& ort_api, 
-    const OrtKernelInfo* info, 
+    const OrtApi& ort_api,
+    const OrtKernelInfo* info,
     std::string bfp_method,
     int64_t axis,
-    int64_t bit_width, 
-    int64_t block_size, 
+    int64_t bit_width,
+    int64_t block_size,
     int64_t rounding_mode,
     int64_t sub_block_size,
     int64_t sub_block_shift_bits,
@@ -79,7 +79,7 @@ template <const char* OpName, int OpVersion>
 struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron<OpName, OpVersion>, BFPFixNeuronKernel> {
   explicit BFPFixNeuron() {}
 
-  void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const { 
+  void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const {
     Ort::InitApi(&api);
 
     std::string bfp_method;
@@ -121,9 +121,9 @@ struct BFPFixNeuron : Ort::CustomOpBase<BFPFixNeuron<OpName, OpVersion>, BFPFixN
     if (status != nullptr) use_compiler_version_cpu_kernel = 0;
 
     return new BFPFixNeuronKernel(
-      api, info, bfp_method, axis, bit_width, 
-      block_size, rounding_mode, sub_block_size, 
-      sub_block_shift_bits, convert_to_bfloat_before_bfp, 
+      api, info, bfp_method, axis, bit_width,
+      block_size, rounding_mode, sub_block_size,
+      sub_block_shift_bits, convert_to_bfloat_before_bfp,
       use_compiler_version_cpu_kernel);
   };
 

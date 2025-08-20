@@ -491,7 +491,10 @@ def from_float_and_dict(float_module: nn.Module,
         quant_params["output_zero_point"] = param_dict[layer_name + ".output_zero_point"]
 
     weight_qspec: Optional[QuantizationSpec] = None
-    weight_tensor = param_dict[quant_info.get("weight", None)]
+    weight_key = quant_info.get("weight")
+    if weight_key is None:
+        raise KeyError("Missing 'weight' in quant_info")
+    weight_tensor = param_dict[weight_key]
     if quant_info.get("weight_quant", None) is not None:
         weight_qspec = QuantizationSpec.from_dict(quant_info["weight_quant"])
         weight_scale = param_dict[layer_name + ".weight_scale"]
@@ -518,8 +521,8 @@ def from_float_and_dict(float_module: nn.Module,
     module_config = QuantizationConfig(input_tensors=input_tensors, output_tensors=output_tensors, weight=weight_qspec)
 
     bias_tensor = None
-    if quant_info.get("bias", None) is not None:
-        bias_tensor = param_dict[quant_info.get("bias", None)]
+    bias_key = quant_info.get("bias")
+    bias_tensor = param_dict[bias_key] if bias_key is not None else None
 
     quant_module: nn.Module
     if quant_info['type'] in QUARK_QUANT_OPS:
@@ -620,9 +623,13 @@ def load_params(model: Optional[nn.Module] = None,
                 setattr_recursive(model, name, module)
             else:
                 device = float_module.weight.device
-                float_module.weight.data = params_dict[module_info.get("weight", None)].to(device)
-                if module_info.get("bias", None) is not None:
-                    float_module.bias.data = params_dict[module_info.get("bias", None)].to(device)
+                weight_key = module_info.get("weight")
+                if weight_key is not None:
+                    float_module.weight.data = params_dict[weight_key].to(device)
+
+                bias_key = module_info.get("bias")
+                if bias_key is not None:
+                    float_module.bias.data = params_dict[bias_key].to(device)
 
         model = ModelQuantizer.freeze(model)
         logger.info("In-place OPs replacement end.")

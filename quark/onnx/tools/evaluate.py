@@ -44,7 +44,7 @@ def calculate_ssim(img1: np.ndarray[Any, Any], img2: np.ndarray[Any, Any]) -> np
     denominator = (mu1**2 + mu2**2 + C1) * (sigma1_sq + sigma2_sq + C2)
 
     ssim_map = numerator / (denominator + 1e-10)
-    score = np.array(np.mean(ssim_map))
+    score = np.array(np.mean(ssim_map))  # type: ignore
     assert isinstance(score, np.ndarray)
     return score
 

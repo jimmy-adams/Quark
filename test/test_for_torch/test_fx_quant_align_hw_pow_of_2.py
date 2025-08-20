@@ -22,7 +22,8 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, 
 from quark.torch.quantization.graph.torch_utils import is_avg_pool2d_node, is_clip_node, is_relu_act_node, is_mean_node, \
     is_batchnorm_node, is_adaptive_avg_pool2d_node, is_split_node, is_slice_node, \
     _is_split_with_size_node, _is_sample_split_node, is_sigmoid_node, is_hardsigmoid_node, \
-    is_silu_node, is_hardswish_node, is_mul_node, QUANT_CONV_WITH_BN
+    is_silu_node, is_hardswish_node, is_mul_node, is_dropout_node, QUANT_CONV_WITH_BN
+from quark.torch.quantization.graph.optimization.remove_dropout_node import RemoveDropoutNode
 from quark.shares.utils.testing_utils import retry_flaky_test
 from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
 from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMaxObserver, PerTensorPowOf2MinMSEObserver
@@ -2247,6 +2248,68 @@ def test_torch_convert_silu_strategy(tmpdir: str):
     torch.cuda.empty_cache()
 
 
+# ============================test post quant delete dropout layer strategy=================
+class TinyDropoutModel(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv2d = nn.Conv2d(3, 32, 3, bias=True, padding=1)
+        self.bn = nn.BatchNorm2d(32)
+        self.adaptive_avg_pool2d = nn.AdaptiveAvgPool2d((1, 1))
+        self.dropout = nn.Dropout()
+        self.linear = nn.Linear(32, 10)
+
+    def forward(self, x):
+        x = self.conv2d(x)
+        x = self.bn(x)
+        x = self.adaptive_avg_pool2d(x)
+        x = self.dropout(x)
+        x = torch.flatten(x, 1)
+        x = self.linear(x)
+        return x
+
+@retry_flaky_test()
+@use_temporary_directory
+def test_torch_delete_dropout_strategy(tmpdir: str):
+    torch.cuda.empty_cache()
+    float_model = TinyDropoutModel().to(torch_device).eval()
+    example_inputs = (torch.rand(1, 3, 28, 28).to(torch_device), )
+    fp_out = float_model(*example_inputs)
+    graph_model = torch.export.export_for_training(float_model, example_inputs).module()
+    gp_out = graph_model(*example_inputs)
+    assert torch.allclose(fp_out, gp_out)
+    opt_model_func = RemoveDropoutNode()
+    # ========== test quant pipeline===============
+    emp_config = QuantizationConfig()
+    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    for each_quant_config in [quant_W_A_8_B_32_config, emp_quant_config]:
+        unify_quantizer = ModelQuantizer(each_quant_config)
+        fx_quantizer = FxGraphQuantizer(each_quant_config)
+        for quantizer in [unify_quantizer, fx_quantizer]:
+            graph_model_1 = torch.export.export_for_training(float_model, example_inputs).module()
+            input_models = [graph_model_1]
+            if isinstance(quantizer, FxGraphQuantizer):
+                input_models.append(float_model)
+            for each_format_model in input_models:
+                input_args = {
+                    "model": each_format_model,
+                    "args": example_inputs,
+                    'calibdata': [example_inputs[0]]
+                } if isinstance(quantizer, FxGraphQuantizer) else {
+                    "model": each_format_model,
+                    'dataloader': [example_inputs[0]]
+                }
+                quantized_model = quantizer.quantize_model(**input_args)
+                quant_out1 = quantized_model(example_inputs[0])
+                assert fx_contains_op_num(quantized_model, is_dropout_node) == 1
+                quantized_model = opt_model_func.apply(quantized_model)
+                quant_out2 = quantized_model(example_inputs[0])
+                assert fx_contains_op_num(quantized_model, is_dropout_node) == 0
+                assert torch.allclose(quant_out1, quant_out2)
+    torch.cuda.empty_cache()
+
+
+
+
 # ============================test_torch_bias_int32_strategy=================
 # conddition:
 #    1. if bias -> int32 format quant -> then -> bias_scale = weight_scale * activation_scale
@@ -2388,4 +2451,5 @@ if __name__ == "__main__":
     test_torch_convert_hard_sigmoid_dpu_strategy()
     test_torch_convert_silu_strategy()
     test_torch_bias_int32_strategy()
+    test_torch_delete_dropout_strategy()
     torch.cuda.empty_cache()

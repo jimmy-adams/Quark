@@ -62,6 +62,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
             return None
         may_activation_quant_node = conv_node.args[0]
         if is_quantizer_node(m, may_activation_quant_node):
+            assert isinstance(may_activation_quant_node.target, str)
             may_quantizer_module = getattr(m, may_activation_quant_node.target)
             return may_quantizer_module if isinstance(may_quantizer_module,
                                                       (ScaledFakeQuantize, FreezedScaledFakeQuantize)) else None

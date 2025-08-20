@@ -633,6 +633,7 @@ class Optimize(object):
             folded_weight_init = onnx.numpy_helper.from_array(folded_weight.astype(np.float32),
                                                               name=target_weight_init.name)
             target_weight_init.CopyFrom(folded_weight_init)
+            assert target_bias_init is not None
             folded_bias_init = onnx.numpy_helper.from_array(folded_bias.astype(np.float32), name=target_bias_init.name)
             target_bias_init = onnx_model.get_initializer(target_node.input[2])
             target_bias_init.CopyFrom(folded_bias_init)
@@ -869,6 +870,7 @@ class Optimize(object):
                 folded_weight_init = onnx.numpy_helper.from_array(folded_weight.astype(np.float32),
                                                                   name=target_weight_init.name)
                 target_weight_init.CopyFrom(folded_weight_init)
+                assert target_bias_init is not None
                 folded_bias_init = onnx.numpy_helper.from_array(folded_bias.astype(np.float32),
                                                                 name=target_bias_init.name)
                 target_bias_init = onnx_model.get_initializer(target_node.input[2])

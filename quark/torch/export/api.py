@@ -799,7 +799,7 @@ class ModelExporter:
 
     def export_onnx_model(self,
                           model: nn.Module,
-                          input_args: Union[torch.Tensor, Tuple[float]],
+                          input_args: Tuple[Any, ...],
                           input_names: List[str] = [],
                           output_names: List[str] = [],
                           verbose: bool = False,
@@ -811,7 +811,7 @@ class ModelExporter:
         This function aims to export onnx graph of the quantized PyTorch model.
 
         :param torch.nn.Module model: The quantized model to be exported.
-        :param Union[torch.Tensor, Tuple[float]] input_args: Example inputs for this quantized model.
+        :param Tuple[Any, ...] input_args: Example inputs for this quantized model.
         :param List[str] input_names: Names to assign to the input nodes of the onnx graph, in order. Defaults to ``[]``.
         :param List[str] output_names: Names to assign to the output nodes of the onnx graph, in order. Defaults to ``[]``.
         :param bool verbose: Flag to control showing verbose log or no. Default is ``False``.
@@ -933,7 +933,7 @@ class ModelExporter:
                                           quant_config=quant_config,
                                           custom_mode=custom_mode,
                                           add_export_info_for_hf=True)
-            export_hf_model(model=model, export_dir=self.export_dir, **kwargs)
+            export_hf_model(model=model, export_dir=self.export_dir, **kwargs)  # type: ignore[arg-type]
 
         # The export_func replaces some of the model's submodules and modifies the contents of the config, so restore them.
         self.reset_model(model=model)

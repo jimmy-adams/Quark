@@ -54,7 +54,7 @@ def is_mxfp4_spec(qspec: "QuantizationSpec") -> bool:
     dynamic_mxfp4_spec = OCP_MXFP4Spec(ch_axis=-1,
                                        is_dynamic=False,
                                        scale_calculation_mode=qspec.scale_calculation_mode).to_quantization_spec()
-    return qspec == mxfp4_spec or qspec == dynamic_mxfp4_spec
+    return qspec in (mxfp4_spec, dynamic_mxfp4_spec)
 
 
 class AutoSmoothQuantProcessor(BaseAlgoProcessor):

@@ -85,7 +85,7 @@ def float32_to_bfloat16(x: NDArray[np.float32]) -> NDArray[np.float32]:
     bfloat16_array = torch.tensor(x).to(torch.bfloat16)
     float32_back_array = bfloat16_array.to(torch.float32)
     new_x = float32_back_array.numpy()
-    return new_x
+    return new_x  # type: ignore
 
 
 def convert_bf16_cast_to_fp32_weights(model: ModelProto, input_tensor_to_node_dict: Dict[str, NodeProto]) -> ModelProto:

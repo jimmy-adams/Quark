@@ -9,7 +9,7 @@ import functools
 from functools import partial
 import torch
 import torch.nn as nn
-from torch.types import _dtype as DType
+from torch import dtype as DType
 from tqdm import tqdm
 from typing import Any, Dict, Optional, Union, Callable
 from types import MethodType
@@ -144,7 +144,7 @@ def prepare_for_attention_quant(
                                   input: torch.Tensor,
                                   dim: Optional[int] = None,
                                   _stacklevel: int = 3,
-                                  dtype: Optional[DType] = None) -> torch.Tensor:
+                                  dtype: Optional[DType] = None) -> Any:
                         output = original_softmax(input, dim=dim, _stacklevel=_stacklevel, dtype=dtype).to(input.dtype)
                         if prob_quantizer is not None:
                             output = prob_quantizer(output)

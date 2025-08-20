@@ -13,7 +13,7 @@ from quark.shares.utils.import_utils import is_transformers_available, is_accele
 from quark.torch.export.utils import _build_quantized_model, _untie_parameters, _handle_multi_device_loading, _convert_quantized_model
 
 if TYPE_CHECKING and is_transformers_available():
-    from transformers import PreTrainedModel, PreTrainedTokenizer
+    from transformers import PreTrainedModel, PreTrainedTokenizer  # type: ignore[attr-defined]
 
 if is_safetensors_available():
     from safetensors.torch import load_file
@@ -32,7 +32,7 @@ def export_hf_model(model: "PreTrainedModel",
 
     logger.info("Start exporting huggingface_format quantized model ...")
     # Save model to safetensors.
-    model.save_pretrained(export_dir)
+    model.save_pretrained(export_dir)  # type: ignore[attr-defined]
 
     # Optionally, save the tokenizer from the original model.
     if tokenizer is not None:

@@ -10,6 +10,7 @@ from torch.utils.data import DataLoader
 from packaging import version
 from typing import Dict, List, Optional, Union
 from quark.shares.utils.log import ScreenLogger
+from quark.shares.utils.import_utils import is_transformers_available
 from quark.torch.quantization.config.config import Config
 from quark.torch.pruning.config import Config as Pruning_Config
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
@@ -23,6 +24,8 @@ from quark.torch.algorithm.gptq.gptq import GptqProcessor
 from quark.torch.algorithm.osscar.osscar import OsscarProcessor
 from quark.torch.algorithm.blockwise_tuning.blockwise_tuning import BlockwiseTuningProcessor
 from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
+if is_transformers_available():
+    from transformers.feature_extraction_utils import BatchFeature
 
 logger = ScreenLogger(__name__)
 
@@ -46,7 +49,7 @@ def apply_advanced_quant_algo(
     config: Config,
     is_accelerate: Optional[bool],
     dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                               DataLoader[Dict[str, torch.Tensor]]]] = None
+                               DataLoader[Dict[str, torch.Tensor]], DataLoader[List["BatchFeature"]]]] = None
 ) -> nn.Module:
     # apply algorithms sequentially
     if config.algo_config is not None and len(config.algo_config) > 0:
@@ -74,8 +77,8 @@ def apply_advanced_quant_algo(
 
 def add_algorithm_config_by_model(model: nn.Module,
                                   dataloader: Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                                    DataLoader[Dict[str,
-                                                                    torch.Tensor]], None], config: Config) -> Config:
+                                                    DataLoader[Dict[str, torch.Tensor]],
+                                                    DataLoader[List["BatchFeature"]], None], config: Config) -> Config:
     # Determine the positions and need for auto configuration
     smooth_position, rotation_position, is_awq_needed = is_auto_config_needed(config)
 

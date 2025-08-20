@@ -18,8 +18,8 @@
 
 struct MXFixNeuronKernel {
   MXFixNeuronKernel(
-    const OrtApi& ort_api, 
-    const OrtKernelInfo* info, 
+    const OrtApi& ort_api,
+    const OrtKernelInfo* info,
     std::string& scale_dtype,
     std::string& element_dtype,
     int64_t axis,
@@ -69,7 +69,7 @@ template <const char* OpName, int OpVersion>
 struct MXFixNeuron : Ort::CustomOpBase<MXFixNeuron<OpName, OpVersion>, MXFixNeuronKernel> {
   explicit MXFixNeuron() {}
 
-  void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const { 
+  void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const {
     Ort::InitApi(&api);
 
     std::string scale_dtype = "e8m0";
