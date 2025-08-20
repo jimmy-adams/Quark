@@ -188,7 +188,8 @@ if __name__ == '__main__':
           author="Advanced Micro Devices, Inc.",
           author_email='help@amd.com',
           license="MIT",
-          packages=find_packages(include=['quark', 'quark.*']), # Only include folder 'quark'
+          packages=find_packages(include=['quark', 'quark.*'],
+                                 exclude=['quark.contrib.dummy']), # Only include folder 'quark'
           include_package_data=True,
           cmdclass=cmdclass,
           install_requires=install_requires,
