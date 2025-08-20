@@ -29,9 +29,9 @@ def eval_model(args: argparse.Namespace, model: nn.Module, main_device, save_met
     tokenizer = AutoTokenizer.from_pretrained(args.model_dir, trust_remote_code=True,)
 
     if args.num_eval_data != -1 and not args.use_mlperf_rouge:
-        testenc = tokenizer("\n\n".join(testdata['text'][:args.num_eval_data]), max_length = tokenizer.model_max_length, truncation=True, return_tensors='pt')
+        testenc = tokenizer("\n\n".join(testdata['text'][:args.num_eval_data]), return_tensors='pt')
     else:
-        testenc = tokenizer("\n\n".join(testdata['text']), max_length = tokenizer.model_max_length, truncation=True, return_tensors='pt')
+        testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
 
     metrics = []
     main_device = model.device
