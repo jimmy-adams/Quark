@@ -89,8 +89,7 @@ jobs:
       with:
         fetch-depth: 0
     - name: Check out gh-pages
-      # if: ${{ inputs.with-code-coverage && inputs.branch-name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
-      if: ${{ inputs.with-code-coverage && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+      if: ${{ inputs.with-code-coverage && inputs.branch-name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       uses: actions/checkout@v3
       with:
         ref: gh-pages
@@ -233,8 +232,7 @@ jobs:
       shell: bash
 
     - name: Deploy code coverage report to GitHub Pages (/coverage subfolder)
-      # if: ${{ inputs.with-code-coverage && inputs.branch-name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
-      if: ${{ inputs.with-code-coverage && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+      if: ${{ inputs.with-code-coverage && inputs.branch-name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       run: |
         cd ${{ github.workspace }}/gh-pages
         git config --local user.name "z1aieinfra"
@@ -243,9 +241,9 @@ jobs:
         git pull --rebase origin gh-pages
         git status
         dest_dir=${{ github.workspace }}/gh-pages/${{ inputs.branch-name}}/coverage
-        # if [[ "${{ inputs.branch-name }}" == "main" ]]; then
+        if [[ "${{ inputs.branch-name }}" == "main" ]]; then
           dest_dir="${{ github.workspace }}/gh-pages/coverage"
-        # fi
+        fi
         echo "Destination dir is ${dest_dir}"
         mkdir -p ${dest_dir}/
         RC=1
