@@ -30,14 +30,19 @@ def update_xml_file(filename):
             # Open the temporary file for writing
             with open(temp_filename, 'w', encoding='utf-8') as outfile:
                 for line in infile:
-                    # Regex to remove '...' from the package name attribute
-                    # This pattern looks for a '<package name="' followed by three dots
-                    modified_line = re.sub(r'<package name="\.\.\.', '<package name="', line, count=1)
+                    # Process <package name=".scratch.actions-runner-5._work.Quark.Quark.quark.onnx" line-rate="0.6442" branch-rate="0" complexity="0">
+                    # and update to <package name="quark.onnx" line-rate="0.6442" branch-rate="0" complexity="0">
+                    pattern = r'(<package name=")[^"]*?(quark\.)(".*?>)'
+                    pattern = r'(<package name=)([\'"]).*?(quark\..*?)([\'"])'
 
-                    # Regex to remove '../' from the filename attribute
-                    # This pattern looks for a 'filename="' followed by two dots and a slash
-                    modified_line = re.sub(r'filename="\.\./', 'filename="', modified_line, count=1)
+                    # The replacement string uses backreferences to reassemble the parts.
+                    # \1 refers to the first captured group: '<package name="'
+                    # \2 refers to the second captured group: 'quark.onnx'
+                    # \3 refers to the third captured group: '" line-rate="..." complexity="0">'
+                    # The result is '<package name="quark.onnx"...>'
+                    replacement = r'\1\2\3\4'
 
+                    modified_line = re.sub(pattern, replacement, line)
                     outfile.write(modified_line)
 
         # Replace the original file with the temporary one
