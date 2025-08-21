@@ -5,7 +5,7 @@
 
 # Wrapper for the "onnx-validate" subcommand.
 import argparse
-from quark.cli import base_cli
+from quark.experimental.cli import base_cli
 from typing import Any, List
 from datasets import load_dataset
 import torch

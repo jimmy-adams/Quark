@@ -35,7 +35,7 @@ REQUIREMENTS
 
     Additionally, Quark-CLI has its own dependencies. From a local copy of Quark:
 
-    pip3 install -r quark/cli/requirements.txt
+    pip3 install -r quark/experimental/cli/requirements.txt
 
 EXAMPLES
     Replace with input and output directories of your choice:
@@ -60,17 +60,19 @@ try:
     import argparse
     import sys
 except ImportError:
-    print("AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/cli/requirements.txt`.")
+    print(
+        "AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/experimental/cli/requirements.txt`."
+    )
     exit(1)
 
 # Subcommand parsers, defined in separate files.
-from quark.cli.quark_onnx.onnx_ptq import OnnxPTQ_CLI
-from quark.cli.quark_onnx.export_onnx import ExportONNX_CLI
-from quark.cli.quark_onnx.export_oga import ExportOGA_CLI
-from quark.cli.quark_onnx.onnx_ptq_autosearch import OnnxAutoSearch_CLI
-from quark.cli.quark_onnx.onnx_prepare_data import ONNXPrepareData_CLI
-from quark.cli.quark_onnx.onnx_validate import ONNXValidate_CLI
-from quark.cli import torch_llm_ptq
+from quark.experimental.cli.quark_onnx.onnx_ptq import OnnxPTQ_CLI
+from quark.experimental.cli.quark_onnx.export_onnx import ExportONNX_CLI
+from quark.experimental.cli.quark_onnx.export_oga import ExportOGA_CLI
+from quark.experimental.cli.quark_onnx.onnx_ptq_autosearch import OnnxAutoSearch_CLI
+from quark.experimental.cli.quark_onnx.onnx_prepare_data import ONNXPrepareData_CLI
+from quark.experimental.cli.quark_onnx.onnx_validate import ONNXValidate_CLI
+from quark.experimental.cli import torch_llm_ptq
 
 
 def get_cli_parser() -> argparse.ArgumentParser:

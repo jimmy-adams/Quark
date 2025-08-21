@@ -5,7 +5,7 @@
 
 # Wrapper for the "export-onnx" subcommand.
 import argparse
-from quark.cli import base_cli
+from quark.experimental.cli import base_cli
 import timm
 import torch
 import sys

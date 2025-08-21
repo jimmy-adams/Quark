@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import argparse
-from quark.cli import base_cli
+from quark.experimental.cli import base_cli
 import copy
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from quark.onnx.quantization.config import (Config, get_default_config)

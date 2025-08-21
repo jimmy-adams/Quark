@@ -12,17 +12,19 @@ try:
     from transformers import AutoProcessor
     import warnings
 except ImportError:
-    print("AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/cli/requirements.txt`.")
+    print(
+        "AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/experimental/cli/requirements.txt`."
+    )
     exit(1)
 
 # Gracefully handle imports, as user may not have Quark installed.
 try:
-    from quark.cli import base_cli
-    from quark.cli.torch_llm.llm_eval.evaluation import eval_model
-    from quark.cli.torch_llm.llm_ptq.configuration_preparation import get_config, get_export_config
-    from quark.cli.torch_llm.llm_ptq.customized_configuration import SUPPORTED_QUANT_SCHEME
-    from quark.cli.torch_llm.llm_utils.data_preparation import get_calib_dataloader
-    from quark.cli.torch_llm.llm_utils.model_preparation import get_model, get_model_type, get_tokenizer, prepare_for_moe_quant
+    from quark.experimental.cli import base_cli
+    from quark.experimental.cli.torch_llm.llm_eval.evaluation import eval_model
+    from quark.experimental.cli.torch_llm.llm_ptq.configuration_preparation import get_config, get_export_config
+    from quark.experimental.cli.torch_llm.llm_ptq.customized_configuration import SUPPORTED_QUANT_SCHEME
+    from quark.experimental.cli.torch_llm.llm_utils.data_preparation import get_calib_dataloader
+    from quark.experimental.cli.torch_llm.llm_utils.model_preparation import get_model, get_model_type, get_tokenizer, prepare_for_moe_quant
     from quark.torch import ModelQuantizer, ModelImporter, ModelExporter, load_params, save_params
     from quark.torch.export.api import _move_quantizer_to_dict
     from quark.torch.utils.device import TPDeviceManager

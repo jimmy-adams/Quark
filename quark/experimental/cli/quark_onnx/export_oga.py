@@ -5,7 +5,7 @@
 
 # Wrapper for the "export-onnx" subcommand.
 import argparse
-from quark.cli import base_cli
+from quark.experimental.cli import base_cli
 import os
 from onnxruntime_genai.models.builder import create_model
 

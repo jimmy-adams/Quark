@@ -42,7 +42,7 @@ lint = [
 ]
 
 [project.scripts]
-quark-cli = "quark.cli.main:main"
+quark-cli = "quark.experimental.cli.main:main"
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
@@ -120,7 +120,7 @@ disable_error_code = ["override"]
 [[tool.mypy.overrides]]
 module = [
   "examples.*",
-  "quark.cli.*",
+  "quark.experimental.cli.*",
   "quark.torch.export.json_export.converter.*",
 ]
 ignore_errors = true

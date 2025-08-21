@@ -7,7 +7,7 @@
 # This basically comprises a combo of the files called quantize_quark.py from the examples/onnx/.... examples.
 import copy
 import argparse
-from quark.cli import base_cli
+from quark.experimental.cli import base_cli
 
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from quark.onnx.quantization.config.config import Config
@@ -49,7 +49,7 @@ class OnnxPTQ_CLI(base_cli.BaseQuarkCLICommand):
 
     Design
     ------
-    This like quark/cli/torch_llm_ptq.py is build as a superset of all the ONNX examples from the Quark Examples package.
+    This like quark/experimental/cli/torch_llm_ptq.py is built as a superset of all the ONNX examples from the Quark Examples package.
     Many of these examples were superficially similar i.e. named quantize_quark.py and had many of the same arguments.
     Where possible they have been consolidated and the interface has been kept as close as possible to the example version
     However, some scripts make this difficult e.g. one might implicitly only work on image models while another would only work on language models. Where possible this CLI tries to still accomodate this but where not, new arguments have had to be added.

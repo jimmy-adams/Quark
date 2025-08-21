@@ -257,10 +257,10 @@ unit_test() {
             coverage combine --rcfile=setup.cfg .coverage_onnx_*
         elif [[ "${test_quark_component}" == "cli" ]]; then
             echo "Running CLI tests..."
-            pip install -r ../quark/cli/requirements.txt
+            pip install -r ../quark/experimental/cli/requirements.txt
             pytest -s \
                    --cov-config=setup.cfg \
-                   --cov=../quark/cli \
+                   --cov=../quark/experimental/cli \
                    --cov=../quark/__init__.py \
                    --cov-append \
                    -m "not require_dual_gpu" \
@@ -331,10 +331,10 @@ unit_test() {
             coverage combine --rcfile=setup.cfg .coverage_all_*
 
             # Install cli requirements and run cli tests after all the other tests to avoid any dependency clashes in the main tests
-            pip install -r ../quark/cli/requirements.txt
+            pip install -r ../quark/experimental/cli/requirements.txt
             pytest -s \
                    --cov-config=setup.cfg \
-                   --cov=../quark/cli \
+                   --cov=../quark/experimental/cli \
                    --cov=../quark/__init__.py \
                    --cov-append \
                    -m "not require_dual_gpu" \
@@ -412,7 +412,7 @@ unit_test() {
             fi
         elif [[ "${test_quark_component}" == "cli" ]]; then
             echo "Running CLI tests without coverage..."
-            pip install -r ../quark/cli/requirements.txt
+            pip install -r ../quark/experimental/cli/requirements.txt
             pytest -s \
                    -m "not require_dual_gpu" \
                    --durations=0 \
@@ -484,7 +484,7 @@ unit_test() {
             fi
 
             # Install cli requirements and run cli tests after all the other tests to avoid any dependency clashes in the main tests
-            pip install -r ../quark/cli/requirements.txt
+            pip install -r ../quark/experimental/cli/requirements.txt
             pytest -s \
                    -m "not require_dual_gpu" \
                    --durations=0 \

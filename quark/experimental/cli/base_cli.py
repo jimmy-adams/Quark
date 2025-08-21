@@ -12,7 +12,9 @@ try:
     import argparse
     from typing import ClassVar, Optional
 except ImportError:
-    print("AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/cli/requirements.txt`.")
+    print(
+        "AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/experimental/cli/requirements.txt`."
+    )
     exit(1)
 
 
