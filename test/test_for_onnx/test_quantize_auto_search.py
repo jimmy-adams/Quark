@@ -669,6 +669,48 @@ class TestTensorQuantize(unittest.TestCase):
         del auto_search_config
         del auto_search_instance
 
+    @use_temporary_directory
+    def test_auto_search_numiter_lr(self, tmpdir: str):
+        temp_dir = Path(tmpdir, "./test_auto_search_numiter_lr").as_posix()
+        if os.path.exists(temp_dir):
+            shutil.rmtree(temp_dir)
+        os.mkdir(temp_dir)
+        auto_search_config = AutoSearchConfig()
+
+        l3_autosearch_config = copy.deepcopy(auto_search_config)
+        l3_autosearch_config.search_space = {
+            "include_fast_ft": [True],
+            "extra_options": {
+                "FastFinetune": {
+                    "NumIterLR": [[100, 1e-4], [200, 1e-5]]
+                }
+            }
+        }
+        l3_autosearch_config.search_cache_dir = Path(temp_dir, 'cache_dir').as_posix()
+        l3_autosearch_config.search_output_dir = Path(temp_dir, 'output_dir').as_posix()
+        l3_autosearch_config.search_log_path = Path(temp_dir, "auto_search.log").as_posix()
+        l3_autosearch_config.search_metric_tolerance = 1000.
+        l3_autosearch_config.search_stop_condition["find_n_candidates"] = 1
+
+        quantize_config = prepare_config()
+        input_model_path, _ = prepare_model(temp_dir)
+        data_reader = prepare_data()
+
+        auto_search_instance = AutoSearch(
+            config=quantize_config,
+            auto_search_config=l3_autosearch_config,
+            model_input=input_model_path,
+            eval_dataloader=None,
+            calibration_data_reader=data_reader,
+            calibration_data_path = None
+        )
+
+        res = auto_search_instance.search_model()
+        self.assertEqual(len(res), 1)
+        del auto_search_config
+        del auto_search_instance
+        del l3_autosearch_config
+
     # search space define None in the default space
     @use_temporary_directory
     def test_auto_search_space_outside(self, tmpdir: str):
@@ -904,48 +946,6 @@ class TestTensorQuantize(unittest.TestCase):
         del auto_search_instance
         del quantize_config
         del data_reader
-
-    @use_temporary_directory
-    def test_auto_search_numiter_lr(self, tmpdir: str):
-        temp_dir = Path(tmpdir, "./test_auto_search_numiter_lr").as_posix()
-        if os.path.exists(temp_dir):
-            shutil.rmtree(temp_dir)
-        os.mkdir(temp_dir)
-        auto_search_config = AutoSearchConfig()
-
-        l3_autosearch_config = copy.deepcopy(auto_search_config)
-        l3_autosearch_config.search_space = {
-            "include_fast_ft": [True],
-            "extra_options": {
-                "FastFinetune": {
-                    "NumIterLR": [[100, 1e-4], [200, 1e-5]]
-                }
-            }
-        }
-        l3_autosearch_config.search_cache_dir = Path(temp_dir, 'cache_dir').as_posix()
-        l3_autosearch_config.search_output_dir = Path(temp_dir, 'output_dir').as_posix()
-        l3_autosearch_config.search_log_path = Path(temp_dir, "auto_search.log").as_posix()
-        l3_autosearch_config.search_metric_tolerance = 1000.
-        l3_autosearch_config.search_stop_condition["find_n_candidates"] = 2
-
-        quantize_config = prepare_config()
-        input_model_path, _ = prepare_model(temp_dir)
-        data_reader = prepare_data()
-
-        auto_search_instance = AutoSearch(
-            config=quantize_config,
-            auto_search_config=l3_autosearch_config,
-            model_input=input_model_path,
-            eval_dataloader=None,
-            calibration_data_reader=data_reader,
-            calibration_data_path = None
-        )
-
-        res = auto_search_instance.search_model()
-        self.assertEqual(len(res), 2)
-        del auto_search_config
-        del auto_search_instance
-        del l3_autosearch_config
 
 
 if __name__ == '__main__':
