@@ -76,7 +76,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
 
     if quant_algo and quant_algo_config_file:
         if len(quant_algo) != len(quant_algo_config_file):
-            parser.error("Mismatch: The number of '--quant_algo' must match the number of '--quant_algo_config_file'.")
+            raise ValueError("Mismatch: The number of '--quant_algo' must match the number of '--quant_algo_config_file'.")
 
     supported_kv_cache_type = {
         "fp8": FP8_PER_TENSOR_SPEC,
