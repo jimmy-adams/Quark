@@ -177,6 +177,26 @@ class LLMTemplate:
             - fp8
         - The attention schemes supported by the template are:
             - fp8
+
+    Creating a Custom Template:
+
+    To create a custom template for a new model type, you can define layer name patterns and algorithm configurations
+    specific to your model architecture. Take `moonshotai/Kimi-K2-Instruct <https://huggingface.co/moonshotai/Kimi-K2-Instruct>`__
+    as an example:
+
+    .. code-block:: python
+
+        from quark.torch import LLMTemplate
+
+        # Create a new template
+        template = LLMTemplate(
+            model_type="kimi_k2",
+            kv_layers_name=["*kv_b_proj"],
+            exclude_layers_name=["lm_head"]
+        )
+
+        # Register the template to LLMTemplate class (optional, if you want to use the template in other places)
+        LLMTemplate.register_template(template)
     """
     _templates: Dict[str, 'LLMTemplate'] = {}
     _SCHEME_COLLECTION = QuantizationSchemeCollection()
@@ -252,7 +272,35 @@ class LLMTemplate:
         """
         Get a template by model type.
 
-        :param str model_type: Type of the model.
+        :param str model_type: Type of the model. It is obtained from the original LLM HuggingFace model's ``config.json`` file, and corresponds to the value of ``model_type`` field in the ``config.json``.
+
+        **Available model types:**
+            - llama
+            - mllama
+            - opt
+            - qwen2moe
+            - qwen2
+            - qwen
+            - qwq
+            - chatglm
+            - phi3
+            - phi
+            - mistral
+            - mixtral
+            - gptj
+            - grok
+            - cohere
+            - dbrx
+            - deepseekv2v3
+            - deepseek
+            - olmo
+            - gemma2
+            - instella
+
+        **Note:** To get the most up-to-date list of available model types, use :py:meth:`~LLMTemplate.list_available()`.
+
+            **For unsupported models:** If your model type is not in the supported list, you can create a custom template using :py:meth:`~LLMTemplate.__init__()` and :py:meth:`~LLMTemplate.register_template()`
+
         :return: The template object.
         :rtype: LLMTemplate
 
@@ -655,6 +703,32 @@ def _create_template_from_config(model_type: str, config: Dict[str, Any]) -> LLM
         gptq_config=get_algo_config("gptq", config["gptq_config"]),  # type: ignore
         smoothquant_config=get_algo_config("smoothquant", config["smoothquant_config"]))  # type: ignore
 
+
+"""
+Developer Note for Quark Engineers:
+====================================
+
+To add a new model template, follow these steps:
+
+    1. Add the model configuration to DEFAULT_TEMPLATES dictionary above.
+    2. Add corresponding algorithm configs to the algo config registry if the algorithm is needed.
+    (see quark/torch/quantization/config/algo_config.py)
+    3. Update the docstring list in LLMTemplate.get() method to include the new model type.
+    4. Test the new template with various quantization schemes and algorithms
+
+Example for adding "new_model":
+
+.. code-block:: python
+
+    "new_model": {
+        "kv_layers_name": ["*attention.k_proj", "*attention.v_proj"],
+        "q_layer_name": "*attention.q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "new_model",
+        "gptq_config": "new_model",
+        "smoothquant_config": "new_model"
+    }
+"""
 
 # Register built-in templates
 for model_type, config in DEFAULT_TEMPLATES.items():

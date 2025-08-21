@@ -91,7 +91,7 @@ Key Features
    :caption: Advanced AMD Quark Features for PyTorch
    :maxdepth: 1
 
-   Configuring PyTorch Quantization with Template <pytorch/user_guide_template_for_config.rst>
+   Configuring PyTorch Quantization for Large Language Models <pytorch/user_guide_config_for_llm.rst>
    Configuring PyTorch Quantization from Scratch <pytorch/user_guide_config_description.rst>
    Save and Load Quantized Models <pytorch/quark_save_load>
    Exporting Quantized Models <pytorch/export/quark_export.rst>

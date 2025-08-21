@@ -1,7 +1,7 @@
-Configuring PyTorch Quantization with Template
-==============================================
+Configuring PyTorch Quantization for Large Language Models
+==========================================================
 
-AMD Quark for PyTorch provides a convenient way to configure quantization for Large Language Models (LLMs) through the :py:class:`.LLMTemplate` class. This template-based approach simplifies the configuration process by providing pre-defined settings for popular LLM architectures.
+AMD Quark for PyTorch provides a convenient way to configure quantization for Large Language Models (LLMs) through the :py:class:`.LLMTemplate` class. This approach simplifies the configuration process by providing pre-defined settings for popular LLM architectures.
 
 Using LLMTemplate for Quantization Configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -39,21 +39,21 @@ The following table shows the quantization schemes supported by :py:class:`.LLMT
 |                 | - Group size 32                 |                        |
 +-----------------+---------------------------------+------------------------+
 | fp8             | - FP8 E4M3 format               | - AMD MI300 GPU        |
-|                 | - Per-tensor quantization       |                        |
-|                 | - Static quantization           |                        |
+|                 | - Per-tensor quantization       | - AMD MI350 GPU        |
+|                 | - Static quantization           | - AMD MI355 GPU        |
 +-----------------+---------------------------------+------------------------+
-| mxfp4           | - OCP MXFP4 format              | - AMD MI300 GPU        |
-|                 | - Per-group quantization        | - AMD MI350 GPU        |
+| mxfp4           | - OCP MXFP4 format              | - AMD MI350 GPU        |
+|                 | - Per-group quantization        | - AMD MI355 GPU        |
 |                 | - Group size 32                 |                        |
 |                 | - Dynamic quantization          |                        |
 +-----------------+---------------------------------+------------------------+
-| mxfp6_e2m3      | - OCP MXFP6E2M3 format          | - AMD MI300 GPU        |
-|                 | - Per-group quantization        | - AMD MI350 GPU        |
+| mxfp6_e2m3      | - OCP MXFP6E2M3 format          | - AMD MI350 GPU        |
+|                 | - Per-group quantization        | - AMD MI355 GPU        |
 |                 | - Group size 32                 |                        |
 |                 | - Dynamic quantization          |                        |
 +-----------------+---------------------------------+------------------------+
-| mxfp6_e3m2      | - OCP MXFP6E3M2 format          | - AMD MI300 GPU        |
-|                 | - Per-group quantization        | - AMD MI350 GPU        |
+| mxfp6_e3m2      | - OCP MXFP6E3M2 format          | - AMD MI350 GPU        |
+|                 | - Per-group quantization        | - AMD MI355 GPU        |
 |                 | - Group size 32                 |                        |
 |                 | - Dynamic quantization          |                        |
 +-----------------+---------------------------------+------------------------+
@@ -80,6 +80,12 @@ AMD Quark includes built-in templates for popular LLM architectures. You can get
     # Create a basic configuration
     config = llama_template.get_config(scheme="fp8", kv_cache_scheme="fp8")
 
+.. note::
+
+   In the function :py:func:`~quark.torch.quantization.config.template.LLMTemplate.get`, the parameter ``model_type``
+   is obtained from the original LLM HuggingFace model's ``config.json`` file, and corresponds to the value of
+   ``model_type`` field in the ``config.json``. For example, for the model ``facebook/opt-125m``, the ``model_type``
+   is ``opt``. See `config.json <https://huggingface.co/facebook/opt-125m/blob/main/config.json#L18>`__.
 
 2. Creating Configurations with Advanced Options
 ------------------------------------------------
