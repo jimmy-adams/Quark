@@ -88,33 +88,22 @@ class Optimize(object):
                 if len(node.input) == 5 and len(input_shape) == 4:
                     bn_epsilon = next((attr.f for attr in node.attribute if attr.name == 'epsilon'), 1e-10)
 
-                    if node.input[1] in init_name:
-                        gamma_init = onnx_model.get_initializer(node.input[1])
-                        bn_gamma = onnx.numpy_helper.to_array(gamma_init)
-                    else:
-                        logger.warning(f"Fail to get {node.input[1]}, skip converting bn to conv")
+                    missing_initializer_names = ", ".join(f"{name}" for i, name in enumerate(node.input[1:])
+                                                          if name not in init_name)
+                    if missing_initializer_names:
+                        logger.warning(
+                            f"Skip converting bn to conv for node '{node.name}': missing initializer(s): {missing_initializer_names}."
+                        )
                         continue
 
-                    if node.input[2] in init_name:
-                        beta_init = onnx_model.get_initializer(node.input[2])
-                        bn_beta = onnx.numpy_helper.to_array(beta_init)
-                    else:
-                        logger.warning(f"Fail to get {node.input[2]}, skip converting bn to conv")
-                        continue
-
-                    if node.input[3] in init_name:
-                        mm_init = onnx_model.get_initializer(node.input[3])
-                        bn_mm = onnx.numpy_helper.to_array(mm_init)
-                    else:
-                        logger.warning(f"Fail to get {node.input[3]}, skip converting bn to conv")
-                        continue
-
-                    if node.input[4] in init_name:
-                        mv_init = onnx_model.get_initializer(node.input[4])
-                        bn_mv = onnx.numpy_helper.to_array(mv_init)
-                    else:
-                        logger.warning(f"Fail to get {node.input[4]}, skip converting bn to conv")
-                        continue
+                    gamma_init = onnx_model.get_initializer(node.input[1])
+                    bn_gamma = onnx.numpy_helper.to_array(gamma_init)
+                    beta_init = onnx_model.get_initializer(node.input[2])
+                    bn_beta = onnx.numpy_helper.to_array(beta_init)
+                    mm_init = onnx_model.get_initializer(node.input[3])
+                    bn_mm = onnx.numpy_helper.to_array(mm_init)
+                    mv_init = onnx_model.get_initializer(node.input[4])
+                    bn_mv = onnx.numpy_helper.to_array(mv_init)
 
                     try:
                         weights, bias = _get_folded_conv_weights(bn_gamma, bn_beta, bn_mm, bn_mv, bn_epsilon)
