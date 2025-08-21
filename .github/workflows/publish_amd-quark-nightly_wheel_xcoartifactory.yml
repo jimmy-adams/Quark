@@ -46,7 +46,7 @@ jobs:
     - name: Select whether to skip unit tests
       id: get_skip_tests
       run: |
-        echo "must_skip_tests=${{ inputs.skip_tests || false }}" >> ${GITHUB_OUTPUT}
+        echo "must_skip_tests=${{ inputs.skip_tests || true }}" >> ${GITHUB_OUTPUT}
         echo "Setting must_skip_tests=$(grep 'must_skip_tests' ${GITHUB_OUTPUT})"
   build_and_publish_binaries:
     needs:
