@@ -17,3 +17,7 @@ class PowerOfTwoMethod(Enum):
 
 class LayerWiseMethod(Enum):
     LayerWisePercentile = 0
+
+
+class ExtendedCalibrationMethod(Enum):
+    MinMSE = 0

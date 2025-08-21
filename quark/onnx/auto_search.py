@@ -81,7 +81,7 @@ Level2_config_keys = [
     'Percentile',
     'RandomDataReaderInputDataRange',
     'Int16Scale',
-    'MinMSEMode',
+    'MinMSEModePof2Scale',
     'ConvertBNToConv',
     'ConvertReduceMeanToGlobalAvgPool',
     'SplitLargeKernelPool',

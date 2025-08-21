@@ -40,7 +40,7 @@ from onnxruntime.quantization.base_quantizer import QuantizationParams
 
 from ..quant_utils import (__producer__, __version__, ExtendedQuantType, ONNX_FP_QTYPES_LIST, ONNX_BFP_QTYPES_LIST,
                            get_tensor_type_from_qType, get_qmin_qmax_for_qType, compute_scale_zp, compute_scale_zp_fp,
-                           quantize_data_pof2s, ONNX_TYPE_TO_NP_TYPE)
+                           quantize_data, ONNX_TYPE_TO_NP_TYPE)
 
 logger = ScreenLogger(__name__)
 
@@ -144,6 +144,10 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         self.use_power_of_2_scale = True
         if "UsePowerOf2Scale" in self.extra_options:
             self.use_power_of_2_scale = self.extra_options["UsePowerOf2Scale"]
+
+        self.weight_method = self.extra_options.get("WeightCalibrateMethod",
+                                                    None) if "WeightCalibrateMethod" in self.extra_options else None
+        self.minmse_mode = self.extra_options.get("MinMSEModeFloatScale", None)
 
         self.is_weight_symmetric = (weight_qType in (QuantType.QInt8, ExtendedQuantType.QInt16,
                                                      ExtendedQuantType.QInt32, ExtendedQuantType.QFloat16,
@@ -552,11 +556,13 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         # Update packed weight, zero point, and scale initializers
         weight_data = tensor_proto_to_array(weight)
 
-        _, _, zero_point, scale, q_weight_data = quantize_data_pof2s(
-            weight_data.flatten(),
-            qType,
-            self.is_weight_symmetric,
-            self.reduce_range and reduce_range,
+        _, _, zero_point, scale, q_weight_data = quantize_data(
+            data=weight_data.flatten(),
+            qType=qType,
+            symmetric=self.is_weight_symmetric,
+            weight_method=self.weight_method,
+            minmse_mode=self.minmse_mode,
+            reduce_range=self.reduce_range and reduce_range,
             method=method,
             use_pof2s=self.use_power_of_2_scale,
         )
@@ -654,13 +660,15 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         quantized_per_channel_data_list = []
         for i in range(channel_count):
             per_channel_data = weights.take(i, channel_axis)
-            rmin, rmax, zero_point, scale, quantized_per_channel_data = quantize_data_pof2s(
-                np.array(per_channel_data.flatten().tolist()),
-                weight_qType,
-                self.is_weight_symmetric or weight_qType
+            rmin, rmax, zero_point, scale, quantized_per_channel_data = quantize_data(
+                data=np.array(per_channel_data.flatten().tolist()),
+                qType=weight_qType,
+                symmetric=self.is_weight_symmetric or weight_qType
                 in (onnx_proto.TensorProto.INT8, onnx_proto.TensorProto.INT16, onnx_proto.TensorProto.INT32,
                     onnx_proto.TensorProto.FLOAT16, onnx_proto.TensorProto.BFLOAT16),
-                self.reduce_range and reduce_range,
+                weight_method=self.weight_method,
+                minmse_mode=self.minmse_mode,
+                reduce_range=self.reduce_range and reduce_range,
                 method=method,
                 use_pof2s=self.use_power_of_2_scale,
             )

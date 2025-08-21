@@ -25,6 +25,7 @@ AdjustShiftWrite
 AES
 AGGR
 ai
+algo
 AlignConcat
 AlignEltwiseQuantType
 AlignPad
@@ -32,7 +33,6 @@ AlignPool
 AlignReshape
 AlignSlice
 AlignTranspose
-algo
 amd
 apis
 APL
@@ -193,6 +193,7 @@ EvaluateFunction
 ExcludeIndices
 exe
 ExporterConfig
+ExtendedCalibrationMethod
 ExtendedDequantizeLinear
 ExtendedInstanceNormalization
 ExtendedLSTM
@@ -203,8 +204,8 @@ facebook
 FakeQuantize
 faq
 FastFinetune
-Fastft
 fastft
+Fastft
 fc
 FID
 finetune
@@ -243,6 +244,7 @@ gpu
 granularities
 GroupSize
 Hadamard
+HistCenter
 hpcai
 HQQ
 html
@@ -310,7 +312,9 @@ mininum
 MinMax
 minmse
 MinMSE
-MinMSEMode
+MinMSEModeFloatScale
+MinMSEModePof
+MinMSEModePof2Scale
 mistralai
 MixedPrecisionTensor
 Mixtral
@@ -362,12 +366,12 @@ oga
 OGA
 onnx
 Onnx
-ONNX's
 OnnxExporterConfig
 onnxruntime
 ONNXRuntime
-onnxruntime's
 ONNXRuntimeError
+onnxruntime's
+ONNX's
 onnxsim
 OOM
 operatons
@@ -437,9 +441,9 @@ quant
 Quant
 QuantConv
 QuantFormat
-quantization's
 QuantizationConfig
 QuantizationMode
+quantization's
 QuantizationSpec
 QuantizeAllOpTypes
 QuantizeBias
@@ -576,6 +580,7 @@ VMAF
 Wb
 WB
 WBb
+WeightCalibrateMethod
 WeightScaled
 WeightsOnly
 WeightsSymmetric

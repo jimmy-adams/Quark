@@ -6,8 +6,9 @@ from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataR
                                                 MinMaxCalibrater)
 from onnxruntime.quantization.quant_utils import (QuantizationMode, QuantFormat, QuantType, write_calibration_table)
 
-from quark.onnx.calibration import (Int16Method, PowerOfTwoMethod, LayerWiseMethod, CachedDataReader, RandomDataReader,
-                                    PathDataReader, create_calibrator_power_of_two, create_calibrator_float_scale)
+from quark.onnx.calibration import (Int16Method, PowerOfTwoMethod, LayerWiseMethod, ExtendedCalibrationMethod,
+                                    CachedDataReader, RandomDataReader, PathDataReader, create_calibrator_power_of_two,
+                                    create_calibrator_float_scale)
 
 from .qdq_quantizer import VitisExtendedQuantizer
 from .quant_utils import ExtendedQuantType, ExtendedQuantFormat, VitisQuantType, VitisQuantFormat

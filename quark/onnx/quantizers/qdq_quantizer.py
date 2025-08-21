@@ -57,7 +57,7 @@ from ..quant_utils import (
     ONNX_FP_QTYPES_LIST,
     ONNX_BFP_QTYPES_LIST,
     compute_scale_zp_fp,
-    quantize_data_pof2s,
+    quantize_data,
     get_qmin_qmax_for_qType,
     get_tensor_type_from_qType,
 )
@@ -451,6 +451,14 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
         if extra_options is not None and "UsePowerOf2Scale" in extra_options:
             self.use_power_of_2_scale = extra_options["UsePowerOf2Scale"]
 
+        self.weight_method = extra_options.get(
+            "WeightCalibrateMethod",
+            None) if extra_options is not None and "WeightCalibrateMethod" in extra_options else None
+
+        self.minmse_mode = extra_options.get(
+            "MinMSEModeFloatScale",
+            None) if extra_options is not None and "MinMSEModeFloatScale" in extra_options else None
+
         # weights-only quantization switch
         self.weights_only = False if extra_options is None or "WeightsOnly" not in extra_options else extra_options[
             "WeightsOnly"]
@@ -832,10 +840,12 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
             assert isinstance(scale, np.ndarray), f"Unexpected type {type(scale)}"
 
         else:
-            _, _, zero_point, scale, q_weight_data = quantize_data_pof2s(
-                weight_data.flatten(),
-                qType,
-                self.is_weight_symmetric,
+            _, _, zero_point, scale, q_weight_data = quantize_data(
+                data=weight_data.flatten(),
+                qType=qType,
+                symmetric=self.is_weight_symmetric,
+                weight_method=self.weight_method,
+                minmse_mode=self.minmse_mode,
                 reduce_range=self.reduce_range and reduce_range,
                 method=self.calibrate_method,
                 use_pof2s=self.use_power_of_2_scale,
@@ -975,11 +985,13 @@ class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                                   np.ndarray), f"Unexpected type {type(quantized_per_channel_data)}"
 
             else:
-                _, _, zero_point, scale, quantized_per_channel_data = quantize_data_pof2s(
-                    per_channel_data.flatten(),
-                    weight_qType,
-                    self.is_weight_symmetric,
-                    self.reduce_range and reduce_range,
+                _, _, zero_point, scale, quantized_per_channel_data = quantize_data(
+                    data=per_channel_data.flatten(),
+                    qType=weight_qType,
+                    symmetric=self.is_weight_symmetric,
+                    weight_method=self.weight_method,
+                    minmse_mode=self.minmse_mode,
+                    reduce_range=self.reduce_range and reduce_range,
                     method=self.calibrate_method,
                     use_pof2s=self.use_power_of_2_scale,
                 )

@@ -24,7 +24,7 @@ from onnxruntime.quantization.quant_utils import QuantType
 from onnxruntime.quantization.calibrate import CalibrationDataCollector, HistogramCollector
 
 from quark.shares.utils.log import ScreenLogger, log_errors
-from quark.onnx.quant_utils import ExtendedQuantType, get_tensor_type_from_qType, quantize_data_pof2s
+from quark.onnx.quant_utils import ExtendedQuantType, get_tensor_type_from_qType, quantize_data
 
 from .methods import PowerOfTwoMethod
 
@@ -267,7 +267,10 @@ def compute_minmse_worker(tensor_name: str, tensor_data: List[Any], quantized_te
 
         scale_list = []
         for d in data_arr:
-            rmin_mse, rmax_mse, zp_mse, scale_mse, _ = quantize_data_pof2s(d, act_type, symmetric, method=method)
+            rmin_mse, rmax_mse, zp_mse, scale_mse, _ = quantize_data(data=d,
+                                                                     qType=act_type,
+                                                                     symmetric=symmetric,
+                                                                     method=method)
             scale2threshold[float(scale_mse)] = (rmin_mse, rmax_mse)
             scale_list.append(scale_mse)
         u, indices = np.unique(scale_list, return_inverse=True)
@@ -289,7 +292,7 @@ def compute_minmse_worker(tensor_name: str, tensor_data: List[Any], quantized_te
             upper_limit = np.percentile(d, 100 - (100 - percentile) / 2)
         d = d[(d >= lower_limit) & (d <= upper_limit)]
 
-        rmin_mse, rmax_mse, _, _, _ = quantize_data_pof2s(d, act_type, symmetric, method=method)
+        rmin_mse, rmax_mse, _, _, _ = quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method)
         return (rmin_mse, rmax_mse)
 
     def _all_arrays_mode(data_arr: List[Any], act_type: Any, symmetric: Any, method: Any) -> Tuple[Any, Any]:
@@ -297,7 +300,7 @@ def compute_minmse_worker(tensor_name: str, tensor_data: List[Any], quantized_te
         assert _check_non_batchdim(data_arr) and "Non-batch dims should be the same!"
         d = np.concatenate(data_arr, axis=0).flatten()
 
-        rmin_mse, rmax_mse, _, _, _ = quantize_data_pof2s(d, act_type, symmetric, method=method)
+        rmin_mse, rmax_mse, _, _, _ = quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method)
         return (rmin_mse, rmax_mse)
 
     if not optimize_mem:

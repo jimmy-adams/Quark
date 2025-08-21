@@ -34,7 +34,7 @@ extra_options_keys_mapping = [
     ("LWPMetric", "lwp_metric"),
     ("ActivationBitWidth", "activation_bitwidth"),
     ("PercentileCandidates", "percentile_candidates"),
-    ("MinMSEMode", "minmse_mode"),
+    ("MinMSEModePof2Scale", "minmse_mode"),
     ("CalibOptimizeMem", "optimize_mem"),
     ("CalibWorkerNum", "worker_num"),
 ]

@@ -383,7 +383,7 @@ class PerTensorPowOf2MinMaxObserver(PerTensorMinMaxObserver):
 class PerTensorPowOf2MinMSEObserver(PerTensorPowOf2MinMaxObserver):
     '''
     MINMSE method to get the the proper scale for target input tensor
-    More ref: Quark/quark/onnx/quant_utils.py func: quantize_data_pof2s
+    More ref: Quark/quark/onnx/quant_utils.py func: quantize_data
     '''
 
     def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
@@ -406,7 +406,7 @@ class PerTensorPowOf2MinMSEObserver(PerTensorPowOf2MinMaxObserver):
     def _calculate_one_batch_quant_param(self, min_val: torch.Tensor,
                                          max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         assert self.original_tensor is not None
-        # ref: quark/onnx/quant_utils.py quantize_data_pof2s
+        # ref: quark/onnx/quant_utils.py quantize_data
         # Step 1, give a initial power of 2 scale
         scale, zero_point = PerTensorPowOf2MinMaxObserver._calculate_one_batch_quant_param(self, min_val, max_val)
         scale_device = scale.device
@@ -596,7 +596,7 @@ class PerChannelPowOf2MinMaxObserver(PerChannelMinMaxObserver):
 class PerChannelPowOf2MinMSEObserver(PerChannelPowOf2MinMaxObserver):
     '''
     MINMSE method to get the the proper scale for target input tensor
-    More ref: Quark/quark/onnx/quant_utils.py func: quantize_data_pof2s
+    More ref: Quark/quark/onnx/quant_utils.py func: quantize_data
     '''
 
     def __init__(self, qspec: QuantizationSpec, device: Optional[torch.device] = None) -> None:
@@ -626,7 +626,7 @@ class PerChannelPowOf2MinMSEObserver(PerChannelPowOf2MinMaxObserver):
     def _calculate_one_batch_quant_param(self, min_val: torch.Tensor,
                                          max_val: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         assert self.original_tensor is not None
-        # ref: quark/onnx/quant_utils.py quantize_data_pof2s
+        # ref: quark/onnx/quant_utils.py quantize_data
         # Step 1, give a initial power of 2 scale
         scale, zero_point = PerChannelPowOf2MinMaxObserver._calculate_one_batch_quant_param(self, min_val, max_val)
         scale_device = scale.device

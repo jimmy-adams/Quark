@@ -92,7 +92,7 @@ def prepare_minmse_all_multiple_workers_config():
 def prepare_minmse_all_config():
     quant_config = get_default_config('XINT8')
     quant_config.calibrate_method = PowerOfTwoMethod.MinMSE
-    quant_config.extra_options['MinMSEMode'] = 'All'
+    quant_config.extra_options['MinMSEModePof2Scale'] = 'All'
     quant_config.extra_options['CalibOptimizeMem'] = True
     return Config(global_quant_config=quant_config)
 
@@ -100,7 +100,7 @@ def prepare_minmse_all_config():
 def prepare_minmse_mostcommon_config():
     quant_config = get_default_config('XINT8')
     quant_config.calibrate_method = PowerOfTwoMethod.MinMSE
-    quant_config.extra_options['MinMSEMode'] = 'MostCommon'
+    quant_config.extra_options['MinMSEModePof2Scale'] = 'MostCommon'
     quant_config.extra_options['CalibTensorRangeSymmetric'] = True
     return Config(global_quant_config=quant_config)
 
@@ -108,7 +108,7 @@ def prepare_minmse_mostcommon_config():
 def prepare_minmse_percentile_config():
     quant_config = get_default_config('XINT8')
     quant_config.calibrate_method = PowerOfTwoMethod.MinMSE
-    quant_config.extra_options['MinMSEMode'] = 'Percentile'
+    quant_config.extra_options['MinMSEModePof2Scale'] = 'Percentile'
     quant_config.extra_options['CalibOptimizeMem'] = False
     return Config(global_quant_config=quant_config)
 

@@ -21,7 +21,6 @@ from onnxruntime.quantization.quant_utils import (ms_domain, QuantizationMode, Q
                                                   save_and_reload_model_with_shape_infer)
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxsim import simplify
-
 from quark.onnx.calibration import (Int16Method, PowerOfTwoMethod, LayerWiseMethod, create_calibrator_float_scale,
                                     CachedDataReader, get_data_reader, run_calibration, fake_calibration)
 

@@ -11,6 +11,7 @@ from enum import Enum
 from pathlib import Path
 from datetime import datetime
 import math
+import numpy
 import numpy as np
 import onnx
 import copy
@@ -35,7 +36,7 @@ from packaging import version as pv
 from quark.version import __version__ as versions
 from quark.version import git_version as commitid
 
-from quark.onnx.calibration.methods import Int16Method, PowerOfTwoMethod
+from quark.onnx.calibration.methods import Int16Method, PowerOfTwoMethod, ExtendedCalibrationMethod
 from quark.onnx.operators.custom_ops import (
     get_library_path,
     _COP_DOMAIN,
@@ -103,6 +104,96 @@ MX_OP_DEFAULT_ATTRS = {
 }
 
 TMP_DIR: str | None = None
+
+
+def compute_minmse(data: np.ndarray[Any, Any],
+                   qType: int,
+                   method: Optional[ExtendedCalibrationMethod] = None,
+                   symmetric: bool = False,
+                   minmse_mode: str = "Percentile",
+                   reduce_range: bool = False) -> Any:
+
+    qmin, qmax = get_qmin_qmax_for_qType(qType, reduce_range, symmetric)
+
+    rmins = []
+    rmaxs = []
+    mses = []
+    zero_points = []
+    scales: List[Any] = []
+
+    if minmse_mode == "Percentile":
+        for percentile in [99.9, 99.99, 99.999, 99.9999]:
+            rmin = np.percentile(data, (100 - percentile) / 2)
+            rmax = np.percentile(data, 100 - (100 - percentile) / 2)
+
+            zero_point, scale = compute_scale_zp(rmin,
+                                                 rmax,
+                                                 qmin,
+                                                 qmax,
+                                                 qType,
+                                                 method,
+                                                 symmetric=symmetric,
+                                                 use_pof2s=False)
+            if scale in scales:
+                continue
+
+            quantized_data = quantize_nparray(qType, data, scale, zero_point)
+            dequant_data = dequantize_data(quantized_data, scale, zero_point)
+            mse = calculate_mse(dequant_data, data)
+            mses.append(mse)
+            rmins.append(rmin)
+            rmaxs.append(rmax)
+            zero_points.append(zero_point)
+            scales.append(scale)
+
+    elif minmse_mode in ["HistCenter", "All"]:
+        bins = min(2048, data.size)
+        counts, edges = np.histogram(data, bins=bins)
+        centers = (edges[1:] + edges[:-1]) / 2
+
+        start_bin = int(0.5 * bins)
+        stride = 1
+        for center_i in range(start_bin, bins, stride):
+
+            left_center = int((bins - center_i) / 2)
+            right_center = int(bins - (bins - center_i) / 2)
+            rmin = centers[left_center]
+            rmax = centers[right_center]
+
+            zero_point, scale = compute_scale_zp(rmin,
+                                                 rmax,
+                                                 qmin,
+                                                 qmax,
+                                                 qType,
+                                                 method,
+                                                 symmetric=symmetric,
+                                                 use_pof2s=False)
+
+            if scale in scales:
+                continue
+
+            if minmse_mode == "HistCenter":
+                quantized_data = quantize_nparray(qType, centers, scale, zero_point)
+                dequant_data = dequantize_data(quantized_data, scale, zero_point)
+                mse = ((dequant_data - centers)**2 * counts).mean()
+            elif minmse_mode == "All":
+                quantized_data = quantize_nparray(qType, data, scale, zero_point)
+                dequant_data = dequantize_data(quantized_data, scale, zero_point)
+                mse = calculate_mse(data, dequant_data)
+
+            mses.append(mse)
+            rmins.append(rmin)
+            rmaxs.append(rmax)
+            zero_points.append(zero_point)
+            scales.append(scale)
+
+    argmin = np.argmin(mses)
+    rmin = rmins[argmin]
+    rmax = rmaxs[argmin]
+    zero_point = zero_points[argmin]
+    scale = scales[argmin]
+    quantized_data = quantize_nparray(qType, data, scale, zero_point)
+    return rmin, rmax, zero_point, scale, quantized_data
 
 
 def check_and_create_path(path: str) -> str:
@@ -785,7 +876,7 @@ def compute_scale_zp(rmin: np.ndarray[Any, Any],
                      qmin: np.ndarray[Any, Any],
                      qmax: np.ndarray[Any, Any],
                      element_type: int,
-                     method: PowerOfTwoMethod,
+                     method: Optional[Union[PowerOfTwoMethod, Int16Method, ExtendedCalibrationMethod]],
                      symmetric: bool = False,
                      use_pof2s: bool = True) -> Any:
     """Calculate the scale s and zero point z for the quantization relation
@@ -842,12 +933,12 @@ def compute_scale_zp(rmin: np.ndarray[Any, Any],
         zero_point = np.array(np.round(qmin - rmin / scale), dtype=qmin.dtype)
         scale = scale.astype(rmax.dtype)
 
-    if method in CalibrationMethod:
+    if isinstance(method, CalibrationMethod):
         if symmetric and element_type == onnx_proto.TensorProto.UINT8 and zero_point == 127:
             zero_point = np.array(128, dtype=qmin.dtype)
         return [zero_point, scale]
     # Power-of-2 scale calculation
-    elif method in PowerOfTwoMethod:
+    elif isinstance(method, PowerOfTwoMethod):
         if use_pof2s is False:
             return [zero_point, scale]
         pos = scale2pos(scale.item())
@@ -859,7 +950,7 @@ def compute_scale_zp(rmin: np.ndarray[Any, Any],
         if symmetric and element_type == onnx_proto.TensorProto.UINT8 and new_zero_point == 127:
             new_zero_point = np.array(128, dtype=qmin.dtype)
         return [new_zero_point, pof2_scale]
-    elif method in Int16Method:
+    elif isinstance(method, Int16Method):
         M, N, diff = find_int16_scale(scale.item())
         int16_scale: Union[np.ndarray[Any, Any], float] = np.array(M / 2**N, dtype=scale.dtype)
         logger.debug(f"Find the {M} / 2 ** {N} that is closest to scale {scale}"
@@ -874,6 +965,8 @@ def compute_scale_zp(rmin: np.ndarray[Any, Any],
             new_zero_point = np.array(128, dtype=qmin.dtype)
 
         return [new_zero_point, int16_scale]
+    elif isinstance(method, ExtendedCalibrationMethod):
+        return [zero_point, scale]
     else:
         return [zero_point, scale]
 
@@ -951,17 +1044,20 @@ def dequantize_data(data: np.ndarray[Any, Any], scale: np.ndarray[Any, Any], zer
     return deq_arr.astype(np.float32)
 
 
-def quantize_data_pof2s(data: np.ndarray[Any, Any],
-                        qType: int,
-                        symmetric: bool,
-                        reduce_range: bool = False,
-                        rmin_real_range: Optional[float] = None,
-                        rmin_override: Optional[np.ndarray[Any, Any]] = None,
-                        rmax_override: Optional[np.ndarray[Any, Any]] = None,
-                        method: PowerOfTwoMethod = PowerOfTwoMethod.NonOverflow,
-                        pos_range: int = 5,
-                        use_pof2s: bool = True,
-                        use_scaling: bool = False) -> Any:
+def quantize_data(data: np.ndarray[Any, Any],
+                  qType: int,
+                  symmetric: bool,
+                  reduce_range: bool = False,
+                  rmin_real_range: Optional[float] = None,
+                  rmin_override: Optional[np.ndarray[Any, Any]] = None,
+                  rmax_override: Optional[np.ndarray[Any, Any]] = None,
+                  method: Union[PowerOfTwoMethod, Int16Method,
+                                ExtendedCalibrationMethod] = PowerOfTwoMethod.NonOverflow,
+                  weight_method: Optional[Union[CalibrationMethod, ExtendedCalibrationMethod]] = None,
+                  minmse_mode: Optional[str] = "Percentile",
+                  pos_range: int = 5,
+                  use_pof2s: bool = True,
+                  use_scaling: bool = False) -> Any:
     """
     :param data: data to quantize
     :param qType: data type to quantize to. Supported types UINT8/16 and INT8/16
@@ -985,6 +1081,19 @@ def quantize_data_pof2s(data: np.ndarray[Any, Any],
     """
     if not isinstance(data, np.ndarray):
         raise TypeError(f"Weight must be given as an array not {type(data)}.")
+
+    if weight_method == ExtendedCalibrationMethod.MinMSE:
+        if minmse_mode not in ["Percentile", "HistCenter", "All"]:
+            logger.warning(
+                f"Unsupported weight method '{minmse_mode}'. Supported methods are 'Percentile', 'HistCenter', and 'All'. Defaulting to 'Percentile'."
+            )
+            minmse_mode = "Percentile"
+        rmin, rmax, zero_point, scale, quantized_data = compute_minmse(data, qType, weight_method, symmetric,
+                                                                       minmse_mode, reduce_range)
+        return _check_type(rmin, rmax, zero_point, scale, quantized_data, zero_point_index=2)
+    elif weight_method == CalibrationMethod.MinMax:
+        pass
+
     if rmin_override is not None and rmin_override.size > 0:
         rmin_value = float(rmin_override[0])
     else:
@@ -2948,7 +3057,7 @@ def get_all_nodes_to_exclude(model: ModelProto, nodes_to_exclude: List[str]) -> 
 def save_tensors_range(tensors_range: Any, tensors_range_file: Union[None, str]) -> None:
     if tensors_range_file is not None:
         tensors_range_dict = {}
-        for key in tensors_range.keys():
+        for key in tensors_range.data.keys():
             temp_value = tensors_range.data[key].range_value
             tensors_range_dict[key] = (temp_value[0].tolist(), temp_value[1].tolist())
         with open(tensors_range_file, 'w') as json_file:
@@ -2998,9 +3107,9 @@ def get_memory_usage() -> float:
     return memory_usage
 
 
-def calculate_cos(array1: np.ndarray[Any, Any], array2: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
-    arr1 = array1.astype(np.float32).flatten()
-    arr2 = array2.astype(np.float32).flatten()
+def calculate_cos(x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    arr1 = x.astype(np.float32).flatten()
+    arr2 = y.astype(np.float32).flatten()
     dot_product = np.dot(arr1, arr2)
     norm_arr1 = np.linalg.norm(arr1)
     norm_arr2 = np.linalg.norm(arr2)
@@ -3010,11 +3119,31 @@ def calculate_cos(array1: np.ndarray[Any, Any], array2: np.ndarray[Any, Any]) ->
     return cos_sim
 
 
-def calculate_l2_distance(array1: np.ndarray[Any, Any], array2: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
-    l2_distance = np.linalg.norm(array1.astype(np.float32) - array2.astype(np.float32))
+def calculate_l2_distance(x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    l2_distance = np.linalg.norm(x.astype(np.float32) - y.astype(np.float32))
     l2_distance = np.array(l2_distance)
     assert isinstance(l2_distance, np.ndarray)
     return l2_distance
+
+
+def calculate_mse(x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    mse = np.mean((x - y)**2)
+    mse = np.array(mse)
+    return mse
+
+
+def calculate_psnr(reference_image: np.ndarray[Any, Any], noisy_image: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    reference_image = reference_image.astype(np.float32)
+    mse = np.mean((reference_image - noisy_image)**2)
+    if mse == np.array(0):
+        mse = mse + np.array(1e-10)
+    max_pixel_value: np.ndarray[Any, Any] = np.max(reference_image)  # type: ignore
+    if max_pixel_value <= np.array(0):
+        max_pixel_value = np.array(1e-10)
+    psnr = 20 * np.log10(max_pixel_value) - 10 * np.log10(mse)
+    psnr = np.array(psnr)
+    assert isinstance(psnr, np.ndarray)
+    return psnr
 
 
 def eval_metrics(float_model: Union[str, Path], quant_model: Union[str, Path],

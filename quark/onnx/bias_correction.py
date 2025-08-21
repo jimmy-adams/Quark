@@ -17,7 +17,7 @@ from onnxruntime.quantization.quant_utils import QuantType, load_model_with_shap
 
 from quark.shares.utils.log import ScreenLogger
 from quark.onnx.quant_utils import (ExtendedQuantType, inference_sub_model_with_data, get_output_nodes_of_node,
-                                    dequantize_data, quantize_data_pof2s, get_tensor_type_from_qType,
+                                    dequantize_data, quantize_data, get_tensor_type_from_qType,
                                     create_infer_session_for_onnx_model)
 from quark.onnx.calibration import PowerOfTwoMethod, CachedDataReader
 
@@ -252,10 +252,10 @@ def bias_correction(fmodel_input: Union[str, Path, onnx.ModelProto],
                 if calibrate_method in [PowerOfTwoMethod.NonOverflow, PowerOfTwoMethod.MinMSE]:
                     symmetric = False if "ActivationSymmetric" not in extra_options else extra_options[
                         "ActivationSymmetric"]
-                    _, _, zp, scale, quantized_data = quantize_data_pof2s(bias_data_bc,
-                                                                          bias_init.data_type,
-                                                                          symmetric,
-                                                                          method=calibrate_method)
+                    _, _, zp, scale, quantized_data = quantize_data(data=bias_data_bc,
+                                                                    qType=bias_init.data_type,
+                                                                    symmetric=symmetric,
+                                                                    method=calibrate_method)
                 elif calibrate_method in [CalibrationMethod.MinMax, CalibrationMethod.Percentile]:
                     # for cpu the bias is symmetry
                     quantized_data = (np.asarray(bias_data_bc) / scale_data).round().astype(np.int32)

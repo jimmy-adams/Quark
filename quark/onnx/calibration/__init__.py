@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from .methods import Int16Method, PowerOfTwoMethod, LayerWiseMethod
+from .methods import Int16Method, PowerOfTwoMethod, LayerWiseMethod, ExtendedCalibrationMethod
 from .calibrators import create_calibrator_power_of_two, create_calibrator_float_scale
 from .data_readers import CachedDataReader, RandomDataReader, PathDataReader, get_data_reader
 
@@ -13,6 +13,7 @@ __all__ = [
     "Int16Method",
     "PowerOfTwoMethod",
     "LayerWiseMethod",
+    "ExtendedCalibrationMethod",
     "create_calibrator_power_of_two",
     "create_calibrator_float_scale",
     "CachedDataReader",

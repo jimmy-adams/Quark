@@ -327,12 +327,21 @@ Quantization Configuration
       replaced by the closest value corresponding to M and 2\ **N, where
       the range of M and 2**\ N is within the representation range of
       int16 and uint16. The default is False.
-   -  **MinMSEMode**: (String) When using
+   -  **MinMSEModePof2Scale**: (String) When using
       quark.onnx.PowerOfTwoMethod.MinMSE, you can specify the method for
       calculating minmse. By default, minmse is calculated using all
       calibration data. Alternatively, you can set the mode to
       "MostCommon", where minmse is calculated for each batch separately
       and take the most common value. The default setting is 'All'.
+   -  **WeightCalibrateMethod**: (String) Specifies the weight calibration method.
+      Options: 'quark.onnx.CalibrationMethod.MinMax' – Use tensor minimum and maximum values,
+      'quark.onnx.ExtendedCalibrationMethod.MinMSE' – Search for a float scale that minimizes MSE (Mean Squared Error).
+      Default: None – It behaves as 'quark.onnx.CalibrationMethod.MinMax'.
+   -  **MinMSEModeFloatScale**: (String) Only effective when 'WeightCalibrateMethod' is quark.onnx.ExtendedCalibrationMethod.MinMSE.
+      Options: "Percentile" - Select the percentile from 99.9, 99.99, 99.999, or 99.9999 that gives the minimal MSE,
+      "HistCenter" (use ≤2048-bin histogram centers to minimize weighted MSE),
+      "All" (use full data to minimize MSE).
+      Unsupported options fall back to "Percentile". The default is "Percentile". (Note: options are case-sensitive.)
    -  **ConvertOpsetVersion**: (Int or None) Specifies the target opset version for the ONNX model.
       If set, the model's opset version will be updated accordingly. The default is None.
    -  **ConvertBNToConv**: (Boolean) If True, the BatchNormalization
