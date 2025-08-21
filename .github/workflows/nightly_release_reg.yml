@@ -1,8 +1,6 @@
 name: Nightly Release Reg
 
 on:
-  schedule:
-  - cron: '00 15 * * *'
   workflow_dispatch:
     inputs:
       test_from_source:
@@ -92,7 +90,7 @@ jobs:
         # team_url="https://gitenterprise.xilinx.com/api/v3/orgs/AMDNeuralOpt/teams/quark-managers/members"
         # curl -H "Authorization: token ${GITHUB_TOKEN}" ${team_url} --insecure  https://gitenterprise.xilinx.com
         # users_in_team=$(curl -H "Authorization: token ${GITHUB_TOKEN}" ${team_url} --insecure  https://gitenterprise.xilinx.com | grep -o '"login": *"[^"]*"' | sed 's/"login": *"//;s/"//')
-        users_in_team="xniu,luow,sptiwari,tfernand,thpereir,yuzho,xinlithu,yuliang"
+        users_in_team="xniu,luow,sptiwari,tfernand,thpereir,yuzho,xinlithu,siywang"
         echo "Authorized users: ${users_in_team}"
         is_user_authorized="false"
         if [[ "${users_in_team[@]}" =~ "${{ github.actor }}" ]]; then
