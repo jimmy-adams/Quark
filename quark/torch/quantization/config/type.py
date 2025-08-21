@@ -167,6 +167,8 @@ TORCH_TO_DTYPE_MAP: Dict[torch.dtype, Dtype] = {
 
 UNSUPPORTED_TYPES = frozenset(["mx", "mx6", "mx9", "bfp16"])
 
+ALL_DATA_TYPES = list(Dtype.__members__.values())
+
 
 class ScaleType(Enum):
     """
