@@ -447,9 +447,9 @@ class SearchSpace():
         Because the search space is in difference levels, so we need to split the level of the search space.
     """
 
-    def __init__(self, conf: Dict[str, Any], logger: logging.Logger = logger_config()) -> None:
+    def __init__(self, conf: Dict[str, Any], logger: Optional[logging.Logger] = None) -> None:
         self.raw_search_space: dict[str, Any] = conf
-        self.logger = logger
+        self.logger = logger if logger is not None else logger_config()
         self.all_configs: list[dict[str, str]] = []
         self.all_spaces: list[Any] = []
 
@@ -898,7 +898,7 @@ class AutoSearch():
         quantize_start_time = time.time()
         self.calibration_data_reader.reset_iter()
         self.quantizer.config = self.config.global_quant_config
-        temp_output_path = os.path.join(self.cache_dir, f"iter_{iteration_num}.onnx")
+        temp_output_path = os.path.join(self.output_dir, f"iter_{iteration_num}.onnx")
         self.quantizer.quantize_model(self.model_input, temp_output_path, self.calibration_data_reader)
         quantize_end_time = time.time()
 
@@ -908,13 +908,18 @@ class AutoSearch():
         # evalute the quantized model and decide if remove it and log it
         if self.auto_search_config.search_evaluator is None:
             prefix = "model_output"
-            quantized_model_res_path = os.path.join(self.cache_dir, "quantized_" + prefix + str(device_number))
-            if not os.path.exists(quantized_model_res_path):
-                os.makedirs(quantized_model_res_path)
-            self.quantized_model_output = self.evaluator(temp_output_path,
-                                                         self.eval_dataloader,
-                                                         save_path=quantized_model_res_path,
-                                                         save_prefix=prefix)
+            quantized_model_res_path = os.path.join(self.output_dir, "quantized_" + prefix + str(device_number))
+            if os.path.exists(quantized_model_res_path):
+                self.logger.warning(f"{quantized_model_res_path} already exists and will be emptied...")
+                shutil.rmtree(quantized_model_res_path)
+            os.makedirs(quantized_model_res_path)
+            try:
+                self.quantized_model_output = self.evaluator(temp_output_path,
+                                                             self.eval_dataloader,
+                                                             save_path=quantized_model_res_path,
+                                                             save_prefix=prefix)
+            except Exception as e:
+                self.logger.error(f"Quantized model inference error {e}!")
         else:
             self.quantized_model_output = self.evaluator(temp_output_path)
 
@@ -1113,12 +1118,17 @@ class AutoSearch():
         if self.auto_search_config.search_evaluator is None:
             prefix = "model_output"
             fp_model_res_path = os.path.join(self.cache_dir, "fp_" + prefix)
-            if not os.path.exists(fp_model_res_path):
-                os.makedirs(fp_model_res_path)
-            self.base_model_output = self.evaluator(self.model_input,
-                                                    self.eval_dataloader,
-                                                    save_path=fp_model_res_path,
-                                                    save_prefix=prefix)
+            if os.path.exists(fp_model_res_path):
+                self.logger.warning(f"{fp_model_res_path} already exists and will be emptied...")
+                shutil.rmtree(fp_model_res_path)
+            os.makedirs(fp_model_res_path)
+            try:
+                self.base_model_output = self.evaluator(self.model_input,
+                                                        self.eval_dataloader,
+                                                        save_path=fp_model_res_path,
+                                                        save_prefix=prefix)
+            except Exception as e:
+                self.logger.error(f"Float model inference error {e}!")
         else:
             self.base_model_output = self.evaluator(self.model_input)
             self.logger.info(f"float model baseline metric:{self.base_model_output}")
