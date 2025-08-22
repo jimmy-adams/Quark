@@ -382,6 +382,7 @@ OpType
 OpTypesToExcludeOutputQuantization
 ort
 ORT
+oss
 OutputIndex
 OutputQDQ
 overfitting

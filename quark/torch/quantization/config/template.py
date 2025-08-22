@@ -688,6 +688,14 @@ DEFAULT_TEMPLATES = {
         "awq_config": "instella",
         "gptq_config": "instella",
         "smoothquant_config": "instella"
+    },
+    "gptoss": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "gptoss",
+        "gptq_config": "gptoss",
+        "smoothquant_config": "gptoss",
     }
 }
 

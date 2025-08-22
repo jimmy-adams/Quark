@@ -11,6 +11,10 @@ Release 0.10
       - Support PyTorch 2.7.1
       - Support for int3 quantization and exporting of models.
 
+   -  Model Support:
+
+      -  Support gpt-oss quantization with MXFP4, MXFP6 and MXFP8.
+
 
 Release 0.9
 -----------

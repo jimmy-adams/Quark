@@ -12,8 +12,12 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, AutoConfig, \
                          Llama4ForCausalLM
 from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 from transformers.models.dbrx.modeling_dbrx import DbrxForCausalLM, DbrxExperts
+from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
+if is_transformers_version_higher_or_equal("4.55"):
+    from transformers import Mxfp4Config
+    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssForCausalLM, GptOssExperts
 from module_replacement.dbrx_expert import DbrxExperts_
-from module_replacement.replacement_utils import replace_llama4_experts_with_sequential
+from module_replacement.replacement_utils import replace_llama4_experts_with_sequential, replace_gptoss_experts_with_linear
 from quark.torch.utils import setattr_recursive
 import torch
 import torch.nn as nn
@@ -40,7 +44,8 @@ MODEL_NAME_KV_LAYERS_MAP = {
     "deepseek": ["*k_proj", "*v_proj"],
     "gemma2": ["*k_proj", "*v_proj"],
     "gemma3_llm": ["*k_proj", "*v_proj"],
-    "gemma3_mllm": ["*language_model.*k_proj", "*language_model.*v_proj"]
+    "gemma3_mllm": ["*language_model.*k_proj", "*language_model.*v_proj"],
+    "gptoss": ["*k_proj", "*v_proj"],
 }
 
 MODEL_NAME_Q_LAYERS_MAP = {
@@ -90,6 +95,7 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
         "gemma3_llm": ["*lm_head"],
         "gemma3_mllm": ["*vision_tower*", "*multi_modal_projector*", "*lm_head"],
         "instella": ["lm_head"],
+        "gptoss": ["*lm_head"],
 }
 
 MOE_MODEL_NAME_EXPERTS_LAYERS_MAP = {
@@ -122,6 +128,7 @@ MODEL_NAME_PATTERN_MAP = {
         "Gemma3ForCausalLM": "gemma3_llm",
         "Gemma3ForConditionalGeneration": "gemma3_mllm",
         "instella": "instella",
+        "gptoss": "gptoss",
 }
 
 def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: Optional[str] = None) -> AutoTokenizer:
@@ -153,6 +160,10 @@ def prepare_for_moe_quant(model: nn.Module):
                 print(f"Module {name} has been replaced")
             elif isinstance(module, Llama4TextMoe):
                 replace_llama4_experts_with_sequential(module, model.config.text_config)
+    elif isinstance(model, GptOssForCausalLM):
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, GptOssExperts):
+                replace_gptoss_experts_with_linear(module)
 
 
 def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", multi_gpu: bool = False, multi_device = False,
@@ -178,6 +189,9 @@ def get_model(ckpt_path: str, data_type: str = 'auto', device: str = "cuda", mul
         model = MllamaForConditionalGeneration.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, max_memory=max_memory, trust_remote_code=True, attn_implementation=attn_implementation)
     elif config.model_type == "llama4":
         model = Llama4ForConditionalGeneration.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, max_memory=max_memory, trust_remote_code=True, attn_implementation=attn_implementation)
+    elif config.model_type == "gptoss":
+        quantization_config = Mxfp4Config(dequantize=True)
+        model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, max_memory=max_memory, trust_remote_code=True, attn_implementation=attn_implementation, quantization_config=quantization_config)
     else:
         try:
             model = AutoModelForCausalLM.from_pretrained(ckpt_path, device_map=device, torch_dtype=model_dtype, max_memory=max_memory, trust_remote_code=True, attn_implementation=attn_implementation)
