@@ -24,7 +24,7 @@ maintainers = [
 ]
 name = "amd-quark"
 readme = "README.md"
-requires-python = ">= 3.9"
+requires-python = ">= 3.10"
 
 [project.urls]
 documentation = "https://quark.docs.amd.com"
@@ -35,10 +35,10 @@ repository = "https://github.com/amd/quark.git"
 [project.optional-dependencies]
 lint = [
     "pyyaml",
-    "yapf",
     "ruff",
     "mypy",
-    "opencv-python"
+    "opencv-python",
+    "pre-commit",
 ]
 
 [project.scripts]
@@ -48,50 +48,81 @@ quark-cli = "quark.experimental.cli.main:main"
 dependencies = {file = ["requirements.txt"]}
 version = { attr = 'quark.__version__' }
 
-[tool.yapf]
-based_on_style = "google"
-column_limit = 120
-
-#[tool.ruff.format]
-#quote-style = "double"
-#indent-style = "space"
-#line-ending = "lf"
-
 [tool.ruff]
 line-length = 120
 target-version = "py310"
 exclude = [
   "setup.py",
   "__init__.py",
-  "docs/source/conf.py"
+  "docs/source/conf.py",
+  "quark/torch/algorithm/rotation/hadamard.py"
 ]
 
 [tool.ruff.lint]
-select = ["B", "C", "E", "F", "G", "SIM", "W", "T20"]
+select = [
+  "B", # flake8-bugbear
+  "C", # comprehension and complexity
+  "E", # pycodestyle error
+  "F", # Pyflakes
+  "G", # flake8-logging-format
+  "I", # isort
+  "SIM", # flake8-simplify
+  "UP", # pyupgrade
+  "W", # pycodestyle warning
+]
 ignore = [
-    "E203", "E305", "E402", "E501", "E721", "E741", "F405", "F821", "F841", "C408", "E302", "W291", "E303",
-    # fix these lints in the future
-    "E275",
-    # yapf issue
-    "E251",
-    # shebang has extra meaning in fbcode lints, so I think it's not worth trying to line this up with executable bit
-    "EXE001",
-    # these ignores are from flake8-bugbear; please fix!
-    "B007", "B008", "B017", "B019", "B023", "B028", "B903", "B904", "B905",
-    # these ignores are from flake8-logging-format; please fix!
-    "G101", "G201", "G202",
-    # these ignores are from flake8-simplify. please fix or ignore with commented reason
-    "SIM105", "SIM108", "SIM110", "SIM113", "SIM114", "SIM115", "SIM116", "SIM117", "SIM118",
-    # flake8-simplify code styles
-    "SIM102", "SIM103", "SIM112",
-
-    # new ignore for ruff
-    "B006", "B009", "B010", "B011", "B015", "B020", "B024", "B026", "B027",
-    "C401", "C402", "C403", "C405", "C409", "C414", "C415", "C416", "C417", "C419", "C420", "C901",
-    "F601",
-    "G001", "G003", "G004",
-    "T201",
-    "SIM101", "SIM201", "SIM210", "SIM211", "SIM300", "SIM401", "SIM910"
+    "B006", # Do not use mutable data structures for argument defaults
+    "B007", # loop variable not used in loop
+    "B008", # Do not perform function call in argument defaults
+    "B011", # raise assertion error
+    "B015", # pointless comparison
+    "B020", # Loop control variable overrides iterable it iterates
+    "B023", # Function definition does not bind loop variable
+    "B024", # abstract class has no abstract methods or properties
+    "B026", # Star-arg unpacking after a keyword argument is strongly discouraged
+    "B027", # empty method in an abstract base class, but has no abstract decorator
+    "B028", # No explicit `stacklevel` keyword argument found
+    "B904", # use raise ... from err or raise ... from None in except clauses
+    "C401", # Unnecessary generator (rewrite as a set comprehension)
+    "C402", # Unnecessary generator (rewrite as a dict comprehension)
+    "C403", # Unnecessary list comprehension (rewrite as a set comprehension)
+    "C405", # unnecessary list literal
+    "C408", # Unnecessary `dict()` call (rewrite as a literal)
+    "C409", # Unnecessary list literal passed to `tuple()` (rewrite as a tuple literal)
+    "C416", # unnecessary comprehension
+    "C417", # unnecessary map()
+    "C419", # unnecessary list comprehension
+    "C901", # function is too complex
+    "E402", # Module level import not at top of file
+    "E501",  # line too long
+    "E721", # Use `is` and `is not` for type comparisons, or `isinstance()` for isinstance checks
+    "E741", # Ambiguous variable name
+    "F401", # Remove unused imported module
+    "F601", # Dictionary key literal repeated
+    "F811", # Redefinition of unused variable
+    "F821", # undefined name
+    "F841",  # unused variable
+    "G003", # + in logging statements
+    "G004", # f-strings in logging statements
+    "SIM101", # Multiple `isinstance` calls, merge into a single call
+    "SIM102", # use single if statement instead of nested
+    "SIM103", # return the condition directly
+    "SIM105", # Use `contextlib.suppress(ValueError)` instead of `try`-`except`-`pass`
+    "SIM108", # use ternary operator instead of if-else
+    "SIM110", # use any(...)
+    "SIM113", # Use `enumerate()` in `for` loop
+    "SIM115", # use a context manager for files
+    "SIM117", # use `with` statement with multiple contexts instead of nesting
+    "SIM118", # don't use dict.keys()
+    "SIM201", # Use !=
+    "SIM210", # Remove unnecessary `True if ... else False`
+    "SIM211", # use not ... instead of False if ... else True
+    "SIM401", # use .get() instead of if
+    "UP007", # Use `X | Y` for type annotations
+    "UP008", # use super()
+    "UP031", # use format specifiers instead of percent format
+    "UP035", # `typing.ContextManager` is deprecated
+    "UP038", # use | in isinstance calls
 ]
 # extend-select = ["ALL"]
 

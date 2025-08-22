@@ -5,17 +5,18 @@
 
 from __future__ import annotations
 
-from tqdm import tqdm
-from typing import Any, TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
+
 import torch
 import torch.nn as nn
-from quark.torch.algorithm.utils.utils import clear_memory
-from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix, rotate_in_channels_, rotate_out_channels_
+from tqdm import tqdm
+
+from quark.torch.algorithm.quarot.utils import InputRotationWrapper, add_qk_rotation_after_function_call_in_forward
 from quark.torch.algorithm.rotation.hadamard import matmul_hadU
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
+from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix, rotate_in_channels_, rotate_out_channels_
 from quark.torch.algorithm.utils.prepare import get_model_layers
-from quark.torch.algorithm.quarot.utils import add_qk_rotation_after_function_call_in_forward, InputRotationWrapper
-
+from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.utils.accelerate_helper import untie_parameters
 
 if TYPE_CHECKING:
@@ -25,7 +26,6 @@ __all__ = ["QuaRotProcessor"]
 
 
 class QuaRotProcessor(RotationProcessor):
-
     def __init__(self, model: nn.Module, quarot_config: QuaRotConfig, _data_loader: Any) -> None:
         self.quarot_config = quarot_config
         self.scaling_modules = quarot_config.scaling_layers
@@ -37,7 +37,7 @@ class QuaRotProcessor(RotationProcessor):
         self.backbone = get_model_layers(self.model, quarot_config.backbone)
         self.layers = get_model_layers(self.model, quarot_config.model_decoder_layers)
 
-        self.rotation_size: Optional[int] = quarot_config.rotation_size
+        self.rotation_size: int | None = quarot_config.rotation_size
         self.random_r1 = quarot_config.random_r1
         self.random_r2 = quarot_config.random_r2
 
@@ -114,7 +114,7 @@ class QuaRotProcessor(RotationProcessor):
         for layer in tqdm(self.layers, desc="R3 Rotation"):
             add_qk_rotation_after_function_call_in_forward(
                 get_model_layers(layer, self.quarot_config.self_attn),
-                "apply_rotary_pos_emb"  # this is the name of the function called in Llama that actually does RoPE
+                "apply_rotary_pos_emb",  # this is the name of the function called in Llama that actually does RoPE
             )
             clear_memory()
 

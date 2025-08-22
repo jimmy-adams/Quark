@@ -4,25 +4,29 @@
 #
 import os
 import time
-from tqdm import tqdm
 from pathlib import Path
 from typing import Any, Optional, Union
 
 import numpy as np
-
 import onnx
+from tqdm import tqdm
 
+from quark.onnx.finetuning.onnx_evaluate import average_L2, inference_model
 from quark.onnx.finetuning.onnx_subgraph import Subgraph
 from quark.onnx.finetuning.torch_utils import optimize_module, setup_seed
-from quark.onnx.finetuning.onnx_evaluate import inference_model, average_L2
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
 
-def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: Union[str, Path, onnx.ModelProto],
-                  use_external_data_format: bool, data_reader: Any, extra_options: Any) -> Any:
-    """ Fast finetune the quantized model to improving its accracy."""
+def fast_finetune(
+    float_model: Union[str, Path, onnx.ModelProto],
+    quant_model: Union[str, Path, onnx.ModelProto],
+    use_external_data_format: bool,
+    data_reader: Any,
+    extra_options: Any,
+) -> Any:
+    """Fast finetune the quantized model to improving its accracy."""
 
     def _update_optimized_param(qmodel: Any, param_name: str, opt_param: Any) -> Any:
         for init in qmodel.graph.initializer:
@@ -37,10 +41,10 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
             return ori_param
         return None
 
-    selective_update = extra_options.get('FastFinetune', {}).get('SelectiveUpdate', False)
-    data_size = extra_options.get('FastFinetune', {}).get('DataSize', None)
-    output_index = extra_options.get('FastFinetune', {}).get('OutputIndex', None)
-    ref_model_path = extra_options.get('FastFinetune', {}).get('RefModelPath', None)
+    selective_update = extra_options.get("FastFinetune", {}).get("SelectiveUpdate", False)
+    data_size = extra_options.get("FastFinetune", {}).get("DataSize", None)
+    output_index = extra_options.get("FastFinetune", {}).get("OutputIndex", None)
+    ref_model_path = extra_options.get("FastFinetune", {}).get("RefModelPath", None)
 
     if ref_model_path is not None and isinstance(ref_model_path, str) and os.path.exists(ref_model_path):
         reference_model = onnx.load(ref_model_path)
@@ -54,14 +58,15 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
         logger.info(f"Selective update for fast finetune, initial average L2 distance {l2_distance}")
 
     # Fix the seed to guarantee that finetuned model could be reproduced
-    fixed_seed = extra_options.get('FastFinetune', {}).get('FixedSeed', 1705472343)
+    fixed_seed = extra_options.get("FastFinetune", {}).get("FixedSeed", 1705472343)
     setup_seed(fixed_seed)
 
     logger.info(f"Start running fast finetune with seed {fixed_seed} ...")
     sg = Subgraph(reference_model, quant_model, use_external_data_format, data_reader, extra_options)
 
-    assert len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(
-        sg.f_weight_list), "The quantized model or float model has an incorrect number of subgraphs"
+    assert len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(sg.f_weight_list), (
+        "The quantized model or float model has an incorrect number of subgraphs"
+    )
 
     onnx_inference_time = 0.0
     torch_training_time = 0.0
@@ -85,7 +90,8 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
 
                 if sg.mem_opt_level == 2:
                     logger.warning(
-                        "Will automatically set the 'MemOptLevel' option to 1 to prevent caching data on disk.")
+                        "Will automatically set the 'MemOptLevel' option to 1 to prevent caching data on disk."
+                    )
                     sg.mem_opt_level = 1
                 else:
                     logger.warning(
@@ -100,18 +106,19 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
 
                 if sg.mem_opt_level != 2:
                     logger.warning(
-                        "Will automatically set the 'MemOptLevel' option to 2 to cache data on disk instead of memory.")
+                        "Will automatically set the 'MemOptLevel' option to 2 to cache data on disk instead of memory."
+                    )
                     sg.mem_opt_level = 2
                 else:
                     logger.warning("Please reduce the data size for the fine-tuning via the option 'DataSize'.")
 
         finally:
             end_time = time.perf_counter()
-            onnx_inference_time += (end_time - start_time)
+            onnx_inference_time += end_time - start_time
 
             if not got_data_flag:
                 logger.warning(f"Optimizing #{i} module failed in getting data, skip it and continue to the next one.")
-                continue
+                continue  # noqa: B012
 
         # Optimize weight and bias for this module
         f_weight = np.array(sg.f_weight_list[i])
@@ -122,8 +129,9 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
         start_time = time.perf_counter()
 
         try:
-            opt_weight, opt_bias = optimize_module(module, f_weight, f_bias, q_input_data, f_input_data, f_output_data,
-                                                   extra_options)
+            opt_weight, opt_bias = optimize_module(
+                module, f_weight, f_bias, q_input_data, f_input_data, f_output_data, extra_options
+            )
             optimized_module_flag = True
 
         except (MemoryError, RuntimeError) as e:
@@ -134,7 +142,8 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
 
                 if sg.mem_opt_level != 2:
                     logger.warning(
-                        "Will automatically set the 'MemOptLevel' option to 2 to cache a batch data on GPU only.")
+                        "Will automatically set the 'MemOptLevel' option to 2 to cache a batch data on GPU only."
+                    )
                     sg.mem_opt_level = 2
                 else:
                     logger.warning("Please reduce the data size for the fine-tuning via the option 'DataSize'.")
@@ -144,16 +153,17 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
 
         finally:
             end_time = time.perf_counter()
-            torch_training_time += (end_time - start_time)
+            torch_training_time += end_time - start_time
 
             if not optimized_module_flag:
                 logger.warning(
-                    f"Optimizing #{i} module failed in optimizing module, skip it and continue to the next one.")
-                continue
+                    f"Optimizing #{i} module failed in optimizing module, skip it and continue to the next one."
+                )
+                continue  # noqa: B012
 
         # Update the module's weight and bias
         ori_weight: onnx.TensorProto = _update_optimized_param(sg.qmodel, sg.q_weight_name_list[i], opt_weight)
-        ori_bias: Optional[onnx.TensorProto] = _update_optimized_param(sg.qmodel, sg.q_bias_name_list[i], opt_bias)
+        ori_bias: onnx.TensorProto | None = _update_optimized_param(sg.qmodel, sg.q_bias_name_list[i], opt_bias)
 
         # If the L2 distance increased, restore the weight and bias
         if selective_update:
@@ -164,8 +174,10 @@ def fast_finetune(float_model: Union[str, Path, onnx.ModelProto], quant_model: U
                 logger.info(f"The average L2 distance is from {l2_distance} to {l2_distance_new}.")
                 l2_distance = l2_distance_new
             else:
-                logger.info(f"The average L2 distance is from {l2_distance} to {l2_distance_new},"
-                            " the optimized weight and bias will be dropped.")
+                logger.info(
+                    f"The average L2 distance is from {l2_distance} to {l2_distance_new},"
+                    " the optimized weight and bias will be dropped."
+                )
                 _update_optimized_param(sg.qmodel, sg.q_weight_name_list[i], ori_weight)
                 _update_optimized_param(sg.qmodel, sg.q_bias_name_list[i], ori_bias)
 

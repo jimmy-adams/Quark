@@ -5,11 +5,10 @@
 
 import torch
 from torch import nn
-from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxExpertGLU
+from transformers.models.dbrx.modeling_dbrx import DbrxExpertGLU, DbrxExperts
 
 
 class DbrxExpertGLU_(nn.Module):
-
     def __init__(self, mlp: DbrxExpertGLU):
         super().__init__()
         self.w1 = nn.Linear(mlp.hidden_size, mlp.ffn_hidden_size, device=mlp.w1.device, bias=False)
@@ -26,17 +25,19 @@ class DbrxExpertGLU_(nn.Module):
 
 
 class DbrxExperts_(nn.Module):
-
     def __init__(self, experts_module: DbrxExperts):
         super().__init__()
         self.moe_num_experts = experts_module.moe_num_experts
         self.mlp = nn.ModuleList([DbrxExpertGLU_(experts_module.mlp) for _ in range(self.moe_num_experts)])
-        w1_chunked = experts_module.mlp.w1.view(experts_module.mlp.moe_num_experts, experts_module.mlp.ffn_hidden_size,
-                                                experts_module.mlp.hidden_size)
-        v1_chunked = experts_module.mlp.v1.view(experts_module.mlp.moe_num_experts, experts_module.mlp.ffn_hidden_size,
-                                                experts_module.mlp.hidden_size)
-        w2_chunked = experts_module.mlp.w2.view(experts_module.mlp.moe_num_experts, experts_module.mlp.ffn_hidden_size,
-                                                experts_module.mlp.hidden_size)
+        w1_chunked = experts_module.mlp.w1.view(
+            experts_module.mlp.moe_num_experts, experts_module.mlp.ffn_hidden_size, experts_module.mlp.hidden_size
+        )
+        v1_chunked = experts_module.mlp.v1.view(
+            experts_module.mlp.moe_num_experts, experts_module.mlp.ffn_hidden_size, experts_module.mlp.hidden_size
+        )
+        w2_chunked = experts_module.mlp.w2.view(
+            experts_module.mlp.moe_num_experts, experts_module.mlp.ffn_hidden_size, experts_module.mlp.hidden_size
+        )
         for idx in range(self.moe_num_experts):
             self.mlp[idx].w1.weight.data = w1_chunked[idx].contiguous()
             self.mlp[idx].v1.weight.data = v1_chunked[idx].contiguous()
@@ -49,8 +50,9 @@ class DbrxExperts_(nn.Module):
     def from_float(cls, float_module: DbrxExperts) -> DbrxExperts:
         return cls(experts_module=float_module)
 
-    def forward(self, x: torch.Tensor, weights: torch.Tensor, top_weights: torch.Tensor,
-                top_experts: torch.LongTensor) -> torch.Tensor:
+    def forward(
+        self, x: torch.Tensor, weights: torch.Tensor, top_weights: torch.Tensor, top_experts: torch.LongTensor
+    ) -> torch.Tensor:
         bsz, q_len, hidden_size = x.shape
         x = x.view(-1, hidden_size)
         out = torch.zeros_like(x)
@@ -62,7 +64,7 @@ class DbrxExperts_(nn.Module):
             token_list = token_idx
             topk_list = topk_idx
             expert_tokens = x[None, token_list].reshape(-1, hidden_size)
-            expert_out = (self.mlp[expert_idx](expert_tokens) * top_weights[token_list, topk_list, None])
+            expert_out = self.mlp[expert_idx](expert_tokens) * top_weights[token_list, topk_list, None]
             out.index_add_(0, token_idx, expert_out)
         out = out.reshape(bsz, q_len, hidden_size)
         return out

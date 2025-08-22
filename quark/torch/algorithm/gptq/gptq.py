@@ -6,28 +6,31 @@
 # SPDX-License-Identifier: MIT
 #
 from __future__ import annotations
-import math
+
 import copy
+import math
 import os
 import time
-from typing import Any, Callable, List, Optional, Tuple, TYPE_CHECKING, Dict
-from tqdm import tqdm
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
+
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
+from tqdm import tqdm
+
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import GPTQConfig
-from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.module import (get_device, get_named_quant_linears, move_to_device)
-from quark.torch.algorithm.utils.prepare import init_device_map, init_blockwise_algo, reset_model_kv_cache
-from quark.torch.algorithm.blockwise_tuning.blockwise_utils import block_forward
-from quark.torch.algorithm.utils.utils import clear_memory
-from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.type import QSchemeType
-from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
 import fnmatch
 
+from quark.shares.utils.log import ScreenLogger
+from quark.torch.algorithm.blockwise_tuning.blockwise_utils import block_forward
+from quark.torch.algorithm.processor import BaseAlgoProcessor
+from quark.torch.algorithm.utils.module import get_device, get_named_quant_linears, move_to_device
+from quark.torch.algorithm.utils.prepare import init_blockwise_algo, init_device_map, reset_model_kv_cache
+from quark.torch.algorithm.utils.utils import clear_memory
+from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.debug import QUARK_GRAPH_DEBUG
+from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 
 logger = ScreenLogger(__name__)
@@ -42,7 +45,7 @@ DEFAULT_COLUMNS_PER_GRAPH = 2048
 FALLBACK_COLUMNS_PER_GRAPH = [1024, 512, 256]
 
 
-def record_graphs(kwargs: Dict[str, Any], columns: int, device: torch.device) -> List[torch.cuda.CUDAGraph]:
+def record_graphs(kwargs: dict[str, Any], columns: int, device: torch.device) -> list[torch.cuda.CUDAGraph]:
     subgraphs = []
 
     for name, inp in kwargs.items():
@@ -84,7 +87,7 @@ def record_graphs(kwargs: Dict[str, Any], columns: int, device: torch.device) ->
     return subgraphs
 
 
-def replay_fasterquant_inner_graphs(subgraphs: List[torch.cuda.CUDAGraph], inputs: Dict[str, Any]) -> torch.Tensor:
+def replay_fasterquant_inner_graphs(subgraphs: list[torch.cuda.CUDAGraph], inputs: dict[str, Any]) -> torch.Tensor:
     inputs["columns_start_idx"] = 0
 
     for subgraph in subgraphs:
@@ -92,7 +95,7 @@ def replay_fasterquant_inner_graphs(subgraphs: List[torch.cuda.CUDAGraph], input
 
         subgraph.replay()  # type: ignore[no-untyped-call]
 
-        inputs["columns_start_idx"] += inputs['columns_per_graph']
+        inputs["columns_start_idx"] += inputs["columns_per_graph"]
 
     # We clone here as the same `inputs["Q"]` memory will be used for all layers, and updated.
     return inputs["Q"].clone()  # type: ignore[no-any-return]
@@ -101,7 +104,7 @@ def replay_fasterquant_inner_graphs(subgraphs: List[torch.cuda.CUDAGraph], input
 def fasterquant_inner_graph(
     Hinv: torch.Tensor,
     W: torch.Tensor,
-    perm: Optional[torch.Tensor],
+    perm: torch.Tensor | None,
     quantizer: ScaledFakeQuantize,
     scales: torch.Tensor,
     zero_points: torch.Tensor,
@@ -134,7 +137,7 @@ def fasterquant_inner_graph(
                     # Refer to https://github.com/pytorch/pytorch/issues/155682.
                     # CUDA Graph capture does not accept dynamic indexing, but accepts
                     # dynamic slicing.
-                    idx = perm[idx:idx + 1]  # type: ignore
+                    idx = perm[idx : idx + 1]  # type: ignore
 
                 scale = scales[:, idx // group_size]
                 zero_point = zero_points[:, idx // group_size]
@@ -162,11 +165,20 @@ def fasterquant_inner_graph(
 
 
 def fasterquant_inner(
-    graphs: Dict[str, Tuple[List[torch.cuda.CUDAGraph],
-                            Dict[str, Any]]], Hinv: torch.Tensor, W: torch.Tensor, perm: Optional[torch.Tensor],
-    quantizers: List[ScaledFakeQuantize], scales: Optional[torch.Tensor], zero_points: Optional[torch.Tensor],
-    actorder: bool, group_size: int, columns: int, blocksize: int, static_groups: bool, use_cuda_graphs: bool
-) -> Tuple[torch.Tensor, Optional[torch.Tensor], Optional[List[torch.Tensor]], Optional[List[torch.Tensor]]]:
+    graphs: dict[str, tuple[list[torch.cuda.CUDAGraph], dict[str, Any]]],
+    Hinv: torch.Tensor,
+    W: torch.Tensor,
+    perm: torch.Tensor | None,
+    quantizers: list[ScaledFakeQuantize],
+    scales: torch.Tensor | None,
+    zero_points: torch.Tensor | None,
+    actorder: bool,
+    group_size: int,
+    columns: int,
+    blocksize: int,
+    static_groups: bool,
+    use_cuda_graphs: bool,
+) -> tuple[torch.Tensor, torch.Tensor | None, list[torch.Tensor] | None, list[torch.Tensor] | None]:
     device = W.device
 
     inputs = {
@@ -185,14 +197,25 @@ def fasterquant_inner(
         Q, Losses, scale, zero_point = fasterquant_inner_eager(
             **inputs,  # type: ignore[arg-type]
             quantizers=quantizers,
-            static_groups=static_groups)
+            static_groups=static_groups,
+        )
     else:
-        perm_marker = str(perm.shape) if actorder else 'None'  # type: ignore[union-attr]
+        perm_marker = str(perm.shape) if actorder else "None"  # type: ignore[union-attr]
         # In case we use multiple GPUs, we need to record one graph per GPU as the input
         # need to be static, and we better avoid device <-> device communication.
-        graph_spec = str(
-            Hinv.device) + str(Hinv.shape) + str(Hinv.dtype) + str(W.shape) + str(W.dtype) + perm_marker + str(
-                len(quantizers)) + str(actorder) + str(group_size) + str(columns) + str(blocksize)
+        graph_spec = (
+            str(Hinv.device)
+            + str(Hinv.shape)
+            + str(Hinv.dtype)
+            + str(W.shape)
+            + str(W.dtype)
+            + perm_marker
+            + str(len(quantizers))
+            + str(actorder)
+            + str(group_size)
+            + str(columns)
+            + str(blocksize)
+        )
 
         inputs["scales"] = scales
         inputs["zero_points"] = zero_points
@@ -266,14 +289,14 @@ def fasterquant_inner_eager(
     Hinv: torch.Tensor,
     W: torch.Tensor,
     Q: torch.Tensor,
-    perm: Optional[torch.Tensor],
-    quantizers: List[ScaledFakeQuantize],
+    perm: torch.Tensor | None,
+    quantizers: list[ScaledFakeQuantize],
     actorder: bool,
     group_size: int,
     columns: int,
     blocksize: int,
     static_groups: bool,
-) -> Tuple[torch.Tensor, torch.Tensor, List[torch.Tensor], List[torch.Tensor]]:
+) -> tuple[torch.Tensor, torch.Tensor, list[torch.Tensor], list[torch.Tensor]]:
     Losses = torch.zeros_like(W)
     Q1 = torch.zeros_like(W[:, :blocksize])
     Err1 = torch.zeros_like(W[:, :blocksize])
@@ -306,7 +329,7 @@ def fasterquant_inner_eager(
                         quantizer = quantizers[0]
 
                         quantizer.observer.reset_min_max_vals()
-                        quantizer.observe(W[:, (i1 + i):(i1 + i + group_size)])
+                        quantizer.observe(W[:, (i1 + i) : (i1 + i + group_size)])
                     if ((i1 + i) // group_size) - now_idx == -1:
                         scale.append(quantizer.scale)
                         zero.append(quantizer.zero_point)
@@ -319,14 +342,14 @@ def fasterquant_inner_eager(
             else:
                 quantizer = quantizers[0]
 
-            q = quantizer.fake_quantize_with_qparams(w.unsqueeze(1),
-                                                     scale=quantizer.scale,
-                                                     zero_point=quantizer.zero_point)
+            q = quantizer.fake_quantize_with_qparams(
+                w.unsqueeze(1), scale=quantizer.scale, zero_point=quantizer.zero_point
+            )
             q = q.squeeze(dim=1)
 
             Q1[:, i] = q
 
-            Losses1[:, i] = (w - q)**2 / d**2
+            Losses1[:, i] = (w - q) ** 2 / d**2
 
             err1 = (w - q) / d
             W1[:, i:] -= err1.unsqueeze(1).matmul(Hinv1[i, i:].unsqueeze(0))
@@ -343,7 +366,6 @@ def fasterquant_inner_eager(
 
 
 class GPTQ:
-
     def __init__(self, layer: nn.Module) -> None:
         self.layer = layer
         self.dev = self.layer.weight.device
@@ -360,14 +382,15 @@ class GPTQ:
         self.rows = W.shape[0]
         self.columns = W.shape[1]
         # self.H: Optional[torch.Tensor] = torch.zeros((self.columns, self.columns), device=self.dev)
-        self.H: Optional[torch.Tensor] = torch.zeros((self.columns, self.columns), device=self.dev, dtype=torch.float)
+        self.H: torch.Tensor | None = torch.zeros((self.columns, self.columns), device=self.dev, dtype=torch.float)
         self.nsamples = 0
-        self.inp1: Optional[torch.Tensor] = None
-        self.out1: Optional[torch.Tensor] = None
+        self.inp1: torch.Tensor | None = None
+        self.out1: torch.Tensor | None = None
         self.original_qspec = self.layer._weight_quantizer.observer.qspec
         kwargs: Any = {}
         from quark.torch.quantization.config.config import QuantizationSpec
         from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
+
         # for per group minmaxobserver: group_size > 1 and group_size == -1
         if self.original_qspec.qscheme == QSchemeType.per_group:
             self.adjusted_qspec = QuantizationSpec(
@@ -381,7 +404,8 @@ class GPTQ:
                 is_dynamic=self.original_qspec.is_dynamic,
                 mx_element_dtype=self.original_qspec.mx_element_dtype,
                 scale_format=self.original_qspec.scale_format,
-                scale_calculation_mode=self.original_qspec.scale_calculation_mode)
+                scale_calculation_mode=self.original_qspec.scale_calculation_mode,
+            )
             # Due to the difference between cuda and cpu hardware architecture and calculation precision,
             # it will lead to the difference in the last few bits of the value obtained from the calculation,
             # this difference will be amplified by the calculation method of GPTQ, you should keep the consistency of the device.
@@ -404,10 +428,12 @@ class GPTQ:
             inp = inp.t()
         if isinstance(self.layer, nn.Conv2d):
             assert not isinstance(self.layer.padding, str)
-            unfold = nn.Unfold(self.layer.kernel_size,
-                               dilation=self.layer.dilation,
-                               padding=self.layer.padding,
-                               stride=self.layer.stride)
+            unfold = nn.Unfold(
+                self.layer.kernel_size,
+                dilation=self.layer.dilation,
+                padding=self.layer.padding,
+                stride=self.layer.stride,
+            )
             inp = unfold(inp)
             inp = inp.permute([1, 0, 2])
             inp = inp.flatten(1)
@@ -418,16 +444,24 @@ class GPTQ:
         # self.H += 2 / self.nsamples * inp.matmul(inp.t())
         self.H += inp.matmul(inp.t())
 
-    def fasterquant(self, blocksize: int, percdamp: float, group_size: int, actorder: bool, static_groups: bool,
-                    use_cuda_graphs: bool, graphs: Dict[str, Tuple[List[torch.cuda.CUDAGraph], Dict[str,
-                                                                                                    Any]]]) -> None:
+    def fasterquant(
+        self,
+        blocksize: int,
+        percdamp: float,
+        group_size: int,
+        actorder: bool,
+        static_groups: bool,
+        use_cuda_graphs: bool,
+        graphs: dict[str, tuple[list[torch.cuda.CUDAGraph], dict[str, Any]]],
+    ) -> None:
         assert self.H is not None
 
         per_group = group_size is not None and group_size > 0
 
         if get_device(self.layer) == META:  # get from cpu dict
             W = self.layer._hf_hook.weights_map["weight"].data.to(
-                self.layer._hf_hook.execution_device)  # Need to be cleaned up.
+                self.layer._hf_hook.execution_device
+            )  # Need to be cleaned up.
         else:
             W = self.layer.weight.data.clone()
         orig_dtype = W.dtype
@@ -445,8 +479,8 @@ class GPTQ:
         H[dead, dead] = 1
         W[:, dead] = 0
 
-        scale: List[torch.Tensor] = []
-        zero: List[torch.Tensor] = []
+        scale: list[torch.Tensor] = []
+        zero: list[torch.Tensor] = []
 
         quantizers = []
         if per_group:
@@ -455,7 +489,7 @@ class GPTQ:
                 # if not static, we will create quantizer for pergroup (groupsize > 0) in the following codes.
                 for i in range(0, self.columns, group_size):
                     quantizer = copy.deepcopy(self.quantizer)  # TODO: this is very slow as well!
-                    quantizer.observe(W[:, i:(i + group_size)])
+                    quantizer.observe(W[:, i : (i + group_size)])
 
                     scale.append(quantizer.scale)
                     zero.append(quantizer.zero_point)
@@ -505,7 +539,8 @@ class GPTQ:
 
         if per_group and not static_groups:
             Q, Losses, scale, zero = fasterquant_inner(  # type: ignore[assignment]
-                **fasterquant_inner_kwargs, scales=None, zero_points=None)
+                **fasterquant_inner_kwargs, scales=None, zero_points=None
+            )
         else:
             if per_group:
                 scales = torch.cat([s.view(-1, 1) for s in scale], dim=1)
@@ -519,10 +554,10 @@ class GPTQ:
         if torch.cuda.is_available():
             torch.cuda.synchronize(Q.device)
 
-        logger.info(f'duration: {(time.time() - tick)}')
+        logger.info(f"duration: {(time.time() - tick)}")
 
         if QUARK_GRAPH_DEBUG:
-            logger.info(f'avg loss: {torch.sum(Losses).item() / self.nsamples}')  # type: ignore[arg-type]
+            logger.info(f"avg loss: {torch.sum(Losses).item() / self.nsamples}")  # type: ignore[arg-type]
 
         group_size_for_order = group_size if per_group else self.columns
         if static_groups and actorder and perm is not None and invperm is not None:
@@ -556,7 +591,6 @@ class GPTQ:
 
 
 class GptqProcessor(BaseAlgoProcessor):
-
     def __init__(self, model: nn.Module, quant_algo_config: GPTQConfig, data_loader: DataLoader[torch.Tensor]) -> None:
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.flags(enabled=True, allow_tf32=False)
@@ -570,11 +604,12 @@ class GptqProcessor(BaseAlgoProcessor):
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
         self.data_loader = data_loader
         self.device_map = init_device_map(self.model)
-        self.modules, self.module_kwargs, self.inps = init_blockwise_algo(self.model, self.model_decoder_layers,
-                                                                          self.data_loader)
+        self.modules, self.module_kwargs, self.inps = init_blockwise_algo(
+            self.model, self.model_decoder_layers, self.data_loader
+        )
 
         # In case we use CUDA Graph, this dictionary holds all the recorded graphs and all the static inputs to the graphs. The graphs have no outputs and modify the input in place.
-        self.graphs: Dict[str, Tuple[List[torch.cuda.CUDAGraph], Dict[str, Any]]] = {}
+        self.graphs: dict[str, tuple[list[torch.cuda.CUDAGraph], dict[str, Any]]] = {}
 
         use_cuda = next(iter(model.parameters())).device.type == "cuda"
         self.use_cuda_graphs = not QUARK_GRAPH_DEBUG and self.static_groups and use_cuda
@@ -591,13 +626,14 @@ class GptqProcessor(BaseAlgoProcessor):
             )
         elif not use_cuda:
             logger.info(
-                "CUDA Graph are not used for GPTQ column by column quantization as the algorithm is running on CPU.")
+                "CUDA Graph are not used for GPTQ column by column quantization as the algorithm is running on CPU."
+            )
 
     def apply(self) -> None:
         cache_examples_on_gpu = True
         num_batches = len(self.inps)
         layer_inputs = [inp for inp in self.inps]
-        layer_outputs: List[torch.Tensor] = []
+        layer_outputs: list[torch.Tensor] = []
         forward_pass_use_cache = reset_model_kv_cache(self.model, use_cache=False)
         for i in tqdm(range(len(self.modules)), desc="GPTQ"):
             logger.info(f"Start quantizing layer {i + 1}/{len(self.modules)}")
@@ -612,7 +648,7 @@ class GptqProcessor(BaseAlgoProcessor):
             # full.keys: ['self_attn.k_proj', 'feed_forward.experts.0.gate_proj', 'feed_forward.experts.1.gate_proj', ...]
             full = get_named_quant_linears(layer)
             assert self.inside_layer_modules is not None
-            inside_layer_modules: List[str] = self.inside_layer_modules
+            inside_layer_modules: list[str] = self.inside_layer_modules
 
             # inside_layer_modules: ['self_attn.k_proj', 'down_proj', ...]
             for names in inside_layer_modules:
@@ -622,16 +658,16 @@ class GptqProcessor(BaseAlgoProcessor):
                 )  # e.g., 'self_attn.k_proj' <- '*self_attn.k_proj', 'feed_forward.experts.0.down_proj' <- '*down_proj'
                 subset = {
                     name: full[name]
-                    for name in matched_names if getattr(full[name], '_weight_quantizer', None) is not None
+                    for name in matched_names
+                    if getattr(full[name], "_weight_quantizer", None) is not None
                 }
 
                 gptq = {}
                 for name in subset:
                     gptq[name] = GPTQ(subset[name])
 
-                def add_batch(name: str) -> Callable[[torch.nn.Module, Tuple[torch.Tensor, ...], torch.Tensor], None]:
-
-                    def tmp(_: nn.Module, inp: Tuple[torch.Tensor, ...], out: torch.Tensor) -> None:
+                def add_batch(name: str) -> Callable[[torch.nn.Module, tuple[torch.Tensor, ...], torch.Tensor], None]:
+                    def tmp(_: nn.Module, inp: tuple[torch.Tensor, ...], out: torch.Tensor) -> None:
                         gptq[name].add_batch(inp[0].data, out.data, name)
 
                     return tmp
@@ -640,8 +676,15 @@ class GptqProcessor(BaseAlgoProcessor):
                 for name in subset:
                     handles.append(subset[name].register_forward_hook(add_batch(name)))
                 # cal H
-                layer_outputs = block_forward(layer, self.module_kwargs, num_batches, cur_layer_device, layer_inputs,
-                                              layer_outputs, cache_examples_on_gpu)
+                layer_outputs = block_forward(
+                    layer,
+                    self.module_kwargs,
+                    num_batches,
+                    cur_layer_device,
+                    layer_inputs,
+                    layer_outputs,
+                    cache_examples_on_gpu,
+                )
 
                 layer_outputs = []
 
@@ -649,21 +692,29 @@ class GptqProcessor(BaseAlgoProcessor):
                     h.remove()
 
                 for name in subset:
-
-                    logger.info(f'Quantizing {name} in layer {i + 1}/{len(self.modules)}...')
-                    gptq[name].fasterquant(blocksize=self.block_size,
-                                           percdamp=self.damp_percent,
-                                           group_size=subset[name]._weight_quantizer.group_size,
-                                           actorder=self.act_order,
-                                           static_groups=self.static_groups,
-                                           graphs=self.graphs,
-                                           use_cuda_graphs=self.use_cuda_graphs)
+                    logger.info(f"Quantizing {name} in layer {i + 1}/{len(self.modules)}...")
+                    gptq[name].fasterquant(
+                        blocksize=self.block_size,
+                        percdamp=self.damp_percent,
+                        group_size=subset[name]._weight_quantizer.group_size,
+                        actorder=self.act_order,
+                        static_groups=self.static_groups,
+                        graphs=self.graphs,
+                        use_cuda_graphs=self.use_cuda_graphs,
+                    )
                     if not self.use_cuda_graphs:
                         gptq[name].free()
 
             # get whole decoder layer output
-            layer_outputs = block_forward(layer, self.module_kwargs, num_batches, cur_layer_device, layer_inputs,
-                                          layer_outputs, cache_examples_on_gpu)
+            layer_outputs = block_forward(
+                layer,
+                self.module_kwargs,
+                num_batches,
+                cur_layer_device,
+                layer_inputs,
+                layer_outputs,
+                cache_examples_on_gpu,
+            )
 
             if get_device(layer) != META:
                 # if meta, scale and zero point are in execution_device, and weight is in meta, can't change.

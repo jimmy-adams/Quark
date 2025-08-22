@@ -5,9 +5,11 @@
 
 # Wrapper for the "export-onnx" subcommand.
 import argparse
-from quark.experimental.cli import base_cli
 import os
+
 from onnxruntime_genai.models.builder import create_model
+
+from quark.experimental.cli import base_cli
 
 
 class ExportOGA_CLI(base_cli.BaseQuarkCLICommand):
@@ -19,14 +21,12 @@ class ExportOGA_CLI(base_cli.BaseQuarkCLICommand):
 
     @staticmethod
     def register_subcommand(parser: argparse.ArgumentParser):
-        parser.add_argument("-m",
-                            "--model_path",
-                            help="Folder to load PyTorch model and associated files from",
-                            required=True)
-        parser.add_argument("-o",
-                            "--output_path",
-                            help="Folder to save AWQ-quantized ONNX model and associated files in",
-                            required=True)
+        parser.add_argument(
+            "-m", "--model_path", help="Folder to load PyTorch model and associated files from", required=True
+        )
+        parser.add_argument(
+            "-o", "--output_path", help="Folder to save AWQ-quantized ONNX model and associated files in", required=True
+        )
 
     def run(self):
         args = self.args

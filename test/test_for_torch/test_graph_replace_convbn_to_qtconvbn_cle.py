@@ -4,29 +4,34 @@
 #
 
 import sys
+
 sys.path.append("..")
+from pathlib import Path
+
 import torch
 import torch.nn as nn
-
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-from quark.torch import ModelQuantizer, export_onnx
 from torch.fx import GraphModule
 
-from quark.torch.quantization.config.config import QuantizationSpec, QuantizationConfig, Config
-from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
-from quark.torch.quantization.graph.optimization.pre_quant.replace_transposeconv_bn_to_qt_model import replace_transposeconv2dbn_quantconv_module
-from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
+import quark.torch.kernel  # noqa
+from quark.shares.utils.testing_utils import retry_flaky_test, torch_device, use_temporary_directory
+from quark.torch import ModelQuantizer, export_onnx
+from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.graph.optimization.model_optimization import fx_model_cross_layer_equalization
-from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d, QuantConvTransposeBatchNorm2d
 from quark.torch.quantization.graph.optimization.pre_quant.cross_layer_equaliztion import get_cle_pattern_pair
+from quark.torch.quantization.graph.optimization.pre_quant.replace_transposeconv_bn_to_qt_model import (
+    replace_transposeconv2dbn_quantconv_module,
+)
 from quark.torch.quantization.graph.processor.processor import _pre_quant_optimize
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import (
+    QuantConvTransposeBatchNorm2d,
+    QuantizedConvBatchNorm2d,
+)
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-import quark.torch.kernel  # noqa
-from quark.shares.utils.testing_utils import torch_device
-from quark.shares.utils.testing_utils import retry_flaky_test
-from quark.shares.utils.testing_utils import use_temporary_directory
-from pathlib import Path
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
+
 
 def fx_contain_module_num(model: GraphModule, target_module: torch.nn.Module) -> int:
     count = 0
@@ -35,31 +40,38 @@ def fx_contain_module_num(model: GraphModule, target_module: torch.nn.Module) ->
             count += 1
     return count
 
+
 # init config
-INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                        qscheme=QSchemeType.per_tensor,
-                                        observer_cls=PerTensorMinMaxObserver,
-                                        symmetric=True,
-                                        scale_type=ScaleType.float,
-                                        round_method=RoundType.half_even,
-                                        is_dynamic=False)
-gb_quant_config = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
-                                     output_tensors=INT8_PER_TENSOR_SPEC,
-                                     weight=INT8_PER_TENSOR_SPEC,
-                                     bias=INT8_PER_TENSOR_SPEC)
+INT8_PER_TENSOR_SPEC = QuantizationSpec(
+    dtype=Dtype.int8,
+    qscheme=QSchemeType.per_tensor,
+    observer_cls=PerTensorMinMaxObserver,
+    symmetric=True,
+    scale_type=ScaleType.float,
+    round_method=RoundType.half_even,
+    is_dynamic=False,
+)
+gb_quant_config = QuantizationConfig(
+    input_tensors=INT8_PER_TENSOR_SPEC,
+    output_tensors=INT8_PER_TENSOR_SPEC,
+    weight=INT8_PER_TENSOR_SPEC,
+    bias=INT8_PER_TENSOR_SPEC,
+)
 quant_config = Config(global_quant_config=gb_quant_config, quant_mode=QuantizationMode.fx_graph_mode)
 
 
 def conv3x3(in_planes, out_planes, stride=1, groups=1, dilation=1):
     """3x3 convolution with padding"""
-    return nn.Conv2d(in_planes,
-                     out_planes,
-                     kernel_size=3,
-                     stride=stride,
-                     padding=dilation,
-                     groups=groups,
-                     bias=False,
-                     dilation=dilation)
+    return nn.Conv2d(
+        in_planes,
+        out_planes,
+        kernel_size=3,
+        stride=stride,
+        padding=dilation,
+        groups=groups,
+        bias=False,
+        dilation=dilation,
+    )
 
 
 def conv1x1(in_planes, out_planes, stride=1):
@@ -70,20 +82,14 @@ def conv1x1(in_planes, out_planes, stride=1):
 class BasicBlock(nn.Module):
     expansion = 1
 
-    def __init__(self,
-                 inplanes,
-                 planes,
-                 stride=1,
-                 downsample=None,
-                 groups=1,
-                 base_width=64,
-                 dilation=1,
-                 norm_layer=None):
+    def __init__(
+        self, inplanes, planes, stride=1, downsample=None, groups=1, base_width=64, dilation=1, norm_layer=None
+    ):
         super(BasicBlock, self).__init__()
         if norm_layer is None:
             norm_layer = nn.BatchNorm2d
         if groups != 1 or base_width != 64:
-            raise ValueError('BasicBlock only supports groups=1 and base_width=64')
+            raise ValueError("BasicBlock only supports groups=1 and base_width=64")
         if dilation > 1:
             raise NotImplementedError("Dilation > 1 not supported in BasicBlock")
         # Both self.conv1 and self.downsample layers downsample the input when stride != 1
@@ -118,19 +124,13 @@ class BasicBlock(nn.Module):
 class Bottleneck(nn.Module):
     expansion = 4
 
-    def __init__(self,
-                 inplanes,
-                 planes,
-                 stride=1,
-                 downsample=None,
-                 groups=1,
-                 base_width=64,
-                 dilation=1,
-                 norm_layer=None):
+    def __init__(
+        self, inplanes, planes, stride=1, downsample=None, groups=1, base_width=64, dilation=1, norm_layer=None
+    ):
         super(Bottleneck, self).__init__()
         if norm_layer is None:
             norm_layer = nn.BatchNorm2d
-        width = int(planes * (base_width / 64.)) * groups
+        width = int(planes * (base_width / 64.0)) * groups
         # Both self.conv2 and self.downsample layers downsample the input when stride != 1
         self.conv1 = conv1x1(inplanes, width)
         self.bn1 = norm_layer(width)
@@ -166,15 +166,17 @@ class Bottleneck(nn.Module):
 
 
 class ResNet(nn.Module):
-    def __init__(self,
-                 block,
-                 layers,
-                 num_classes=1000,
-                 zero_init_residual=False,
-                 groups=1,
-                 width_per_group=64,
-                 replace_stride_with_dilation=None,
-                 norm_layer=None):
+    def __init__(
+        self,
+        block,
+        layers,
+        num_classes=1000,
+        zero_init_residual=False,
+        groups=1,
+        width_per_group=64,
+        replace_stride_with_dilation=None,
+        norm_layer=None,
+    ):
         super(ResNet, self).__init__()
         if norm_layer is None:
             norm_layer = nn.BatchNorm2d
@@ -185,8 +187,9 @@ class ResNet(nn.Module):
         if replace_stride_with_dilation is None:
             replace_stride_with_dilation = [False, False, False]
         if len(replace_stride_with_dilation) != 3:
-            raise ValueError("replace_stride_with_dilation should be None "
-                             "or a 3-element tuple, got {}".format(replace_stride_with_dilation))
+            raise ValueError(
+                f"replace_stride_with_dilation should be None or a 3-element tuple, got {replace_stride_with_dilation}"
+            )
         self.groups = groups
         self.base_width = width_per_group
         self.conv1 = nn.Conv2d(3, self.inplanes, kernel_size=7, stride=2, padding=3, bias=False)
@@ -202,7 +205,7 @@ class ResNet(nn.Module):
 
         for m in self.modules():
             if isinstance(m, nn.Conv2d):
-                nn.init.kaiming_normal_(m.weight, mode='fan_out', nonlinearity='relu')
+                nn.init.kaiming_normal_(m.weight, mode="fan_out", nonlinearity="relu")
             elif isinstance(m, (nn.BatchNorm2d, nn.GroupNorm)):
                 nn.init.constant_(m.weight, 1)
                 nn.init.constant_(m.bias, 0)
@@ -231,17 +234,22 @@ class ResNet(nn.Module):
 
         layers = []
         layers.append(
-            block(self.inplanes, planes, stride, downsample, self.groups, self.base_width, previous_dilation,
-                  norm_layer))
+            block(
+                self.inplanes, planes, stride, downsample, self.groups, self.base_width, previous_dilation, norm_layer
+            )
+        )
         self.inplanes = planes * block.expansion
         for _ in range(1, blocks):
             layers.append(
-                block(self.inplanes,
-                      planes,
-                      groups=self.groups,
-                      base_width=self.base_width,
-                      dilation=self.dilation,
-                      norm_layer=norm_layer))
+                block(
+                    self.inplanes,
+                    planes,
+                    groups=self.groups,
+                    base_width=self.base_width,
+                    dilation=self.dilation,
+                    norm_layer=norm_layer,
+                )
+            )
 
         return nn.Sequential(*layers)
 
@@ -270,13 +278,17 @@ def _resnet(arch, block, layers, pretrained):
 
 
 def resnet18(pretrained):
-    return _resnet('resnet18', BasicBlock, [2, 2, 2, 2], pretrained)
+    return _resnet("resnet18", BasicBlock, [2, 2, 2, 2], pretrained)
+
 
 @retry_flaky_test()
 def test_replace_convbn_to_qt_convnb():
     torch.cuda.empty_cache()
+    from quark.torch.quantization.graph.optimization.pre_quant.replace_conv_bn_to_qt_model import (
+        replace_conv2dbn_quantizedconv_module,
+    )
     from quark.torch.quantization.graph.optimization.pre_quant.replace_linear_to_qtlinear import replace_linear_qtlinear
-    from quark.torch.quantization.graph.optimization.pre_quant.replace_conv_bn_to_qt_model import replace_conv2dbn_quantizedconv_module
+
     model = resnet18(pretrained=None).to(torch_device).eval()
     count_conv2d, count_bn2d, count_linear = 0, 0, 0
     for module in model.modules():
@@ -288,11 +300,11 @@ def test_replace_convbn_to_qt_convnb():
             count_linear += 1
 
     batch_shape = [4, 3, 112, 112]
-    example_inputs = (torch.ones(batch_shape).to(torch_device), )
+    example_inputs = (torch.ones(batch_shape).to(torch_device),)
     graph_model = torch.export.export_for_training(model, example_inputs).module()
     org_fp32_out = model(example_inputs[0])
     org_fx_out = graph_model(example_inputs[0])
-    assert torch.allclose(org_fp32_out, org_fx_out, atol = 1e-05), "fp32 model diff with fp32 fx model"
+    assert torch.allclose(org_fp32_out, org_fx_out, atol=1e-05), "fp32 model diff with fp32 fx model"
     replace_conv2dbn_quantizedconv_module(graph_model)
     replace_linear_qtlinear(graph_model)
     for module in graph_model.modules():
@@ -300,17 +312,20 @@ def test_replace_convbn_to_qt_convnb():
             module.eval()
     model_out = model(example_inputs[0])
     graph_out = graph_model(example_inputs[0])
-    assert fx_contain_module_num(graph_model, QuantizedConvBatchNorm2d) == count_bn2d and count_conv2d == count_bn2d, "replace conv bn number not equal"
+    assert fx_contain_module_num(graph_model, QuantizedConvBatchNorm2d) == count_bn2d and count_conv2d == count_bn2d, (
+        "replace conv bn number not equal"
+    )
     assert fx_contain_module_num(graph_model, QuantLinear) == count_linear, "replace linear number not equal"
     assert torch.allclose(model_out, graph_out, atol=1e-3), "float model's out diffs vs graph model's out"
     torch.cuda.empty_cache()
+
 
 @use_temporary_directory
 def test_quant_res18_and_export(tmpdir: str):
     torch.cuda.empty_cache()
     # prepard float model and graph model
     model = resnet18(pretrained=None).to(torch_device).eval()
-    example_inputs = (torch.rand(16, 3, 224, 224).to(torch_device), )
+    example_inputs = (torch.rand(16, 3, 224, 224).to(torch_device),)
     graph_model = torch.export.export_for_training(model, example_inputs).module()
     quantizer = ModelQuantizer(quant_config)
 
@@ -327,17 +342,14 @@ def test_quant_res18_and_export(tmpdir: str):
             module.disable_observer()
             module.enable_fake_quant()
     from quark.torch.quantization.graph.processor.processor import _bound_inner_function
+
     prepared_model = _bound_inner_function(prepared_model)
     freezeded_model = quantizer.freeze(prepared_model)
 
     # ===========================test onnx ===========================
     try:
-        example_inputs = (torch.rand(15, 3, 224, 224).to(torch_device), )
-        export_onnx(
-            model=freezeded_model,
-            output_dir="./",
-            input_args=example_inputs[0]
-        )
+        example_inputs = (torch.rand(15, 3, 224, 224).to(torch_device),)
+        export_onnx(model=freezeded_model, output_dir="./", input_args=example_inputs[0])
     except Exception:
         print("Graph model  onnx export faild")
     print("Graph model  onnx export successful")
@@ -348,15 +360,19 @@ def test_quant_res18_and_export(tmpdir: str):
 
     try:
         from quark.torch.export.api import save_params
-        save_params(freezeded_model,
-                    model_type="test_model",
-                    args=example_inputs,
-                    export_dir="./",
-                    quant_mode=QuantizationMode.fx_graph_mode)
+
+        save_params(
+            freezeded_model,
+            model_type="test_model",
+            args=example_inputs,
+            export_dir="./",
+            quant_mode=QuantizationMode.fx_graph_mode,
+        )
         # exported_model = torch.export.export(freezeded_model, example_inputs)
         # torch.export.save(exported_model, model_file_path)
 
         from quark.torch.quantization.api import load_params
+
         loaded_quantized_model = load_params(pth_path=model_file_path, quant_mode=QuantizationMode.fx_graph_mode)
         # loaded_exported_model = torch.export.load(model_file_path)
         # loaded_quantized_model = loaded_exported_model.module()
@@ -375,7 +391,7 @@ def test_quant_res18_and_export(tmpdir: str):
 def test_crossequalization():
     torch.cuda.empty_cache()
     model = resnet18(pretrained=None).to(torch_device).eval()
-    example_inputs = (torch.rand(5, 3, 112, 112).to(torch_device), )
+    example_inputs = (torch.rand(5, 3, 112, 112).to(torch_device),)
     org_fp_32_out = model(example_inputs[0])
 
     graph_model = torch.export.export_for_training(model, example_inputs).module()
@@ -396,18 +412,21 @@ def test_crossequalization():
     cle_opt_fx_model_out = graph_model(example_inputs[0])
     assert torch.allclose(org_fp_32_out, org_fx_model_out, atol=1e-5), "fp32 model should equal with traced fx model"
     assert torch.allclose(org_fp_32_out, opt_fx_model_out, atol=1e-3), "fp32 model should equal with optimized fx model"
-    assert torch.allclose(opt_fx_model_out, cle_opt_fx_model_out, atol=2e-3), "optimized fx model should equal with cle fx model"
+    assert torch.allclose(opt_fx_model_out, cle_opt_fx_model_out, atol=2e-3), (
+        "optimized fx model should equal with cle fx model"
+    )
     torch.cuda.empty_cache()
+
 
 # ============================ test replace transposeconv2d to QuantConvTransposeBatchNorm2d====
 class Tiny_TransposeConv2D_Bn_Model(nn.Module):
-
     def __init__(self):
         super().__init__()
         self.conv = nn.Conv2d(3, 16, kernel_size=3, stride=1, padding=0)
         self.bn1 = nn.BatchNorm2d(16)
-        self.conv_transpose1 = nn.ConvTranspose2d(16, 16, kernel_size=3, stride=1,
-                                                  bias=True)  # weight torch.Size([16, 32, 3, 3])
+        self.conv_transpose1 = nn.ConvTranspose2d(
+            16, 16, kernel_size=3, stride=1, bias=True
+        )  # weight torch.Size([16, 32, 3, 3])
         self.bn2 = nn.BatchNorm2d(16)
         self.conv_transpose2 = nn.ConvTranspose2d(16, 32, kernel_size=1)  # weight torch.Size([32, 32, 3, 3])
         self.bn3 = nn.BatchNorm2d(32)
@@ -426,19 +445,19 @@ class Tiny_TransposeConv2D_Bn_Model(nn.Module):
         x = self.bn4(x)  # convert 2 conv: weight, bias, output: 3
         x = self.conv_transpose4(x)  # weight, bias, output: 3
         x1 = self.bn5(x)  # convert to conv2d weight, bias, output: 3
-        x2 = self.relu(x)   # output 1
+        x2 = self.relu(x)  # output 1
         x = torch.cat([x1, x2], dim=1)  # output 1
         return x
 
 
 @use_temporary_directory
 def test_transposebn_2_quantConvTransposeBatchNorm2d_strategy(tmpdir: str):
-    '''
+    """
     For better allign with hw requirements for deployment,
     transfer ops.conv_transpose2d + ops.cudnn_batch_norm to QuantConvTransposeBatchNorm2d before quantization.
-    '''
+    """
     float_model = Tiny_TransposeConv2D_Bn_Model().to(torch_device).eval()
-    example_inputs = (torch.ones(1, 3, 28, 28).to(torch_device), )
+    example_inputs = (torch.ones(1, 3, 28, 28).to(torch_device),)
     out1 = float_model(*example_inputs)
     # ========== test using hardware constrain ===============
     graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -463,7 +482,9 @@ def test_transposebn_2_quantConvTransposeBatchNorm2d_strategy(tmpdir: str):
     quantizer = ModelQuantizer(quant_config)
     graph_model = torch.export.export_for_training(float_model.eval(), example_inputs).module()
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
-    assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 24, "The total quantizer in this model should be 24"
+    assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 24, (
+        "The total quantizer in this model should be 24"
+    )
 
     opt_graph_module = quantizer.freeze(quantized_model.eval())
     opt_graph_module(*example_inputs)

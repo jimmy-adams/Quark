@@ -2,39 +2,43 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import os
 import re
 import subprocess
-import os
-import torch
-import pytest
 from typing import List
+
+import pytest
+import torch
 from torch.utils.cpp_extension import _get_build_directory
 
-from quark.torch.kernel.hw_emulation.extensions import kernel_ext
-from quark.torch.quantization.config.config import FP4PerGroupSpec
-from quark.torch.export.nn.modules.realquantizer import DynamicScaledQuantizer, StaticScaledRealQuantizer
-from quark.torch.kernel.hw_emulation.extensions import compile_kernel
-from quark.torch.kernel import mx as mx_kernel
-from quark.shares.utils.testing_utils import require_torch_hip, require_torch_cuda, require_linux
 from quark.shares.utils.import_utils import is_triton_available
+from quark.shares.utils.testing_utils import require_linux, require_torch_cuda, require_torch_hip
+from quark.torch.export.nn.modules.realquantizer import DynamicScaledQuantizer, StaticScaledRealQuantizer
+from quark.torch.kernel import mx as mx_kernel
+from quark.torch.kernel.hw_emulation.extensions import compile_kernel, kernel_ext
+from quark.torch.quantization.config.config import FP4PerGroupSpec
+
 
 def detect_architecture_from_binary(binary_path: str):
     try:
-        result = subprocess.run("/opt/rocm/lib/llvm/bin/llvm-objdump --full-contents " + binary_path + " | grep gfx",
-                                shell=True,
-                                capture_output=True,
-                                text=True)
+        result = subprocess.run(
+            "/opt/rocm/lib/llvm/bin/llvm-objdump --full-contents " + binary_path + " | grep gfx",
+            shell=True,
+            capture_output=True,
+            text=True,
+        )
         # Match e.g. `gfx942` from `gfx942.amdhsa`.
-        return set(re.findall(r'gfx\d+[a-zA-Z]*(?=\.+)', result.stdout.strip()))
+        return set(re.findall(r"gfx\d+[a-zA-Z]*(?=\.+)", result.stdout.strip()))
     except Exception as e:
         print(f"Error processing {binary_path}: {e}")
         return set()
+
 
 @require_torch_cuda
 @require_torch_hip
 @require_linux
 def test_compile_kernel_rocm():
-    os.environ.pop('PYTORCH_ROCM_ARCH', None)
+    os.environ.pop("PYTORCH_ROCM_ARCH", None)
     is_cuda_runtime = 0
     extra_cuda_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
     extra_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
@@ -45,26 +49,31 @@ def test_compile_kernel_rocm():
 
     compile_dir = _get_build_directory(kernel_name, False)
     detected_architectures = set()
-    regex = re.compile(r'--offload-arch=(\w+)')
-    with open(compile_dir + "/build.ninja", 'r') as file:
+    regex = re.compile(r"--offload-arch=(\w+)")
+    with open(compile_dir + "/build.ninja") as file:
         detected_architectures = {match for line in file for match in regex.findall(line)}
 
     binary_architectures = detect_architecture_from_binary(compile_dir + "/*.so")
 
-    assert binary_architectures == detected_architectures, "Kernels are compiled for more than just the user architectures!"
-
-
-@pytest.mark.parametrize("scale", [1., 2., 0.5])
-@pytest.mark.parametrize("device", [
-    "cuda:0",
-    pytest.param(
-        "cuda:1",
-        marks=[
-            pytest.mark.require_dual_gpu,
-            pytest.mark.skipif(torch.cuda.device_count() < 2, reason="test requires CUDA multi-gpu")
-        ],
+    assert binary_architectures == detected_architectures, (
+        "Kernels are compiled for more than just the user architectures!"
     )
-])
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0, 0.5])
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cuda:0",
+        pytest.param(
+            "cuda:1",
+            marks=[
+                pytest.mark.require_dual_gpu,
+                pytest.mark.skipif(torch.cuda.device_count() < 2, reason="test requires CUDA multi-gpu"),
+            ],
+        ),
+    ],
+)
 def test_mxfp4_dequant(scale: float, device: str):
     hidden_size = 512
     num_tokens = 1
@@ -77,7 +86,7 @@ def test_mxfp4_dequant(scale: float, device: str):
 
     out = torch.zeros(num_tokens, hidden_size, dtype=torch.float16, device=device)
 
-    ref = [0., 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0]
+    ref = [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0]
     for i in range(16):
         inp[:, i] = i
 
@@ -94,47 +103,49 @@ def test_mxfp4_dequant(scale: float, device: str):
 
 
 def round_ref(x):
-    if x < - 5.:
-        return -6.
-    elif x >= - 5. and x <= - 3.5:
-        return -4.
-    elif x > - 3.5 and x < - 2.5:
-        return -3.
-    elif x >= - 2.5 and x <= - 1.75:
-        return -2.
-    elif x > - 1.75 and x < - 1.25:
+    if x < -5.0:
+        return -6.0
+    elif x >= -5.0 and x <= -3.5:
+        return -4.0
+    elif x > -3.5 and x < -2.5:
+        return -3.0
+    elif x >= -2.5 and x <= -1.75:
+        return -2.0
+    elif x > -1.75 and x < -1.25:
         return -1.5
-    elif x >= - 1.25 and x <= - 0.75:
-        return -1.
-    elif x > - 0.75 and x < -0.25:
+    elif x >= -1.25 and x <= -0.75:
+        return -1.0
+    elif x > -0.75 and x < -0.25:
         return -0.5
-    elif x >= -0.25 and x < 0.:
-        return -0.
-    elif x >= 0. and x <= 0.25:
-        return 0.
+    elif x >= -0.25 and x < 0.0:
+        return -0.0
+    elif x >= 0.0 and x <= 0.25:
+        return 0.0
     elif x > 0.25 and x < 0.75:
         return 0.5
     elif x >= 0.75 and x <= 1.25:
-        return 1.
+        return 1.0
     elif x > 1.25 and x < 1.75:
         return 1.5
     elif x >= 1.75 and x <= 2.5:
-        return 2.
+        return 2.0
     elif x > 2.5 and x < 3.5:
-        return 3.
-    elif x >= 3.5 and x <= 5.:
-        return 4.
-    elif x > 5.:
-        return 6.
+        return 3.0
+    elif x >= 3.5 and x <= 5.0:
+        return 4.0
+    elif x > 5.0:
+        return 6.0
+
 
 def ref_mxfp4_qdq(x, scale):
     return scale * round_ref(x / scale)
+
 
 def test_mxfp4_fused_qdq():
     hidden_size = 128
     num_tokens = 1
 
-    inp = (torch.rand(num_tokens, hidden_size, dtype=torch.float16, device="cuda") - 0.5)
+    inp = torch.rand(num_tokens, hidden_size, dtype=torch.float16, device="cuda") - 0.5
 
     # Force scale to be 1.
     for i in range(128 // 32):
@@ -149,7 +160,7 @@ def test_mxfp4_fused_qdq():
         assert ref_mxfp4_qdq(inp_clone[0, i].item(), 2**0) == val.item()
 
     # Force scale to be [2**2, 2**3, 2**(-1), 2**(-2)].
-    inp = (torch.rand(num_tokens, hidden_size, dtype=torch.float16, device="cuda") - 0.5)
+    inp = torch.rand(num_tokens, hidden_size, dtype=torch.float16, device="cuda") - 0.5
 
     inp[:, :32] = (torch.rand(32) - 0.5) * 2 * 17.4
     inp[:, 12] = 17.4
@@ -173,10 +184,10 @@ def test_mxfp4_fused_qdq():
         assert ref_mxfp4_qdq(inp_clone[0, 32 + i].item(), 2**3) == val.item()
 
     for i, val in enumerate(inp[0, 64:96]):
-        assert ref_mxfp4_qdq(inp_clone[0, 64 + i].item(), 2**(-1)) == val.item()
+        assert ref_mxfp4_qdq(inp_clone[0, 64 + i].item(), 2 ** (-1)) == val.item()
 
     for i, val in enumerate(inp[0, 96:]):
-        assert ref_mxfp4_qdq(inp_clone[0, 96 + i].item(), 2**(-2)) == val.item()
+        assert ref_mxfp4_qdq(inp_clone[0, 96 + i].item(), 2 ** (-2)) == val.item()
 
 
 @pytest.mark.parametrize("float_dtype", [torch.bfloat16, torch.float16])
@@ -192,17 +203,22 @@ def test_mxfp4_fused_qdq():
         ),
     ],
 )
-@pytest.mark.parametrize("device", [
-    "cuda:0",
-    pytest.param(
-        "cuda:1",
-        marks=[
-            pytest.mark.require_dual_gpu,
-            pytest.mark.skipif(torch.cuda.device_count() < 2, reason="test requires CUDA multi-gpu")
-        ],
-    )
-])
-def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[int], inplace: bool, kernel: str, device: str):
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cuda:0",
+        pytest.param(
+            "cuda:1",
+            marks=[
+                pytest.mark.require_dual_gpu,
+                pytest.mark.skipif(torch.cuda.device_count() < 2, reason="test requires CUDA multi-gpu"),
+            ],
+        ),
+    ],
+)
+def test_mxfp4_fused_qdq_match_quark(
+    float_dtype: torch.dtype, scalings: list[int], inplace: bool, kernel: str, device: str
+):
     torch.manual_seed(0)
     qspec = FP4PerGroupSpec(
         ch_axis=-1,
@@ -221,7 +237,7 @@ def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[in
     hidden_size = 64 * 32
     inp = (torch.rand(1, hidden_size, dtype=float_dtype, device=device) - 0.5) * 2
     for i in range(hidden_size // 32):
-        inp[:, i * 32: (i + 1) * 32] = inp[:, i * 32: (i + 1) * 32] * scalings[i % len(scalings)]
+        inp[:, i * 32 : (i + 1) * 32] = inp[:, i * 32 : (i + 1) * 32] * scalings[i % len(scalings)]
 
     inp_qdq_ref = quantizer(inp)
 
@@ -245,8 +261,8 @@ def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[in
         inp_kernel = mx_kernel.qdq_mxfp4_triton(inp_kernel, "even")
 
     for i in range(hidden_size // 32):
-        assert torch.all(torch.isfinite(inp_qdq_ref[:, i * 32: (i + 1) * 32]))
-        assert torch.all(torch.isfinite(inp_kernel[:, i * 32: (i + 1) * 32]))
+        assert torch.all(torch.isfinite(inp_qdq_ref[:, i * 32 : (i + 1) * 32]))
+        assert torch.all(torch.isfinite(inp_kernel[:, i * 32 : (i + 1) * 32]))
 
         if kernel == "triton":
             # NOTE: Triton kernel does slight different rounding during float32 -> float4 casting.
@@ -273,17 +289,22 @@ def test_mxfp4_fused_qdq_match_quark(float_dtype: torch.dtype, scalings: List[in
         ),
     ],
 )
-@pytest.mark.parametrize("device", [
-    "cuda:0",
-    pytest.param(
-        "cuda:1",
-        marks=[
-            pytest.mark.require_dual_gpu,
-            pytest.mark.skipif(torch.cuda.device_count() < 2, reason="test requires CUDA multi-gpu")
-        ],
-    )
-])
-def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.dtype, scalings: List[int], kernel: str, device: str):
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cuda:0",
+        pytest.param(
+            "cuda:1",
+            marks=[
+                pytest.mark.require_dual_gpu,
+                pytest.mark.skipif(torch.cuda.device_count() < 2, reason="test requires CUDA multi-gpu"),
+            ],
+        ),
+    ],
+)
+def test_mxfp4_dequant_kernel_match_quark(
+    scale_dtype: str, float_dtype: torch.dtype, scalings: list[int], kernel: str, device: str
+):
     qspec = FP4PerGroupSpec(
         ch_axis=-1,
         group_size=32,
@@ -310,7 +331,7 @@ def test_mxfp4_dequant_kernel_match_quark(scale_dtype: str, float_dtype: torch.d
 
     # Make it so that different groups have different scales.
     for i in range(hidden_size // 32):
-        w[:, i * 32: (i + 1) * 32] = w[:, i * 32: (i + 1) * 32] * scalings[i % len(scalings)]
+        w[:, i * 32 : (i + 1) * 32] = w[:, i * 32 : (i + 1) * 32] * scalings[i % len(scalings)]
 
     observer(w)
     scale, _ = observer._calculate_qparams()

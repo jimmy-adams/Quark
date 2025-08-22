@@ -7,133 +7,146 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-import shutil
 import copy
+import logging
 import os
 import random
+import shutil
 import time
-import logging
-import numpy as np
-from joblib import Parallel, delayed  # type: ignore
 from functools import partial
-from typing import Union, Optional, Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple, Union
 
+import numpy as np
 import onnxruntime as ort
-from onnxruntime.quantization.calibrate import CalibrationDataReader
-from onnxruntime.quantization.calibrate import CalibrationMethod
+from joblib import Parallel, delayed  # type: ignore
+from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 
-from quark.onnx.calibration import CachedDataReader, PowerOfTwoMethod, LayerWiseMethod
-from quark.onnx.quantization.config.config import Config
-from quark.onnx.quantization.api import ModelQuantizer
+from quark.onnx.calibration import CachedDataReader, LayerWiseMethod, PowerOfTwoMethod
 from quark.onnx.operators.custom_ops import get_library_path
+from quark.onnx.quantization.api import ModelQuantizer
+from quark.onnx.quantization.config.config import Config
 
 Level1_config_keys = [
-    'calibrate_method',
-    'quant_format',
-    'activation_type',
-    'weight_type',
-    'input_nodes',
-    'output_nodes',
-    'op_types_to_quantize',
-    'nodes_to_quantize',
-    'nodes_to_exclude',
-    'specific_tensor_precision',
-    'execution_providers',
-    'per_channel',
-    'reduce_range',
-    'optimize_model',
-    'use_dynamic_quant',
-    'use_external_data_format',
-    'convert_fp16_to_fp32',
-    'convert_nchw_to_nhwc',
-    'include_sq',
-    'include_cle',
-    'include_auto_mp',
-    'include_fast_ft',
-    'enable_npu_cnn',
-    'enable_npu_transformer',
-    'debug_mode',
-    'print_summary',
-    'ignore_warnings',
-    'log_severity_level',
-    'extra_options',
+    "calibrate_method",
+    "quant_format",
+    "activation_type",
+    "weight_type",
+    "input_nodes",
+    "output_nodes",
+    "op_types_to_quantize",
+    "nodes_to_quantize",
+    "nodes_to_exclude",
+    "specific_tensor_precision",
+    "execution_providers",
+    "per_channel",
+    "reduce_range",
+    "optimize_model",
+    "use_dynamic_quant",
+    "use_external_data_format",
+    "convert_fp16_to_fp32",
+    "convert_nchw_to_nhwc",
+    "include_sq",
+    "include_cle",
+    "include_auto_mp",
+    "include_fast_ft",
+    "enable_npu_cnn",
+    "enable_npu_transformer",
+    "debug_mode",
+    "print_summary",
+    "ignore_warnings",
+    "log_severity_level",
+    "extra_options",
 ]
 Level2_config_keys = [
-    'ActivationSymmetric',
-    'WeightSymmetric',
-    'UseUnsignedReLU',
-    'QuantizeBias',
-    'Int32Bias',
-    'RemoveInputInit',
-    'SimplifyModel',
-    'EnableSubgraph',
-    'ForceQuantizeNoInputCheck',
-    'MatMulConstBOnly',
-    'AddQDQPairToWeight',
-    'OpTypesToExcludeOutputQuantization',
-    'DedicatedQDQPair',
-    'QDQOpTypePerChannelSupportToAxis',
-    'UseQDQVitisCustomOps',
-    'CalibTensorRangeSymmetric',
-    'CalibMovingAverage',
-    'CalibMovingAverageConstant',
-    'Percentile',
-    'RandomDataReaderInputDataRange',
-    'Int16Scale',
-    'MinMSEModePof2Scale',
-    'ConvertBNToConv',
-    'ConvertReduceMeanToGlobalAvgPool',
-    'SplitLargeKernelPool',
-    'ConvertSplitToSlice',
-    'FuseInstanceNorm',
-    'FuseL2Norm',
-    'FuseLayerNorm',
-    'ConvertClipToRelu',
-    'SimulateDPU',
-    'ConvertLeakyReluToDPUVersion',
-    'ConvertSigmoidToHardSigmoid',
-    'ConvertHardSigmoidToDPUVersion',
-    'ConvertAvgPoolToDPUVersion',
-    'ConvertClipToDPUVersion',
-    'ConvertReduceMeanToDPUVersion',
-    'ConvertSoftmaxToDPUVersion',
-    'NPULimitationCheck',
-    'AdjustShiftCut',
-    'AdjustShiftBias',
-    'AdjustShiftRead',
-    'AdjustShiftWrite',
-    'AdjustHardSigmoid',
-    'AdjustShiftSwish',
-    'AlignConcat',
-    'AlignPool',
-    'AlignPad',
-    'AlignSlice',
-    'AlignEltwiseQuantType',
-    'ReplaceClip6Relu',
-    'CLESteps',
-    'CLETotalLayerDiffThreshold',
-    'CLEScaleAppendBias',
-    'FastFinetune',
-    'SmoothAlpha',
-    'RemoveQDQConvRelu',
-    'RemoveQDQConvLeakyRelu',
-    'RemoveQDQConvPRelu',
-    'RemoveQDQInstanceNorm',
-    'FoldBatchNorm',
-    'FixShapes',
-    'MixedPrecisionTensor',
-    'AutoMixprecision',
-    'FoldRelu',
-    'CalibDataSize',
-    'SaveTensorHistFig',
-    'WeightsOnly',
-    'BFPAttributes',
+    "ActivationSymmetric",
+    "WeightSymmetric",
+    "UseUnsignedReLU",
+    "QuantizeBias",
+    "Int32Bias",
+    "RemoveInputInit",
+    "SimplifyModel",
+    "EnableSubgraph",
+    "ForceQuantizeNoInputCheck",
+    "MatMulConstBOnly",
+    "AddQDQPairToWeight",
+    "OpTypesToExcludeOutputQuantization",
+    "DedicatedQDQPair",
+    "QDQOpTypePerChannelSupportToAxis",
+    "UseQDQVitisCustomOps",
+    "CalibTensorRangeSymmetric",
+    "CalibMovingAverage",
+    "CalibMovingAverageConstant",
+    "Percentile",
+    "RandomDataReaderInputDataRange",
+    "Int16Scale",
+    "MinMSEModePof2Scale",
+    "ConvertBNToConv",
+    "ConvertReduceMeanToGlobalAvgPool",
+    "SplitLargeKernelPool",
+    "ConvertSplitToSlice",
+    "FuseInstanceNorm",
+    "FuseL2Norm",
+    "FuseLayerNorm",
+    "ConvertClipToRelu",
+    "SimulateDPU",
+    "ConvertLeakyReluToDPUVersion",
+    "ConvertSigmoidToHardSigmoid",
+    "ConvertHardSigmoidToDPUVersion",
+    "ConvertAvgPoolToDPUVersion",
+    "ConvertClipToDPUVersion",
+    "ConvertReduceMeanToDPUVersion",
+    "ConvertSoftmaxToDPUVersion",
+    "NPULimitationCheck",
+    "AdjustShiftCut",
+    "AdjustShiftBias",
+    "AdjustShiftRead",
+    "AdjustShiftWrite",
+    "AdjustHardSigmoid",
+    "AdjustShiftSwish",
+    "AlignConcat",
+    "AlignPool",
+    "AlignPad",
+    "AlignSlice",
+    "AlignEltwiseQuantType",
+    "ReplaceClip6Relu",
+    "CLESteps",
+    "CLETotalLayerDiffThreshold",
+    "CLEScaleAppendBias",
+    "FastFinetune",
+    "SmoothAlpha",
+    "RemoveQDQConvRelu",
+    "RemoveQDQConvLeakyRelu",
+    "RemoveQDQConvPRelu",
+    "RemoveQDQInstanceNorm",
+    "FoldBatchNorm",
+    "FixShapes",
+    "MixedPrecisionTensor",
+    "AutoMixprecision",
+    "FoldRelu",
+    "CalibDataSize",
+    "SaveTensorHistFig",
+    "WeightsOnly",
+    "BFPAttributes",
 ]
 Level3_config_keys = [
-    'DataSize', 'FixedSeed', 'BatchSize', 'NumIterations', 'LearningRate', 'OptimAlgorithm', 'OptimDevice', 'EarlyStop',
-    'FixedSeed', 'NumBatches', 'LRAdjust', 'TargetOpType', 'SelectiveUpdate', 'UpdataBias', 'OutputQDQ', 'DropRatio',
-    'LogPeriod'
+    "DataSize",
+    "FixedSeed",
+    "BatchSize",
+    "NumIterations",
+    "LearningRate",
+    "OptimAlgorithm",
+    "OptimDevice",
+    "EarlyStop",
+    "FixedSeed",
+    "NumBatches",
+    "LRAdjust",
+    "TargetOpType",
+    "SelectiveUpdate",
+    "UpdataBias",
+    "OutputQDQ",
+    "DropRatio",
+    "LogPeriod",
 ]
 
 
@@ -206,7 +219,7 @@ def psnr_metric(base_input: Any, ref_input: Any) -> Any:
     Note:
         Only np.ndarray datatype is accepted as input.
     """
-    mse_value = np.mean((base_input / 1.0 - ref_input / 1.0)**2)
+    mse_value = np.mean((base_input / 1.0 - ref_input / 1.0) ** 2)
     if mse_value < 1e-10:
         return 100
     psnr_value = 20 * np.log10(255 / np.sqrt(mse_value))
@@ -243,32 +256,32 @@ def ssim_metric(base_input: Any, ref_input: Any) -> Any:
     return ssim / denom
 
 
-def split_config_levels(input_config: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+def split_config_levels(input_config: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     raw_config = copy.deepcopy(input_config)
-    temp_level1_space_config: Dict[str, Any] = {}
-    temp_level2_space_config: Dict[str, Any] = {}
-    temp_level3_space_config: Dict[str, Any] = {}
+    temp_level1_space_config: dict[str, Any] = {}
+    temp_level2_space_config: dict[str, Any] = {}
+    temp_level3_space_config: dict[str, Any] = {}
     #  search space split into 3 levels
-    if 'extra_options' in raw_config.keys():
-        if 'FastFinetune' in raw_config['extra_options'].keys():
-            temp_level3_space_config = copy.deepcopy(raw_config['extra_options']['FastFinetune'])
-            del raw_config['extra_options']['FastFinetune']
-            if len(raw_config['extra_options']) > 0:
-                temp_level2_space_config = copy.deepcopy(raw_config['extra_options'])
-            del raw_config['extra_options']
+    if "extra_options" in raw_config.keys():
+        if "FastFinetune" in raw_config["extra_options"].keys():
+            temp_level3_space_config = copy.deepcopy(raw_config["extra_options"]["FastFinetune"])
+            del raw_config["extra_options"]["FastFinetune"]
+            if len(raw_config["extra_options"]) > 0:
+                temp_level2_space_config = copy.deepcopy(raw_config["extra_options"])
+            del raw_config["extra_options"]
             temp_level1_space_config = copy.deepcopy(raw_config)
         else:
             # judge is the dict is empty
-            if len(raw_config['extra_options']) > 0:
-                temp_level2_space_config = copy.deepcopy(raw_config['extra_options'])
-                del raw_config['extra_options']
+            if len(raw_config["extra_options"]) > 0:
+                temp_level2_space_config = copy.deepcopy(raw_config["extra_options"])
+                del raw_config["extra_options"]
             temp_level1_space_config = copy.deepcopy(raw_config)
     else:
         temp_level1_space_config = copy.deepcopy(raw_config)
     return temp_level1_space_config, temp_level2_space_config, temp_level3_space_config
 
 
-def buildin_eval_func(onnx_path: str, data_loader: Any, save_path: str = '', save_prefix: str = "iter_x_") -> str:
+def buildin_eval_func(onnx_path: str, data_loader: Any, save_path: str = "", save_prefix: str = "iter_x_") -> str:
     """
     Buildin evalation function using data_loader
 
@@ -282,15 +295,15 @@ def buildin_eval_func(onnx_path: str, data_loader: Any, save_path: str = '', sav
            not convient for evaluation.
     """
     # TODO check the onnx
-    if 'ROCMExecutionProvider' in ort.get_available_providers():
-        device = 'ROCM'
-        providers = ['ROCMExecutionProvider']
-    elif 'CUDAExecutionProvider' in ort.get_available_providers():
-        device = 'CUDA'
-        providers = ['CUDAExecutionProvider']
+    if "ROCMExecutionProvider" in ort.get_available_providers():
+        device = "ROCM"
+        providers = ["ROCMExecutionProvider"]
+    elif "CUDAExecutionProvider" in ort.get_available_providers():
+        device = "CUDA"
+        providers = ["CUDAExecutionProvider"]
     else:
-        device = 'CPU'
-        providers = ['CPUExecutionProvider']
+        device = "CPU"
+        providers = ["CPUExecutionProvider"]
     so = ort.SessionOptions()
     so.register_custom_ops_library(get_library_path(device))
     ort_session = ort.InferenceSession(onnx_path, so, providers=providers)
@@ -305,12 +318,12 @@ def buildin_eval_func(onnx_path: str, data_loader: Any, save_path: str = '', sav
     return save_path
 
 
-def logger_config(log_path: str = './auto_search.log', logging_name: str = 'auto search') -> logging.Logger:
+def logger_config(log_path: str = "./auto_search.log", logging_name: str = "auto search") -> logging.Logger:
     logger = logging.getLogger(logging_name)
 
     logger.setLevel(level=logging.INFO)
 
-    handler = logging.FileHandler(log_path, encoding='UTF-8')
+    handler = logging.FileHandler(log_path, encoding="UTF-8")
     handler.setLevel(logging.INFO)
 
     console = logging.StreamHandler()
@@ -331,10 +344,14 @@ METRICS = {
 
 
 class AutoSearchConfig:
-    search_space: Dict[str, Any] = {
+    search_space: dict[str, Any] = {
         "calibrate_method": [
-            PowerOfTwoMethod.MinMSE, PowerOfTwoMethod.NonOverflow, CalibrationMethod.MinMax, CalibrationMethod.Entropy,
-            CalibrationMethod.Percentile, LayerWiseMethod.LayerWisePercentile
+            PowerOfTwoMethod.MinMSE,
+            PowerOfTwoMethod.NonOverflow,
+            CalibrationMethod.MinMax,
+            CalibrationMethod.Entropy,
+            CalibrationMethod.Percentile,
+            LayerWiseMethod.LayerWisePercentile,
         ],
         "activation_type": [QuantType.QInt8, QuantType.QInt16],
         "weight_type": [QuantType.QInt8, QuantType.QInt16],
@@ -349,14 +366,14 @@ class AutoSearchConfig:
             "CalibMovingAverageConstant": [0.01, 0.001],
             "Percentile": [99.99, 99.999],
             "SmoothAlpha": [0.5, 0.6],
-            'FastFinetune': {
-                'DataSize': [500, 1000],
-                'NumIterations': [100, 1000],
-                'OptimAlgorithm': ['adaround', 'adaquant'],
-                'LearningRate': [0.01, 0.001, 0.0001],
-                'FixedSeed': [42],
-            }
-        }
+            "FastFinetune": {
+                "DataSize": [500, 1000],
+                "NumIterations": [100, 1000],
+                "OptimAlgorithm": ["adaround", "adaquant"],
+                "LearningRate": [0.01, 0.001, 0.0001],
+                "FixedSeed": [42],
+            },
+        },
     }
     search_metric: str = "L2"
     search_algo: str = "grid_search"  # candidates: "grid_search", "random"
@@ -370,7 +387,7 @@ class AutoSearchConfig:
     two_stage_search: bool = False
     # for advanced_fastft_search
     advanced_fastft_search: bool = False
-    advanced_fastft_params: Dict[str, Any] = {"sampler_algo": "TPE", "direction": "minimize", "n_trials": 10}
+    advanced_fastft_params: dict[str, Any] = {"sampler_algo": "TPE", "direction": "minimize", "n_trials": 10}
     # for parallel computation. this function only be supported for advanced_fastft_search right now
     # parallel computation for original search and two_stage_search is on the way.
     n_jobs: int = 2
@@ -384,7 +401,7 @@ class AutoSearchConfig:
     }
 
 
-class AssembleIdxs():
+class AssembleIdxs:
     """
     List all the combination of one list.
     Example:
@@ -400,11 +417,11 @@ class AssembleIdxs():
 
     def __init__(self, values_idxs: Any) -> None:
         """
-        Initilize the input idxs for listing combination.
+            Initilize the input idxs for listing combination.
 
-    Args:
-        values_idxs: input list.
-    """
+        Args:
+            values_idxs: input list.
+        """
         self.values_idxs = values_idxs
         self.values_length: int = len(values_idxs)
         self.result: list[Union[int, list[int]]] = []
@@ -425,15 +442,17 @@ class AssembleIdxs():
                 self.search_forward(item_forward)
                 item_forward.pop()
 
-    def run(self, ) -> list[Union[int, list[int]]]:
+    def run(
+        self,
+    ) -> list[Union[int, list[int]]]:
         """
-         Excute the assemble process and return the result
+        Excute the assemble process and return the result
         """
         self.search_forward([])
         return self.result
 
 
-class SearchSpace():
+class SearchSpace:
     """
     Build the all possible search space from the input.
     # TODO remove the invalid config generated by the search space
@@ -447,7 +466,7 @@ class SearchSpace():
         Because the search space is in difference levels, so we need to split the level of the search space.
     """
 
-    def __init__(self, conf: Dict[str, Any], logger: Optional[logging.Logger] = None) -> None:
+    def __init__(self, conf: dict[str, Any], logger: logging.Logger | None = None) -> None:
         self.raw_search_space: dict[str, Any] = conf
         self.logger = logger if logger is not None else logger_config()
         self.all_configs: list[dict[str, str]] = []
@@ -456,13 +475,14 @@ class SearchSpace():
         self.level1_space: list[Any] = []
         self.level2_space: list[Any] = []
         self.level3_space: list[Any] = []
-        self.level1_space_config: Dict[str, Any] = {}
-        self.level2_space_config: Dict[str, Any] = {}
-        self.level3_space_config: Dict[str, Any] = {}
+        self.level1_space_config: dict[str, Any] = {}
+        self.level2_space_config: dict[str, Any] = {}
+        self.level3_space_config: dict[str, Any] = {}
 
         #  search space split into 3 levels
         self.level1_space_config, self.level2_space_config, self.level3_space_config = split_config_levels(
-            self.raw_search_space)
+            self.raw_search_space
+        )
 
         # validate the config
         if len(self.level1_space_config) > 0:
@@ -484,7 +504,7 @@ class SearchSpace():
                         f"{level3_key} is not supported yet or your input config is wrong! Please check it! And this setting will be ignored!"
                     )
 
-    def build_search_space(self, space_dict: Dict[str, Any]) -> list[Union[int, list[int]]]:
+    def build_search_space(self, space_dict: dict[str, Any]) -> list[Union[int, list[int]]]:
         values = space_dict.values()
         values_lengths = [[i for i in range(len(item))] for item in values]
         assemble_idxs_ins = AssembleIdxs(values_lengths)
@@ -492,7 +512,9 @@ class SearchSpace():
         del assemble_idxs_ins
         return space_result
 
-    def three_level_spaces(self, ) -> list[Any]:
+    def three_level_spaces(
+        self,
+    ) -> list[Any]:
         """
         According to the user defined search space, list all the possible configs.
         There several situation we need to tell it apart(splited spaces):
@@ -528,7 +550,9 @@ class SearchSpace():
 
         return self.all_spaces
 
-    def get_all_configs(self, ) -> list[Any]:
+    def get_all_configs(
+        self,
+    ) -> list[Any]:
         # make all space to into configs
         self.three_level_spaces()
 
@@ -545,7 +569,7 @@ class SearchSpace():
                     self.level1_space_config[level1_keys[level1_idx]][temp_level1_space[level1_idx]]
                     for level1_idx in range(len(temp_level1_space))
                 ]
-                for key_item, val_item in zip(level1_keys, temp_level1_vals):
+                for key_item, val_item in zip(level1_keys, temp_level1_vals, strict=False):
                     one_config[key_item] = val_item
                 if len(level2_keys) > 0:
                     temp_level2_space = one_space[1]
@@ -554,8 +578,7 @@ class SearchSpace():
                         for level2_idx in range(len(temp_level2_space))
                     ]
                     temp_level2_config = {
-                        key_item: val_item
-                        for key_item, val_item in zip(level2_keys, temp_level2_vals)
+                        key_item: val_item for key_item, val_item in zip(level2_keys, temp_level2_vals, strict=False)
                     }
                     one_config["extra_options"] = temp_level2_config
                     if len(level3_keys) > 0:
@@ -571,8 +594,7 @@ class SearchSpace():
                         for level2_idx in range(len(temp_level2_space))
                     ]
                     temp_level2_config = {
-                        key_item: val_item
-                        for key_item, val_item in zip(level2_keys, temp_level2_vals)
+                        key_item: val_item for key_item, val_item in zip(level2_keys, temp_level2_vals, strict=False)
                     }
                     one_config["extra_options"] = temp_level2_config
                     if len(level3_keys) > 0:
@@ -587,37 +609,48 @@ class SearchSpace():
                     self.level3_space_config[level3_keys[level3_idx]][temp_level3_space[level3_idx]]
                     for level3_idx in range(len(temp_level3_space))
                 ]
-                temp_level3_config = {key_item: val_item for key_item, val_item in zip(level3_keys, temp_level3_vals)}
+                temp_level3_config = {
+                    key_item: val_item for key_item, val_item in zip(level3_keys, temp_level3_vals, strict=False)
+                }
 
-                one_config['extra_options']["FastFinetune"] = temp_level3_config
+                one_config["extra_options"]["FastFinetune"] = temp_level3_config
 
             self.all_configs.append(copy.deepcopy(one_config))
 
         return self.all_configs
 
-    def verify_one_config_base(self, verify_item: str, base_item: str, base_config: Dict[str, Any],
-                               verify_standard: Any) -> bool:
+    def verify_one_config_base(
+        self, verify_item: str, base_item: str, base_config: dict[str, Any], verify_standard: Any
+    ) -> bool:
         valid_flag = True
-        if base_item not in base_config.keys():
-            valid_flag = False
-            self.logger.info(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
-        elif base_item in base_config.keys() and base_config[base_item] != verify_standard:
+        if (
+            base_item not in base_config.keys()
+            or base_item in base_config.keys()
+            and base_config[base_item] != verify_standard
+        ):
             valid_flag = False
             self.logger.info(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
         return valid_flag
 
-    def verify_one_config(self, verify_item: str, verify_config: Dict[str, Any], base_item: str,
-                          base_config: Dict[str, Any], verify_standard: Any) -> Dict[str, Any]:
+    def verify_one_config(
+        self,
+        verify_item: str,
+        verify_config: dict[str, Any],
+        base_item: str,
+        base_config: dict[str, Any],
+        verify_standard: Any,
+    ) -> dict[str, Any]:
         if verify_item in verify_config.keys():
-            if base_item not in base_config.keys():
-                self.logger.info(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
-                del verify_config[verify_item]
-            elif base_item in base_config.keys() and base_config[base_item] != verify_standard:
+            if (
+                base_item not in base_config.keys()
+                or base_item in base_config.keys()
+                and base_config[base_item] != verify_standard
+            ):
                 self.logger.info(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
                 del verify_config[verify_item]
         return verify_config
 
-    def remove_invalid_configs(self, input_all_coinfgs: list[Dict[str, Any]]) -> list[Any]:
+    def remove_invalid_configs(self, input_all_coinfgs: list[dict[str, Any]]) -> list[Any]:
         valid_configs = []
         for _, item_config in enumerate(input_all_coinfgs):
             item_config_l1, item_config_l2, item_config_l3 = split_config_levels(item_config)
@@ -625,70 +658,92 @@ class SearchSpace():
             # level1 + level2
             if len(item_config_l1) > 0 and len(item_config_l2) > 0 and len(item_config_l3) == 0:
                 # verify "CalibMovingAverage" and "CalibMovingAverageConstant"
-                item_config_l2 = self.verify_one_config("CalibMovingAverage", item_config_l2, "calibrate_method",
-                                                        item_config_l1, CalibrationMethod.MinMax)
-                item_config_l2 = self.verify_one_config("CalibMovingAverageConstant", item_config_l2,
-                                                        "calibrate_method", item_config_l1, CalibrationMethod.MinMax)
-                item_config_l2 = self.verify_one_config("CalibMovingAverageConstant", item_config_l2,
-                                                        "CalibMovingAverageConstant", item_config_l2, True)
+                item_config_l2 = self.verify_one_config(
+                    "CalibMovingAverage", item_config_l2, "calibrate_method", item_config_l1, CalibrationMethod.MinMax
+                )
+                item_config_l2 = self.verify_one_config(
+                    "CalibMovingAverageConstant",
+                    item_config_l2,
+                    "calibrate_method",
+                    item_config_l1,
+                    CalibrationMethod.MinMax,
+                )
+                item_config_l2 = self.verify_one_config(
+                    "CalibMovingAverageConstant", item_config_l2, "CalibMovingAverageConstant", item_config_l2, True
+                )
                 # verify "Percentile"
-                item_config_l2 = self.verify_one_config('Percentile', item_config_l2, 'calibrate_method',
-                                                        item_config_l1, CalibrationMethod.Percentile)
+                item_config_l2 = self.verify_one_config(
+                    "Percentile", item_config_l2, "calibrate_method", item_config_l1, CalibrationMethod.Percentile
+                )
                 # verify "SmoothAlpha"
-                item_config_l2 = self.verify_one_config("SmoothAlpha", item_config_l2, "include_sq", item_config_l1,
-                                                        True)
-                item_config_l1['extra_options'] = item_config_l2
+                item_config_l2 = self.verify_one_config(
+                    "SmoothAlpha", item_config_l2, "include_sq", item_config_l1, True
+                )
+                item_config_l1["extra_options"] = item_config_l2
             # level1 + level3
             elif len(item_config_l1) > 0 and len(item_config_l2) == 0 and len(item_config_l3) > 0:
                 # verify FastFinetune
-                item_config_l3_flag = self.verify_one_config_base("FastFinetune", "include_fast_ft", item_config_l1,
-                                                                  True)
+                item_config_l3_flag = self.verify_one_config_base(
+                    "FastFinetune", "include_fast_ft", item_config_l1, True
+                )
                 if item_config_l3_flag:
-                    item_config_l1['extra_options'] = {'FastFinetune': item_config_l3}
+                    item_config_l1["extra_options"] = {"FastFinetune": item_config_l3}
             # level1 + level2 + level3
             elif len(item_config_l1) > 0 and len(item_config_l2) > 0 and len(item_config_l3) > 0:
                 # verify "CalibMovingAverage" and "CalibMovingAverageConstant"
-                item_config_l2 = self.verify_one_config("CalibMovingAverage", item_config_l2, "calibrate_method",
-                                                        item_config_l1, CalibrationMethod.MinMax)
-                item_config_l2 = self.verify_one_config("CalibMovingAverageConstant", item_config_l2,
-                                                        "calibrate_method", item_config_l1, CalibrationMethod.MinMax)
-                item_config_l2 = self.verify_one_config("CalibMovingAverageConstant", item_config_l2,
-                                                        "CalibMovingAverageConstant", item_config_l2, True)
+                item_config_l2 = self.verify_one_config(
+                    "CalibMovingAverage", item_config_l2, "calibrate_method", item_config_l1, CalibrationMethod.MinMax
+                )
+                item_config_l2 = self.verify_one_config(
+                    "CalibMovingAverageConstant",
+                    item_config_l2,
+                    "calibrate_method",
+                    item_config_l1,
+                    CalibrationMethod.MinMax,
+                )
+                item_config_l2 = self.verify_one_config(
+                    "CalibMovingAverageConstant", item_config_l2, "CalibMovingAverageConstant", item_config_l2, True
+                )
                 # verify "Percentile"
-                item_config_l2 = self.verify_one_config('Percentile', item_config_l2, 'calibrate_method',
-                                                        item_config_l1, CalibrationMethod.Percentile)
+                item_config_l2 = self.verify_one_config(
+                    "Percentile", item_config_l2, "calibrate_method", item_config_l1, CalibrationMethod.Percentile
+                )
                 # verify "SmoothAlpha"
-                item_config_l2 = self.verify_one_config("SmoothAlpha", item_config_l2, "include_sq", item_config_l1,
-                                                        True)
+                item_config_l2 = self.verify_one_config(
+                    "SmoothAlpha", item_config_l2, "include_sq", item_config_l1, True
+                )
                 # verify FastFinetune
-                item_config_l3_flag = self.verify_one_config_base("FastFinetune", "include_fast_ft", item_config_l1,
-                                                                  True)
+                item_config_l3_flag = self.verify_one_config_base(
+                    "FastFinetune", "include_fast_ft", item_config_l1, True
+                )
 
                 if len(item_config_l2) > 0:
-                    item_config_l1['extra_options'] = item_config_l2
+                    item_config_l1["extra_options"] = item_config_l2
                 if len(item_config_l2) > 0 and item_config_l3_flag:
-                    item_config_l1['extra_options']['FastFinetune'] = item_config_l3
+                    item_config_l1["extra_options"]["FastFinetune"] = item_config_l3
                 elif len(item_config_l2) == 0 and item_config_l3_flag:
-                    item_config_l1['extra_options'] = {'FastFinetune': item_config_l3}
+                    item_config_l1["extra_options"] = {"FastFinetune": item_config_l3}
 
             if item_config_l1 not in valid_configs:
                 valid_configs.append(item_config_l1)
 
         self.logger.info(
-            f"The invalid configs ratio is {len(self.all_configs) - len(valid_configs)} / {len(self.all_configs)}")
+            f"The invalid configs ratio is {len(self.all_configs) - len(valid_configs)} / {len(self.all_configs)}"
+        )
 
         return valid_configs
 
 
-class AutoSearch():
-
-    def __init__(self,
-                 model_input: str,
-                 config: Config,
-                 auto_search_config: Optional[AutoSearchConfig] = None,
-                 eval_dataloader: Any = None,
-                 calibration_data_reader: Optional[CalibrationDataReader] = None,
-                 calibration_data_path: Optional[str] = None) -> None:
+class AutoSearch:
+    def __init__(
+        self,
+        model_input: str,
+        config: Config,
+        auto_search_config: AutoSearchConfig | None = None,
+        eval_dataloader: Any = None,
+        calibration_data_reader: CalibrationDataReader | None = None,
+        calibration_data_path: str | None = None,
+    ) -> None:
         # basic settings
         self.config = config
         self.config_backup = copy.deepcopy(config)
@@ -696,7 +751,7 @@ class AutoSearch():
         self.calibration_data_reader = CachedDataReader(calibration_data_reader)
         self.calibration_data_path = calibration_data_path
         self.eval_dataloader = eval_dataloader if eval_dataloader is not None else calibration_data_reader
-        self.searched_space: Dict[int, float] = {}
+        self.searched_space: dict[int, float] = {}
 
         default_auto_search_config = AutoSearchConfig()
         if auto_search_config is not None:
@@ -733,8 +788,9 @@ class AutoSearch():
         if not os.path.exists(self.output_dir):
             os.makedirs(self.output_dir)
 
-        self.logger = logger_config(os.path.join(self.auto_search_config.search_output_dir, "auto_search.log"),
-                                    logging_name="auto_search log")
+        self.logger = logger_config(
+            os.path.join(self.auto_search_config.search_output_dir, "auto_search.log"), logging_name="auto_search log"
+        )
 
         # TODO support crypto_mode
         if config.global_quant_config.crypto_mode:
@@ -758,20 +814,24 @@ class AutoSearch():
         # search stop conditions initilization
         self.iterations = 0
         self.time_consumed = 0.0
-        self.candidates: list[Dict[str, Any]] = []
+        self.candidates: list[dict[str, Any]] = []
         self.best_candidate = None
 
-    def build_evaluator(self, ) -> Any:
+    def build_evaluator(
+        self,
+    ) -> Any:
         if self.auto_search_config.search_evaluator is not None:
             return self.auto_search_config.search_evaluator
         else:
             # using self.calibration_data_reader to inference float and quantized model, and cal the L2 distance
             return buildin_eval_func
 
-    def build_quantize_instance(self, ) -> ModelQuantizer:
+    def build_quantize_instance(
+        self,
+    ) -> ModelQuantizer:
         return ModelQuantizer(self.config)
 
-    def build_all_configs(self, search_space_config: Dict[str, Any]) -> list[Any]:
+    def build_all_configs(self, search_space_config: dict[str, Any]) -> list[Any]:
         # TODO support crypto_mode
         if "crypto_mode" in search_space_config.keys():
             self.logger.warning("crypto_mode has not been supported! Please set it False and try it again!")
@@ -781,17 +841,18 @@ class AutoSearch():
         del search_space
         return all_configs
 
-    def sampler(self, input_idxs: list[Dict[str, Any]]) -> list[Dict[str, Any]]:
+    def sampler(self, input_idxs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if self.auto_search_config.search_algo == "grid_search":
             return input_idxs
         elif self.auto_search_config.search_algo == "random":
             return random.sample(input_idxs, len(input_idxs))
         else:
             self.logger.warning(
-                f"{self.auto_search_config.search_algo} is not supported yet! return grid_search method!")
+                f"{self.auto_search_config.search_algo} is not supported yet! return grid_search method!"
+            )
             return input_idxs
 
-    def runner(self, one_config: Dict[str, Any]) -> float:
+    def runner(self, one_config: dict[str, Any]) -> float:
         # step 1: set the search config to the self.config
         temp_level1_config, temp_level2_config, temp_level3_config = split_config_levels(one_config)
         level1_keys = list(temp_level1_config.keys())
@@ -811,14 +872,17 @@ class AutoSearch():
                 self.config.global_quant_config.extra_options["FastFinetune"] = {}
             for temp_level3_key in level3_keys:
                 self.config.global_quant_config.extra_options["FastFinetune"][temp_level3_key] = temp_level3_config[
-                    temp_level3_key]
+                    temp_level3_key
+                ]
 
         self.logger.info(f"Executing search {self.iterations} with config {one_config}")
         diff = self.quantize_one_time(quant_one_time_param=[self.iterations, -1])
         self.iterations += 1
         return diff
 
-    def two_stage_search(self, ) -> Dict[Any, Any]:
+    def two_stage_search(
+        self,
+    ) -> dict[Any, Any]:
         # step 1: split all_configs into twp parts, stage1_configs, stage2_configs
         stage1_configs = []
         stage2_configs = []
@@ -834,7 +898,8 @@ class AutoSearch():
                 stage2_configs.append(temp_level3_config)
 
         self.logger.info(
-            f"Two stage search: stage1 iterations {len(stage1_configs)}, stage2 iterations {len(stage2_configs)}")
+            f"Two stage search: stage1 iterations {len(stage1_configs)}, stage2 iterations {len(stage2_configs)}"
+        )
 
         # step 2: search the best stage1_config and record it
         self.searched_space = {}
@@ -876,7 +941,9 @@ class AutoSearch():
         best_config = valid_stage2_configs[min_index]
         return best_config
 
-    def include_two_stage_config(self, ) -> bool:
+    def include_two_stage_config(
+        self,
+    ) -> bool:
         include_two_stage_config = False
         include_stage_one_config = False
         include_stage_two_config = False
@@ -914,10 +981,9 @@ class AutoSearch():
                 shutil.rmtree(quantized_model_res_path)
             os.makedirs(quantized_model_res_path)
             try:
-                self.quantized_model_output = self.evaluator(temp_output_path,
-                                                             self.eval_dataloader,
-                                                             save_path=quantized_model_res_path,
-                                                             save_prefix=prefix)
+                self.quantized_model_output = self.evaluator(
+                    temp_output_path, self.eval_dataloader, save_path=quantized_model_res_path, save_prefix=prefix
+                )
             except Exception as e:
                 self.logger.error(f"Quantized model inference error {e}!")
         else:
@@ -944,13 +1010,16 @@ class AutoSearch():
             # remove the temporay quantized output
             shutil.rmtree(self.quantized_model_output)
             diff = np.mean(diffs)
-            metric_name = self.auto_search_config.search_metric if self.auto_search_config.search_metric is not None else "L2"
+            metric_name = (
+                self.auto_search_config.search_metric if self.auto_search_config.search_metric is not None else "L2"
+            )
         else:
             diff = self.base_model_output - self.quantized_model_output
             metric_name = "customer definded"
 
         self.logger.info(
-            f"{metric_name} distance is:{diff}, with tolerance:{self.auto_search_config.search_metric_tolerance}")
+            f"{metric_name} distance is:{diff}, with tolerance:{self.auto_search_config.search_metric_tolerance}"
+        )
         self.searched_space[iteration_num] = diff
 
         if diff <= self.auto_search_config.search_metric_tolerance:
@@ -971,7 +1040,7 @@ class AutoSearch():
 
     def objective(self, trial: Any, quant_one_time_param: list[Any] = [0, -1]) -> float:
         stage_name = "FastFinetune"
-        advanced_fastfinetune_keys = ['NumIterations', 'LearningRate']
+        advanced_fastfinetune_keys = ["NumIterations", "LearningRate"]
         if self.min_num_iter is not None and self.max_num_iter is not None:
             num_iters = trial.suggest_int(advanced_fastfinetune_keys[0], self.min_num_iter, self.max_num_iter, step=1e3)
         if self.min_lr is not None and self.max_lr is not None:
@@ -1028,10 +1097,12 @@ class AutoSearch():
         study.optimize(objective_with_extra_param, n_trials=1)
         return study
 
-    def fastft_search(self, ) -> Any:
+    def fastft_search(
+        self,
+    ) -> Any:
         l1_param, l2_param, l3_param = split_config_levels(self.auto_search_config.search_space)
-        num_iterations_name = 'NumIterations'
-        lr_name = 'LearningRate'
+        num_iterations_name = "NumIterations"
+        lr_name = "LearningRate"
         advanced_fastfinetune_keys = [num_iterations_name, lr_name]
         l3_param_keys = list(l3_param.keys())
         if l1_param != {} or l2_param != {}:
@@ -1088,14 +1159,15 @@ class AutoSearch():
             device_num = device_numbers[i % len(device_numbers)]
             trial_params.append([i, device_num])
 
-        studies = Parallel(n_jobs=n_jobs)(delayed(self.optimize_parallel)(quant_one_param)
-                                          for quant_one_param in trial_params)
+        studies = Parallel(n_jobs=n_jobs)(
+            delayed(self.optimize_parallel)(quant_one_param) for quant_one_param in trial_params
+        )
 
         best_study = min(studies, key=lambda s: s.best_value)
         self.logger.info(f"Best trial: {best_study.best_trial.params}")
         return best_study.best_trial.params
 
-    def process_joint_param(self, all_configs: list[Dict[str, Any]]) -> list[Dict[str, Any]]:
+    def process_joint_param(self, all_configs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         numiter_lr_key = "NumIterLR"
         numiter = "NumIterations"
         lr = "LearningRate"
@@ -1109,7 +1181,9 @@ class AutoSearch():
             results.append(item_config)
         return results
 
-    def search_model(self, ) -> Any:
+    def search_model(
+        self,
+    ) -> Any:
         # step 1: get all configs
         all_configs = self.all_configs
         all_configs = self.process_joint_param(all_configs)
@@ -1123,10 +1197,9 @@ class AutoSearch():
                 shutil.rmtree(fp_model_res_path)
             os.makedirs(fp_model_res_path)
             try:
-                self.base_model_output = self.evaluator(self.model_input,
-                                                        self.eval_dataloader,
-                                                        save_path=fp_model_res_path,
-                                                        save_prefix=prefix)
+                self.base_model_output = self.evaluator(
+                    self.model_input, self.eval_dataloader, save_path=fp_model_res_path, save_prefix=prefix
+                )
             except Exception as e:
                 self.logger.error(f"Float model inference error {e}!")
         else:
@@ -1198,7 +1271,9 @@ class AutoSearch():
         self.logger.info("----------------------------------------------------------------")
         sorted_diffs = sorted(self.searched_space.items(), key=lambda kv: (kv[1], kv[0]))
         if self.auto_search_config.search_evaluator is None:
-            metric_name = self.auto_search_config.search_metric if self.auto_search_config.search_metric is not None else "L2"
+            metric_name = (
+                self.auto_search_config.search_metric if self.auto_search_config.search_metric is not None else "L2"
+            )
         else:
             metric_name = "customer definded"
         for item in sorted_diffs:

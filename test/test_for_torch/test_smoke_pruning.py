@@ -3,26 +3,26 @@
 # SPDX-License-Identifier: MIT
 #
 
-import pytest
-import sys
 import random
+import sys
+from typing import List
+
+import pytest
 import torch
 import torch.nn as nn
-from tqdm import tqdm
-from typing import List
-from torch.utils.data import DataLoader
 from datasets import load_dataset
+from torch.utils.data import DataLoader
+from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from quark.torch import ModelPruner
-from quark.torch.pruning.config import Config, OSSCARConfig, BlockwiseTuningConfig, LayerImportancePruneConfig
 
 from quark.shares.utils.testing_utils import torch_device
-from quark.torch.algorithm.utils.module import get_dtype
-from quark.torch.pruning.model_transformation import prune_layer
 from quark.testing import skip_if_no_gpu, slow_test
+from quark.torch import ModelPruner
+from quark.torch.algorithm.utils.module import get_dtype
+from quark.torch.pruning.config import BlockwiseTuningConfig, Config, LayerImportancePruneConfig, OSSCARConfig
+from quark.torch.pruning.model_transformation import prune_layer
 
 sys.path.append("..")
-
 
 
 # ========================== OSSCAR pruning method unittest ================
@@ -32,7 +32,6 @@ intermediate_size = 64
 
 
 class SimpleMLP(nn.Module):
-
     def __init__(self, hidden_size, intermediate_size):
         super().__init__()
 
@@ -59,7 +58,7 @@ def get_dataloader(model_name: str, device: torch.device):
     text = "Hello, how are you?"
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     tokenized_outputs = tokenizer(text, return_tensors="pt")
-    calib_dataloader = DataLoader(tokenized_outputs['input_ids'].to(device))
+    calib_dataloader = DataLoader(tokenized_outputs["input_ids"].to(device))
     return calib_dataloader
 
 
@@ -68,13 +67,11 @@ def llm_pruning_model(quant_config, dtype, model_name="Qwen/Qwen1.5-0.5B", multi
     pruner = ModelPruner(quant_config)
 
     if multi_gpu:
-
         model_kwargs = {"torch_dtype": "auto", "max_memory": {0: "0.1GB", "cpu": "100GB"}}
 
-        model = AutoModelForCausalLM.from_pretrained(model_name,
-                                                     device_map="auto",
-                                                     **model_kwargs,
-                                                     trust_remote_code=True)
+        model = AutoModelForCausalLM.from_pretrained(
+            model_name, device_map="auto", **model_kwargs, trust_remote_code=True
+        )
         model.eval()
     else:
         model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=dtype)
@@ -94,13 +91,14 @@ def llm_pruning_model(quant_config, dtype, model_name="Qwen/Qwen1.5-0.5B", multi
 
     return pruned_model
 
+
 @slow_test
 @skip_if_no_gpu
 @pytest.mark.parametrize("dtype", (torch.float16, torch.bfloat16, torch.float32))
 def test_smoke_osscar(dtype):
-    '''
-        Pruning Algorithm: OSSCAR
-    '''
+    """
+    Pruning Algorithm: OSSCAR
+    """
 
     if not torch.cuda.is_available() and dtype in (torch.float16, torch.bfloat16):
         pytest.skip(f"This test with dtype {dtype} requires GPU support!")
@@ -120,8 +118,13 @@ def test_smoke_osscar(dtype):
     pruning_config.algo_config = OSSCARConfig()
 
     pruning_config.algo_config.inside_layer_modules = [
-        "self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.o_proj", "mlp.up_proj", "mlp.gate_proj",
-        "mlp.down_proj"
+        "self_attn.k_proj",
+        "self_attn.v_proj",
+        "self_attn.q_proj",
+        "self_attn.o_proj",
+        "mlp.up_proj",
+        "mlp.gate_proj",
+        "mlp.down_proj",
     ]
 
     pruning_config.algo_config.mlp_pruning_modules = ["mlp.down_proj"]
@@ -144,13 +147,14 @@ def test_smoke_osscar(dtype):
     llm_pruning_model(pruning_config, dtype)
 
 
-
-
 # ----------------- depth wise pruning method ---------------------------
+
 
 def get_llm_model(model_name="facebook/opt-125m", multi_gpu=False):
     if multi_gpu:
-        model = AutoModelForCausalLM.from_pretrained(model_name, device_map="auto", torch_dtype="auto", trust_remote_code=False)
+        model = AutoModelForCausalLM.from_pretrained(
+            model_name, device_map="auto", torch_dtype="auto", trust_remote_code=False
+        )
         model.eval()
     else:
         model = AutoModelForCausalLM.from_pretrained(model_name)
@@ -159,19 +163,23 @@ def get_llm_model(model_name="facebook/opt-125m", multi_gpu=False):
     return model
 
 
-def get_wikitext_dataset(model_name: str = "facebook/opt-125m", dev: torch.device = None) -> List[torch.Tensor]:
-    testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
-    tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True,)
-    testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
+def get_wikitext_dataset(model_name: str = "facebook/opt-125m", dev: torch.device = None) -> list[torch.Tensor]:
+    testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    tokenizer = AutoTokenizer.from_pretrained(
+        model_name,
+        trust_remote_code=True,
+    )
+    testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")
     seqlen_for_eval = 2048
     testenc = testenc.input_ids
     nsamples = testenc.numel() // seqlen_for_eval
     batch_data = []
     testenc = testenc.to(dev)
     for i in tqdm(range(nsamples)):
-        batch = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)].to(dev)
+        batch = testenc[:, (i * seqlen_for_eval) : ((i + 1) * seqlen_for_eval)].to(dev)
         batch_data.append(batch)
     return batch_data
+
 
 @torch.no_grad()
 def eval_ppl(model, test_dataset):
@@ -181,7 +189,7 @@ def eval_ppl(model, test_dataset):
     loss_fct = torch.nn.CrossEntropyLoss()
     for i in tqdm(range(len(test_dataset))):
         batch = test_dataset[i]
-        lm_logits = model(batch)['logits']
+        lm_logits = model(batch)["logits"]
         shift_logits = lm_logits[:, :-1, :].contiguous()
         shift_labels = test_dataset[i][:, 1:]
         loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
@@ -197,9 +205,9 @@ def eval_ppl(model, test_dataset):
 @skip_if_no_gpu
 @pytest.mark.parametrize("dtype", (torch.float16, torch.bfloat16, torch.float32))
 def test_smoke_depth_wise_pruning(dtype):
-    '''
-        Pruning Algorithm: depth-wise pruning, layer importance is evaluated by PPL influence
-    '''
+    """
+    Pruning Algorithm: depth-wise pruning, layer importance is evaluated by PPL influence
+    """
 
     if not torch.cuda.is_available() and dtype in (torch.float16, torch.bfloat16):
         pytest.skip(f"This test with dtype {dtype} requires GPU support!")
@@ -246,8 +254,6 @@ def test_smoke_depth_wise_pruning(dtype):
     assert len(model.model.decoder.layers) == 10
 
     return
-
-
 
 
 if __name__ == "__main__":

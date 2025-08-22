@@ -8,26 +8,23 @@ Helper functions taken from examples/onnx required to convert ONNX example workf
 
 from __future__ import annotations
 
+import logging
 import os
 import re
-import onnx
-from typing import List, Tuple, Optional, Dict, Any, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
-
+import onnx
+import onnxruntime as ort
 import torch
 import torchvision
-from torchvision import transforms
-from timm.models import create_model
-from timm.data import resolve_data_config, create_transform
-
-from onnxruntime.quantization import CalibrationDataReader
-import onnxruntime as ort
-
-from torch.utils.data import DataLoader
-import logging
 from datasets import load_dataset
-from transformers import PreTrainedTokenizer, AutoTokenizer
+from onnxruntime.quantization import CalibrationDataReader
+from timm.data import create_transform, resolve_data_config
+from timm.models import create_model
+from torch.utils.data import DataLoader
+from torchvision import transforms
+from transformers import AutoTokenizer, PreTrainedTokenizer
 
 
 def get_model_input_name(input_model_path: str) -> str:
@@ -36,12 +33,12 @@ def get_model_input_name(input_model_path: str) -> str:
     return model_input_name
 
 
-def parse_subgraphs_list(exclude_subgraphs: str) -> List[Tuple[List[str]]]:
+def parse_subgraphs_list(exclude_subgraphs: str) -> list[tuple[list[str]]]:
     subgraphs_list = []
     tuples = exclude_subgraphs.split(";")
     for tup in tuples:
         tup = tup.strip()
-        pattern = r'\[.*?\]'
+        pattern = r"\[.*?\]"
         matches = re.findall(pattern, tup)
         assert len(matches) == 2
         start_nodes = matches[0].strip("[").strip("]").split(",")
@@ -52,19 +49,20 @@ def parse_subgraphs_list(exclude_subgraphs: str) -> List[Tuple[List[str]]]:
     return subgraphs_list
 
 
-def load_dataloader(image_folder: str,
-                    model_name: str | None = None,
-                    image_dim: int | None = None,
-                    batch_size: int | None = None):
+def load_dataloader(
+    image_folder: str, model_name: str | None = None, image_dim: int | None = None, batch_size: int | None = None
+):
     data_transform = None
 
     if image_dim is not None:
-        data_transform = transforms.Compose([
-            transforms.Resize(image_dim),
-            transforms.CenterCrop(image_dim),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-        ])
+        data_transform = transforms.Compose(
+            [
+                transforms.Resize(image_dim),
+                transforms.CenterCrop(image_dim),
+                transforms.ToTensor(),
+                transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+            ]
+        )
 
     if model_name is not None:
         try:
@@ -83,19 +81,20 @@ def load_dataloader(image_folder: str,
 
 
 class ImageDataReader(CalibrationDataReader):
-
-    def __init__(self,
-                 calibration_image_folder: str,
-                 input_name: str,
-                 model_name: str | None = None,
-                 image_dim: int | None = None,
-                 batch_size: int | None = None):
+    def __init__(
+        self,
+        calibration_image_folder: str,
+        input_name: str,
+        model_name: str | None = None,
+        image_dim: int | None = None,
+        batch_size: int | None = None,
+    ):
         self.input_name = input_name
         self.iterator = iter(
-            load_dataloader(image_folder=calibration_image_folder,
-                            model_name=model_name,
-                            image_dim=image_dim,
-                            batch_size=batch_size))
+            load_dataloader(
+                image_folder=calibration_image_folder, model_name=model_name, image_dim=image_dim, batch_size=batch_size
+            )
+        )
 
     def get_next(self):
         try:
@@ -108,7 +107,6 @@ class ImageDataReader(CalibrationDataReader):
 
 
 class BasicDataReader:
-
     def __init__(self, dataloader):
         super().__init__()
         self.iterator = iter(dataloader)
@@ -121,11 +119,10 @@ class BasicDataReader:
 
 
 class NpyDataReader(BasicDataReader):
-
     def __init__(self, calibration_image_folder: str, model_path: str, data_size: int = 100, batch_size: int = 1):
         self.enum_data = None
         # Use inference session to get input shape.
-        session = ort.InferenceSession(model_path, providers=['CPUExecutionProvider'])
+        session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
         self.nhwc_data_list = []
         self.all_files = os.listdir(calibration_image_folder)
         self.all_files = [item for item in self.all_files if item.endswith(".npy")]
@@ -154,7 +151,9 @@ class NpyDataReader(BasicDataReader):
     def __getitem__(self, idx):
         return {self.input_name: self.nhwc_data_list[idx]}
 
-    def __len__(self, ):
+    def __len__(
+        self,
+    ):
         return self.datasize
 
     def rewind(self):
@@ -164,13 +163,10 @@ class NpyDataReader(BasicDataReader):
         self.enum_data = None
 
 
-def get_pileval(tokenizer: PreTrainedTokenizer,
-                nsamples: int,
-                seqlen: int,
-                device: Optional[str],
-                seed: int = 0) -> List[Dict[str, torch.Tensor]]:
-
-    dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation", cache_dir='data_cache')
+def get_pileval(
+    tokenizer: PreTrainedTokenizer, nsamples: int, seqlen: int, device: str | None, seed: int = 0
+) -> list[dict[str, torch.Tensor]]:
+    dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation", cache_dir="data_cache")
     dataset = dataset.shuffle(seed=seed)
     samples = []
     n_run = 0
@@ -194,21 +190,19 @@ def get_pileval(tokenizer: PreTrainedTokenizer,
     logging.debug(f" * Split into {n_split} blocks")
     traindataset = []
     for i in range(n_split):
-        traindataset.append({"input_ids": cat_samples[:, i * seqlen:(i + 1) * seqlen]})
+        traindataset.append({"input_ids": cat_samples[:, i * seqlen : (i + 1) * seqlen]})
     return traindataset
 
 
-def get_wikitext2(tokenizer: PreTrainedTokenizer,
-                  nsamples: int,
-                  seqlen: int,
-                  device: Optional[str],
-                  seed: int = 0) -> List[Dict[str, torch.Tensor]]:
-
-    traindata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='train', cache_dir='data_cache')
-    trainenc = tokenizer("\n\n".join(traindata['text']), return_tensors='pt')
+def get_wikitext2(
+    tokenizer: PreTrainedTokenizer, nsamples: int, seqlen: int, device: str | None, seed: int = 0
+) -> list[dict[str, torch.Tensor]]:
+    traindata = load_dataset("wikitext", "wikitext-2-raw-v1", split="train", cache_dir="data_cache")
+    trainenc = tokenizer("\n\n".join(traindata["text"]), return_tensors="pt")
     trainenc = trainenc.to(device)
 
     import random
+
     random.seed(seed)
     torch.random.manual_seed(seed)
 
@@ -218,16 +212,18 @@ def get_wikitext2(tokenizer: PreTrainedTokenizer,
         j = i + seqlen
         inp = trainenc.input_ids[:, i:j]
         attention_mask = torch.ones_like(inp)
-        traindataset.append({'input_ids': inp, 'attention_mask': attention_mask})
+        traindataset.append({"input_ids": inp, "attention_mask": attention_mask})
     return traindataset
 
 
-def get_calib_dataloader_to_list(dataset_name: str = "pileval_for_awq_benchmark",
-                                 tokenizer: AutoTokenizer = None,
-                                 batch_size: int | None = None,
-                                 num_calib_data: int = 128,
-                                 seqlen: int = 2048,
-                                 device: str = 'cpu') -> DataLoader[List[Dict[str, torch.Tensor]]]:
+def get_calib_dataloader_to_list(
+    dataset_name: str = "pileval_for_awq_benchmark",
+    tokenizer: AutoTokenizer = None,
+    batch_size: int | None = None,
+    num_calib_data: int = 128,
+    seqlen: int = 2048,
+    device: str = "cpu",
+) -> DataLoader[list[dict[str, torch.Tensor]]]:
     if dataset_name == "pileval_for_awq_benchmark":
         samples = get_pileval(tokenizer, num_calib_data, seqlen, device, seed=42)
     elif dataset_name == "wikitext_for_gptq_benchmark":
@@ -235,27 +231,29 @@ def get_calib_dataloader_to_list(dataset_name: str = "pileval_for_awq_benchmark"
     else:
         raise NotImplementedError
 
-    calib_dataloader: DataLoader[List[Dict[str, torch.Tensor]]] = DataLoader(samples,
-                                                                             batch_size=batch_size,
-                                                                             shuffle=False)  # type: ignore
+    calib_dataloader: DataLoader[list[dict[str, torch.Tensor]]] = DataLoader(
+        samples, batch_size=batch_size, shuffle=False
+    )  # type: ignore
 
     return calib_dataloader
 
 
-def get_calib_dataloader_to_tensor(dataset_name: str = "cnn_dailymail",
-                                   tokenizer: AutoTokenizer = None,
-                                   batch_size: int = 1,
-                                   num_calib_data: int = 512,
-                                   seqlen: int = 512,
-                                   device: Optional[str] = None) -> DataLoader[torch.Tensor]:
+def get_calib_dataloader_to_tensor(
+    dataset_name: str = "cnn_dailymail",
+    tokenizer: AutoTokenizer = None,
+    batch_size: int = 1,
+    num_calib_data: int = 512,
+    seqlen: int = 512,
+    device: str | None = None,
+) -> DataLoader[torch.Tensor]:
     if dataset_name == "pileval":
-        dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation", cache_dir='data_cache')
+        dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation", cache_dir="data_cache")
         text_data = dataset["text"][:num_calib_data]
     elif dataset_name == "cnn_dailymail":
-        dataset = load_dataset("cnn_dailymail", name="3.0.0", split="train", cache_dir='data_cache')
+        dataset = load_dataset("cnn_dailymail", name="3.0.0", split="train", cache_dir="data_cache")
         text_data = dataset["article"][:num_calib_data]
     elif dataset_name == "wikitext":
-        dataset = load_dataset('wikitext', 'wikitext-2-raw-v1', split='train', cache_dir='data_cache')
+        dataset = load_dataset("wikitext", "wikitext-2-raw-v1", split="train", cache_dir="data_cache")
         text_data = dataset["text"][:num_calib_data]
     else:
         raise NotImplementedError
@@ -270,24 +268,26 @@ def get_calib_dataloader_to_tensor(dataset_name: str = "cnn_dailymail",
     return calib_dataloader
 
 
-def get_calib_dataloader_to_dict(dataset_name: str = "cnn_dailymail",
-                                 tokenizer: AutoTokenizer = None,
-                                 batch_size: int = 1,
-                                 num_calib_data: int = 512,
-                                 seqlen: int = 512,
-                                 device: Optional[str] = None) -> DataLoader[Dict[str, torch.Tensor]]:
-
-    def make_data_block(examples: Dict[str, List[str]],
-                        tokenizer: AutoTokenizer = None,
-                        prompt_col_name: str = '',
-                        max_length: int = 512) -> dict[str, List[List[torch.Tensor]]]:
-        res: dict[str, List[List[torch.Tensor]]] = tokenizer(examples[prompt_col_name],
-                                                             padding=True,
-                                                             truncation=True,
-                                                             max_length=max_length)
+def get_calib_dataloader_to_dict(
+    dataset_name: str = "cnn_dailymail",
+    tokenizer: AutoTokenizer = None,
+    batch_size: int = 1,
+    num_calib_data: int = 512,
+    seqlen: int = 512,
+    device: str | None = None,
+) -> DataLoader[dict[str, torch.Tensor]]:
+    def make_data_block(
+        examples: dict[str, list[str]],
+        tokenizer: AutoTokenizer = None,
+        prompt_col_name: str = "",
+        max_length: int = 512,
+    ) -> dict[str, list[list[torch.Tensor]]]:
+        res: dict[str, list[list[torch.Tensor]]] = tokenizer(
+            examples[prompt_col_name], padding=True, truncation=True, max_length=max_length
+        )
         return res
 
-    def my_collate_fn(blocks: List[Dict[str, List[List[str]]]]) -> Dict[str, torch.Tensor]:
+    def my_collate_fn(blocks: list[dict[str, list[list[str]]]]) -> dict[str, torch.Tensor]:
         data_batch = {}
         data_batch["input_ids"] = torch.Tensor([block["input_ids"] for block in blocks])
         if device:
@@ -295,13 +295,13 @@ def get_calib_dataloader_to_dict(dataset_name: str = "cnn_dailymail",
         return data_batch
 
     if dataset_name == "pileval":
-        dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation", cache_dir='data_cache')
+        dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation", cache_dir="data_cache")
         prompt_col_name = "text"
     elif dataset_name == "cnn_dailymail":
-        dataset = load_dataset("cnn_dailymail", name="3.0.0", split="train", cache_dir='data_cache')
+        dataset = load_dataset("cnn_dailymail", name="3.0.0", split="train", cache_dir="data_cache")
         prompt_col_name = "article"
     elif dataset_name == "wikitext":
-        dataset = load_dataset('wikitext', 'wikitext-2-raw-v1', split='train', cache_dir='data_cache')
+        dataset = load_dataset("wikitext", "wikitext-2-raw-v1", split="train", cache_dir="data_cache")
         prompt_col_name = "text"
     else:
         raise NotImplementedError
@@ -310,17 +310,15 @@ def get_calib_dataloader_to_dict(dataset_name: str = "cnn_dailymail",
         indices=[i for i in range(min(len(dataset), num_calib_data))],
         keep_in_memory=True,
     )
-    tokenized_datasets = dataset.map(make_data_block,
-                                     batched=True,
-                                     batch_size=len(dataset),
-                                     num_proc=1,
-                                     remove_columns=dataset.column_names,
-                                     keep_in_memory=True,
-                                     fn_kwargs={
-                                         'tokenizer': tokenizer,
-                                         'prompt_col_name': prompt_col_name,
-                                         'max_length': seqlen
-                                     })
+    tokenized_datasets = dataset.map(
+        make_data_block,
+        batched=True,
+        batch_size=len(dataset),
+        num_proc=1,
+        remove_columns=dataset.column_names,
+        keep_in_memory=True,
+        fn_kwargs={"tokenizer": tokenizer, "prompt_col_name": prompt_col_name, "max_length": seqlen},
+    )
 
     calib_dataloader = DataLoader(tokenized_datasets, batch_size=batch_size, collate_fn=my_collate_fn)
 
@@ -329,7 +327,7 @@ def get_calib_dataloader_to_dict(dataset_name: str = "cnn_dailymail",
 
 def get_calib_dataloader(
     dataset_name: str, **kwargs: Any
-) -> Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]], DataLoader[Dict[str, torch.Tensor]]]:
+) -> Union[DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]]:
     if dataset_name in ["pileval", "cnn_dailymail"]:
         return get_calib_dataloader_to_tensor(dataset_name, **kwargs)
     elif dataset_name in ["pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark"]:
@@ -339,27 +337,74 @@ def get_calib_dataloader(
 
 
 kv_cache_name = [
-    'past_key_values.0.key', 'past_key_values.0.value', 'past_key_values.1.key', 'past_key_values.1.value',
-    'past_key_values.2.key', 'past_key_values.2.value', 'past_key_values.3.key', 'past_key_values.3.value',
-    'past_key_values.4.key', 'past_key_values.4.value', 'past_key_values.5.key', 'past_key_values.5.value',
-    'past_key_values.6.key', 'past_key_values.6.value', 'past_key_values.7.key', 'past_key_values.7.value',
-    'past_key_values.8.key', 'past_key_values.8.value', 'past_key_values.9.key', 'past_key_values.9.value',
-    'past_key_values.10.key', 'past_key_values.10.value', 'past_key_values.11.key', 'past_key_values.11.value',
-    'past_key_values.12.key', 'past_key_values.12.value', 'past_key_values.13.key', 'past_key_values.13.value',
-    'past_key_values.14.key', 'past_key_values.14.value', 'past_key_values.15.key', 'past_key_values.15.value',
-    'past_key_values.16.key', 'past_key_values.16.value', 'past_key_values.17.key', 'past_key_values.17.value',
-    'past_key_values.18.key', 'past_key_values.18.value', 'past_key_values.19.key', 'past_key_values.19.value',
-    'past_key_values.20.key', 'past_key_values.20.value', 'past_key_values.21.key', 'past_key_values.21.value',
-    'past_key_values.22.key', 'past_key_values.22.value', 'past_key_values.23.key', 'past_key_values.23.value',
-    'past_key_values.24.key', 'past_key_values.24.value', 'past_key_values.25.key', 'past_key_values.25.value',
-    'past_key_values.26.key', 'past_key_values.26.value', 'past_key_values.27.key', 'past_key_values.27.value',
-    'past_key_values.28.key', 'past_key_values.28.value', 'past_key_values.29.key', 'past_key_values.29.value',
-    'past_key_values.30.key', 'past_key_values.30.value', 'past_key_values.31.key', 'past_key_values.31.value'
+    "past_key_values.0.key",
+    "past_key_values.0.value",
+    "past_key_values.1.key",
+    "past_key_values.1.value",
+    "past_key_values.2.key",
+    "past_key_values.2.value",
+    "past_key_values.3.key",
+    "past_key_values.3.value",
+    "past_key_values.4.key",
+    "past_key_values.4.value",
+    "past_key_values.5.key",
+    "past_key_values.5.value",
+    "past_key_values.6.key",
+    "past_key_values.6.value",
+    "past_key_values.7.key",
+    "past_key_values.7.value",
+    "past_key_values.8.key",
+    "past_key_values.8.value",
+    "past_key_values.9.key",
+    "past_key_values.9.value",
+    "past_key_values.10.key",
+    "past_key_values.10.value",
+    "past_key_values.11.key",
+    "past_key_values.11.value",
+    "past_key_values.12.key",
+    "past_key_values.12.value",
+    "past_key_values.13.key",
+    "past_key_values.13.value",
+    "past_key_values.14.key",
+    "past_key_values.14.value",
+    "past_key_values.15.key",
+    "past_key_values.15.value",
+    "past_key_values.16.key",
+    "past_key_values.16.value",
+    "past_key_values.17.key",
+    "past_key_values.17.value",
+    "past_key_values.18.key",
+    "past_key_values.18.value",
+    "past_key_values.19.key",
+    "past_key_values.19.value",
+    "past_key_values.20.key",
+    "past_key_values.20.value",
+    "past_key_values.21.key",
+    "past_key_values.21.value",
+    "past_key_values.22.key",
+    "past_key_values.22.value",
+    "past_key_values.23.key",
+    "past_key_values.23.value",
+    "past_key_values.24.key",
+    "past_key_values.24.value",
+    "past_key_values.25.key",
+    "past_key_values.25.value",
+    "past_key_values.26.key",
+    "past_key_values.26.value",
+    "past_key_values.27.key",
+    "past_key_values.27.value",
+    "past_key_values.28.key",
+    "past_key_values.28.value",
+    "past_key_values.29.key",
+    "past_key_values.29.value",
+    "past_key_values.30.key",
+    "past_key_values.30.value",
+    "past_key_values.31.key",
+    "past_key_values.31.value",
 ]
 
 
 class LLMDataReader:
-
     def __init__(self, dataloader, hidden_size, num_head, input_names):
         super().__init__()
         self.iterator = iter(dataloader)
@@ -384,8 +429,12 @@ class LLMDataReader:
 
             past_seq_len = 1  # For fake usage, this can be set as 1
             if self.num_head == 8:
-                cache_shape = [1, 8, past_seq_len, self.hidden_size // 32
-                               ]  # Shape like [batch, num_head, past_seq_len, hidd_dim // num_head]
+                cache_shape = [
+                    1,
+                    8,
+                    past_seq_len,
+                    self.hidden_size // 32,
+                ]  # Shape like [batch, num_head, past_seq_len, hidd_dim // num_head]
             elif self.num_head == 32:
                 cache_shape = [1, 32, past_seq_len, self.hidden_size // 32]
             else:
@@ -398,8 +447,15 @@ class LLMDataReader:
             return None
 
 
-def get_calib_dataset(input_model_path: str, dataset_name: str, num_calib_data: int, device: str, hidden_size: int,
-                      num_head: int, input_names: List[str]) -> LLMDataReader:
+def get_calib_dataset(
+    input_model_path: str,
+    dataset_name: str,
+    num_calib_data: int,
+    device: str,
+    hidden_size: int,
+    num_head: int,
+    input_names: list[str],
+) -> LLMDataReader:
     try:
         tokenizer = AutoTokenizer.from_pretrained(
             os.path.dirname(input_model_path),
@@ -412,19 +468,21 @@ def get_calib_dataset(input_model_path: str, dataset_name: str, num_calib_data: 
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
 
-        calib_dataloader = get_calib_dataloader(dataset_name='pileval',
-                                                tokenizer=tokenizer,
-                                                batch_size=1,
-                                                seqlen=512,
-                                                device=device,
-                                                num_calib_data=num_calib_data)
+        calib_dataloader = get_calib_dataloader(
+            dataset_name="pileval",
+            tokenizer=tokenizer,
+            batch_size=1,
+            seqlen=512,
+            device=device,
+            num_calib_data=num_calib_data,
+        )
         return LLMDataReader(calib_dataloader, hidden_size, num_head, input_names)
     except NotImplementedError:
         return None
 
 
 def is_number(s):
-    return bool(re.match(r'^-?\d+(?:\.\d+)?$', s))
+    return bool(re.match(r"^-?\d+(?:\.\d+)?$", s))
 
 
 class AverageMeter:

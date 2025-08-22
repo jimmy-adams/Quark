@@ -3,24 +3,25 @@
 # SPDX-License-Identifier: MIT
 #
 
+import functools
 import importlib.metadata
 import os
-import sys
-import unittest
-from typing import Any, Union, Optional
-import tempfile
-import shutil
-import functools
 import platform
+import shutil
+import sys
+import tempfile
+import unittest
+from typing import Any, Optional, Union
+
 from packaging import version
 
-from .import_utils import is_torch_available, is_accelerate_available
+from .import_utils import is_accelerate_available, is_torch_available
 
 if is_torch_available():  # pragma: no cover
     # Set env var CUDA_VISIBLE_DEVICES="" to force cpu-mode
     import torch
 
-    torch_device: Optional[Union[str, torch.device]] = None
+    torch_device: Union[str, torch.device] | None = None
     if "QUARK_TEST_DEVICE" in os.environ:
         torch_device = os.environ["QUARK_TEST_DEVICE"]
 
@@ -47,14 +48,16 @@ else:  # pragma: no cover
 def require_torch_cuda(test_case: Any) -> Any:  # pragma: no cover
     """Decorator marking a test that requires CUDA with at least two GPUs and PyTorch."""
     return unittest.skipUnless(
-        isinstance(torch_device, torch.device) and torch_device.type == "cuda", "test requires CUDA")(test_case)
+        isinstance(torch_device, torch.device) and torch_device.type == "cuda", "test requires CUDA"
+    )(test_case)
 
 
 def require_torch_multi_gpu(test_case: Any) -> Any:  # pragma: no cover
     """Decorator marking a test that requires CUDA and PyTorch."""
     return unittest.skipUnless(
         isinstance(torch_device, torch.device) and torch_device.type == "cuda" and torch.cuda.device_count() >= 2,
-        "test requires CUDA multi-gpu")(test_case)
+        "test requires CUDA multi-gpu",
+    )(test_case)
 
 
 def require_torch_hip(test_case: Any) -> Any:  # pragma: no cover
@@ -77,14 +80,13 @@ def require_torch_higher_or_equal(min_version: str) -> Any:  # pragma: no cover
 
     def decorator(test_case: Any) -> Any:
         return unittest.skipUnless(
-            version.parse(torch.__version__) >= version.parse(min_version),
-            f"test requires torch>={min_version}")(test_case)
+            version.parse(torch.__version__) >= version.parse(min_version), f"test requires torch>={min_version}"
+        )(test_case)
 
     return decorator
 
 
 def use_temporary_directory(func):  # type: ignore
-
     def wrapper(*args, **kwargs):  # type: ignore
         with tempfile.TemporaryDirectory() as tmpdir:
             result = func(*args, **kwargs, tmpdir=tmpdir)
@@ -119,7 +121,6 @@ def retry_flaky_test(max_attempts: int = 5):  # type: ignore
     """
 
     def decorator(test_func):  # type: ignore
-
         @functools.wraps(test_func)
         def wrapper(*args, **kwargs):  # type: ignore
             retry_count = 1
@@ -143,7 +144,7 @@ def skip_if_amd_quark_nightly_wheel_is_installed(test_case: Any) -> Any:  # prag
 
     is_not_nightly_package = True
     try:
-        importlib.metadata.metadata('amd-quark') is not None
+        importlib.metadata.metadata("amd-quark") is not None
     except importlib.metadata.PackageNotFoundError:
         is_not_nightly_package = False
 
@@ -163,7 +164,7 @@ class PatchEverywhere:
         self,
         attribute_name: str,
         patch: Any,
-        module_name_prefix: Optional[str] = None,
+        module_name_prefix: str | None = None,
     ):
         self.attribute_name = attribute_name
         self.patch = patch

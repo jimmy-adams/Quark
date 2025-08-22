@@ -1,6 +1,6 @@
+import os
 import re
 import sys
-import os
 
 
 def update_xml_file(filename):
@@ -22,13 +22,13 @@ def update_xml_file(filename):
     print(f"Reading and updating file: {filename}")
 
     # Use a temporary file for safe in-place editing
-    temp_filename = filename + '.temp'
+    temp_filename = filename + ".temp"
 
     try:
         # Open the original file for reading
-        with open(filename, 'r', encoding='utf-8') as infile:
+        with open(filename, encoding="utf-8") as infile:
             # Open the temporary file for writing
-            with open(temp_filename, 'w', encoding='utf-8') as outfile:
+            with open(temp_filename, "w", encoding="utf-8") as outfile:
                 for line in infile:
                     # Process <package name=".scratch.actions-runner-5._work.Quark.Quark.quark.onnx" line-rate="0.6442" branch-rate="0" complexity="0">
                     # and update to <package name="quark.onnx" line-rate="0.6442" branch-rate="0" complexity="0">
@@ -40,7 +40,7 @@ def update_xml_file(filename):
                     # \2 refers to the second captured group: 'quark.onnx'
                     # \3 refers to the third captured group: '" line-rate="..." complexity="0">'
                     # The result is '<package name="quark.onnx"...>'
-                    replacement = r'\1\2\3\4'
+                    replacement = r"\1\2\3\4"
 
                     modified_line = re.sub(pattern, replacement, line)
                     outfile.write(modified_line)
@@ -49,7 +49,7 @@ def update_xml_file(filename):
         os.replace(temp_filename, filename)
         print("File updated successfully.")
 
-    except IOError as e:
+    except OSError as e:
         print(f"An error occurred during file processing: {e}")
     finally:
         # Clean up the temporary file if it still exists

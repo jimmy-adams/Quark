@@ -3,46 +3,49 @@
 # SPDX-License-Identifier: MIT
 #
 
-import os
 import argparse
 import json
-from typing import Any
-from quark.torch.pruning.config import Config, LayerImportancePruneConfig
+import os
 import sys
+from typing import Any
+
 import torch
-from tqdm import tqdm
 from datasets import load_dataset
+from tqdm import tqdm
 from transformers import AutoTokenizer
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+from quark.torch.pruning.config import Config, LayerImportancePruneConfig
+
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from llm_eval.evaluation import eval_model
-from llm_utils.model_preparation import get_model, get_model_type, set_seed, save_model
+from llm_utils.model_preparation import get_model, get_model_type, save_model, set_seed
 
 
 def get_config(args: argparse.Namespace, model_type: str) -> Config:
-    algo_config_file = 'models/' + model_type + '/layer_importance_config.json'
-    with open(algo_config_file, 'r') as file:
+    algo_config_file = "models/" + model_type + "/layer_importance_config.json"
+    with open(algo_config_file) as file:
         algo_config_info = json.load(file)
     pruning_algo_config = LayerImportancePruneConfig.from_dict(algo_config_info)
     blockwise_tuning_config = None
 
-    pruning_config = Config(
-        algo_config = pruning_algo_config,
-        blockwise_tuning_config = blockwise_tuning_config
-    )
+    pruning_config = Config(algo_config=pruning_algo_config, blockwise_tuning_config=blockwise_tuning_config)
     return pruning_config
 
 
 def get_wikitext_dataset(model_dir: str, dev: torch.device, **kwargs: Any):
-    testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
-    tokenizer = AutoTokenizer.from_pretrained(model_dir, trust_remote_code=True,)
-    testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
+    testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    tokenizer = AutoTokenizer.from_pretrained(
+        model_dir,
+        trust_remote_code=True,
+    )
+    testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")
     seqlen_for_eval = 2048
     testenc = testenc.input_ids
     nsamples = testenc.numel() // seqlen_for_eval
     batch_data = []
     testenc = testenc.to(dev)
     for i in tqdm(range(nsamples)):
-        batch = testenc[:, (i * seqlen_for_eval):((i + 1) * seqlen_for_eval)].to(dev)
+        batch = testenc[:, (i * seqlen_for_eval) : ((i + 1) * seqlen_for_eval)].to(dev)
         batch_data.append(batch)
     return batch_data
 
@@ -55,6 +58,7 @@ def main(args: argparse.Namespace) -> None:
     model_type = get_model_type(model)
 
     from quark.shares.utils.log import ScreenLogger
+
     logger = ScreenLogger(__name__)
 
     # 2. Define calibration dataloader.
@@ -69,6 +73,7 @@ def main(args: argparse.Namespace) -> None:
 
         # 3-2. In-place replacement of model modules with pruning versions.
         from quark.torch import ModelPruner
+
         model_pruner = ModelPruner(pruning_config)
         model = model_pruner.pruning_model(model, validation_dataloader)
 
@@ -85,31 +90,27 @@ def main(args: argparse.Namespace) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model_dir",
-                        help="Specify where the HuggingFace model is. This example support Llama, OPT models",
-                        required=True)
+    parser.add_argument(
+        "--model_dir",
+        help="Specify where the HuggingFace model is. This example support Llama, OPT models",
+        required=True,
+    )
     parser.add_argument("--device", help="Device for running the pruner", default="cuda", choices=["cuda", "cpu"])
-    parser.add_argument("--multi_gpu", action='store_true')
-    parser.add_argument("--data_type",
-                        help="Datatype of the model",
-                        default="auto",
-                        choices=["auto", "float16", "bfloat16", "float32"])
-    parser.add_argument("--skip_pruning", action='store_true')
-    parser.add_argument("--skip_evaluation", action='store_true')
+    parser.add_argument("--multi_gpu", action="store_true")
+    parser.add_argument(
+        "--data_type", help="Datatype of the model", default="auto", choices=["auto", "float16", "bfloat16", "float32"]
+    )
+    parser.add_argument("--skip_pruning", action="store_true")
+    parser.add_argument("--skip_evaluation", action="store_true")
 
-
-
-
-    parser.add_argument("--save_pruned_model", help="pruned model save", action='store_true')
+    parser.add_argument("--save_pruned_model", help="pruned model save", action="store_true")
     parser.add_argument(
         "--save_dir",
         help="Directory to save model parameters as safetensors or pth, in the case when --save_pruned_model is used.",
-        default="model_params")
+        default="model_params",
+    )
 
-    parser.add_argument("--seed",
-                        type=int,
-                        help="random seed.",
-                        default=42)
+    parser.add_argument("--seed", type=int, help="random seed.", default=42)
 
     args = parser.parse_args()
 

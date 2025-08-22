@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: MIT
 #
 from torch.fx import GraphModule
+
 from quark.torch.quantization.graph.fx.base import GraphTransform
 from quark.torch.quantization.graph.torch_utils import is_dropout_node
 
 
 class RemoveDropoutNode(GraphTransform):
-
     def __init__(self) -> None:
         super(RemoveDropoutNode, self).__init__()
 

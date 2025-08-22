@@ -7,8 +7,8 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.shares.utils.testing_utils import torch_device
-from quark.torch.quantization.config.config import Config, QuantizationConfig, AlgoConfig
 from quark.torch.quantization.api import ModelQuantizer
+from quark.torch.quantization.config.config import AlgoConfig, Config, QuantizationConfig
 
 
 def assert_non_destructive_transform(algo_config: AlgoConfig):

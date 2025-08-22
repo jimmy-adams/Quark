@@ -7,13 +7,15 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-from quark.shares.utils.log import ScreenLogger
-from typing import List, Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
 import numpy as np
 import onnx
 import onnx.numpy_helper
 from onnx import ModelProto, NodeProto
 from onnx import onnx_pb as onnx_proto
+
+from quark.shares.utils.log import ScreenLogger
 
 try:
     from onnx.reference.op_run import to_array_extended
@@ -21,32 +23,41 @@ except ImportError:
     # old version of onnx.
     to_array_extended = None  # type: ignore
 
-from onnxruntime.quantization.onnx_quantizer import ONNXQuantizer as OrtONNXQuantizer
-from onnxruntime.quantization.onnx_model import ONNXModel
+from onnxruntime.quantization.base_quantizer import QuantizationParams
 from onnxruntime.quantization.calibrate import TensorData
+from onnxruntime.quantization.onnx_model import ONNXModel
+from onnxruntime.quantization.onnx_quantizer import ONNXQuantizer as OrtONNXQuantizer
 from onnxruntime.quantization.quant_utils import (
-    QuantizationMode,
     TENSOR_NAME_QUANT_SUFFIX,
+    QuantizationMode,
     QuantizedValue,
     QuantizedValueType,
     QuantType,
     find_by_name,
     model_has_infer_metadata,
-    tensor_proto_to_array,
     ms_domain,
+    tensor_proto_to_array,
 )
 from onnxruntime.quantization.registry import CreateOpQuantizer
-from onnxruntime.quantization.base_quantizer import QuantizationParams
 
-from ..quant_utils import (__producer__, __version__, ExtendedQuantType, ONNX_FP_QTYPES_LIST, ONNX_BFP_QTYPES_LIST,
-                           get_tensor_type_from_qType, get_qmin_qmax_for_qType, compute_scale_zp, compute_scale_zp_fp,
-                           quantize_data, ONNX_TYPE_TO_NP_TYPE)
+from ..quant_utils import (
+    ONNX_BFP_QTYPES_LIST,
+    ONNX_FP_QTYPES_LIST,
+    ONNX_TYPE_TO_NP_TYPE,
+    ExtendedQuantType,
+    __producer__,
+    __version__,
+    compute_scale_zp,
+    compute_scale_zp_fp,
+    get_qmin_qmax_for_qType,
+    get_tensor_type_from_qType,
+    quantize_data,
+)
 
 logger = ScreenLogger(__name__)
 
 
 class ONNXQuantizer(OrtONNXQuantizer):  # type: ignore
-
     def __init__(
         self,
         model: ModelProto,
@@ -57,10 +68,10 @@ class ONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         weight_qType: Any,
         activation_qType: Any,
         tensors_range: Any,
-        nodes_to_quantize: List[str],
-        nodes_to_exclude: List[str],
-        op_types_to_quantize: List[str],
-        extra_options: Optional[Dict[str, Any]] = None,
+        nodes_to_quantize: list[str],
+        nodes_to_exclude: list[str],
+        op_types_to_quantize: list[str],
+        extra_options: dict[str, Any] | None = None,
     ):
         super().__init__(
             model,
@@ -79,7 +90,6 @@ class ONNXQuantizer(OrtONNXQuantizer):  # type: ignore
 
 
 class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
-
     def __init__(
         self,
         model: ModelProto,
@@ -90,12 +100,12 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         weight_qType: Any,
         activation_qType: Any,
         tensors_range: Any,
-        nodes_to_quantize: List[str],
-        nodes_to_exclude: List[str],
-        op_types_to_quantize: List[str],
+        nodes_to_quantize: list[str],
+        nodes_to_exclude: list[str],
+        op_types_to_quantize: list[str],
         calibrate_method: Any,
-        quantized_tensor_type: Dict[Any, Any] = {},
-        extra_options: Optional[Dict[str, Any]] = None,
+        quantized_tensor_type: dict[Any, Any] = {},
+        extra_options: dict[str, Any] | None = None,
     ):
         self.calibrate_method = calibrate_method
         self.quantized_tensor_type = quantized_tensor_type
@@ -116,6 +126,7 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         )
         if not model_has_infer_metadata(model):
             from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
+
             model = save_and_reload_model_with_shape_infer(model)
         self.value_infos = {vi.name: vi for vi in model.graph.value_info}
         self.value_infos.update({ot.name: ot for ot in model.graph.output})
@@ -132,10 +143,12 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         self.fuse_dynamic_quant = False
 
         self.extra_options = extra_options if extra_options else {}
-        self.enable_subgraph_quantization = ("EnableSubgraph" in self.extra_options
-                                             and self.extra_options["EnableSubgraph"])
-        self.force_quantize_no_input_check = ("ForceQuantizeNoInputCheck" in self.extra_options
-                                              and self.extra_options["ForceQuantizeNoInputCheck"])
+        self.enable_subgraph_quantization = (
+            "EnableSubgraph" in self.extra_options and self.extra_options["EnableSubgraph"]
+        )
+        self.force_quantize_no_input_check = (
+            "ForceQuantizeNoInputCheck" in self.extra_options and self.extra_options["ForceQuantizeNoInputCheck"]
+        )
         self.q_matmul_const_b_only = "MatMulConstBOnly" in self.extra_options and self.extra_options["MatMulConstBOnly"]
 
         self.use_qdq_vitis_custom_ops = True
@@ -145,22 +158,37 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         if "UsePowerOf2Scale" in self.extra_options:
             self.use_power_of_2_scale = self.extra_options["UsePowerOf2Scale"]
 
-        self.weight_method = self.extra_options.get("WeightCalibrateMethod",
-                                                    None) if "WeightCalibrateMethod" in self.extra_options else None
+        self.weight_method = (
+            self.extra_options.get("WeightCalibrateMethod", None)
+            if "WeightCalibrateMethod" in self.extra_options
+            else None
+        )
         self.minmse_mode = self.extra_options.get("MinMSEModeFloatScale", None)
 
-        self.is_weight_symmetric = (weight_qType in (QuantType.QInt8, ExtendedQuantType.QInt16,
-                                                     ExtendedQuantType.QInt32, ExtendedQuantType.QFloat16,
-                                                     ExtendedQuantType.QBFloat16, ExtendedQuantType.QBFP,
-                                                     ExtendedQuantType.QMX) if "WeightSymmetric"
-                                    not in self.extra_options else self.extra_options["WeightSymmetric"])
-        self.is_activation_symmetric = (activation_qType in (ExtendedQuantType.QFloat16, ExtendedQuantType.QBFloat16,
-                                                             ExtendedQuantType.QBFP,
-                                                             ExtendedQuantType.QMX) if "ActivationSymmetric"
-                                        not in self.extra_options else self.extra_options["ActivationSymmetric"])
+        self.is_weight_symmetric = (
+            weight_qType
+            in (
+                QuantType.QInt8,
+                ExtendedQuantType.QInt16,
+                ExtendedQuantType.QInt32,
+                ExtendedQuantType.QFloat16,
+                ExtendedQuantType.QBFloat16,
+                ExtendedQuantType.QBFP,
+                ExtendedQuantType.QMX,
+            )
+            if "WeightSymmetric" not in self.extra_options
+            else self.extra_options["WeightSymmetric"]
+        )
+        self.is_activation_symmetric = (
+            activation_qType
+            in (ExtendedQuantType.QFloat16, ExtendedQuantType.QBFloat16, ExtendedQuantType.QBFP, ExtendedQuantType.QMX)
+            if "ActivationSymmetric" not in self.extra_options
+            else self.extra_options["ActivationSymmetric"]
+        )
 
-        self.use_unsigned_relu = (False if "UseUnsignedReLU" not in self.extra_options else
-                                  self.extra_options["UseUnsignedReLU"])
+        self.use_unsigned_relu = (
+            False if "UseUnsignedReLU" not in self.extra_options else self.extra_options["UseUnsignedReLU"]
+        )
         self.activation_qType = get_tensor_type_from_qType(activation_qType)
         self.weight_qType = get_tensor_type_from_qType(weight_qType)
         """
@@ -178,19 +206,19 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         self.nodes_to_quantize = nodes_to_quantize  # specific nodes to quantize
         self.nodes_to_exclude = nodes_to_exclude  # specific nodes to exclude
         self.op_types_to_quantize = op_types_to_quantize
-        self.new_nodes: List[NodeProto] = []
+        self.new_nodes: list[NodeProto] = []
         self.parent = None
         self.graph_scope = "/"  # for human readable debug information
         self.tensor_names = {}  # in case the shape inference not totally working
         self.tensor_names.update({ot.name: 1 for ot in model.graph.output})
         self.tensor_names.update({it.name: 1 for it in model.graph.input})
         for node in self.model.model.graph.node:
-            self.tensor_names.update({output_name: 1 for output_name in node.output})
+            self.tensor_names.update(dict.fromkeys(node.output, 1))
 
         self.opset_version = self.check_opset_version()
 
         if self.mode not in QuantizationMode:
-            raise ValueError("unsupported quantization mode {}".format(self.mode))
+            raise ValueError(f"unsupported quantization mode {self.mode}")
 
         self.quantization_params = self.calculate_quantization_params()
 
@@ -204,18 +232,16 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         self.fixed_zero_zp_name = "fixed_zero_zp"
 
         # Map of all original value names to quantized value names
-        self.quantized_value_map: Dict[Any, Any] = {}
+        self.quantized_value_map: dict[Any, Any] = {}
         # some output from nodes will be quantized, yet itself should be treat as existing so
         # no dequantized will be applied when needed later
         self.generated_value_names = self.model.get_non_initializer_inputs()
         # to store specified scale and zeropoint instead of calculated value, tensor_name->(scale, zeropoint)
-        self.used_scale_zp_map: Dict[Any, Any] = {}
+        self.used_scale_zp_map: dict[Any, Any] = {}
 
-    def _get_quantization_params(self,
-                                 param_name: str,
-                                 use_scale: Any = None,
-                                 use_zeropoint: Any = None,
-                                 zero_point_type: Any = None) -> Any:
+    def _get_quantization_params(
+        self, param_name: str, use_scale: Any = None, use_zeropoint: Any = None, zero_point_type: Any = None
+    ) -> Any:
         """
         Create initializers and inputs in the graph for zero point and scale of output.
         Zero point and scale values are obtained from self.quantization_params if specified.
@@ -240,8 +266,10 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             if not isinstance(params, QuantizationParams):
                 raise TypeError(f"Unexpected type {type(params)} for {param_name!r}.")
             if params is None or len(params) != 3:
-                raise ValueError("Quantization parameters should contain zero point, scale, quant type. "
-                                 f"Specified values for output {param_name}: {params}")
+                raise ValueError(
+                    "Quantization parameters should contain zero point, scale, quant type. "
+                    f"Specified values for output {param_name}: {params}"
+                )
 
             zero_point_values = np.array([params["zero_point"]])
             if not hasattr(params["scale"], "dtype") or params["scale"].dtype not in (np.float32, np.float16):
@@ -261,14 +289,15 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                 scale_values = scale_values.astype(dtype)
             assert scale_values.dtype != np.float64
 
-        zero_point_shape: List[Any] = []
+        zero_point_shape: list[Any] = []
         zero_point_name = param_name + "_zero_point"
-        scale_shape: List[Any] = []
+        scale_shape: list[Any] = []
         scale_name = param_name + "_scale"
 
         # Add initializers
-        init_zp = onnx.helper.make_tensor(zero_point_name, zero_point_type, zero_point_shape,
-                                          zero_point_values.ravel().tolist())
+        init_zp = onnx.helper.make_tensor(
+            zero_point_name, zero_point_type, zero_point_shape, zero_point_values.ravel().tolist()
+        )
         self.model.add_initializer(init_zp)
         if scale_values.dtype == np.float32:
             scale_type = onnx_proto.TensorProto.FLOAT
@@ -276,7 +305,7 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             scale_type = onnx_proto.TensorProto.FLOAT16
         else:
             raise ValueError(f"Unexpected dtype={scale_values.dtype} for param_name={param_name!r}")
-        init_scale = onnx.helper.make_tensor(scale_name, scale_type, scale_shape, scale_values.reshape((-1, )).tolist())
+        init_scale = onnx.helper.make_tensor(scale_name, scale_type, scale_shape, scale_values.reshape((-1,)).tolist())
         self.model.add_initializer(init_scale)
 
         return True, scale_name, zero_point_name, scale_shape, zero_point_shape
@@ -285,7 +314,8 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         if self.has_QDQ_nodes():
             logger.warning(
                 "Please check if the model is already quantized."
-                "Note you don't need to quantize a QAT model. OnnxRuntime support to run QAT model directly.")
+                "Note you don't need to quantize a QAT model. OnnxRuntime support to run QAT model directly."
+            )
 
         for node in self.model.nodes():
             # quantize subgraphes if have
@@ -343,7 +373,7 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         elif input_name in self.quantization_params:
             _, input_scale_name, _, _, _ = self._get_quantization_params(input_name)
         else:
-            raise ValueError("Expected {} to be in quantized value map for static quantization".format(input_name))
+            raise ValueError(f"Expected {input_name} to be in quantized value map for static quantization")
 
         inputscale_initializer = find_by_name(input_scale_name, self.model.initializer())
         input_scale = tensor_proto_to_array(inputscale_initializer)
@@ -377,7 +407,7 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
     def quantize_weight(
         self,
         node: NodeProto,
-        indices: List[int],
+        indices: list[int],
         reduce_range: bool = False,
         op_level_per_channel: bool = False,
         axis: int = -1,
@@ -396,7 +426,7 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
     def __quantize_inputs(
         self,
         node: NodeProto,
-        indices: List[int],
+        indices: list[int],
         initializer_use_weight_qType: bool = True,
         reduce_range: bool = False,
         op_level_per_channel: bool = False,
@@ -465,8 +495,9 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                 scale_names.append(scale_name)
             elif self.contains_tensor(node_input):
                 # Add QuantizeLinear node.
-                qlinear_node = self.model.find_node_by_name(node_input + "_QuantizeLinear", self.new_nodes,
-                                                            self.model.graph())
+                qlinear_node = self.model.find_node_by_name(
+                    node_input + "_QuantizeLinear", self.new_nodes, self.model.graph()
+                )
                 if qlinear_node is None:
                     input_name = node.input[input_index]
                     if input_name in self.value_infos:
@@ -479,13 +510,13 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                         assert input_name in self.tensor_names, (
                             f"shape inference failed for {input_name!r} and "
                             f"attribute 'tensor_names' does not have any value for "
-                            f"this tensor.")
+                            f"this tensor."
+                        )
                         initial_type = self.tensor_names[input_name]
 
-                    quantize_input_nodes = self._get_quantize_input_nodes(node,
-                                                                          input_index,
-                                                                          self.activation_qType,
-                                                                          initial_type=initial_type)
+                    quantize_input_nodes = self._get_quantize_input_nodes(
+                        node, input_index, self.activation_qType, initial_type=initial_type
+                    )
                     if quantize_input_nodes is None:
                         return (None, None, None, None)
                     if from_subgraph:
@@ -522,17 +553,13 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                 zero_point_names.append(parent_zero_point_names[0])
                 # node should not be add this child level here
             else:
-                raise ValueError("Invalid tensor name to quantize: {} @graph scope{}".format(
-                    node_input, self.graph_scope))
+                raise ValueError(f"Invalid tensor name to quantize: {node_input} @graph scope{self.graph_scope}")
 
         return quantized_input_names, zero_point_names, scale_names, nodes
 
-    def quantize_initializer(self,
-                             weight: Any,
-                             qType: Any,
-                             method: Any,
-                             reduce_range: bool = False,
-                             keep_float_weight: bool = False) -> Tuple[str, str, str]:
+    def quantize_initializer(
+        self, weight: Any, qType: Any, method: Any, reduce_range: bool = False, keep_float_weight: bool = False
+    ) -> tuple[str, str, str]:
         """
         :param weight: TensorProto initializer
         :param qType: type to quantize to. Note that it may be different with weight_qType because of mixed precision
@@ -567,20 +594,22 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             use_pof2s=self.use_power_of_2_scale,
         )
         scale_dtype = weight.data_type
-        scale_initializer = onnx.helper.make_tensor(scale_name, scale_dtype, [], scale.reshape((-1, )).tolist())
+        scale_initializer = onnx.helper.make_tensor(scale_name, scale_dtype, [], scale.reshape((-1,)).tolist())
         if qType in ONNX_BFP_QTYPES_LIST:
             # BFP data types do not need zero point, but we need to consider the case of reusing zero point of
             # weight for activation, such as Gather op aligns its output with input.
             if self.activation_qType in ONNX_BFP_QTYPES_LIST:
-                zero_initializer = onnx.helper.make_tensor(zp_name, onnx_proto.TensorProto.FLOAT, [],
-                                                           zero_point.reshape((-1, )).tolist())
+                zero_initializer = onnx.helper.make_tensor(
+                    zp_name, onnx_proto.TensorProto.FLOAT, [], zero_point.reshape((-1,)).tolist()
+                )
             else:
                 if self.activation_qType not in ONNX_FP_QTYPES_LIST:
                     zero_point = zero_point.astype(ONNX_TYPE_TO_NP_TYPE[self.activation_qType])
-                zero_initializer = onnx.helper.make_tensor(zp_name, self.activation_qType, [],
-                                                           zero_point.reshape((-1, )).tolist())
+                zero_initializer = onnx.helper.make_tensor(
+                    zp_name, self.activation_qType, [], zero_point.reshape((-1,)).tolist()
+                )
         else:
-            zero_initializer = onnx.helper.make_tensor(zp_name, qType, [], zero_point.reshape((-1, )).tolist())
+            zero_initializer = onnx.helper.make_tensor(zp_name, qType, [], zero_point.reshape((-1,)).tolist())
         self.model.initializer().extend([scale_initializer, zero_initializer])
 
         if not keep_float_weight:
@@ -592,7 +621,7 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                 # Do not remove .flatten().copy() numpy is not clear about data persistence.
                 q_weight_initializer.raw_data = q_weight_data.flatten().copy().tobytes()
                 # Commented out this check since this QType is just for experimental usage.
-                '''
+                """
                 if to_array_extended is not None:
                     # This test should not be needed but it helped catch some issues
                     # with data persistence and tobytes.
@@ -603,15 +632,16 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                             f"The initializer of shape {weight_data.shape} could not be created, expecting "
                             f"{q_weight_data.tobytes()[:10]}, got {check.tobytes()[:10]} and shape={weight.shape}"
                             f"\nraw={str(q_weight_initializer)[:200]}.")
-                '''
+                """
             elif qType in ONNX_BFP_QTYPES_LIST:
                 # We just use original values for BFP data types, because the quantized weight is not actually used
                 q_weight_initializer = onnx.TensorProto()
                 q_weight_initializer.CopyFrom(weight)
                 q_weight_initializer.name = q_weight_name
             else:
-                q_weight_data = np.asarray(q_weight_data,
-                                           dtype=onnx.helper.tensor_dtype_to_np_dtype(qType)).reshape(weight.dims)
+                q_weight_data = np.asarray(q_weight_data, dtype=onnx.helper.tensor_dtype_to_np_dtype(qType)).reshape(
+                    weight.dims
+                )
                 q_weight_initializer = onnx.numpy_helper.from_array(q_weight_data, q_weight_name)
 
             self.model.initializer().extend([q_weight_initializer])
@@ -637,7 +667,7 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         method: Any,
         reduce_range: bool = True,
         keep_float_weight: bool = False,
-    ) -> Tuple[str, str, str]:
+    ) -> tuple[str, str, str]:
         # Find if this input is already quantized
         if weight_name in self.quantized_value_map:
             quantized_value = self.quantized_value_map[weight_name]
@@ -663,9 +693,15 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             rmin, rmax, zero_point, scale, quantized_per_channel_data = quantize_data(
                 data=np.array(per_channel_data.flatten().tolist()),
                 qType=weight_qType,
-                symmetric=self.is_weight_symmetric or weight_qType
-                in (onnx_proto.TensorProto.INT8, onnx_proto.TensorProto.INT16, onnx_proto.TensorProto.INT32,
-                    onnx_proto.TensorProto.FLOAT16, onnx_proto.TensorProto.BFLOAT16),
+                symmetric=self.is_weight_symmetric
+                or weight_qType
+                in (
+                    onnx_proto.TensorProto.INT8,
+                    onnx_proto.TensorProto.INT16,
+                    onnx_proto.TensorProto.INT32,
+                    onnx_proto.TensorProto.FLOAT16,
+                    onnx_proto.TensorProto.BFLOAT16,
+                ),
                 weight_method=self.weight_method,
                 minmse_mode=self.minmse_mode,
                 reduce_range=self.reduce_range and reduce_range,
@@ -702,8 +738,9 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
 
         # Update packed weight, zero point, and scale initializers
         zero_scale_shape = [initializer.dims[channel_axis]]
-        scale_initializer = onnx.helper.make_tensor(scale_name, onnx_proto.TensorProto.FLOAT, zero_scale_shape,
-                                                    scale_list)
+        scale_initializer = onnx.helper.make_tensor(
+            scale_name, onnx_proto.TensorProto.FLOAT, zero_scale_shape, scale_list
+        )
         zero_initializer = onnx.helper.make_tensor(zp_name, weight_qType, zero_scale_shape, zero_point_list)
 
         self.model.initializer().extend([scale_initializer, zero_initializer])
@@ -751,21 +788,23 @@ class VitisONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             rmax = quant_overrides.get("rmax", td.range_value[1])
             if quant_type in ONNX_FP_QTYPES_LIST:
                 qmin, qmax = get_qmin_qmax_for_qType(quant_type)
-                zero, scale = compute_scale_zp_fp(rmin, rmax, qmin, qmax, quant_type, self.calibrate_method,
-                                                  self.is_activation_symmetric)
-                quantization_params[tensor_name] = QuantizationParams(zero_point=zero,
-                                                                      scale=scale,
-                                                                      quant_type=quant_type)
+                zero, scale = compute_scale_zp_fp(
+                    rmin, rmax, qmin, qmax, quant_type, self.calibrate_method, self.is_activation_symmetric
+                )
+                quantization_params[tensor_name] = QuantizationParams(
+                    zero_point=zero, scale=scale, quant_type=quant_type
+                )
             else:
                 symmetric = self.is_activation_symmetric
 
                 qmin, qmax = get_qmin_qmax_for_qType(quant_type, symmetric=symmetric)
 
-                zero, scale = compute_scale_zp(rmin, rmax, qmin, qmax, quant_type, self.calibrate_method, symmetric,
-                                               self.use_power_of_2_scale)
+                zero, scale = compute_scale_zp(
+                    rmin, rmax, qmin, qmax, quant_type, self.calibrate_method, symmetric, self.use_power_of_2_scale
+                )
 
-                quantization_params[tensor_name] = QuantizationParams(zero_point=zero,
-                                                                      scale=scale,
-                                                                      quant_type=quant_type)
+                quantization_params[tensor_name] = QuantizationParams(
+                    zero_point=zero, scale=scale, quant_type=quant_type
+                )
 
         return quantization_params

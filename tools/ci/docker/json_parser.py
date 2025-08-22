@@ -7,17 +7,18 @@ import os
 import re
 from typing import Dict, List, Optional
 
-
 SUPPORTED_IMAGES_JSON = os.path.join(os.path.dirname(__file__), "supported_images.json")
 
-def _load_config_json(name_only: str = False) -> Dict[str, Dict]:
+
+def _load_config_json(name_only: str = False) -> dict[str, dict]:
     with open(SUPPORTED_IMAGES_JSON) as f:
         supported_images = json.load(f)
         if name_only:
             return supported_images.keys()
         return supported_images
 
-def _list_accelerator_versions(os_name: str, os_version: str, accelerator: str) -> List[str]:
+
+def _list_accelerator_versions(os_name: str, os_version: str, accelerator: str) -> list[str]:
     data = _load_config_json()
     assert os_name in list(data.keys()), f"Invalid base OS ({os_name})."
     assert os_version in list(data[os_name].keys()), f"Invalid OS version ({os_version})."
@@ -52,13 +53,15 @@ def _list_accelerator_versions(os_name: str, os_version: str, accelerator: str) 
     assert len(accelerator_meta) >= 1, "invalid accelerator metadata. There must be at least one accelerator version."
     return list(accelerator_meta)
 
-def _split_name_from_version(name_with_version: str, empty_version_as_none: Optional[bool] = False) -> List[str]:
-    meta = name_with_version.split('-')
+
+def _split_name_from_version(name_with_version: str, empty_version_as_none: bool | None = False) -> list[str]:
+    meta = name_with_version.split("-")
     if len(meta) == 1:
         name, version = name_with_version, None if empty_version_as_none else ""
     else:
         name, version = meta[0], meta[1]
     return name, version
+
 
 def get_dockerfile(os_version: str, accelerator: str) -> str:
     """Returns the Dockerfile for the specified OS and accelerator pair
@@ -79,6 +82,7 @@ def get_dockerfile(os_version: str, accelerator: str) -> str:
     assert accelerator_name in list(data[os_name][os_version].keys()), f"Invalid accelerator ({accelerator_name})."
     return os.path.join(os.path.dirname(__file__), data[os_name][os_version][accelerator_name]["dockerfile"])
 
+
 def get_dockerfile_base_image(os_version: str, accelerator: str, image_type: str) -> str:
     """Returns the Docker base image for the specified OS, accelerator and image_type triple.
 
@@ -96,15 +100,18 @@ def get_dockerfile_base_image(os_version: str, accelerator: str, image_type: str
     assert os_name in list(data.keys()), f"Invalid base OS ({os_name})."
     assert os_version in list(data[os_name].keys()), f"Invalid OS version ({os_version})."
     assert accelerator_name in list(data[os_name][os_version].keys()), f"Invalid accelerator ({accelerator_name})."
-    assert accelerator_version in list(data[os_name][os_version][accelerator_name].keys()), f"Invalid accelerator version ({accelerator_version})."
+    assert accelerator_version in list(data[os_name][os_version][accelerator_name].keys()), (
+        f"Invalid accelerator version ({accelerator_version})."
+    )
     assert image_type in ("base', 'runtime', 'devel"), f"Invalid image_type ({image_type})."
     all_images = list(data[os_name][os_version][accelerator_name][accelerator_version].keys())
     for image in all_images:
-        if image_type in set(data[os_name][os_version][accelerator_name][accelerator_version][image]['image_type']):
+        if image_type in set(data[os_name][os_version][accelerator_name][accelerator_version][image]["image_type"]):
             return image
     raise RuntimeError("No base image found for the specified (os_version, accelerator, image_type) triple.")
 
-def list_supported_accelerator_versions(os_version: str) -> List[str]:
+
+def list_supported_accelerator_versions(os_version: str) -> list[str]:
     """List supported accelerator versions to build docker images for Quark compatible with the specified OS version.
 
     Args:
@@ -129,7 +136,8 @@ def list_supported_accelerator_versions(os_version: str) -> List[str]:
                 supported_accelerator_version.append(name)
     return supported_accelerator_version
 
-def list_supported_image_type(os_version: str, accelerator_version: str) -> List[str]:
+
+def list_supported_image_type(os_version: str, accelerator_version: str) -> list[str]:
     """List supported image types for the specified OS and Accelerator.
 
     Args:
@@ -146,14 +154,17 @@ def list_supported_image_type(os_version: str, accelerator_version: str) -> List
     assert os_version in list(data[os_name].keys()), f"Invalid OS version ({os_version})."
     assert accelerator_name in list(data[os_name][os_version].keys()), f"Invalid Accelerator name ({accelerator_name})."
     supported_accelerator_version = _list_accelerator_versions(os_name, os_version, accelerator_name)
-    assert accelerator_version_only in supported_accelerator_version, f"Invalid Accelerator version ({accelerator_version_only})."
+    assert accelerator_version_only in supported_accelerator_version, (
+        f"Invalid Accelerator version ({accelerator_version_only})."
+    )
     image_types = set()
     for _, base_image_meta in data[os_name][os_version][accelerator_name][accelerator_version_only].items():
-        for name in base_image_meta['image_type']:
+        for name in base_image_meta["image_type"]:
             image_types.add(name)
     return list(image_types)
 
-def list_supported_os() -> List[str]:
+
+def list_supported_os() -> list[str]:
     """List all supported Operating Systems
 
     Note that this function does not take into account the accelerator version.
@@ -166,25 +177,33 @@ def list_supported_os() -> List[str]:
             supported.append(f"{os_name}-{os_version}")
     return supported
 
-def _list_supported_base_image_properties(os_version: str, accelerator_version: str, image_type: str, property_name: str) -> List[str]:
+
+def _list_supported_base_image_properties(
+    os_version: str, accelerator_version: str, image_type: str, property_name: str
+) -> list[str]:
     data = _load_config_json()
     supported_os = list_supported_os()
     assert os_version in supported_os, f"Invalid OS {os_version}. Supported OSes are {supported_os}."
 
     supported_accelerator_versions = list_supported_accelerator_versions(os_version)
-    assert accelerator_version in supported_accelerator_versions, f"Invalid accelerator version {accelerator_version}. Supported versions are {supported_accelerator_versions}"
+    assert accelerator_version in supported_accelerator_versions, (
+        f"Invalid accelerator version {accelerator_version}. Supported versions are {supported_accelerator_versions}"
+    )
     supported_image_types = list_supported_image_type(os_version, accelerator_version)
-    assert image_type in supported_image_types, f"Invalid image_type {image_type}. Supported image_types are {supported_image_types}"
+    assert image_type in supported_image_types, (
+        f"Invalid image_type {image_type}. Supported image_types are {supported_image_types}"
+    )
 
     os_name, os_version = _split_name_from_version(os_version)
     accelerator_name, accelerator_version = _split_name_from_version(accelerator_version)
     all_base_image_meta = data[os_name][os_version][accelerator_name][accelerator_version].values()
     for base_image_meta in all_base_image_meta:
-        if image_type in base_image_meta['image_type']:
+        if image_type in base_image_meta["image_type"]:
             return list(base_image_meta[property_name])
     return []
 
-def list_supported_python(os_version: str, accelerator_version: str, image_type: str) -> List[str]:
+
+def list_supported_python(os_version: str, accelerator_version: str, image_type: str) -> list[str]:
     """List supported python versions for the specified OS, accelerator and image_type triple.
 
     Args:
@@ -194,9 +213,10 @@ def list_supported_python(os_version: str, accelerator_version: str, image_type:
     Returns:
         List of supported python versions for the specified arguments
     """
-    return _list_supported_base_image_properties(os_version, accelerator_version, image_type, 'python')
+    return _list_supported_base_image_properties(os_version, accelerator_version, image_type, "python")
 
-def list_supported_pytorch(os_version: str, accelerator_version: str, image_type: str) -> List[str]:
+
+def list_supported_pytorch(os_version: str, accelerator_version: str, image_type: str) -> list[str]:
     """List supported pytorch versions for the specified OS, accelerator and image_type triple.
 
     Args:
@@ -207,9 +227,10 @@ def list_supported_pytorch(os_version: str, accelerator_version: str, image_type
         List of supported pytorch versions for the specified arguments
     """
 
-    return _list_supported_base_image_properties(os_version, accelerator_version, image_type, 'pytorch')
+    return _list_supported_base_image_properties(os_version, accelerator_version, image_type, "pytorch")
 
-def list_supported_onnxruntime(os_version: str, accelerator_version: str, image_type: str) -> List[str]:
+
+def list_supported_onnxruntime(os_version: str, accelerator_version: str, image_type: str) -> list[str]:
     """List supported ONNX Runtime versions for the specified OS, accelerator and image_type triple.
 
     Args:
@@ -220,7 +241,8 @@ def list_supported_onnxruntime(os_version: str, accelerator_version: str, image_
         List of supported onnxruntime versions for the specified arguments
     """
 
-    return _list_supported_base_image_properties(os_version, accelerator_version, image_type, 'onnxruntime')
+    return _list_supported_base_image_properties(os_version, accelerator_version, image_type, "onnxruntime")
+
 
 def list_supported_images() -> None:
     """List all supported base images to create Docker images for Quark
@@ -257,7 +279,6 @@ def list_supported_images() -> None:
     """
     data = _load_config_json()
     for os_name, os_version_meta in data.items():
-
         for os_version in os_version_meta.keys():
             print(f"{os_name}-{os_version}:")
             for accelerator_name in os_version_meta[os_version].keys():
@@ -266,11 +287,20 @@ def list_supported_images() -> None:
                     print(f"   Accelerator: {accelerator_name} {accelerator_version}")
                     for base_image in data[os_name][os_version][accelerator_name][accelerator_version].keys():
                         print(f"      Image: {base_image}")
-                        print(f"         Image type: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['image_type'])}")
-                        print(f"         Python: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['python'])}")
-                        print(f"         PyTorch: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['pytorch'])}")
-                        print(f"         ONNX Runtime: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['onnxruntime'])}")
+                        print(
+                            f"         Image type: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['image_type'])}"
+                        )
+                        print(
+                            f"         Python: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['python'])}"
+                        )
+                        print(
+                            f"         PyTorch: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['pytorch'])}"
+                        )
+                        print(
+                            f"         ONNX Runtime: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['onnxruntime'])}"
+                        )
                     print("")
+
 
 def list_remote_images(input_json: str):
     """List all images present in the remote docker registry specified through input_json
@@ -320,7 +350,7 @@ def list_remote_images(input_json: str):
         }
     }
     ```
-  """
+    """
 
     images_json = json.loads(input_json)
     print("Remote images found in the registry:")

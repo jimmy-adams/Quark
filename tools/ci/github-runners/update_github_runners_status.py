@@ -5,10 +5,10 @@
 import argparse
 import json
 import os
-import paramiko
 import sys
 from typing import List, Optional
 
+import paramiko
 
 GITHUB_RUNNERS_JSON = os.path.join(os.path.dirname(os.path.realpath(__file__)), "github_runners.json")
 
@@ -21,7 +21,7 @@ STATUS_MAP = {
 def _load_github_runners_json(filepath: str):
     data = None
     try:
-        with open(filepath, "r") as f:
+        with open(filepath) as f:
             data = json.load(f)
 
     except FileNotFoundError:
@@ -31,7 +31,7 @@ def _load_github_runners_json(filepath: str):
     return data
 
 
-def list_servers(filepath: Optional[str] = GITHUB_RUNNERS_JSON):
+def list_servers(filepath: str | None = GITHUB_RUNNERS_JSON):
     """Loads a JSON file and lists servers.
 
     Args:
@@ -52,9 +52,7 @@ def list_servers(filepath: Optional[str] = GITHUB_RUNNERS_JSON):
         print(f"\t{idx + 1}: {server}")
 
 
-def list_runners(
-    servers: Optional[List[str]] = None, filepath: Optional[str] = GITHUB_RUNNERS_JSON
-):
+def list_runners(servers: list[str] | None = None, filepath: str | None = GITHUB_RUNNERS_JSON):
     """Loads a JSON file and lists servers.
 
     Args:
@@ -77,9 +75,7 @@ def list_runners(
         servers = data.keys()
     else:
         assert isinstance(servers, list)
-        assert all(
-            server in data.keys() for server in servers
-        ), f"Invalid server name at {servers}."
+        assert all(server in data.keys() for server in servers), f"Invalid server name at {servers}."
 
     print("Runners:")
     idx = 1
@@ -88,16 +84,14 @@ def list_runners(
         runner_names = data[server].keys()
         for runner_name in runner_names:
             runner = data[server][runner_name]
-            print(
-                f"\t\tRunner {idx}: {runner_name}\tAccount: {runner['account']}\tPath: {runner['runner_path']}"
-            )
+            print(f"\t\tRunner {idx}: {runner_name}\tAccount: {runner['account']}\tPath: {runner['runner_path']}")
             idx += 1
 
 
 def get_runners(
     server: str,
-    runner: Optional[str] = None,
-    filepath: Optional[str] = GITHUB_RUNNERS_JSON,
+    runner: str | None = None,
+    filepath: str | None = GITHUB_RUNNERS_JSON,
 ):
     """Return the runner metadata on server
 
@@ -114,15 +108,11 @@ def get_runners(
 
     data = _load_github_runners_json(filepath)
     assert server in data.keys(), f"Invalid server name ({server})."
-    assert (
-        runner is None or runner in data[server].keys()
-    ), f"Invalid runner name ({runner} at server {server}."
+    assert runner is None or runner in data[server].keys(), f"Invalid runner name ({runner} at server {server}."
     return {runner: data[server][runner]} if runner is not None else data[server]
 
 
-def get_servers(
-    server: Optional[str] = None, filepath: Optional[str] = GITHUB_RUNNERS_JSON
-):
+def get_servers(server: str | None = None, filepath: str | None = GITHUB_RUNNERS_JSON):
     """Return the server metadata
 
     All servers are returned if none is specified.
@@ -153,9 +143,7 @@ def get_servers(
     return {server: data[server]} if server is not None else data
 
 
-def _execute_command_over_ssh(
-    server: str, username: str, private_key_path: str, command: str, debug=True
-):
+def _execute_command_over_ssh(server: str, username: str, private_key_path: str, command: str, debug=True):
     """Executes a command over SSH and return True if successful, False otherwise."""
 
     with _ssh_key_based_connect(server, username, private_key_path) as connection:
@@ -172,9 +160,7 @@ def _execute_command_over_ssh(
         return True
 
 
-def get_runner_status(
-    server: str, username: str, private_key_path: str, runner_path: str
-):
+def get_runner_status(server: str, username: str, private_key_path: str, runner_path: str):
     """Returns the Github Actions Runner status"""
 
     print(f"Getting status for {username}@{server}:{runner_path}...")
@@ -185,18 +171,12 @@ def get_runner_status(
     print("Success.")
 
 
-def set_runner_status(
-    server: str, username: str, private_key_path: str, runner_path: str, status: str
-):
+def set_runner_status(server: str, username: str, private_key_path: str, runner_path: str, status: str):
     """Sets the Github Actions Runner status"""
     print(f"Setting status {status} for {username}@{server}:{runner_path}...")
 
-    assert (
-        status in STATUS_MAP.values()
-    ), f"Invalid status ({status}). Must be one of {STATUS_MAP.values()}"
-    command = (
-        f"cd {runner_path} && hostname && pwd && sudo {runner_path}/svc.sh {status}"
-    )
+    assert status in STATUS_MAP.values(), f"Invalid status ({status}). Must be one of {STATUS_MAP.values()}"
+    command = f"cd {runner_path} && hostname && pwd && sudo {runner_path}/svc.sh {status}"
     if not _execute_command_over_ssh(server, username, private_key_path, command):
         print("Failed.")
         sys.exit(1)
@@ -239,9 +219,7 @@ def main():
         default=None,
         help="Runners to change the status of. When not specified, all runners are selected. E.g. xcomx300-1-1,xcomx300-1-4",
     )
-    parser.add_argument(
-        "--server", default=None, help="Server to change the status of. E.g. xcomx300-1"
-    )
+    parser.add_argument("--server", default=None, help="Server to change the status of. E.g. xcomx300-1")
     parser.add_argument(
         "--private-key",
         default=f"{os.environ['HOME']}/.ssh/id_rsa",
@@ -256,19 +234,13 @@ def main():
         list_runners()
     elif args.get_status is True or args.set_status is not None:
         all_servers = get_servers()
-        if (
-            args.server is not None and args.server not in all_servers.keys()
-        ):
+        if args.server is not None and args.server not in all_servers.keys():
             print("Server must be specified.")
             sys.exit(1)
         server = args.server
         all_runners = get_runners(server)
-        runners_name = (
-            args.runners.split(",") if args.runners is not None else all_runners.keys()
-        )
-        if not all(
-            r in all_runners.keys() for r in runners_name
-        ):
+        runners_name = args.runners.split(",") if args.runners is not None else all_runners.keys()
+        if not all(r in all_runners.keys() for r in runners_name):
             print(f"Runner not found at server {server}.")
             sys.exit(1)
 

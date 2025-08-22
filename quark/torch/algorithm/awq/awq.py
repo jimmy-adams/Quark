@@ -8,36 +8,43 @@
 
 from __future__ import annotations
 
-from typing import List, Dict, Any, Optional, Tuple, cast, Generator, Callable
-import torch
-import torch.nn as nn
-from torch.utils.data import DataLoader
-from tqdm import tqdm
-from quark.torch.utils.torch_utils import get_op_name
-from quark.torch.algorithm.utils.utils import clear_memory, get_num_attn_heads_from_model, is_attention_module
-from quark.torch.algorithm.utils.module import append_str_prefix, get_named_quant_linears, get_moe_layers
-from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
-from quark.torch.algorithm.utils.prepare import cache_model_inps, get_layers_for_scaling, get_model_layers, init_device_map, reset_model_kv_cache
-from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
-from quark.torch.quantization.utils import assert_no_nan
-from quark.torch.utils.exceptions import LossError
-from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
-from quark.shares.utils.log import ScreenLogger
-from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
-from collections import defaultdict
-from contextlib import contextmanager
 import functools
 import inspect
 import math
 import os
+from collections import defaultdict
+from contextlib import contextmanager
+from typing import Any, Callable, Dict, Generator, List, Optional, Tuple, cast
+
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader
+from tqdm import tqdm
+
+from quark.shares.utils.log import ScreenLogger
+from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
+from quark.torch.algorithm.processor import BaseAlgoProcessor
+from quark.torch.algorithm.utils.module import append_str_prefix, get_moe_layers, get_named_quant_linears
+from quark.torch.algorithm.utils.prepare import (
+    cache_model_inps,
+    get_layers_for_scaling,
+    get_model_layers,
+    init_device_map,
+    reset_model_kv_cache,
+)
+from quark.torch.algorithm.utils.utils import clear_memory, get_num_attn_heads_from_model, is_attention_module
+from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
+from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
+from quark.torch.quantization.utils import assert_no_nan
+from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
+from quark.torch.utils.exceptions import LossError
+from quark.torch.utils.torch_utils import get_op_name
 
 __all__ = ["AwqProcessor"]
 logger = ScreenLogger(__name__)
 
 
 class AwqProcessor(BaseAlgoProcessor):
-
     def __init__(self, model: nn.Module, quant_algo_config: Any, data_loader: DataLoader[torch.Tensor]) -> None:
         # assert isinstance(quant_algo_config, AWQConfig)
         self.model = model
@@ -49,14 +56,14 @@ class AwqProcessor(BaseAlgoProcessor):
         # By default, this optimization is disabled.
         QUARK_AWQ_MEMORY_OPTIMIZATION = os.environ.get("QUARK_AWQ_MEMORY_OPTIMIZATION", None) == "1"
         if QUARK_AWQ_MEMORY_OPTIMIZATION:
-            self.model.config._attn_implementation = 'sdpa'
+            self.model.config._attn_implementation = "sdpa"
         self.device = model.device
         self.data_loader = data_loader
         self.model_decoder_layers = quant_algo_config.model_decoder_layers
         self.scaling_layers = quant_algo_config.scaling_layers
         self.device_map = init_device_map(self.model)
         self.modules, self.module_kwargs, self.inps = self.init_quant()
-        self.global_scales_list: List[torch.Tensor] = []
+        self.global_scales_list: list[torch.Tensor] = []
         self.num_attention_heads, self.num_key_value_heads = get_num_attn_heads_from_model(model)
 
     def apply(self) -> None:
@@ -83,12 +90,14 @@ class AwqProcessor(BaseAlgoProcessor):
             clear_memory()
 
             # [STEP 2]: Compute and apply scale list
-            module_config: List[Dict[str, Any]] = get_layers_for_scaling(self.modules[i], input_feat,
-                                                                         self.module_kwargs, self.scaling_layers)
+            module_config: list[dict[str, Any]] = get_layers_for_scaling(
+                self.modules[i], input_feat, self.module_kwargs, self.scaling_layers
+            )
             scales_list = []
             for layer in module_config:
-                scales = self._search_best_scale(self.modules[i],
-                                                 **layer)  # scales: (pre_layer, layer, best_scales, best_ratio)
+                scales = self._search_best_scale(
+                    self.modules[i], **layer
+                )  # scales: (pre_layer, layer, best_scales, best_ratio)
                 if scales is not None:
                     if QUARK_ALGO_DEBUG:
                         logger.info(
@@ -96,12 +105,14 @@ class AwqProcessor(BaseAlgoProcessor):
                         )
                     scales_list.append(scales[:-1])
 
-            apply_scale(self.modules[i],
-                        scales_list,
-                        input_feat_dict=input_feat,
-                        device=common_device,
-                        num_attention_heads=self.num_attention_heads,
-                        num_key_value_heads=self.num_key_value_heads)
+            apply_scale(
+                self.modules[i],
+                scales_list,
+                input_feat_dict=input_feat,
+                device=common_device,
+                num_attention_heads=self.num_attention_heads,
+                num_key_value_heads=self.num_key_value_heads,
+            )
             scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
             if os.environ.get("QUARK_SAVE_ACTIVATION_SCALES", "None") == "true":
                 self.global_scales_list.extend(scales_list)
@@ -113,7 +124,7 @@ class AwqProcessor(BaseAlgoProcessor):
 
             # [STEP 4]: Quantize weights
             self._apply_quant(named_linears)
-            self.modules[i] = self.modules[i].to('cpu')
+            self.modules[i] = self.modules[i].to("cpu")
             clear_memory()
 
         # recover model attention config
@@ -125,13 +136,15 @@ class AwqProcessor(BaseAlgoProcessor):
             logger.info(f"AWQ Activation Scales Successfully Saved to {filename}")
 
     @torch.no_grad()
-    def _search_best_scale(self,
-                           module: nn.Module,
-                           prev_op: nn.Module,
-                           layers: List[nn.Linear],
-                           inp: torch.Tensor,
-                           module2inspect: Optional[nn.Module] = None,
-                           kwargs: Dict[str, Any] = {}) -> Tuple[str, Tuple[str, ...], torch.Tensor, float]:
+    def _search_best_scale(
+        self,
+        module: nn.Module,
+        prev_op: nn.Module,
+        layers: list[nn.Linear],
+        inp: torch.Tensor,
+        module2inspect: nn.Module | None = None,
+        kwargs: dict[str, Any] = {},
+    ) -> tuple[str, tuple[str, ...], torch.Tensor, float]:
         if module2inspect is None:
             assert len(layers) == 1
             module2inspect = layers[0]
@@ -172,12 +185,11 @@ class AwqProcessor(BaseAlgoProcessor):
             if is_attention_module(module2inspect):
                 with self._capture_layer_output(module2inspect) as hook_outputs:
                     _ = module(self.inps[0], **self.module_kwargs)
-                fp16_output = hook_outputs['output']
+                fp16_output = hook_outputs["output"]
             else:
                 forward_params = inspect.signature(module2inspect.forward).parameters
                 filtered_kwargs = {
-                    k: v
-                    for k, v in kwargs.items() if k in forward_params
+                    k: v for k, v in kwargs.items() if k in forward_params
                 }  # the parameters of module2inspect may or may not be the same as the decoder, so need it
                 fp16_output = module2inspect(inp, **filtered_kwargs)
 
@@ -186,8 +198,9 @@ class AwqProcessor(BaseAlgoProcessor):
                 fp16_output = fp16_output[0]
 
         # [STEP 4]: Compute loss
-        best_scales, best_ratio = self._compute_best_scale(module, inp, w_max, x_max, module2inspect, layers,
-                                                           fp16_output, kwargs)
+        best_scales, best_ratio = self._compute_best_scale(
+            module, inp, w_max, x_max, module2inspect, layers, fp16_output, kwargs
+        )
 
         return (get_op_name(module, prev_op), tuple([get_op_name(module, m) for m in layers]), best_scales, best_ratio)
 
@@ -208,26 +221,27 @@ class AwqProcessor(BaseAlgoProcessor):
         chunk_size = min(chunk_size, num_elements)
         fp16_chunks = torch.split(fp16_output_flat, chunk_size)
         int_w_chunks = torch.split(int_w_output_flat, chunk_size)
-        for fp16_chunk, int_w_chunk in zip(fp16_chunks, int_w_chunks):
+        for fp16_chunk, int_w_chunk in zip(fp16_chunks, int_w_chunks, strict=False):
             chunk_loss = (fp16_chunk - int_w_chunk).float().pow(2).sum().item()
             loss += chunk_loss
         return loss / num_elements
 
-    def _compute_best_scale(self,
-                            module: nn.Module,
-                            x: torch.Tensor,
-                            w_max: torch.Tensor,
-                            x_max: torch.Tensor,
-                            module2inspect: nn.Module,
-                            linears2scale: List[nn.Linear],
-                            fp16_output: torch.Tensor,
-                            kwargs: Dict[str, Any] = {}) -> Tuple[torch.Tensor, float]:
-
+    def _compute_best_scale(
+        self,
+        module: nn.Module,
+        x: torch.Tensor,
+        w_max: torch.Tensor,
+        x_max: torch.Tensor,
+        module2inspect: nn.Module,
+        linears2scale: list[nn.Linear],
+        fp16_output: torch.Tensor,
+        kwargs: dict[str, Any] = {},
+    ) -> tuple[torch.Tensor, float]:
         n_grid = 20
         BEST_RATIO_INIT = -1.0
         best_ratio = BEST_RATIO_INIT
         best_scales = None
-        best_error = float('inf')
+        best_error = float("inf")
 
         # The `.clone()` is necessary to bypass this bug: https://github.com/pytorch/pytorch/issues/137710
 
@@ -242,14 +256,14 @@ class AwqProcessor(BaseAlgoProcessor):
         def pre_hook(fc: torch.nn.Module, input: Any) -> Any:
             with OffloadParameter(fc):
                 weight = fc.weight * scales_view
-            assert (isinstance(fc, torch.nn.Linear))
+            assert isinstance(fc, torch.nn.Linear)
             quantized = self.pseudo_quantize_tensor(weight, fc) / scales_view
 
             # Temporarily turn off accelerate offload. If it is not turned off, the update of weight by pytorch hook will not take effect.
             if hasattr(fc, "_hf_hook") and fc._hf_hook.offload:
-                setattr(fc, "_hf_hook_offload", fc._hf_hook.offload)
+                fc._hf_hook_offload = fc._hf_hook.offload
                 fc._hf_hook.offload = False
-            setattr(fc, "weight_bck", fc.weight.cpu().clone())
+            fc.weight_bck = fc.weight.cpu().clone()
             fc.weight.copy_(quantized)
             return input
 
@@ -277,7 +291,7 @@ class AwqProcessor(BaseAlgoProcessor):
             if is_attention_module(module2inspect):
                 with self._capture_layer_output(module2inspect) as hook_outputs:
                     _ = module(self.inps[0], **self.module_kwargs)
-                int_w_output = hook_outputs['output']
+                int_w_output = hook_outputs["output"]
             else:
                 forward_params = inspect.signature(
                     module2inspect.forward
@@ -310,9 +324,10 @@ class AwqProcessor(BaseAlgoProcessor):
         return best_scales.detach().cpu(), best_ratio
 
     @torch.no_grad()
-    def _search_best_clip(self, named_linears: Dict[str, nn.Linear],
-                          input_feat: Dict[str, Any]) -> List[Tuple[str, torch.Tensor]]:
-        clip_list: List[Tuple[str, torch.Tensor]] = []
+    def _search_best_clip(
+        self, named_linears: dict[str, nn.Linear], input_feat: dict[str, Any]
+    ) -> list[tuple[str, torch.Tensor]]:
+        clip_list: list[tuple[str, torch.Tensor]] = []
         avoid_clipping = ["q_", "k_", "query", "key", "Wqkv"]
 
         for name in named_linears:
@@ -331,12 +346,14 @@ class AwqProcessor(BaseAlgoProcessor):
         return clip_list
 
     @torch.no_grad()
-    def _compute_best_clip(self,
-                           named_linears: torch.nn.Linear,
-                           input_feat: torch.Tensor,
-                           n_grid: int = 20,
-                           max_shrink: float = 0.5,
-                           n_sample_token: int = 512) -> torch.Tensor:
+    def _compute_best_clip(
+        self,
+        named_linears: torch.nn.Linear,
+        input_feat: torch.Tensor,
+        n_grid: int = 20,
+        max_shrink: float = 0.5,
+        n_sample_token: int = 512,
+    ) -> torch.Tensor:
         with OffloadParameter(named_linears):
             w = named_linears.weight
         assert w.dim() == 2
@@ -347,7 +364,7 @@ class AwqProcessor(BaseAlgoProcessor):
         input_feat = input_feat.view(-1, input_feat.shape[-1])
         input_feat = input_feat.reshape(1, input_feat.shape[0], -1, group_size)
         n_sample_token = min(input_feat.shape[1], n_sample_token)
-        input_feat = input_feat[:, 0::input_feat.shape[1] // n_sample_token]
+        input_feat = input_feat[:, 0 :: input_feat.shape[1] // n_sample_token]
         w = w.reshape(w.shape[0], 1, -1, group_size)
 
         oc_batch_size = 256 if w.shape[0] % 256 == 0 else 64  # prevent OOM
@@ -355,7 +372,7 @@ class AwqProcessor(BaseAlgoProcessor):
         best_max_val_all = []
 
         for i_b in range(math.ceil(w.shape[0] / oc_batch_size)):
-            w = w_all[i_b * oc_batch_size:(i_b + 1) * oc_batch_size]
+            w = w_all[i_b * oc_batch_size : (i_b + 1) * oc_batch_size]
 
             org_max_val = w.abs().amax(dim=-1, keepdim=True)  # co, 1, n_group, 1
 
@@ -388,22 +405,26 @@ class AwqProcessor(BaseAlgoProcessor):
 
         return best_max_val.squeeze(1)
 
-    def _get_input_feat(self, layer: nn.Module, named_linears: Dict[str, nn.Linear]) -> Dict[str, torch.Tensor]:
+    def _get_input_feat(self, layer: nn.Module, named_linears: dict[str, nn.Linear]) -> dict[str, torch.Tensor]:
         # firstly, get input features of all linear layers
-        def cache_input_hook(m: nn.Module, x: Tuple[torch.Tensor], y: torch.Tensor, name: str,
-                             feat_dict: Dict[str, List[torch.Tensor]]) -> None:
+        def cache_input_hook(
+            m: nn.Module, x: tuple[torch.Tensor], y: torch.Tensor, name: str, feat_dict: dict[str, list[torch.Tensor]]
+        ) -> None:
             x = x[0]
             x = x.detach().cpu()
             if x.numel() > 0:  # for moe layer
                 feat_dict[name].append(x)
 
-        input_feat: Dict[str, List[torch.Tensor]] = defaultdict(list)
+        input_feat: dict[str, list[torch.Tensor]] = defaultdict(list)
         handles = []
         for name in named_linears:
-            handles.append(named_linears[name].register_forward_hook(
-                functools.partial(cache_input_hook, name=name, feat_dict=input_feat)))
+            handles.append(
+                named_linears[name].register_forward_hook(
+                    functools.partial(cache_input_hook, name=name, feat_dict=input_feat)
+                )
+            )
         model_device = next(layer.parameters()).device
-        if 'meta' in str(model_device):
+        if "meta" in str(model_device):
             model_device = torch.device("cuda")
         for i, inp in enumerate(self.inps):
             if inp is not None:
@@ -424,10 +445,9 @@ class AwqProcessor(BaseAlgoProcessor):
         return input_feat
 
     @torch.no_grad()
-    def pseudo_quantize_tensor(self,
-                               w: torch.Tensor,
-                               linear_layer: nn.Linear,
-                               get_scale_zp: bool = False) -> torch.Tensor:
+    def pseudo_quantize_tensor(
+        self, w: torch.Tensor, linear_layer: nn.Linear, get_scale_zp: bool = False
+    ) -> torch.Tensor:
         for module in linear_layer.modules():
             if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
                 module.enable_observer()
@@ -459,14 +479,14 @@ class AwqProcessor(BaseAlgoProcessor):
             linear_layer.weight.data = w_q
         return cast(torch.Tensor, w_q)
 
-    def init_quant(self) -> Tuple[nn.ModuleList, Dict[str, Any], List[Any]]:
+    def init_quant(self) -> tuple[nn.ModuleList, dict[str, Any], list[Any]]:
         modules = get_model_layers(self.model, self.model_decoder_layers)
         forward_pass_use_cache = reset_model_kv_cache(self.model, use_cache=False)
         modules, layer_kwargs, inputs = cache_model_inps(self.model, modules, self.data_loader)
         reset_model_kv_cache(self.model, use_cache=forward_pass_use_cache)
         return modules, layer_kwargs, inputs
 
-    def _apply_quant(self, named_linears: Dict[str, nn.Linear]) -> None:
+    def _apply_quant(self, named_linears: dict[str, nn.Linear]) -> None:
         for name, linear_layer in named_linears.items():
             with OffloadParameter(linear_layer):
                 # NOTE: small regression in perplexity if linear layer uses .cpu().float()
@@ -476,17 +496,15 @@ class AwqProcessor(BaseAlgoProcessor):
                 update_offload_parameter(linear_layer, "weight", linear_layer.weight)
 
     @contextmanager
-    def _capture_layer_output(self, module: nn.Module) -> Generator[Dict[str, Any], None, None]:
-
+    def _capture_layer_output(self, module: nn.Module) -> Generator[dict[str, Any], None, None]:
         class _StopForward(Exception):
             pass
 
-        outputs: Dict[str, Any] = {}
+        outputs: dict[str, Any] = {}
 
-        def create_hook() -> Callable[[nn.Module, Tuple[Any, ...], Any], Optional[Any]]:
-
-            def hook(module: nn.Module, args: Tuple[Any, ...], output: Any) -> Optional[Any]:
-                outputs['output'] = output
+        def create_hook() -> Callable[[nn.Module, tuple[Any, ...], Any], Any | None]:
+            def hook(module: nn.Module, args: tuple[Any, ...], output: Any) -> Any | None:
+                outputs["output"] = output
                 raise _StopForward(output)
 
             return hook

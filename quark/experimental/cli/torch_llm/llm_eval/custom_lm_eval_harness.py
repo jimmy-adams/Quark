@@ -3,22 +3,21 @@
 # SPDX-License-Identifier: MIT
 #
 
-import torch
-import numpy as np
-import transformers
 import json
-
-from transformers import AutoConfig
 from typing import Optional, Union
 
+import numpy as np
+import torch
+import transformers
 from lm_eval import evaluator
-from lm_eval.models.huggingface import HFLM
 from lm_eval.api.model import LM
+from lm_eval.models.huggingface import HFLM
 from lm_eval.models.utils import (
-    get_dtype, )
-
-from optimum.onnxruntime import ORTModelForCausalLM
+    get_dtype,
+)
 from onnxruntime import InferenceSession
+from optimum.onnxruntime import ORTModelForCausalLM
+from transformers import AutoConfig
 
 from quark.torch import ModelImporter
 
@@ -31,18 +30,16 @@ eval_logger = evaluator.eval_logger
 
 
 class LMEvalModelWrapper(HFLM):
-
     def __init__(
         self,
         pretrained: str,
         # The following args enable evaluating quark quantized models, onnx models, local pt models, and diff. data types
-        import_file_format: Optional[str] = "hf_format",
-        import_model_dir: Optional[str] = "",
-        model_reload: Optional[bool] = False,
-        dtype: Optional[Union[str, torch.dtype]] = "auto",
+        import_file_format: str | None = "hf_format",
+        import_model_dir: str | None = "",
+        model_reload: bool | None = False,
+        dtype: Union[str, torch.dtype] | None = "auto",
         **kwargs,
     ) -> None:
-
         self.import_file_format = import_file_format
         self.import_model_dir = import_model_dir
         self.model_reload = model_reload
@@ -53,36 +50,37 @@ class LMEvalModelWrapper(HFLM):
     def _create_model(
         self,
         pretrained: str,
-        revision: Optional[str] = "main",
-        dtype: Optional[Union[str, torch.dtype]] = "auto",
-        trust_remote_code: Optional[bool] = False,
-        parallelize: Optional[bool] = False,
-        gpus: Optional[int] = None,
-        max_memory_per_gpu: Optional[Union[int, str]] = None,
-        max_cpu_memory: Optional[Union[int, str]] = None,
-        offload_folder: Optional[str] = "./offload",
+        revision: str | None = "main",
+        dtype: Union[str, torch.dtype] | None = "auto",
+        trust_remote_code: bool | None = False,
+        parallelize: bool | None = False,
+        gpus: int | None = None,
+        max_memory_per_gpu: Union[int, str] | None = None,
+        max_cpu_memory: Union[int, str] | None = None,
+        offload_folder: str | None = "./offload",
         # PEFT, delta weights and quantization options
-        peft: Optional[str] = None,
-        delta: Optional[str] = None,
-        autogptq: Optional[Union[bool, str]] = False,
-        gptqmodel: Optional[bool] = False,
+        peft: str | None = None,
+        delta: str | None = None,
+        autogptq: Union[bool, str] | None = False,
+        gptqmodel: bool | None = False,
         **kwargs,
     ) -> None:
-
         model_kwargs = kwargs if kwargs else {}
         model_kwargs.update(
-            self._get_accelerate_args(parallelize=parallelize,
-                                      device_map=kwargs.get("device_map", None),
-                                      max_memory_per_gpu=max_memory_per_gpu,
-                                      max_cpu_memory=max_cpu_memory,
-                                      offload_folder=offload_folder,
-                                      gpus=gpus))
+            self._get_accelerate_args(
+                parallelize=parallelize,
+                device_map=kwargs.get("device_map"),
+                max_memory_per_gpu=max_memory_per_gpu,
+                max_cpu_memory=max_cpu_memory,
+                offload_folder=offload_folder,
+                gpus=gpus,
+            )
+        )
 
-        self._model = self.AUTO_MODEL_CLASS.from_pretrained(self.pretrained,
-                                                            torch_dtype="auto",
-                                                            trust_remote_code=True,
-                                                            **model_kwargs)
-        if (dtype != "auto"):
+        self._model = self.AUTO_MODEL_CLASS.from_pretrained(
+            self.pretrained, torch_dtype="auto", trust_remote_code=True, **model_kwargs
+        )
+        if dtype != "auto":
             self._model = self._model.to(get_dtype(dtype))
 
         if self.model_reload:
@@ -120,18 +118,34 @@ class LMEvalModelWrapper(HFLM):
         logits returned from the model's decoder
         """
         with torch.no_grad():
-            assert self.AUTO_MODEL_CLASS == transformers.AutoModelForCausalLM
+            assert transformers.AutoModelForCausalLM == self.AUTO_MODEL_CLASS
 
             if self.import_file_format == "onnx_format":
                 attention_mask = torch.Tensor(np.where(inps != self.tokenizer.pad_token_id, 1, 0))
                 self.model.use_io_binding = False
 
                 if self.pretrained == "THUDM/chatglm3-6b":
-                    past_key_values = [(torch.zeros((self.batch_size, self.config_.num_key_value_heads, inps.shape[1],
-                                                     self.config_.hidden_size // self.config_.num_attention_heads)),
-                                        torch.zeros((self.batch_size, self.config_.num_key_value_heads, inps.shape[1],
-                                                     self.config_.hidden_size // self.config_.num_attention_heads)))
-                                       for i in range(self.config_.num_layers)]
+                    past_key_values = [
+                        (
+                            torch.zeros(
+                                (
+                                    self.batch_size,
+                                    self.config_.num_key_value_heads,
+                                    inps.shape[1],
+                                    self.config_.hidden_size // self.config_.num_attention_heads,
+                                )
+                            ),
+                            torch.zeros(
+                                (
+                                    self.batch_size,
+                                    self.config_.num_key_value_heads,
+                                    inps.shape[1],
+                                    self.config_.hidden_size // self.config_.num_attention_heads,
+                                )
+                            ),
+                        )
+                        for i in range(self.config_.num_layers)
+                    ]
                     return self.model(inps, attention_mask=attention_mask, past_key_values=past_key_values).logits
                 else:
                     return self.model(inps, attention_mask=attention_mask).logits
@@ -140,7 +154,6 @@ class LMEvalModelWrapper(HFLM):
 
 
 class LMEvalModelGenWrapper(LM):
-
     def __init__(
         self,
         outputs_path="",
@@ -155,7 +168,7 @@ class LMEvalModelGenWrapper(LM):
 
     def generate_until(self, requests, disable_tqdm: bool = False):
         resps = [" "] * len(requests)
-        with open(self.outputs_path, "r") as outputs_file:
+        with open(self.outputs_path) as outputs_file:
             self.outputs = outputs_file.read().strip().rstrip(self.eor).split(self.eor)
 
         resps = self.outputs
@@ -164,13 +177,13 @@ class LMEvalModelGenWrapper(LM):
             raise ValueError(f"Outputs len - {len(self.outputs)}, Requests len - {len(requests)}. Did you set --limit?")
 
         if self.limit is not None:
-            self.outputs = self.outputs[0:self.limit]
+            self.outputs = self.outputs[0 : self.limit]
             eval_logger.info(f"Sliced outputs to len {self.outputs}; limit set to {self.limit}")
 
-        until_tokens = [request.args[1]['until'] for request in requests]
+        until_tokens = [request.args[1]["until"] for request in requests]
 
         res = []
-        for resp, tokens in zip(resps, until_tokens):
+        for resp, tokens in zip(resps, until_tokens, strict=False):
             resp_candidates = []
             s = ""
             for until_token in tokens:

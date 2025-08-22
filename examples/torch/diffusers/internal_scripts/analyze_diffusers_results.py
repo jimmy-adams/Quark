@@ -3,19 +3,22 @@
 # SPDX-License-Identifier: MIT
 #
 
-import os
-import csv
 import argparse
+import csv
+import os
+
 import pandas as pd
 from tabulate import tabulate
+
 
 def check_file_exists(file_path, desc):
     if not os.path.exists(file_path) or os.path.getsize(file_path) == 0:
         raise FileNotFoundError(f"{desc} must exist and non-empty.")
 
+
 def extract_values(log_file):
     values = {"clip_score": None, "fid": None}
-    with open(log_file, 'r') as file:
+    with open(log_file) as file:
         for line in file:
             if "clip_score:" in line:
                 values["clip_score"] = round(float(line.split("clip_score:")[1].strip()), 4)
@@ -24,6 +27,7 @@ def extract_values(log_file):
     if values["clip_score"] is None or values["fid"] is None:
         return "error", values
     return "extracted", values
+
 
 def compare_values(extracted_values, golden_values):
     results = {}
@@ -38,13 +42,9 @@ def compare_values(extracted_values, golden_values):
                 results[key] = f"golden {golden_values[key]} current {extracted_values[key]} -> {diff_ratio:.4f}"
     return results
 
+
 def generate_markdown(results):
-    data = {
-        "": ["clip_score", "fid"],
-        "passed": ["", ""],
-        "failed": ["", ""],
-        "error": ["", ""]
-    }
+    data = {"": ["clip_score", "fid"], "passed": ["", ""], "failed": ["", ""], "error": ["", ""]}
 
     for key, value in results.items():
         if value == "1":
@@ -56,6 +56,7 @@ def generate_markdown(results):
 
     df = pd.DataFrame(data)
     return tabulate(df, headers="keys", tablefmt="pipe", showindex=False)
+
 
 def main():
     parser = argparse.ArgumentParser(description="Process log and golden files.")
@@ -73,11 +74,11 @@ def main():
     # Extract values from log file
     status, extracted_values = extract_values(log_file)
     if status == "error":
-        results = {key: "not found" for key in extracted_values}
+        results = dict.fromkeys(extracted_values, "not found")
     else:
         # Check golden file
         check_file_exists(args.golden_file, "golden_file")
-        with open(args.golden_file, 'r') as file:
+        with open(args.golden_file) as file:
             reader = csv.DictReader(file)
             headers = reader.fieldnames
             golden_values = next(reader)
@@ -95,17 +96,18 @@ def main():
 
     # Save markdown output to a file in the output_dir
     markdown_file_path = os.path.join(args.output_dir, "result.md")
-    with open(markdown_file_path, 'w') as md_file:
+    with open(markdown_file_path, "w") as md_file:
         md_file.write(markdown_output)
 
     print(f"Markdown output saved to {markdown_file_path}")
 
     # Export to CSV if needed
     if args.export_csv:
-        with open(args.export_csv, 'w', newline='') as file:
+        with open(args.export_csv, "w", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(headers)
             writer.writerow([extracted_values[header] for header in headers])
+
 
 if __name__ == "__main__":
     main()

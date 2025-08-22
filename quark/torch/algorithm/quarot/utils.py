@@ -1,4 +1,3 @@
-# coding=utf-8
 # Copyright (c) Meta Platforms, Inc. and affiliates.
 # All rights reserved.
 #
@@ -12,25 +11,23 @@
 # SPDX-License-Identifier: MIT
 
 import math
+from typing import Any, Callable, Optional, Tuple
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
-from typing import Callable, Any, Tuple, Optional
-
 from scipy.linalg import hadamard
 
-from quark.torch.algorithm.rotation.rotation_utils import rotate_with_size, get_rotation_matrix
-from quark.torch.algorithm.rotation.hadamard import matmul_hadU, _get_hadamard_K
-from quark.torch.algorithm.quarot.monkeypatch import add_wrapper_after_function_call_in_method
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.algorithm.quarot.monkeypatch import add_wrapper_after_function_call_in_method
+from quark.torch.algorithm.rotation.hadamard import _get_hadamard_K, matmul_hadU
+from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix, rotate_with_size
 
 logger = ScreenLogger(__name__)
 
 
 def hadamard_transform(x: torch.Tensor) -> torch.Tensor:
-    """ Applies Hadamard transform to x (without dividing by sqrt n). Ideally should be replaced by a hardware
+    """Applies Hadamard transform to x (without dividing by sqrt n). Ideally should be replaced by a hardware
     optimized kernel, since Hadamard transforms can in theory be done much faster than general matrix multiplications.
 
     Code from: https://github.com/Dao-AILab/fast-hadamard-transform/blob/master/fast_hadamard_transform/fast_hadamard_transform_interface.py
@@ -48,19 +45,19 @@ def hadamard_transform(x: torch.Tensor) -> torch.Tensor:
 
 
 def hadamard_multiply(x: torch.Tensor) -> torch.Tensor:
-    """ Applies hadamard transform to x with dividing by sqrt n """
+    """Applies hadamard transform to x with dividing by sqrt n"""
     dtype = x.dtype
     return (hadamard_transform(x.float()) / math.sqrt(x.shape[-1])).to(dtype)
 
 
 class QKRotation(nn.Module):
-    """ Performs R3 rotation after RoPE of both Q and K, but does not do K quantization"""
+    """Performs R3 rotation after RoPE of both Q and K, but does not do K quantization"""
 
     def __init__(self, func: Callable[..., Any]):
         super().__init__()
         self.func = func
 
-    def forward(self, *args: Any, **kwargs: Any) -> Tuple[torch.Tensor, torch.Tensor]:
+    def forward(self, *args: Any, **kwargs: Any) -> tuple[torch.Tensor, torch.Tensor]:
         q, k = self.func(*args, **kwargs)
         q = hadamard_multiply(q)
         k = hadamard_multiply(k)
@@ -92,7 +89,7 @@ class InputRotationWrapper(nn.Module):
     but before the forward pass of the module
     """
 
-    def __init__(self, module: nn.Module, rotation_size: Optional[int] = None):
+    def __init__(self, module: nn.Module, rotation_size: int | None = None):
         super().__init__()
         self.module = module
 

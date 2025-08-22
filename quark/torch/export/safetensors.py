@@ -3,14 +3,21 @@
 # SPDX-License-Identifier: MIT
 #
 
-from pathlib import Path
-from typing import Optional, Dict, Union, TYPE_CHECKING
-import torch
 import json
+from pathlib import Path
+from typing import TYPE_CHECKING, Dict, Optional, Union
+
+import torch
 from torch import nn
+
+from quark.shares.utils.import_utils import is_accelerate_available, is_safetensors_available, is_transformers_available
 from quark.shares.utils.log import ScreenLogger
-from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available, is_safetensors_available
-from quark.torch.export.utils import _build_quantized_model, _untie_parameters, _handle_multi_device_loading, _convert_quantized_model
+from quark.torch.export.utils import (
+    _build_quantized_model,
+    _convert_quantized_model,
+    _handle_multi_device_loading,
+    _untie_parameters,
+)
 
 if TYPE_CHECKING and is_transformers_available():
     from transformers import PreTrainedModel, PreTrainedTokenizer  # type: ignore[attr-defined]
@@ -23,12 +30,12 @@ SAFE_WEIGHTS_INDEX_NAME = "model.safetensors.index.json"
 logger = ScreenLogger(__name__)
 
 
-def export_hf_model(model: "PreTrainedModel",
-                    export_dir: Union[str, Path],
-                    tokenizer: Optional["PreTrainedTokenizer"] = None) -> None:
-    '''
+def export_hf_model(
+    model: "PreTrainedModel", export_dir: Union[str, Path], tokenizer: Optional["PreTrainedTokenizer"] = None
+) -> None:
+    """
     This function is used to export models in Hugging Face safetensors format.
-    '''
+    """
 
     logger.info("Start exporting huggingface_format quantized model ...")
     # Save model to safetensors.
@@ -42,12 +49,13 @@ def export_hf_model(model: "PreTrainedModel",
 
 
 def import_hf_model(
-        model_importer: "ModelImporter",  # type: ignore [name-defined]
-        model: nn.Module,
-        model_info_dir: str) -> nn.Module:
-    '''
+    model_importer: "ModelImporter",  # type: ignore [name-defined]
+    model: nn.Module,
+    model_info_dir: str,
+) -> nn.Module:
+    """
     Load the model file, perform preprocessing and post-processing, load weights into the model.
-    '''
+    """
     if not is_safetensors_available():
         raise ImportError(
             "The function `import_hf_model` requires the package `safetensors` to be installed, but it was not found. Please install `safetensors`."
@@ -84,11 +92,11 @@ def import_hf_model(
     return model
 
 
-def _load_weights_from_safetensors(model_info_dir: str) -> Dict[str, torch.Tensor]:
-    '''
+def _load_weights_from_safetensors(model_info_dir: str) -> dict[str, torch.Tensor]:
+    """
     Load the state dict from safetensor file with safetensors.torch.load_file, possibly from multiple safetensors files in case of sharded model.
-    '''
-    model_state_dict: Dict[str, torch.Tensor] = {}
+    """
+    model_state_dict: dict[str, torch.Tensor] = {}
     safetensors_dir = Path(model_info_dir)
     safetensors_path = safetensors_dir / SAFE_WEIGHTS_NAME
     safetensors_index_path = safetensors_dir / SAFE_WEIGHTS_INDEX_NAME
@@ -97,7 +105,7 @@ def _load_weights_from_safetensors(model_info_dir: str) -> Dict[str, torch.Tenso
         model_state_dict = load_file(str(safetensors_path))
     elif safetensors_index_path.exists():
         # In this case, the weights are split in several `.safetensors` files.
-        with open(str(safetensors_index_path), "r") as file:
+        with open(str(safetensors_index_path)) as file:
             safetensors_indices = json.load(file)
         safetensors_files = [value for _, value in safetensors_indices["weight_map"].items()]
         safetensors_files = list(set(safetensors_files))

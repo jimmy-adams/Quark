@@ -5,40 +5,47 @@
 """Quark Exporting and Importing API for PyTorch."""
 
 from __future__ import annotations
-import json
-from itertools import chain
-import shutil
-from pathlib import Path
-from typing import Union, List, Dict, Tuple, Optional, Any
+
 import dataclasses
+import json
+import shutil
+import tempfile
 from abc import ABC, abstractmethod
+from itertools import chain
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
 import torch
-import tempfile
 import torch.nn as nn
 from tqdm import tqdm
 
-from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import Config
 
-from quark.torch.utils import setattr_recursive
-from quark.torch.export.main_import.pretrained_config import PretrainedConfig
-from quark.torch.export.config.config import JsonExporterConfig, ExporterConfig
-from quark.torch.quantization.config.type import QuantizationMode
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-
+from quark.shares.utils.import_utils import (
+    is_accelerate_available,
+    is_gguf_available_and_version_0_6_0,
+    is_safetensors_available,
+    is_transformers_available,
+)
+from quark.shares.utils.log import ScreenLogger
+from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.main_export.model_post_process import ModelPostProcessor
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
+from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
-
-from quark.torch.export.safetensors import export_hf_model, import_hf_model
 from quark.torch.export.onnx import convert_model_to_uint4_int4, export_onnx_model_optimization
-from quark.shares.utils.import_utils import is_transformers_available, is_accelerate_available, is_safetensors_available, is_gguf_available_and_version_0_6_0
-from quark.shares.utils.log import ScreenLogger
-from quark.torch.export.safetensors import _load_weights_from_safetensors
-from quark.torch.export.utils import _untie_parameters, _build_quantized_model, _handle_multi_device_loading, _convert_quantized_model
+from quark.torch.export.safetensors import _load_weights_from_safetensors, export_hf_model, import_hf_model
+from quark.torch.export.utils import (
+    _build_quantized_model,
+    _convert_quantized_model,
+    _handle_multi_device_loading,
+    _untie_parameters,
+)
+from quark.torch.quantization.config.type import QuantizationMode
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
+from quark.torch.utils import setattr_recursive
 
 if is_gguf_available_and_version_0_6_0():
     from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf, insert_quant_info_from_gguf
@@ -50,8 +57,13 @@ if is_safetensors_available():
     from safetensors.torch import save_file
 
 __all__ = [
-    "export_safetensors", "export_onnx", "export_gguf", "import_model_from_safetensors", "ModelExporter",
-    "ModelImporter", "save_params"
+    "export_safetensors",
+    "export_onnx",
+    "export_gguf",
+    "import_model_from_safetensors",
+    "ModelExporter",
+    "ModelImporter",
+    "save_params",
 ]
 
 logger = ScreenLogger(__name__)
@@ -85,8 +97,9 @@ class BaseExporter(ABC):
 class SafetensorsExporter(BaseExporter):
     """Base exporter for Safetensors format."""
 
-    def __init__(self, model: torch.nn.Module, output_dir: Path, custom_mode: str, weight_format: str,
-                 pack_method: str) -> None:
+    def __init__(
+        self, model: torch.nn.Module, output_dir: Path, custom_mode: str, weight_format: str, pack_method: str
+    ) -> None:
         super().__init__()
 
         self.model = model
@@ -107,7 +120,7 @@ class SafetensorsExporter(BaseExporter):
             )
 
         # Validate that model has quant_config
-        if getattr(self.model, 'quark_quantized', False) and getattr(self.model, 'quant_config', None) is None:
+        if getattr(self.model, "quark_quantized", False) and getattr(self.model, "quant_config", None) is None:
             raise ValueError("Model must have a 'quant_config' attribute if it is quantized with quark.")
 
         # Validate model type
@@ -116,24 +129,27 @@ class SafetensorsExporter(BaseExporter):
                 "Exporting to safetensors format is currently only supported for Transformers models. Please open an issue."
             )
 
-    def _prepare_quantization_config(self, quant_config: Config, temp_json_config: JsonExporterConfig,
-                                     config_parser: QuantConfigParser) -> Dict[str, Any]:
+    def _prepare_quantization_config(
+        self, quant_config: Config, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
+    ) -> dict[str, Any]:
         """Prepare quantization configuration. To be implemented by subclasses."""
         raise NotImplementedError("Subclasses must implement _prepare_quantization_config")
 
     def _export_impl(self) -> None:
         """Export model to Safetensors format."""
         # Get quant_config from the model
-        quant_config = getattr(self.model, 'quant_config', None)
+        quant_config = getattr(self.model, "quant_config", None)
 
         # Create a copy of the model to avoid modifying the original
         original_config = self.model.config.__dict__.copy()
 
         # Create temporary config objects for processing
-        temp_json_config = JsonExporterConfig(weight_format=self.weight_format,
-                                              pack_method=self.pack_method,
-                                              kv_cache_group=getattr(quant_config, 'kv_cache_group', []),
-                                              min_kv_scale=getattr(quant_config, 'min_kv_scale', 0.0))
+        temp_json_config = JsonExporterConfig(
+            weight_format=self.weight_format,
+            pack_method=self.pack_method,
+            kv_cache_group=getattr(quant_config, "kv_cache_group", []),
+            min_kv_scale=getattr(quant_config, "min_kv_scale", 0.0),
+        )
 
         if quant_config is not None:
             # Parse quantization config
@@ -146,11 +162,12 @@ class SafetensorsExporter(BaseExporter):
             self.model.config.update({"quantization_config": quantization_config_dict})
 
         # Process model for export
-        processor = ModelPostProcessor(self.model,
-                                       temp_json_config,
-                                       custom_mode=self.custom_mode,
-                                       output_quant=quant_config is not None
-                                       and quant_config.global_quant_config.output_tensors is not None)
+        processor = ModelPostProcessor(
+            self.model,
+            temp_json_config,
+            custom_mode=self.custom_mode,
+            output_quant=quant_config is not None and quant_config.global_quant_config.output_tensors is not None,
+        )
         processor.merge_scale()
         processed_model = processor.get_processed_model()
 
@@ -176,8 +193,9 @@ class QuarkSafetensorsExporter(SafetensorsExporter):
         if self.custom_mode != "quark":
             raise ValueError(f"QuarkSafetensorsExporter only supports custom_mode='quark', got {self.custom_mode}.")
 
-    def _prepare_quantization_config(self, quant_config: Config, temp_json_config: JsonExporterConfig,
-                                     config_parser: QuantConfigParser) -> Dict[str, Any]:
+    def _prepare_quantization_config(
+        self, quant_config: Config, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
+    ) -> dict[str, Any]:
         """Prepare quantization configuration for quark mode."""
         quark_quant_config = quant_config.to_dict()
         quantization_config_dict = {}
@@ -203,10 +221,12 @@ class CustomSafetensorsExporter(SafetensorsExporter):
         super()._validate()
         if self.custom_mode not in ["awq", "fp8"]:
             raise ValueError(
-                f"CustomSafetensorsExporter only supports custom_mode in ['awq', 'fp8'], got {self.custom_mode}.")
+                f"CustomSafetensorsExporter only supports custom_mode in ['awq', 'fp8'], got {self.custom_mode}."
+            )
 
-    def _prepare_quantization_config(self, quant_config: Config, temp_json_config: JsonExporterConfig,
-                                     config_parser: QuantConfigParser) -> Dict[str, Any]:
+    def _prepare_quantization_config(
+        self, quant_config: Config, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
+    ) -> dict[str, Any]:
         """Prepare quantization configuration for custom modes (awq, fp8)."""
         quark_quant_config = quant_config.to_dict()
         quantization_config_dict = {}
@@ -232,10 +252,19 @@ class CustomSafetensorsExporter(SafetensorsExporter):
 class OnnxExporter(BaseExporter):
     """Exporter for ONNX format."""
 
-    def __init__(self, model: torch.nn.Module, output_dir: Path, input_args: Tuple[Any,
-                                                                                   ...], opset_version: Optional[int],
-                 input_names: List[str], output_names: List[str], verbose: bool, do_constant_folding: bool,
-                 operator_export_type: torch.onnx.OperatorExportTypes, uint4_int4_flag: bool) -> None:
+    def __init__(
+        self,
+        model: torch.nn.Module,
+        output_dir: Path,
+        input_args: tuple[Any, ...],
+        opset_version: int | None,
+        input_names: list[str],
+        output_names: list[str],
+        verbose: bool,
+        do_constant_folding: bool,
+        operator_export_type: torch.onnx.OperatorExportTypes,
+        uint4_int4_flag: bool,
+    ) -> None:
         super().__init__()
         # Declare attributes that will be set by _export method
 
@@ -270,15 +299,17 @@ class OnnxExporter(BaseExporter):
         onnx_path = self.output_dir / "quark_model.onnx"
 
         # Export to ONNX
-        torch.onnx.export(self.model.eval(),
-                          self.input_args,
-                          str(onnx_path),
-                          verbose=self.verbose,
-                          input_names=self.input_names,
-                          output_names=self.output_names,
-                          opset_version=self.opset_version,
-                          do_constant_folding=self.do_constant_folding,
-                          operator_export_type=self.operator_export_type)
+        torch.onnx.export(
+            self.model.eval(),
+            self.input_args,
+            str(onnx_path),
+            verbose=self.verbose,
+            input_names=self.input_names,
+            output_names=self.output_names,
+            opset_version=self.opset_version,
+            do_constant_folding=self.do_constant_folding,
+            operator_export_type=self.operator_export_type,
+        )
 
         # Handle uint4/int4 conversion if needed
         if self.uint4_int4_flag:
@@ -292,8 +323,9 @@ class OnnxExporter(BaseExporter):
 class GgufExporter(BaseExporter):
     """Exporter for GGUF format."""
 
-    def __init__(self, model: torch.nn.Module, output_dir: Path, model_type: str, tokenizer_path: Union[str,
-                                                                                                        Path]) -> None:
+    def __init__(
+        self, model: torch.nn.Module, output_dir: Path, model_type: str, tokenizer_path: Union[str, Path]
+    ) -> None:
         super().__init__()
 
         self.model = model
@@ -325,7 +357,7 @@ class GgufExporter(BaseExporter):
         temp_quark_dir.mkdir(exist_ok=True)
 
         temp_config = JsonExporterConfig()
-        params_dict: Dict[str, torch.Tensor] = {}
+        params_dict: dict[str, torch.Tensor] = {}
         builder = NativeModelInfoBuilder(model=self.model, config=temp_config)
         info = builder.build_model_info(params_dict)
 
@@ -335,7 +367,7 @@ class GgufExporter(BaseExporter):
             json.dump(info, f, indent=4)
 
         # Handle tensor sharing for safetensors
-        data_ptr_list: List[str] = []
+        data_ptr_list: list[str] = []
         for key, value in params_dict.items():
             if str(value.data_ptr()) in data_ptr_list:
                 params_dict[key] = value.clone()
@@ -353,11 +385,13 @@ class GgufExporter(BaseExporter):
 
         # Convert to GGUF format
         gguf_output_path = self.output_dir / f"{self.model_type}.gguf"
-        convert_exported_model_to_gguf(model_name=self.model_type,
-                                       json_path=json_path,
-                                       safetensor_path=safetensors_path,
-                                       tokenizer_dir=self.actual_tokenizer_path,
-                                       output_file_path=gguf_output_path)
+        convert_exported_model_to_gguf(
+            model_name=self.model_type,
+            json_path=json_path,
+            safetensor_path=safetensors_path,
+            tokenizer_dir=self.actual_tokenizer_path,
+            output_file_path=gguf_output_path,
+        )
 
         # Clean up temporary files
         shutil.rmtree(temp_quark_dir)
@@ -405,14 +439,15 @@ def export_safetensors(
             export_safetensors(model, export_path, custom_mode="quark", weight_format="real_quantized", pack_method="reorder")
     """
     # Get quant_config from the model
-    if getattr(model, 'quark_quantized', False) and getattr(model, 'quant_config', None) is None:
+    if getattr(model, "quark_quantized", False) and getattr(model, "quant_config", None) is None:
         raise ValueError("Model must have a 'quant_config' attribute if it is quantized with quark.")
 
     if custom_mode != "quark":
         logger.warning(
             f"The 'custom_mode' parameter is deprecated and will be removed in version 1.0. "
             f"Currently using custom_mode='{custom_mode}', but only 'quark' mode will be supported in the future. "
-            f"Please migrate to using custom_mode='quark'.")
+            f"Please migrate to using custom_mode='quark'."
+        )
 
     # Choose the appropriate exporter based on custom_mode
     if custom_mode == "quark":
@@ -422,21 +457,23 @@ def export_safetensors(
     else:
         raise ValueError(f"Custom_mode must be one of `quark`, `fp8`, `awq`, got {custom_mode}.")
 
-    exporter = exporter_cls(model=model,
-                            output_dir=Path(output_dir),
-                            custom_mode=custom_mode,
-                            weight_format=weight_format,
-                            pack_method=pack_method)
+    exporter = exporter_cls(
+        model=model,
+        output_dir=Path(output_dir),
+        custom_mode=custom_mode,
+        weight_format=weight_format,
+        pack_method=pack_method,
+    )
     exporter._export()
 
 
 def export_onnx(
     model: torch.nn.Module,
     output_dir: Union[str, Path],
-    input_args: Tuple[Any, ...],
-    opset_version: Optional[int] = None,
-    input_names: List[str] = [],
-    output_names: List[str] = [],
+    input_args: tuple[Any, ...],
+    opset_version: int | None = None,
+    input_names: list[str] = [],
+    output_names: list[str] = [],
     verbose: bool = False,
     do_constant_folding: bool = True,
     operator_export_type: torch.onnx.OperatorExportTypes = torch.onnx.OperatorExportTypes.ONNX,
@@ -470,16 +507,18 @@ def export_onnx(
         Mix quantization of int4/uint4 and int8/uint8 is not supported currently.
         In other words, if the model contains both quantized nodes of uint4/int4 and uint8/int8, this function cannot be used to export the ONNX graph.
     """
-    exporter = OnnxExporter(model=model,
-                            output_dir=Path(output_dir),
-                            input_args=input_args,
-                            opset_version=opset_version,
-                            input_names=input_names,
-                            output_names=output_names,
-                            verbose=verbose,
-                            do_constant_folding=do_constant_folding,
-                            operator_export_type=operator_export_type,
-                            uint4_int4_flag=uint4_int4_flag)
+    exporter = OnnxExporter(
+        model=model,
+        output_dir=Path(output_dir),
+        input_args=input_args,
+        opset_version=opset_version,
+        input_names=input_names,
+        output_names=output_names,
+        verbose=verbose,
+        do_constant_folding=do_constant_folding,
+        operator_export_type=operator_export_type,
+        uint4_int4_flag=uint4_int4_flag,
+    )
     exporter._export()
 
 
@@ -515,10 +554,9 @@ def export_gguf(
             "The function `export_gguf` requires the package `gguf==0.6.0` to be installed, but it was not found. Please install `gguf==0.6.0`."
         )
 
-    exporter = GgufExporter(model=model,
-                            output_dir=Path(output_dir),
-                            model_type=model_type,
-                            tokenizer_path=tokenizer_path)
+    exporter = GgufExporter(
+        model=model, output_dir=Path(output_dir), model_type=model_type, tokenizer_path=tokenizer_path
+    )
     exporter._export()
 
 
@@ -581,7 +619,8 @@ class SafetensorsImporter(BaseImporter):
 
         if original_model_on_meta_device:
             has_non_persistent_buffers = any(
-                len(submodule._non_persistent_buffers_set) > 0 for submodule in self.model.modules())
+                len(submodule._non_persistent_buffers_set) > 0 for submodule in self.model.modules()
+            )
 
             if has_non_persistent_buffers:
                 raise NotImplementedError(
@@ -623,9 +662,9 @@ class SafetensorsImporter(BaseImporter):
         return model
 
 
-def import_model_from_safetensors(model: torch.nn.Module,
-                                  model_dir: str,
-                                  multi_device: bool = False) -> torch.nn.Module:
+def import_model_from_safetensors(
+    model: torch.nn.Module, model_dir: str, multi_device: bool = False
+) -> torch.nn.Module:
     """
     Imports a quantized model from the local directory ``model_dir`` into a non-quantized model ``model``.
 
@@ -656,9 +695,11 @@ class ModelExporter:
     """
 
     def __init__(self, config: ExporterConfig, export_dir: Union[Path, str] = tempfile.gettempdir()) -> None:
-        logger.warning("ModelExporter is deprecated and will be removed in a future version. "
-                       "Please use the new dedicated export functions: export_safetensors(), "
-                       "export_onnx(), export_gguf().")
+        logger.warning(
+            "ModelExporter is deprecated and will be removed in a future version. "
+            "Please use the new dedicated export functions: export_safetensors(), "
+            "export_onnx(), export_gguf()."
+        )
         self.export_dir = Path(export_dir)
         self.export_dir.mkdir(parents=True, exist_ok=True)
         self.config = config
@@ -714,16 +755,14 @@ class ModelExporter:
         self.save_quark_export_model(model)
         self.reset_model(model)
         if self.config.json_export_config.weight_format == "real_quantized":
-            logger.info("quark_format real_quantized model exported to {} successfully.".format(self.export_dir))
+            logger.info(f"quark_format real_quantized model exported to {self.export_dir} successfully.")
         else:
-            logger.info("quark_format fake_quantized model exported to {} successfully.".format(self.export_dir))
+            logger.info(f"quark_format fake_quantized model exported to {self.export_dir} successfully.")
 
-    def get_export_model(self,
-                         model: nn.Module,
-                         quant_config: Config,
-                         custom_mode: str = "quark",
-                         add_export_info_for_hf: bool = True) -> nn.Module:
-        '''
+    def get_export_model(
+        self, model: nn.Module, quant_config: Config, custom_mode: str = "quark", add_export_info_for_hf: bool = True
+    ) -> nn.Module:
+        """
         Merges scales, replaces modules of the quantized model to prepare for export, and add export information in config.json.
 
         Scale merging selects the maximum scale value in specified `weight_group` as the scale for each module in the group.
@@ -741,7 +780,7 @@ class ModelExporter:
             * ``"awq"``: targets AutoAWQ library.
             * ``"fp8"``: targets vLLM-compatible fp8 models.
         :param bool add_export_info_for_hf: Whether to add export info of quark to ``config.json`` when using hf_format_export. When loading the model, we recover the kv_cache in autofp8 format through the weight file, but we need the name of kv_layer, it is very cumbersome to get it from quark's map, it is more reasonable to get it from config. If we find ``kv_scale`` in weight_flie and there is no special kv_layer_name, we will use k_proj,v_proj to recover kv_cache by default.
-        '''
+        """
 
         quark_quant_config = quant_config.to_dict()
         quantization_config_dict = {}
@@ -777,36 +816,40 @@ class ModelExporter:
         model.config.update({"quantization_config": quantization_config_dict})
 
         # Map `QuantLinear` (fake quantization) to `QparamsLinear` ("real" quantization, where weights have low precision).
-        self.processor = ModelPostProcessor(model,
-                                            self.config.json_export_config,
-                                            custom_mode=custom_mode,
-                                            output_quant=quant_config.global_quant_config.output_tensors is not None)
+        self.processor = ModelPostProcessor(
+            model,
+            self.config.json_export_config,
+            custom_mode=custom_mode,
+            output_quant=quant_config.global_quant_config.output_tensors is not None,
+        )
         self.processor.merge_scale()
         model = self.processor.get_processed_model()
         return model
 
     def save_quark_export_model(self, model: nn.Module) -> None:
-        torch.save(model.state_dict(), self.export_dir.joinpath('model_state_dict.pth'))
-        with open(self.export_dir.joinpath('config.json'), 'w') as json_file:
+        torch.save(model.state_dict(), self.export_dir.joinpath("model_state_dict.pth"))
+        with open(self.export_dir.joinpath("config.json"), "w") as json_file:
             json.dump(model.config.to_dict(), json_file, indent=4)
 
     def reset_model(self, model: nn.Module) -> None:
-        '''
+        """
         Restore exported model to freezed Model for inferring, restore config content.
-        '''
+        """
         model.config.__dict__.pop("quantization_config")
         model = self.processor.reset_model()
 
-    def export_onnx_model(self,
-                          model: nn.Module,
-                          input_args: Tuple[Any, ...],
-                          input_names: List[str] = [],
-                          output_names: List[str] = [],
-                          verbose: bool = False,
-                          opset_version: Optional[int] = None,
-                          do_constant_folding: bool = True,
-                          operator_export_type: torch.onnx.OperatorExportTypes = torch.onnx.OperatorExportTypes.ONNX,
-                          uint4_int4_flag: bool = False) -> None:
+    def export_onnx_model(
+        self,
+        model: nn.Module,
+        input_args: tuple[Any, ...],
+        input_names: list[str] = [],
+        output_names: list[str] = [],
+        verbose: bool = False,
+        opset_version: int | None = None,
+        do_constant_folding: bool = True,
+        operator_export_type: torch.onnx.OperatorExportTypes = torch.onnx.OperatorExportTypes.ONNX,
+        uint4_int4_flag: bool = False,
+    ) -> None:
         """
         This function aims to export onnx graph of the quantized PyTorch model.
 
@@ -843,20 +886,22 @@ class ModelExporter:
                 module.disable_observer()
                 module.enable_fake_quant()
         onnx_path = str(self.export_dir / "quark_model.onnx")
-        torch.onnx.export(model.eval(),
-                          input_args,
-                          onnx_path,
-                          verbose=verbose,
-                          input_names=input_names,
-                          output_names=output_names,
-                          opset_version=opset_version,
-                          do_constant_folding=do_constant_folding,
-                          operator_export_type=operator_export_type)
+        torch.onnx.export(
+            model.eval(),
+            input_args,
+            onnx_path,
+            verbose=verbose,
+            input_names=input_names,
+            output_names=output_names,
+            opset_version=opset_version,
+            do_constant_folding=do_constant_folding,
+            operator_export_type=operator_export_type,
+        )
         export_onnx_model_optimization(onnx_path)
         if uint4_int4_flag:
             convert_model_to_uint4_int4(onnx_path)
         else:
-            logger.info("Quantized onnx model exported to {} successfully.".format(onnx_path))
+            logger.info(f"Quantized onnx model exported to {onnx_path} successfully.")
 
     def export_gguf_model(self, model: nn.Module, tokenizer_path: Union[str, Path], model_type: str) -> None:
         """
@@ -902,13 +947,11 @@ class ModelExporter:
         if params_path.exists():
             params_path.unlink()
 
-        logger.info("GGUF quantized model exported to {} successfully.".format(gguf_path))
+        logger.info(f"GGUF quantized model exported to {gguf_path} successfully.")
 
-    def export_safetensors_model(self,
-                                 model: nn.Module,
-                                 quant_config: Config,
-                                 custom_mode: str = "quark",
-                                 **kwargs: Any) -> None:
+    def export_safetensors_model(
+        self, model: nn.Module, quant_config: Config, custom_mode: str = "quark", **kwargs: Any
+    ) -> None:
         """
         Exports the quantized PyTorch model to the safetensors format.
 
@@ -929,10 +972,9 @@ class ModelExporter:
             )
         else:
             # add_export_info_for_hf=True means export info of quark will be added in config.json, see the description of the get_export_model function
-            model = self.get_export_model(model,
-                                          quant_config=quant_config,
-                                          custom_mode=custom_mode,
-                                          add_export_info_for_hf=True)
+            model = self.get_export_model(
+                model, quant_config=quant_config, custom_mode=custom_mode, add_export_info_for_hf=True
+            )
             export_hf_model(model=model, export_dir=self.export_dir, **kwargs)  # type: ignore[arg-type]
 
         # The export_func replaces some of the model's submodules and modifies the contents of the config, so restore them.
@@ -951,7 +993,7 @@ class ModelExporter:
 
         logger.info("Start exporting quantized model from gguf model ...")
 
-        params_dict: Dict[str, torch.Tensor] = {}
+        params_dict: dict[str, torch.Tensor] = {}
         builder = NativeModelInfoBuilder(model=model, config=self.config.json_export_config)
         info = builder.build_model_info(params_dict)
 
@@ -962,7 +1004,7 @@ class ModelExporter:
             json.dump(info, f, indent=4)
 
         # handle tensors shared
-        data_ptr_list: List[str] = []
+        data_ptr_list: list[str] = []
         for key, value in params_dict.items():
             if str(value.data_ptr()) in data_ptr_list:
                 params_dict[key] = value.clone()
@@ -972,17 +1014,19 @@ class ModelExporter:
         params_path = self.export_dir / f"{model_type}_from_gguf.safetensors"
         save_file(params_dict, params_path)
 
-        logger.info("Exported quantized model from gguf model to {} successfully.".format(self.export_dir))
+        logger.info(f"Exported quantized model from gguf model to {self.export_dir} successfully.")
 
 
-def save_params(model: nn.Module,
-                model_type: str,
-                args: Optional[Tuple[Any, ...]] = None,
-                kwargs: Optional[Dict[str, Any]] = None,
-                export_dir: Union[Path, str] = tempfile.gettempdir(),
-                quant_mode: QuantizationMode = QuantizationMode.eager_mode,
-                compressed: bool = False,
-                reorder: bool = True) -> None:
+def save_params(
+    model: nn.Module,
+    model_type: str,
+    args: tuple[Any, ...] | None = None,
+    kwargs: dict[str, Any] | None = None,
+    export_dir: Union[Path, str] = tempfile.gettempdir(),
+    quant_mode: QuantizationMode = QuantizationMode.eager_mode,
+    compressed: bool = False,
+    reorder: bool = True,
+) -> None:
     """
     Save the network architecture or configurations and parameters of the quantized model.
     For eager mode quantization, the model's configurations are stored in json file, and parameters including weight, bias, scale, and zero_point are stored in safetensors file.
@@ -1025,7 +1069,7 @@ def save_params(model: nn.Module,
             raise ImportError(
                 "The function `save_params` with `quant_mode=QuantizationMode.eager_mode` requires the package `safetensors` to be installed, but it was not found. Please install `safetensors`."
             )
-        params_dict: Dict[str, torch.Tensor] = {}
+        params_dict: dict[str, torch.Tensor] = {}
         builder = NativeModelInfoBuilder(model=model, config=JsonExporterConfig())
         info = builder.build_model_info(params_dict, compressed=compressed, reorder=reorder)
         json_path = export_dir / f"{model_type}.json"
@@ -1033,7 +1077,7 @@ def save_params(model: nn.Module,
             json.dump(info, f, indent=4)
 
         # handle tensors shared
-        data_ptr_list: List[str] = []
+        data_ptr_list: list[str] = []
         for key, value in params_dict.items():
             if str(value.data_ptr()) in data_ptr_list:
                 params_dict[key] = value.clone()
@@ -1049,7 +1093,7 @@ def save_params(model: nn.Module,
         exported_model = torch.export.export(model, args, kwargs=kwargs)
         torch.export.save(exported_model, model_file_path)
 
-    logger.info("Parameters of quantized model saved to {} successfully.".format(export_dir))
+    logger.info(f"Parameters of quantized model saved to {export_dir} successfully.")
 
 
 class ModelImporter:
@@ -1065,11 +1109,14 @@ class ModelImporter:
     :param str saved_format: Specifies the format to load from. This can be ``"quark_format"`` or ``"hf_format"`` (or ``"safetensors"``). Defaults to ``"quark_format"``.
     :param bool multi_device: Whether or not to use gpu + cpu mode to import models via "accelerate".
     """
+
     SUPPORTED_FORMATS = ["quark_format", "hf_format", "safetensors"]
 
     def __init__(self, model_info_dir: str, saved_format: str = "quark_format", multi_device: bool = False) -> None:
-        logger.warning("ModelImporter is deprecated and will be removed in a future version. "
-                       "Please use the new dedicated import functions: import_model_from_safetensors().")
+        logger.warning(
+            "ModelImporter is deprecated and will be removed in a future version. "
+            "Please use the new dedicated import functions: import_model_from_safetensors()."
+        )
         self.model_info_dir = model_info_dir
 
         if saved_format not in self.SUPPORTED_FORMATS:
@@ -1090,8 +1137,8 @@ class ModelImporter:
         model_config = PretrainedConfig(pretrained_dir=self.model_info_dir)
         return model_config
 
-    def get_model_state_dict(self) -> Dict[str, Any]:
-        model_state_dict: Dict[str, Any] = torch.load(Path(self.model_info_dir) / "model_state_dict.pth")
+    def get_model_state_dict(self) -> dict[str, Any]:
+        model_state_dict: dict[str, Any] = torch.load(Path(self.model_info_dir) / "model_state_dict.pth")
         return model_state_dict
 
     def import_model_info(self, model: nn.Module) -> nn.Module:
@@ -1159,14 +1206,16 @@ def _map_to_quark(model: nn.Module, quantization_config: Config, pack_method: st
             # for multi_device, hook can offer info.
             if hasattr(float_module, "_hf_hook"):
                 hook = float_module._hf_hook
-                quark_hook = AlignDevicesHook(execution_device=hook.execution_device,
-                                              offload=hook.offload,
-                                              io_same_device=hook.io_same_device,
-                                              weights_map=hook.weights_map,
-                                              offload_buffers=hook.offload_buffers,
-                                              place_submodules=hook.place_submodules,
-                                              skip_keys=hook.skip_keys,
-                                              tied_params_map=hook.tied_params_map)
+                quark_hook = AlignDevicesHook(
+                    execution_device=hook.execution_device,
+                    offload=hook.offload,
+                    io_same_device=hook.io_same_device,
+                    weights_map=hook.weights_map,
+                    offload_buffers=hook.offload_buffers,
+                    place_submodules=hook.place_submodules,
+                    skip_keys=hook.skip_keys,
+                    tied_params_map=hook.tied_params_map,
+                )
                 add_hook_to_module(qparams_linear, quark_hook)
             setattr_recursive(model, op_name, qparams_linear)
             float_module.to("meta")

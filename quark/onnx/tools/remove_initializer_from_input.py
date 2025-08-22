@@ -2,12 +2,14 @@
 # Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-'''
+"""
 Remove initializers from input and upgrdte ir_version if it is blow 4.
-'''
-import onnx
+"""
+
 import argparse
 from argparse import Namespace
+
+import onnx
 
 
 def parse_args() -> Namespace:

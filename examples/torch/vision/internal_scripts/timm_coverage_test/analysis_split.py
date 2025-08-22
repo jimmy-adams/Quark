@@ -4,8 +4,9 @@
 #
 import os
 import sys
+
 # log file path
-log_file = sys.argv[1] if sys.argv[1] is not None else './output.log'
+log_file = sys.argv[1] if sys.argv[1] is not None else "./output.log"
 
 # split key
 split_keyword = "Used arguments:"
@@ -20,7 +21,7 @@ if not os.path.exists(log_file):
 
 total_model_num = 0
 error_model_num = 0
-with open(log_file, 'r') as file:
+with open(log_file) as file:
     content = file.read()
     sections = content.split(split_keyword)
     sections = sections[1:]
@@ -31,7 +32,7 @@ with open(log_file, 'r') as file:
         if successful_condition not in section:
             error_model_num += 1
             output_file = model_name + ".txt"
-            with open(output_file, 'w') as output:
+            with open(output_file, "w") as output:
                 output.write(split_keyword + section)
             print("index: ", error_model_num, "name:", model_name, " save log to:", output_file)
 

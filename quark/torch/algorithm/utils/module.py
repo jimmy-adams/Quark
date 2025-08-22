@@ -4,27 +4,33 @@
 #
 
 from __future__ import annotations
-from typing import Any, Union, Dict, List, Tuple, TypeVar
+
+from functools import reduce
+from typing import Any, Dict, List, Tuple, TypeVar, Union
+
 import torch
 import torch.nn as nn
-from functools import reduce
 
 
-def get_named_linears(module: nn.Module) -> Dict[str, nn.Linear]:
+def get_named_linears(module: nn.Module) -> dict[str, nn.Linear]:
     return {name: m for name, m in module.named_modules() if isinstance(m, nn.Linear)}
 
 
-def get_named_quant_linears(module: nn.Module) -> Dict[str, nn.Linear]:
+def get_named_quant_linears(module: nn.Module) -> dict[str, nn.Linear]:
     from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+
     return {name: m for name, m in module.named_modules() if isinstance(m, QuantLinear)}
 
 
-def get_moe_layers(module: nn.Module) -> Dict[str, nn.Linear]:
+def get_moe_layers(module: nn.Module) -> dict[str, nn.Linear]:
     return {name: m for name, m in module.named_modules() if "MoeBlock" in m.__class__.__name__}
 
 
-NestedStrListTuple = Union[List[Tuple[str, Union[Tuple[str, ...], torch.Tensor], torch.Tensor]],
-                           Tuple[str, Union[Tuple[str, ...], torch.Tensor], torch.Tensor], object]
+NestedStrListTuple = Union[
+    list[tuple[str, Union[tuple[str, ...], torch.Tensor], torch.Tensor]],
+    tuple[str, Union[tuple[str, ...], torch.Tensor], torch.Tensor],
+    object,
+]
 
 
 def append_str_prefix(x: NestedStrListTuple, prefix: str) -> Any:
@@ -56,7 +62,7 @@ def get_dtype(obj: Union[torch.Tensor, nn.Module]) -> torch.dtype:
         raise TypeError("obj must be a torch.Tensor or nn.Module")
 
 
-T = TypeVar('T', torch.Tensor, torch.nn.Module)
+T = TypeVar("T", torch.Tensor, torch.nn.Module)
 
 
 def move_to_device(obj: T, device: torch.device) -> T:
@@ -78,4 +84,4 @@ def get_nested_attr_from_module(obj: nn.Module, attr_path: str) -> Any:
     - The value of the nested attribute.
     """
 
-    return reduce(getattr, attr_path.split('.'), obj)
+    return reduce(getattr, attr_path.split("."), obj)

@@ -3,15 +3,17 @@
 # SPDX-License-Identifier: MIT
 #
 """Quark Quantization Config API for ONNX"""
+
 from __future__ import annotations
+
 from dataclasses import dataclass, field
-from typing import Dict, Any, List, Union, Tuple, Optional
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from onnxruntime.quantization.calibrate import CalibrationMethod
-from onnxruntime.quantization.quant_utils import QuantType, QuantFormat
+from onnxruntime.quantization.quant_utils import QuantFormat, QuantType
 
-from quark.onnx.quant_utils import ExtendedQuantType, ExtendedQuantFormat
 from quark.onnx.calibration import PowerOfTwoMethod
+from quark.onnx.quant_utils import ExtendedQuantFormat, ExtendedQuantType
 
 from .algorithm import AlgoConfig
 
@@ -67,23 +69,24 @@ class QuantizationConfig:
     :param Dict[str, Any] extra_options: Dictionary for additional options. Default is ``{}``.
     :param bool crypto_mode: Flag to enable crypto mode (the model information will be encrypted or hidden). Default is ``False``.
     """
+
     calibrate_method: Union[CalibrationMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax
     quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ
     activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8
     weight_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8
 
-    algorithms: Optional[List[AlgoConfig]] = None
+    algorithms: list[AlgoConfig] | None = None
 
-    input_nodes: List[str] = field(default_factory=list)
-    output_nodes: List[str] = field(default_factory=list)
-    op_types_to_quantize: List[str] = field(default_factory=list)
-    nodes_to_quantize: List[str] = field(default_factory=list)
-    extra_op_types_to_quantize: List[str] = field(default_factory=list)
-    nodes_to_exclude: List[str] = field(default_factory=list)
-    subgraphs_to_exclude: List[Tuple[List[str]]] = field(default_factory=list)
+    input_nodes: list[str] = field(default_factory=list)
+    output_nodes: list[str] = field(default_factory=list)
+    op_types_to_quantize: list[str] = field(default_factory=list)
+    nodes_to_quantize: list[str] = field(default_factory=list)
+    extra_op_types_to_quantize: list[str] = field(default_factory=list)
+    nodes_to_exclude: list[str] = field(default_factory=list)
+    subgraphs_to_exclude: list[tuple[list[str]]] = field(default_factory=list)
 
     specific_tensor_precision: bool = False
-    execution_providers: List[str] = field(default_factory=lambda: ['CPUExecutionProvider'])
+    execution_providers: list[str] = field(default_factory=lambda: ["CPUExecutionProvider"])
 
     per_channel: bool = False
     reduce_range: bool = False
@@ -109,4 +112,4 @@ class QuantizationConfig:
     ignore_warnings: bool = True
     log_severity_level: int = 1
 
-    extra_options: Dict[str, Any] = field(default_factory=dict)
+    extra_options: dict[str, Any] = field(default_factory=dict)

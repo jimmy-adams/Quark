@@ -6,22 +6,22 @@ import argparse
 import os
 import sys
 from pathlib import Path
-from transformers import AutoProcessor
+
 from datasets import load_dataset
+from transformers import AutoProcessor
 
 from quark.torch import LLMTemplate
-from quark.torch.quantization.api import ModelQuantizer
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.api import ModelExporter
+from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+from quark.torch.quantization.api import ModelQuantizer
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from llm_eval.evaluation import ppl_eval
 from llm_utils.data_preparation import get_calib_dataloader
 from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer
-from llm_eval.evaluation import ppl_eval
 
-def main(
-    args: argparse.Namespace
-):
+
+def main(args: argparse.Namespace):
     print(f"Starting quantization of model: {args.model}")
     print(f"Quantization scheme: {args.scheme}")
     if args.algorithm:
@@ -32,7 +32,9 @@ def main(
         print(f"Attention scheme: {args.attention_scheme}")
 
     print("\n[INFO]: Loading model ...")
-    model, _ = get_model(args.model, args.data_type, args.device, args.multi_gpu, args.multi_device, args.model_attn_implementation)
+    model, _ = get_model(
+        args.model, args.data_type, args.device, args.multi_gpu, args.multi_device, args.model_attn_implementation
+    )
 
     model_type = get_model_type(model)
 
@@ -54,20 +56,22 @@ def main(
         scheme=args.scheme,
         algorithm=args.algorithm,
         kv_cache_scheme=args.kv_cache_scheme,
-        attention_scheme=args.attention_scheme
+        attention_scheme=args.attention_scheme,
     )
 
     print("\n[INFO]: Loading the calibration dataset...")
     calib_dataloader = None
     main_device = model.device if args.multi_gpu or args.multi_device else args.device
     if args.scheme == "fp8" or args.algorithm is not None:
-        calib_dataloader = get_calib_dataloader(dataset_name=args.dataset,
-                                                processor=processor if multimodal else None,
-                                                tokenizer=tokenizer,
-                                                batch_size=args.batch_size,
-                                                num_calib_data=args.num_calib_data,
-                                                seqlen=args.seq_len,
-                                                device=main_device)
+        calib_dataloader = get_calib_dataloader(
+            dataset_name=args.dataset,
+            processor=processor if multimodal else None,
+            tokenizer=tokenizer,
+            batch_size=args.batch_size,
+            num_calib_data=args.num_calib_data,
+            seqlen=args.seq_len,
+            device=main_device,
+        )
 
     print("\n[INFO]: Quantizing model ...")
     quantizer = ModelQuantizer(quant_config, args.multi_device)
@@ -83,11 +87,12 @@ def main(
     print("\n[INFO]: Evaluating the quantized model...")
 
     # Prepare test data for perplexity evaluation
-    testdata = load_dataset('wikitext', 'wikitext-2-raw-v1', split='test')
-    testenc = tokenizer("\n\n".join(testdata['text']), return_tensors='pt')
+    testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")
 
     ppl = ppl_eval(quantized_model, testenc, main_device)
     print(f"\n[INFO] Perplexity: {ppl.item()}")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Quantize LLM models using Quark")
@@ -97,33 +102,57 @@ if __name__ == "__main__":
 
     # Argument for device
     parser.add_argument("--device", default="cuda", help="Device to use")
-    parser.add_argument("--multi_gpu", action='store_true')
-    parser.add_argument("--multi_device",
-                        action="store_true",
-                        help="we allow you to use this mode to run a model quantization that exceeds the size of your gpu memory if you use args.multi_gpu and still run into OOM "
-                             "now it only supports the common quantization without algorithms, please note that this can lead to very slow quantization.")
+    parser.add_argument("--multi_gpu", action="store_true")
+    parser.add_argument(
+        "--multi_device",
+        action="store_true",
+        help="we allow you to use this mode to run a model quantization that exceeds the size of your gpu memory if you use args.multi_gpu and still run into OOM "
+        "now it only supports the common quantization without algorithms, please note that this can lead to very slow quantization.",
+    )
     parser.add_argument("--model_attn_implementation", default=None, help="Model attention implementation")
 
     # Argument for calibration dataset
-    parser.add_argument("--dataset", help="Dataset for calibration", default="pileval",
-                        choices=["pileval", "wikitext", "pileval_for_awq_benchmark", "wikitext_for_gptq_benchmark", "HuggingFaceH4/ultrachat_200k", "ScienceQA"])
-    parser.add_argument("--data_type", help="Datatype of the model", default="auto",
-                        choices=["auto", "float16", "bfloat16", "float32"])
+    parser.add_argument(
+        "--dataset",
+        help="Dataset for calibration",
+        default="pileval",
+        choices=[
+            "pileval",
+            "wikitext",
+            "pileval_for_awq_benchmark",
+            "wikitext_for_gptq_benchmark",
+            "HuggingFaceH4/ultrachat_200k",
+            "ScienceQA",
+        ],
+    )
+    parser.add_argument(
+        "--data_type", help="Datatype of the model", default="auto", choices=["auto", "float16", "bfloat16", "float32"]
+    )
     parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
     parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
     parser.add_argument("--num_calib_data", help="Number of samples for calibration.", type=int, default=512)
 
     # Argument for quantization
-    parser.add_argument("--scheme", default="fp8",
-                        choices=["fp8", "int4_wo_32", "int4_wo_64", "int4_wo_128", "uint4_wo_32", "uint4_wo_64", "uint4_wo_128", "mxfp4", "mxfp6_e3m2", "mxfp6_e2m3"],
-                        help="Quantization scheme")
-    parser.add_argument("--algorithm",
-                        choices=["awq", "gptq", "smoothquant"],
-                        help="Quantization algorithm")
-    parser.add_argument("--kv_cache_scheme", choices=["fp8"],
-                        help="KV cache quantization scheme")
-    parser.add_argument("--attention_scheme", choices=["fp8"],
-                        help="Attention quantization scheme")
+    parser.add_argument(
+        "--scheme",
+        default="fp8",
+        choices=[
+            "fp8",
+            "int4_wo_32",
+            "int4_wo_64",
+            "int4_wo_128",
+            "uint4_wo_32",
+            "uint4_wo_64",
+            "uint4_wo_128",
+            "mxfp4",
+            "mxfp6_e3m2",
+            "mxfp6_e2m3",
+        ],
+        help="Quantization scheme",
+    )
+    parser.add_argument("--algorithm", choices=["awq", "gptq", "smoothquant"], help="Quantization algorithm")
+    parser.add_argument("--kv_cache_scheme", choices=["fp8"], help="KV cache quantization scheme")
+    parser.add_argument("--attention_scheme", choices=["fp8"], help="Attention quantization scheme")
 
     args = parser.parse_args()
 

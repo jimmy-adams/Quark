@@ -3,33 +3,44 @@
 # SPDX-License-Identifier: MIT
 #
 
+from dataclasses import replace
+
 import torch
 import torch.nn as nn
-from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
-from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PlaceholderObserver
-from dataclasses import replace
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import DataLoader, Dataset
 
-from quark.torch.algorithm.awq.scale import scale_fc_fc
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig
 from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device
+from quark.torch.algorithm.awq.scale import scale_fc_fc
 from quark.torch.algorithm.utils.utils import is_attention_module
+from quark.torch.quantization.config.config import (
+    AWQConfig,
+    Config,
+    QuantizationConfig,
+    QuantizationSpec,
+    SmoothQuantConfig,
+)
+from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
+from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, PlaceholderObserver
 
 logger = ScreenLogger(__name__)
 
-INT8_PER_TENSOR_SPEC = QuantizationSpec(dtype=Dtype.int8,
-                                        qscheme=QSchemeType.per_tensor,
-                                        observer_cls=PerTensorMinMaxObserver,
-                                        symmetric=True,
-                                        scale_type=ScaleType.float,
-                                        round_method=RoundType.half_even,
-                                        is_dynamic=False)
+INT8_PER_TENSOR_SPEC = QuantizationSpec(
+    dtype=Dtype.int8,
+    qscheme=QSchemeType.per_tensor,
+    observer_cls=PerTensorMinMaxObserver,
+    symmetric=True,
+    scale_type=ScaleType.float,
+    round_method=RoundType.half_even,
+    is_dynamic=False,
+)
 
-DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC,
-                                                             weight=INT8_PER_TENSOR_SPEC,
-                                                             bias=INT8_PER_TENSOR_SPEC,
-                                                             output_tensors=INT8_PER_TENSOR_SPEC)
+DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(
+    input_tensors=INT8_PER_TENSOR_SPEC,
+    weight=INT8_PER_TENSOR_SPEC,
+    bias=INT8_PER_TENSOR_SPEC,
+    output_tensors=INT8_PER_TENSOR_SPEC,
+)
 
 FLOAT16_SPEC = QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
 
@@ -38,6 +49,7 @@ FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_S
 hidden_size = 32
 num_attention_heads = 16
 num_key_value_heads = 4
+
 
 class SimpleLMAttention(nn.Module):
     def __init__(self):
@@ -72,7 +84,6 @@ class SimpleLMAttention(nn.Module):
 
 def test_gqa_smoothquant():
     class MyDataset(Dataset):
-
         def __init__(self):
             return
 
@@ -113,7 +124,6 @@ def test_gqa_smoothquant():
 
 def test_gqa_awq():
     class MyDataset(Dataset):
-
         def __init__(self):
             return
 
@@ -151,6 +161,7 @@ def test_gqa_awq():
     assert torch.norm(output_original - output_smooth) < 1e-5
     logger.info("GQA for AWQ is checked valid!")
     torch.cuda.empty_cache()
+
 
 if __name__ == "__main__":
     torch.cuda.empty_cache()

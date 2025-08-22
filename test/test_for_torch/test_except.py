@@ -1,5 +1,7 @@
 import pytest
+
 from quark.torch.utils.exceptions import AppError, LossError
+
 
 def test_app_error_message_and_str():
     """
@@ -11,6 +13,7 @@ def test_app_error_message_and_str():
     assert str(err) == "Something went wrong"
     # Verify inheritance
     assert isinstance(err, Exception)
+
 
 def test_loss_error_inherits_and_formats_message():
     """
@@ -25,6 +28,7 @@ def test_loss_error_inherits_and_formats_message():
     assert isinstance(err, LossError)
     assert isinstance(err, AppError)
     assert isinstance(err, Exception)
+
 
 def test_raise_loss_error():
     """

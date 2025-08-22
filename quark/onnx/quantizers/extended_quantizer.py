@@ -8,8 +8,7 @@
 # license information.
 # --------------------------------------------------------------------------
 import copy
-from quark.shares.utils.log import ScreenLogger
-from typing import List, Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import onnx
@@ -30,35 +29,36 @@ from onnxruntime.quantization.quant_utils import (
     ms_domain,
 )
 
-from .qdq_quantizer import VitisQDQQuantizer
+from quark.shares.utils.log import ScreenLogger
+
 from ..quant_utils import (
+    BFP_OP_DEFAULT_ATTRS,
+    COP_BFP_OP_NAME,
+    COP_DEQUANT_OP_NAME,
+    COP_DOMAIN,
+    COP_MX_OP_NAME,
+    COP_QUANT_OP_NAME,
+    MX_OP_DEFAULT_ATTRS,
+    ONNX_BFP_QTYPES_LIST,
+    ONNX_FP_QTYPES_LIST,
+    ExtendedQuantType,
     __producer__,
     __version__,
-    ExtendedQuantType,
-    COP_BFP_OP_NAME,
-    BFP_OP_DEFAULT_ATTRS,
-    COP_MX_OP_NAME,
-    MX_OP_DEFAULT_ATTRS,
-    COP_DOMAIN,
-    COP_QUANT_OP_NAME,
-    COP_DEQUANT_OP_NAME,
-    ONNX_FP_QTYPES_LIST,
-    ONNX_BFP_QTYPES_LIST,
     get_annotate_tensors,
     get_qdq_to_remove,
-    remove_nodes,
-    modified_annotate_input,
     get_tensor_type_from_qType,
+    modified_annotate_input,
+    remove_nodes,
 )
-from ..registry import CreateNPUCnnQDQQuantizer
 from ..refine import align_quantize_info
+from ..registry import CreateNPUCnnQDQQuantizer
 from ..simulate_dpu import simulate_transforms
+from .qdq_quantizer import VitisQDQQuantizer
 
 logger = ScreenLogger(__name__)
 
 
 class VitisExtendedQuantizer(VitisQDQQuantizer):
-
     def __init__(
         self,
         model: ModelProto,
@@ -69,12 +69,12 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         weight_qType: Any,
         activation_qType: Any,
         tensors_range: Any,
-        nodes_to_quantize: List[str],
-        nodes_to_exclude: List[str],
-        op_types_to_quantize: List[str],
+        nodes_to_quantize: list[str],
+        nodes_to_exclude: list[str],
+        op_types_to_quantize: list[str],
         calibrate_method: Any,
-        quantized_tensor_type: Dict[Any, Any],
-        extra_options: Optional[Dict[str, Any]] = None,
+        quantized_tensor_type: dict[Any, Any],
+        extra_options: dict[str, Any] | None = None,
     ):
         self.calibrate_method = calibrate_method
         VitisQDQQuantizer.__init__(
@@ -134,7 +134,8 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
 
         self.remove_nodes()
         dq_nodes_to_remove, q_nodes_to_remove, input_node_mapping = get_qdq_to_remove(
-            self.model.model, annotate_tensors)
+            self.model.model, annotate_tensors
+        )
         pruned_model = copy.deepcopy(self.model)
         modified_annotate_input(pruned_model.model, input_node_mapping)
         pruned_model.model = remove_nodes(pruned_model.model, dq_nodes_to_remove)
@@ -163,7 +164,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         return self.model.model
 
     def try_replacing_upstream_output(self, upstream_output_name: str, output_name: str) -> bool:
-        '''
+        """
         if (output_name in self.quantization_params.keys() and len(
                 self.model.input_name_to_nodes()[upstream_output_name]) == 1 and
                 not self.model.is_graph_output(upstream_output_name) and
@@ -171,21 +172,24 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             if upstream_output_name in self.tensors_to_quantize:
                 del self.tensors_to_quantize[upstream_output_name]
             return True
-        '''
+        """
         # TODO : Understand the principle here and fix the issue caused by QDQRemovableActivation.
         # As showed at onnxruntime/quantization/operators/activation.py, if activation uses asymmetric,
         # the QDQRemovableActivation remove nodes, which caused the graph broken.
-        if (self.fold_relu and output_name in self.quantization_params
-                and len(self.model.input_name_to_nodes()[upstream_output_name]) == 1
-                and not self.model.is_graph_output(upstream_output_name)
-                and not self.model.is_graph_input(upstream_output_name)):
+        if (
+            self.fold_relu
+            and output_name in self.quantization_params
+            and len(self.model.input_name_to_nodes()[upstream_output_name]) == 1
+            and not self.model.is_graph_output(upstream_output_name)
+            and not self.model.is_graph_input(upstream_output_name)
+        ):
             self.model.replace_output_of_all_nodes(upstream_output_name, output_name)
             if upstream_output_name in self.tensors_to_quantize:
                 del self.tensors_to_quantize[upstream_output_name]
             return True
         return False
 
-    def _fn_name_and_attrs(self, qType: Any) -> tuple[str, Dict[str, Any]]:
+    def _fn_name_and_attrs(self, qType: Any) -> tuple[str, dict[str, Any]]:
         if qType == ExtendedQuantType.QBFP:
             fn_name = COP_BFP_OP_NAME
             fn_attrs = copy.deepcopy(BFP_OP_DEFAULT_ATTRS)
@@ -200,8 +204,16 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                 fn_attrs.update(self.extra_options["MXAttributes"])
         return fn_name, fn_attrs
 
-    def _create_fn_nodes(self, q_input: Any, dq_output: Any, dequant_node_name: str, scale_name: str, zp_name: str,
-                         fn_name: str, fn_attrs: Any) -> None:
+    def _create_fn_nodes(
+        self,
+        q_input: Any,
+        dq_output: Any,
+        dequant_node_name: str,
+        scale_name: str,
+        zp_name: str,
+        fn_name: str,
+        fn_attrs: Any,
+    ) -> None:
         """
         create fix_neuron node
         """
@@ -218,17 +230,18 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
 
         self.model.add_nodes([fix_neuron_node])
 
-    def _create_customqdq_nodes(self,
-                                q_input: Any,
-                                q_output: Any,
-                                quant_node_name: str,
-                                dq_input: Any,
-                                dq_output: Any,
-                                dequant_node_name: str,
-                                scale_name: str,
-                                zp_name: str,
-                                axis: Any = None) -> None:
-
+    def _create_customqdq_nodes(
+        self,
+        q_input: Any,
+        q_output: Any,
+        quant_node_name: str,
+        dq_input: Any,
+        dq_output: Any,
+        dequant_node_name: str,
+        scale_name: str,
+        zp_name: str,
+        axis: Any = None,
+    ) -> None:
         qlinear_node = onnx.helper.make_node(
             COP_QUANT_OP_NAME,
             [q_input, scale_name, zp_name],
@@ -269,7 +282,8 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             if self.opset_version < 13:
                 raise ValueError("Per-Channel support with QDQ format requires onnx opset version 13 or above.")
             q_weight_name, zp_name, scale_name = self.quantize_weight_per_channel(
-                weight_name, zp_type, axis, keep_float_weight=self.add_qdq_pair_to_weight)
+                weight_name, zp_type, axis, keep_float_weight=self.add_qdq_pair_to_weight
+            )
         else:
             q_weight_name, zp_name, scale_name = self.quantize_initializer(
                 weight_proto,
@@ -321,8 +335,11 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             fn_name, fn_attrs = self.fn_name_a, self.fn_attrs_a
             zp_type = self.activation_qType
 
-        if (self.dedicated_qdq_pair and tensor_name in self.tensor_to_its_receiving_nodes
-                and len(self.tensor_to_its_receiving_nodes[tensor_name]) > 1):
+        if (
+            self.dedicated_qdq_pair
+            and tensor_name in self.tensor_to_its_receiving_nodes
+            and len(self.tensor_to_its_receiving_nodes[tensor_name]) > 1
+        ):
             num_dedicated_qdq_pair = len(self.tensor_to_its_receiving_nodes[tensor_name])
             for i in range(num_dedicated_qdq_pair):
                 postfix = f"_{i + 1}"
@@ -331,8 +348,15 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                 quant_node_name_postfix = add_quant_suffix(tensor_name) + postfix
                 dequant_node_name_postfix = add_dequant_suffix(tensor_name) + postfix
                 if zp_type in ONNX_BFP_QTYPES_LIST:
-                    self._create_fn_nodes(tensor_name, tensor_name_dequant_output_postfix, dequant_node_name_postfix,
-                                          scale_name, zp_name, fn_name, fn_attrs)
+                    self._create_fn_nodes(
+                        tensor_name,
+                        tensor_name_dequant_output_postfix,
+                        dequant_node_name_postfix,
+                        scale_name,
+                        zp_name,
+                        fn_name,
+                        fn_attrs,
+                    )
                 else:
                     self._create_customqdq_nodes(
                         tensor_name,
@@ -367,8 +391,9 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                 self.model.replace_input_of_all_nodes(tensor_name, dq_output)
 
             if zp_type in ONNX_BFP_QTYPES_LIST:
-                self._create_fn_nodes(q_input, dq_output, add_dequant_suffix(tensor_name), scale_name, zp_name, fn_name,
-                                      fn_attrs)
+                self._create_fn_nodes(
+                    q_input, dq_output, add_dequant_suffix(tensor_name), scale_name, zp_name, fn_name, fn_attrs
+                )
             else:
                 self._create_customqdq_nodes(
                     q_input,
@@ -392,7 +417,6 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
 
     def _quantize_normal_tensors(self) -> None:
         for tensor_name, tensor_info in self.tensors_to_quantize.copy().items():
-
             if tensor_name in self.quantized_value_map:
                 continue
 
@@ -410,9 +434,10 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                         # clip weight to the range of BFLOAT16 [1.17549435e-38, 3.38953139e38]
                         if np.max(np.abs(weight)) > 3.38953139e38 or np.min(np.abs(weight)) < 1.17549435e-38:
                             original_weight = weight
-                            weight = (np.sign(original_weight) *
-                                      np.clip(np.abs(original_weight), 1.17549435e-38, 3.38953139e38)).astype(
-                                          original_weight.dtype)
+                            weight = (
+                                np.sign(original_weight)
+                                * np.clip(np.abs(original_weight), 1.17549435e-38, 3.38953139e38)
+                            ).astype(original_weight.dtype)
                             logger.info(
                                 f"The original weight of {tensor_name}: {original_weight} has been clipped to new weight: {weight} because it is out of BFLOAT16 boundary."
                             )
@@ -421,9 +446,11 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                     self._add_fn_pair_for_weight(initializer, tensor_info.axis, zp_type)
                 else:
                     if (zp_type is None and self.activation_qType in ONNX_BFP_QTYPES_LIST) or (
-                            zp_type is not None and zp_type in [ExtendedQuantType.QBFP, ExtendedQuantType.QMX]):
-                        self._add_fn_pair_for_activation(tensor_name, '', '',
-                                                         zp_type)  # BFP doesn't need scale and zero point
+                        zp_type is not None and zp_type in [ExtendedQuantType.QBFP, ExtendedQuantType.QMX]
+                    ):
+                        self._add_fn_pair_for_activation(
+                            tensor_name, "", "", zp_type
+                        )  # BFP doesn't need scale and zero point
                         del self.tensors_to_quantize[tensor_name]
                         continue
                     tensor_qparam_initializers = self._make_tensor_scale_zp_initializers(tensor_name)
@@ -459,7 +486,8 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
                     del self.tensors_to_quantize[tensor_name]
 
                     quantized_value = self.quantized_value_map[quant_provider.input_name].get_for_consumer(
-                        quant_provider.node_name)
+                        quant_provider.node_name
+                    )
                     if self.is_input_a_initializer(tensor_name):
                         raise ValueError("Quantization parameter shared mode is not supported for weight yet")
 
@@ -469,8 +497,9 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
 
                     if converted_qparam_inits is None:
                         # Normal case: <producer> --> Q_shared --> DQ_shared --> <consumers>
-                        self._add_fn_pair_for_activation(tensor_name, quantized_value.scale_name,
-                                                         quantized_value.zp_name)
+                        self._add_fn_pair_for_activation(
+                            tensor_name, quantized_value.scale_name, quantized_value.zp_name
+                        )
                     else:
                         # Conversion case: <producer> ---> Q_shared -+-> DQ_shared --> <consumers of original type>
                         #                                            |
@@ -484,7 +513,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
             # Quantize the input
             self.quantize_bias_static(bias_name, bias_info)
             # TODO: Figure out why the program exits on Windows if we don't add a print statement here
-            logger.debug('Adds DQ ops (or Cast) for bias')
+            logger.debug("Adds DQ ops (or Cast) for bias")
             init = find_by_name(bias_name, self.model.initializer())
             self.model.remove_initializer(init)
             quant_value = self.quantized_value_map[bias_name].original

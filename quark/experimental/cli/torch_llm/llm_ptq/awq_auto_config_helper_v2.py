@@ -3,48 +3,48 @@
 # SPDX-License-Identifier: MIT
 #
 
+import argparse
+import json
 import os
 import re
-import json
-import torch
-import argparse
 from operator import add, mul
-from typing import Tuple, Dict, List, Any
+from typing import Any, Dict, List, Tuple
+
+import torch
 
 is_rotation_mode = False
 
 
 def find_nearest_module_name(node: torch.fx.node.Node) -> str:
     module_info: str = ""
-    if 'nn_module_stack' in node.meta.keys():
-        name_info = [value for name, value in node.meta['nn_module_stack'].items()][-1][0]
+    if "nn_module_stack" in node.meta.keys():
+        name_info = [value for name, value in node.meta["nn_module_stack"].items()][-1][0]
         module_info = name_info.replace("L['self'].", "")
-        module_info = re.sub(r'\[(\d+)\]\.', r'.\1.', module_info)
-        module_info = re.sub(r'\[(\d+)\]', r'.\1', module_info)
+        module_info = re.sub(r"\[(\d+)\]\.", r".\1.", module_info)
+        module_info = re.sub(r"\[(\d+)\]", r".\1", module_info)
     return module_info
 
 
-class EasyGraph():
-
+class EasyGraph:
     def __init__(self, model: torch.nn.Module, sample_input: torch.Tensor) -> None:
         self.name_2_module = {}
         for name, module in model.named_modules():
             self.name_2_module[name] = module
-        self.pair_list: Dict[str, List[str]] = {}
-        self.rotation_pair_list: List[List[str]] = []
+        self.pair_list: dict[str, list[str]] = {}
+        self.rotation_pair_list: list[list[str]] = []
 
-        def custom_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]) -> Any:
+        def custom_backend(gm: torch.fx.GraphModule, example_inputs: list[torch.Tensor]) -> Any:
             model_graph = "model_graph"
             if not os.path.exists(model_graph):
                 os.makedirs(model_graph)
             graph_str = gm.print_readable()
-            with open(os.path.join(model_graph, self.model.__class__.__name__ + ".txt"), 'w') as f:
+            with open(os.path.join(model_graph, self.model.__class__.__name__ + ".txt"), "w") as f:
                 f.write(graph_str)
             self.gm = gm
             # ---------------------------------------------------------------------
             # make name convert by param memory address
-            param_dict: Dict[int, str] = {}
-            self.parameters_convert: Dict[str, str] = {}
+            param_dict: dict[int, str] = {}
+            self.parameters_convert: dict[str, str] = {}
 
             for name, module in model.named_modules():
                 for param_name, param in module.named_parameters():
@@ -62,7 +62,7 @@ class EasyGraph():
         torch.compile(model, backend=custom_backend)(sample_input, use_cache=False)
 
     def _is_weight_node(self, node: torch.fx.node.Node) -> bool:
-        return "source_fn_stack" not in node.meta.keys() and node.op == 'get_attr'
+        return "source_fn_stack" not in node.meta.keys() and node.op == "get_attr"
 
     def _check_has_non_linear_sub_node(self, node: torch.fx.node.Node) -> bool:
         node_stack = [node]
@@ -90,13 +90,15 @@ class EasyGraph():
             "mean",
         ]
         node_has_const_parameters = [
-            torch.nn.modules.linear.Linear, torch.nn.modules.normalization.LayerNorm, torch.nn.modules.sparse.Embedding
+            torch.nn.modules.linear.Linear,
+            torch.nn.modules.normalization.LayerNorm,
+            torch.nn.modules.sparse.Embedding,
         ]
         while len(node_stack) > 0:
             tmp_node = node_stack.pop()
             if tmp_node.op == "output":
                 continue
-            node_type = [x for x in tmp_node.meta['source_fn_stack']][-1][-1]
+            node_type = [x for x in tmp_node.meta["source_fn_stack"]][-1][-1]
             if any(keyword is node_type for keyword in node_has_const_parameters):
                 continue
             if any(str(keyword) in str(node_type) for keyword in linear_node_list):
@@ -118,14 +120,14 @@ class EasyGraph():
 
     def get_module_name_by_node(self, node: torch.fx.node.Node) -> Any:
         if "source_fn_stack" in node.meta.keys():
-            module_info = [x for x in node.meta['source_fn_stack']]
+            module_info = [x for x in node.meta["source_fn_stack"]]
             node_name = module_info[-1][0]
             if node_name in self.parameters_convert.keys():
                 return self.parameters_convert[node_name]
-            elif (node_name.lower() + '.weight') in self.parameters_convert.keys():
-                return self.parameters_convert[node_name + '.weight'][:-7]
-            elif (node_name.lower() + '_weight') in self.parameters_convert.keys():
-                return self.parameters_convert[node_name + '.weight'][:-7]
+            elif (node_name.lower() + ".weight") in self.parameters_convert.keys() or (
+                node_name.lower() + "_weight"
+            ) in self.parameters_convert.keys():
+                return self.parameters_convert[node_name + ".weight"][:-7]
             else:
                 return find_nearest_module_name(node)
         else:
@@ -133,14 +135,14 @@ class EasyGraph():
 
     def find_nn_linear(self) -> None:
         for node in self.gm.graph.nodes:
-            if 'source_fn_stack' in node.meta.keys():
-                module_info = [x for x in node.meta['source_fn_stack']]
+            if "source_fn_stack" in node.meta.keys():
+                module_info = [x for x in node.meta["source_fn_stack"]]
                 if module_info[-1][-1] is torch.nn.Linear:
                     args_name_list = node.args
                     module_name = self.get_module_name_by_node(node)
                     self.find_merge_pair(args_name_list[0], [module_name])
 
-    def _add_pair_list(self, node: torch.fx.node.Node, prefix_model: List[str]) -> None:
+    def _add_pair_list(self, node: torch.fx.node.Node, prefix_model: list[str]) -> None:
         global is_rotation_mode
         prefix_model = [*prefix_model]
         module_name = self.get_module_name_by_node(node)
@@ -170,14 +172,24 @@ class EasyGraph():
             else:
                 self.pair_list[module_name].extend(prefix_model)
 
-    def find_merge_pair(self, node: torch.fx.node.Node, prefix_model: List[str]) -> None:
+    def find_merge_pair(self, node: torch.fx.node.Node, prefix_model: list[str]) -> None:
         node_has_const_parameters = [
-            torch.nn.modules.linear.Linear, torch.nn.modules.normalization.LayerNorm, torch.nn.modules.sparse.Embedding
+            torch.nn.modules.linear.Linear,
+            torch.nn.modules.normalization.LayerNorm,
+            torch.nn.modules.sparse.Embedding,
         ]
         node_has_double_input_tensor = [mul, add]
         node_has_double_input_tensor_only_left = [torch.matmul, torch.bmm]
         node_has_one_input_tensor = [
-            "getitem", "expand", "reshape", "contiguous", "transpose", "view", "permute", "to", "chunk"
+            "getitem",
+            "expand",
+            "reshape",
+            "contiguous",
+            "transpose",
+            "view",
+            "permute",
+            "to",
+            "chunk",
         ]
 
         if not isinstance(node, torch.fx.node.Node):
@@ -216,12 +228,12 @@ class EasyGraph():
         model_config_result = "model_config_result"
         if not os.path.exists(model_config_result):
             os.makedirs(model_config_result)
-        with open(os.path.join(model_config_result, args.model_dir.replace('/', '_') + "_v2.json"), 'w') as f:
+        with open(os.path.join(model_config_result, args.model_dir.replace("/", "_") + "_v2.json"), "w") as f:
             f.write(json_str)
 
 
-def format_to_json(data: List[Tuple[str, str, str]]) -> List[Dict[str, str]]:
-    data_dict: Dict[Any, Any] = {}
+def format_to_json(data: list[tuple[str, str, str]]) -> list[dict[str, str]]:
+    data_dict: dict[Any, Any] = {}
     result = []
     for k in data:
         if (k[2], k[1]) not in data_dict.keys():
@@ -229,7 +241,7 @@ def format_to_json(data: List[Tuple[str, str, str]]) -> List[Dict[str, str]]:
         else:
             data_dict[(k[2], k[1])].append(k[0])
 
-    data_dict2: Dict[Any, Any] = {}
+    data_dict2: dict[Any, Any] = {}
 
     for k, v in data_dict.items():
         v.sort()
@@ -247,33 +259,35 @@ def format_to_json(data: List[Tuple[str, str, str]]) -> List[Dict[str, str]]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model_dir",
-                        default="facebook/opt-125m",
-                        help="Specify where the HuggingFace model is. This example support Llama, OPT models")
+    parser.add_argument(
+        "--model_dir",
+        default="facebook/opt-125m",
+        help="Specify where the HuggingFace model is. This example support Llama, OPT models",
+    )
     args = parser.parse_args()
 
-    from transformers import AutoModelForCausalLM, AutoConfig
+    from transformers import AutoConfig, AutoModelForCausalLM
 
-    def get_model(ckpt_path: str,
-                  data_type: str = 'auto',
-                  device: str = "cuda",
-                  multi_gpu: bool = False) -> torch.nn.Module:
+    def get_model(
+        ckpt_path: str, data_type: str = "auto", device: str = "cuda", multi_gpu: bool = False
+    ) -> torch.nn.Module:
         config = AutoConfig.from_pretrained(ckpt_path, trust_remote_code=True)
         config.num_hidden_layers = 2
-        model = AutoModelForCausalLM.from_config(config, trust_remote_code=True,
-                                                 attn_implementation="eager").half().cuda()
+        model = (
+            AutoModelForCausalLM.from_config(config, trust_remote_code=True, attn_implementation="eager").half().cuda()
+        )
         model.eval()
-        assert (isinstance(model, torch.nn.Module))
+        assert isinstance(model, torch.nn.Module)
         return model
 
     def main(args: argparse.Namespace) -> None:
         model = get_model(args.model_dir)
-        device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
+        device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
         input_data = torch.randint(0, 100, [1, 512], dtype=torch.int64).to(device)
         eg = EasyGraph(model, input_data)
         if is_rotation_mode:
             data_dict = format_to_json(eg.rotation_pair_list)  # type: ignore
-            with open('tmp_rotations.json', 'w', encoding='utf-8') as f:
+            with open("tmp_rotations.json", "w", encoding="utf-8") as f:
                 json.dump(data_dict, f, ensure_ascii=False, indent=4)
         eg.dump_json()
 

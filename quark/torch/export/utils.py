@@ -4,26 +4,26 @@
 #
 
 import fnmatch
-from typing import List, Optional, Dict, Any
+from functools import partial
+from typing import Any, Dict, List, Optional
+
 import torch
 import torch.nn as nn
-from torch.distributed._tensor import distribute_tensor, Replicate, DTensor  # type: ignore[attr-defined]
-from functools import partial
+from torch.distributed._tensor import DTensor, Replicate, distribute_tensor  # type: ignore[attr-defined]
 from tqdm import tqdm
 
 from quark.shares.utils.import_utils import is_accelerate_available
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
-from quark.torch.utils import setattr_recursive, getattr_recursive
-from quark.torch.quantization.nn.modules import QuantLinear
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
+from quark.torch.export.main_import.pretrained_config import PretrainedConfig
+from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
+from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.model_transformation import prepare_for_attention_quant
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
-from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
-from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
+from quark.torch.quantization.nn.modules import QuantLinear
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, NonScaledFakeQuantize, ScaledFakeQuantize
+from quark.torch.utils import getattr_recursive, setattr_recursive
 from quark.torch.utils.device import TPDeviceManager, e4m3fn_to_e4m3fnuz
 
 if is_accelerate_available():
@@ -32,22 +32,30 @@ if is_accelerate_available():
 logger = ScreenLogger(__name__)
 
 __all__ = [
-    "preprocess_import_info", "split_params_for_DbrxExperts", "find_patterns_groups", "_build_quantized_model",
-    "_untie_parameters", "_convert_quantized_model", "_handle_multi_device_loading", "_convert_e4m3fn_to_e4m3fnuz"
+    "preprocess_import_info",
+    "split_params_for_DbrxExperts",
+    "find_patterns_groups",
+    "_build_quantized_model",
+    "_untie_parameters",
+    "_convert_quantized_model",
+    "_handle_multi_device_loading",
+    "_convert_e4m3fn_to_e4m3fnuz",
 ]
 
 
-def preprocess_import_info(model_state_dict: Dict[str,
-                                                  torch.Tensor], is_kv_cache: bool, kv_layers_name: Optional[List[str]],
-                           custom_mode: str) -> tuple[Dict[str, Any], bool, Optional[List[str]]]:
-    '''
+def preprocess_import_info(
+    model_state_dict: dict[str, torch.Tensor], is_kv_cache: bool, kv_layers_name: list[str] | None, custom_mode: str
+) -> tuple[dict[str, Any], bool, list[str] | None]:
+    """
     Load model weights, preprocess state_dict for some cases such as dbrx split, fp8 kv_cache, tied_parameter, etc.
-    '''
+    """
     # for dbrx
-    dbrx_experts_groups: List[List[str]] = []
-    dbrx_params_name = [["*ffn.experts.mlp.v1_weight", "*ffn.experts.mlp.v1_weight_scale"],
-                        ["*ffn.experts.mlp.w1_weight", "*ffn.experts.mlp.w1_weight_scale"],
-                        ["*ffn.experts.mlp.w2_weight", "*ffn.experts.mlp.w2_weight_scale"]]
+    dbrx_experts_groups: list[list[str]] = []
+    dbrx_params_name = [
+        ["*ffn.experts.mlp.v1_weight", "*ffn.experts.mlp.v1_weight_scale"],
+        ["*ffn.experts.mlp.w1_weight", "*ffn.experts.mlp.w1_weight_scale"],
+        ["*ffn.experts.mlp.w2_weight", "*ffn.experts.mlp.w2_weight_scale"],
+    ]
 
     params_name = list(model_state_dict.keys())
     dbrx_experts_groups = find_patterns_groups(dbrx_params_name, params_name)
@@ -75,10 +83,10 @@ def preprocess_import_info(model_state_dict: Dict[str,
 
 
 # TODO: Override state_dict, load_state_dict of dbrx func
-def split_params_for_DbrxExperts(model_state_dict: Dict[str, Any], dbrx_experts_groups: List[List[str]]) -> None:
-    '''
+def split_params_for_DbrxExperts(model_state_dict: dict[str, Any], dbrx_experts_groups: list[list[str]]) -> None:
+    """
     The moe part of dbrx needs special treatment, when loading a model, we do some splitting of that model, so the tensor that is loaded in here, needs to be split as well
-    '''
+    """
     params_name = list(model_state_dict.keys())
     for group in dbrx_experts_groups:
         for name in group:
@@ -133,8 +141,8 @@ def split_params_for_DbrxExperts(model_state_dict: Dict[str, Any], dbrx_experts_
         model_state_dict.pop(output_scale_name, None)
 
 
-def find_patterns_groups(patterns: Optional[List[List[str]]], layer_names: List[str]) -> List[List[str]]:
-    pattern_groups: List[List[str]] = []
+def find_patterns_groups(patterns: list[list[str]] | None, layer_names: list[str]) -> list[list[str]]:
+    pattern_groups: list[list[str]] = []
     if patterns is None:
         return pattern_groups
     for pattern in patterns:
@@ -153,8 +161,9 @@ def find_patterns_groups(patterns: Optional[List[List[str]]], layer_names: List[
     return pattern_groups
 
 
-def _build_quantized_model(model: nn.Module, model_config: "PretrainedConfig",
-                           model_state_dict: Dict[str, Any]) -> nn.Module:
+def _build_quantized_model(
+    model: nn.Module, model_config: "PretrainedConfig", model_state_dict: dict[str, Any]
+) -> nn.Module:
     """
     Build quantized model with proper module replacement.
     Equivalent to ModelImporter._build_model.
@@ -167,19 +176,23 @@ def _build_quantized_model(model: nn.Module, model_config: "PretrainedConfig",
     assert custom_mode in ["fp8", "awq", "quark"], f"Unsupported quantization method: {custom_mode}"
 
     is_kv_cache = False
-    model_state_dict, is_kv_cache, kv_layers_name = preprocess_import_info(model_state_dict=model_state_dict,
-                                                                           is_kv_cache=is_kv_cache,
-                                                                           kv_layers_name=model_config.kv_layers_name,
-                                                                           custom_mode=custom_mode)
+    model_state_dict, is_kv_cache, kv_layers_name = preprocess_import_info(
+        model_state_dict=model_state_dict,
+        is_kv_cache=is_kv_cache,
+        kv_layers_name=model_config.kv_layers_name,
+        custom_mode=custom_mode,
+    )
 
     # Parse quantization configuration
     if custom_mode != "quark":
         # For AWQ and FP8 custom modes
         is_bias_quantized = any("bias.scales" in key or "bias_scale" in key for key in model_state_dict.keys())
-        quantization_config = QuantConfigParser.from_custom_config(model_config.quantization_config,
-                                                                   is_bias_quantized=is_bias_quantized,
-                                                                   is_kv_cache=is_kv_cache,
-                                                                   kv_layers_name=kv_layers_name)
+        quantization_config = QuantConfigParser.from_custom_config(
+            model_config.quantization_config,
+            is_bias_quantized=is_bias_quantized,
+            is_kv_cache=is_kv_cache,
+            kv_layers_name=kv_layers_name,
+        )
     else:
         quantization_config = Config.from_dict(model_config.quantization_config)
 
@@ -189,11 +202,9 @@ def _build_quantized_model(model: nn.Module, model_config: "PretrainedConfig",
     # Handle softmax quantization
     if quantization_config.softmax_quant_spec is not None:
         if is_real_quantized_mode:
-            get_quantize = partial(get_real_quantizer,
-                                   quantizer=None,
-                                   reorder=False,
-                                   real_quantized=False,
-                                   float_dtype=torch.float32)
+            get_quantize = partial(
+                get_real_quantizer, quantizer=None, reorder=False, real_quantized=False, float_dtype=torch.float32
+            )
         else:
             get_quantize = FakeQuantizeBase.get_fake_quantize  # type: ignore
         prepare_for_attention_quant(model, quantization_config, get_quantize)
@@ -204,11 +215,13 @@ def _build_quantized_model(model: nn.Module, model_config: "PretrainedConfig",
     if is_real_quantized_mode:
         # TODO: we should not have circular imports.
         from quark.torch.export.api import _map_to_quark
+
         _map_to_quark(
             model,
             quantization_config,
             model_config.pack_method,  # type: ignore[arg-type]
-            custom_mode)
+            custom_mode,
+        )
     else:
         # Handle fake quantization mode
         named_modules = dict(model.named_modules(remove_duplicate=False))
@@ -222,7 +235,7 @@ def _build_quantized_model(model: nn.Module, model_config: "PretrainedConfig",
                     device = float_module.weight.device
 
                 quant_module = QuantLinear.from_float(float_module, layer_quantization_config, device=device)
-                quant_module.register_buffer('export_enabled', torch.tensor([1], dtype=torch.uint8), persistent=False)
+                quant_module.register_buffer("export_enabled", torch.tensor([1], dtype=torch.uint8), persistent=False)
                 setattr_recursive(model, name, quant_module)
 
         # Enable observers and fake quantization for dynamic quantization
@@ -241,11 +254,11 @@ def _build_quantized_model(model: nn.Module, model_config: "PretrainedConfig",
     return model
 
 
-def _untie_parameters(model: nn.Module, model_state_dict: Dict[str, Any]) -> None:
-    '''
+def _untie_parameters(model: nn.Module, model_state_dict: dict[str, Any]) -> None:
+    """
     Some parameters share weights, such as embedding and lm_head, and when exporting with `PretrainedModel.save_pretrained`
     only one of them will be exported, so need to copy the parameters.
-    '''
+    """
     # TODO: Only embedding for now, need to solve other cases, such as encoder-decoder tied
     tied_param_groups = find_tied_parameters(model)
     if len(tied_param_groups) > 0:
@@ -253,8 +266,8 @@ def _untie_parameters(model: nn.Module, model_state_dict: Dict[str, Any]) -> Non
             raise ValueError(
                 f"Your have tied_param_groups: {tied_param_groups}, temporarily does not support the case where tied_param is not 'lm_head and embedding'"
             )
-        missing_key: List[str] = []
-        tied_param_value: Optional[torch.Tensor] = None
+        missing_key: list[str] = []
+        tied_param_value: torch.Tensor | None = None
         for tied_param_name in tied_param_groups[0]:
             if tied_param_name in model_state_dict.keys():
                 tied_param_value = model_state_dict[tied_param_name]
@@ -289,7 +302,7 @@ def _convert_quantized_model(model: nn.Module, model_config: "PretrainedConfig")
     return model
 
 
-def _handle_multi_device_loading(model: nn.Module, checkpoint_weights: Dict[str, torch.Tensor]) -> None:
+def _handle_multi_device_loading(model: nn.Module, checkpoint_weights: dict[str, torch.Tensor]) -> None:
     """
     Handle multi-device loading with accelerate hooks.
     """
@@ -299,7 +312,8 @@ def _handle_multi_device_loading(model: nn.Module, checkpoint_weights: Dict[str,
         if hasattr(module, "_hf_hook") and module._hf_hook.offload is True:
             hook = module._hf_hook
             weight_modules = dict(
-                named_module_tensors(module, include_buffers=False, recurse=False, remove_non_persistent=True))
+                named_module_tensors(module, include_buffers=False, recurse=False, remove_non_persistent=True)
+            )
 
             # If meta, send the value of checkpoint_weight to the hook's "weights_map" and convert the param to meta.
             # unquantized mods like "lm_head", "DeepseekV3RMSNorm" can be done directly like this.
@@ -320,7 +334,8 @@ def _handle_multi_device_loading(model: nn.Module, checkpoint_weights: Dict[str,
                         # how to add kv into weights_map? For OffloadedWeightsLoader and PrefixedDataset, it is not possible to add a k and v.
                         # So scale and zero are buffers that we put directly on the execution_device, while weight is handled by the hook.
                         checkpoint_weights[checkpoint_weights_name] = checkpoint_weights[checkpoint_weights_name].to(
-                            hook.execution_device)
+                            hook.execution_device
+                        )
         torch.cuda.empty_cache()
 
 
@@ -340,18 +355,20 @@ def _convert_e4m3fn_to_e4m3fnuz(model: nn.Module) -> None:
             qparams_linear = getattr_recursive(model, module_name)
             # Use DTensor to speed up the conversion
             placements = [Replicate()]
-            dweight = distribute_tensor(qparams_linear.weight.data.to(torch.float16),
-                                        device_mesh=TPDeviceManager._tp_mesh,
-                                        placements=placements)
-            dwscale = distribute_tensor(qparams_linear.weight_quantizer.scale.data,
-                                        device_mesh=TPDeviceManager._tp_mesh,
-                                        placements=placements)
+            dweight = distribute_tensor(
+                qparams_linear.weight.data.to(torch.float16),
+                device_mesh=TPDeviceManager._tp_mesh,
+                placements=placements,
+            )
+            dwscale = distribute_tensor(
+                qparams_linear.weight_quantizer.scale.data, device_mesh=TPDeviceManager._tp_mesh, placements=placements
+            )
             dweight, dwscale = e4m3fn_to_e4m3fnuz(dweight, dwscale)
 
             # Not always need to copy to CPU, if the GPU memory is enough, this step can be skip to save time.
             if type(dweight) == DTensor and type(dwscale) == DTensor:
-                dweight = dweight.to_local().to('cpu')
-                dwscale = dwscale.to_local().to('cpu')
+                dweight = dweight.to_local().to("cpu")
+                dwscale = dwscale.to_local().to("cpu")
 
             qparams_linear.weight = torch.nn.Parameter(dweight)
             qparams_linear.weight_quantizer.scale = torch.nn.Parameter(dwscale)

@@ -8,8 +8,8 @@
 
 # Gracefully handle package import, as user may not be aware of dependencies.
 try:
-    from abc import ABC, abstractmethod
     import argparse
+    from abc import ABC, abstractmethod
     from typing import ClassVar, Optional
 except ImportError:
     print(
@@ -24,12 +24,10 @@ class BaseQuarkCLICommand(ABC):
     To add a subcommand to Quark CLI, create a class that inherits from this class in its own file,
     and then add it to the list of subcommand parsers in main.py.
     """
+
     allow_unknown_args: ClassVar[bool] = False
 
-    def __init__(self,
-                 parser: argparse.ArgumentParser,
-                 args: argparse.Namespace,
-                 unknown_args: Optional[list] = None):  # type: ignore
+    def __init__(self, parser: argparse.ArgumentParser, args: argparse.Namespace, unknown_args: list | None = None):  # type: ignore
         self.args = args
         self.unknown_args = unknown_args
 
@@ -40,27 +38,27 @@ class BaseQuarkCLICommand(ABC):
     @abstractmethod
     def register_subcommand(parser: argparse.ArgumentParser) -> None:
         """
-Your subcommand class must implement this function, to which you add all the flags required by your subcommand. e.g.
+        Your subcommand class must implement this function, to which you add all the flags required by your subcommand. e.g.
 
-```python
-@staticmethod
-def register_subcommand(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--model_dir", help="Specify where the model is.")
-```
+        ```python
+        @staticmethod
+        def register_subcommand(parser: argparse.ArgumentParser) -> None:
+            parser.add_argument("--model_dir", help="Specify where the model is.")
+        ```
         """
         raise NotImplementedError
 
     @abstractmethod
     def run(self) -> None:
         """
-Your subcommand class must implement this function, where you define what to do when the user executes your subcommand.
-You can access user-provided arguments with `self.args` e.g.
+        Your subcommand class must implement this function, where you define what to do when the user executes your subcommand.
+        You can access user-provided arguments with `self.args` e.g.
 
-```python
-@staticmethod
-def run(self) -> None:
-    args = self.args
+        ```python
+        @staticmethod
+        def run(self) -> None:
+            args = self.args
 
-    print('Loading model from ' + args.model_dir)
+            print('Loading model from ' + args.model_dir)
         """
         raise NotImplementedError

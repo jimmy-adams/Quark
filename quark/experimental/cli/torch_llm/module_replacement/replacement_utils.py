@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: MIT
 #
 import torch
-from transformers.quantizers.base import SequentialLlama4TextExperts
-from transformers.models.llama4.modeling_llama4 import Llama4TextMoe, Llama4TextExperts, Llama4TextConfig
 from accelerate import init_empty_weights
 from accelerate.hooks import AlignDevicesHook, add_hook_to_module
 from accelerate.utils import PrefixedDataset
+from transformers.models.llama4.modeling_llama4 import Llama4TextConfig, Llama4TextExperts, Llama4TextMoe
+from transformers.quantizers.base import SequentialLlama4TextExperts
 
 
 @torch.no_grad()
@@ -49,7 +49,8 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
     # down_proj shape: (num_experts, expert_dim, hidden_size)
     if device == torch.device("meta"):  # data in cpu
         gate_up_weights = old_experts._hf_hook.weights_map[
-            "gate_up_proj"]  # Shape (num_experts, hidden_size, 2*expert_dim)
+            "gate_up_proj"
+        ]  # Shape (num_experts, hidden_size, 2*expert_dim)
         down_weights = old_experts._hf_hook.weights_map["down_proj"]  # Shape (num_experts, expert_dim, hidden_size)
     else:
         gate_up_weights = old_experts.gate_up_proj.data  # Shape (num_experts, hidden_size, 2*expert_dim)
@@ -86,14 +87,16 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
                 dataset.all_keys.append(full_name)
                 dataset.state_dict[full_name] = layer_value[i]
 
-                quark_hook = AlignDevicesHook(execution_device=hook.execution_device,
-                                              offload=hook.offload,
-                                              io_same_device=hook.io_same_device,
-                                              weights_map=prefixed_weights_map,
-                                              offload_buffers=hook.offload_buffers,
-                                              place_submodules=hook.place_submodules,
-                                              skip_keys=hook.skip_keys,
-                                              tied_params_map=hook.tied_params_map)
+                quark_hook = AlignDevicesHook(
+                    execution_device=hook.execution_device,
+                    offload=hook.offload,
+                    io_same_device=hook.io_same_device,
+                    weights_map=prefixed_weights_map,
+                    offload_buffers=hook.offload_buffers,
+                    place_submodules=hook.place_submodules,
+                    skip_keys=hook.skip_keys,
+                    tied_params_map=hook.tied_params_map,
+                )
                 if hasattr(mlp_expert, layer_name):
                     layer = getattr(mlp_expert, layer_name)
                     add_hook_to_module(layer, quark_hook)
@@ -101,13 +104,13 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
                     print(f"Warning: Llama4TextMLP expert {i} missing {layer_name} layer during weight transfer.")
 
         else:
-            if hasattr(mlp_expert, 'gate_proj') and mlp_expert.gate_proj is not None:
+            if hasattr(mlp_expert, "gate_proj") and mlp_expert.gate_proj is not None:
                 mlp_expert.gate_proj.weight = torch.nn.Parameter(gate_w, requires_grad=False).to(device)
 
-            if hasattr(mlp_expert, 'up_proj') and mlp_expert.up_proj is not None:
+            if hasattr(mlp_expert, "up_proj") and mlp_expert.up_proj is not None:
                 mlp_expert.up_proj.weight = torch.nn.Parameter(up_w, requires_grad=False).to(device)
 
-            if hasattr(mlp_expert, 'down_proj') and mlp_expert.down_proj is not None:
+            if hasattr(mlp_expert, "down_proj") and mlp_expert.down_proj is not None:
                 mlp_expert.down_proj.weight = torch.nn.Parameter(down_w, requires_grad=False).to(device)
 
     if device == torch.device("meta"):  # data in cpu

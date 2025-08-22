@@ -13,21 +13,20 @@ import os
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
-project = 'Quark'
-copyright = '2023, Advanced Micro Devices, Inc. All rights reserved'
-author = 'Quark team'
+project = "Quark"
+copyright = "2023, Advanced Micro Devices, Inc. All rights reserved"
+author = "Quark team"
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
 
-extensions = [
-    "recommonmark", "sphinx_markdown_tables"
-]
+extensions = ["recommonmark", "sphinx_markdown_tables"]
 
-html_theme = 'sphinx_pdj_theme'
-html_static_path = ['_static']
+html_theme = "sphinx_pdj_theme"
+html_static_path = ["_static"]
 
 source_suffix = [".rst", ".md"]
+
 
 def get_log_files():
     log_file_names = []
@@ -38,15 +37,17 @@ def get_log_files():
             turn_log_into_md(file, file_name)
     return log_file_names
 
+
 def turn_log_into_md(log_file, file_name):
     if not os.path.exists("docs"):
         os.makedirs("docs")
-    with open(log_file, 'r') as log, open(f"docs/{file_name}.md", 'w') as md:
+    with open(log_file) as log, open(f"docs/{file_name}.md", "w") as md:
         md.write(f"# {file_name}\n")
         for line in log:
             md.write(line)
 
+
 log_file_names = get_log_files()
 html_context = {
-    'log_files': log_file_names,
+    "log_files": log_file_names,
 }

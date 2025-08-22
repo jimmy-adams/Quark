@@ -43,9 +43,7 @@ def get_rocm_device_count() -> int:
     """
     try:
         # Run the rocm-smi command and capture the output
-        result = subprocess.run(
-            ["rocm-smi", "--alldevices"], capture_output=True, text=True
-        )
+        result = subprocess.run(["rocm-smi", "--alldevices"], capture_output=True, text=True)
         output = result.stdout
 
         # Define the regex pattern to match device lines
@@ -109,7 +107,8 @@ def get_gpu_count() -> int:
         gpu_count = get_nvidia_device_count()
     return gpu_count
 
-def get_stride(required_gpus: int, gpu_count: Optional[int] = None) -> int:
+
+def get_stride(required_gpus: int, gpu_count: int | None = None) -> int:
     """Returns the stride based on the required_gpus and gpu_count.
 
     When gpu_count is not specified, the system is queried to fetch GPU count.
@@ -146,14 +145,12 @@ def get_gpu_id_from_runner_name() -> str:
                 "RUNNER_NAME environment variable does not match the expected pattern <HOSTNAME>-<RUNNER_ID_NUMBER>!"
             )
     else:
-        raise RuntimeError(
-            "RUNNER_NAME environment variable not found. Are you running it from Github Actions?"
-        )
+        raise RuntimeError("RUNNER_NAME environment variable not found. Are you running it from Github Actions?")
 
     return gpu_id
 
 
-def generate_gpu_ids(required_gpus: int, stride: Optional[int] = 1) -> List[int]:
+def generate_gpu_ids(required_gpus: int, stride: int | None = 1) -> list[int]:
     """Generate the #required_gpus number of GPU ID values to be set by the caller as CUDA_VISIBLE_DEVICE environment variable.
 
     When there are no GPUs, [] is returned.

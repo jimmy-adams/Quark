@@ -3,37 +3,46 @@
 # SPDX-License-Identifier: MIT
 #
 import types
+from typing import Callable, List, Optional
+
 import torch.fx
 from torch.fx import Node
-from typing import Callable, Optional, List
-from quark.torch.quantization.config.config import Config
-# Graph
-from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module, apply_pre_hw_constrain_passes, _apply_post_hw_powof2_constrain_passes, \
-    apply_post_calib_optimize_passes, select_proper_hw_constrain_passes, fx_model_cross_layer_equalization
-from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
-from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR, STATIC_OPS
-from quark.torch.quantization.graph.processor.processor_utils import propagate_annotation
-from quark.torch.quantization.graph.processor.tag_quant_node import tag_quant_nodes, mask_op_with_no_grad_no_quant
-from quark.torch.quantization.graph.optimization.remove_dropout_node import RemoveDropoutNode
-from quark.torch.quantization.graph.torch_utils import allow_exported_model_train_eval
-from quark.torch.quantization.graph.torch_utils import QUANT_CONV_WITH_BN
+
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.quantization.config.config import Config
+
+# Graph
+from quark.torch.quantization.graph.optimization.model_optimization import (
+    _apply_post_hw_powof2_constrain_passes,
+    apply_post_calib_optimize_passes,
+    apply_pre_hw_constrain_passes,
+    fx_model_cross_layer_equalization,
+    select_proper_hw_constrain_passes,
+    trans_opsfunc_2_quant_module,
+)
+from quark.torch.quantization.graph.optimization.remove_dropout_node import RemoveDropoutNode
+from quark.torch.quantization.graph.processor.insert_quantizer import insert_quantizer
+from quark.torch.quantization.graph.processor.processor_utils import OP_TO_ANNOTATOR, STATIC_OPS, propagate_annotation
+from quark.torch.quantization.graph.processor.tag_quant_node import mask_op_with_no_grad_no_quant, tag_quant_nodes
+from quark.torch.quantization.graph.torch_utils import QUANT_CONV_WITH_BN, allow_exported_model_train_eval
+
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
 # from quark.torch.quantization.config.config import QuantizationConfig
 logger = ScreenLogger(__name__)
 
-global_post_quant_hw_constrain_func: Callable[[torch.fx.GraphModule],
-                                              torch.fx.GraphModule] = _apply_post_hw_powof2_constrain_passes
+global_post_quant_hw_constrain_func: Callable[[torch.fx.GraphModule], torch.fx.GraphModule] = (
+    _apply_post_hw_powof2_constrain_passes
+)
 
 
 # befor quant (befor inset the quantizer)
-def _pre_quant_optimize(model: torch.fx.GraphModule,
-                        hw_constrain: bool = True,
-                        cle_algo: bool = False) -> torch.fx.GraphModule:
-    '''
+def _pre_quant_optimize(
+    model: torch.fx.GraphModule, hw_constrain: bool = True, cle_algo: bool = False
+) -> torch.fx.GraphModule:
+    """
     NOTE currently
     pre_quant_optimize strategy will be performed regardless of pow-of-2 or float scale quant.
-    '''
+    """
     model = trans_opsfunc_2_quant_module(model)
     if hw_constrain:
         model = apply_pre_hw_constrain_passes(model=model)
@@ -44,11 +53,11 @@ def _pre_quant_optimize(model: torch.fx.GraphModule,
 
 # After quant (After Calibration(PTQ) and befor the QAT)
 def post_calib_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
-    '''
+    """
     Mainly user for bias is INT32 quant case,
     if bias is int32 quant, the bias_scale = weight_scale * input_activation_scale
     NOTE: this strategy will be performed regardless of pow-of-2 or float scale quant.
-    '''
+    """
     if hw_constrain:
         model = apply_post_calib_optimize_passes(model)
     model = _bound_inner_function(model)
@@ -57,14 +66,14 @@ def post_calib_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) 
 
 # After the QAT/PTQ, the weight/bias/scale will not update further, before export to onnx
 def post_quant_optimize(model: torch.fx.GraphModule, hw_constrain: bool = True) -> torch.fx.GraphModule:
-    '''
+    """
     Different quant config should have different quant optimize strategy to adapt different hardware backend.
     for example:
     if XINT8: # (w & bias: int8 pow2, a: int8/uint8: pow2)
         model = apply_pow_int8_post_calib_optimize_passes(model)
     elif float_scale_quant:
         model = apply_float_scale_post_calib_optimize_passes(model)
-    '''
+    """
     logger.warning("Only after calibration/training and before convert to Onnx model, can use post_quant_optimize()")
     global global_post_quant_hw_constrain_func
     if hw_constrain:
@@ -78,9 +87,9 @@ def _bound_inner_function(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
     return model
 
 
-def annotate(model: torch.fx.GraphModule,
-             config: Config,
-             filter_fn: Optional[Callable[[Node], bool]] = None) -> torch.fx.GraphModule:
+def annotate(
+    model: torch.fx.GraphModule, config: Config, filter_fn: Callable[[Node], bool] | None = None
+) -> torch.fx.GraphModule:
     if config.global_quant_config is None:
         return model
     for op in STATIC_OPS:
@@ -90,28 +99,28 @@ def annotate(model: torch.fx.GraphModule,
 
 
 def freeze_model(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
-    '''
+    """
     After quantization, we need to export model (e.g onnx, torch.export),
     we regard the users will not need further calibration, training, optimization.
     TODO: (haoliang) move to another folder
-    '''
+    """
     # 1 if find model type in QUANT_CONV_WITH_BN, then merge bn to conv, let the forward like a naive conv
     for module in model.modules():
         if isinstance(module, QUANT_CONV_WITH_BN):
             module.merge_bn_to_conv()
     # 2 if find dropout layer, delete them
     model = RemoveDropoutNode().apply(model)
-    logger.info('Freeze quantized torch.fx.GraphModule ')
+    logger.info("Freeze quantized torch.fx.GraphModule ")
     return model
 
 
-def mark_exclude_nodes(model: torch.fx.GraphModule) -> List[str]:
+def mark_exclude_nodes(model: torch.fx.GraphModule) -> list[str]:
     """
     tag the node to specify where to start quant and where to end quant.
     """
     tag_quant_nodes(model)
     mask_op_with_no_grad_no_quant(model=model)
-    skip_quant_node_name = [x for x in model.graph.nodes if x.meta['skip_quant']]
+    skip_quant_node_name = [x for x in model.graph.nodes if x.meta["skip_quant"]]
     return skip_quant_node_name
 
 

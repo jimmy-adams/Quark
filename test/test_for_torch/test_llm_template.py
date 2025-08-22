@@ -5,18 +5,28 @@
 
 import pytest
 import torch.nn as nn
+
 from quark.torch import LLMTemplate
-from quark.torch.quantization.config.config import (Config, QuantizationConfig, AWQConfig, GPTQConfig,
-                                                    SmoothQuantConfig, Int4PerGroupSpec, Int8PerTensorSpec)
+from quark.torch.quantization.config.config import (
+    AWQConfig,
+    Config,
+    GPTQConfig,
+    Int4PerGroupSpec,
+    Int8PerTensorSpec,
+    QuantizationConfig,
+    SmoothQuantConfig,
+)
 from quark.torch.quantization.config.type import Dtype
 
 
 def test_llm_template_basic_initialization():
     """Test LLMTemplate basic initialization"""
-    template = LLMTemplate(model_type="test_model",
-                           kv_layers_name=["*k_proj", "*v_proj"],
-                           q_layer_name="*q_proj",
-                           exclude_layers_name=["lm_head"])
+    template = LLMTemplate(
+        model_type="test_model",
+        kv_layers_name=["*k_proj", "*v_proj"],
+        q_layer_name="*q_proj",
+        exclude_layers_name=["lm_head"],
+    )
 
     assert template.model_type == "test_model"
     assert template.kv_layers_name == ["*k_proj", "*v_proj"]
@@ -32,10 +42,12 @@ def test_register_template_method():
     initial_count = len(LLMTemplate._templates)
 
     # Create a template
-    test_template = LLMTemplate(model_type="test_register_template",
-                                kv_layers_name=["*k_proj", "*v_proj"],
-                                q_layer_name="*q_proj",
-                                exclude_layers_name=["lm_head"])
+    test_template = LLMTemplate(
+        model_type="test_register_template",
+        kv_layers_name=["*k_proj", "*v_proj"],
+        q_layer_name="*q_proj",
+        exclude_layers_name=["lm_head"],
+    )
 
     # Should not be registered yet
     assert "test_register_template" not in LLMTemplate._templates
@@ -87,15 +99,31 @@ def test_supported_schemes():
     """Test all supported quantization schemes"""
     template = LLMTemplate.get("llama")
     expected_schemes = [
-        "fp8", "int4_wo_32", "int4_wo_64", "int4_wo_128", "uint4_wo_32", "uint4_wo_64", "uint4_wo_128", "mxfp4",
-        "mxfp6_e3m2", "mxfp6_e2m3"
+        "fp8",
+        "int4_wo_32",
+        "int4_wo_64",
+        "int4_wo_128",
+        "uint4_wo_32",
+        "uint4_wo_64",
+        "uint4_wo_128",
+        "mxfp4",
+        "mxfp6_e3m2",
+        "mxfp6_e2m3",
     ]
     assert sorted(LLMTemplate._SUPPORTED_SCHEMES) == sorted(expected_schemes)
 
     # Test actually supported schemes in implementation
     working_schemes = [
-        "int4_wo_32", "int4_wo_64", "int4_wo_128", "uint4_wo_32", "uint4_wo_64", "uint4_wo_128", "fp8", "mxfp4",
-        "mxfp6_e3m2", "mxfp6_e2m3"
+        "int4_wo_32",
+        "int4_wo_64",
+        "int4_wo_128",
+        "uint4_wo_32",
+        "uint4_wo_64",
+        "uint4_wo_128",
+        "fp8",
+        "mxfp4",
+        "mxfp6_e3m2",
+        "mxfp6_e2m3",
     ]
     for scheme in working_schemes:
         config = template.get_config(scheme)
@@ -333,13 +361,15 @@ def test_full_feature_combination():
 
     layer_type_config = {nn.Linear: "int4_wo_64"}
 
-    config = template.get_config(scheme="fp8",
-                                 algorithm="awq",
-                                 kv_cache_scheme="fp8",
-                                 attention_scheme="fp8",
-                                 layer_config=per_layer_config,
-                                 layer_type_config=layer_type_config,
-                                 exclude_layers=["*.mlp.gate_proj"])
+    config = template.get_config(
+        scheme="fp8",
+        algorithm="awq",
+        kv_cache_scheme="fp8",
+        attention_scheme="fp8",
+        layer_config=per_layer_config,
+        layer_type_config=layer_type_config,
+        exclude_layers=["*.mlp.gate_proj"],
+    )
 
     assert isinstance(config, Config)
     assert config.global_quant_config.weight.dtype == Dtype.fp8_e4m3
@@ -362,14 +392,16 @@ def test_with_llm_template_all_params():
 
     layer_type_config = {nn.Linear: "uint4_wo_128"}
 
-    config = Config.with_llm_template(template=template,
-                                      scheme="fp8",
-                                      algorithm="awq",
-                                      kv_cache_scheme="fp8",
-                                      attention_scheme="fp8",
-                                      layer_config=per_layer_config,
-                                      layer_type_config=layer_type_config,
-                                      exclude_layers=["*.mlp.gate_proj"])
+    config = Config.with_llm_template(
+        template=template,
+        scheme="fp8",
+        algorithm="awq",
+        kv_cache_scheme="fp8",
+        attention_scheme="fp8",
+        layer_config=per_layer_config,
+        layer_type_config=layer_type_config,
+        exclude_layers=["*.mlp.gate_proj"],
+    )
 
     assert isinstance(config, Config)
     assert config.global_quant_config.weight.dtype == Dtype.fp8_e4m3
@@ -386,8 +418,26 @@ def test_with_llm_template_all_params():
 def test_builtin_templates_exist():
     """Test that all expected built-in templates exist"""
     expected_models = [
-        "llama", "mllama", "opt", "qwen2moe", "qwen2", "qwen", "chatglm", "phi3", "phi", "mistral", "mixtral", "gptj",
-        "grok", "cohere", "dbrx", "deepseekv2v3", "deepseek", "olmo", "gemma2", "instella"
+        "llama",
+        "mllama",
+        "opt",
+        "qwen2moe",
+        "qwen2",
+        "qwen",
+        "chatglm",
+        "phi3",
+        "phi",
+        "mistral",
+        "mixtral",
+        "gptj",
+        "grok",
+        "cohere",
+        "dbrx",
+        "deepseekv2v3",
+        "deepseek",
+        "olmo",
+        "gemma2",
+        "instella",
     ]
 
     available_models = LLMTemplate.list_available()
@@ -413,13 +463,15 @@ def test_template_with_algorithm_configs():
     custom_gptq = GPTQConfig(name="gptq", block_size=256, inside_layer_modules=["test_module"])
     custom_smoothquant = SmoothQuantConfig(name="smooth", alpha=0.8, scaling_layers=[])
 
-    template = LLMTemplate(model_type="test_custom_algos",
-                           kv_layers_name=["*k_proj"],
-                           q_layer_name="*q_proj",
-                           exclude_layers_name=["lm_head"],
-                           awq_config=custom_awq,
-                           gptq_config=custom_gptq,
-                           smoothquant_config=custom_smoothquant)
+    template = LLMTemplate(
+        model_type="test_custom_algos",
+        kv_layers_name=["*k_proj"],
+        q_layer_name="*q_proj",
+        exclude_layers_name=["lm_head"],
+        awq_config=custom_awq,
+        gptq_config=custom_gptq,
+        smoothquant_config=custom_smoothquant,
+    )
 
     # Test AWQ custom config
     config = template.get_config("int4_wo_128", algorithm="awq")
@@ -436,15 +488,23 @@ def test_template_with_algorithm_configs():
 
 def test_multiple_layers_kv_cache():
     """Test KV cache config with multiple layers"""
-    template = LLMTemplate(model_type="test_multi_kv",
-                           kv_layers_name=["*k_proj", "*v_proj", "*other_proj"],
-                           q_layer_name="*q_proj",
-                           exclude_layers_name=["lm_head"])
+    template = LLMTemplate(
+        model_type="test_multi_kv",
+        kv_layers_name=["*k_proj", "*v_proj", "*other_proj"],
+        q_layer_name="*q_proj",
+        exclude_layers_name=["lm_head"],
+    )
 
-    config = Config(global_quant_config=QuantizationConfig(
-        weight=Int4PerGroupSpec(ch_axis=-1, group_size=32, is_dynamic=False, scale_type="float").to_quantization_spec(),
-        input_tensors=Int4PerGroupSpec(ch_axis=-1, group_size=32, is_dynamic=False,
-                                       scale_type="float").to_quantization_spec()))
+    config = Config(
+        global_quant_config=QuantizationConfig(
+            weight=Int4PerGroupSpec(
+                ch_axis=-1, group_size=32, is_dynamic=False, scale_type="float"
+            ).to_quantization_spec(),
+            input_tensors=Int4PerGroupSpec(
+                ch_axis=-1, group_size=32, is_dynamic=False, scale_type="float"
+            ).to_quantization_spec(),
+        )
+    )
 
     config = template._set_kv_cache_config(config, "fp8")
 
@@ -456,11 +516,9 @@ def test_multiple_layers_kv_cache():
 def test_register_scheme():
     """Test register scheme"""
     template = LLMTemplate.get("llama")
-    quant_spec = Int8PerTensorSpec(observer_method="min_max",
-                                   symmetric=True,
-                                   scale_type="float",
-                                   round_method="half_even",
-                                   is_dynamic=False).to_quantization_spec()
+    quant_spec = Int8PerTensorSpec(
+        observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
+    ).to_quantization_spec()
     template.register_scheme("int8", QuantizationConfig(weight=quant_spec, input_tensors=quant_spec))
     assert "int8" in template._SUPPORTED_SCHEMES
     assert template.get_config("int8") is not None

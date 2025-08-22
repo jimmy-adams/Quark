@@ -5,7 +5,7 @@
 
 # Run it with `python collect_env.py`
 
-from torch.utils.collect_env import get_pretty_env_info, get_pip_packages, run
+from torch.utils.collect_env import get_pip_packages, get_pretty_env_info, run
 
 Additional_PIP_PATTERNS = {
     "accelerate",
@@ -18,6 +18,7 @@ Additional_PIP_PATTERNS = {
     "zstandard",
 }
 
+
 def main():
     # Basic env information for torch
     print("Collecting environment information...")
@@ -26,10 +27,10 @@ def main():
 
     # Additional pip package information for Quark
     pip_version, pip_list_output = get_pip_packages(run, Additional_PIP_PATTERNS)
-    package_list = pip_list_output.split('\n')
+    package_list = pip_list_output.split("\n")
     for package in package_list:
-        print(f'[{pip_version}] {package}')
+        print(f"[{pip_version}] {package}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

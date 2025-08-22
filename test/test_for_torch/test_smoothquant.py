@@ -8,12 +8,13 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
-from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, SmoothQuantConfig
+from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec, SmoothQuantConfig
+from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
 in_feat = 32 * 128
 out_feat = 64 * 128
+
 
 class MySubModule(nn.Module):
     def __init__(self):
@@ -27,6 +28,7 @@ class MySubModule(nn.Module):
         x = self.layer_norm(x)
         x = self.lin1(x)
         return x + y
+
 
 class MyModel(nn.Module):
     def __init__(self):
@@ -42,6 +44,7 @@ class MyModel(nn.Module):
         for layer in self.layers:
             x = layer(x, y=y)
         return x
+
 
 def test_vanilla_nn_module():
     model = MyModel()
@@ -61,7 +64,7 @@ def test_vanilla_nn_module():
         round_method=RoundType.half_even,
         is_dynamic=False,
         ch_axis=None,
-        group_size=None
+        group_size=None,
     )
     global_config = QuantizationConfig(weight=quant_spec, input_tensors=quant_spec)
     quant_config = Config(global_quant_config=global_config, algo_config=[])

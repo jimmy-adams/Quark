@@ -5,11 +5,13 @@
 
 # Wrapper for the "export-onnx" subcommand.
 import argparse
-from quark.experimental.cli import base_cli
-import timm
-import torch
 import sys
 from pathlib import Path
+
+import timm
+import torch
+
+from quark.experimental.cli import base_cli
 
 
 class ExportONNX_CLI(base_cli.BaseQuarkCLICommand):
@@ -37,7 +39,7 @@ class ExportONNX_CLI(base_cli.BaseQuarkCLICommand):
 
         batch_size = 1
         torch.manual_seed(42)
-        dummy_input = torch.randn((batch_size, ) + tuple(data_config['input_size'])).to(device)
+        dummy_input = torch.randn((batch_size,) + tuple(data_config["input_size"])).to(device)
 
         out_dir = Path(args.output_dir)
         if out_dir.exists() is False:
@@ -49,21 +51,16 @@ class ExportONNX_CLI(base_cli.BaseQuarkCLICommand):
 
         output_path = out_dir / f"{model_name}.onnx"
 
-        torch.onnx.export(model,
-                          dummy_input,
-                          output_path,
-                          export_params=True,
-                          do_constant_folding=True,
-                          opset_version=17,
-                          input_names=['input'],
-                          output_names=['output'],
-                          dynamic_axes={
-                              'input': {
-                                  0: 'batch_size'
-                              },
-                              'output': {
-                                  0: 'batch_size'
-                              }
-                          },
-                          verbose=True)
+        torch.onnx.export(
+            model,
+            dummy_input,
+            output_path,
+            export_params=True,
+            do_constant_folding=True,
+            opset_version=17,
+            input_names=["input"],
+            output_names=["output"],
+            dynamic_axes={"input": {0: "batch_size"}, "output": {0: "batch_size"}},
+            verbose=True,
+        )
         print(f"Onnx model is saved at {output_path}")

@@ -4,17 +4,15 @@
 #
 
 import os
-import numpy as np
 from pathlib import Path
-from typing import Union, List, Dict, Optional
+from typing import Dict, List, Optional, Union
 
+import numpy as np
 import onnx
-
 import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
 from quark.onnx.calibration import RandomDataReader
-
 from quark.onnx.quant_utils import create_infer_session_for_onnx_model
 from quark.shares.utils.log import ScreenLogger, log_errors
 
@@ -22,11 +20,13 @@ logger = ScreenLogger(__name__)
 
 
 @log_errors
-def dump_model(model_input: Union[str, Path, onnx.ModelProto],
-               dump_data_reader: Optional[object] = None,
-               random_data_reader_input_shape: Dict[str, List[int]] = {},
-               dump_float: bool = False,
-               output_dir: str = './dump_results') -> None:
+def dump_model(
+    model_input: Union[str, Path, onnx.ModelProto],
+    dump_data_reader: object | None = None,
+    random_data_reader_input_shape: dict[str, list[int]] = {},
+    dump_float: bool = False,
+    output_dir: str = "./dump_results",
+) -> None:
     """
     This function dumps the simulation results of the quantized model,
     including weights and activation results.
@@ -44,19 +44,21 @@ def dump_model(model_input: Union[str, Path, onnx.ModelProto],
     has_fixneuron = False
     for n in model.graph.node:
         if n.op_type == "FixNeuron":
-            fn_node_pos[n.output[0]] = 2**int(n.attribute[1].s)
+            fn_node_pos[n.output[0]] = 2 ** int(n.attribute[1].s)
             has_fixneuron = True
     if not has_fixneuron:
         if not dump_float:
             raise ValueError(
                 "No FixNeuron node detected in the model, the results of the quantized tensor values will not be saved. "
-                "Please use the parameter quant_format=VitisQuantFormat.FixNeuron to quantize the float model.")
+                "Please use the parameter quant_format=VitisQuantFormat.FixNeuron to quantize the float model."
+            )
             return
         else:
             logger.warning(
                 "No FixNeuron node detected in the model, the results of the quantized tensor values will not be saved. "
                 "Please use the parameter quant_format=VitisQuantFormat.FixNeuron to quantize the float model "
-                "if you want to dump the quantized tensor value.")
+                "if you want to dump the quantized tensor value."
+            )
             logger.info("The float output results of each node in the model will be saved. ")
 
     node_output = []
@@ -79,13 +81,12 @@ def dump_model(model_input: Union[str, Path, onnx.ModelProto],
     if isinstance(dump_data_reader, CalibrationDataReader):
         input = dump_data_reader.get_next()
         if not input:
-            raise ValueError("dump_data_reader returned None, "
-                             "please confirm if the dump_data_reader is correct")
+            raise ValueError("dump_data_reader returned None, please confirm if the dump_data_reader is correct")
         else:
             logger.info("Dumping activations and weights...")
             results_outputs = sess.run(None, input)
-            for node, res in zip(node_output, results_outputs):
-                filename = os.path.join(output_dir, node.replace('/', '_'))
+            for node, res in zip(node_output, results_outputs, strict=False):
+                filename = os.path.join(output_dir, node.replace("/", "_"))
                 res = res.flatten()
                 if node in fn_node_pos:
                     res_q = np.round(res * fn_node_pos[node])
@@ -93,8 +94,9 @@ def dump_model(model_input: Union[str, Path, onnx.ModelProto],
                     res_q.astype(np.int8).tofile(filename + ".bin")
                     np.savetxt(filename + ".txt", res_q.astype(np.int8), fmt="%s", delimiter=",")
                 if dump_float:
-                    res.tofile(filename + '_float.bin')
+                    res.tofile(filename + "_float.bin")
                     np.savetxt(filename + "_float.txt", res, fmt="%s", delimiter=",")
     else:
-        raise ValueError("dump_data_reader is used for the dumping process. "
-                         "It should be an instance of CalibrationDataReader.")
+        raise ValueError(
+            "dump_data_reader is used for the dumping process. It should be an instance of CalibrationDataReader."
+        )

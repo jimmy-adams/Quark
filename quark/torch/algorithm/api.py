@@ -4,27 +4,30 @@
 #
 """Quark Algorithm/Pre-Quant Optimization API for PyTorch."""
 
+from typing import Dict, List, Optional, Union
+
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader
 from packaging import version
-from typing import Dict, List, Optional, Union
-from quark.shares.utils.log import ScreenLogger
+from torch.utils.data import DataLoader
+
 from quark.shares.utils.import_utils import is_transformers_available
-from quark.torch.quantization.config.config import Config
-from quark.torch.pruning.config import Config as Pruning_Config
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize, NonScaledFakeQuantize
-from quark.torch.algorithm.utils.auto_config import is_auto_config_needed, add_auto_config
-from quark.torch.algorithm.utils.utils import get_device_map, set_device_map
+from quark.shares.utils.log import ScreenLogger
+from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
-from quark.torch.algorithm.rotation.rotation import RotationProcessor
-from quark.torch.algorithm.quarot.quarot import QuaRotProcessor
+from quark.torch.algorithm.blockwise_tuning.blockwise_tuning import BlockwiseTuningProcessor
+from quark.torch.algorithm.depth_pruning.layer_importance import LayerImportancePrunerProcessor
 from quark.torch.algorithm.gptq.gptq import GptqProcessor
 from quark.torch.algorithm.osscar.osscar import OsscarProcessor
-from quark.torch.algorithm.depth_pruning.layer_importance import LayerImportancePrunerProcessor
-from quark.torch.algorithm.blockwise_tuning.blockwise_tuning import BlockwiseTuningProcessor
-from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
+from quark.torch.algorithm.quarot.quarot import QuaRotProcessor
+from quark.torch.algorithm.rotation.rotation import RotationProcessor
+from quark.torch.algorithm.utils.auto_config import add_auto_config, is_auto_config_needed
+from quark.torch.algorithm.utils.utils import get_device_map, set_device_map
+from quark.torch.pruning.config import Config as Pruning_Config
+from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
+
 if is_transformers_available():
     from transformers.feature_extraction_utils import BatchFeature
 
@@ -33,15 +36,15 @@ logger = ScreenLogger(__name__)
 __all__ = ["apply_advanced_quant_algo", "apply_advanced_pruning_algo", "blockwise_tuning_algo"]
 
 PROCESSOR_MAP = {
-    'rotation': RotationProcessor,
-    'quarot': QuaRotProcessor,
-    'smooth': SmoothQuantProcessor,
-    'autosmoothquant': AutoSmoothQuantProcessor,
-    'awq': AwqProcessor,
-    'gptq': GptqProcessor,
-    'osscar': OsscarProcessor,
-    'blockwise_tuning': BlockwiseTuningProcessor,
-    'layer_importance_depth_pruning': LayerImportancePrunerProcessor
+    "rotation": RotationProcessor,
+    "quarot": QuaRotProcessor,
+    "smooth": SmoothQuantProcessor,
+    "autosmoothquant": AutoSmoothQuantProcessor,
+    "awq": AwqProcessor,
+    "gptq": GptqProcessor,
+    "osscar": OsscarProcessor,
+    "blockwise_tuning": BlockwiseTuningProcessor,
+    "layer_importance_depth_pruning": LayerImportancePrunerProcessor,
 }
 
 
@@ -49,13 +52,17 @@ PROCESSOR_MAP = {
 def apply_advanced_quant_algo(
     model: nn.Module,
     config: Config,
-    is_accelerate: Optional[bool],
-    dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                               DataLoader[Dict[str, torch.Tensor]], DataLoader[List["BatchFeature"]]]] = None
+    is_accelerate: bool | None,
+    dataloader: Union[
+        DataLoader[torch.Tensor],
+        DataLoader[list[dict[str, torch.Tensor]]],
+        DataLoader[dict[str, torch.Tensor]],
+        DataLoader[list["BatchFeature"]],
+    ]
+    | None = None,
 ) -> nn.Module:
     # apply algorithms sequentially
     if config.algo_config is not None and len(config.algo_config) > 0:
-
         for module in model.modules():
             if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
                 module.disable_fake_quant()
@@ -77,10 +84,17 @@ def apply_advanced_quant_algo(
     return model
 
 
-def add_algorithm_config_by_model(model: nn.Module,
-                                  dataloader: Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                                                    DataLoader[Dict[str, torch.Tensor]],
-                                                    DataLoader[List["BatchFeature"]], None], config: Config) -> Config:
+def add_algorithm_config_by_model(
+    model: nn.Module,
+    dataloader: Union[
+        DataLoader[torch.Tensor],
+        DataLoader[list[dict[str, torch.Tensor]]],
+        DataLoader[dict[str, torch.Tensor]],
+        DataLoader[list["BatchFeature"]],
+        None,
+    ],
+    config: Config,
+) -> Config:
     # Determine the positions and need for auto configuration
     smooth_position, rotation_position, is_awq_needed = is_auto_config_needed(config)
 
@@ -105,9 +119,11 @@ def add_algorithm_config_by_model(model: nn.Module,
 def apply_advanced_pruning_algo(
     model: nn.Module,
     config: Pruning_Config,
-    is_accelerate: Optional[bool],
-    dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                               DataLoader[Dict[str, torch.Tensor]]]] = None
+    is_accelerate: bool | None,
+    dataloader: Union[
+        DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]
+    ]
+    | None = None,
 ) -> nn.Module:
     if config.algo_config is not None:
         logger.info("Advanced pruning algorithm start.")
@@ -127,18 +143,20 @@ def blockwise_tuning_algo(
     fp_model: nn.Module,
     model: nn.Module,
     config: Pruning_Config,
-    is_accelerate: Optional[bool],
-    dataloader: Optional[Union[DataLoader[torch.Tensor], DataLoader[List[Dict[str, torch.Tensor]]],
-                               DataLoader[Dict[str, torch.Tensor]]]] = None
+    is_accelerate: bool | None,
+    dataloader: Union[
+        DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]
+    ]
+    | None = None,
 ) -> nn.Module:
-
     if config.blockwise_tuning_config is not None:
         logger.info("Blockwise tuning algorithm start.")
 
         device_map = get_device_map(model, is_accelerate)
 
-        pruner = PROCESSOR_MAP[config.blockwise_tuning_config.name](fp_model, model, config.blockwise_tuning_config,
-                                                                    dataloader)
+        pruner = PROCESSOR_MAP[config.blockwise_tuning_config.name](
+            fp_model, model, config.blockwise_tuning_config, dataloader
+        )
         pruner.apply()
 
         model = set_device_map(model, device_map)

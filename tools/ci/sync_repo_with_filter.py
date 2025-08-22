@@ -28,8 +28,8 @@ import logging
 import os
 import shutil
 import subprocess
-from typing import List
 from pathlib import Path
+from typing import List
 
 
 def _load_repo_filter_config(filepath: str = None) -> dict:
@@ -41,13 +41,11 @@ def _load_repo_filter_config(filepath: str = None) -> dict:
         A dictionary representing the JSON data.
     """
 
-    filepath = filepath or os.path.join(
-        os.path.dirname(os.path.realpath(__file__)), "sync_repo_with_filter.json"
-    )
+    filepath = filepath or os.path.join(os.path.dirname(os.path.realpath(__file__)), "sync_repo_with_filter.json")
 
     data = None
     try:
-        with open(filepath, "r") as f:
+        with open(filepath) as f:
             data = json.load(f)
             logger.debug(f"Repository filter configuration loaded from {filepath}:\n{data}")
     except FileNotFoundError:
@@ -57,10 +55,9 @@ def _load_repo_filter_config(filepath: str = None) -> dict:
     return data
 
 
-def find_files_and_folders_by_pattern(root_dir: str,
-                                      pattern: str = None,
-                                      expand_folders_to_files: bool = False
-                                      ) -> List[str]:
+def find_files_and_folders_by_pattern(
+    root_dir: str, pattern: str = None, expand_folders_to_files: bool = False
+) -> list[str]:
     """Recursively searches for files and/or folders matching a given pattern.
 
     The pattern can include glob as per Python's glob module.
@@ -129,9 +126,7 @@ def find_files_and_folders_by_pattern(root_dir: str,
     for item in glob.glob(full_pattern, recursive=True, include_hidden=True):
         if expand_folders_to_files and os.path.isdir(item):
             # if "examples/onnx/internal_scripts" in item:
-            for file in glob.glob(
-                os.path.join(item, "**/*"), recursive=True, include_hidden=True
-            ):
+            for file in glob.glob(os.path.join(item, "**/*"), recursive=True, include_hidden=True):
                 if os.path.isfile(file):
                     matching_paths.append(os.path.relpath(file, root_dir))
         else:
@@ -161,10 +156,12 @@ def copy_file_os_independent(source: str, destination: str) -> None:
     except Exception as e:
         raise Exception(f"An unexpected error occurred: {e}")
 
-def list_files_and_folders_by_patterns(root_dir: str,
-                                       include_patterns: List[str],
-                                       exclude_patterns: List[str],
-                                       ) -> List[str]:
+
+def list_files_and_folders_by_patterns(
+    root_dir: str,
+    include_patterns: list[str],
+    exclude_patterns: list[str],
+) -> list[str]:
     """Lists all files within root die that are also in include_patterns and not in exclude_patterns.
 
     Args:
@@ -180,23 +177,17 @@ def list_files_and_folders_by_patterns(root_dir: str,
     # First we get all files that must be included in the root_dir
     include_matching_paths = []
     for pattern in include_patterns:
-        include_matching_paths += find_files_and_folders_by_pattern(
-            root_dir, pattern, expand_folders_to_files=True
-        )
+        include_matching_paths += find_files_and_folders_by_pattern(root_dir, pattern, expand_folders_to_files=True)
     logger.info(f"Matching paths for pattern {pattern}:\n{include_matching_paths}")
 
     # Second we get all files that must be removed from root_dir
     exclude_matching_paths = []
     for pattern in exclude_patterns:
-        exclude_matching_paths += find_files_and_folders_by_pattern(
-            root_dir, pattern, expand_folders_to_files=True
-        )
+        exclude_matching_paths += find_files_and_folders_by_pattern(root_dir, pattern, expand_folders_to_files=True)
     logger.info(f"Excluded paths for pattern {pattern}:\n{exclude_matching_paths}")
 
     # Lastly, returns a consolidated list of included files within root_dir not in the exclusion list
-    consolidated_list = [
-        path for path in include_matching_paths if path not in exclude_matching_paths
-    ]
+    consolidated_list = [path for path in include_matching_paths if path not in exclude_matching_paths]
     logger.debug(f"Consolidated list (matching - excluded):\n{consolidated_list}")
     return consolidated_list
 
@@ -227,12 +218,14 @@ def is_git_repository(path: str) -> bool:
     except (subprocess.CalledProcessError, FileNotFoundError):
         return False
 
-def copy_files_with_same_folder_structure(root_dir: str,
-                                          matched_source_files: List[str],
-                                          destination_folder: str,
-                                          copy_to_git_repo_only: bool = False,
-                                          overwrite_destination: bool = False,
-                                          ) -> None:
+
+def copy_files_with_same_folder_structure(
+    root_dir: str,
+    matched_source_files: list[str],
+    destination_folder: str,
+    copy_to_git_repo_only: bool = False,
+    overwrite_destination: bool = False,
+) -> None:
     """Copy matched_source_files from root_dir into destination_folder.
 
     Args:
@@ -266,9 +259,7 @@ def copy_files_with_same_folder_structure(root_dir: str,
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="List excluded files based on patterns and a root directory."
-    )
+    parser = argparse.ArgumentParser(description="List excluded files based on patterns and a root directory.")
     parser.add_argument(
         "--source-dir",
         type=str,
@@ -281,7 +272,9 @@ def main():
         required=True,
         help="The destination directory to copy the new repo to.",
     )
-    parser.add_argument("--overwrite-destination", action="store_true", help="Overwrite the destination directory if it exists.")
+    parser.add_argument(
+        "--overwrite-destination", action="store_true", help="Overwrite the destination directory if it exists."
+    )
     args = parser.parse_args()
 
     if not os.path.exists(args.source_dir):
@@ -295,9 +288,7 @@ def main():
     include_patterns = json_data["include_patterns"]
     exclude_patterns = json_data["exclude_patterns"]
 
-    matched_source_files = list_files_and_folders_by_patterns(
-        source_dir, include_patterns, exclude_patterns
-    )
+    matched_source_files = list_files_and_folders_by_patterns(source_dir, include_patterns, exclude_patterns)
 
     copy_files_with_same_folder_structure(
         root_dir=source_dir,
@@ -307,8 +298,9 @@ def main():
         overwrite_destination=args.overwrite_destination,
     )
 
+
 if __name__ == "__main__":
-    log_level = os.environ.get('LOG_LEVEL', 'DEBUG').upper()
+    log_level = os.environ.get("LOG_LEVEL", "DEBUG").upper()
     logger = logging.getLogger(__name__)
     logging.basicConfig(level=log_level)
     main()

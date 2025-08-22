@@ -4,22 +4,31 @@
 #
 """Quark Quantization API for ONNX."""
 
-import os
 import logging
+import os
 import warnings
-from quark.shares.utils.log import ScreenLogger, log_errors
-
 from pathlib import Path
-from typing import Union, Optional, List
+from typing import List, Optional, Union
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
-from quark.onnx.quantization.config.config import Config
-from quark.shares.data_type import DataType
-from quark.onnx.quantize import quantize_static, quantize_dynamic
 from quark.onnx.quant_utils import recursive_update
-from .config.algorithm import AlgoConfig, SmoothQuantConfig, CLEConfig, AutoMixprecisionConfig, AdaRoundConfig, AdaQuantConfig, QuarotConfig, _algo_flag
+from quark.onnx.quantization.config.config import Config
+from quark.onnx.quantize import quantize_dynamic, quantize_static
+from quark.shares.data_type import DataType
+from quark.shares.utils.log import ScreenLogger, log_errors
+
+from .config.algorithm import (
+    AdaQuantConfig,
+    AdaRoundConfig,
+    AlgoConfig,
+    AutoMixprecisionConfig,
+    CLEConfig,
+    QuarotConfig,
+    SmoothQuantConfig,
+    _algo_flag,
+)
 
 __all__ = ["ModelQuantizer"]
 
@@ -71,14 +80,16 @@ class ModelQuantizer:
             ScreenLogger.set_shared_level(logging.CRITICAL)
 
     @log_errors
-    def quantize_model(self,
-                       model_input: Union[str, Path, onnx.ModelProto],
-                       model_output: Optional[Union[str, Path]] = None,
-                       calibration_data_reader: Optional[CalibrationDataReader] = None,
-                       calibration_data_path: Optional[str] = None,
-                       activation_type: Optional[DataType] = None,
-                       weight_type: Optional[DataType] = None,
-                       algorithms: Optional[List[AlgoConfig]] = None) -> Optional[onnx.ModelProto]:
+    def quantize_model(
+        self,
+        model_input: Union[str, Path, onnx.ModelProto],
+        model_output: Union[str, Path] | None = None,
+        calibration_data_reader: CalibrationDataReader | None = None,
+        calibration_data_path: str | None = None,
+        activation_type: DataType | None = None,
+        weight_type: DataType | None = None,
+        algorithms: list[AlgoConfig] | None = None,
+    ) -> onnx.ModelProto | None:
         """
         Quantizes the given ONNX model and saves the output to the specified path or returns a ModelProto.
 
@@ -103,55 +114,59 @@ class ModelQuantizer:
         if not self.config.use_dynamic_quant:
             for algo in algorithms:
                 recursive_update(self.config.extra_options, algo._get_config(self.config.extra_options))
-            return quantize_static(model_input=model_input,
-                                   model_output=model_output,
-                                   calibration_data_reader=calibration_data_reader,
-                                   calibration_data_path=calibration_data_path,
-                                   calibrate_method=self.config.calibrate_method,
-                                   quant_format=self.config.quant_format,
-                                   activation_type=self.config.activation_type,
-                                   weight_type=self.config.weight_type,
-                                   input_nodes=self.config.input_nodes,
-                                   output_nodes=self.config.output_nodes,
-                                   op_types_to_quantize=self.config.op_types_to_quantize,
-                                   nodes_to_quantize=self.config.nodes_to_quantize,
-                                   extra_op_types_to_quantize=self.config.extra_op_types_to_quantize,
-                                   nodes_to_exclude=self.config.nodes_to_exclude,
-                                   subgraphs_to_exclude=self.config.subgraphs_to_exclude,
-                                   specific_tensor_precision=self.config.specific_tensor_precision,
-                                   execution_providers=self.config.execution_providers,
-                                   per_channel=self.config.per_channel,
-                                   reduce_range=self.config.reduce_range,
-                                   optimize_model=self.config.optimize_model,
-                                   use_external_data_format=self.config.use_external_data_format,
-                                   convert_fp16_to_fp32=self.config.convert_fp16_to_fp32,
-                                   convert_nchw_to_nhwc=self.config.convert_nchw_to_nhwc,
-                                   include_sq=(self.config.include_sq or _algo_flag(algorithms, SmoothQuantConfig)),
-                                   include_rotation=(self.config.include_rotation
-                                                     or _algo_flag(algorithms, QuarotConfig)),
-                                   include_cle=(self.config.include_cle or _algo_flag(algorithms, CLEConfig)),
-                                   include_auto_mp=(self.config.include_auto_mp
-                                                    or _algo_flag(algorithms, AutoMixprecisionConfig)),
-                                   include_fast_ft=(self.config.include_fast_ft
-                                                    or _algo_flag(algorithms, AdaRoundConfig)
-                                                    or _algo_flag(algorithms, AdaQuantConfig)),
-                                   enable_npu_cnn=self.config.enable_npu_cnn,
-                                   enable_npu_transformer=self.config.enable_npu_transformer,
-                                   debug_mode=self.config.debug_mode,
-                                   crypto_mode=self.config.crypto_mode,
-                                   print_summary=self.config.print_summary,
-                                   extra_options=self.config.extra_options)
+            return quantize_static(
+                model_input=model_input,
+                model_output=model_output,
+                calibration_data_reader=calibration_data_reader,
+                calibration_data_path=calibration_data_path,
+                calibrate_method=self.config.calibrate_method,
+                quant_format=self.config.quant_format,
+                activation_type=self.config.activation_type,
+                weight_type=self.config.weight_type,
+                input_nodes=self.config.input_nodes,
+                output_nodes=self.config.output_nodes,
+                op_types_to_quantize=self.config.op_types_to_quantize,
+                nodes_to_quantize=self.config.nodes_to_quantize,
+                extra_op_types_to_quantize=self.config.extra_op_types_to_quantize,
+                nodes_to_exclude=self.config.nodes_to_exclude,
+                subgraphs_to_exclude=self.config.subgraphs_to_exclude,
+                specific_tensor_precision=self.config.specific_tensor_precision,
+                execution_providers=self.config.execution_providers,
+                per_channel=self.config.per_channel,
+                reduce_range=self.config.reduce_range,
+                optimize_model=self.config.optimize_model,
+                use_external_data_format=self.config.use_external_data_format,
+                convert_fp16_to_fp32=self.config.convert_fp16_to_fp32,
+                convert_nchw_to_nhwc=self.config.convert_nchw_to_nhwc,
+                include_sq=(self.config.include_sq or _algo_flag(algorithms, SmoothQuantConfig)),
+                include_rotation=(self.config.include_rotation or _algo_flag(algorithms, QuarotConfig)),
+                include_cle=(self.config.include_cle or _algo_flag(algorithms, CLEConfig)),
+                include_auto_mp=(self.config.include_auto_mp or _algo_flag(algorithms, AutoMixprecisionConfig)),
+                include_fast_ft=(
+                    self.config.include_fast_ft
+                    or _algo_flag(algorithms, AdaRoundConfig)
+                    or _algo_flag(algorithms, AdaQuantConfig)
+                ),
+                enable_npu_cnn=self.config.enable_npu_cnn,
+                enable_npu_transformer=self.config.enable_npu_transformer,
+                debug_mode=self.config.debug_mode,
+                crypto_mode=self.config.crypto_mode,
+                print_summary=self.config.print_summary,
+                extra_options=self.config.extra_options,
+            )
         else:
-            return quantize_dynamic(model_input=model_input,
-                                    model_output=model_output,
-                                    op_types_to_quantize=self.config.op_types_to_quantize,
-                                    per_channel=self.config.per_channel,
-                                    reduce_range=self.config.reduce_range,
-                                    weight_type=self.config.weight_type,
-                                    nodes_to_quantize=self.config.nodes_to_quantize,
-                                    nodes_to_exclude=self.config.nodes_to_exclude,
-                                    subgraphs_to_exclude=self.config.subgraphs_to_exclude,
-                                    use_external_data_format=self.config.use_external_data_format,
-                                    debug_mode=self.config.debug_mode,
-                                    crypto_mode=self.config.crypto_mode,
-                                    extra_options=self.config.extra_options)
+            return quantize_dynamic(
+                model_input=model_input,
+                model_output=model_output,
+                op_types_to_quantize=self.config.op_types_to_quantize,
+                per_channel=self.config.per_channel,
+                reduce_range=self.config.reduce_range,
+                weight_type=self.config.weight_type,
+                nodes_to_quantize=self.config.nodes_to_quantize,
+                nodes_to_exclude=self.config.nodes_to_exclude,
+                subgraphs_to_exclude=self.config.subgraphs_to_exclude,
+                use_external_data_format=self.config.use_external_data_format,
+                debug_mode=self.config.debug_mode,
+                crypto_mode=self.config.crypto_mode,
+                extra_options=self.config.extra_options,
+            )

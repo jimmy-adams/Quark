@@ -4,11 +4,13 @@
 #
 """Quark Quantization Data Types"""
 
+from typing import Any, Optional, Union
+
 import numpy as np
 import torch
-from typing import Union, Optional, Any
 from onnx import TensorProto
 from onnxruntime.quantization.quant_utils import QuantType
+
 from quark.onnx.quant_utils import ExtendedQuantType
 
 
@@ -25,8 +27,9 @@ class DataType:
         max_value (Union[float, int]): Maximum representable value.
         map_onnx_format (Union[ExtendedQuantType, QuantType]): Mapping to ONNX Runtime quantization type.
     """
+
     bitwidth: int
-    numpy_dtype: Optional[np.dtype[Any]]
+    numpy_dtype: np.dtype[Any] | None
     torch_packed_dtype: torch.dtype
     onnx_proto_dtype: Any
     min_value: Union[float, int]
@@ -36,6 +39,7 @@ class DataType:
 
 class Int4(DataType):
     """Signed 4-bit integer quantization data type."""
+
     bitwidth = 4
     onnx_proto_dtype: TensorProto.INT4  # type: ignore
     min_value = -8
@@ -45,6 +49,7 @@ class Int4(DataType):
 
 class UInt4(DataType):
     """Unsigned 4-bit integer quantization data type."""
+
     bitwidth = 4
     onnx_proto_dtype = TensorProto.UINT4
     min_value = 0
@@ -54,6 +59,7 @@ class UInt4(DataType):
 
 class Int8(DataType):
     """Signed 8-bit integer quantization data type."""
+
     bitwidth = 8
     numpy_dtype = np.dtype("int8")
     torch_packed_dtype = torch.int8
@@ -65,6 +71,7 @@ class Int8(DataType):
 
 class UInt8(DataType):
     """Unsigned 8-bit integer quantization data type."""
+
     bitwidth = 8
     numpy_dtype = np.dtype("uint8")
     torch_packed_dtype = torch.uint8
@@ -76,6 +83,7 @@ class UInt8(DataType):
 
 class Int16(DataType):
     """Signed 16-bit integer quantization data type."""
+
     bitwidth = 16
     numpy_dtype = np.dtype("int16")
     torch_packed_dtype = torch.int16
@@ -87,6 +95,7 @@ class Int16(DataType):
 
 class UInt16(DataType):
     """Unsigned 16-bit integer quantization data type."""
+
     bitwidth = 16
     numpy_dtype = np.dtype("uint16")
     torch_packed_dtype = torch.uint16
@@ -98,17 +107,19 @@ class UInt16(DataType):
 
 class Int32(DataType):
     """Signed 32-bit integer quantization data type."""
+
     bitwidth = 32
     numpy_dtype = np.dtype("int32")
     torch_packed_dtype = torch.int32
     onnx_proto_dtype = TensorProto.INT32
-    min_value = -2**31
+    min_value = -(2**31)
     max_value = 2**31 - 1
     map_onnx_format = ExtendedQuantType.QInt32
 
 
 class UInt32(DataType):
     """Unsigned 32-bit integer quantization data type."""
+
     bitwidth = 32
     numpy_dtype = np.dtype("uint32")
     torch_packed_dtype = torch.uint32
@@ -120,6 +131,7 @@ class UInt32(DataType):
 
 class Float16(DataType):
     """16-bit floating point quantization data type."""
+
     bitwidth = 16
     numpy_dtype = np.dtype("float16")
     torch_packed_dtype = torch.float16
@@ -129,6 +141,7 @@ class Float16(DataType):
 
 class BFloat16(DataType):
     """16-bit Brain Floating Point quantization data type."""
+
     bitwidth = 16
     numpy_dtype = np.dtype("float16")
     torch_packed_dtype = torch.bfloat16
@@ -138,6 +151,7 @@ class BFloat16(DataType):
 
 class BFP16(DataType):
     """Block Floating Point data type."""
+
     bitwidth = 16
     onnx_proto_dtype = TensorProto.UNDEFINED
     map_onnx_format = ExtendedQuantType.QBFP
@@ -145,12 +159,14 @@ class BFP16(DataType):
 
 class MX(DataType):
     """Microscaling data type."""
+
     onnx_proto_dtype = TensorProto.UNDEFINED
     map_onnx_format = ExtendedQuantType.QMX
 
 
 class Int2(DataType):
     """Signed 2-bit integer quantization data type."""
+
     bitwidth = 2
     min_value = -2
     max_value = 1
@@ -158,6 +174,7 @@ class Int2(DataType):
 
 class Int3(DataType):
     """Signed 3-bit integer quantization data type."""
+
     bitwidth = 3
     min_value = -4
     max_value = 3
@@ -165,6 +182,7 @@ class Int3(DataType):
 
 class FP8_E5M2(DataType):
     """8-bit floating point with E5M2 format."""
+
     bitwidth = 8
     torch_packed_dtype = torch.float8_e5m2
     onnx_proto_dtype = TensorProto.FLOAT8E5M2
@@ -174,6 +192,7 @@ class FP8_E5M2(DataType):
 
 class FP8_E4M3(DataType):
     """8-bit floating point with E4M3 format."""
+
     bitwidth = 8
     torch_packed_dtype = torch.float8_e4m3fn
     onnx_proto_dtype = TensorProto.FLOAT8E4M3FN
@@ -183,6 +202,7 @@ class FP8_E4M3(DataType):
 
 class FP6_E3M2(DataType):
     """6-bit floating point with E3M2 format."""
+
     bitwidth = 6
     min_value = -28.0
     max_value = 28.0
@@ -190,6 +210,7 @@ class FP6_E3M2(DataType):
 
 class FP6_E2M3(DataType):
     """6-bit floating point with E2M3 format."""
+
     bitwidth = 6
     min_value = -7.5
     max_value = 7.5
@@ -197,6 +218,7 @@ class FP6_E2M3(DataType):
 
 class FP4(DataType):
     """4-bit floating point quantization data type."""
+
     bitwidth = 4
     min_value = -6.0
     max_value = 6.0
@@ -204,9 +226,11 @@ class FP4(DataType):
 
 class MX6(DataType):
     """6-bit microscaling data type."""
+
     bitwidth = 6
 
 
 class MX9(DataType):
     """9-bit microscaling data type."""
+
     bitwidth = 9

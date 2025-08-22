@@ -15,12 +15,12 @@ repos:
     -   id: requirements-txt-fixer
     -   id: trailing-whitespace
 
--   repo: https://github.com/google/yapf
-    rev: v0.43.0
+-   repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.12.4
     hooks:
-    -   id: yapf
-        files: ^quark/
-        exclude: quark/torch/algorithm/rotation/hadamard.py
+    -   id: ruff-check
+        args: [ --fix ]
+    -   id: ruff-format
 
 -   repo: local
     hooks:
@@ -29,9 +29,3 @@ repos:
         language: python
         entry: python ./tools/git_hooks_script/check_init/check_init.py
         args: ['./quark']
-
--   repo: https://github.com/pycqa/flake8
-    rev: 7.0.0
-    hooks:
-    -   id: flake8
-        args: ['--config=.flake8']

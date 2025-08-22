@@ -20,6 +20,7 @@ import importlib
 import importlib.metadata
 import importlib.util  # type: ignore[attr-defined]
 from typing import Tuple
+
 from packaging import version
 
 from quark.shares.utils.log import ScreenLogger
@@ -27,7 +28,7 @@ from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 
-def _is_package_available(pkg_name: str) -> Tuple[bool, str]:  # pragma: no cover
+def _is_package_available(pkg_name: str) -> tuple[bool, str]:  # pragma: no cover
     # This function is licensed under Apache 2.0, Copyright 2022 The HuggingFace Team. All rights reserved.
     # It is unmodified and comes from https://github.com/huggingface/transformers/blob/93352e81f5019abaa52f7bdc2e3284779e864367/src/transformers/utils/import_utils.py#L42.
 

@@ -4,17 +4,20 @@
 #
 
 from __future__ import annotations
+
+from typing import Any, List, Optional
+
 import torch
-from tqdm import tqdm
 import torch.nn as nn
-from typing import List, Optional, Any
 from torch.utils.data import DataLoader
-from quark.torch.utils import setattr_recursive
-from quark.torch.pruning.config import LayerImportancePruneConfig
-from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.prepare import init_device_map, get_model_layers, init_blockwise_algo
-from quark.torch.algorithm.utils.module import move_to_device
+from tqdm import tqdm
+
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.algorithm.processor import BaseAlgoProcessor
+from quark.torch.algorithm.utils.module import move_to_device
+from quark.torch.algorithm.utils.prepare import get_model_layers, init_blockwise_algo, init_device_map
+from quark.torch.pruning.config import LayerImportancePruneConfig
+from quark.torch.utils import setattr_recursive
 
 logger = ScreenLogger(__name__)
 
@@ -25,16 +28,17 @@ CUDA = torch.device("cuda")
 
 
 class LayerImportancePrunerProcessor(BaseAlgoProcessor):
-
-    def __init__(self,
-                 model: nn.Module,
-                 pruning_algo_config: LayerImportancePruneConfig,
-                 data_loader: Optional[DataLoader[torch.Tensor]] = None) -> None:
+    def __init__(
+        self,
+        model: nn.Module,
+        pruning_algo_config: LayerImportancePruneConfig,
+        data_loader: DataLoader[torch.Tensor] | None = None,
+    ) -> None:
         self.model = model
         # -------init prune config ---------
         self.model_decoder_layers: str = pruning_algo_config.model_decoder_layers
         self.layer_norm_field: str = pruning_algo_config.layer_norm_field
-        self.delete_layers_index: List[int] = pruning_algo_config.delete_layers_index
+        self.delete_layers_index: list[int] = pruning_algo_config.delete_layers_index
         self.delete_layer_num: int = pruning_algo_config.delete_layer_num
         self.save_memory = pruning_algo_config.save_gpu_memory
         self.layer_num_field: str = pruning_algo_config.layer_num_field
@@ -46,21 +50,22 @@ class LayerImportancePrunerProcessor(BaseAlgoProcessor):
         assert getattr(self.model.config, self.layer_num_field) == self.num_hidden_layers
 
         # ----------valid data set & config ---------------
-        self.test_dataset: List[torch.Tensor] = data_loader  # type: ignore
+        self.test_dataset: list[torch.Tensor] = data_loader  # type: ignore
         assert len(set([x.numel() for x in self.test_dataset])) == 1
         self.seqlen_for_eval: int = [x.numel() for x in self.test_dataset][0]
         # ---------evaluation---------------
         self.min_ppl = torch.tensor(float("inf"))
-        self.best_del_idx: List[int] = []
-        self.ppl_list: List[torch.Tensor] = []
-        self.delete_list: List[List[int]] = []
+        self.best_del_idx: list[int] = []
+        self.ppl_list: list[torch.Tensor] = []
+        self.delete_list: list[list[int]] = []
 
         # ----------slow mode evaluation--------
         # if GPU memory is limited, we will using layer-by-layer forward to save momory
         if self.save_memory:
             self.eval_func = self._slow_eval_model
-            _, self.module_kwargs, self.layer_inputs = init_blockwise_algo(self.model, self.model_decoder_layers,
-                                                                           self.test_dataset)  # type: ignore
+            _, self.module_kwargs, self.layer_inputs = init_blockwise_algo(
+                self.model, self.model_decoder_layers, self.test_dataset
+            )  # type: ignore
             for i in range(len(self.decode_layers)):  # to save memory
                 self.decode_layers[i] = self.decode_layers[i].to("cpu")
             torch.cuda.empty_cache()
@@ -73,7 +78,7 @@ class LayerImportancePrunerProcessor(BaseAlgoProcessor):
         loss_fct = torch.nn.CrossEntropyLoss()
         for i in tqdm(range(len(self.test_dataset))):
             batch = self.test_dataset[i]
-            lm_logits = model(batch)['logits']
+            lm_logits = model(batch)["logits"]
             shift_logits = lm_logits[:, :-1, :].contiguous()
             shift_labels = self.test_dataset[i][:, 1:]
             loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
@@ -83,17 +88,20 @@ class LayerImportancePrunerProcessor(BaseAlgoProcessor):
         return ppl
 
     @torch.no_grad()  # using partly in GPU memory, speed slow but saving memory
-    def _slow_eval_model(self, model: nn.Module, remain_layer_idx: List[int] = []) -> torch.Tensor:
+    def _slow_eval_model(self, model: nn.Module, remain_layer_idx: list[int] = []) -> torch.Tensor:
         torch.cuda.empty_cache()
         layers_list = get_model_layers(self.model, self.model_decoder_layers)
         num_batches = len(self.layer_inputs)
-        layer_outputs: List[torch.Tensor] = []
+        layer_outputs: list[torch.Tensor] = []
         layer_inputs = [inp for inp in self.layer_inputs]
         for i in tqdm(range(len(layers_list)), desc="PPL influence"):
             layer = layers_list[i]
             # NOTE at least using one gpu
-            layer_device = self.device_map[
-                f"{self.model_decoder_layers}.{remain_layer_idx[i]}"] if f"{self.model_decoder_layers}.{remain_layer_idx[i]}" in self.device_map else CUDA
+            layer_device = (
+                self.device_map[f"{self.model_decoder_layers}.{remain_layer_idx[i]}"]
+                if f"{self.model_decoder_layers}.{remain_layer_idx[i]}" in self.device_map
+                else CUDA
+            )
             move_to_device(layer, layer_device)
             additional_layer_inputs = {}
             for k, v in self.module_kwargs.items():
@@ -104,7 +112,7 @@ class LayerImportancePrunerProcessor(BaseAlgoProcessor):
                 else:
                     additional_layer_inputs[k] = v
             if "past_key_value" in additional_layer_inputs:
-                additional_layer_inputs['past_key_value'] = None  # type: ignore
+                additional_layer_inputs["past_key_value"] = None  # type: ignore
 
             layer_outputs = []
             for j in range(num_batches):
@@ -118,13 +126,14 @@ class LayerImportancePrunerProcessor(BaseAlgoProcessor):
 
         # NOTE assume deepseek/llama/opt model all have norm layer
         if self.layer_norm_field is not None or len(self.layer_norm_field) > 0:
-            norm_layer_device = self.device_map[
-                self.layer_norm_field] if self.layer_norm_field in self.device_map else CUDA
+            norm_layer_device = (
+                self.device_map[self.layer_norm_field] if self.layer_norm_field in self.device_map else CUDA
+            )
             layer_norm = get_model_layers(self.model, self.layer_norm_field)
             move_to_device(layer_norm, norm_layer_device)
 
         # TODO lm_head my change name in different model
-        lm_head_device = self.device_map['lm_head'] if 'lm_head' in self.device_map else CUDA
+        lm_head_device = self.device_map["lm_head"] if "lm_head" in self.device_map else CUDA
         move_to_device(model.lm_head, lm_head_device)
         self.test_dataset = [move_to_device(x, lm_head_device) for x in self.test_dataset]
         loss_fct = nn.CrossEntropyLoss()
@@ -145,8 +154,8 @@ class LayerImportancePrunerProcessor(BaseAlgoProcessor):
         ppl = torch.exp(torch.stack(nlls).sum() / (len(self.layer_inputs) * self.seqlen_for_eval))
         return ppl
 
-    def _trim_layers(self, layers_to_trim: List[int] | None = None) -> None:
-        logger.info(f'Removing from {layers_to_trim} of {len(self.decode_layers)} layers')
+    def _trim_layers(self, layers_to_trim: list[int] | None = None) -> None:
+        logger.info(f"Removing from {layers_to_trim} of {len(self.decode_layers)} layers")
         demand_layers = []
         for idx in range(len(self.decode_layers)):
             if idx not in layers_to_trim:  # type: ignore
@@ -192,9 +201,12 @@ class LayerImportancePrunerProcessor(BaseAlgoProcessor):
         self.model.config.num_hidden_layers = self.num_hidden_layers - len(self.best_del_idx)
 
         logger.info(
-            f"PPL influence pruning finished, finally delete {self.best_del_idx} as has minmal PPL: {self.min_ppl}")
+            f"PPL influence pruning finished, finally delete {self.best_del_idx} as has minmal PPL: {self.min_ppl}"
+        )
         aft_prune_param = sum(p.numel() for p in self.model.parameters())
-        logger.info(f"Before pruning param: {bf_prune_param} PPL: {original_model_ppl.item()} \n \
-                    after pruning param: {aft_prune_param} PPL: {self.min_ppl.item()}")
+        logger.info(
+            f"Before pruning param: {bf_prune_param} PPL: {original_model_ppl.item()} \n \
+                    after pruning param: {aft_prune_param} PPL: {self.min_ppl.item()}"
+        )
         torch.cuda.empty_cache()
         self.model.config.use_cache = forward_pass_use_cache

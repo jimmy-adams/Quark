@@ -2,59 +2,61 @@
 # Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import os
-import cv2
-import onnx
 import copy
-import numpy as np
+import os
 from argparse import ArgumentParser, Namespace
+
+import cv2
+import numpy as np
+import onnx
+from onnxruntime.quantization import CalibrationDataReader
+
+from quark.onnx import ModelQuantizer
 from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import get_default_config
-from onnxruntime.quantization import CalibrationDataReader
-from quark.onnx import ModelQuantizer
 
 DEFAULT_ADAROUND_PARAMS = {
-    'DataSize': 1000,
-    'FixedSeed': 1705472343,
-    'BatchSize': 2,
-    'NumIterations': 1000,
-    'LearningRate': 0.1,
-    'OptimAlgorithm': 'adaround',
-    'OptimDevice': 'cpu',
-    'InferDevice': 'cpu',
-    'EarlyStop': True,
+    "DataSize": 1000,
+    "FixedSeed": 1705472343,
+    "BatchSize": 2,
+    "NumIterations": 1000,
+    "LearningRate": 0.1,
+    "OptimAlgorithm": "adaround",
+    "OptimDevice": "cpu",
+    "InferDevice": "cpu",
+    "EarlyStop": True,
 }
 
 DEFAULT_ADAQUANT_PARAMS = {
-    'DataSize': 1000,
-    'FixedSeed': 1705472343,
-    'BatchSize': 2,
-    'NumIterations': 1000,
-    'LearningRate': 0.00001,
-    'OptimAlgorithm': 'adaquant',
-    'OptimDevice': 'cpu',
-    'InferDevice': 'cpu',
-    'EarlyStop': True,
+    "DataSize": 1000,
+    "FixedSeed": 1705472343,
+    "BatchSize": 2,
+    "NumIterations": 1000,
+    "LearningRate": 0.00001,
+    "OptimAlgorithm": "adaquant",
+    "OptimDevice": "cpu",
+    "InferDevice": "cpu",
+    "EarlyStop": True,
 }
+
 
 def get_model_input_name(input_model_path: str) -> str:
     model = onnx.load(input_model_path)
     model_input_name = model.graph.input[0].name
     return model_input_name
 
-class ImageDataReader(CalibrationDataReader):
 
+class ImageDataReader(CalibrationDataReader):
     def __init__(self, calibration_image_folder: str, input_name: str):
         self.enum_data = None
 
         self.input_name = input_name
 
-        self.data_list = self._preprocess_images(
-                calibration_image_folder)
+        self.data_list = self._preprocess_images(calibration_image_folder)
 
     def _preprocess_images(self, image_folder: str):
         data_list = []
-        img_names = [f for f in os.listdir(image_folder) if f.endswith('.png') or f.endswith('.jpg')]
+        img_names = [f for f in os.listdir(image_folder) if f.endswith(".png") or f.endswith(".jpg")]
         for name in img_names:
             input_image = cv2.imread(os.path.join(image_folder, name))
             # Resize the input image. Because the size of Resnet50 is 224.
@@ -79,25 +81,35 @@ class ImageDataReader(CalibrationDataReader):
     def rewind(self):
         self.enum_data = None
 
+
 def parse_args() -> Namespace:
     parser = ArgumentParser()
     parser.add_argument("--input_model_path", help="Specify the input model to be quantized", required=True)
     parser.add_argument("--calib_data_path", help="Specify the calibration data path for quantization", required=True)
-    parser.add_argument("--output_model_path",
-                        help="Specify the path to save the quantized model",
-                        type=str,
-                        default='quantized.onnx',
-                        required=False)
-    parser.add_argument("--config", help="The configuration for quantization", type=str, default="XINT8", required=False)
-    parser.add_argument('--cle', action='store_true')
-    parser.add_argument('--adaround', action='store_true')
-    parser.add_argument('--adaquant', action='store_true')
-    parser.add_argument("--learning_rate", help="The learing_rate for fastfinetune", type=float, default=0.1, required=False)
-    parser.add_argument("--num_iters", help="The number of iterations for fastfinetune", type=int, default=1000, required=False)
-    parser.add_argument("--exclude_nodes", help="The names of excluding nodes", type=str, default='', required=False)
-    parser.add_argument('--save_as_external_data', action='store_true')
+    parser.add_argument(
+        "--output_model_path",
+        help="Specify the path to save the quantized model",
+        type=str,
+        default="quantized.onnx",
+        required=False,
+    )
+    parser.add_argument(
+        "--config", help="The configuration for quantization", type=str, default="XINT8", required=False
+    )
+    parser.add_argument("--cle", action="store_true")
+    parser.add_argument("--adaround", action="store_true")
+    parser.add_argument("--adaquant", action="store_true")
+    parser.add_argument(
+        "--learning_rate", help="The learing_rate for fastfinetune", type=float, default=0.1, required=False
+    )
+    parser.add_argument(
+        "--num_iters", help="The number of iterations for fastfinetune", type=int, default=1000, required=False
+    )
+    parser.add_argument("--exclude_nodes", help="The names of excluding nodes", type=str, default="", required=False)
+    parser.add_argument("--save_as_external_data", action="store_true")
     args, _ = parser.parse_known_args()
     return args
+
 
 def main(args: Namespace) -> None:
     quant_config = get_default_config(args.config)
@@ -112,13 +124,13 @@ def main(args: Namespace) -> None:
     if args.adaround or args.adaquant:
         config_copy.include_fast_ft = True
         if args.adaround:
-            config_copy.extra_options['FastFinetune'] = DEFAULT_ADAROUND_PARAMS
+            config_copy.extra_options["FastFinetune"] = DEFAULT_ADAROUND_PARAMS
         if args.adaquant:
-            config_copy.extra_options['FastFinetune'] = DEFAULT_ADAQUANT_PARAMS
+            config_copy.extra_options["FastFinetune"] = DEFAULT_ADAQUANT_PARAMS
         if args.learning_rate:
-            config_copy.extra_options['FastFinetune']['LearningRate'] = args.learning_rate
+            config_copy.extra_options["FastFinetune"]["LearningRate"] = args.learning_rate
         if args.num_iters:
-            config_copy.extra_options['FastFinetune']['NumIterations'] = args.num_iters
+            config_copy.extra_options["FastFinetune"]["NumIterations"] = args.num_iters
 
     model_input_name = get_model_input_name(args.input_model_path)
     calib_datareader = ImageDataReader(args.calib_data_path, model_input_name)
@@ -126,6 +138,7 @@ def main(args: Namespace) -> None:
     quantizer = ModelQuantizer(quant_config)
     quantizer.quantize_model(args.input_model_path, args.output_model_path, calib_datareader)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     args = parse_args()
     main(args)

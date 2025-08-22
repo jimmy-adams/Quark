@@ -3,14 +3,16 @@
 # SPDX-License-Identifier: MIT
 #
 
-from tqdm import tqdm
-import torch
-import onnxruntime_genai as og
-import random
-import numpy as np
 import json
+import random
+
+import numpy as np
+import onnxruntime_genai as og
+import torch
 from lm_eval.evaluator import (
-    eval_logger, )
+    eval_logger,
+)
+from tqdm import tqdm
 
 
 def get_dtype(dtype_arg):
@@ -29,9 +31,7 @@ def _adjust_config(task_dict, predict_only=False, num_fewshot=None, fewshot_rand
         if isinstance(task_obj, dict):
             adjusted_task_dict = {
                 **adjusted_task_dict,
-                **{
-                    task_name: _adjust_config(task_obj)
-                },
+                **{task_name: _adjust_config(task_obj)},
             }
 
         else:
@@ -53,7 +53,8 @@ def _adjust_config(task_dict, predict_only=False, num_fewshot=None, fewshot_rand
                     )
                 else:
                     eval_logger.warning(
-                        f"Overwriting default num_fewshot of {task_name} from {default_num_fewshot} to {num_fewshot}")
+                        f"Overwriting default num_fewshot of {task_name} from {default_num_fewshot} to {num_fewshot}"
+                    )
                     task_obj.set_config(key="num_fewshot", value=num_fewshot)
             else:
                 # if num_fewshot not provided, and the task does not define a default one, default to 0
@@ -77,7 +78,7 @@ def oga_generation(args, inputs, model_dir, filename, seq_len=512, max_seq_len=1
     # defined PSU prompt
     PSU_PROMPT = "Please solve following problem and explain it to me. Then give me final answer at the end with a single number preceded by string '#### '. "
     # load the eos_token_id
-    with open(str(args.import_model_dir + "genai_config.json"), "r") as f:
+    with open(str(args.import_model_dir + "genai_config.json")) as f:
         config = json.load(f)
     eos_token_id = config["model"]["eos_token_id"]
 
@@ -109,13 +110,13 @@ def oga_generation(args, inputs, model_dir, filename, seq_len=512, max_seq_len=1
             params = og.GeneratorParams(model)
             params.input_ids = input_tokens
 
-            search_options['max_length'] = max_seq_len
+            search_options["max_length"] = max_seq_len
             params.set_search_options(**search_options)
             generator = og.Generator(model, params)
 
             num_output_tokens = 0
             tokens = []
-            response = ''
+            response = ""
             while not generator.is_done():
                 generator.compute_logits()
                 generator.generate_next_token()

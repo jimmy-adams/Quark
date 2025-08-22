@@ -17,13 +17,13 @@
 # limitations under the License.
 #
 import math
-import torch
-import torch.nn as nn
 from typing import Iterable, List, Optional
 
-from quark.torch.algorithm.rotation.hadamard import random_hadamard_matrix, get_hadamard_matrices
-
+import torch
+import torch.nn as nn
 from scipy.linalg import hadamard
+
+from quark.torch.algorithm.rotation.hadamard import get_hadamard_matrices, random_hadamard_matrix
 
 
 class RMSNorm(nn.Module):
@@ -72,9 +72,7 @@ def multiply_with_reshape(A: torch.Tensor, B: torch.Tensor) -> torch.Tensor:
     return A.to(device=device, dtype=dtype)
 
 
-def rotate_with_size(x: torch.Tensor,
-                     rotation_size: int,
-                     rotation_matrix: Optional[torch.Tensor] = None) -> torch.Tensor:
+def rotate_with_size(x: torch.Tensor, rotation_size: int, rotation_matrix: torch.Tensor | None = None) -> torch.Tensor:
     """
     Rotates the input tensor `x` on its last dimension, per group of `rotation_size`.
 
@@ -90,8 +88,9 @@ def rotate_with_size(x: torch.Tensor,
     of shape (num_groups * k, num_groups * k).
     """
     if rotation_matrix is None:
-        rotation_matrix = torch.tensor(hadamard(rotation_size, dtype=float), dtype=x.dtype,
-                                       device=x.device) / math.sqrt(rotation_size)
+        rotation_matrix = torch.tensor(
+            hadamard(rotation_size, dtype=float), dtype=x.dtype, device=x.device
+        ) / math.sqrt(rotation_size)
     elif rotation_matrix is not None and rotation_matrix.shape[0] != rotation_size:
         raise ValueError(
             f"The function rotate_with_size got the input rotation_size={rotation_size} and rotation_matrix of shape {rotation_matrix.shape}, which are incompatible."
@@ -103,15 +102,15 @@ def rotate_with_size(x: torch.Tensor,
 
 
 def rotate_in_channels_(module: nn.Module, rotation: torch.Tensor) -> None:
-    """ Rotate the input channels of a linear layer.
-        If weight and rotation's sizes don't match, it reshapes weight in order to multiply them."""
+    """Rotate the input channels of a linear layer.
+    If weight and rotation's sizes don't match, it reshapes weight in order to multiply them."""
     module.weight.data = multiply_with_reshape(module.weight.data, rotation)
 
 
 def rotate_out_channels_(module: nn.Module, rotation: torch.Tensor) -> None:
     """Rotate the output channels of a linear layer.
-        If weight/bias and rotation's sizes don't match
-        it reshapes weight/bias in order to multiply them."""
+    If weight/bias and rotation's sizes don't match
+    it reshapes weight/bias in order to multiply them."""
     module.weight.data = multiply_with_reshape(module.weight.data.T, rotation)
     module.weight.data = module.weight.data.T
 
@@ -139,7 +138,7 @@ def transform_norm_and_linear(
     prev_modules: Iterable[nn.Module],
     norm_module: nn.Module,
     next_modules: Iterable[nn.Module],
-    prev_out_channels_dims: List[int],
+    prev_out_channels_dims: list[int],
 ) -> None:
     transform_rms_norm_and_linear(norm_module, next_modules)
     if isinstance(norm_module, nn.LayerNorm):
@@ -170,7 +169,7 @@ def transform_rms_norm_and_linear(norm: nn.Module, next_modules: Iterable[nn.Mod
 def transform_layer_norm_to_rms_norm(
     norm: nn.Module,
     prev_modules: Iterable[nn.Linear],
-    prev_out_channels_dims: List[int],
+    prev_out_channels_dims: list[int],
 ) -> None:
     assert isinstance(norm, nn.LayerNorm)
     assert len(norm.normalized_shape) == 1, f"LayerNorm's #dims must be 1, got {len(norm.normalized_shape)}"
@@ -179,7 +178,7 @@ def transform_layer_norm_to_rms_norm(
     assert len(prev_modules) > 0, "No previous modules found"
     if isinstance(prev_out_channels_dims, int):
         prev_out_channels_dims = [prev_out_channels_dims] * len(prev_modules)
-    for module, dim in zip(prev_modules, prev_out_channels_dims):
+    for module, dim in zip(prev_modules, prev_out_channels_dims, strict=False):
         if isinstance(module, nn.LayerNorm):
             module.bias = None
         else:

@@ -4,18 +4,17 @@
 #
 
 import os
-import numpy as np
 from pathlib import Path
-from typing import Any, Union, Tuple, List, Dict, Optional, Iterator
+from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 
+import numpy as np
 import onnx
-from onnx.onnx_ml_pb2 import NodeProto
-
 import onnxruntime
+from onnx.onnx_ml_pb2 import NodeProto
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
-from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.onnx.quant_utils import create_infer_session_for_onnx_model
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -26,11 +25,13 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
     """
 
     @log_errors
-    def __init__(self,
-                 dr: CalibrationDataReader,
-                 data_size: Optional[int] = None,
-                 convert_nchw_to_nhwc: bool = False,
-                 quantize_fp16: bool = False):
+    def __init__(
+        self,
+        dr: CalibrationDataReader,
+        data_size: int | None = None,
+        convert_nchw_to_nhwc: bool = False,
+        quantize_fp16: bool = False,
+    ):
         """
         :param dr : Original calibration data reader
         """
@@ -41,9 +42,7 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
         n = 1
         while True:
             inputs = dr.get_next()
-            if not inputs:
-                break
-            elif self.data_size is not None and n > self.data_size:
+            if not inputs or self.data_size is not None and n > self.data_size:
                 break
             n = n + 1
             if self.quantize_fp16:
@@ -66,7 +65,8 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
                     C, H, W = shape_tuple[1:]
                     if not all(isinstance(_, int) for _ in [C, H, W]):
                         logger.warning(
-                            f"Expected integer output shape but got [{C}, {H}, {W}], skip the nchw to nhwc conversion.")
+                            f"Expected integer output shape but got [{C}, {H}, {W}], skip the nchw to nhwc conversion."
+                        )
                         continue
 
                     if not (H > C and W > C):
@@ -77,7 +77,7 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
         if len(self._data_cache) == 0:
             raise ValueError("No data in the input calibration data reader")
         else:
-            logger.debug("Obtained calibration data with {} iters".format(len(self._data_cache)))
+            logger.debug(f"Obtained calibration data with {len(self._data_cache)} iters")
 
         self.enum_data_dicts = iter(self._data_cache)
 
@@ -94,7 +94,7 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
         self.enum_data_dicts = iter(self._data_cache)
         logger.debug("Reset the iter of the data reader once")
 
-    def get_next(self) -> Optional[Dict[str, np.ndarray[Any, Any]]]:
+    def get_next(self) -> dict[str, np.ndarray[Any, Any]] | None:
         """
         Get next feed data
         :return: feed dict for the model
@@ -107,10 +107,12 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
     A CalibrationDataReader using random data for rapid quantiation.
     """
 
-    def __init__(self,
-                 model_input: Union[str, Path, onnx.ModelProto],
-                 input_shape: Dict[str, List[int]] = {},
-                 input_data_range: Optional[Dict[str, List[int]]] = None):
+    def __init__(
+        self,
+        model_input: Union[str, Path, onnx.ModelProto],
+        input_shape: dict[str, list[int]] = {},
+        input_data_range: dict[str, list[int]] | None = None,
+    ):
         """
         :param Union[str, Path, onnx.ModelProto] model_input: Full path or ModelProto of the input model.
         :param input_shape: If dynamic axes of inputs require specific value, users should provide its shapes.
@@ -127,9 +129,9 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
         """
         self._model_input = model_input
         self._input_shape = input_shape
-        self._input_data_range: Optional[Dict[str, List[int]]] = input_data_range
+        self._input_data_range: dict[str, list[int]] | None = input_data_range
 
-        self.enum_data_dicts: Optional[Iterator[Dict[str, np.ndarray[Any, Any]]]] = None
+        self.enum_data_dicts: Iterator[dict[str, np.ndarray[Any, Any]]] | None = None
         self.batch_size = 1
 
     def _parse_input_shape(self, input_index: int, input_name: str) -> Any:
@@ -140,9 +142,9 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
         :return: input shape required for the input node
         """
 
-        def _deal_shape_value(list_or_tuple_shape: Union[int, List[int], Any]) -> Any:
+        def _deal_shape_value(list_or_tuple_shape: Union[int, list[int], Any]) -> Any:
             if not isinstance(list_or_tuple_shape, (list, tuple)):
-                logger.warning("Invalid input shape {}".format(list_or_tuple_shape))
+                logger.warning(f"Invalid input shape {list_or_tuple_shape}")
                 return []
 
             input_shape = []
@@ -153,7 +155,7 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
                     if index == 0:
                         input_shape.append(self.batch_size)
                     else:
-                        logger.warning("Invalid input shape {} in #{} : {}".format(list_or_tuple_shape, index, shape))
+                        logger.warning(f"Invalid input shape {list_or_tuple_shape} in #{index} : {shape}")
                         return []
             return input_shape
 
@@ -162,8 +164,8 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
                 return _deal_shape_value(self._input_shape[input_name])
             elif self._input_shape != {}:
                 raise ValueError(
-                    f"Input name \"{input_name}\" is not found in RandomDataReaderInputShape. Please check whether "
-                    "the parameter config.global_quant_config.extra_options[\"RandomDataReaderInputShape\"] is correct."
+                    f'Input name "{input_name}" is not found in RandomDataReaderInputShape. Please check whether '
+                    'the parameter config.global_quant_config.extra_options["RandomDataReaderInputShape"] is correct.'
                 )
         else:
             raise TypeError("The RandomDataReaderInputShape must be a Dict[str, List[int]] type!")
@@ -178,7 +180,7 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
         input_name = input_node.name
         return input_name
 
-    def _get_input_shape(self, input_node: NodeProto) -> List[int]:
+    def _get_input_shape(self, input_node: NodeProto) -> list[int]:
         """
         :param input_node: the input node
         :return: input shape of the input node
@@ -225,35 +227,35 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
         """
         input_type: Union[Any, None] = None
 
-        if 'tensor(int8)' in input_node.type:
+        if "tensor(int8)" in input_node.type:
             input_type = np.int8
-        elif 'tensor(uint8)' in input_node.type:
+        elif "tensor(uint8)" in input_node.type:
             input_type = np.uint8
-        elif 'tensor(int16)' in input_node.type:
+        elif "tensor(int16)" in input_node.type:
             input_type = np.int16
-        elif 'tensor(uint16)' in input_node.type:
+        elif "tensor(uint16)" in input_node.type:
             input_type = np.uint16
-        elif 'tensor(int32)' in input_node.type:
+        elif "tensor(int32)" in input_node.type:
             input_type = np.int32
-        elif 'tensor(uint32)' in input_node.type:
+        elif "tensor(uint32)" in input_node.type:
             input_type = np.uint32
-        elif 'tensor(int64)' in input_node.type:
+        elif "tensor(int64)" in input_node.type:
             input_type = np.int64
-        elif 'tensor(uint64)' in input_node.type:
+        elif "tensor(uint64)" in input_node.type:
             input_type = np.uint64
-        elif 'tensor(float16)' in input_node.type:
+        elif "tensor(float16)" in input_node.type:
             input_type = np.float16
-        elif 'tensor(float)' in input_node.type:
+        elif "tensor(float)" in input_node.type:
             input_type = np.float32
-        elif 'tensor(double)' in input_node.type:
+        elif "tensor(double)" in input_node.type:
             input_type = np.float64
-        elif 'tensor(bool)' in input_node.type:
+        elif "tensor(bool)" in input_node.type:
             input_type = np.bool_
 
         return input_type
 
     @log_errors
-    def get_next(self) -> Optional[Dict[str, np.ndarray[Any, Any]]]:
+    def get_next(self) -> dict[str, np.ndarray[Any, Any]] | None:
         """
         Get next feed data
         :return: feed dict for the model
@@ -263,7 +265,7 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
             # TODO: register_custom_ops_library(so)
             session = create_infer_session_for_onnx_model(self._model_input, so)
 
-            enum_data: Dict[str, np.ndarray[Any, Any]] = {}
+            enum_data: dict[str, np.ndarray[Any, Any]] = {}
             for input_index, input_node in enumerate(session.get_inputs()):
                 input_name = self._get_input_name(input_node)
                 input_shape = self._parse_input_shape(input_index, input_name)
@@ -273,7 +275,7 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
 
                 if input_shape is not None:
                     np.random.seed(42)
-                    if 'tensor(string)' in input_node.type:
+                    if "tensor(string)" in input_node.type:
                         input_data = np.chararray(tuple(input_shape))
                     else:
                         if self._input_data_range is None:
@@ -281,23 +283,22 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
                         else:
                             if input_name not in self._input_data_range.keys():
                                 raise ValueError(
-                                    f"Input name \"{input_name}\" is not found in RandomDataReaderInputDataRange. Please check whether "
-                                    "the parameter config.global_quant_config.extra_options[\"RandomDataReaderInputDataRange\"] is correct."
+                                    f'Input name "{input_name}" is not found in RandomDataReaderInputDataRange. Please check whether '
+                                    'the parameter config.global_quant_config.extra_options["RandomDataReaderInputDataRange"] is correct.'
                                 )
-                            range_pair: List[int] = self._input_data_range[input_name]  # Upper bound will be reached.
+                            range_pair: list[int] = self._input_data_range[input_name]  # Upper bound will be reached.
                             low: int = range_pair[0]
                             high: int = range_pair[1]
-                            if 'uint' in input_node.type:
-                                input_data = np.random.randint(low, high=high + 1, size=input_shape).astype(input_type)
-                            elif 'int' in input_node.type:
+                            if "uint" in input_node.type or "int" in input_node.type:
                                 input_data = np.random.randint(low, high=high + 1, size=input_shape).astype(input_type)
                             else:
                                 input_data = np.random.uniform(low, high=high, size=input_shape).astype(input_type)
                 else:
-                    raise ValueError("Unsupported input name {} shape {} type {} ".format(
-                        input_node.name, input_node.shape, input_node.type))
+                    raise ValueError(
+                        f"Unsupported input name {input_node.name} shape {input_node.shape} type {input_node.type} "
+                    )
                 enum_data[input_name] = input_data
-                logger.info("Random input name {} shape {} type {} ".format(input_name, input_shape, input_type))
+                logger.info(f"Random input name {input_name} shape {input_shape} type {input_type} ")
             self.enum_data_dicts = iter([enum_data])
 
         return next(self.enum_data_dicts, None)
@@ -309,10 +310,9 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
     A CalibrationDataReader loading data from specified paths for model calibration.
     """
 
-    def __init__(self,
-                 model_input: Union[str, Path, onnx.ModelProto],
-                 data_path: str,
-                 input_shape: List[Any] = []) -> None:
+    def __init__(
+        self, model_input: Union[str, Path, onnx.ModelProto], data_path: str, input_shape: list[Any] = []
+    ) -> None:
         """
         :param Union[str, Path, onnx.ModelProto] model_path: Full path of the input model.
         :param str data_path: Full path of the input data.
@@ -322,9 +322,9 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
         self._data_path = data_path
         self._input_shape = input_shape
 
-        self.data_dict: Dict[str, List[np.ndarray[Any, Any]]] = {}
-        self.enum_data_list: List[Dict[str, np.ndarray[Any, Any]]] = []
-        self.enum_data_iter: Optional[Iterator[Dict[str, np.ndarray[Any, Any]]]] = None
+        self.data_dict: dict[str, list[np.ndarray[Any, Any]]] = {}
+        self.enum_data_list: list[dict[str, np.ndarray[Any, Any]]] = []
+        self.enum_data_iter: Iterator[dict[str, np.ndarray[Any, Any]]] | None = None
 
         self.batch_size = 1
 
@@ -337,9 +337,10 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
         """
 
         def _deal_shape_value(
-                list_or_tuple_shape: Union[List[int], Tuple[int], List[List[int]], List[Any], Any]) -> Any:
+            list_or_tuple_shape: Union[list[int], tuple[int], list[list[int]], list[Any], Any],
+        ) -> Any:
             if not isinstance(list_or_tuple_shape, (list, tuple)):
-                logger.warning("Invalid input shape {}".format(list_or_tuple_shape))
+                logger.warning(f"Invalid input shape {list_or_tuple_shape}")
                 return []
 
             input_shape = []
@@ -350,7 +351,7 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
                     if index == 0:
                         input_shape.append(self.batch_size)
                     else:
-                        logger.warning("Invalid input shape {} in #{} : {}".format(list_or_tuple_shape, index, shape))
+                        logger.warning(f"Invalid input shape {list_or_tuple_shape} in #{index} : {shape}")
                         return []
             return input_shape
 
@@ -373,12 +374,12 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
         input_name = input_node.name
         return input_name
 
-    def _get_input_shape(self, input_node: NodeProto) -> List[Optional[int]]:
+    def _get_input_shape(self, input_node: NodeProto) -> list[int | None]:
         """
         :param input_node: the input node
         :return: input shape of the input node
         """
-        input_shape: List[Any] = []
+        input_shape: list[Any] = []
 
         if len(input_node.shape):
             for index, shape in enumerate(input_node.shape):
@@ -396,37 +397,38 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
         """
         input_type: Any = None
 
-        if 'tensor(int8)' in input_node.type:
+        if "tensor(int8)" in input_node.type:
             input_type = np.int8
-        elif 'tensor(uint8)' in input_node.type:
+        elif "tensor(uint8)" in input_node.type:
             input_type = np.uint8
-        elif 'tensor(int16)' in input_node.type:
+        elif "tensor(int16)" in input_node.type:
             input_type = np.int16
-        elif 'tensor(uint16)' in input_node.type:
+        elif "tensor(uint16)" in input_node.type:
             input_type = np.uint16
-        elif 'tensor(int32)' in input_node.type:
+        elif "tensor(int32)" in input_node.type:
             input_type = np.int32
-        elif 'tensor(uint32)' in input_node.type:
+        elif "tensor(uint32)" in input_node.type:
             input_type = np.uint32
-        elif 'tensor(int64)' in input_node.type:
+        elif "tensor(int64)" in input_node.type:
             input_type = np.int64
-        elif 'tensor(uint64)' in input_node.type:
+        elif "tensor(uint64)" in input_node.type:
             input_type = np.uint64
-        elif 'tensor(float16)' in input_node.type:
+        elif "tensor(float16)" in input_node.type:
             input_type = np.float16
-        elif 'tensor(float)' in input_node.type:
+        elif "tensor(float)" in input_node.type:
             input_type = np.float32
-        elif 'tensor(double)' in input_node.type:
+        elif "tensor(double)" in input_node.type:
             input_type = np.float64
-        elif 'tensor(bool)' in input_node.type:
+        elif "tensor(bool)" in input_node.type:
             input_type = np.bool_
 
         return input_type
 
     @log_errors
-    def load_npy_data(self, data_path: str, file_names: List[str],
-                      input_shape: Union[List[int], Tuple[int, ...]]) -> Dict[str, np.ndarray[Any, Any]]:
-        data_dict: Dict[str, np.ndarray[Any, Any]] = {}
+    def load_npy_data(
+        self, data_path: str, file_names: list[str], input_shape: Union[list[int], tuple[int, ...]]
+    ) -> dict[str, np.ndarray[Any, Any]]:
+        data_dict: dict[str, np.ndarray[Any, Any]] = {}
 
         for file_name in file_names:
             file_path = os.path.join(data_path, file_name)
@@ -439,22 +441,24 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
                 )
 
             if npy_data.ndim != len(input_shape):
-
                 if npy_data.ndim + 1 == len(input_shape):
                     npy_data = np.expand_dims(npy_data, axis=0)
                     logger.debug(
                         f"Detected npy_data shape {npy_data.shape} with ndim {npy_data.ndim}. "
                         f"Expanded dimensions to match input shape length {len(input_shape)} for file '{file_path}'. "
-                        "Please check npy shape.")
+                        "Please check npy shape."
+                    )
                 else:
                     raise ValueError(
                         f"Provided npy data from file '{file_path}' and model input shape do not match in number of dimensions."
                     )
 
-            for i, (npy_dim, input_node_dim) in enumerate(zip(npy_data.shape, input_shape)):
+            for i, (npy_dim, input_node_dim) in enumerate(zip(npy_data.shape, input_shape, strict=False)):
                 if isinstance(input_node_dim, int) and npy_dim != input_node_dim:
-                    raise ValueError(f"Shape mismatch in file '{file_path}': provided npy data and model input "
-                                     f"shape do not match (expected {input_shape}, got {npy_data.shape}).")
+                    raise ValueError(
+                        f"Shape mismatch in file '{file_path}': provided npy data and model input "
+                        f"shape do not match (expected {input_shape}, got {npy_data.shape})."
+                    )
 
             data_dict[file_name] = npy_data
 
@@ -462,23 +466,24 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
 
     # Load data from data path and support raw data, npy data and image data,
     # return a dict, key is file name and value is numpy arrary
-    def load_data(self, data_path: str, input_shape: Union[List[int], Tuple[int, ...]],
-                  input_name: str) -> Dict[str, np.ndarray[Any, Any]]:
-        files = [f for f in os.listdir(data_path) if f.endswith('.npy')]
+    def load_data(
+        self, data_path: str, input_shape: Union[list[int], tuple[int, ...]], input_name: str
+    ) -> dict[str, np.ndarray[Any, Any]]:
+        files = [f for f in os.listdir(data_path) if f.endswith(".npy")]
         if files != []:
-            logger.info("Loading npy data from {}".format(data_path))
+            logger.info(f"Loading npy data from {data_path}")
             return self.load_npy_data(data_path, files, input_shape)
         else:
             data_dir_path = os.path.join(data_path, input_name)
-            files = [f for f in os.listdir(data_dir_path) if f.endswith('.npy')]
+            files = [f for f in os.listdir(data_dir_path) if f.endswith(".npy")]
             if files != []:
-                logger.info("Loading npy data from {}".format(data_dir_path))
+                logger.info(f"Loading npy data from {data_dir_path}")
                 return self.load_npy_data(data_dir_path, files, input_shape)
             else:
-                raise FileNotFoundError("Not found data in {}".format(data_path))
+                raise FileNotFoundError(f"Not found data in {data_path}")
 
     @log_errors
-    def get_next(self) -> Optional[Dict[str, np.ndarray[Any, Any]]]:
+    def get_next(self) -> dict[str, np.ndarray[Any, Any]] | None:
         """
         Get next feed data
         :return: feed dict for the model
@@ -503,12 +508,14 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
                 data_dict = self.load_data(self._data_path, input_shape, input_name)
 
                 if len(data_dict) <= 0:
-                    raise ValueError("Load data from the path {} failed for input{} {}".format(
-                        self._data_path, input_index, input_name))
+                    raise ValueError(
+                        f"Load data from the path {self._data_path} failed for input{input_index} {input_name}"
+                    )
 
                 else:
-                    logger.info("Load data from the path {} for input{} with {} samples ".format(
-                        self._data_path, input_index, len(data_dict)))
+                    logger.info(
+                        f"Load data from the path {self._data_path} for input{input_index} with {len(data_dict)} samples "
+                    )
 
                 # save to data_dict
                 for key, value in data_dict.items():
@@ -519,7 +526,7 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
                     else:
                         self.data_dict[key] = [value]
 
-                logger.info("Real input name {} shape {} type {} ".format(input_name, input_shape, input_type))
+                logger.info(f"Real input name {input_name} shape {input_shape} type {input_type} ")
 
             self.enum_data_list = []
 
@@ -538,17 +545,18 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
 @log_errors
 def get_data_reader(
     model_input: Union[str, Path, onnx.ModelProto],
-    calibration_data_reader: Optional[CalibrationDataReader] = None,
-    calibration_data_path: Optional[str] = None,
-    extra_options: Dict[str, Any] = {},
+    calibration_data_reader: CalibrationDataReader | None = None,
+    calibration_data_path: str | None = None,
+    extra_options: dict[str, Any] = {},
 ) -> CalibrationDataReader:
-    """ This function is used to determine data reader based on user inputs. """
+    """This function is used to determine data reader based on user inputs."""
 
     data_reader = calibration_data_reader
 
     if calibration_data_reader is not None and calibration_data_path is not None:
         logger.warning(
-            "Both calibration_data_reader and calibration_data_path are provided, will use the former for calibration.")
+            "Both calibration_data_reader and calibration_data_path are provided, will use the former for calibration."
+        )
 
     elif calibration_data_reader is None and calibration_data_path is not None:
         logger.info(f"Since calibration_data_reader is None, will use {calibration_data_path} to create data reader.")
@@ -559,12 +567,15 @@ def get_data_reader(
             raise ValueError(
                 "A calibration data reader is required for quantization, but none was provided. "
                 "Please provide a calibration data reader or path, or alternatively enable random data reader "
-                "for calibration by setting config.global_quant_config.extra_options['UseRandomData'] to True.")
+                "for calibration by setting config.global_quant_config.extra_options['UseRandomData'] to True."
+            )
         else:
             logger.info("No calibration data reader or path provided, will use random data reader.")
-            data_reader = RandomDataReader(model_input,
-                                           input_shape=extra_options.get("RandomDataReaderInputShape", {}),
-                                           input_data_range=extra_options.get("RandomDataReaderInputDataRange", None))
+            data_reader = RandomDataReader(
+                model_input,
+                input_shape=extra_options.get("RandomDataReaderInputShape", {}),
+                input_data_range=extra_options.get("RandomDataReaderInputDataRange"),
+            )
 
     assert data_reader is not None and "No data reader provided!"
 

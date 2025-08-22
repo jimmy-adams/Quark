@@ -5,41 +5,41 @@
 import copy
 import gc
 import math
-import pytest
 import time
+from typing import Any, Dict
+
+import pytest
 import torch
 from torch.utils.data import DataLoader
-
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.torch.export.nn.modules import realquantizer
-from quark.torch.quantization import FP4PerGroupSpec
+from quark.shares.utils.testing_utils import PatchEverywhere, require_torch_higher_or_equal, slow, torch_device
 from quark.testing import skip_if_no_gpu
-from quark.torch.quantization import Uint4PerGroupSpec, QuantizationConfig, Config, GPTQConfig, Uint4PerChannelSpec, OCP_MXFP4Spec
-from quark.torch.quantization.api import ModelQuantizer
-from quark.shares.utils.testing_utils import PatchEverywhere, slow, torch_device, require_torch_higher_or_equal
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.algorithm.gptq.gptq import fasterquant_inner_graph, record_graphs, replay_fasterquant_inner_graphs
-
-from typing import Dict, Any
+from quark.torch.export.nn.modules import realquantizer
+from quark.torch.quantization import (
+    Config,
+    FP4PerGroupSpec,
+    GPTQConfig,
+    OCP_MXFP4Spec,
+    QuantizationConfig,
+    Uint4PerChannelSpec,
+    Uint4PerGroupSpec,
+)
+from quark.torch.quantization.api import ModelQuantizer
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 
 
 @skip_if_no_gpu
 def test_realquantizer():
     torch.manual_seed(42)
 
-    qspec = FP4PerGroupSpec(ch_axis=-1,
-                            group_size=32,
-                            scale_format="e8m0",
-                            scale_calculation_mode="even",
-                            is_dynamic=True).to_quantization_spec()
+    qspec = FP4PerGroupSpec(
+        ch_axis=-1, group_size=32, scale_format="e8m0", scale_calculation_mode="even", is_dynamic=True
+    ).to_quantization_spec()
 
     input_quantizer = realquantizer.get_real_quantizer(
-        qspec=qspec,
-        quantizer=None,
-        real_quantized=False,
-        float_dtype=torch.bfloat16,
-        device=torch_device
+        qspec=qspec, quantizer=None, real_quantized=False, float_dtype=torch.bfloat16, device=torch_device
     )
 
     x = torch.randn(256, 11008, device=torch_device, dtype=torch.bfloat16)
@@ -62,7 +62,7 @@ def test_realquantizer():
     torch.testing.assert_close(qdqx, qdqx_graph)
 
 
-def run_fasterquant_inner_graphs_eager(inputs: Dict[str, Any], columns: int):
+def run_fasterquant_inner_graphs_eager(inputs: dict[str, Any], columns: int):
     for _ in range(columns // inputs["columns_per_graph"]):
         fasterquant_inner_graph(**inputs)
         inputs["columns_start_idx"] += inputs["columns_per_graph"]
@@ -76,11 +76,9 @@ def test_gptq_fasterquant_inner_correctness():
     group_size = 32
     percdamp = 0.01
 
-    qspec = Uint4PerChannelSpec(symmetric=False,
-                                scale_type="float",
-                                round_method="half_even",
-                                ch_axis=0,
-                                is_dynamic=False).to_quantization_spec()
+    qspec = Uint4PerChannelSpec(
+        symmetric=False, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
+    ).to_quantization_spec()
 
     W = (torch.rand(rows, columns, device=torch_device) - 0.5) * 0.2
 
@@ -117,10 +115,9 @@ def test_gptq_fasterquant_inner_correctness():
     H = torch.linalg.cholesky(H, upper=True)
     Hinv = H.contiguous()
 
-    qspec_per_group = Uint4PerGroupSpec(group_size=group_size,
-                                        scale_type="float",
-                                        ch_axis=1,
-                                        is_dynamic=False).to_quantization_spec()
+    qspec_per_group = Uint4PerGroupSpec(
+        group_size=group_size, scale_type="float", ch_axis=1, is_dynamic=False
+    ).to_quantization_spec()
 
     quantizer = ScaledFakeQuantize(quant_spec=qspec_per_group, device=torch_device)
 
@@ -129,7 +126,7 @@ def test_gptq_fasterquant_inner_correctness():
 
     for i in range(0, columns, group_size):
         quantizer_ = copy.deepcopy(quantizer)
-        quantizer_.observe(W[:, i:(i + group_size)])
+        quantizer_.observe(W[:, i : (i + group_size)])
 
         scale.append(quantizer_.scale)
         zero.append(quantizer_.zero_point)
@@ -190,6 +187,7 @@ def test_gptq_fasterquant_inner_correctness():
     absdiff = (res_graph - res_eager).abs()
     assert torch.equal(res_eager, res_graph), f"Max absdiff: {absdiff.max()}"
 
+
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
 @skip_if_no_gpu
@@ -202,17 +200,14 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
 
     if dtype == "uint4":
         if qscheme == "per_group":
-            qspec = Uint4PerGroupSpec(scale_type="float",
-                                      ch_axis=1,
-                                      is_dynamic=False,
-                                      group_size=128).to_quantization_spec()
+            qspec = Uint4PerGroupSpec(
+                scale_type="float", ch_axis=1, is_dynamic=False, group_size=128
+            ).to_quantization_spec()
         elif qscheme == "per_channel":
             # actorder has no influence in this case.
-            qspec = Uint4PerChannelSpec(symmetric=False,
-                                        scale_type="float",
-                                        round_method="half_even",
-                                        ch_axis=0,
-                                        is_dynamic=False).to_quantization_spec()
+            qspec = Uint4PerChannelSpec(
+                symmetric=False, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
+            ).to_quantization_spec()
     else:
         if qscheme == "per_group":
             qspec = OCP_MXFP4Spec(is_dynamic=False).to_quantization_spec()
@@ -223,7 +218,14 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
 
     gptq_config = GPTQConfig(
         model_decoder_layers="model.decoder.layers",
-        inside_layer_modules=["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"],
+        inside_layer_modules=[
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.out_proj",
+            "fc1",
+            "fc2",
+        ],
         desc_act=act_order,
     )
 
@@ -233,7 +235,7 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
 
     text = "Hello, how are you?"
     tokenized_outputs = tokenizer(text, return_tensors="pt")
-    calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
+    calib_dataloader = DataLoader(tokenized_outputs["input_ids"])
 
     model_graph = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
     model_graph = model_graph.eval()
@@ -249,7 +251,6 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
 
         # Run GPTQ without using CUDA Graph.
         with PatchEverywhere("QUARK_GRAPH_DEBUG", True, module_name_prefix="quark"):
-
             model_no_graph = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
             model_no_graph = model_no_graph.eval()
 
@@ -270,6 +271,7 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
             absdiff = (param - model_params_no_graph[name]).abs()
             assert torch.equal(model_params_no_graph[name], param), f"{name} max absdiff: {absdiff.max()}"
 
+
 @slow
 @skip_if_no_gpu
 @pytest.mark.parametrize("model_id", ["facebook/opt-6.7b", "meta-llama/Llama-2-70b-chat-hf"])
@@ -279,17 +281,24 @@ def test_gptq_cuda_graph_speed(model_id: str):
     else:
         device_map = "auto"
 
-    qspec = Uint4PerGroupSpec(symmetric=False,
-                              scale_type="float",
-                              round_method="half_even",
-                              ch_axis=1,
-                              is_dynamic=False,
-                              group_size=128).to_quantization_spec()
+    qspec = Uint4PerGroupSpec(
+        symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
+    ).to_quantization_spec()
 
     global_quant_config = QuantizationConfig(weight=qspec)
 
     if model_id == "facebook/opt-6.7b":
-        gptq_config = GPTQConfig(model_decoder_layers="model.decoder.layers", inside_layer_modules=["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.out_proj", "fc1", "fc2"])
+        gptq_config = GPTQConfig(
+            model_decoder_layers="model.decoder.layers",
+            inside_layer_modules=[
+                "self_attn.k_proj",
+                "self_attn.v_proj",
+                "self_attn.q_proj",
+                "self_attn.out_proj",
+                "fc1",
+                "fc2",
+            ],
+        )
     else:
         gptq_config = GPTQConfig(
             model_decoder_layers="model.layers",
@@ -300,8 +309,8 @@ def test_gptq_cuda_graph_speed(model_id: str):
                 "self_attn.o_proj",
                 "mlp.up_proj",
                 "mlp.gate_proj",
-                "mlp.down_proj"
-            ]
+                "mlp.down_proj",
+            ],
         )
 
     config = Config(global_quant_config=global_quant_config, algo_config=[gptq_config])
@@ -310,7 +319,7 @@ def test_gptq_cuda_graph_speed(model_id: str):
 
     text = "Hello, how are you?"
     tokenized_outputs = tokenizer(text, return_tensors="pt")
-    calib_dataloader = DataLoader(tokenized_outputs['input_ids'])
+    calib_dataloader = DataLoader(tokenized_outputs["input_ids"])
 
     model_graph = AutoModelForCausalLM.from_pretrained(model_id, device_map=device_map)
     if device_map is None:
@@ -333,7 +342,6 @@ def test_gptq_cuda_graph_speed(model_id: str):
 
         # Run GPTQ without using CUDA Graph.
         with PatchEverywhere("QUARK_GRAPH_DEBUG", True, module_name_prefix="quark"):
-
             model_no_graph = AutoModelForCausalLM.from_pretrained(model_id, device_map=device_map)
             if device_map is None:
                 model_no_graph = model_no_graph.to(torch_device)
@@ -348,4 +356,6 @@ def test_gptq_cuda_graph_speed(model_id: str):
             time_no_graph = time.time() - start
 
         print(f"time_no_graph: {time_no_graph} s, time_with_graph: {time_with_graph} s")
-        assert time_no_graph / time_with_graph > 1.95, f"time_no_graph: {time_no_graph} s, time_with_graph: {time_with_graph} s"
+        assert time_no_graph / time_with_graph > 1.95, (
+            f"time_no_graph: {time_no_graph} s, time_with_graph: {time_with_graph} s"
+        )

@@ -4,13 +4,9 @@
 #
 
 import pytest
-from quark.torch.quantization.config.algo_configs import (
-    AWQ_MAP, GPTQ_MAP, SQ_MAP,
-    get_algo_config
-)
-from quark.torch.quantization.config.config import (
-    AWQConfig, GPTQConfig, SmoothQuantConfig
-)
+
+from quark.torch.quantization.config.algo_configs import AWQ_MAP, GPTQ_MAP, SQ_MAP, get_algo_config
+from quark.torch.quantization.config.config import AWQConfig, GPTQConfig, SmoothQuantConfig
 
 
 def test_awq_map_basic():
@@ -24,8 +20,8 @@ def test_awq_map_basic():
     for model_type, config in list(AWQ_MAP.items())[:3]:  # Test first 3 models
         assert isinstance(config, AWQConfig)
         assert config.name == "awq"
-        assert hasattr(config, 'scaling_layers')
-        assert hasattr(config, 'model_decoder_layers')
+        assert hasattr(config, "scaling_layers")
+        assert hasattr(config, "model_decoder_layers")
 
 
 def test_gptq_map_basic():
@@ -39,8 +35,8 @@ def test_gptq_map_basic():
     for model_type, config in list(GPTQ_MAP.items())[:3]:  # Test first 3 models
         assert isinstance(config, GPTQConfig)
         assert config.name == "gptq"
-        assert hasattr(config, 'block_size')
-        assert hasattr(config, 'inside_layer_modules')
+        assert hasattr(config, "block_size")
+        assert hasattr(config, "inside_layer_modules")
 
 
 def test_sq_map_basic():
@@ -54,8 +50,8 @@ def test_sq_map_basic():
     for model_type, config in list(SQ_MAP.items())[:3]:  # Test first 3 models
         assert isinstance(config, SmoothQuantConfig)
         assert config.name == "smooth"
-        assert hasattr(config, 'alpha')
-        assert hasattr(config, 'scaling_layers')
+        assert hasattr(config, "alpha")
+        assert hasattr(config, "scaling_layers")
 
 
 def test_get_algo_config_existing():
@@ -121,20 +117,20 @@ def test_config_consistency_across_maps():
     """Test consistency of configuration properties across maps"""
     # Test that all AWQ configs have required properties
     for model_type, config in AWQ_MAP.items():
-        assert hasattr(config, 'scaling_layers'), f"AWQ {model_type} missing scaling_layers"
-        assert hasattr(config, 'model_decoder_layers'), f"AWQ {model_type} missing model_decoder_layers"
+        assert hasattr(config, "scaling_layers"), f"AWQ {model_type} missing scaling_layers"
+        assert hasattr(config, "model_decoder_layers"), f"AWQ {model_type} missing model_decoder_layers"
         assert isinstance(config.scaling_layers, list), f"AWQ {model_type} scaling_layers not list"
         assert isinstance(config.model_decoder_layers, str), f"AWQ {model_type} model_decoder_layers not str"
 
     # Test that all GPTQ configs have required properties
     for model_type, config in GPTQ_MAP.items():
-        assert hasattr(config, 'inside_layer_modules'), f"GPTQ {model_type} missing inside_layer_modules"
-        assert hasattr(config, 'model_decoder_layers'), f"GPTQ {model_type} missing model_decoder_layers"
+        assert hasattr(config, "inside_layer_modules"), f"GPTQ {model_type} missing inside_layer_modules"
+        assert hasattr(config, "model_decoder_layers"), f"GPTQ {model_type} missing model_decoder_layers"
         assert isinstance(config.inside_layer_modules, list), f"GPTQ {model_type} inside_layer_modules not list"
 
     # Test that all SQ configs have required properties
     for model_type, config in SQ_MAP.items():
-        assert hasattr(config, 'scaling_layers'), f"SQ {model_type} missing scaling_layers"
-        assert hasattr(config, 'model_decoder_layers'), f"SQ {model_type} missing model_decoder_layers"
-        assert hasattr(config, 'alpha'), f"SQ {model_type} missing alpha"
-        assert hasattr(config, 'scale_clamp_min'), f"SQ {model_type} missing scale_clamp_min"
+        assert hasattr(config, "scaling_layers"), f"SQ {model_type} missing scaling_layers"
+        assert hasattr(config, "model_decoder_layers"), f"SQ {model_type} missing model_decoder_layers"
+        assert hasattr(config, "alpha"), f"SQ {model_type} missing alpha"
+        assert hasattr(config, "scale_clamp_min"), f"SQ {model_type} missing scale_clamp_min"

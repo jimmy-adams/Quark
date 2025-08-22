@@ -4,13 +4,15 @@
 #
 import argparse
 import subprocess
+
 import timm  # version 1.0.7
+
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--gpus', type=str, default='0', help='gpu ids to be used for training, seperated by commas')
+parser.add_argument("--gpus", type=str, default="0", help="gpu ids to be used for training, seperated by commas")
 args, _ = parser.parse_known_args()
 
 

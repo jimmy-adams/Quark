@@ -5,12 +5,11 @@
 """Quark Quantization Algorithm Config API for ONNX"""
 
 from abc import ABC
-from typing import List, Any, Tuple, Optional, Dict
+from typing import Any, Dict, List, Optional, Tuple
 
 
 class AlgoConfig(ABC):
-
-    def _get_config(self, extra_options: Dict[str, Any]) -> Dict[str, Any]:
+    def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError()
 
 
@@ -41,7 +40,7 @@ class SmoothQuantConfig(AlgoConfig):
         self.name: str = "smooth_quant"
         self.alpha = alpha
 
-    def _get_config(self, extra_options: Dict[str, Any]) -> Dict[str, Any]:
+    def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
         smooth_quant_config = dict()
         if "SmoothAlpha" not in extra_options:
             smooth_quant_config["SmoothAlpha"] = self.alpha
@@ -80,14 +79,16 @@ class CLEConfig(AlgoConfig):
             of CrossLayerEqualization transformations across all layers when utilizing CrossLayerEqualization.
     """
 
-    def __init__(self,
-                 name: str = "cle",
-                 cle_balance_method: str = "max",
-                 cle_steps: int = -1,
-                 cle_weight_threshold: float = 0.5,
-                 cle_scale_append_bias: bool = True,
-                 cle_scale_use_threshold: bool = True,
-                 cle_total_layer_diff_threshold: float = 1.9e-7) -> None:
+    def __init__(
+        self,
+        name: str = "cle",
+        cle_balance_method: str = "max",
+        cle_steps: int = -1,
+        cle_weight_threshold: float = 0.5,
+        cle_scale_append_bias: bool = True,
+        cle_scale_use_threshold: bool = True,
+        cle_total_layer_diff_threshold: float = 1.9e-7,
+    ) -> None:
         self.name = name
         self.cle_balance_method = cle_balance_method
         self.cle_steps = cle_steps
@@ -96,8 +97,8 @@ class CLEConfig(AlgoConfig):
         self.cle_scale_use_threshold = cle_scale_use_threshold
         self.cle_total_layer_diff_threshold = cle_total_layer_diff_threshold
 
-    def _get_config(self, extra_options: Dict[str, Any]) -> Dict[str, Any]:
-        cle_config: Dict[str, Any] = dict()
+    def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
+        cle_config: dict[str, Any] = dict()
         if "CLEBalanceMethod" not in extra_options:
             cle_config["CLEBalanceMethod"] = self.cle_balance_method
         if "CLESteps" not in extra_options:
@@ -131,8 +132,8 @@ class BiasCorrectionConfig(AlgoConfig):
     def __init__(self) -> None:
         self.name: str = "bias_correction"
 
-    def _get_config(self, extra_options: Dict[str, Any]) -> Dict[str, Any]:
-        bias_correction_config: Dict[str, Any] = dict()
+    def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
+        bias_correction_config: dict[str, Any] = dict()
         bias_correction_config["BiasCorrection"] = True
         return bias_correction_config
 
@@ -162,15 +163,17 @@ class GPTQConfig(AlgoConfig):
         weight_symmetric (bool): Whether to only quantize weights of the model. Defaults to False.
     """
 
-    def __init__(self,
-                 bits: int = 8,
-                 block_size: int = 128,
-                 group_size: int = -1,
-                 perc_damp: float = 0.01,
-                 act_order: bool = False,
-                 per_channel: bool = False,
-                 mse: bool = False,
-                 weight_symmetric: bool = True) -> None:
+    def __init__(
+        self,
+        bits: int = 8,
+        block_size: int = 128,
+        group_size: int = -1,
+        perc_damp: float = 0.01,
+        act_order: bool = False,
+        per_channel: bool = False,
+        mse: bool = False,
+        weight_symmetric: bool = True,
+    ) -> None:
         self.name: str = "gptq"
         self.bits = bits
         self.block_size = block_size
@@ -181,8 +184,8 @@ class GPTQConfig(AlgoConfig):
         self.mse = mse
         self.weight_symmetric = weight_symmetric
 
-    def _get_config(self, extra_options: Dict[str, Any]) -> Dict[str, Any]:
-        gptq_config: Dict[str, Any] = dict()
+    def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
+        gptq_config: dict[str, Any] = dict()
         gptq_config["UseGPTQ"] = True
         gptq_config["GPTQParams"] = {}
         if "GPTQParams" not in extra_options:
@@ -254,24 +257,26 @@ class AutoMixprecisionConfig(AlgoConfig):
             Defaults to False.
     """
 
-    def __init__(self,
-                 data_size: int = 10000000,
-                 target_op_type: Tuple[str, ...] = ('Conv', 'ConvTranspose', 'Gemm', 'MatMul'),
-                 target_quant_type: Any = None,
-                 act_target_quant_type: Any = None,
-                 weight_target_quant_type: Any = None,
-                 bias_target_quant_type: Any = None,
-                 dual_quant_nodes: bool = False,
-                 output_index: int = 0,
-                 l2_target: float = 0.5,
-                 top1_acc_target: Optional[float] = None,
-                 evaluate_function: Any = None,
-                 num_target: int = 0,
-                 target_tensors: List[str] = [],
-                 target_indices: List[Any] = [],
-                 exclude_indices: List[Any] = [],
-                 no_input_qdq_shared: bool = True,
-                 auto_mix_use_fast_ft: bool = False) -> None:
+    def __init__(
+        self,
+        data_size: int = 10000000,
+        target_op_type: tuple[str, ...] = ("Conv", "ConvTranspose", "Gemm", "MatMul"),
+        target_quant_type: Any = None,
+        act_target_quant_type: Any = None,
+        weight_target_quant_type: Any = None,
+        bias_target_quant_type: Any = None,
+        dual_quant_nodes: bool = False,
+        output_index: int = 0,
+        l2_target: float = 0.5,
+        top1_acc_target: float | None = None,
+        evaluate_function: Any = None,
+        num_target: int = 0,
+        target_tensors: list[str] = [],
+        target_indices: list[Any] = [],
+        exclude_indices: list[Any] = [],
+        no_input_qdq_shared: bool = True,
+        auto_mix_use_fast_ft: bool = False,
+    ) -> None:
         self.name: str = "auto_mixprecision"
         self.data_size = data_size
         self.target_op_type = target_op_type
@@ -291,8 +296,8 @@ class AutoMixprecisionConfig(AlgoConfig):
         self.no_input_qdq_shared = no_input_qdq_shared
         self.auto_mix_use_fast_ft = auto_mix_use_fast_ft
 
-    def _get_config(self, extra_options: Dict[str, Any]) -> Dict[str, Any]:
-        auto_mixprecision_config: Dict[str, Any] = dict()
+    def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
+        auto_mixprecision_config: dict[str, Any] = dict()
         auto_mixprecision_config["AutoMixprecision"] = {}
         if "AutoMixprecision" not in extra_options:
             extra_options["AutoMixprecision"] = {}
@@ -398,34 +403,41 @@ class AdaRoundConfig(AlgoConfig):
             Defaults to 0.2.
     """
 
-    def __init__(self,
-                 optim_device: str = "cpu",
-                 infer_device: str = "cpu",
-                 fixed_seed: int = 1705472343,
-                 data_size: int = 1000000000,
-                 batch_size: int = 1,
-                 num_batches: int = 1,
-                 num_iterations: int = 1000,
-                 learning_rate: float = 1e-1,
-                 early_stop: bool = False,
-                 output_index: int = 0,
-                 lr_adjust: Optional[Tuple[float, float]] = None,
-                 target_op_type: List[str] = [
-                     "Conv", "ConvTranspose", "Gemm", "MatMul", "InstanceNormalization", "LayerNormalization"
-                 ],
-                 selective_update: bool = False,
-                 update_bias: bool = False,
-                 output_qdq: bool = False,
-                 drop_ratio: float = 1.0,
-                 mem_opt_level: int = 1,
-                 cache_dir: Optional[str] = None,
-                 log_period: int = 100,
-                 ref_model_path: Optional[str] = None,
-                 dynamic_batch: bool = False,
-                 parallel: bool = False,
-                 reg_param: float = 0.01,
-                 beta_range: Tuple[float, float] = (20, 2),
-                 warm_start: float = 0.2) -> None:
+    def __init__(
+        self,
+        optim_device: str = "cpu",
+        infer_device: str = "cpu",
+        fixed_seed: int = 1705472343,
+        data_size: int = 1000000000,
+        batch_size: int = 1,
+        num_batches: int = 1,
+        num_iterations: int = 1000,
+        learning_rate: float = 1e-1,
+        early_stop: bool = False,
+        output_index: int = 0,
+        lr_adjust: tuple[float, float] | None = None,
+        target_op_type: list[str] = [
+            "Conv",
+            "ConvTranspose",
+            "Gemm",
+            "MatMul",
+            "InstanceNormalization",
+            "LayerNormalization",
+        ],
+        selective_update: bool = False,
+        update_bias: bool = False,
+        output_qdq: bool = False,
+        drop_ratio: float = 1.0,
+        mem_opt_level: int = 1,
+        cache_dir: str | None = None,
+        log_period: int = 100,
+        ref_model_path: str | None = None,
+        dynamic_batch: bool = False,
+        parallel: bool = False,
+        reg_param: float = 0.01,
+        beta_range: tuple[float, float] = (20, 2),
+        warm_start: float = 0.2,
+    ) -> None:
         self.name: str = "adaround"
         self.optim_device = optim_device
         self.infer_device = infer_device
@@ -453,8 +465,8 @@ class AdaRoundConfig(AlgoConfig):
         self.beta_range = beta_range
         self.warm_start = warm_start
 
-    def _get_config(self, extra_options: Dict[str, Any]) -> Dict[str, Any]:
-        adaround_config: Dict[str, Any] = dict()
+    def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
+        adaround_config: dict[str, Any] = dict()
         adaround_config["FastFinetune"] = {}
         if "FastFinetune" not in extra_options:
             extra_options["FastFinetune"] = {}
@@ -555,34 +567,41 @@ class AdaQuantConfig(AlgoConfig):
             Defaults to 0.2.
     """
 
-    def __init__(self,
-                 optim_device: str = "cpu",
-                 infer_device: str = "cpu",
-                 fixed_seed: int = 1705472343,
-                 data_size: int = 1000000000,
-                 batch_size: int = 1,
-                 num_batches: int = 1,
-                 num_iterations: int = 3000,
-                 learning_rate: float = 1e-5,
-                 early_stop: bool = False,
-                 output_index: int = 0,
-                 lr_adjust: Optional[Tuple[float, float]] = None,
-                 target_op_type: List[str] = [
-                     "Conv", "ConvTranspose", "Gemm", "MatMul", "InstanceNormalization", "LayerNormalization"
-                 ],
-                 selective_update: bool = False,
-                 update_bias: bool = False,
-                 output_qdq: bool = False,
-                 drop_ratio: float = 1.0,
-                 mem_opt_level: int = 1,
-                 cache_dir: Optional[str] = None,
-                 log_period: int = 100,
-                 ref_model_path: Optional[str] = None,
-                 dynamic_batch: bool = False,
-                 parallel: bool = False,
-                 reg_param: float = 0.01,
-                 beta_range: tuple[float, float] = (20, 2),
-                 warm_start: float = 0.2) -> None:
+    def __init__(
+        self,
+        optim_device: str = "cpu",
+        infer_device: str = "cpu",
+        fixed_seed: int = 1705472343,
+        data_size: int = 1000000000,
+        batch_size: int = 1,
+        num_batches: int = 1,
+        num_iterations: int = 3000,
+        learning_rate: float = 1e-5,
+        early_stop: bool = False,
+        output_index: int = 0,
+        lr_adjust: tuple[float, float] | None = None,
+        target_op_type: list[str] = [
+            "Conv",
+            "ConvTranspose",
+            "Gemm",
+            "MatMul",
+            "InstanceNormalization",
+            "LayerNormalization",
+        ],
+        selective_update: bool = False,
+        update_bias: bool = False,
+        output_qdq: bool = False,
+        drop_ratio: float = 1.0,
+        mem_opt_level: int = 1,
+        cache_dir: str | None = None,
+        log_period: int = 100,
+        ref_model_path: str | None = None,
+        dynamic_batch: bool = False,
+        parallel: bool = False,
+        reg_param: float = 0.01,
+        beta_range: tuple[float, float] = (20, 2),
+        warm_start: float = 0.2,
+    ) -> None:
         self.name: str = "adaquant"
         self.optim_device = optim_device
         self.infer_device = infer_device
@@ -610,8 +629,8 @@ class AdaQuantConfig(AlgoConfig):
         self.beta_range = beta_range
         self.warm_start = warm_start
 
-    def _get_config(self, extra_options: Dict[str, Any]) -> Dict[str, Any]:
-        adaquant_config: Dict[str, Any] = dict()
+    def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
+        adaquant_config: dict[str, Any] = dict()
         adaquant_config["FastFinetune"] = {}
         if "FastFinetune" not in extra_options:
             extra_options["FastFinetune"] = {}
@@ -683,17 +702,16 @@ class QuarotConfig(AlgoConfig):
         r_config_path (Optional[str]): The path of rotation config file. This is necessary when using QuaRot. Defaults to None.
     """
 
-    def __init__(self,
-                 r_matrix_dim: int = 4096,
-                 use_random_had: bool = False,
-                 r_config_path: Optional[str] = None) -> None:
+    def __init__(
+        self, r_matrix_dim: int = 4096, use_random_had: bool = False, r_config_path: str | None = None
+    ) -> None:
         self.name: str = "quarot"
         self.r_matrix_dim = r_matrix_dim
         self.use_random_had = use_random_had
         self.r_config_path = r_config_path
 
-    def _get_config(self, extra_options: Dict[str, Any]) -> Dict[str, Any]:
-        quarot_config: Dict[str, Any] = dict()
+    def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
+        quarot_config: dict[str, Any] = dict()
         if "RMatrixDim" not in extra_options:
             quarot_config["RMatrixDim"] = self.r_matrix_dim
         if "UseRandomHad" not in extra_options:
@@ -703,5 +721,5 @@ class QuarotConfig(AlgoConfig):
         return quarot_config
 
 
-def _algo_flag(algorithms: List[AlgoConfig], algo_config: type[AlgoConfig]) -> bool:
+def _algo_flag(algorithms: list[AlgoConfig], algo_config: type[AlgoConfig]) -> bool:
     return any(isinstance(algo, algo_config) for algo in algorithms)

@@ -2,37 +2,39 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+from typing import Any, List, Optional, Tuple
+
 import torch
-from torch.nn import Parameter
-from typing import Optional, List, Tuple, Any
 from torch.fx import Node
-from quark.torch.quantization.graph.torch_utils import _CLE_ALG_TARGET_MODULE, is_relu_act_node, is_call_module_node
-from quark.torch.quantization.graph.processor.processor_utils import _is_skip_quant_node
-from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
+from torch.nn import Parameter
+
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.quantization.graph.processor.processor_utils import _is_skip_quant_node
+from quark.torch.quantization.graph.torch_utils import _CLE_ALG_TARGET_MODULE, is_call_module_node, is_relu_act_node
+from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 
 logger = ScreenLogger(__name__)
 
 __all__ = ["cross_layer_equalization", "get_cle_pattern_pair"]
-'''
+"""
 Data Free Quantization Through Weight Equalization and Bias Correction
-'''
+"""
 
 
-class Relation():
-    '''
+class Relation:
+    """
     this class deseribe the conv/linear pairs that can perform CLE
     ref: Github: DFQ/utils/relation.py
-    '''
+    """
 
-    def __init__(self, conv_1: Node, conv2: Node, middle_node: Optional[Node] = None):
+    def __init__(self, conv_1: Node, conv2: Node, middle_node: Node | None = None):
         self.conv_first = conv_1
         self.conv_second = conv2
         self.middle_node = middle_node
         self.S = None
 
     def __repr__(self) -> str:
-        return '({}, {})'.format(self.conv_first, self.conv_second)
+        return f"({self.conv_first}, {self.conv_second})"
 
     def get_idxs(self) -> tuple[Node, Node, Node | None]:
         return self.conv_first, self.conv_second, self.middle_node
@@ -48,12 +50,12 @@ class Relation():
     #     return self.S
 
 
-def get_cle_pattern_pair(m: torch.fx.GraphModule) -> List[Relation]:
-    '''
+def get_cle_pattern_pair(m: torch.fx.GraphModule) -> list[Relation]:
+    """
     Assume:
         1. no bn node contain in Graph
         2. Conv layer will in Module type, not call functionmode
-    '''
+    """
     cle_pattern_pair_list = []
     for node in m.graph.nodes:
         possible_cle_pair = []
@@ -69,8 +71,9 @@ def get_cle_pattern_pair(m: torch.fx.GraphModule) -> List[Relation]:
             next_node = next(iter(seed_start_conv.users))
             depth += 1
             condition_1 = is_relu_act_node(next_node)
-            condition_2 = is_call_module_node(next_node) and isinstance(getattr(m, next_node.target),
-                                                                        _CLE_ALG_TARGET_MODULE)
+            condition_2 = is_call_module_node(next_node) and isinstance(
+                getattr(m, next_node.target), _CLE_ALG_TARGET_MODULE
+            )
             if not (condition_1 or condition_2):
                 break
             seed_start_conv = next_node
@@ -78,20 +81,23 @@ def get_cle_pattern_pair(m: torch.fx.GraphModule) -> List[Relation]:
                 activation_node = next_node
             if condition_2:
                 possible_cle_pair.append(next_node)
-                cle_pair = Relation(node, next_node) if activation_node is None else Relation(
-                    node, next_node, activation_node)
+                cle_pair = (
+                    Relation(node, next_node) if activation_node is None else Relation(node, next_node, activation_node)
+                )
                 cle_pattern_pair_list.append(cle_pair)
     return cle_pattern_pair_list
 
 
-def layer_equalization(weight_first: Parameter,
-                       weight_second: Parameter,
-                       bias_first: Optional[Parameter],
-                       bn_weight: Optional[Parameter] = None,
-                       bn_bias: Optional[Parameter] = None,
-                       s_range: Tuple[float, float] = (1e-8, 1e8),
-                       signed: bool = False,
-                       eps: float = 0) -> tuple[Parameter, Parameter, Parameter | None, torch.Tensor]:
+def layer_equalization(
+    weight_first: Parameter,
+    weight_second: Parameter,
+    bias_first: Parameter | None,
+    bn_weight: Parameter | None = None,
+    bn_bias: Parameter | None = None,
+    s_range: tuple[float, float] = (1e-8, 1e8),
+    signed: bool = False,
+    eps: float = 0,
+) -> tuple[Parameter, Parameter, Parameter | None, torch.Tensor]:
     num_group = 1
     if weight_first.shape[0] != weight_second.shape[1]:  # output1_channel   conv2's fake_inchannel -> group not 1
         # group convolution
@@ -141,9 +147,9 @@ def layer_equalization(weight_first: Parameter,
 
 
 def _before_cle_check_opt(m: torch.fx.GraphModule) -> None:
-    '''
+    """
     Let the Bn merge to Conv then perform CLE.
-    '''
+    """
     found_QuantizedConvBatchNorm2d = False
     for node in m.graph.nodes:
         if (not is_call_module_node(node)) or _is_skip_quant_node(node):
@@ -158,14 +164,16 @@ def _before_cle_check_opt(m: torch.fx.GraphModule) -> None:
     return
 
 
-def cross_layer_equalization(graph: torch.fx.GraphModule,
-                             relations: List[Relation],
-                             s_range: Tuple[float, float] = (1e-8, 1e8),
-                             converge_thres: float = 2e-7,
-                             converge_count: int = 10,
-                             signed: bool = False,
-                             eps: float = 0) -> None:
-    logger.info("Start cross layer equalization, will equal {} pairs".format(len(relations)))
+def cross_layer_equalization(
+    graph: torch.fx.GraphModule,
+    relations: list[Relation],
+    s_range: tuple[float, float] = (1e-8, 1e8),
+    converge_thres: float = 2e-7,
+    converge_count: int = 10,
+    signed: bool = False,
+    eps: float = 0,
+) -> None:
+    logger.info(f"Start cross layer equalization, will equal {len(relations)} pairs")
     _before_cle_check_opt(graph)
     with torch.no_grad():
         diff = 10.0
@@ -184,21 +192,22 @@ def cross_layer_equalization(graph: torch.fx.GraphModule,
                 pre_conv_2_b = conv_second.bias.data.clone() if conv_second.bias is not None else None
 
                 # layer eualization
-                conv_first.weight, conv_second.weight, conv_first.bias, S = layer_equalization(conv_first.weight,
-                                                                                               conv_second.weight,
-                                                                                               conv_first.bias,
-                                                                                               s_range=s_range,
-                                                                                               signed=signed,
-                                                                                               eps=eps)
+                conv_first.weight, conv_second.weight, conv_first.bias, S = layer_equalization(
+                    conv_first.weight, conv_second.weight, conv_first.bias, s_range=s_range, signed=signed, eps=eps
+                )
                 rr.set_scale_vec(S)
 
                 # calculate the diff
                 w_1_diff = float(torch.mean(torch.abs(conv_first.weight - pre_conv_1_w)))
-                b_1_diff = float(torch.mean(torch.abs(conv_first.bias -
-                                                      pre_conv_1_b))) if conv_first.bias is not None else 0.0
+                b_1_diff = (
+                    float(torch.mean(torch.abs(conv_first.bias - pre_conv_1_b))) if conv_first.bias is not None else 0.0
+                )
                 w_2_diff = float(torch.mean(torch.abs(conv_second.weight - pre_conv_2_w)))
-                b_2_diff = float(torch.mean(torch.abs(conv_second.bias -
-                                                      pre_conv_2_b))) if conv_second.bias is not None else 0.0
+                b_2_diff = (
+                    float(torch.mean(torch.abs(conv_second.bias - pre_conv_2_b)))
+                    if conv_second.bias is not None
+                    else 0.0
+                )
 
                 diff_tmp += w_1_diff + b_1_diff + w_2_diff + b_2_diff
 

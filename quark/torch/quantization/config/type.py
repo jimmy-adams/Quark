@@ -5,6 +5,7 @@
 
 from enum import Enum, auto
 from typing import Dict
+
 import torch
 
 
@@ -30,6 +31,7 @@ class ZeroPointType(Enum):
     - 'int32': int zero point
     - 'float32': float zero point
     """
+
     int32 = "int32"
     float32 = "float32"
 
@@ -58,6 +60,7 @@ class Dtype(Enum):
     - `mx6`, `mx9`: Block data representation with multi-level ultra-fine scaling factors.
 
     """
+
     int8 = "int8"
     uint8 = "uint8"
     uint16 = "uint16"
@@ -88,7 +91,7 @@ class Dtype(Enum):
 
     @staticmethod
     def from_str(s: str) -> "Dtype":
-        assert (s is not None), "String dtype is None"
+        assert s is not None, "String dtype is None"
         s = s.lower()
         if hasattr(Dtype, s):
             return getattr(Dtype, s)  # type: ignore
@@ -104,14 +107,15 @@ class Dtype(Enum):
     def to_torch_packed_dtype(self) -> torch.dtype:  # pragma: no cover
         if self.value in UNSUPPORTED_TYPES:
             raise NotImplementedError(
-                f"Serialization of {self.value} models is not yet supported in Quark. Please open an issue.")
+                f"Serialization of {self.value} models is not yet supported in Quark. Please open an issue."
+            )
         try:
             return DTYPE_TO_PACKED_DTYPE[self.value]
         except KeyError:
             raise ValueError(f"Unknown Dtype: {self.value}")
 
 
-DTYPE_TO_BITWIDTH: Dict[str, int] = {
+DTYPE_TO_BITWIDTH: dict[str, int] = {
     "int2": 2,
     "int3": 3,
     "int4": 4,
@@ -134,7 +138,7 @@ DTYPE_TO_BITWIDTH: Dict[str, int] = {
     "int32": 32,
 }
 
-DTYPE_TO_PACKED_DTYPE: Dict[str, torch.dtype] = {
+DTYPE_TO_PACKED_DTYPE: dict[str, torch.dtype] = {
     "int8": torch.int8,
     "uint8": torch.uint8,
     "int3": torch.uint8,
@@ -153,7 +157,7 @@ DTYPE_TO_PACKED_DTYPE: Dict[str, torch.dtype] = {
     "fp8_e5m2": torch.float8_e5m2,
 }
 
-TORCH_TO_DTYPE_MAP: Dict[torch.dtype, Dtype] = {
+TORCH_TO_DTYPE_MAP: dict[torch.dtype, Dtype] = {
     torch.int32: Dtype.int32,
     torch.int16: Dtype.int16,
     torch.uint16: Dtype.uint16,
@@ -180,6 +184,7 @@ class ScaleType(Enum):
     - `float16`: Scale values are float16 numbers.
     - `bfloat16`: Scale values are bfloat16 numbers.
     """
+
     float = "float"
     pof2 = "pof2"
     float32 = "float32"
@@ -208,6 +213,7 @@ class RoundType(Enum):
     - `half_even`: Rounds towards the nearest even number.
 
     """
+
     round = 2
     floor = 3
     half_even = 8
@@ -220,6 +226,7 @@ class DeviceType(Enum):
     - `CPU`: CPU.
     - `IPU`: IPU.
     """
+
     CPU = "cpu"
     IPU = "ipu"
 
@@ -231,6 +238,7 @@ class QuantizationMode(Enum):
     - `eager_mode`: The eager mode based on PyTorch in-place operator replacement.
     - `fx_graph_mode`: The graph mode based on torch.fx.
     """
+
     eager_mode = auto()
     fx_graph_mode = auto()
 
@@ -242,5 +250,6 @@ class TQTThresholdInitMeth(Enum):
     - `_3SD`: The method of threshold initialization with std and 3 as hyperparameters.
     - `_LL_J`: The method of threshold initialization in the Algorithm 1 of paper "Quantizing Convolutional Neural Networks for Low-Power High-Throughput Inference Engines" - Sean Settle et al. https://arxiv.org/pdf/1805.07941.pdf
     """
-    _3SD = '_3sd'
-    _KL_J = '_kl_j'
+
+    _3SD = "_3sd"
+    _KL_J = "_kl_j"

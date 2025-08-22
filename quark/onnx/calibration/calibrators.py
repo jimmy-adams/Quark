@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# coding: utf-8
 #
 # Modifications copyright(c) 2023 Advanced Micro Devices,Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
@@ -10,37 +9,35 @@
 # license information.
 # --------------------------------------------------------------------------
 
+import copy
 import os
 import uuid
-import copy
-import numpy as np
-from tqdm import tqdm
 from pathlib import Path
-from typing import List, Dict, Any, Union, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Union
 
+import numpy as np
 import onnx
-from onnx import numpy_helper
-
 import onnxruntime
+from onnx import numpy_helper
+from onnxruntime.quantization.calibrate import CalibraterBase, CalibrationDataReader, CalibrationMethod, TensorsData
+from onnxruntime.quantization.calibrate import HistogramCalibrater as OrtHistogramCalibrater
+from onnxruntime.quantization.calibrate import MinMaxCalibrater as OrtMinMaxCalibrater
 from onnxruntime.quantization.quant_utils import QuantType
-from onnxruntime.quantization.calibrate import (CalibraterBase, CalibrationDataReader, CalibrationMethod, TensorsData,
-                                                MinMaxCalibrater as OrtMinMaxCalibrater, HistogramCalibrater as
-                                                OrtHistogramCalibrater)
+from tqdm import tqdm
 
-from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.onnx.quant_utils import ExtendedQuantType
+from quark.shares.utils.log import ScreenLogger, log_errors
 
-from .methods import PowerOfTwoMethod, LayerWiseMethod
 from .collectors import OverridedHistogramCollector, PowOfTwoCollector
+from .methods import LayerWiseMethod, PowerOfTwoMethod
 
 logger = ScreenLogger(__name__)
 
 
 def GenerateAnEmptyOnnxModel(model_path: str) -> None:
-    """ Generate a empty onnx model in a temporary directory and return the path.
-    """
-    graph = onnx.helper.make_graph(name='EmptyGraph', inputs=[], outputs=[], nodes=[])
-    model = onnx.helper.make_model(graph, producer_name='empty-model')
+    """Generate a empty onnx model in a temporary directory and return the path."""
+    graph = onnx.helper.make_graph(name="EmptyGraph", inputs=[], outputs=[], nodes=[])
+    model = onnx.helper.make_model(graph, producer_name="empty-model")
     onnx.save(model, model_path)
 
 
@@ -62,13 +59,13 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
     def __init__(
         self,
         model_input: Union[str, Path, onnx.ModelProto],
-        op_types_to_calibrate: Optional[Sequence[str]] = None,
+        op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         symmetric: bool = False,
         use_external_data_format: bool = False,
         moving_average: bool = False,
         averaging_constant: float = 0.01,
-        max_intermediate_outputs: Optional[int] = None,
+        max_intermediate_outputs: int | None = None,
     ):
         if isinstance(model_input, onnx.ModelProto):
             GenerateAnEmptyOnnxModel(augmented_model_path)
@@ -112,9 +109,9 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
             # Adding ReduceMin/ReduceMax nodes: ReduceMin/ReduceMax -> Reshape-> (output)
             reduce_output = tensor_name + "_" + reduce_op_name
             intermediate_output = reduce_output + "_Reshape"
-            reduce_node = onnx.helper.make_node(reduce_op_name, [tensor_name], [intermediate_output],
-                                                keepdims=keepdims,
-                                                name=reduce_output)
+            reduce_node = onnx.helper.make_node(
+                reduce_op_name, [tensor_name], [intermediate_output], keepdims=keepdims, name=reduce_output
+            )
 
             reshape_node = onnx.helper.make_node(
                 "Reshape",
@@ -130,8 +127,10 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
             if tensor_name in value_infos:
                 onnx_type = value_infos[tensor_name].type.tensor_type.elem_type
             else:
-                raise ValueError(f"Unable to guess tensor type for tensor {tensor_name!r}, "
-                                 f"running shape inference before quantization may resolve this issue.")
+                raise ValueError(
+                    f"Unable to guess tensor type for tensor {tensor_name!r}, "
+                    f"running shape inference before quantization may resolve this issue."
+                )
             self.model.graph.output.append(onnx.helper.make_tensor_value_info(reduce_output, onnx_type, [1]))
 
         for tensor in tensors:
@@ -189,7 +188,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
     def __init__(
         self,
         model_input: Union[str, Path, onnx.ModelProto],
-        op_types_to_calibrate: Optional[Sequence[str]] = None,
+        op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
         method: str = "percentile",
@@ -305,7 +304,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
                 for intermediate_output in self.intermediate_outputs
             ]
 
-            merged_dict: Dict[str, Any] = {}
+            merged_dict: dict[str, Any] = {}
             for d in output_dicts_list:
                 for k, v in d.items():
                     merged_dict.setdefault(k, []).append(v)
@@ -356,7 +355,7 @@ class MinMaxCalibrater(OverridedMinMaxCalibrater):
     def __init__(
         self,
         model_input: Union[str, Path, onnx.ModelProto],
-        op_types_to_calibrate: Optional[Sequence[str]] = None,
+        op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         symmetric: bool = False,
         use_external_data_format: bool = False,
@@ -372,7 +371,7 @@ class MinMaxCalibrater(OverridedMinMaxCalibrater):
             moving_average=moving_average,
             averaging_constant=averaging_constant,
         )
-        self.intermediate_outputs: List[str] = []
+        self.intermediate_outputs: list[str] = []
         self.calibrate_tensors_range = None
         self.num_model_outputs = len(self.model.graph.output)
         self.model_original_outputs = {output.name for output in self.model.graph.output}
@@ -400,7 +399,7 @@ class EntropyCalibrater(OverridedHistogramCalibrater):
     def __init__(
         self,
         model_input: Union[str, Path, onnx.ModelProto],
-        op_types_to_calibrate: Optional[Sequence[str]] = None,
+        op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
         method: str = "entropy",
@@ -441,7 +440,7 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
     def __init__(
         self,
         model_input: Union[str, Path, onnx.ModelProto],
-        op_types_to_calibrate: Optional[Sequence[str]] = None,
+        op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
         method: str = "percentile",
@@ -484,7 +483,7 @@ class DistributionCalibrater(OverridedHistogramCalibrater):
     def __init__(
         self,
         model_input: Union[str, Path, onnx.ModelProto],
-        op_types_to_calibrate: Optional[Sequence[str]] = None,
+        op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
         method: str = "distribution",
@@ -526,7 +525,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
     def __init__(
         self,
         model_input: Union[str, Path, onnx.ModelProto],
-        op_types_to_calibrate: Optional[Sequence[str]] = None,
+        op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
         activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
@@ -536,7 +535,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         percentile: float = 99.999,
         optimize_mem: bool = True,
         worker_num: int = 1,
-        quantized_tensor_type: Dict[Any, Any] = {},
+        quantized_tensor_type: dict[Any, Any] = {},
     ) -> None:
         if isinstance(model_input, onnx.ModelProto):
             GenerateAnEmptyOnnxModel(augmented_model_path)
@@ -544,19 +543,20 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         else:
             model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
 
-        super(PowOfTwoCalibrater, self).__init__(model_path, op_types_to_calibrate, augmented_model_path, symmetric,
-                                                 use_external_data_format)
+        super(PowOfTwoCalibrater, self).__init__(
+            model_path, op_types_to_calibrate, augmented_model_path, symmetric, use_external_data_format
+        )
 
         if isinstance(model_input, onnx.ModelProto):
             # Replace the empty model with the real input model.
             # The copy is to avoid modifying the input model.
             self.model = copy.deepcopy(model_input)
 
-        self.intermediate_outputs: List[Any] = []
+        self.intermediate_outputs: list[Any] = []
         self.calibrate_tensors_range = None
         self.num_model_outputs = len(self.model.graph.output)
         self.model_original_outputs = set(output.name for output in self.model.graph.output)
-        self.collector: Optional[PowOfTwoCollector] = None
+        self.collector: PowOfTwoCollector | None = None
         self.method = method
         self.symmetric = symmetric
         self.tensors_to_calibrate = None
@@ -605,7 +605,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
                 break
             outputs = self.infer_session.run(None, inputs)
 
-            fixed_outputs: List[Any] = []
+            fixed_outputs: list[Any] = []
             for output_index, output in enumerate(outputs):
                 if not self.optimize_mem:
                     # Copy np.ndarray only for graph outputs that are also graph inputs to workaround bug:
@@ -618,7 +618,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
                     # To save memory, each time we cache the output to a file in appending style,
                     # note that the content in the list will be file paths instead of numpy arrays
                     file_path = os.path.join(cache_dir, f"output{output_index}_data.npz")
-                    with open(file_path, 'ab') as f:
+                    with open(file_path, "ab") as f:
                         np.save(f, output)
                     fixed_outputs.append(file_path)
 
@@ -628,27 +628,30 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
             raise ValueError("No data is collected.")
 
         output_dicts_list = [
-            dict(zip(output_names, intermediate_output)) for intermediate_output in self.intermediate_outputs
+            dict(zip(output_names, intermediate_output, strict=False))
+            for intermediate_output in self.intermediate_outputs
         ]
 
-        merged_dict: Dict[Any, Any] = {}
+        merged_dict: dict[Any, Any] = {}
         for d in output_dicts_list:
             for k, v in d.items():
                 merged_dict.setdefault(k, []).append(v)
 
-        clean_merged_dict: Dict[Any, Any] = merged_dict
+        clean_merged_dict: dict[Any, Any] = merged_dict
         if self.tensors_to_calibrate is not None:
             clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
 
         if not self.collector:
-            self.collector = PowOfTwoCollector(activation_type=self.activation_type,
-                                               method=self.method,
-                                               symmetric=self.symmetric,
-                                               minmse_mode=self.minmse_mode,
-                                               percentile=self.percentile,
-                                               optimize_mem=self.optimize_mem,
-                                               worker_num=self.worker_num,
-                                               quantized_tensor_type=self.quantized_tensor_type)
+            self.collector = PowOfTwoCollector(
+                activation_type=self.activation_type,
+                method=self.method,
+                symmetric=self.symmetric,
+                minmse_mode=self.minmse_mode,
+                percentile=self.percentile,
+                optimize_mem=self.optimize_mem,
+                worker_num=self.worker_num,
+                quantized_tensor_type=self.quantized_tensor_type,
+            )
 
         self.collector.collect(clean_merged_dict)
 
@@ -702,19 +705,21 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
     :param List[float] percentile_candidates: Percentile candidates. Defaults to ``[99.99, 99.999, 99.9999]``.
     """
 
-    def __init__(self,
-                 model_input: Union[str, Path, onnx.ModelProto],
-                 op_types_to_calibrate: Optional[Sequence[str]] = None,
-                 augmented_model_path: str = "augmented_model.onnx",
-                 use_external_data_format: bool = False,
-                 method: str = "percentile",
-                 symmetric: bool = False,
-                 num_bins: int = 2048,
-                 percentile: float = 99.999,
-                 worker_num: int = 1,
-                 lwp_metric: str = "mae",
-                 activation_bitwidth: int = 8,
-                 percentile_candidates: List[float] = [99.99, 99.999, 99.9999]):
+    def __init__(
+        self,
+        model_input: Union[str, Path, onnx.ModelProto],
+        op_types_to_calibrate: Sequence[str] | None = None,
+        augmented_model_path: str = "augmented_model.onnx",
+        use_external_data_format: bool = False,
+        method: str = "percentile",
+        symmetric: bool = False,
+        num_bins: int = 2048,
+        percentile: float = 99.999,
+        worker_num: int = 1,
+        lwp_metric: str = "mae",
+        activation_bitwidth: int = 8,
+        percentile_candidates: list[float] = [99.99, 99.999, 99.9999],
+    ):
         super().__init__(
             model_input,
             op_types_to_calibrate,
@@ -726,8 +731,8 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             percentile=percentile,
             worker_num=worker_num,
         )
-        self.minmax_dict: Dict[str, float] = {}
-        self.percentile_dict: Dict[str, float] = {}
+        self.minmax_dict: dict[str, float] = {}
+        self.percentile_dict: dict[str, float] = {}
         self.collector: Any = None
         self.worker_num = worker_num
         self.lwp_metric = lwp_metric
@@ -763,10 +768,11 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
 
             output_names = [self.infer_session.get_outputs()[i].name for i in range(len(self.intermediate_outputs[0]))]
             output_dicts_list = [
-                dict(zip(output_names, intermediate_output)) for intermediate_output in self.intermediate_outputs
+                dict(zip(output_names, intermediate_output, strict=False))
+                for intermediate_output in self.intermediate_outputs
             ]
 
-            merged_dict: Dict[str, Any] = {}
+            merged_dict: dict[str, Any] = {}
             for d in output_dicts_list:
                 for k, v in d.items():
                     merged_dict.setdefault(k, []).append(v)
@@ -801,7 +807,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                 q_temp_tensor = np.clip(np.round(temp_tensor / temp_scale - temp_zp), q_min, q_max)
                 qdq_temp_tensor = (q_temp_tensor + temp_zp) * temp_scale
                 if self.lwp_metric == "mse":
-                    temp_metric_value = np.mean((temp_tensor - qdq_temp_tensor)**2)
+                    temp_metric_value = np.mean((temp_tensor - qdq_temp_tensor) ** 2)
                 else:
                     temp_metric_value = np.mean(np.abs(temp_tensor - qdq_temp_tensor))
 
@@ -826,14 +832,14 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
 @log_errors
 def create_calibrator_power_of_two(
     model_input: Union[str, Path, onnx.ModelProto],
-    op_types_to_calibrate: Optional[Sequence[str]] = None,
+    op_types_to_calibrate: Sequence[str] | None = None,
     augmented_model_path: str = "augmented_model.onnx",
     activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
     calibrate_method: PowerOfTwoMethod = PowerOfTwoMethod.NonOverflow,
     use_external_data_format: bool = False,
-    execution_providers: Union[List[str], None] = ['CPUExecutionProvider'],
-    quantized_tensor_type: Dict[Any, Any] = {},
-    extra_options: Dict[str, Any] = {},
+    execution_providers: Union[list[str], None] = ["CPUExecutionProvider"],
+    quantized_tensor_type: dict[Any, Any] = {},
+    extra_options: dict[str, Any] = {},
 ) -> Any:
     """
     Create a calibrator for power-of-two quantization.
@@ -867,7 +873,7 @@ def create_calibrator_power_of_two(
         )
     elif calibrate_method == PowerOfTwoMethod.MinMSE:
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
-        minmse_mode = 'All' if "minmse_mode" not in extra_options else extra_options["minmse_mode"]
+        minmse_mode = "All" if "minmse_mode" not in extra_options else extra_options["minmse_mode"]
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
@@ -897,13 +903,13 @@ def create_calibrator_power_of_two(
 
 @log_errors
 def create_calibrator_float_scale(
-        model_input: Union[str, Path, onnx.ModelProto],
-        op_types_to_calibrate: Optional[Sequence[str]] = None,
-        augmented_model_path: str = "augmented_model.onnx",
-        calibrate_method: Union[CalibrationMethod, LayerWiseMethod] = CalibrationMethod.MinMax,
-        use_external_data_format: bool = False,
-        execution_providers: Union[List[str], None] = ['CPUExecutionProvider'],
-        extra_options: Dict[str, Any] = {},  # noqa: B006
+    model_input: Union[str, Path, onnx.ModelProto],
+    op_types_to_calibrate: Sequence[str] | None = None,
+    augmented_model_path: str = "augmented_model.onnx",
+    calibrate_method: Union[CalibrationMethod, LayerWiseMethod] = CalibrationMethod.MinMax,
+    use_external_data_format: bool = False,
+    execution_providers: Union[list[str], None] = ["CPUExecutionProvider"],
+    extra_options: dict[str, Any] = {},  # noqa: B006
 ) -> Any:
     """
     Create a calibrator for floating-point scale quantization.
@@ -988,9 +994,11 @@ def create_calibrator_float_scale(
         worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         lwp_metric = "mae" if "lwp_metric" not in extra_options else extra_options["lwp_metric"]
         activation_bitwidth = 8 if "activation_bitwidth" not in extra_options else extra_options["activation_bitwidth"]
-        percentile_candidates = [
-            99.99, 99.999, 99.99999
-        ] if "percentile_candidates" not in extra_options else extra_options["percentile_candidates"]
+        percentile_candidates = (
+            [99.99, 99.999, 99.99999]
+            if "percentile_candidates" not in extra_options
+            else extra_options["percentile_candidates"]
+        )
         calibrator = LayerWisePercentileCalibrater(
             model_input,
             op_types_to_calibrate,

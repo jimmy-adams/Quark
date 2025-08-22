@@ -3,10 +3,12 @@
 # SPDX-License-Identifier: MIT
 #
 
-import torch
 import functools
+from typing import Any, Callable, Dict, Optional, Type, TypeVar, Union, cast
+
+import torch
+
 from quark.shares.utils.log import ScreenLogger
-from typing import Callable, Optional, TypeVar, Union, Any, Dict, Type, cast
 
 logger = ScreenLogger(__name__)
 
@@ -14,7 +16,6 @@ F = TypeVar("F", bound=Callable[..., Any])
 
 
 class GPUMemoryProfiling:
-
     def __init__(self, tag: str = ""):
         self.tag = tag
 
@@ -32,11 +33,11 @@ class GPUMemoryProfiling:
             title = f"{self.tag} GPU Memory Profiling Before Forward "
             print_value = {
                 "Total Allocated Memory:": f"{self.baseline_allocated_total / 1024**3:.2f}GB",
-                "Total Reserved Memory:": f"{self.baseline_reserved_total / 1024**3:.2f}GB"
+                "Total Reserved Memory:": f"{self.baseline_reserved_total / 1024**3:.2f}GB",
             }
             self.profiling_print(title, print_value)
 
-    def profiling_print(self, title: str, value: Dict[str, str]) -> None:
+    def profiling_print(self, title: str, value: dict[str, str]) -> None:
         row_format = "|{:^40}|{:^20}|"
         line_width = (len(row_format.format("", "")) - len(title)) // 2
         separator = "=" * line_width
@@ -44,13 +45,9 @@ class GPUMemoryProfiling:
         for k, v in value.items():
             table += row_format.format(k, v) + "\n"
         patch_length = len(f"{separator}{title}{separator}")
-        logger.info(f"\n\n{separator}{title}{separator}\n"
-                    f"{table}"
-                    f"{'=' * patch_length}\n\n")
+        logger.info(f"\n\n{separator}{title}{separator}\n{table}{'=' * patch_length}\n\n")
 
-    def __exit__(self, exc_type: Optional[Type[BaseException]], exc_val: Optional[BaseException],
-                 exc_tb: Optional[Any]) -> None:
-
+    def __exit__(self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: Any | None) -> None:
         # Record memory usage after forward pass
         if torch.cuda.is_available():
             torch.cuda.synchronize()
@@ -72,7 +69,7 @@ class GPUMemoryProfiling:
                 "Peak Allocated:": f"{peak_allocated_total / 1024**3:.2f}GB",
                 "Peak Reserved:": f"{peak_reserved_total / 1024**3:.2f}GB",
                 "Total Allocated Increment:": f"{increase_allocated_total / 1024**3:.2f}GB",
-                "Total Reserved Increment:": f"{increase_reserved_total / 1024**3:.2f}GB"
+                "Total Reserved Increment:": f"{increase_reserved_total / 1024**3:.2f}GB",
             }
             self.profiling_print(title, print_value)
             total_memory = torch.cuda.get_device_properties(0).total_memory
@@ -82,10 +79,8 @@ class GPUMemoryProfiling:
                 logger.info("Using >80% of available GPU memory (total)")
 
 
-def gpu_memory_profiled(_func: Optional[F] = None, *, tag: str = "") -> Union[F, Callable[[F], F]]:
-
+def gpu_memory_profiled(_func: F | None = None, *, tag: str = "") -> Union[F, Callable[[F], F]]:
     def decorator(func: F) -> F:
-
         @functools.wraps(func)
         def wrapper(*args: object, **kwargs: object) -> object:
             with GPUMemoryProfiling(tag):

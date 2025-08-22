@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: MIT
 #
 from typing import Any
-from onnxruntime.quantization.operators.qdq_base_operator import QDQOperatorBase
+
 from onnx import NodeProto
+from onnxruntime.quantization.operators.qdq_base_operator import QDQOperatorBase
 
 
 class QDQLayerNorm(QDQOperatorBase):  # type: ignore
-
     def __init__(self, onnx_quantizer: Any, onnx_node: NodeProto) -> None:
         super().__init__(onnx_quantizer, onnx_node)
 

@@ -3,25 +3,53 @@
 # SPDX-License-Identifier: MIT
 #
 """Quark Quantization Config API for PyTorch"""
+
 from __future__ import annotations
+
 import json
-import torch.nn as nn
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field, asdict, fields
-from typing import Union, Optional, Dict, List, Type, Any, cast, TypeVar, TYPE_CHECKING
+from dataclasses import asdict, dataclass, field, fields
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Type, TypeVar, Union, cast
+
+import torch.nn as nn
+
 if TYPE_CHECKING:
     from quark.torch.quantization.config.template import LLMTemplate
 
-from quark.torch.quantization.observer import PER_GROUP_OBSERVERS, PER_TENSOR_OBSERVERS, PER_CHANNEL_OBSERVERS, PerChannelMinMaxObserver, PerTensorMinMaxObserver, PerTensorHistogramObserver, PerTensorHistogramObserverPro, PerTensorPercentileObserver, PerTensorMSEObserver, PerBlockMXObserver, PerBlockMXDiffsObserver, PerGroupMinMaxObserver, ObserverBase, OBSERVER_MAP, OBSERVER_CLASSES, PlaceholderObserver
-
-from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType, DeviceType, QuantizationMode, TQTThresholdInitMeth, ZeroPointType, ALL_DATA_TYPES
-
-from quark.torch.quantization.constants import QUARK_LAYER_TYPES, USING_NON_SCALED_QUANT, ONLY_DTYPE_CHANGE
-
-from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.utils import dataclass_pretty_string
-from quark.version import __version__
 from quark.shares.utils.doc import add_start_docstring
+from quark.shares.utils.log import ScreenLogger
+from quark.torch.quantization.config.type import (
+    ALL_DATA_TYPES,
+    DeviceType,
+    Dtype,
+    QSchemeType,
+    QuantizationMode,
+    RoundType,
+    ScaleType,
+    TQTThresholdInitMeth,
+    ZeroPointType,
+)
+from quark.torch.quantization.config.utils import dataclass_pretty_string
+from quark.torch.quantization.constants import ONLY_DTYPE_CHANGE, QUARK_LAYER_TYPES, USING_NON_SCALED_QUANT
+from quark.torch.quantization.observer import (
+    OBSERVER_CLASSES,
+    OBSERVER_MAP,
+    PER_CHANNEL_OBSERVERS,
+    PER_GROUP_OBSERVERS,
+    PER_TENSOR_OBSERVERS,
+    ObserverBase,
+    PerBlockMXDiffsObserver,
+    PerBlockMXObserver,
+    PerChannelMinMaxObserver,
+    PerGroupMinMaxObserver,
+    PerTensorHistogramObserver,
+    PerTensorHistogramObserverPro,
+    PerTensorMinMaxObserver,
+    PerTensorMSEObserver,
+    PerTensorPercentileObserver,
+    PlaceholderObserver,
+)
+from quark.version import __version__
 
 logger = ScreenLogger(__name__)
 
@@ -34,12 +62,12 @@ Example:
     quantization_spec = {1}({2}).to_quantization_spec()
 """
 
-PER_TENSOR_OBSERVER_METHOD_MAP: Dict[str, Type[ObserverBase]] = {
+PER_TENSOR_OBSERVER_METHOD_MAP: dict[str, type[ObserverBase]] = {
     "min_max": PerTensorMinMaxObserver,
     "histogram": PerTensorHistogramObserver,
     "histogrampro": PerTensorHistogramObserverPro,
     "MSE": PerTensorMSEObserver,
-    "percentile": PerTensorPercentileObserver
+    "percentile": PerTensorPercentileObserver,
 }
 
 SCALE_TYPE_MAP = {"float": ScaleType.float, "power_of_2": ScaleType.pof2}
@@ -49,17 +77,18 @@ ROUND_METHOD_MAP = {"round": RoundType.round, "floor": RoundType.floor, "half_ev
 ZERO_POINT_TYPE_MAP = {"int32": ZeroPointType.int32, "float32": ZeroPointType.float32}
 
 
-def get_per_tensor_observer(observer_method: Optional[str] = None) -> Optional[Type[ObserverBase]]:
+def get_per_tensor_observer(observer_method: str | None = None) -> type[ObserverBase] | None:
     if observer_method:
-        assert observer_method in PER_TENSOR_OBSERVER_METHOD_MAP, \
+        assert observer_method in PER_TENSOR_OBSERVER_METHOD_MAP, (
             f"Invalid observer method. Valid observer methods are {list(PER_TENSOR_OBSERVER_METHOD_MAP.keys())}"
+        )
         observer_cls = PER_TENSOR_OBSERVER_METHOD_MAP[observer_method]
     else:
         observer_cls = None
     return observer_cls
 
 
-def get_scale_type(scale_type: Optional[str] = None) -> Optional[ScaleType]:
+def get_scale_type(scale_type: str | None = None) -> ScaleType | None:
     if scale_type:
         assert scale_type in SCALE_TYPE_MAP, f"Invalid scale type. Valid scale types are {list(SCALE_TYPE_MAP.keys())}"
         ret = SCALE_TYPE_MAP[scale_type]
@@ -68,41 +97,44 @@ def get_scale_type(scale_type: Optional[str] = None) -> Optional[ScaleType]:
     return ret
 
 
-def get_round_method(round_method: Optional[str] = None) -> Optional[RoundType]:
+def get_round_method(round_method: str | None = None) -> RoundType | None:
     if round_method:
-        assert round_method in ROUND_METHOD_MAP, f"Invalid round method. Valid round methods are {list(ROUND_METHOD_MAP.keys())}"
+        assert round_method in ROUND_METHOD_MAP, (
+            f"Invalid round method. Valid round methods are {list(ROUND_METHOD_MAP.keys())}"
+        )
         ret = ROUND_METHOD_MAP[round_method]
     else:
         ret = None
     return ret
 
 
-def get_zero_point_type(zero_point_type: Optional[str] = None) -> Optional[ZeroPointType]:
+def get_zero_point_type(zero_point_type: str | None = None) -> ZeroPointType | None:
     if zero_point_type:
-        assert zero_point_type in ZERO_POINT_TYPE_MAP, f"Invalid zero point type, Valid zero point type method are {list(ZERO_POINT_TYPE_MAP.keys())}"
+        assert zero_point_type in ZERO_POINT_TYPE_MAP, (
+            f"Invalid zero point type, Valid zero point type method are {list(ZERO_POINT_TYPE_MAP.keys())}"
+        )
         ret = ZERO_POINT_TYPE_MAP[zero_point_type]
     else:
         ret = None
     return ret
 
 
-T = TypeVar('T', bound='ConfigBase')
+T = TypeVar("T", bound="ConfigBase")
 
 
 @dataclass(eq=True)
 class ConfigBase(ABC):
-
     name = ""
 
     @classmethod
-    def from_dict(cls: Type[T], data: Dict[str, Any]) -> T:
+    def from_dict(cls: type[T], data: dict[str, Any]) -> T:
         return cls(**data)
 
-    def update_from_dict(self, data: Dict[str, Any]) -> None:
+    def update_from_dict(self, data: dict[str, Any]) -> None:
         for field_name in data:
             setattr(self, field_name, data[field_name])
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -126,59 +158,59 @@ class Config(ConfigBase):
     global_quant_config: QuantizationConfig
 
     # A dictionary mapping from layer types (e.g., nn.Conv2d, nn.Linear) to their quantization configurations.
-    layer_type_quant_config: Dict[Type[nn.Module], QuantizationConfig] = field(default_factory=dict)
+    layer_type_quant_config: dict[type[nn.Module], QuantizationConfig] = field(default_factory=dict)
 
     # A dictionary mapping from layer names to their quantization configurations, allowing for per-layer customization.
-    layer_quant_config: Dict[str, QuantizationConfig] = field(default_factory=dict)
+    layer_quant_config: dict[str, QuantizationConfig] = field(default_factory=dict)
 
     # A dictionary mapping from layer names to kv_cache quantization configurations.
-    kv_cache_quant_config: Dict[str, QuantizationConfig] = field(default_factory=dict)
+    kv_cache_quant_config: dict[str, QuantizationConfig] = field(default_factory=dict)
 
     # A list of layer names to be grouped for kv_cache quantization, enabling per-group customization.
-    kv_cache_group: List[str] = field(default_factory=list)
+    kv_cache_group: list[str] = field(default_factory=list)
 
     # The minimum scale of kv_cache quantization.
     min_kv_scale: float = 0.0
 
     # A quantization specifications of nn.functional.softmax output.
-    softmax_quant_spec: Optional[QuantizationSpec] = None
+    softmax_quant_spec: QuantizationSpec | None = None
 
     # A list of layer names to be excluded from quantization, enabling selective quantization of the model.
-    exclude: List[str] = field(default_factory=list)
+    exclude: list[str] = field(default_factory=list)
 
     # Optional configuration for the quantization algorithm, such as GPTQ and AWQ
     # After this process, the datatype/fake_datatype of weights will be changed with quantization scales.
-    algo_config: Optional[list[AlgoConfig]] = None
+    algo_config: list[AlgoConfig] | None = None
 
     # The quantization mode to be used (eager_mode or fx_graph_mode)
     quant_mode: QuantizationMode = QuantizationMode.eager_mode
 
     # Log level for printing on screen
-    log_severity_level: Optional[int] = 1
+    log_severity_level: int | None = 1
 
     # Version of the quantization tool
-    version: Optional[str] = __version__
+    version: str | None = __version__
 
-    def to_dict(self) -> Dict[str, Any]:
-        config_dict: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        config_dict: dict[str, Any] = {
             "global_quant_config": self.global_quant_config.to_dict(),
             "exclude": self.exclude,
             "algo_config": [config.to_dict() for config in self.algo_config] if self.algo_config is not None else None,
             "softmax_quant_spec": self.softmax_quant_spec.to_dict() if self.softmax_quant_spec is not None else None,
-            "quant_method": "quark"
+            "quant_method": "quark",
         }
 
-        layer_type_quant_config_dict: Dict[str, Any] = {}
+        layer_type_quant_config_dict: dict[str, Any] = {}
         for layer_type, config in self.layer_type_quant_config.items():
             layer_type_quant_config_dict[layer_type.__name__] = config.to_dict()
         config_dict["layer_type_quant_config"] = layer_type_quant_config_dict
 
-        layer_quant_config_dict: Dict[str, Any] = {}
+        layer_quant_config_dict: dict[str, Any] = {}
         for name, config in self.layer_quant_config.items():
             layer_quant_config_dict[name] = config.to_dict()
         config_dict["layer_quant_config"] = layer_quant_config_dict
 
-        kv_cache_quant_config_dict: Dict[str, Any] = {}
+        kv_cache_quant_config_dict: dict[str, Any] = {}
         for name, config in self.kv_cache_quant_config.items():
             kv_cache_quant_config_dict[name] = config.to_dict()
         config_dict["kv_cache_quant_config"] = kv_cache_quant_config_dict
@@ -194,7 +226,7 @@ class Config(ConfigBase):
         return s
 
     @classmethod
-    def from_dict(cls, config_dict: Dict[str, Any]) -> Config:
+    def from_dict(cls, config_dict: dict[str, Any]) -> Config:
         global_quant_config = QuantizationConfig.from_dict(config_dict["global_quant_config"])
 
         # TODO: Deprecate legacy configuration and remove the None check here.
@@ -205,7 +237,8 @@ class Config(ConfigBase):
             for layer_type_name, layer_type_quantization_config in config_dict["layer_type_quant_config"].items():
                 if layer_type_name in QUARK_LAYER_TYPES:
                     layer_type_quant_config[QUARK_LAYER_TYPES[layer_type_name]] = QuantizationConfig.from_dict(
-                        layer_type_quantization_config)
+                        layer_type_quantization_config
+                    )
                 else:
                     raise NotImplementedError(
                         f"Quark does not support reloading a quantization `Config` from a dictionary using custom `layer_type_quantization_config`. Found `'{layer_type_name}'` in `layer_type_quantization_config`, which is not among the supported {QUARK_LAYER_TYPES}."
@@ -222,7 +255,7 @@ class Config(ConfigBase):
         else:
             layer_quant_config = {}
 
-        if config_dict.get("kv_cache_quant_config", None) is not None:
+        if config_dict.get("kv_cache_quant_config") is not None:
             kv_cache_quant_config = {
                 kv_cache_name: QuantizationConfig.from_dict(kv_cache_config_dict)
                 for kv_cache_name, kv_cache_config_dict in config_dict["kv_cache_quant_config"].items()
@@ -238,7 +271,7 @@ class Config(ConfigBase):
             exclude = config_dict["exclude"]
 
         if "algo_config" in config_dict and config_dict["algo_config"] is not None:
-            if isinstance(config_dict["algo_config"], List):  # new config
+            if isinstance(config_dict["algo_config"], list):  # new config
                 algo_config = [_load_quant_algo_config_from_dict(config) for config in config_dict["algo_config"]]
             else:  # old config
                 algo_config = [_load_quant_algo_config_from_dict(config_dict["algo_config"])]
@@ -246,8 +279,11 @@ class Config(ConfigBase):
             algo_config = None
 
         # Get softmax_quant_spec configuration from config_dict
-        softmax_quant_spec = QuantizationSpec.from_dict(config_dict["softmax_quant_spec"]) if (
-            "softmax_quant_spec" in config_dict and config_dict["softmax_quant_spec"] is not None) else None
+        softmax_quant_spec = (
+            QuantizationSpec.from_dict(config_dict["softmax_quant_spec"])
+            if ("softmax_quant_spec" in config_dict and config_dict["softmax_quant_spec"] is not None)
+            else None
+        )
 
         if "quant_mode" in config_dict:
             quant_mode = QuantizationMode[config_dict["quant_mode"]]  # Access by name and not by value.
@@ -262,33 +298,39 @@ class Config(ConfigBase):
         # get version from config_dict, if not found (e.g. models exported with amd-quark<=0.8), set it to `None`.
         version = config_dict["version"] if "version" in config_dict else None
 
-        return cls(global_quant_config=global_quant_config,
-                   layer_type_quant_config=layer_type_quant_config,
-                   layer_quant_config=layer_quant_config,
-                   kv_cache_quant_config=kv_cache_quant_config,
-                   exclude=exclude,
-                   algo_config=algo_config,
-                   softmax_quant_spec=softmax_quant_spec,
-                   quant_mode=quant_mode,
-                   log_severity_level=log_severity_level,
-                   version=version)
+        return cls(
+            global_quant_config=global_quant_config,
+            layer_type_quant_config=layer_type_quant_config,
+            layer_quant_config=layer_quant_config,
+            kv_cache_quant_config=kv_cache_quant_config,
+            exclude=exclude,
+            algo_config=algo_config,
+            softmax_quant_spec=softmax_quant_spec,
+            quant_mode=quant_mode,
+            log_severity_level=log_severity_level,
+            version=version,
+        )
 
     @staticmethod
-    def with_llm_template(template: 'LLMTemplate',
-                          scheme: str,
-                          algorithm: Optional[str] = None,
-                          kv_cache_scheme: Optional[str] = None,
-                          attention_scheme: Optional[str] = None,
-                          layer_config: Optional[Dict[str, str]] = None,
-                          layer_type_config: Optional[Dict[Type[nn.Module], str]] = None,
-                          exclude_layers: Optional[List[str]] = None) -> Config:
-        return template.get_config(scheme=scheme,
-                                   algorithm=algorithm,
-                                   kv_cache_scheme=kv_cache_scheme,
-                                   attention_scheme=attention_scheme,
-                                   layer_config=layer_config,
-                                   layer_type_config=layer_type_config,
-                                   exclude_layers=exclude_layers)
+    def with_llm_template(
+        template: LLMTemplate,
+        scheme: str,
+        algorithm: str | None = None,
+        kv_cache_scheme: str | None = None,
+        attention_scheme: str | None = None,
+        layer_config: dict[str, str] | None = None,
+        layer_type_config: dict[type[nn.Module], str] | None = None,
+        exclude_layers: list[str] | None = None,
+    ) -> Config:
+        return template.get_config(
+            scheme=scheme,
+            algorithm=algorithm,
+            kv_cache_scheme=kv_cache_scheme,
+            attention_scheme=attention_scheme,
+            layer_config=layer_config,
+            layer_type_config=layer_type_config,
+            exclude_layers=exclude_layers,
+        )
 
     def __post_init__(self) -> None:
         if self.algo_config is not None:
@@ -317,25 +359,26 @@ class QuantizationConfig:
     :param Optional[DeviceType] target_device: Configuration specifying the target device (e.g., CPU, GPU, IPU) for the quantized model.
     """
 
-    input_tensors: Optional[Union[QuantizationSpec, List[QuantizationSpec]]] = None
+    input_tensors: Union[QuantizationSpec, list[QuantizationSpec]] | None = None
 
-    output_tensors: Optional[Union[QuantizationSpec, List[QuantizationSpec]]] = None
+    output_tensors: Union[QuantizationSpec, list[QuantizationSpec]] | None = None
 
-    weight: Optional[Union[QuantizationSpec, List[QuantizationSpec]]] = None
+    weight: Union[QuantizationSpec, list[QuantizationSpec]] | None = None
 
-    bias: Optional[Union[QuantizationSpec, List[QuantizationSpec]]] = None
+    bias: Union[QuantizationSpec, list[QuantizationSpec]] | None = None
 
-    target_device: Optional[DeviceType] = None
+    target_device: DeviceType | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         # TODO need to solve circle import problem
         # let the check_and_adjust_quant_config to be self.check_and_adjust_quant_config()
         from quark.torch.quantization.config.config_verification import check_and_adjust_quant_config
+
         self = check_and_adjust_quant_config(self)
 
         def convert_spec_to_dict(
-            spec: Optional[Union[QuantizationSpec, List[QuantizationSpec]]]
-        ) -> Optional[Union[Dict[str, Any], List[Dict[str, Any]]]]:
+            spec: Union[QuantizationSpec, list[QuantizationSpec]] | None,
+        ) -> Union[dict[str, Any], list[dict[str, Any]]] | None:
             if spec is None:
                 return None
             elif isinstance(spec, list):
@@ -348,23 +391,21 @@ class QuantizationConfig:
             "output_tensors": convert_spec_to_dict(self.output_tensors),
             "weight": convert_spec_to_dict(self.weight),
             "bias": convert_spec_to_dict(self.bias),
-            "target_device": self.target_device.value if self.target_device is not None else None
+            "target_device": self.target_device.value if self.target_device is not None else None,
         }
 
     @classmethod
-    def from_dict(cls, quantization_config: Dict[str, Any]) -> QuantizationConfig:
-
+    def from_dict(cls, quantization_config: dict[str, Any]) -> QuantizationConfig:
         def convert_dict_to_spec(
-            config: Optional[Union[Dict[str, Any], List[Dict[str, Any]]]]
-        ) -> Optional[Union[QuantizationSpec, List[QuantizationSpec]]]:
+            config: Union[dict[str, Any], list[dict[str, Any]]] | None,
+        ) -> Union[QuantizationSpec, list[QuantizationSpec]] | None:
             if config is None:
                 return None
             elif isinstance(config, list):
                 specs = [QuantizationSpec.from_dict(c) for c in config]
-                assert all(spec is not None for spec in specs), \
-                    "all quantization specs must be valid (not None)"
+                assert all(spec is not None for spec in specs), "all quantization specs must be valid (not None)"
                 # Cast to remove Optional after we've verified no None values exist
-                return cast(List[QuantizationSpec], specs)
+                return cast(list[QuantizationSpec], specs)
             else:
                 return QuantizationSpec.from_dict(config)
 
@@ -378,11 +419,13 @@ class QuantizationConfig:
         target_device = quantization_config["target_device"] if "target_device" in quantization_config else None
         target_device = DeviceType(target_device) if target_device is not None else None
 
-        return cls(input_tensors=input_tensors,
-                   output_tensors=output_tensors,
-                   weight=weight,
-                   bias=bias,
-                   target_device=target_device)
+        return cls(
+            input_tensors=input_tensors,
+            output_tensors=output_tensors,
+            weight=weight,
+            bias=bias,
+            target_device=target_device,
+        )
 
 
 @dataclass
@@ -391,11 +434,12 @@ class TwoStageSpec(ConfigBase):
     A data class that specifies two-stage quantization configurations for different components of a module,
     allowing hierarchical control over how each tensor type is quantized.
     """
+
     first_stage: Union[DataTypeSpec, QuantizationSpec]
     second_stage: Union[DataTypeSpec, QuantizationSpec]
 
     @abstractmethod
-    def to_quantization_spec(self) -> List[QuantizationSpec]:
+    def to_quantization_spec(self) -> list[QuantizationSpec]:
         pass
 
 
@@ -425,11 +469,12 @@ class ProgressiveSpec(TwoStageSpec):
         ).to_quantization_spec()
     """
 
-    def to_quantization_spec(self) -> List[QuantizationSpec]:
+    def to_quantization_spec(self) -> list[QuantizationSpec]:
         return [
             self.first_stage.to_quantization_spec() if isinstance(self.first_stage, DataTypeSpec) else self.first_stage,
             self.second_stage.to_quantization_spec()
-            if isinstance(self.second_stage, DataTypeSpec) else self.second_stage
+            if isinstance(self.second_stage, DataTypeSpec)
+            else self.second_stage,
         ]
 
 
@@ -458,18 +503,20 @@ class ScaleQuantSpec(TwoStageSpec):
         ).to_quantization_spec()
     """
 
-    def to_quantization_spec(self) -> List[QuantizationSpec]:
-        second_stage_spec = self.second_stage.to_quantization_spec() if isinstance(self.second_stage,
-                                                                                   DataTypeSpec) else self.second_stage
+    def to_quantization_spec(self) -> list[QuantizationSpec]:
+        second_stage_spec = (
+            self.second_stage.to_quantization_spec()
+            if isinstance(self.second_stage, DataTypeSpec)
+            else self.second_stage
+        )
         second_stage_spec.is_scale_quant = True
         return [
             self.first_stage.to_quantization_spec() if isinstance(self.first_stage, DataTypeSpec) else self.first_stage,
-            second_stage_spec
+            second_stage_spec,
         ]
 
 
 class DataTypeSpec(ConfigBase):
-
     @abstractmethod
     def to_quantization_spec(self) -> QuantizationSpec:
         pass
@@ -477,667 +524,801 @@ class DataTypeSpec(ConfigBase):
 
 @dataclass
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("uint4 per tensor quantization", "Uint4PerTensorSpec",
-                                    "is_dynamic=True, symmetric=False"))
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "uint4 per tensor quantization", "Uint4PerTensorSpec", "is_dynamic=True, symmetric=False"
+    )
+)
 class Uint4PerTensorSpec(DataTypeSpec):
-    observer_method: Optional[str] = None
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    is_dynamic: Optional[bool] = None
+    observer_method: str | None = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.uint4,
-                                observer_cls=get_per_tensor_observer(self.observer_method),
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_tensor,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.uint4,
+            observer_cls=get_per_tensor_observer(self.observer_method),
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_tensor,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "uint4 per channel quantization", "Uint4PerChannelSpec", r"""
+        "uint4 per channel quantization",
+        "Uint4PerChannelSpec",
+        r"""
         symmetric=True,
         scale_type="float",
         round_method="half_even",
         ch_axis=0,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class Uint4PerChannelSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
-    zero_point_type: Optional[str] = "int32"
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
+    zero_point_type: str | None = "int32"
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.uint4,
-                                observer_cls=PerChannelMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_channel,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                zero_point_type=get_zero_point_type(self.zero_point_type))
+        return QuantizationSpec(
+            dtype=Dtype.uint4,
+            observer_cls=PerChannelMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_channel,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            zero_point_type=get_zero_point_type(self.zero_point_type),
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "uint4 per group quantization", "Uint4PerGroupSpec", r"""
+        "uint4 per group quantization",
+        "Uint4PerGroupSpec",
+        r"""
         symmetric=False,
         scale_type="float",
         round_method="half_even",
         ch_axis=1,
         is_dynamic=False,
         group_size=128
-    """))
+    """,
+    )
+)
 class Uint4PerGroupSpec(DataTypeSpec):
     symmetric: bool = False
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = "half_even"
-    group_size: Optional[int] = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = "half_even"
+    group_size: int | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.uint4,
-                                observer_cls=PerGroupMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.uint4,
+            observer_cls=PerGroupMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "int3 per group quantization", "Int3PerGroupSpec", r"""
+        "int3 per group quantization",
+        "Int3PerGroupSpec",
+        r"""
         symmetric=True,
         scale_type="float",
         round_method="half_even",
         is_dynamic=False,
         group_size=32,
-    """))
+    """,
+    )
+)
 class Int3PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
-    group_size: Optional[int] = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
+    group_size: int | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.int3,
-                                observer_cls=PerGroupMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.int3,
+            observer_cls=PerGroupMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "int3 per channel quantization", "Int3PerChannelSpec", r"""
+        "int3 per channel quantization",
+        "Int3PerChannelSpec",
+        r"""
         symmetric=False,
         scale_type="float",
         round_method="half_even",
         ch_axis=0,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class Int3PerChannelSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.int3,
-                                observer_cls=PerChannelMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_channel,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.int3,
+            observer_cls=PerChannelMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_channel,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "int2 per group quantization", "Int2PerGroupSpec", r"""
+        "int2 per group quantization",
+        "Int2PerGroupSpec",
+        r"""
         symmetric=True,
         scale_type="float",
         round_method="half_even",
         is_dynamic=False,
         group_size=32,
-    """))
+    """,
+    )
+)
 class Int2PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
-    group_size: Optional[int] = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
+    group_size: int | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.int2,
-                                observer_cls=PerGroupMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.int2,
+            observer_cls=PerGroupMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "int4 per tensor quantization", "Int4PerTensorSpec", r"""
+        "int4 per tensor quantization",
+        "Int4PerTensorSpec",
+        r"""
         observer_method="min_max",
         symmetric=True,
         scale_type="float",
         round_method="half_even",
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class Int4PerTensorSpec(DataTypeSpec):
-    observer_method: Optional[str] = None
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    is_dynamic: Optional[bool] = None
+    observer_method: str | None = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.int4,
-                                observer_cls=get_per_tensor_observer(self.observer_method),
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_tensor,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.int4,
+            observer_cls=get_per_tensor_observer(self.observer_method),
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_tensor,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "int4 per channel quantization", "Int4PerChannelSpec", r"""
+        "int4 per channel quantization",
+        "Int4PerChannelSpec",
+        r"""
         symmetric=False,
         scale_type="float",
         round_method="half_even",
         ch_axis=0,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class Int4PerChannelSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.int4,
-                                observer_cls=PerChannelMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_channel,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.int4,
+            observer_cls=PerChannelMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_channel,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "int4 per group quantization", "Int4PerGroupSpec", r"""
+        "int4 per group quantization",
+        "Int4PerGroupSpec",
+        r"""
         symmetric=True,
         scale_type="float",
         round_method="half_even",
         ch_axis=1,
         is_dynamic=False,
         group_size=128
-    """))
+    """,
+    )
+)
 class Int4PerGroupSpec(DataTypeSpec):
     symmetric: bool = True
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = "half_even"
-    group_size: Optional[int] = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = "half_even"
+    group_size: int | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.int4,
-                                observer_cls=PerGroupMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.int4,
+            observer_cls=PerGroupMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "uint8 per tensor quantization", "Uint8PerTensorSpec", r"""
+        "uint8 per tensor quantization",
+        "Uint8PerTensorSpec",
+        r"""
         observer_method="percentile",
         symmetric=True,
         scale_type="float",
         round_method="half_even",
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class Uint8PerTensorSpec(DataTypeSpec):
-    observer_method: Optional[str] = None
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    is_dynamic: Optional[bool] = None
+    observer_method: str | None = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.uint8,
-                                observer_cls=get_per_tensor_observer(self.observer_method),
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_tensor,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.uint8,
+            observer_cls=get_per_tensor_observer(self.observer_method),
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_tensor,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "uint8 per channel quantization", "Uint8PerChannelSpec", r"""
+        "uint8 per channel quantization",
+        "Uint8PerChannelSpec",
+        r"""
         symmetric=True,
         scale_type="float",
         round_method="half_even",
         ch_axis=0,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class Uint8PerChannelSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.uint8,
-                                observer_cls=PerChannelMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_channel,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.uint8,
+            observer_cls=PerChannelMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_channel,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "uint8 per group quantization", "Uint8PerGroupSpec", r"""
+        "uint8 per group quantization",
+        "Uint8PerGroupSpec",
+        r"""
         symmetric=False,
         scale_type="float",
         round_method="half_even",
         ch_axis=1,
         is_dynamic=False,
         group_size=128
-    """))
+    """,
+    )
+)
 class Uint8PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
-    group_size: Optional[int] = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
+    group_size: int | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.uint8,
-                                observer_cls=PerGroupMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.uint8,
+            observer_cls=PerGroupMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "int8 per tensor quantization", "Int8PerTensorSpec", r"""
+        "int8 per tensor quantization",
+        "Int8PerTensorSpec",
+        r"""
         observer_method="min_max",
         symmetric=True,
         scale_type="float",
         round_method="half_even",
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class Int8PerTensorSpec(DataTypeSpec):
-    observer_method: Optional[str] = None
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    is_dynamic: Optional[bool] = None
+    observer_method: str | None = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.int8,
-                                observer_cls=get_per_tensor_observer(self.observer_method),
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_tensor,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.int8,
+            observer_cls=get_per_tensor_observer(self.observer_method),
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_tensor,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "int8 per channel quantization", "Int8PerChannelSpec", r"""
+        "int8 per channel quantization",
+        "Int8PerChannelSpec",
+        r"""
         symmetric=False,
         scale_type="float",
         round_method="half_even",
         ch_axis=0,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class Int8PerChannelSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.int8,
-                                observer_cls=PerChannelMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_channel,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.int8,
+            observer_cls=PerChannelMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_channel,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "int8 per group quantization", "Int8PerGroupSpec", r"""
+        "int8 per group quantization",
+        "Int8PerGroupSpec",
+        r"""
         symmetric=True,
         scale_type="float",
         round_method="half_even",
         ch_axis=1,
         is_dynamic=False,
         group_size=128
-    """))
+    """,
+    )
+)
 class Int8PerGroupSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
-    group_size: Optional[int] = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
+    group_size: int | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.int8,
-                                observer_cls=PerGroupMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.int8,
+            observer_cls=PerGroupMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
 
 
 @dataclass
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("FP8E4M3 per tensor quantization", "FP8E4M3PerTensorSpec", r"""
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "FP8E4M3 per tensor quantization",
+        "FP8E4M3PerTensorSpec",
+        r"""
         observer_method="min_max",
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class FP8E4M3PerTensorSpec(DataTypeSpec):
-    observer_method: Optional[str] = None
-    scale_type: Optional[str] = None
-    is_dynamic: Optional[bool] = None
+    observer_method: str | None = None
+    scale_type: str | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                observer_cls=get_per_tensor_observer(self.observer_method),
-                                symmetric=True,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=RoundType.half_even,
-                                qscheme=QSchemeType.per_tensor,
-                                is_dynamic=self.is_dynamic)
-
-
-@dataclass
-@add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("FP8E4M3 per channel quantization", "FP8E4M3PerChannelSpec",
-                                    "is_dynamic=False, ch_axis=0"))
-class FP8E4M3PerChannelSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
-
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                observer_cls=PerChannelMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_channel,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.fp8_e4m3,
+            observer_cls=get_per_tensor_observer(self.observer_method),
+            symmetric=True,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=RoundType.half_even,
+            qscheme=QSchemeType.per_tensor,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "FP8E4M3 per group quantization", "FP8E4M3PerGroupSpec", r"""
-        ch_axis=-1,
-        group_size=group_size,
-        is_dynamic=True
-    """))
-class FP8E4M3PerGroupSpec(DataTypeSpec):
-    scale_format: Optional[str] = "float32"
-    scale_calculation_mode: Optional[str] = None
-    ch_axis: Optional[int] = -1
-    is_dynamic: Optional[bool] = None
-    group_size: Optional[int] = None
+        "FP8E4M3 per channel quantization", "FP8E4M3PerChannelSpec", "is_dynamic=False, ch_axis=0"
+    )
+)
+class FP8E4M3PerChannelSpec(DataTypeSpec):
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                observer_cls=PerBlockMXObserver,
-                                symmetric=None,
-                                scale_type=ScaleType.float,
-                                scale_format=self.scale_format,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                round_method=RoundType.half_even,
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.fp8_e4m3,
+            observer_cls=PerChannelMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_channel,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("FP8E5M2 per tensor quantization", "FP8E5M2PerTensorSpec", r"""
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "FP8E4M3 per group quantization",
+        "FP8E4M3PerGroupSpec",
+        r"""
+        ch_axis=-1,
+        group_size=group_size,
+        is_dynamic=True
+    """,
+    )
+)
+class FP8E4M3PerGroupSpec(DataTypeSpec):
+    scale_format: str | None = "float32"
+    scale_calculation_mode: str | None = None
+    ch_axis: int | None = -1
+    is_dynamic: bool | None = None
+    group_size: int | None = None
+
+    def to_quantization_spec(self) -> QuantizationSpec:
+        return QuantizationSpec(
+            dtype=Dtype.fp8_e4m3,
+            observer_cls=PerBlockMXObserver,
+            symmetric=None,
+            scale_type=ScaleType.float,
+            scale_format=self.scale_format,
+            scale_calculation_mode=self.scale_calculation_mode,
+            round_method=RoundType.half_even,
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
+
+
+@dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "FP8E5M2 per tensor quantization",
+        "FP8E5M2PerTensorSpec",
+        r"""
         observer_method="min_max",
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class FP8E5M2PerTensorSpec(DataTypeSpec):
-    observer_method: Optional[str] = None
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    is_dynamic: Optional[bool] = None
+    observer_method: str | None = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp8_e5m2,
-                                observer_cls=get_per_tensor_observer(self.observer_method),
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_tensor,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.fp8_e5m2,
+            observer_cls=get_per_tensor_observer(self.observer_method),
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_tensor,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("FP8E5M2 per channel quantization", "FP8E5M2PerChannelSpec",
-                                    "is_dynamic=False, ch_axis=0"))
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "FP8E5M2 per channel quantization", "FP8E5M2PerChannelSpec", "is_dynamic=False, ch_axis=0"
+    )
+)
 class FP8E5M2PerChannelSpec(DataTypeSpec):
-    symmetric: Optional[bool] = None
-    scale_type: Optional[str] = None
-    round_method: Optional[str] = None
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
+    symmetric: bool | None = None
+    scale_type: str | None = None
+    round_method: str | None = None
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp8_e5m2,
-                                observer_cls=PerChannelMinMaxObserver,
-                                symmetric=self.symmetric,
-                                scale_type=get_scale_type(self.scale_type),
-                                round_method=get_round_method(self.round_method),
-                                qscheme=QSchemeType.per_channel,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic)
+        return QuantizationSpec(
+            dtype=Dtype.fp8_e5m2,
+            observer_cls=PerChannelMinMaxObserver,
+            symmetric=self.symmetric,
+            scale_type=get_scale_type(self.scale_type),
+            round_method=get_round_method(self.round_method),
+            qscheme=QSchemeType.per_channel,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "FP8E5M2 per group quantization", "FP8E5M2PerGroupSpec", r"""
+        "FP8E5M2 per group quantization",
+        "FP8E5M2PerGroupSpec",
+        r"""
         ch_axis=-1,
         group_size=group_size,
         is_dynamic=True
-    """))
+    """,
+    )
+)
 class FP8E5M2PerGroupSpec(DataTypeSpec):
-    scale_format: Optional[str] = "float32"
-    scale_calculation_mode: Optional[str] = None
-    ch_axis: Optional[int] = -1
-    is_dynamic: Optional[bool] = None
-    group_size: Optional[int] = None
+    scale_format: str | None = "float32"
+    scale_calculation_mode: str | None = None
+    ch_axis: int | None = -1
+    is_dynamic: bool | None = None
+    group_size: int | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp8_e5m2,
-                                observer_cls=PerBlockMXObserver,
-                                symmetric=None,
-                                scale_type=ScaleType.float,
-                                scale_format=self.scale_format,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                round_method=RoundType.half_even,
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.fp8_e5m2,
+            observer_cls=PerBlockMXObserver,
+            symmetric=None,
+            scale_type=ScaleType.float,
+            scale_format=self.scale_format,
+            scale_calculation_mode=self.scale_calculation_mode,
+            round_method=RoundType.half_even,
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
 
 
 @dataclass
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "FP4 per group quantization", "FP4PerGroupSpec", r"""
+        "FP4 per group quantization",
+        "FP4PerGroupSpec",
+        r"""
         ch_axis=-1,
         group_size=group_size,
         is_dynamic=True
-    """))
+    """,
+    )
+)
 class FP4PerGroupSpec(DataTypeSpec):
-    scale_format: Optional[str] = "float32"
-    scale_calculation_mode: Optional[str] = None
-    ch_axis: Optional[int] = -1
-    is_dynamic: Optional[bool] = None
-    group_size: Optional[int] = None
+    scale_format: str | None = "float32"
+    scale_calculation_mode: str | None = None
+    ch_axis: int | None = -1
+    is_dynamic: bool | None = None
+    group_size: int | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp4,
-                                observer_cls=PerBlockMXObserver,
-                                symmetric=None,
-                                scale_type=ScaleType.float,
-                                scale_format=self.scale_format,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                round_method=RoundType.half_even,
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.fp4,
+            observer_cls=PerBlockMXObserver,
+            symmetric=None,
+            scale_type=ScaleType.float,
+            scale_format=self.scale_format,
+            scale_calculation_mode=self.scale_calculation_mode,
+            round_method=RoundType.half_even,
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
 
 
 @dataclass
 class FP6E2M3PerGroupSpec(DataTypeSpec):
-    scale_format: Optional[str] = "float32"
-    scale_calculation_mode: Optional[str] = None
-    ch_axis: Optional[int] = -1
-    is_dynamic: Optional[bool] = None
-    group_size: Optional[int] = None
+    scale_format: str | None = "float32"
+    scale_calculation_mode: str | None = None
+    ch_axis: int | None = -1
+    is_dynamic: bool | None = None
+    group_size: int | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp6_e2m3,
-                                observer_cls=PerBlockMXObserver,
-                                symmetric=None,
-                                scale_type=ScaleType.float,
-                                scale_format=self.scale_format,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                round_method=RoundType.half_even,
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.fp6_e2m3,
+            observer_cls=PerBlockMXObserver,
+            symmetric=None,
+            scale_type=ScaleType.float,
+            scale_format=self.scale_format,
+            scale_calculation_mode=self.scale_calculation_mode,
+            round_method=RoundType.half_even,
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
 
 
 @dataclass
 class FP6E3M2PerGroupSpec(DataTypeSpec):
-    scale_format: Optional[str] = "float32"
-    scale_calculation_mode: Optional[str] = None
-    ch_axis: Optional[int] = -1
-    is_dynamic: Optional[bool] = None
-    group_size: Optional[int] = None
+    scale_format: str | None = "float32"
+    scale_calculation_mode: str | None = None
+    ch_axis: int | None = -1
+    is_dynamic: bool | None = None
+    group_size: int | None = None
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp6_e3m2,
-                                observer_cls=PerBlockMXObserver,
-                                symmetric=None,
-                                scale_type=ScaleType.float,
-                                scale_format=self.scale_format,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                round_method=RoundType.half_even,
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=self.group_size)
+        return QuantizationSpec(
+            dtype=Dtype.fp6_e3m2,
+            observer_cls=PerBlockMXObserver,
+            symmetric=None,
+            scale_type=ScaleType.float,
+            scale_format=self.scale_format,
+            scale_calculation_mode=self.scale_calculation_mode,
+            round_method=RoundType.half_even,
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
 
 
 @dataclass(eq=True)
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("float16 data type. The resulting QuantizationSpec does not quantize the tensor.",
-                                    "Float16Spec", ""))
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "float16 data type. The resulting QuantizationSpec does not quantize the tensor.", "Float16Spec", ""
+    )
+)
 class Float16Spec(DataTypeSpec):
-
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.float16)
 
 
 @dataclass(eq=True)
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("bfloat16 data type. The resulting QuantizationSpec does not quantize the tensor.",
-                                    "Bfloat16Spec", ""))
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "bfloat16 data type. The resulting QuantizationSpec does not quantize the tensor.", "Bfloat16Spec", ""
+    )
+)
 class Bfloat16Spec(DataTypeSpec):
-
     def to_quantization_spec(self) -> QuantizationSpec:
         return QuantizationSpec(dtype=Dtype.bfloat16)
 
@@ -1150,111 +1331,151 @@ class OCP_MXSpec(DataTypeSpec):
         "round_method": RoundType.half_even,
         "scale_format": "e8m0",
         "qscheme": QSchemeType.per_group,
-        "group_size": 32
+        "group_size": 32,
     }
 
 
 @dataclass
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP8E4M3", "OCP_MXFP8E4M3Spec", r"""
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "MX OCP data type using FP8E4M3",
+        "OCP_MXFP8E4M3Spec",
+        r"""
         ch_axis=-1,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class OCP_MXFP8E4M3Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp8_e4m3,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                is_dynamic=self.is_dynamic,
-                                ch_axis=self.ch_axis,
-                                **self.OCP_MX_SPEC_KWARGS)  # type: ignore[arg-type]
+        return QuantizationSpec(
+            dtype=Dtype.fp8_e4m3,
+            scale_calculation_mode=self.scale_calculation_mode,
+            is_dynamic=self.is_dynamic,
+            ch_axis=self.ch_axis,
+            **self.OCP_MX_SPEC_KWARGS,
+        )  # type: ignore[arg-type]
 
 
 @dataclass
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP8E5M2", "OCP_MXFP8E5M2Spec", r"""
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "MX OCP data type using FP8E5M2",
+        "OCP_MXFP8E5M2Spec",
+        r"""
         ch_axis=-1,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class OCP_MXFP8E5M2Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp8_e5m2,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                is_dynamic=self.is_dynamic,
-                                ch_axis=self.ch_axis,
-                                **self.OCP_MX_SPEC_KWARGS)  # type: ignore[arg-type]
+        return QuantizationSpec(
+            dtype=Dtype.fp8_e5m2,
+            scale_calculation_mode=self.scale_calculation_mode,
+            is_dynamic=self.is_dynamic,
+            ch_axis=self.ch_axis,
+            **self.OCP_MX_SPEC_KWARGS,
+        )  # type: ignore[arg-type]
 
 
 @dataclass
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP6E3M2", "OCP_MXFP6E3M2Spec", r"""
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "MX OCP data type using FP6E3M2",
+        "OCP_MXFP6E3M2Spec",
+        r"""
         ch_axis=-1,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class OCP_MXFP6E3M2Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp6_e3m2,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                is_dynamic=self.is_dynamic,
-                                ch_axis=self.ch_axis,
-                                **self.OCP_MX_SPEC_KWARGS)  # type: ignore[arg-type]
+        return QuantizationSpec(
+            dtype=Dtype.fp6_e3m2,
+            scale_calculation_mode=self.scale_calculation_mode,
+            is_dynamic=self.is_dynamic,
+            ch_axis=self.ch_axis,
+            **self.OCP_MX_SPEC_KWARGS,
+        )  # type: ignore[arg-type]
 
 
 @dataclass
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP6E2M3", "OCP_MXFP6E2M3Spec", r"""
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "MX OCP data type using FP6E2M3",
+        "OCP_MXFP6E2M3Spec",
+        r"""
         ch_axis=-1,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class OCP_MXFP6E2M3Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp6_e2m3,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                is_dynamic=self.is_dynamic,
-                                ch_axis=self.ch_axis,
-                                **self.OCP_MX_SPEC_KWARGS)  # type: ignore[arg-type]
+        return QuantizationSpec(
+            dtype=Dtype.fp6_e2m3,
+            scale_calculation_mode=self.scale_calculation_mode,
+            is_dynamic=self.is_dynamic,
+            ch_axis=self.ch_axis,
+            **self.OCP_MX_SPEC_KWARGS,
+        )  # type: ignore[arg-type]
 
 
 @dataclass
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using FP4", "OCP_MXFP4Spec", r"""
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "MX OCP data type using FP4",
+        "OCP_MXFP4Spec",
+        r"""
         ch_axis=-1,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class OCP_MXFP4Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp4,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                is_dynamic=self.is_dynamic,
-                                ch_axis=self.ch_axis,
-                                **self.OCP_MX_SPEC_KWARGS)  # type: ignore[arg-type]
+        return QuantizationSpec(
+            dtype=Dtype.fp4,
+            scale_calculation_mode=self.scale_calculation_mode,
+            is_dynamic=self.is_dynamic,
+            ch_axis=self.ch_axis,
+            **self.OCP_MX_SPEC_KWARGS,
+        )  # type: ignore[arg-type]
 
 
 @dataclass
 @add_start_docstring(
-    DATA_TYPE_SPEC_DOCSTRING.format("MX OCP data type using INT8", "OCP_MXINT8Spec", r"""
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "MX OCP data type using INT8",
+        "OCP_MXINT8Spec",
+        r"""
         ch_axis=-1,
         is_dynamic=False
-    """))
+    """,
+    )
+)
 class OCP_MXINT8Spec(OCP_MXSpec):
     is_dynamic: bool = True
     ch_axis: int = -1
@@ -1264,78 +1485,91 @@ class OCP_MXINT8Spec(OCP_MXSpec):
     # Dtype.int8 still uses NonScaledFakeQuantize (see tensor_quantize.py),
     # which it needs not to.
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.mx,
-                                mx_element_dtype=Dtype.int8,
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                ch_axis=self.ch_axis,
-                                group_size=32)  # type: ignore[arg-type]
+        return QuantizationSpec(
+            dtype=Dtype.mx,
+            mx_element_dtype=Dtype.int8,
+            scale_calculation_mode=self.scale_calculation_mode,
+            ch_axis=self.ch_axis,
+            group_size=32,
+        )  # type: ignore[arg-type]
 
 
 @dataclass
 class OCP_MXFP4DiffsSpec(DataTypeSpec):
-    ch_axis: Optional[int] = None
-    is_dynamic: Optional[bool] = None
-    scale_calculation_mode: Optional[str] = "even"
+    ch_axis: int | None = None
+    is_dynamic: bool | None = None
+    scale_calculation_mode: str | None = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.fp4,
-                                observer_cls=PerBlockMXDiffsObserver,
-                                symmetric=None,
-                                scale_type=ScaleType.float,
-                                round_method=RoundType.half_even,
-                                scale_format="e8m0",
-                                scale_calculation_mode=self.scale_calculation_mode,
-                                qscheme=QSchemeType.per_group,
-                                ch_axis=self.ch_axis,
-                                is_dynamic=self.is_dynamic,
-                                group_size=32)
+        return QuantizationSpec(
+            dtype=Dtype.fp4,
+            observer_cls=PerBlockMXDiffsObserver,
+            symmetric=None,
+            scale_type=ScaleType.float,
+            round_method=RoundType.half_even,
+            scale_format="e8m0",
+            scale_calculation_mode=self.scale_calculation_mode,
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=32,
+        )
 
 
 @dataclass(eq=True)
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
         "MX6 data type as defined in https://arxiv.org/pdf/2302.08007. More details are available in the :doc:`Two Level Quantization Formats </pytorch/adv_two_level>` documentation",
-        "MX6Spec", "is_dynamic=False"))
+        "MX6Spec",
+        "is_dynamic=False",
+    )
+)
 class MX6Spec(DataTypeSpec):
     ch_axis: int = -1
     block_size: int = 32
-    scale_calculation_mode: Optional[str] = "even"
+    scale_calculation_mode: str | None = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.mx6,
-                                ch_axis=self.ch_axis,
-                                group_size=self.block_size,
-                                scale_calculation_mode=self.scale_calculation_mode)
+        return QuantizationSpec(
+            dtype=Dtype.mx6,
+            ch_axis=self.ch_axis,
+            group_size=self.block_size,
+            scale_calculation_mode=self.scale_calculation_mode,
+        )
 
 
 @dataclass(eq=True)
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
         "MX9 data type as defined in https://arxiv.org/pdf/2302.08007. More details are available in the :doc:`Two Level Quantization Formats </pytorch/adv_two_level>` documentation",
-        "MX9Spec", "is_dynamic=False"))
+        "MX9Spec",
+        "is_dynamic=False",
+    )
+)
 class MX9Spec(DataTypeSpec):
     ch_axis: int = -1
     block_size: int = 32
-    scale_calculation_mode: Optional[str] = "even"
+    scale_calculation_mode: str | None = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.mx9,
-                                ch_axis=self.ch_axis,
-                                group_size=self.block_size,
-                                scale_calculation_mode=self.scale_calculation_mode)
+        return QuantizationSpec(
+            dtype=Dtype.mx9,
+            ch_axis=self.ch_axis,
+            group_size=self.block_size,
+            scale_calculation_mode=self.scale_calculation_mode,
+        )
 
 
 @dataclass
 @add_start_docstring(DATA_TYPE_SPEC_DOCSTRING.format("bfp16 data type", "BFP16Spec", "is_dynamic=False"))
 class BFP16Spec(DataTypeSpec):
     ch_axis: int = -1
-    scale_calculation_mode: Optional[str] = "even"
+    scale_calculation_mode: str | None = "even"
 
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.bfp16,
-                                ch_axis=self.ch_axis,
-                                group_size=8,
-                                scale_calculation_mode=self.scale_calculation_mode)
+        return QuantizationSpec(
+            dtype=Dtype.bfp16, ch_axis=self.ch_axis, group_size=8, scale_calculation_mode=self.scale_calculation_mode
+        )
 
 
 @dataclass(eq=True)
@@ -1380,46 +1614,46 @@ class QuantizationSpec:
 
     dtype: Dtype
 
-    observer_cls: Optional[Type[ObserverBase]] = None
+    observer_cls: type[ObserverBase] | None = None
 
     ###################################################################################################
     # Quantization Specification for Dtype in [FP8, Int, MX]
 
-    is_dynamic: Optional[bool] = None
+    is_dynamic: bool | None = None
 
-    qscheme: Optional[QSchemeType] = None
+    qscheme: QSchemeType | None = None
 
-    ch_axis: Optional[int] = None
+    ch_axis: int | None = None
 
-    group_size: Optional[int] = None
+    group_size: int | None = None
 
     ###################################################################################################
     # Quantization Specification for Dtype in [Int]
 
-    symmetric: Optional[bool] = None
+    symmetric: bool | None = None
 
-    round_method: Optional[RoundType] = None
+    round_method: RoundType | None = None
 
-    scale_type: Optional[ScaleType] = None
+    scale_type: ScaleType | None = None
 
-    scale_format: Optional[str] = None
+    scale_format: str | None = None
 
-    scale_calculation_mode: Optional[str] = None
+    scale_calculation_mode: str | None = None
 
-    qat_spec: Optional[QATSpec] = None
+    qat_spec: QATSpec | None = None
     ###################################################################################################
     # Quantization Specification for Dtype in [MX]
-    mx_element_dtype: Optional[Dtype] = None
+    mx_element_dtype: Dtype | None = None
     ###################################################################################################
     # Quantization zero point Specification for Dtype
-    zero_point_type: Optional[ZeroPointType] = ZeroPointType.int32
+    zero_point_type: ZeroPointType | None = ZeroPointType.int32
 
     ###################################################################################################
     # Indicates whether this spec is for quantizing scales rather than tensors
     is_scale_quant: bool = False
 
     def __post_init__(self) -> None:
-        '''
+        """
         When the user init a QuantizationSpec, we need to check whether the config is valid.
         for example:
             1. observer_cls -> PerTensorPowOf2MinMSEObserver
@@ -1429,7 +1663,7 @@ class QuantizationSpec:
         Target:
             Once user config a Config like above that contains any conflict, we need to \
                 throw an exception and tell the user what the conflict is.
-        '''
+        """
         # NOTE: for developers, every time a new dtype is added, please add the corresponding check for the new dtype.
         if self.dtype not in ALL_DATA_TYPES:
             raise ValueError(f"The value dtype={self.dtype} is not among the supported dtypes {ALL_DATA_TYPES}.")
@@ -1441,21 +1675,39 @@ class QuantizationSpec:
             )
 
         if self.dtype in [
-                Dtype.int8, Dtype.uint8, Dtype.int16, Dtype.uint16, Dtype.int4, Dtype.uint4, Dtype.int3, Dtype.int2,
-                Dtype.int32, Dtype.fp8_e4m3, Dtype.fp8_e5m2
+            Dtype.int8,
+            Dtype.uint8,
+            Dtype.int16,
+            Dtype.uint16,
+            Dtype.int4,
+            Dtype.uint4,
+            Dtype.int3,
+            Dtype.int2,
+            Dtype.int32,
+            Dtype.fp8_e4m3,
+            Dtype.fp8_e5m2,
         ]:
             if self.is_dynamic is None:
                 raise ValueError(
-                    f"The field `is_dynamic` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec.")
+                    f"The field `is_dynamic` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec."
+                )
             if self.observer_cls is None:
                 raise ValueError(
-                    f"The field `observer_cls` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec.")
+                    f"The field `observer_cls` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec."
+                )
             if self.qscheme is None:
                 raise ValueError(
                     f"The field `qscheme` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
                 )
         if self.dtype in [
-                Dtype.int8, Dtype.uint8, Dtype.int16, Dtype.uint16, Dtype.int4, Dtype.uint4, Dtype.int3, Dtype.int32
+            Dtype.int8,
+            Dtype.uint8,
+            Dtype.int16,
+            Dtype.uint16,
+            Dtype.int4,
+            Dtype.uint4,
+            Dtype.int3,
+            Dtype.int32,
         ]:
             if self.symmetric is None:
                 raise ValueError(
@@ -1482,12 +1734,13 @@ class QuantizationSpec:
             # 2.In init PlaceholderObserver, only qspec.dtype needed
             # Summary for QuantizationSpec: 1.dtype(r) 2.mx_element_dtype(o) 3.axis(r) 4.group_size(r) 5.scale_calculation_mode(o)
 
-            required_fields = ['dtype', 'ch_axis', 'group_size']
-            oprional_fields = ['mx_element_dtype', 'scale_calculation_mode']
+            required_fields = ["dtype", "ch_axis", "group_size"]
+            oprional_fields = ["mx_element_dtype", "scale_calculation_mode"]
 
             if self.ch_axis is None:
                 raise ValueError(
-                    f"When using dtype={self.dtype}, quantization_spec.ch_axis must be specified. Got `ch_axis=None`.")
+                    f"When using dtype={self.dtype}, quantization_spec.ch_axis must be specified. Got `ch_axis=None`."
+                )
 
             if self.group_size is None:
                 raise ValueError(
@@ -1512,15 +1765,15 @@ class QuantizationSpec:
         # CASE 2: # NOTE only quantization_spec.dtype is needed
         # in quantization actually call: fake_quantize_with_dtype_convert
         if self.dtype in ONLY_DTYPE_CHANGE:
-            required_fields = ['dtype']
+            required_fields = ["dtype"]
             for each_field in fields(self):
                 if each_field.name not in required_fields:
                     value = getattr(self, each_field.name)
                     default_value = each_field.default
                     if value != default_value:
                         logger.warning(
-                            "In {} quant, QuantizationSpec.{} will not take effect. User supplied: {} User should skip setting this field"
-                            .format(self.dtype, each_field.name, value))
+                            f"In {self.dtype} quant, QuantizationSpec.{each_field.name} will not take effect. User supplied: {value} User should skip setting this field"
+                        )
 
             return
 
@@ -1536,32 +1789,40 @@ class QuantizationSpec:
         assert self.qscheme is not None, "Supplied QuantizationSpec's qscheme is None"
 
         if self.qscheme == QSchemeType.per_tensor:
-            assert self.observer_cls in PER_TENSOR_OBSERVERS, "You select Tensor wise quant, the observer_cls you select is {} not support tesnor wise quant.".format(
-                self.observer_cls)
+            assert self.observer_cls in PER_TENSOR_OBSERVERS, (
+                f"You select Tensor wise quant, the observer_cls you select is {self.observer_cls} not support tesnor wise quant."
+            )
 
         elif self.qscheme == QSchemeType.per_channel:
-            assert self.observer_cls in PER_CHANNEL_OBSERVERS, "You select channel wise quant, the observer_cls you select is {} not support channel wise quant.".format(
-                self.observer_cls)
-            assert isinstance(self.ch_axis,
-                              int), "You select channel wise quant, user must assigned int num to ch_axis."
+            assert self.observer_cls in PER_CHANNEL_OBSERVERS, (
+                f"You select channel wise quant, the observer_cls you select is {self.observer_cls} not support channel wise quant."
+            )
+            assert isinstance(self.ch_axis, int), (
+                "You select channel wise quant, user must assigned int num to ch_axis."
+            )
 
         elif self.qscheme == QSchemeType.per_group:
-            assert self.observer_cls in PER_GROUP_OBSERVERS, "You select block wise quant, the observer_cls you select is {} not support block wise quant.".format(
-                self.observer_cls)
-            assert isinstance(self.ch_axis,
-                              int), "You select block/channel wise quant, user must assigned int num to ch_axis."
-            assert isinstance(self.group_size,
-                              int), "You select block/channel wise quant, user must assigned int num to group_size."
+            assert self.observer_cls in PER_GROUP_OBSERVERS, (
+                f"You select block wise quant, the observer_cls you select is {self.observer_cls} not support block wise quant."
+            )
+            assert isinstance(self.ch_axis, int), (
+                "You select block/channel wise quant, user must assigned int num to ch_axis."
+            )
+            assert isinstance(self.group_size, int), (
+                "You select block/channel wise quant, user must assigned int num to group_size."
+            )
         else:  # NOTE for developer
-            raise ModuleNotFoundError("Please decide {} belongs to which kind of quant (tensor/channel/group).".format(
-                self.observer_cls.__name__))
+            raise ModuleNotFoundError(
+                f"Please decide {self.observer_cls.__name__} belongs to which kind of quant (tensor/channel/group)."
+            )
 
     def set_group_size(self, group_size: int) -> None:
-        assert isinstance(group_size, int) and (group_size > 0 or group_size == -1), \
+        assert isinstance(group_size, int) and (group_size > 0 or group_size == -1), (
             "Group size must be a positive integer or -1 (which means group size equals to dimension size)."
+        )
         self.group_size = group_size
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         # TODO: qat_spec, mx_element_dtype missing.
         return {
             "dtype": self.dtype.name,
@@ -1576,11 +1837,11 @@ class QuantizationSpec:
             "scale_calculation_mode": self.scale_calculation_mode,
             "mx_element_dtype": self.mx_element_dtype.name if self.mx_element_dtype is not None else None,
             "observer_cls": self.observer_cls.__name__ if self.observer_cls is not None else None,
-            "is_scale_quant": self.is_scale_quant
+            "is_scale_quant": self.is_scale_quant,
         }
 
     @classmethod
-    def from_dict(cls, config_dict: Optional[Dict[str, Any]]) -> Optional[QuantizationSpec]:
+    def from_dict(cls, config_dict: dict[str, Any] | None) -> QuantizationSpec | None:
         if config_dict is None:
             return None
 
@@ -1651,7 +1912,8 @@ class QuantizationSpec:
             scale_calculation_mode=scale_calculation_mode,
             mx_element_dtype=mx_element_dtype,
             observer_cls=observer_cls,  # type: ignore[arg-type]
-            is_scale_quant=is_scale_quant)
+            is_scale_quant=is_scale_quant,
+        )
 
 
 @dataclass
@@ -1664,7 +1926,8 @@ class TQTSpec(QATSpec):
     """
     Configuration for the Trained Quantization Thresholds (TQT) post-training quantization method, implementing https://arxiv.org/abs/1903.08066.
     """
-    threshold_init_meth: Optional[TQTThresholdInitMeth] = None
+
+    threshold_init_meth: TQTThresholdInitMeth | None = None
 
 
 def load_pre_optimization_config_from_file(file_path: str) -> PreQuantOptConfig:
@@ -1676,7 +1939,7 @@ def load_pre_optimization_config_from_file(file_path: str) -> PreQuantOptConfig:
     :return: The pre-optimization configuration.
     :rtype: PreQuantOptConfig
     """
-    with open(file_path, 'r') as file:
+    with open(file_path) as file:
         algo_config_info = json.load(file)
     return _load_pre_optimization_config_from_dict(algo_config_info)
 
@@ -1690,12 +1953,12 @@ def load_quant_algo_config_from_file(file_path: str) -> AlgoConfig:
     :return: The quantization algorithm configuration.
     :rtype: AlgoConfig
     """
-    with open(file_path, 'r') as file:
+    with open(file_path) as file:
         algo_config_info = json.load(file)
     return _load_quant_algo_config_from_dict(algo_config_info)
 
 
-def _load_pre_optimization_config_from_dict(pre_optimization_config_dict: Dict[str, Any]) -> PreQuantOptConfig:
+def _load_pre_optimization_config_from_dict(pre_optimization_config_dict: dict[str, Any]) -> PreQuantOptConfig:
     """
     Load pre-optimization configuration from a dictionary.
 
@@ -1719,7 +1982,7 @@ def _load_pre_optimization_config_from_dict(pre_optimization_config_dict: Dict[s
         raise ValueError(f"Unknown algorithm name {pre_optimization_config_dict['name']}")
 
 
-def _load_quant_algo_config_from_dict(algo_config_dict: Dict[str, Any]) -> AlgoConfig:
+def _load_quant_algo_config_from_dict(algo_config_dict: dict[str, Any]) -> AlgoConfig:
     """
     Load quantization algorithm configuration from a dictionary.
 
@@ -1803,10 +2066,11 @@ class SmoothQuantConfig(AlgoConfig):
             model_decoder_layers="model.layers"
         )
     """
+
     name: str = "smooth"
     alpha: float = 1
     scale_clamp_min: float = 1e-3
-    scaling_layers: List[Dict[str, Any]] = field(default_factory=list)
+    scaling_layers: list[dict[str, Any]] = field(default_factory=list)
     model_decoder_layers: str = ""
 
 
@@ -1845,8 +2109,9 @@ class RotationConfig(AlgoConfig):
             model_decoder_layers="model.layers"
         )
     """
+
     model_decoder_layers: str
-    scaling_layers: Dict[str, List[Dict[str, Any]]]
+    scaling_layers: dict[str, list[dict[str, Any]]]
     name: str = "rotation"
     random: bool = False
 
@@ -1887,16 +2152,17 @@ class QuaRotConfig(AlgoConfig):
             mlp="mlp"
         )
     """
-    scaling_layers: Dict[str, List[Dict[str, Any]]]
+
+    scaling_layers: dict[str, list[dict[str, Any]]]
     name: str = "quarot"
     r1: bool = True
     r2: bool = True
     r3: bool = True
     r4: bool = True
-    rotation_size: Optional[bool] = None
+    rotation_size: bool | None = None
     random_r1: bool = False
     random_r2: bool = False
-    optimized_rotation_path: Optional[str] = None
+    optimized_rotation_path: str | None = None
     backbone: str = "model"
     model_decoder_layers: str = "model.layers"
     v_proj: str = "self_attn.v_proj"
@@ -1962,10 +2228,11 @@ class AutoSmoothQuantConfig(AlgoConfig):
             scaling_layers=scaling_layers
         )
     """
+
     name: str = "autosmoothquant"
-    scaling_layers: Optional[List[Dict[str, Any]]] = None
-    model_decoder_layers: Optional[str] = None
-    compute_scale_loss: Optional[str] = "MSE"
+    scaling_layers: list[dict[str, Any]] | None = None
+    model_decoder_layers: str | None = None
+    compute_scale_loss: str | None = "MSE"
 
 
 @dataclass
@@ -2005,8 +2272,9 @@ class AWQConfig(AlgoConfig):
             scaling_layers=scaling_layers
         )
     """
+
     name: str = "awq"
-    scaling_layers: List[Dict[str, Any]] = field(default_factory=list)
+    scaling_layers: list[dict[str, Any]] = field(default_factory=list)
     model_decoder_layers: str = field(default_factory=str)
 
 
@@ -2043,12 +2311,13 @@ class GPTQConfig(AlgoConfig):
         )
 
     """
+
     name: str = "gptq"
     block_size: int = 128
     damp_percent: float = 0.01
     desc_act: bool = True
     static_groups: bool = True
-    inside_layer_modules: List[str] = field(default_factory=list)
+    inside_layer_modules: list[str] = field(default_factory=list)
     model_decoder_layers: str = field(default_factory=str)
 
     def __post_init__(self) -> None:

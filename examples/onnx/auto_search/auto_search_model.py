@@ -3,140 +3,196 @@
 # SPDX-License-Identifier: MIT
 #
 
-import copy
 import argparse
-import cv2
+import copy
 import os
+
+import cv2
 import numpy as np
 import onnxruntime as ort
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
-from quark.onnx.quantization.config import (Config, get_default_config)
-from quark.onnx.quant_utils import (PowerOfTwoMethod, ExtendedQuantType, ExtendedQuantFormat)
+
 from quark.onnx import auto_search
 from quark.onnx.calibrate import LayerWisePercentileCalibrater
+from quark.onnx.quant_utils import ExtendedQuantFormat, ExtendedQuantType, PowerOfTwoMethod
+from quark.onnx.quantization.config import Config, get_default_config
+
 
 class AutoSearchConfig_Default:
     # for s8s8 & s16s8 aaws/asws
     search_space: dict[str, any] = {
         "calibrate_method": [CalibrationMethod.MinMax, CalibrationMethod.Percentile, LayerWisePercentileCalibrater],
-        "activation_type": [QuantType.QInt8, QuantType.QInt16,],
-        "weight_type": [QuantType.QInt8,],
+        "activation_type": [
+            QuantType.QInt8,
+            QuantType.QInt16,
+        ],
+        "weight_type": [
+            QuantType.QInt8,
+        ],
         "include_cle": [False],
         "include_fast_ft": [False],
         "extra_options": {
-            'ActivationSymmetric': [True, False],
-            'WeightSymmetric': [True],
+            "ActivationSymmetric": [True, False],
+            "WeightSymmetric": [True],
             "CalibMovingAverage": [False, True],
             "CalibMovingAverageConstant": [0.01],
-        }
+        },
     }
 
     search_space_advanced: dict[str, any] = {
         "calibrate_method": [CalibrationMethod.MinMax, CalibrationMethod.Percentile, LayerWisePercentileCalibrater],
-        "activation_type": [QuantType.QInt8, QuantType.QInt16,],
-        "weight_type": [QuantType.QInt8,],
+        "activation_type": [
+            QuantType.QInt8,
+            QuantType.QInt16,
+        ],
+        "weight_type": [
+            QuantType.QInt8,
+        ],
         "include_cle": [False, True],
         "include_fast_ft": [False, True],
         "extra_options": {
-            'ActivationSymmetric': [True, False],
-            'WeightSymmetric': [True],
-            "CalibMovingAverage": [False, True,],
+            "ActivationSymmetric": [True, False],
+            "WeightSymmetric": [True],
+            "CalibMovingAverage": [
+                False,
+                True,
+            ],
             "CalibMovingAverageConstant": [0.01],
-            'FastFinetune': {
-                'DataSize': [200,],
-                'NumIterations': [1000, 5000, 10000],
-                'OptimAlgorithm': ['adaround'],
-                'LearningRate': [0.1, 0.01],
+            "FastFinetune": {
+                "DataSize": [
+                    200,
+                ],
+                "NumIterations": [1000, 5000, 10000],
+                "OptimAlgorithm": ["adaround"],
+                "LearningRate": [0.1, 0.01],
                 # 'OptimDevice': ['cuda:0'],
                 # 'InferDevice': ['cuda:0'],
-                'EarlyStop': [False],
-                }
-            }
+                "EarlyStop": [False],
+            },
+        },
     }
 
     search_space_advanced2: dict[str, any] = {
         "calibrate_method": [CalibrationMethod.MinMax, CalibrationMethod.Percentile, LayerWisePercentileCalibrater],
-        "activation_type": [QuantType.QInt8, QuantType.QInt16,],
-        "weight_type": [QuantType.QInt8,],
+        "activation_type": [
+            QuantType.QInt8,
+            QuantType.QInt16,
+        ],
+        "weight_type": [
+            QuantType.QInt8,
+        ],
         "include_cle": [False, True],
         "include_fast_ft": [False, True],
         "extra_options": {
-            'ActivationSymmetric': [True, False],
-            'WeightSymmetric': [True],
-            "CalibMovingAverage": [False, True,],
+            "ActivationSymmetric": [True, False],
+            "WeightSymmetric": [True],
+            "CalibMovingAverage": [
+                False,
+                True,
+            ],
             "CalibMovingAverageConstant": [0.01],
-            'FastFinetune': {
-                'DataSize': [200,],
-                'NumIterations': [1000, 5000, 10000],
-                'OptimAlgorithm': ['adaquant'],
-                'LearningRate': [1e-5, 1e-6],
+            "FastFinetune": {
+                "DataSize": [
+                    200,
+                ],
+                "NumIterations": [1000, 5000, 10000],
+                "OptimAlgorithm": ["adaquant"],
+                "LearningRate": [1e-5, 1e-6],
                 # 'OptimDevice': ['cuda:0'],
                 # 'InferDevice': ['cuda:0'],
-                'EarlyStop': [False],
-                }
-            }
+                "EarlyStop": [False],
+            },
+        },
     }
 
     # for XINT8
     search_space_XINT8: dict[str, any] = {
         "calibrate_method": [PowerOfTwoMethod.MinMSE],
         "activation_type": [QuantType.QUInt8],
-        "weight_type": [QuantType.QInt8,],
+        "weight_type": [
+            QuantType.QInt8,
+        ],
         "enable_npu_cnn": [True],
         "include_cle": [False],
         "include_fast_ft": [False],
         "extra_options": {
-            'ActivationSymmetric': [True],
-        }
+            "ActivationSymmetric": [True],
+        },
     }
 
     search_space_XINT8_advanced: dict[str, any] = {
         "calibrate_method": [PowerOfTwoMethod.MinMSE],
-        "activation_type": [QuantType.QUInt8,],
-        "weight_type": [QuantType.QInt8,],
+        "activation_type": [
+            QuantType.QUInt8,
+        ],
+        "weight_type": [
+            QuantType.QInt8,
+        ],
         "enable_npu_cnn": [True],
         "include_cle": [False, True],
         "include_fast_ft": [True],
         "extra_options": {
-            'ActivationSymmetric': [True,],
-            'WeightSymmetric': [True],
-            "CalibMovingAverage": [False, True,],
+            "ActivationSymmetric": [
+                True,
+            ],
+            "WeightSymmetric": [True],
+            "CalibMovingAverage": [
+                False,
+                True,
+            ],
             "CalibMovingAverageConstant": [0.01],
-            'FastFinetune': {
-                'DataSize': [200,],
-                'NumIterations': [1000],
-                'OptimAlgorithm': ['adaround'],
-                'LearningRate': [0.1,],
+            "FastFinetune": {
+                "DataSize": [
+                    200,
+                ],
+                "NumIterations": [1000],
+                "OptimAlgorithm": ["adaround"],
+                "LearningRate": [
+                    0.1,
+                ],
                 # 'OptimDevice': ['cuda:0'],
                 # 'InferDevice': ['cuda:0'],
-                'EarlyStop': [False],
-                }
-        }
+                "EarlyStop": [False],
+            },
+        },
     }
 
     search_space_XINT8_advanced2: dict[str, any] = {
         "calibrate_method": [PowerOfTwoMethod.MinMSE],
-        "activation_type": [QuantType.QUInt8,],
-        "weight_type": [QuantType.QInt8,],
+        "activation_type": [
+            QuantType.QUInt8,
+        ],
+        "weight_type": [
+            QuantType.QInt8,
+        ],
         "enable_npu_cnn": [True],
         "include_cle": [False, True],
         "include_fast_ft": [True],
         "extra_options": {
-            'ActivationSymmetric': [True,],
-            'WeightSymmetric': [True],
-            "CalibMovingAverage": [False, True,],
+            "ActivationSymmetric": [
+                True,
+            ],
+            "WeightSymmetric": [True],
+            "CalibMovingAverage": [
+                False,
+                True,
+            ],
             "CalibMovingAverageConstant": [0.01],
-            'FastFinetune': {
-                'DataSize': [200,],
-                'NumIterations': [5000],
-                'OptimAlgorithm': ['adaquant'],
-                'LearningRate': [1e-5,],
+            "FastFinetune": {
+                "DataSize": [
+                    200,
+                ],
+                "NumIterations": [5000],
+                "OptimAlgorithm": ["adaquant"],
+                "LearningRate": [
+                    1e-5,
+                ],
                 # 'OptimDevice': ['cuda:0'],
                 # 'InferDevice': ['cuda:0'],
-                'EarlyStop': [False],
-                }
-        }
+                "EarlyStop": [False],
+            },
+        },
     }
 
     # for BF16
@@ -157,18 +213,18 @@ class AutoSearchConfig_Default:
         "include_cle": [False],
         "include_fast_ft": [True],
         "extra_options": {
-            'FastFinetune': {
-                'DataSize': [1000],
-                'FixedSeed': [1705472343],
-                'BatchSize': [2],
-                'NumIterations': [1000],
-                'LearningRate': [0.00001],
-                'OptimAlgorithm': ['adaquant'],
+            "FastFinetune": {
+                "DataSize": [1000],
+                "FixedSeed": [1705472343],
+                "BatchSize": [2],
+                "NumIterations": [1000],
+                "LearningRate": [0.00001],
+                "OptimAlgorithm": ["adaquant"],
                 # 'OptimDevice': ['cuda:0'],
                 # 'InferDevice': ['cuda:0'],
-                'EarlyStop': [False],
-                }
+                "EarlyStop": [False],
             }
+        },
     }
 
     #  for BFP16
@@ -180,14 +236,16 @@ class AutoSearchConfig_Default:
         "include_cle": [False],
         "include_fast_ft": [False],
         "extra_options": {
-            'BFPAttributes': [{
-                'bfp_method': "to_bfp",
-                'axis': 1,
-                'bit_width': 16,
-                'block_size': 8,
-                'rounding_mode': 2,
-            }]
-            }
+            "BFPAttributes": [
+                {
+                    "bfp_method": "to_bfp",
+                    "axis": 1,
+                    "bit_width": 16,
+                    "block_size": 8,
+                    "rounding_mode": 2,
+                }
+            ]
+        },
     }
 
     search_space_bfp16_advanced: dict[str, any] = {
@@ -198,32 +256,33 @@ class AutoSearchConfig_Default:
         "include_cle": [False],
         "include_fast_ft": [True],
         "extra_options": {
-            'BFPAttributes': [{
-                'bfp_method': "to_bfp",
-                'axis': 1,
-                'bit_width': 16,
-                'block_size': 8,
-                'rounding_mode': 2,
-            }],
-            'FastFinetune': {
-                'DataSize': [1000],
-                'FixedSeed': [1705472343],
-                'BatchSize': [2],
-                'NumIterations': [1000],
-                'LearningRate': [0.00001],
-                'OptimAlgorithm': ['adaquant'],
+            "BFPAttributes": [
+                {
+                    "bfp_method": "to_bfp",
+                    "axis": 1,
+                    "bit_width": 16,
+                    "block_size": 8,
+                    "rounding_mode": 2,
+                }
+            ],
+            "FastFinetune": {
+                "DataSize": [1000],
+                "FixedSeed": [1705472343],
+                "BatchSize": [2],
+                "NumIterations": [1000],
+                "LearningRate": [0.00001],
+                "OptimAlgorithm": ["adaquant"],
                 # 'OptimDevice': ['cuda:0'],
                 # 'InferDevice': ['cuda:0'],
-                'EarlyStop': [False],
-            }
-            }
+                "EarlyStop": [False],
+            },
+        },
     }
-
 
     search_metric: str = "L2"
     search_algo: str = "grid_search"  # candidates: "grid_search", "random"
     search_evaluator = None
-    search_metric_tolerance: float = .60001
+    search_metric_tolerance: float = 0.60001
     search_cache_dir: str = "./"
     search_output_dir: str = "./"
     search_log_path: str = "./auto_search.log"
@@ -235,19 +294,20 @@ class AutoSearchConfig_Default:
     }
 
 
-class ImageDataReader():
-
+class ImageDataReader:
     def __init__(self, model_path: str, calibration_image_folder: str):
         self.enum_data = None
         self.data_list = self._preprocess_images(calibration_image_folder)
-        session = ort.InferenceSession(model_path, providers=['CPUExecutionProvider'])
+        session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
         self.input_name = session.get_inputs()[0].name
 
         self.datasize = len(self.data_list)
 
     def _preprocess_images(self, image_folder: str):
         data_list = []
-        img_names = [f for f in os.listdir(image_folder) if f.endswith('.png') or f.endswith('.jpg') or f.endswith('.JPEG')]
+        img_names = [
+            f for f in os.listdir(image_folder) if f.endswith(".png") or f.endswith(".jpg") or f.endswith(".JPEG")
+        ]
         for name in img_names:
             input_image = cv2.imread(os.path.join(image_folder, name))
             input_image = cv2.resize(input_image, (640, 640))
@@ -271,7 +331,9 @@ class ImageDataReader():
     def __getitem__(self, idx):
         return {self.input_name: self.data_list[idx]}
 
-    def __len__(self,):
+    def __len__(
+        self,
+    ):
         return self.datasize
 
     def rewind(self):
@@ -282,7 +344,6 @@ class ImageDataReader():
 
 
 def main(args: argparse.Namespace) -> None:
-
     # `input_model_path` is the path to the original, unquantized ONNX model.
     input_model_path = args.input_model_path
 
@@ -304,10 +365,13 @@ def main(args: argparse.Namespace) -> None:
 
     # Create auto search instance
     auto_search_ins = auto_search.AutoSearch(
-        config = config,
+        config=config,
         auto_search_config=auto_search_config,
         model_input=input_model_path,
-        calibration_data_reader=ImageDataReader(input_model_path, calibration_dataset_path,),
+        calibration_data_reader=ImageDataReader(
+            input_model_path,
+            calibration_dataset_path,
+        ),
     )
 
     # build search space
@@ -332,19 +396,30 @@ def main(args: argparse.Namespace) -> None:
     # Excute the auto search process
     auto_search_ins.search_model()
 
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input_model_path", help="Specify the input model to be quantized", type=str, default='./yolov8n.onnx', required=True)
-    parser.add_argument("--dataset_path",
-                        help="The path of the dataset for calibration",
-                        type=str,
-                        required=True)
-    parser.add_argument("--device",
-                        help="The device type of executive provider, it can be set to 'cpu', 'rocm' or 'cuda'",
-                        type=str,
-                        default="cpu")
+    parser.add_argument(
+        "--input_model_path",
+        help="Specify the input model to be quantized",
+        type=str,
+        default="./yolov8n.onnx",
+        required=True,
+    )
+    parser.add_argument("--dataset_path", help="The path of the dataset for calibration", type=str, required=True)
+    parser.add_argument(
+        "--device",
+        help="The device type of executive provider, it can be set to 'cpu', 'rocm' or 'cuda'",
+        type=str,
+        default="cpu",
+    )
     parser.add_argument("--config", help="The configuration for quantization", type=str, default="S8S8_AAWS")
-    parser.add_argument("--auto_search_config", help="The configuration for auto search quantizaiton setting", type=str, default="default_auto_search")
+    parser.add_argument(
+        "--auto_search_config",
+        help="The configuration for auto search quantizaiton setting",
+        type=str,
+        default="default_auto_search",
+    )
 
     args = parser.parse_args()
 

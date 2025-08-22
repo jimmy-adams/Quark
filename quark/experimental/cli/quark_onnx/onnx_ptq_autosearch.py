@@ -3,12 +3,15 @@
 # SPDX-License-Identifier: MIT
 #
 import argparse
-from quark.experimental.cli import base_cli
 import copy
+
 from onnxruntime.quantization.calibrate import CalibrationMethod
-from quark.onnx.quantization.config import (Config, get_default_config)
 from onnxruntime.quantization.quant_utils import QuantType
+
+from quark.experimental.cli import base_cli
 from quark.onnx import auto_search
+from quark.onnx.quantization.config import Config, get_default_config
+
 from .helper_utils import NpyDataReader
 
 
@@ -24,18 +27,18 @@ class AutoSearchConfig_Default:
                 True,
             ],
             "CalibMovingAverageConstant": [0.01],
-            'FastFinetune': {
-                'DataSize': [
+            "FastFinetune": {
+                "DataSize": [
                     5,
                 ],
-                'NumIterations': [10, 50],
-                'OptimAlgorithm': ['adaround'],
-                'LearningRate': [
+                "NumIterations": [10, 50],
+                "OptimAlgorithm": ["adaround"],
+                "LearningRate": [
                     0.1,
                     0.01,
-                ]
-            }
-        }
+                ],
+            },
+        },
     }
 
     search_metric: str = "L2"
@@ -62,34 +65,40 @@ class OnnxAutoSearch_CLI(base_cli.BaseQuarkCLICommand):
     def register_subcommand(parser: argparse.ArgumentParser):
         parser.add_argument("--model_name", help="Specify the input model name to be quantized", required=True)
         parser.add_argument("--input_model_path", help="Specify the input model to be quantized", required=True)
-        parser.add_argument("--output_model_path",
-                            help="Specify the path to save the quantized model",
-                            type=str,
-                            default='',
-                            required=False)
-        parser.add_argument("--calibration_dataset_path",
-                            help="The path of the dataset for calibration",
-                            type=str,
-                            default='',
-                            required=True)
+        parser.add_argument(
+            "--output_model_path",
+            help="Specify the path to save the quantized model",
+            type=str,
+            default="",
+            required=False,
+        )
+        parser.add_argument(
+            "--calibration_dataset_path",
+            help="The path of the dataset for calibration",
+            type=str,
+            default="",
+            required=True,
+        )
         parser.add_argument("--num_calib_data", help="Number of samples for calibration", type=int, default=1000)
         parser.add_argument("--batch_size", help="Batch size for calibration", type=int, default=1)
-        parser.add_argument("--workers",
-                            help="Number of worker threads used during calib data loading.",
-                            type=int,
-                            default=1)
-        parser.add_argument("--device",
-                            help="The device type of executive provider, it can be set to 'cpu', 'rocm' or 'cuda'",
-                            type=str,
-                            default="cpu")
-        parser.add_argument("--config",
-                            help="The configuration for quantization",
-                            type=str,
-                            default="S8S8_AAWS_ADAROUND")
-        parser.add_argument("--auto_search_config",
-                            help="The configuration for auto search quantization setting",
-                            type=str,
-                            default="default_auto_search")
+        parser.add_argument(
+            "--workers", help="Number of worker threads used during calib data loading.", type=int, default=1
+        )
+        parser.add_argument(
+            "--device",
+            help="The device type of executive provider, it can be set to 'cpu', 'rocm' or 'cuda'",
+            type=str,
+            default="cpu",
+        )
+        parser.add_argument(
+            "--config", help="The configuration for quantization", type=str, default="S8S8_AAWS_ADAROUND"
+        )
+        parser.add_argument(
+            "--auto_search_config",
+            help="The configuration for auto search quantization setting",
+            type=str,
+            default="default_auto_search",
+        )
 
     def run(self):
         args = self.args
