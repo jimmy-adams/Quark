@@ -1,0 +1,30 @@
+# Copyright (c) 2024 Advanced Micro Devices, Inc
+
+name: onnx-utils
+channels:
+  - conda-forge
+dependencies:
+  # core
+  - cmake>=3.28
+  - ninja
+  - pre-commit
+  - python=3.10
+  - libprotobuf-static=6.31.1
+  # for DynamicDispatch
+  - boost
+  - nanobind
+  - nlohmann_json
+  - spdlog
+  - xtensor=0.25.0
+  - xtl
+  - zlib
+  # for hybrid LLM
+  - eigen
+  # for runtime
+  - numpy<2.0
+  - pip
+  - pip:
+    # 4.46.3 doesn't work with chatglm tokenizer
+    - transformers==4.34.0
+    - sentencepiece
+    - torch==2.3.0

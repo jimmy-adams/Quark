@@ -1,0 +1,87 @@
+# Copyright (c) 2025 Advanced Micro Devices, Inc.
+
+"""
+This pass aims to reduce the computation and tensor memory allocation of the
+last MatMulNBits node (lm_head) in LLMs by pruning the last output from seq_len
+-> 1.
+"""
+
+import onnx
+
+import ryzenai_onnx_utils.matcher
+from ryzenai_onnx_utils.typing import PassOutputArgs
+
+
+def is_logits_node(output_name: str) -> bool:
+    return "logits" in output_name
+
+
+def pruned_tvi(name: str, extractor: onnx.utils.Extractor) -> onnx.ValueInfoProto:
+    dtype = ryzenai_onnx_utils.matcher.get_dtype(name, extractor)
+    shape = ryzenai_onnx_utils.matcher.get_shape(name, extractor)
+    new_shape = [shape[0], 1, shape[2]]
+
+    new_tvi = onnx.helper.make_tensor_value_info(name, dtype, new_shape)
+
+    return new_tvi
+
+
+def prune_config(node: onnx.NodeProto, new_node: onnx.NodeProto, params: ryzenai_onnx_utils.ReplaceParams) -> None:
+    if not ryzenai_onnx_utils.matcher.has_attribute(node, "prune_enable"):
+        return
+    ryzenai_onnx_utils.matcher.add_attribute(new_node, "prune", 1)
+    if "dynamic_shape_list" not in params.attributes:
+        return
+    padded_dimensions = []
+    for val in params.attributes["dynamic_shape_list"]:
+        padded_dimensions.append(val["sequence_length_padded"])
+    ryzenai_onnx_utils.matcher.add_attribute(new_node, "dynamic_count", len(padded_dimensions))
+    # for index, val in enumerate(padded_dimensions):
+    ryzenai_onnx_utils.matcher.add_attribute(new_node, "dynamic_shapes", padded_dimensions)
+
+
+def replacement(
+    extractor: onnx.utils.Extractor,
+    pass_id: str,
+    subgraph: list[onnx.NodeProto],
+    params: ryzenai_onnx_utils.ReplaceParams,
+) -> PassOutputArgs:
+    # for the last layer, the sslrn has one output
+    last_sslrn = len(subgraph[8].output) == 1
+    prune_last_layer = params.get_bool_attr("prune_logits", False)
+    prune_logits = prune_last_layer or params.attributes["prune_logits"] == "lmhead"
+    if not prune_logits or not last_sslrn:
+        return subgraph, [], None
+
+    # make sure lm_head is the last node
+    if not is_logits_node(subgraph[-1].output[0]):
+        return subgraph, [], None
+    # we're assuming that none of these nodes will remain in their original domain
+    subgraph_to_prune = subgraph if prune_last_layer else [subgraph[-1]]
+
+    for node in subgraph_to_prune:
+        ryzenai_onnx_utils.matcher.add_attribute(node, "prune_enable", 1)
+    for index, output_tvi in enumerate(extractor.graph.output):
+        if not is_logits_node(output_tvi.name):
+            continue
+        new_tvi = pruned_tvi(output_tvi.name, extractor)
+
+        extractor.graph.output.remove(extractor.graph.output[index])
+        extractor.graph.output.insert(index, new_tvi)
+
+    return subgraph, [], None
+
+
+PATTERN = [
+    "MatMulNBits([?,?,?,?],a1621)",
+    "SkipSimplifiedLayerNormalization([?,a1621,?], [a1624,?,?,a1622])",
+    "MatMulNBits([a1624,?,?,?],a1629)",
+    "MatMulNBits([a1624,?,?,?],a1634)",
+    "Sigmoid(a1629,a1635)",
+    "Mul([a1629,a1635],a1636)",
+    "Mul([a1636,a1634],a1637)",
+    "MatMulNBits([a1637,?,?,?,?],a1641)",
+    "SkipSimplifiedLayerNormalization([a1622,a1641,?], [a1644])",
+    "MatMulNBits([a1644,?,?,?],?)",
+]
+REPLACEMENT = replacement

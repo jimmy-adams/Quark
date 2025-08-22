@@ -1,0 +1,11 @@
+# Copyright (c) 2025 Advanced Micro Devices, Inc.
+
+# These passes perform some general graph cleanup steps that are broadly
+# applicable across many strategies
+
+---
+
+passes:
+    - remove_dangling_nodes
+    - remove_unused_inputs
+    - sort_graph_io

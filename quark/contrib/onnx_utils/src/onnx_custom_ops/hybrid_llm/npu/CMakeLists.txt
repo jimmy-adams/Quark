@@ -1,0 +1,45 @@
+# Copyright (c) 2024 Advanced Micro Devices, Inc.
+
+set(target onnx_custom_ops_npu)
+find_package(Eigen3 REQUIRED)
+
+file(
+  GLOB_RECURSE SRC
+  CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
+  "${CMAKE_CURRENT_SOURCE_DIR}/*.hpp"
+)
+source_group(
+  TREE "${CMAKE_CURRENT_SOURCE_DIR}"
+  PREFIX "Source Files"
+  FILES ${SRC}
+)
+
+add_library(${target} STATIC ${SRC} $<TARGET_OBJECTS:external_data>)
+target_compile_options(
+  ${target}
+  PRIVATE
+    ${ONNX_UTILS_DEFAULT_COMPILE_OPTIONS}
+    ${ONNX_UTILS_USER_COMPILE_OPTIONS}
+)
+
+target_include_directories(
+  ${target}
+  PUBLIC ${DYNAMIC_DISPATCH_INCLUDE_DIRS}
+  PRIVATE
+    $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
+    ${HYBRID_LLM_INCLUDE_DIRS}
+)
+target_link_libraries(
+  ${target}
+  PUBLIC
+    ${DYNAMIC_DISPATCH_LIBS}
+    Eigen3::Eigen
+    onnxruntime::onnxruntime
+    external_data
+  PRIVATE ryzen_mm::ryzen_mm XRT::xrt_coreutil
+)
+if(MSVC)
+  target_compile_options(${target} PUBLIC "/Zc:__cplusplus")
+endif()

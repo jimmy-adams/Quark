@@ -1,0 +1,40 @@
+# Copyright (c) 2024 Advanced Micro Devices, Inc.
+
+set(target onnx_custom_ops_dynamic_dispatch)
+
+add_library(
+  ${target}
+  OBJECT
+  dynamic_dispatch.cpp
+  dynamic_pad.cpp
+  external_buffers.cpp
+  iconv_padding.cpp
+  main.cpp
+  onnx.cpp
+  pad_input_ids.cpp
+)
+target_include_directories(
+  ${target}
+  PRIVATE
+    ${CUSTOM_OPS_INCLUDE_DIRS}
+    ${DYNAMIC_DISPATCH_INCLUDE_DIRS}
+    $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
+)
+target_link_libraries(
+  ${target}
+  PUBLIC ${DYNAMIC_DISPATCH_LIBS} onnxruntime::onnxruntime
+  PRIVATE ryzen_mm::ryzen_mm XRT::xrt_coreutil
+)
+target_compile_options(
+  ${target}
+  PRIVATE
+    ${ONNX_UTILS_DEFAULT_COMPILE_OPTIONS}
+    ${ONNX_UTILS_USER_COMPILE_OPTIONS}
+)
+if(DD_ENABLE_FUSION_PROFILING)
+  target_compile_definitions(${target} PRIVATE FUSION_PROFILING)
+endif()
+
+if(MSVC)
+  target_compile_options(${target} PUBLIC "/Zc:__cplusplus")
+endif()

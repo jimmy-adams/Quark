@@ -1,0 +1,33 @@
+# Copyright (c) 2024 Advanced Micro Devices, Inc.
+
+set(target onnx_custom_ops_hybrid_llm_operators)
+set(
+  srcs
+  "cast.cpp"
+  "gather.cpp"
+  "gqo.cpp"
+  "hybrid_kernel.cpp"
+  "lut.cpp"
+  "matmul.cpp"
+  "matmulnbits.cpp"
+  "reducesum.cpp"
+  "rope.cpp"
+  "ssgmlp.cpp"
+  "slrn.cpp"
+  "sslrn.cpp"
+  "ssmlp.cpp"
+  "sub.cpp"
+)
+
+if(ONNX_UTILS_ENABLE_CORELIB)
+  list(APPEND srcs "corelib_kernel.cpp")
+endif()
+
+source_group(
+  TREE "${CMAKE_CURRENT_SOURCE_DIR}"
+  PREFIX "Source Files"
+  FILES ${srcs}
+)
+
+add_library(${target} INTERFACE)
+target_sources(${target} INTERFACE ${srcs})

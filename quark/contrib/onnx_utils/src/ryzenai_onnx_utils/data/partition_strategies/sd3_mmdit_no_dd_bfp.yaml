@@ -1,0 +1,63 @@
+# Copyright (c) 2024 Advanced Micro Devices, Inc.
+
+---
+attributes:
+    # domain to use for new ops
+    domains: com.ryzenai
+    xclbins: "stx_SD_dit_fastpm_2x4x4"
+    op_namespaces: "sd3"
+    model_type: SD30_MMDIT
+    op_config: "ops-config.json"
+# in order
+passes:
+# dit160fusion
+    - sd3.dit160_fusion
+    # open sd3.dit160_fusion_to_dd when offload dit160_fusion singly
+    # exposed bfp in/output of dit160fusion in onnx level causes error
+    # - dd.dit160_fusion_to_dd
+# silu
+    - sd15.sigmoid_mul_to_sd_silu
+# conv
+    - sd3.pad_conv_ic
+    - sd15.conv_to_sd_conv2d
+# slice
+    - sd3.slice_to_sd_slice
+# layernorm
+    - sd15.layernorm_to_sd_layernorm
+# resize
+    - sd15.resize_to_sd_resize
+# gemm
+    - sd3.matmul_add_to_sd_gemm_bfp
+    - sd15.matmul_add_to_sd_gemm
+# gemm_concat + mha v1.1
+    - sd3.mha_to_sd_mha_with_gemm_concat_trans
+    - sd3.gemm_concat_trans_bfp
+# mha
+    - sd15.mha_to_sd_mha
+# concat
+    - sd15.concat_to_sd_concat
+# mul_add
+    - sd3.mul_add_to_sd_mul_add
+# mul
+    - sd15.mul_to_sd_mul
+# add
+    - sd15.add_to_sd_add
+# gelu
+    - sd15.gelu_to_sd_gelu
+# matmul
+    - sd15.matmul_to_sd_matmul
+# groupnorm
+    - sd15.groupnorm_to_sd_groupnorm
+# weights shuffle
+    - sd3.sdgemm_concat
+    - sd15.sdconv
+    - sd15.sdgemm
+    - sd15.sdmatmul
+# set preemption and fastpm attr for sd nodes
+    - sd15.set_preemption_fastpm_attr_for_sd_nodes
+# below are the passes to simplify the graph
+    - simplify_casts
+    - remove_reshapes
+    - remove_parallel_casts
+    - remove_dangling_nodes
+    - remove_unused_inputs

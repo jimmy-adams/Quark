@@ -1,0 +1,171 @@
+# Copyright (c) 2024 Advanced Micro Devices, Inc.
+
+# if this project is included in ORT with FetchContent, it fails to build due to
+# incomplete CMake files existing in the build tree
+if(CMAKE_PROJECT_NAME STREQUAL "onnxruntime")
+  add_library(ryzenai_onnx_utils_onnxruntime INTERFACE)
+  target_link_libraries(ryzenai_onnx_utils_onnxruntime INTERFACE onnxruntime)
+  add_library(onnxruntime::onnxruntime ALIAS ryzenai_onnx_utils_onnxruntime)
+  # since no DLL is being set, if this project is included in ORT, you cannot
+  # build any executables that depend on the DLL
+  set(ORT_DLL "")
+else()
+  find_package(onnxruntime CONFIG QUIET)
+
+  if(TARGET onnxruntime::onnxruntime)
+    get_target_property(
+      ORT_DLL
+      onnxruntime::onnxruntime
+      IMPORTED_LOCATION_RELEASE
+    )
+  else()
+    message(STATUS "Manually configuring OnnxRuntime")
+    # in this case, no CMake config files were found so have to it manually
+    if(NOT DEFINED ORT_INSTALL_DIRS)
+      set(ORT_INSTALL_DIRS ${PROJECT_SOURCE_DIR}/external/onnxruntime)
+    endif()
+
+    if(NOT DEFINED ORT_INCLUDE_DIRS)
+      set(ORT_INCLUDE_DIRS ${ORT_INSTALL_DIRS}/include)
+    else()
+      cmake_path(SET ORT_INCLUDE_DIRS ${ORT_INCLUDE_DIRS})
+    endif()
+
+    if(NOT DEFINED ORT_LIB_DIRS)
+      set(ORT_LIB_DIRS ${ORT_INSTALL_DIRS}/lib)
+    else()
+      cmake_path(SET ORT_LIB_DIRS ${ORT_LIB_DIRS})
+    endif()
+
+    if(NOT DEFINED ORT_BIN_DIRS)
+      set(ORT_BIN_DIRS ${ORT_INSTALL_DIRS}/bin)
+    else()
+      cmake_path(SET ORT_BIN_DIRS ${ORT_BIN_DIRS})
+    endif()
+
+    find_path(
+      ORT_DLL_DIRS
+      NAMES "onnxruntime.dll"
+      HINTS ${ORT_BIN_DIRS} ${ORT_LIB_DIRS}
+      NO_DEFAULT_PATH
+    )
+    set(ORT_DLL ${ORT_DLL_DIRS}/onnxruntime.dll)
+    set(ORT_LIB ${ORT_LIB_DIRS}/onnxruntime.lib)
+
+    add_library(onnxruntime::onnxruntime SHARED IMPORTED)
+
+    if(ONNX_UTILS_USE_RYZENAI_EP)
+      include(FetchContent)
+
+      set(ORT_PS_DLL ${ORT_BIN_DIRS}/onnxruntime_providers_shared.dll)
+      set(ORT_PS_LIB ${ORT_LIB_DIRS}/onnxruntime_providers_shared.lib)
+
+      add_library(onnxruntime::onnxruntime_providers_shared SHARED IMPORTED)
+
+      if(NOT (DEFINED ORT_SRC AND EXISTS "${ORT_SRC}/cmake/CMakeLists.txt"))
+        FetchContent_Declare(
+          onnxruntime
+          GIT_REPOSITORY
+            https://gitenterprise.xilinx.com/VitisAI/onnxruntime.git
+          GIT_TAG rai-dev
+          SOURCE_SUBDIR
+          _noop_
+          GIT_SHALLOW TRUE
+          GIT_SUBMODULES ""
+        )
+
+        FetchContent_MakeAvailable(onnxruntime)
+
+        set(
+          ORT_SRC
+          "${onnxruntime_SOURCE_DIR}"
+          CACHE PATH
+          "Path to ONNX Runtime sources"
+          FORCE
+        )
+      endif()
+
+      if(NOT (DEFINED ORT_DEPS_SRC))
+        # hashes came from https://github.com/microsoft/onnxruntime/blob/v1.22.1/cmake/deps.txt
+
+        FetchContent_Declare(
+          SafeInt
+          URL https://github.com/dcleblanc/SafeInt/archive/refs/tags/3.0.28.zip
+          URL_HASH SHA1=23f252040ff6cb9f1fd18575b32fa8fb5928daac
+          SOURCE_SUBDIR
+          ""
+        )
+
+        if(WIN32)
+          set(CLANG_PLUS_PLUS "" CACHE FILEPATH "Disable clang tests on Windows" FORCE)
+        endif()
+
+        FetchContent_Declare(
+          GSL
+          URL https://github.com/microsoft/GSL/archive/refs/tags/v4.0.0.zip
+          URL_HASH SHA1=cf368104cd22a87b4dd0c80228919bb2df3e2a14
+        )
+
+        FetchContent_MakeAvailable(SafeInt)
+        FetchContent_MakeAvailable(GSL)
+
+        # SafeInt_SOURCE_DIR might point to "Test\MsvcTest" subdir
+        # instead of the actual root. Lets remove the suffix.
+        #
+        if(SafeInt_SOURCE_DIR MATCHES [[[/\\]Test[/\\]MsvcTest$]])
+          get_filename_component(
+            _safeint_root
+            "${SafeInt_SOURCE_DIR}/../.."
+            ABSOLUTE
+          )
+
+          message(
+            STATUS
+            "Fixing SafeInt_SOURCE_DIR from "
+            "${SafeInt_SOURCE_DIR}  -->  ${_safeint_root}"
+          )
+
+          set(SafeInt_SOURCE_DIR "${_safeint_root}")
+        endif()
+      else()
+        set(SafeInt_SOURCE_DIR "${ORT_DEPS_SRC}/safeint-src")
+        set(GSL_SOURCE_DIR "${ORT_DEPS_SRC}/gsl-src")
+      endif()
+
+      add_library(SafeInt::SafeInt INTERFACE IMPORTED)
+      add_library(Microsoft::GSL INTERFACE IMPORTED)
+
+      set_target_properties(
+        SafeInt::SafeInt
+        PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${SafeInt_SOURCE_DIR}"
+      )
+      set_target_properties(
+        Microsoft::GSL
+        PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${GSL_SOURCE_DIR}/include"
+      )
+
+      list(
+        APPEND
+        ORT_INCLUDE_DIRS
+        "${ORT_SRC}"
+        "${ORT_SRC}/onnxruntime"
+        "${ORT_SRC}/include"
+        "${ORT_SRC}/include/onnxruntime"
+      )
+
+      set_target_properties(
+        onnxruntime::onnxruntime_providers_shared
+        PROPERTIES IMPORTED_IMPLIB ${ORT_PS_LIB} IMPORTED_LOCATION ${ORT_PS_DLL}
+      )
+    endif(ONNX_UTILS_USE_RYZENAI_EP)
+
+    set_target_properties(
+      onnxruntime::onnxruntime
+      PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${ORT_INCLUDE_DIRS}"
+    )
+    set_target_properties(
+      onnxruntime::onnxruntime
+      PROPERTIES IMPORTED_IMPLIB ${ORT_LIB} IMPORTED_LOCATION ${ORT_DLL}
+    )
+  endif(TARGET onnxruntime::onnxruntime)
+endif(CMAKE_PROJECT_NAME STREQUAL "onnxruntime")
