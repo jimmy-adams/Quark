@@ -148,6 +148,7 @@ dbrx
 Deci
 DedicatedQDQPair
 deepseek
+DeepSeek
 densenet
 Deprecations
 dequant
@@ -380,6 +381,7 @@ OptimAlgorithm
 OptimDevice
 OpType
 OpTypesToExcludeOutputQuantization
+oss
 ort
 ORT
 oss

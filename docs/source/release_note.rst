@@ -10,6 +10,7 @@ Release 0.10
 
       - Support PyTorch 2.7.1
       - Support for int3 quantization and exporting of models.
+      - Support MXFP4 quantization of new models: DeepSeek-R1, Llama4-Scout, Llama4-Maverick, gpt-oss-20b, gpt-oss-120b
 
    -  Model Support:
 
