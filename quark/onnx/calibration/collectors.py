@@ -181,16 +181,27 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
         else:
             self.worker_num = max(worker_num, 1)
 
-        # These two initializes do not affect performance
-        self.manager = multiprocessing.Manager()
-        self.pool = multiprocessing.Pool(processes=self.worker_num)
+        self.manager = None
+        self.pool = None
 
         if self.worker_num > 1:
-            # Update the histogram dict to a multi-process safe dict
-            self.histogram_dict = self.manager.dict()
+            try:
+                # Note that this will raise an error if the path of temp directory is too long
+                self.manager = multiprocessing.Manager()
+                # Initialize a pool for multiple processes
+                self.pool = multiprocessing.Pool(processes=self.worker_num)
+                # Change the histogram dict to a multi-process safe dict
+                self.histogram_dict = self.manager.dict()
+            except Exception as e:
+                logger.error("Likely the path for temporary directory is too long, please try another path")
+
+            if self.pool is None:
+                logger.warning("Initializing multiple processes failed, a single worker will be used to collect data")
 
     def collect(self, name_to_arr: Dict[str, List[NDArray[Any]]]) -> Any:
-
+        """
+        Collecting tensor data and making histogram
+        """
         # TODO: Currently we have different collect() for entropy and percentile method respectively.
         #       Need unified collect in the future.
         if self.method in {"distribution", "entropy"}:
@@ -207,11 +218,8 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
         """
         Collect histogram on absolute value using multiple processes
         """
-        if self.worker_num <= 1:
-            # return self.collect_absolute_value(name_to_arr)
-            assert isinstance(self.histogram_dict, Dict)
-            for tensor, data_arr in name_to_arr.items():
-                collect_absolute_value_worker(tensor, data_arr, self.num_bins, self.histogram_dict)
+        if self.pool is None:
+            return self.collect_absolute_value(name_to_arr)
         else:
             assert isinstance(self.histogram_dict, DictProxy)
             args_list = [(tensor, data_arr, self.num_bins, self.histogram_dict)
@@ -222,11 +230,8 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
         """
         Collect histogram on real value using multiple processes
         """
-        if self.worker_num <= 1:
-            # return self.collect_value(name_to_arr)
-            assert isinstance(self.histogram_dict, Dict)
-            for tensor, data_arr in name_to_arr.items():
-                collect_value_worker(tensor, data_arr, self.num_bins, self.histogram_dict)
+        if self.pool is None:
+            return self.collect_value(name_to_arr)
         else:
             assert isinstance(self.histogram_dict, DictProxy)
             args_list = [(tensor, data_arr, self.num_bins, self.histogram_dict)

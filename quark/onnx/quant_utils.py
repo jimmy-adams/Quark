@@ -3004,21 +3004,28 @@ def create_infer_session_for_onnx_model(model_input: Union[str, Path, ModelProto
     :param model_input: the onnx model, can be a path or ModelProto
     :param session_options: session options
     """
+
+    def create_inference_session(model: Union[str, Path, ModelProto]) -> ort.InferenceSession:
+        try:
+            return ort.InferenceSession(model,
+                                        sess_options=sess_options,
+                                        providers=providers,
+                                        provider_options=provider_options)
+        except ort.capi.onnxruntime_pybind11_state.RuntimeException as e:
+            raise RuntimeError(f"Failed to create inference session, likely cannot allocate memory: {e}")
+        except Exception as e:
+            raise RuntimeError(f"Failed to create inference session, due to an unexpected error: {e}")
+
     if isinstance(model_input, onnx.ModelProto) and (use_external_data_format
                                                      or model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF):
         with create_tmp_dir(prefix="quark_onnx.utils.") as temp_dir:
             temp_path = Path(temp_dir).joinpath("infer_model.onnx").as_posix()
             save_onnx_model_with_external_data(copy.deepcopy(model_input), temp_path, True)
-            session = ort.InferenceSession(temp_path,
-                                           sess_options=sess_options,
-                                           providers=providers,
-                                           provider_options=provider_options)
+            session = create_inference_session(temp_path)
     else:
         model = model_input.SerializeToString() if isinstance(model_input, onnx.ModelProto) else model_input
-        session = ort.InferenceSession(model,
-                                       sess_options=sess_options,
-                                       providers=providers,
-                                       provider_options=provider_options)
+        session = create_inference_session(model)
+
     return session
 
 

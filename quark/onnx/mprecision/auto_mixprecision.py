@@ -610,19 +610,8 @@ def auto_mixprecision(f_model: Union[str, Path, onnx.ModelProto], q_model: Union
 
         _handling_target_qdqs(quant_model, refer_model, node_struct, act_quant_type, weight_quant_type, bias_quant_type,
                               forward_process)
-        if auto_mix_use_fast_ft and sg.mem_opt_level == 0 and not sg.parallel:
-            # for every subgraph to do adaround to replace
-            q_input_data = np.array(sg.get_q_input_data(i))
-            f_input_data = np.array(sg.f_input_data_list[i])
-            f_output_data = np.array(sg.f_output_data_list[i])
-            f_input_data = f_input_data.reshape((-1, *f_input_data.shape[2:]))
-            f_output_data = f_output_data.reshape((-1, *f_output_data.shape[2:]))
-            q_input_data = q_input_data.reshape((-1, *q_input_data.shape[2:]))
-            if not q_input_data.shape == f_input_data.shape:
-                logger.warning(f"Input shape for quantized module {q_input_data.shape} "
-                               f"is different with the float module {f_input_data.shape}."
-                               "Skip this module.")
-                continue
+        if auto_mix_use_fast_ft and sg.mem_opt_level != 2 and not sg.parallel:
+            q_input_data, f_input_data, f_output_data = sg.get_training_data(i)
 
             # Optimize weight and bias for this module
             f_weight = np.array(sg.f_weight_list[i])

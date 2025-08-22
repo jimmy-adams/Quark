@@ -10,6 +10,7 @@ from typing import List, Dict, Any, Union, Optional, Sequence
 
 import onnx
 
+import onnxruntime
 from onnxruntime.quantization.calibrate import TensorsData, CalibrationDataReader, CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 
@@ -17,7 +18,7 @@ from .methods import LayerWiseMethod, PowerOfTwoMethod
 from .calibrators import create_calibrator_float_scale, create_calibrator_power_of_two
 from .data_readers import CachedDataReader
 
-from quark.onnx.quant_utils import create_tmp_dir
+from quark.onnx.quant_utils import create_tmp_dir, get_memory_usage
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
@@ -40,30 +41,17 @@ extra_options_keys_mapping = [
 ]
 
 
-@log_errors
-def run_calibration(
-        model_input: Union[str, Path, onnx.ModelProto],
-        data_reader: CalibrationDataReader,
-        op_types_to_calibrate: Optional[Sequence[str]] = None,
-        activation_type: QuantType = QuantType.QInt8,
-        calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
-        use_external_data_format: bool = False,
-        execution_providers: Union[List[str], None] = ['CPUExecutionProvider'],
-        quantized_tensor_type: Dict[Any, Any] = {},
-        extra_options: Dict[str, Any] = {},  # noqa: B006
+def calling_calibrator(
+    model_input: Union[str, Path, onnx.ModelProto],
+    calib_data_reader: CachedDataReader,
+    op_types_to_calibrate: Optional[Sequence[str]] = None,
+    activation_type: QuantType = QuantType.QInt8,
+    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
+    use_external_data_format: bool = False,
+    execution_providers: Union[List[str], None] = ['CPUExecutionProvider'],
+    quantized_tensor_type: Dict[Any, Any] = {},
+    calib_extra_options: Dict[str, Any] = {},
 ) -> TensorsData:
-    """ This is an interface function used for calibration """
-
-    # Mapping calibration extra options from the generic dict
-    calib_extra_options = {
-        key: extra_options.get(name)
-        for (name, key) in extra_options_keys_mapping if name in extra_options
-    }
-
-    calib_data_size = calib_extra_options.get('data_size', None)
-    calib_data_reader = data_reader if calib_data_size is None else CachedDataReader(data_reader, calib_data_size)
-
-    logger.info(f"Start running calibration using {calibrate_method} with options {calib_extra_options} ...")
 
     with create_tmp_dir("quark_onnx.calib.") as quant_tmp_dir:
         if isinstance(calibrate_method, PowerOfTwoMethod):
@@ -88,18 +76,112 @@ def run_calibration(
                 execution_providers=execution_providers,
                 extra_options=calib_extra_options,
             )
-        logger.info("Data collection in progress. Runtime will depend on your model size and calibration data size.")
-        start_time = time.perf_counter()
+        logger.info(
+            f"Data collection of {calibrate_method} in progress. Runtime will depend on your model and data size.")
 
         calibrator.collect_data(calib_data_reader)
         tensors_range = calibrator.compute_data()
         del calibrator
 
-        end_time = time.perf_counter()
-        calib_time = end_time - start_time
-        logger.info(f"The calibration has been finished. It took {calib_time:.1f}s to complete.")
-
         return tensors_range
+
+
+@log_errors
+def run_calibration(
+    model_input: Union[str, Path, onnx.ModelProto],
+    data_reader: CalibrationDataReader,
+    op_types_to_calibrate: Optional[Sequence[str]] = None,
+    activation_type: QuantType = QuantType.QInt8,
+    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
+    use_external_data_format: bool = False,
+    execution_providers: Union[List[str], None] = ['CPUExecutionProvider'],
+    quantized_tensor_type: Dict[Any, Any] = {},
+    extra_options: Dict[str, Any] = {},
+) -> TensorsData:
+    """ This is an interface function used for calibration """
+
+    # Mapping calibration extra options from the generic dict
+    calib_extra_options = {
+        key: extra_options.get(name)
+        for (name, key) in extra_options_keys_mapping if name in extra_options
+    }
+
+    calib_data_size = calib_extra_options.get('data_size', None)
+    calib_data_reader = CachedDataReader(data_reader, calib_data_size)
+
+    logger.info(
+        f"Start running calibration on {len(calib_data_reader)} samples with extra options {calib_extra_options}...")
+    start_time = time.perf_counter()
+
+    tensors_range: Optional[TensorsData] = None
+    try:
+        tensors_range = calling_calibrator(model_input, calib_data_reader, op_types_to_calibrate, activation_type,
+                                           calibrate_method, use_external_data_format, execution_providers,
+                                           quantized_tensor_type, calib_extra_options)
+
+    except OSError as e:
+        logger.error(f"Encountered an error (commonly due to insufficient disk space for the temporary directory): {e}")
+
+        if calibrate_method == PowerOfTwoMethod.MinMSE and calib_extra_options.get('optimize_mem', True):
+            logger.warning("Will automatically set the 'CalibOptimizeMem' to False and retry.")
+            calib_extra_options['optimize_mem'] = False
+            tensors_range = calling_calibrator(model_input, calib_data_reader, op_types_to_calibrate, activation_type,
+                                               calibrate_method, use_external_data_format, execution_providers,
+                                               quantized_tensor_type, calib_extra_options)
+        else:
+            logger.warning(
+                "Please provide another temporary directory with sufficient disk space via the option 'TmpDir'.")
+
+    except (MemoryError, RuntimeError) as e:
+        logger.error(f"Encountered an error (commonly due to host OOM while caching data): {e}")
+
+        if calibrate_method == PowerOfTwoMethod.MinMSE:
+            logger.warning(
+                "Will automatically set the 'calibrate_method' to NonOverflow with minimal resource requirement and retry."
+            )
+            tensors_range = calling_calibrator(model_input, calib_data_reader, op_types_to_calibrate, activation_type,
+                                               PowerOfTwoMethod.NonOverflow, use_external_data_format,
+                                               execution_providers, quantized_tensor_type, calib_extra_options)
+        elif calibrate_method in (CalibrationMethod.Percentile, CalibrationMethod.Entropy,
+                                  LayerWiseMethod.LayerWisePercentile):
+            logger.warning(
+                "Will automatically set the 'calibrate_method' to MinMax with minimal resource requirement and retry.")
+            tensors_range = calling_calibrator(model_input, calib_data_reader, op_types_to_calibrate, activation_type,
+                                               CalibrationMethod.MinMax, use_external_data_format, execution_providers,
+                                               quantized_tensor_type, calib_extra_options)
+        else:
+            logger.warning("Please reduce the size of calibration dataset via the option 'CalibDataSize'.")
+
+    except onnxruntime.capi.onnxruntime_pybind11_state.RuntimeException as e:
+        logger.error(f"Encountered an error (commonly occurs when initializing an inference session): {e}")
+
+        if isinstance(execution_providers, List) and 'CPUExecutionProvider' not in execution_providers:
+            logger.warning("Will automatically set the executiion provider to CPU and retry.")
+            tensors_range = calling_calibrator(model_input, calib_data_reader, op_types_to_calibrate, activation_type,
+                                               calibrate_method, use_external_data_format, ['CPUExecutionProvider'],
+                                               quantized_tensor_type, calib_extra_options)
+        else:
+            logger.warning("Please switch to another execution provider via the argument 'execution_providers'.")
+
+    except Exception as e:
+        logger.error(f"Encountered an unexpected error: {e}")
+
+    finally:
+        if tensors_range is None:
+            memory_usage = get_memory_usage()
+
+            if memory_usage < 90:
+                logger.info(f"The host memory usage is {memory_usage:.1f}%.")
+                raise RuntimeError("The calibration failed, please check your model and data reader.")
+            else:
+                logger.warning(f"The host memory usage is {memory_usage:.1f}%.")
+                raise RuntimeError("The calibration failed, please consider to reduce the data size.")
+
+    end_time = time.perf_counter()
+    calib_time = end_time - start_time
+    logger.info(f"The calibration has been finished. It took {calib_time:.1f}s to complete.")
+
+    return tensors_range
 
 
 @log_errors

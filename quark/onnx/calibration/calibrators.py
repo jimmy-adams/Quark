@@ -14,6 +14,7 @@ import os
 import uuid
 import copy
 import numpy as np
+from tqdm import tqdm
 from pathlib import Path
 from typing import List, Dict, Any, Union, Optional, Sequence
 
@@ -35,12 +36,12 @@ from .collectors import OverridedHistogramCollector, PowOfTwoCollector
 logger = ScreenLogger(__name__)
 
 
-def GenerateAnEmptyOnnxModel() -> onnx.ModelProto:
+def GenerateAnEmptyOnnxModel(model_path: str) -> None:
     """ Generate a empty onnx model in a temporary directory and return the path.
     """
     graph = onnx.helper.make_graph(name='EmptyGraph', inputs=[], outputs=[], nodes=[])
     model = onnx.helper.make_model(graph, producer_name='empty-model')
-    return model
+    onnx.save(model, model_path)
 
 
 class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
@@ -70,7 +71,7 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         max_intermediate_outputs: Optional[int] = None,
     ):
         if isinstance(model_input, onnx.ModelProto):
-            onnx.save(GenerateAnEmptyOnnxModel(), augmented_model_path)
+            GenerateAnEmptyOnnxModel(augmented_model_path)
             model_path = augmented_model_path  # Generate an empty model for the base class to load
         else:
             model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
@@ -200,7 +201,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         worker_num: int = 1,
     ):
         if isinstance(model_input, onnx.ModelProto):
-            onnx.save(GenerateAnEmptyOnnxModel(), augmented_model_path)
+            GenerateAnEmptyOnnxModel(augmented_model_path)
             model_path = augmented_model_path  # Generate an empty model for the base class to load
         else:
             model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
@@ -263,7 +264,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
             )
 
     def collect_data(self, data_reader: CalibrationDataReader) -> None:
-        # initialize the collector
+        # Initialize the collector
         if not self.collector:  # type: ignore
             self.collector = OverridedHistogramCollector(
                 method=self.method,
@@ -278,15 +279,16 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
         output_names = [node_arg.name for node_arg in self.infer_session.get_outputs()]
 
-        calibration_counter = 0
+        data_size = len(data_reader)
+        assert data_size, "The data reader should implement the '__len__' method to provide the data size."
 
-        while True:
-
+        for _ in tqdm(range(data_size)):
             self.intermediate_outputs = []
+
             inputs = data_reader.get_next()
             if not inputs:
                 break
-            calibration_counter = calibration_counter + 1
+
             outputs = self.infer_session.run(None, inputs)
 
             fixed_outputs = []
@@ -312,7 +314,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
 
             self.collector.collect(clean_merged_dict)
 
-        if calibration_counter == 0:
+        if len(self.intermediate_outputs) == 0:
             raise ValueError("No data is collected.")
 
         self.clear_collected_data()
@@ -537,7 +539,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         quantized_tensor_type: Dict[Any, Any] = {},
     ) -> None:
         if isinstance(model_input, onnx.ModelProto):
-            onnx.save(GenerateAnEmptyOnnxModel(), augmented_model_path)
+            GenerateAnEmptyOnnxModel(augmented_model_path)
             model_path = augmented_model_path  # Generate an empty model for the base class to load
         else:
             model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
@@ -735,7 +737,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         self.percentile_candidates = percentile_candidates
 
     def collect_data(self, data_reader: CalibrationDataReader) -> None:
-        # initialize the collector
+        # Initialize the collector
         if not self.collector:
             self.collector = OverridedHistogramCollector(
                 method=self.method,
@@ -747,16 +749,16 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                 worker_num=self.worker_num,
             )
 
-        # onnx model inference and get the histogram
-        calibration_counter = 0
+        data_size = len(data_reader)
+        assert data_size, "The data reader should implement the '__len__' method to provide the data size."
 
-        while True:
-            # clear the intermediate outpus
+        for _ in tqdm(range(data_size)):
             self.intermediate_outputs = []
+
             inputs = data_reader.get_next()
             if not inputs:
                 break
-            calibration_counter = calibration_counter + 1
+
             self.intermediate_outputs.append(self.infer_session.run(None, inputs))
 
             output_names = [self.infer_session.get_outputs()[i].name for i in range(len(self.intermediate_outputs[0]))]
@@ -773,7 +775,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
 
             self.collector.collect(clean_merged_dict)
 
-        if calibration_counter == 0:
+        if len(self.intermediate_outputs) == 0:
             raise ValueError("No data is collected.")
 
         self.clear_collected_data()

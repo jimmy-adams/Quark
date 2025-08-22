@@ -2,22 +2,27 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from quark.shares.utils.log import ScreenLogger, log_errors
+
 import os
 import copy
 import tempfile
-import numpy as np
-import onnx
-import onnxruntime as ort
 from pathlib import Path
+from typing import Dict, List, Tuple, Union, Any, Optional
+
+import numpy as np
+from numpy.typing import NDArray
+
+import onnx
+from onnx import numpy_helper, TensorProto, NodeProto
+
+import onnxruntime as ort
+from onnxruntime.quantization.onnx_model import ONNXModel
+from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
+
 from quark.onnx.quant_utils import (register_custom_ops_library, extract_sub_model, infer_custom_op_shape,
                                     make_batch_size_dynamic, make_batch_size_fixed, get_batch_size,
                                     create_infer_session_for_onnx_model, create_tmp_dir)
-from onnx import numpy_helper, TensorProto, NodeProto
-from onnxruntime.quantization.onnx_model import ONNXModel
-from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
-from typing import Dict, List, Tuple, Union, Any, Optional
-from numpy.typing import NDArray
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -50,9 +55,6 @@ class Subgraph(object):
         self.parallel = extra_options.get('FastFinetune', {}).get('Parallel', False)
         self.mem_opt_level = extra_options.get('FastFinetune', {}).get('MemOptLevel', 1)
         self.temp_dir: Optional[tempfile.TemporaryDirectory[str]] = None
-        if self.mem_opt_level == 2:
-            self.temp_dir = create_tmp_dir(prefix="quark_onnx.subgraph.")
-            self.cache_dir = self.temp_dir.name
 
         self.ort_infer_device = extra_options.get('FastFinetune', {}).get('InferDevice', 'cpu').lower()
         self.providers, self.provider_options = self.onnx_execution_providers()
@@ -100,23 +102,9 @@ class Subgraph(object):
         self.f_weight_list, self.q_weight_name_list, self.f_bias_list, self.q_bias_name_list = self.extract_submodel_weight(
         )
 
-        if self.mem_opt_level == 0:
-            # In this model, input and output data for each layer can be obtained
-            # with just single-pass inference, which is faster but consumes more memory
-            # because it has to cache all of the data
-            logger.warning(
-                "No memory optimization is applied, this will be faster but requires more memory for caching")
-            self.f_input_data, self.f_output_data = self.get_f_input_output_data_single_pass()
-            self.f_input_data_list = list(self.f_input_data.values())
-            self.f_output_data_list = list(self.f_output_data.values())
-
-        if self.parallel:
-            # In this mode, input data of each laye can be obtained in parallel,
-            # which is faster but hurts the accuracy because it ignores the
-            # parameters that have been optimized
-            logger.warning("Parallel fine-tuning, this will be faster but will have slightly impact on accuracy")
-            self.q_input_data = self.get_q_input_data_in_parallel()
-            self.q_input_data_list = list(self.q_input_data.values())
+        self.q_input_data_list: Optional[List[Any]] = None
+        self.f_input_data_list: Optional[List[Any]] = None
+        self.f_output_data_list: Optional[List[Any]] = None
 
     def onnx_execution_providers(self) -> Tuple[List[str], Optional[List[Dict[str, str]]]]:
         providers: List[str] = ['CPUExecutionProvider']
@@ -433,8 +421,10 @@ class Subgraph(object):
                 # The two variables used to output will be of type List
                 outputs = f_session.run([f_in, f_out], inputs)
                 if self.mem_opt_level == 2:
-                    inp_file_path = Path(self.cache_dir).joinpath(f"f_input_data{n - 1}.npy").as_posix()
-                    out_file_path = Path(self.cache_dir).joinpath(f"f_output_data{n - 1}.npy").as_posix()
+                    inp_file_path = Path(
+                        self.temp_dir.name).joinpath(f"f_input_data{n - 1}.npy").as_posix()  # type: ignore
+                    out_file_path = Path(
+                        self.temp_dir.name).joinpath(f"f_output_data{n - 1}.npy").as_posix()  # type: ignore
                     np.save(inp_file_path, outputs[0])
                     np.save(out_file_path, outputs[1])
                     f_input_data.append(inp_file_path)  # type: ignore
@@ -526,13 +516,77 @@ class Subgraph(object):
                     break
                 outputs = q_session.run([q_in], inputs)
                 if self.mem_opt_level == 2:
-                    inp_file_path = Path(self.cache_dir).joinpath(f"q_input_data{n - 1}.npy").as_posix()
+                    inp_file_path = Path(
+                        self.temp_dir.name).joinpath(f"q_input_data{n - 1}.npy").as_posix()  # type: ignore
                     np.save(inp_file_path, outputs[0])
                     q_input_data.append(inp_file_path)  # type: ignore
                 else:
                     q_input_data.append(np.array(outputs[0]))  # type: ignore
                 n = n + 1
         return q_input_data
+
+    def get_training_data(
+        self, index: int
+    ) -> Tuple[Union[NDArray[Any], List[Any]], Union[NDArray[Any], List[Any]], Union[NDArray[Any], List[Any]]]:
+        """ The training data includes the float input, output,
+            and quantized input of this layer. """
+        q_input_data: Union[NDArray[Any], List[Any]] = []
+        f_input_data: Union[NDArray[Any], List[Any]] = []
+        f_output_data: Union[NDArray[Any], List[Any]] = []
+
+        if self.mem_opt_level == 2:
+            if self.temp_dir is None:
+                self.temp_dir = create_tmp_dir(prefix="quark_onnx.subgraph.")
+
+            # This is an ultimate memory optimization strategy, it computes the data of the layer on-site,
+            # and all data will be cached on disk and loaded in mini-batches during training, so these lists
+            # below storing the absolute paths of the intermediate files
+            q_input_data = self.get_q_input_data(index)
+            f_input_data, f_output_data = self.get_f_input_output_data(index)
+
+            if not len(q_input_data) == len(f_input_data):
+                raise ValueError(f"The data size {len(q_input_data)} of the quantized module #{index}"
+                                 f" is different from that of the float module {len(f_input_data)}.")
+        else:
+            if self.parallel:
+                # In this mode, input data of each laye can be obtained in parallel,
+                # which is faster but hurts the accuracy because it ignores the
+                # layers that have been optimized
+                if self.q_input_data_list is None:
+                    logger.warning(
+                        "Parallel fine-tuning, this will be faster but will have slightly impact on accuracy")
+                    q_input_data_dict = self.get_q_input_data_in_parallel()
+                    self.q_input_data_list = list(q_input_data_dict.values())
+
+                q_input_data = np.array(self.q_input_data_list[index])
+            else:
+                q_input_data = np.array(self.get_q_input_data(index))
+
+            if self.mem_opt_level == 0:
+                # In this mode, input and output data for each layer of float model can be obtained
+                # with just single-pass inference, which is faster but consumes more memory
+                # because it has to cache all of the data in RAM
+                if self.f_input_data_list is None or self.f_output_data_list is None:
+                    logger.warning(
+                        "No memory optimization is applied, this will be faster but requires more memory for caching")
+                    f_input_data_dict, f_output_data_dict = self.get_f_input_output_data_single_pass()
+                    self.f_input_data_list = list(f_input_data_dict.values())
+                    self.f_output_data_list = list(f_output_data_dict.values())
+
+                f_input_data = np.array(self.f_input_data_list[index])
+                f_output_data = np.array(self.f_output_data_list[index])
+            else:
+                f_input_data, f_output_data = map(np.array, self.get_f_input_output_data(index))
+
+            # The following transformations require the arrays to expand one dimension before 'batch' dim
+            q_input_data = q_input_data.reshape((-1, *q_input_data.shape[2:]))
+            f_input_data = f_input_data.reshape((-1, *f_input_data.shape[2:]))
+            f_output_data = f_output_data.reshape((-1, *f_output_data.shape[2:]))
+            if not q_input_data.shape == f_input_data.shape:
+                raise ValueError(f"The input shape {q_input_data.shape} of the quantized module #{index}"
+                                 f" is different from that of the float module {f_input_data.shape}.")
+
+        return q_input_data, f_input_data, f_output_data
 
     def get_all_input(self) -> Tuple[Dict[str, List[NDArray[Any]]], int]:
         n = 1

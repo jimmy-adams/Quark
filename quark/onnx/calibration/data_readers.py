@@ -77,7 +77,7 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
         if len(self._data_cache) == 0:
             raise ValueError("No data in the input calibration data reader")
         else:
-            logger.info("Obtained calibration data with {} iters".format(len(self._data_cache)))
+            logger.debug("Obtained calibration data with {} iters".format(len(self._data_cache)))
 
         self.enum_data_dicts = iter(self._data_cache)
 

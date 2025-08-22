@@ -6,7 +6,9 @@
 from typing import Union, List, Any, Optional
 
 import numpy
+
 import torch
+from torch.utils.data import Dataset, DataLoader
 
 from .train_model_loss import TrainLoss
 from .train_model_param import TrainParameters
@@ -14,8 +16,6 @@ from .train_model_param import TrainParameters
 from quark.onnx.finetuning.create_torch.base_qdq_quantizers import INTQuantizer, AdaroundINTQuantizer
 
 from quark.shares.utils.log import ScreenLogger, log_errors
-
-from torch.utils.data import Dataset, DataLoader
 
 logger = ScreenLogger(__name__)
 
@@ -214,7 +214,7 @@ class ModelOptimizer:
     @classmethod
     def _cuda_is_available(self, params: TrainParameters) -> bool:
         """
-        Check if cuda is available, it's applicable to ROCm and CUDA GPU both
+        Check if GPU device is available. It's applicable to ROCm and CUDA GPU both
         """
         return params.device.startswith("cuda") and torch.cuda.is_available()
 
@@ -237,6 +237,26 @@ class ModelOptimizer:
         return device_ids
 
     @classmethod
+    def _get_memory_usage(self, device_ids: Optional[List[int]] = None) -> float:
+        """
+        Get the GPU memory usage. It's applicable to ROCm and CUDA GPU both
+        (There isn't significant RAM consumption here, so RAM usage hasn't been tracked)
+        """
+        mem_usage = 0.0
+
+        if device_ids is not None:
+            device_id = 0 if len(device_ids) == 0 else device_ids[0]
+
+            allocated = torch.cuda.memory_allocated(device_id)
+            total_mem = torch.cuda.get_device_properties(device_id).total_memory
+            mem_usage = (allocated / total_mem) * 100.0
+
+            if mem_usage > 90.0:
+                logger.warning(f"{mem_usage:.1f}% memory of GPU {device_id} has been allocated.")
+
+        return mem_usage
+
+    @classmethod
     def _assign_data_device(self,
                             io_data: numpy.ndarray[Any, Any],
                             device_ids: Optional[List[int]] = None) -> List[torch.Tensor]:
@@ -245,7 +265,7 @@ class ModelOptimizer:
         """
         arrays = [numpy.expand_dims(io_data[i], axis=0) for i in range(io_data.shape[0])]
 
-        if isinstance(device_ids, List):
+        if device_ids is not None:
             return [torch.from_numpy(array).cuda() for array in arrays]
 
         return [torch.from_numpy(array) for array in arrays]
@@ -260,7 +280,7 @@ class ModelOptimizer:
         """
         module_instance: Union[torch.nn.Module, torch.nn.DataParallel] = quant_module  # type: ignore
 
-        if isinstance(device_ids, List):
+        if device_ids is not None:
             module_instance = quant_module.cuda()  # Upload the model to the default device
 
             if len(device_ids) > 1:  # Training on multiple devices, just use the simple torch.nn.DataParallel
@@ -341,9 +361,27 @@ class ModelOptimizer:
         device_ids = self._get_device_ids(params)
 
         module_instance = self._assign_module_device(quant_module, device_ids)
+        mem_usage = self._get_memory_usage(device_ids)
+
         tensors_inp_data_quant = self._assign_data_device(all_inp_data_quant, device_ids)
+        mem_usage_quant = self._get_memory_usage(device_ids)
+        if mem_usage_quant - mem_usage > 100 - mem_usage_quant:
+            del tensors_inp_data_quant
+            torch.cuda.empty_cache()
+            raise RuntimeError(f"The remaining {100 - mem_usage_quant:.1f}% memory is not enough,"
+                               " the device for fine-tuning is about to run out of memory.")
+
         tensors_inp_data_float = self._assign_data_device(all_inp_data_float, device_ids)
+        mem_usage_float = self._get_memory_usage(device_ids)
+        if mem_usage_float - mem_usage_quant > 100 - mem_usage_float:
+            del tensors_inp_data_quant
+            del tensors_inp_data_float
+            torch.cuda.empty_cache()
+            raise RuntimeError(f"The remaining {100 - mem_usage_float:.1f}% memory is not enough,"
+                               " the device for fine-tuning is about to run out of memory.")
+
         tensors_out_data_float = self._assign_data_device(all_out_data_float, device_ids)
+        mem_usage = self._get_memory_usage(device_ids)
 
         self._optimize_kernel(module_instance, tensors_inp_data_quant, tensors_inp_data_float, tensors_out_data_float,
                               params)
@@ -360,6 +398,12 @@ class ModelOptimizer:
         if params.selective_update and recons_err_diff > 0:
             logger.info("Will drop the optimized weight (and bias) because there is no gain")
             quant_module._module.opt_gained = False
+
+        if self._cuda_is_available(params):
+            del tensors_inp_data_quant
+            del tensors_inp_data_float
+            del tensors_out_data_float
+            torch.cuda.empty_cache()
 
         logger.info("Module (%s)->(%s) recons metrics was optimized from %f to %f (diff=%f)", quant_module._input_name,
                     quant_module._output_name, recons_err, recons_err_optimized, recons_err_diff)
