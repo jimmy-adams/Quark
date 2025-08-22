@@ -14,7 +14,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from quark.torch.utils.torch_utils import get_op_name
-from quark.torch.algorithm.utils.utils import clear_memory, get_num_attn_heads_from_model
+from quark.torch.algorithm.utils.utils import clear_memory, get_num_attn_heads_from_model, is_attention_module
 from quark.torch.algorithm.utils.module import append_str_prefix, get_named_quant_linears, get_moe_layers
 from quark.torch.algorithm.awq.scale import apply_clip, apply_scale
 from quark.torch.algorithm.utils.prepare import cache_model_inps, get_layers_for_scaling, get_model_layers, init_device_map, reset_model_kv_cache
@@ -169,7 +169,7 @@ class AwqProcessor(BaseAlgoProcessor):
 
         # [STEP 3]: Compute output of module
         with torch.no_grad():
-            if "attention" in module2inspect.__class__.__name__.lower():
+            if is_attention_module(module2inspect):
                 with self._capture_layer_output(module2inspect) as hook_outputs:
                     _ = module(self.inps[0], **self.module_kwargs)
                 fp16_output = hook_outputs['output']
@@ -274,7 +274,7 @@ class AwqProcessor(BaseAlgoProcessor):
             scales_view = scales.view(1, -1).to(device)
 
             # W * X
-            if "attention" in module2inspect.__class__.__name__.lower():
+            if is_attention_module(module2inspect):
                 with self._capture_layer_output(module2inspect) as hook_outputs:
                     _ = module(self.inps[0], **self.module_kwargs)
                 int_w_output = hook_outputs['output']

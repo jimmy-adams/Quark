@@ -14,6 +14,7 @@ from quark.torch.utils import getattr_recursive, setattr_recursive
 from quark.torch.quantization.utils import assert_no_nan
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
+from quark.torch.algorithm.utils.utils import is_attention_module
 
 logger = ScreenLogger(__name__)
 
@@ -44,6 +45,24 @@ def apply_scale(module: nn.Module,
                 device: Optional[torch.device] = torch.device('cuda'),
                 num_attention_heads: int = 1,
                 num_key_value_heads: int = 1) -> None:
+
+    def get_prev_op_parent_op(module: nn.Module, prev_op_name: str) -> nn.Module:
+        """
+        This function is an encapsulation of the internal lengthy code to improve readability
+        Our goal is to identify the Attention module, because there are only two cases: either the input itself is an Attention module, or it is a linear submodule of an Attention module.
+
+        We obtain the module name of the current layer, split it by "." to identify the name of the preceding layer, and then use that name to locate the corresponding parent module.
+        If this module cannot be split, then its parent module is the module itself.
+        """
+
+        if "." not in prev_op_name:
+            # module is Attention Class
+            prev_op_parent_op = module
+        else:
+            # Parent module is Attention Class
+            prev_op_parent_op = getattr_recursive(module, ".".join(prev_op_name.split(".")[:-1]))
+        return prev_op_parent_op
+
     for prev_op_name, layer_names, scales in scales_list:
         prev_op = getattr_recursive(module, prev_op_name)
         layers = [getattr_recursive(module, name) for name in layer_names]
@@ -51,7 +70,10 @@ def apply_scale(module: nn.Module,
         if isinstance(prev_op, nn.Linear):
             assert len(layers) == len(layer_names) == 1
             try:
-                scale_fc_fc(prev_op, layers[0], scales, num_attention_heads, num_key_value_heads)
+                prev_op_parent_op = get_prev_op_parent_op(module, prev_op_name)
+                is_prev_op_in_attention_module = is_attention_module(prev_op_parent_op)
+                scale_fc_fc(prev_op, layers[0], scales, num_attention_heads, num_key_value_heads,
+                            is_prev_op_in_attention_module)
             except RuntimeError as e:
                 logger.warning(
                     f"\nUnknown fc1-scales-fc2 pair to support scaling between them, the scale (smooth) computation will not be implemented in fact. This may impact the quantization accuracy."
@@ -121,7 +143,8 @@ def scale_fc_fc(fc1: nn.Module,
                 fc2: nn.Module,
                 scales: torch.Tensor,
                 num_attention_heads: int = 1,
-                num_key_value_heads: int = 1) -> None:
+                num_key_value_heads: int = 1,
+                is_prev_op_in_attention_module: bool = False) -> None:
     assert isinstance(fc1, nn.Linear)
     assert isinstance(fc2, nn.Linear)
 
@@ -136,9 +159,10 @@ def scale_fc_fc(fc1: nn.Module,
         return prev_scales, scales
 
     # Group Query Attention
-    if fc1.weight.shape[0] != scales.size(0) and ((num_attention_heads // num_key_value_heads) != 1):
+    if is_prev_op_in_attention_module and fc1.weight.shape[0] != scales.size(0) and ((num_attention_heads //
+                                                                                      num_key_value_heads) != 1):
         prev_scales, scales = get_group_query_attention_scales(scales, num_attention_heads, num_key_value_heads)
-        fc1.weight.div_(prev_scales.to(fc1.weight.device).view(-1, 1))
+        fc1.weight[-prev_scales.size(0):].div_(prev_scales.to(fc1.weight.device).view(-1, 1))
         if fc1.bias is not None:
             fc1.bias.div_(prev_scales.to(fc1.bias.device).view(-1))
         fc2.weight.mul_(scales.to(fc2.weight.device).view(1, -1))

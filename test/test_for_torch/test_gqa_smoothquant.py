@@ -14,6 +14,7 @@ from quark.torch.algorithm.awq.scale import scale_fc_fc
 from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig, AWQConfig, SmoothQuantConfig
 from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device
+from quark.torch.algorithm.utils.utils import is_attention_module
 
 logger = ScreenLogger(__name__)
 
@@ -38,9 +39,9 @@ hidden_size = 32
 num_attention_heads = 16
 num_key_value_heads = 4
 
-class SimpleLM(nn.Module):
+class SimpleLMAttention(nn.Module):
     def __init__(self):
-        super(SimpleLM, self).__init__()
+        super(SimpleLMAttention, self).__init__()
         self.head_dim = hidden_size // num_attention_heads
         self.num_key_value_groups = num_attention_heads // num_key_value_heads
         self.v_proj = nn.Linear(hidden_size, num_key_value_heads * self.head_dim, bias=False)
@@ -88,7 +89,7 @@ def test_gqa_smoothquant():
     dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
 
     # model
-    model = SimpleLM().to(torch_device)
+    model = SimpleLMAttention().to(torch_device)
     model.num_key_value_groups = num_attention_heads // num_key_value_heads
     output_original = model(input_tensor)
 
@@ -101,7 +102,8 @@ def test_gqa_smoothquant():
 
     # smoothing
     scale = torch.rand(hidden_size, device=torch_device) + 1.0
-    scale_fc_fc(model.v_proj, model.o_proj, scale, num_attention_heads, num_key_value_heads)
+    is_for_attention_module = is_attention_module(model)
+    scale_fc_fc(model.v_proj, model.o_proj, scale, num_attention_heads, num_key_value_heads, is_for_attention_module)
     output_smooth = model(input_tensor)
 
     # check SmoothQuant results
@@ -128,7 +130,7 @@ def test_gqa_awq():
     dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
 
     # model
-    model = SimpleLM().to(torch_device)
+    model = SimpleLMAttention().to(torch_device)
     model.num_key_value_groups = num_attention_heads // num_key_value_heads
     output_original = model(input_tensor)
 
@@ -141,7 +143,8 @@ def test_gqa_awq():
 
     # smoothing
     scale = torch.rand(hidden_size, device=torch_device) + 1.0
-    scale_fc_fc(model.v_proj, model.o_proj, scale, num_attention_heads, num_key_value_heads)
+    is_for_attention_module = is_attention_module(model)
+    scale_fc_fc(model.v_proj, model.o_proj, scale, num_attention_heads, num_key_value_heads, is_for_attention_module)
     output_smooth = model(input_tensor)
 
     # check AWQ results

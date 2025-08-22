@@ -71,3 +71,7 @@ def get_num_attn_heads_from_model(model: nn.Module) -> Tuple[int, int]:
                 num_key_value_heads = model.config.text_config.num_key_value_heads
 
     return num_attention_heads, num_key_value_heads
+
+
+def is_attention_module(model: object) -> bool:
+    return "attention" in type(model).__name__.lower()
