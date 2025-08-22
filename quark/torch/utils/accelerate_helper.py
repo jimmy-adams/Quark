@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import List, Optional, Union, Any, Type, Literal, Dict
+from typing import List, Optional, Union, Any, Type, Literal, Dict, TYPE_CHECKING
 import torch
 import torch.nn as nn
 
@@ -15,10 +15,8 @@ if is_accelerate_available():
     from accelerate.utils import (OffloadedWeightsLoader, PrefixedDataset)
     from accelerate.hooks import AlignDevicesHook
     from accelerate.utils import find_tied_parameters
-else:
-    raise ImportError(
-        "`accelerate_helper.py` requires the package `accelerate` to be available to be initialized, but it was not found in the current environment."
-    )
+elif TYPE_CHECKING:
+    from accelerate.utils import OffloadedWeightsLoader, PrefixedDataset
 
 
 def untie_parameters(model: nn.Module) -> nn.Module:
@@ -29,6 +27,11 @@ def untie_parameters(model: nn.Module) -> nn.Module:
 
     This function makes it so that no weights are shared.
     """
+    if not is_accelerate_available():
+        raise ImportError(
+            "The function `untie_parameters` requires the package `accelerate`, but it was not found in the environment. Please install it with `pip install accelerate.`"
+        )
+
     tied_params = find_tied_parameters(model)
 
     for weight_group in tied_params:
@@ -62,11 +65,15 @@ class OffloadParameter:
 
 
 def offload_to_weights_map(
-    weights_map: Union[PrefixedDataset, Dict[str, torch.Tensor], OffloadedWeightsLoader],
+    weights_map: Union["PrefixedDataset", Dict[str, torch.Tensor], "OffloadedWeightsLoader"],
     key: str,
     value: torch.Tensor,
     offload_device: Optional[Union[torch.device, Literal["disk"]]] = None,
 ) -> None:
+    if not is_accelerate_available():
+        raise ImportError(
+            "The function `offload_to_weights_map` requires the package `accelerate`, but it was not found in the environment. Please install it with `pip install accelerate.`"
+        )
 
     if offload_device == "disk":
         raise ValueError(f"Cannot offload to disk with type {type(weights_map)}")
