@@ -28,9 +28,7 @@ Here is an example of how to export to Hugging Face format (safetensors format) 
 
 .. code-block:: python
 
-   from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-   from quark.torch.export.api import ModelExporter
-   from quark.torch.quantization.api import ModelQuantizer
+   from quark.torch import ModelQuantizer, export_safetensors
    from quark.torch.quantization.config.config import Int8PerTensorSpec, QuantizationConfig, Config
 
    from transformers import AutoModelForCausalLM
@@ -106,4 +104,4 @@ Here is an example of how to load a serialized quantized model from a folder con
    with torch.device("meta"):
       original_model = AutoModelForCausalLM.from_config(config)
 
-   quantized_model = import_model_from_safetensors(original_model, model_info_dir="./opt-125m-quantized")
+   quantized_model = import_model_from_safetensors(original_model, model_dir="./opt-125m-quantized")
