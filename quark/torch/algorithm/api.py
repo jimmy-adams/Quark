@@ -22,6 +22,7 @@ from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.quarot.quarot import QuaRotProcessor
 from quark.torch.algorithm.gptq.gptq import GptqProcessor
 from quark.torch.algorithm.osscar.osscar import OsscarProcessor
+from quark.torch.algorithm.depth_pruning.layer_importance import LayerImportancePrunerProcessor
 from quark.torch.algorithm.blockwise_tuning.blockwise_tuning import BlockwiseTuningProcessor
 from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 if is_transformers_available():
@@ -39,7 +40,8 @@ PROCESSOR_MAP = {
     'awq': AwqProcessor,
     'gptq': GptqProcessor,
     'osscar': OsscarProcessor,
-    'blockwise_tuning': BlockwiseTuningProcessor
+    'blockwise_tuning': BlockwiseTuningProcessor,
+    'layer_importance_depth_pruning': LayerImportancePrunerProcessor
 }
 
 

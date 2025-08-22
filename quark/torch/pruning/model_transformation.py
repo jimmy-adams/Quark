@@ -22,6 +22,11 @@ def process_model_pruning(
     is_accelerate: Optional[bool],
 ) -> nn.Module:
 
+    # Depth pruning do not need modification
+    # TODO
+    if config.algo_config.name != "osscar":  # type: ignore
+        return model
+
     logger.info("Pruning model start.")
     before_pruning_parameters = sum(p.numel() for p in model.parameters())
 
@@ -41,6 +46,11 @@ def process_model_pruning(
     pruned_model = set_device_map(pruned_model, device_map)
 
     after_pruning_parameters = sum(p.numel() for p in pruned_model.parameters())
+    # TODO in the future
+    # if config.algo_config.name == "osscar":
+    #     after_pruning_parameters = sum(p.numel() for p in pruned_model.parameters())
+    # elif config.algo_config.name == "wanda":
+    #     after_pruning_parameters = sum(torch.count_nonzero(p) for p in pruned_model.parameters())
     logger.info("#Param before pruning: {}, #Param after pruning: {}, Pruning Ratio = {:.4f}%".format(
         before_pruning_parameters, after_pruning_parameters,
         100.0 * after_pruning_parameters / before_pruning_parameters))

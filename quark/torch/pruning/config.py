@@ -71,6 +71,28 @@ class OSSCARConfig(AlgoConfig):
 
 
 @dataclass
+class LayerImportancePruneConfig(AlgoConfig):
+    """
+    Configuration for layer importance depth wise prune algorithm (for LLM model).
+
+    Attributes:
+        delete_layer_num (int): Number of layers to delete (at least 1).
+        delete_layers_index (List[int]): Specific indexes of layers to delete.
+        save_gpu_memory (bool): Whether to save GPU memory (tradeoff speed vs. memory).
+        layer_num_field (str): Field name for number of layers.
+        model_decoder_layers (str): Field name for decoder layers.
+        layer_norm_field (str): Field name for normalization layer.
+    """
+    name: str = "layer_importance_depth_pruning"
+    delete_layer_num: int = 1  # at least one layer # NOTE used for search
+    delete_layers_index: List[int] = field(default_factory=list)
+    save_gpu_memory: bool = False  # balance between speed and
+    layer_num_field: str = field(default_factory=str)
+    model_decoder_layers: str = field(default_factory=str)
+    layer_norm_field: str = field(default_factory=str)
+
+
+@dataclass
 class BlockwiseTuningConfig(AlgoConfig):
 
     name: str = "blockwise_tuning"
