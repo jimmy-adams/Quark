@@ -149,7 +149,7 @@ class Config(ConfigBase):
     :param Dict[str, QuantizationConfig] kv_cache_quant_config: A dictionary mapping from layer names to kv_cache quantization configurations. Default is ``{}``.
     :param Optional[QuantizationSpec] softmax_quant_spec: A quantization specifications of nn.functional.softmax output. Default is ``None``.
     :param List[str] exclude: A list of layer names to be excluded from quantization, enabling selective quantization of the model. Default is ``[]``.
-    :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ and AWQ. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is ``None``.
+    :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ, AWQ and Qronos. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is ``None``.
     :param QuantizationMode quant_mode: The quantization mode to be used (``eager_mode`` or ``fx_graph_mode``). Default is ``QuantizationMode.eager_mode``.
     :param Optional[int] log_severity_level: 0:DEBUG, 1:INFO, 2:WARNING. 3:ERROR, 4:CRITICAL/FATAL. Default is ``1``.
     """
@@ -178,7 +178,7 @@ class Config(ConfigBase):
     # A list of layer names to be excluded from quantization, enabling selective quantization of the model.
     exclude: list[str] = field(default_factory=list)
 
-    # Optional configuration for the quantization algorithm, such as GPTQ and AWQ
+    # Optional configuration for the quantization algorithm, such as GPTQ, AWQ and Qronos
     # After this process, the datatype/fake_datatype of weights will be changed with quantization scales.
     algo_config: list[AlgoConfig] | None = None
 
@@ -2008,6 +2008,8 @@ def _load_quant_algo_config_from_dict(algo_config_dict: dict[str, Any]) -> AlgoC
         return cast(AlgoConfig, GPTQConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "autosmoothquant":  # pragma: no cover:
         return cast(AlgoConfig, AutoSmoothQuantConfig.from_dict(algo_config_dict))
+    elif algo_config_dict["name"] == "qronos":  # pragma: no cover
+        return cast(AlgoConfig, QronosConfig.from_dict(algo_config_dict))
     else:
         raise ValueError(f"Unknown algorithm name {algo_config_dict['name']}")
 
@@ -2325,3 +2327,56 @@ class GPTQConfig(AlgoConfig):
             raise ValueError(
                 "AMD Quark does not support using GPTQ with `desc_act=True` and `static_groups=False`. Please use `static_groups=True`, or disable `desc_act`."
             )
+
+
+@dataclass
+class QronosConfig(AlgoConfig):
+    """
+    Configuration for Qronos, an advanced post-training quantization algorithm. Implemented as proposed in https://arxiv.org/pdf/2505.11695
+
+    :param List[str] inside_layer_modules: Lists the names of internal layer modules within the model that require specific quantization handling.
+    :param str model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model.
+    :param str name: The configuration name. Default is ``"qronos"``.
+    :param int block_size: Qronos divides the columns into blocks of size block_size and quantizes each block separately. Default is ``128``.
+    :param bool desc_act: Indicates whether descending activation is used, typically to enhance model performance with quantization. Default is ``True``.
+    :param bool static_groups: Specifies whether the order of groups for quantization are static or can be dynamically adjusted. Default is ``True``. Quark export only supports ``static_groups=True``.
+    :param float alpha: Dampening factor for numerical stability during matrix inversions. Default is ``1e-6``.
+    :param float beta: Stabilisation factor for Cholesky decomposition. Default is ``1e4``.
+
+    Example:
+
+    .. code-block:: python
+
+        from quark.torch.quantization.config.config import QronosConfig
+
+        qronos_config = QronosConfig(
+            inside_layer_modules=[
+                "self_attn.k_proj",
+                "self_attn.v_proj",
+                "self_attn.q_proj",
+                "self_attn.o_proj",
+                "mlp.up_proj",
+                "mlp.gate_proj",
+                "mlp.down_proj"
+            ],
+            model_decoder_layers="model.layers"
+        )
+    """
+
+    inside_layer_modules: list[str]
+    model_decoder_layers: str
+    name: str = "qronos"
+    block_size: int = 128
+    desc_act: bool = True
+    static_groups: bool = True
+    alpha: float = 1e-3
+    beta: float = 1e4
+
+    def __post_init__(self) -> None:
+        if self.desc_act and not self.static_groups:
+            raise ValueError(
+                "AMD Quark does not support using Qronos with `desc_act=True` and `static_groups=False`. Please use `static_groups=True`."
+            )
+
+        if self.block_size <= 0:
+            raise ValueError(f"Number of blocks must be positive, got {self.block_size}.")

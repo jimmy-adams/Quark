@@ -436,6 +436,8 @@ QKV
 QMC
 QMX
 QOperator
+qronos
+Qronos
 qs
 qscheme
 QSchemeType

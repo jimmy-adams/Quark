@@ -40,7 +40,7 @@ The requirements of data loader are divided into two categories:
 **DataLoader required**
 
 * Weight and activation static quantization.
-* Advanced algorithms: SmoothQuant, AWQ and GPTQ.
+* Advanced algorithms: SmoothQuant, AWQ, GPTQ and Qronos.
 
 .. code-block:: python
 

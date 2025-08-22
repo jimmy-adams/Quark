@@ -180,7 +180,7 @@ class ModelQuantizer:
         # Step1: Prepare quantization model for graph mode and eager mode
         model = self._prepare_model(model)
 
-        # Step2[optional]: Apply Advanced quant algo such as gptq/awq ...
+        # Step2[optional]: Apply Advanced quant algo such as gptq, awq, qronos ...
         model = self._apply_advanced_quant_algo(model, dataloader)
 
         # Step3[optional]: Do calibration

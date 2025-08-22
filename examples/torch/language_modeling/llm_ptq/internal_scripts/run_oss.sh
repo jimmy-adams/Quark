@@ -160,6 +160,18 @@ python3 quantize_quark.py --model_dir $MODEL_DIR \
                           # --multi_gpu
 
 echo -n "--------------------------------------------\n"
+echo -n "W UInt4 Per Group Asym with Qronos"
+python3 quantize_quark.py --model_dir $MODEL_DIR \
+                          --output_dir output_dir \
+                          --quant_scheme w_uint4_per_group_asym \
+                          --num_calib_data 128 \
+                          --quant_algo qronos \
+                          --dataset wikitext_for_gptq_benchmark \
+                          --seq_len 2048 \
+                          # --model_export hf_format
+                          # --multi_gpu
+
+echo -n "--------------------------------------------\n"
 echo -n "W UInt4 Per Group Asym with SmoothQuant"
 python3 quantize_quark.py --model_dir $MODEL_DIR \
                           --output_dir output_dir \

@@ -56,7 +56,7 @@ Each Quark workflow (PyTorch and ONNX) possesses its own set of features, data t
 | Pre-Quant          | SmoothQuant                                     | QuaRot / SmoothQuant (Single_GPU/CPU) /       |
 | Optimization       |                                                 | CLE / Bias Correction                         |
 +--------------------+-------------------------------------------------+-----------------------------------------------+
-| Quantization       | AWQ / GPTQ                                      | AdaQuant / AdaRound / GPTQ                    |
+| Quantization       | AWQ / GPTQ / Qronos                             | AdaQuant / AdaRound / GPTQ                    |
 | Algorithm          |                                                 |                                               |
 +--------------------+-------------------------------------------------+-----------------------------------------------+
 | Export Format      | ONNX / Json-safetensors / GGUF(Q4_1)            | N/A                                           |

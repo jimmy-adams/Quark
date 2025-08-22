@@ -78,7 +78,8 @@ declare -a QCONFIG=(\
 "W_UInt4_A_Bfloat16_Per_Group_Asym" \
 "W_UInt4_Per_Group_Asym_with_SmoothQuant" \
 "W_UInt4_Per_Group_Asym_with_GPTQ" \
-"W_UInt4_Per_Group_Asym_with_AWQ"
+"W_UInt4_Per_Group_Asym_with_AWQ" \
+"W_UInt4_Per_Group_Asym_with_Qronos"
 )
 
 # all export cases except quark_format are:
@@ -160,6 +161,8 @@ do
             OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_GPTQ" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
+        elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_Qronos" ]];then
+            OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048"
         elif [[ $cfg == "W_UInt4_Per_Group_Asym_with_SmoothQuant" ]];then
             OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512"
         fi
@@ -250,6 +253,7 @@ NEW_OPT_CFGS=(
 "w_uint4_per_channel_a_int8_per_tensor_with_AWQ"
 "w_uint4_per_channel_asym_with_AWQ"
 "w_uint4_per_channel_asym_with_GPTQ"
+"w_uint4_per_channel_asym_with_Qronos"
 "w_uint4_per_group_a_int8_per_tensor_with_AWQ"
 )
 
@@ -323,6 +327,8 @@ for cfg in ${NEW_OPT_CFGS[@]};do
         OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
     elif [[ $cfg == "w_uint4_per_channel_asym_with_GPTQ" ]]; then
         OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
+    elif [[ $cfg == "w_uint4_per_channel_asym_with_Qronos" ]]; then
+        OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048"
     elif [[ $cfg == "w_uint4_per_group_a_int8_per_tensor_with_AWQ" ]]; then
         OPT_BASIC="--model_dir $MODEL_DIR --quant_scheme w_uint4_per_group_a_int8_per_tensor --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
     fi

@@ -80,6 +80,32 @@ def test_moe_gptq():
     logger.info("MoE GPTQ is checked valid!")
 
 
+def test_moe_qronos():
+    # dataset
+    config_path = "./test_for_torch/configs/moe_model/mixtral"
+    dataloader = get_dataloader(config_path, torch_device)
+
+    # original results
+    config = AutoConfig.from_pretrained(config_path + "/config.json", trust_remote_code=True)
+    model = AutoModelForCausalLM.from_config(config=config, torch_dtype=torch.float16).to(torch_device).eval()
+    logits_original = model(dataloader.dataset).logits
+
+    # algorithm config
+    algo_config = load_quant_algo_config_from_file(config_path + "/qronos_config.json")
+    quant_config = Config(
+        global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*gate"]
+    )
+
+    # apply algorithm
+    quantizer = ModelQuantizer(quant_config)
+    model = quantizer._prepare_model(model)
+    model = quantizer._apply_advanced_quant_algo(model, dataloader)
+
+    # check results
+    logits_smooth = model(dataloader.dataset).logits
+    assert (logits_original - logits_smooth).abs().max().item() < 5e-3
+
+
 def test_moe_awq():
     # dataset
     config_path = "./test_for_torch/configs/moe_model/mixtral"
@@ -172,6 +198,9 @@ def test_moe_smoothquant():
 if __name__ == "__main__":
     # test gptq
     test_moe_gptq()
+
+    # test qronos
+    test_moe_qronos()
 
     # test awq
     test_moe_awq()

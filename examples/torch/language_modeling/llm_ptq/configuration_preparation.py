@@ -7,6 +7,7 @@ import argparse
 import copy
 import os
 import sys
+from pathlib import Path
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from customized_configuration import (
@@ -269,11 +270,20 @@ def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, mode
                 f"GPTQ is only tested with uint4_per_group, w_uint4_per_channel_asym, and w_mxfp4_a_mxfp4 quantization in Quark, be careful to apply GPTQ on {quant_scheme}."
             )
         default_algo_config_file = "models/" + model_type + "/gptq_config.json"
+    elif quant_algo == "qronos":
+        default_algo_config_file = Path("model", model_type, "qronos_config.json")
+
     quant_algo_config_file_path = (
         quant_algo_config_file_path if quant_algo_config_file_path else default_algo_config_file
     )
+
     if os.path.exists(quant_algo_config_file_path):
         algo_config = load_quant_algo_config_from_file(quant_algo_config_file_path)
+    elif quant_algo_config_file_path:
+        raise ValueError(
+            f"The quantization configuration: {quant_algo_config_file_path}, does not exist."
+            "Please ensure this is the correct path."
+        )
     else:
         if quant_algo == "awq":
             algo_config = AWQConfig()
