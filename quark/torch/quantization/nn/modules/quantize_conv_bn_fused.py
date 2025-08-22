@@ -62,7 +62,7 @@ class _ConvBnNd(nn.modules.conv._ConvNd, QuantMixin):
         # TODO haoliang
         self.init_quantizer(quant_config, self.weight.device)
         if bias:
-            self.bias = Parameter(torch.Tensor(out_channels))
+            self.bias: Optional[Parameter] = Parameter(torch.Tensor(out_channels))
         else:
             self.register_parameter('bias', None)
         self.reset_bn_parameters()

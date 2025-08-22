@@ -114,7 +114,7 @@ def gguf_shape(tensor_shape: List[int], gguf_type: GGMLQuantizationType = GGMLQu
     if gguf_type in [
             GGMLQuantizationType.F32,
             GGMLQuantizationType.F16,
-            GGMLQuantizationType.F64,
+            GGMLQuantizationType.F64,  # type: ignore[attr-defined]
             GGMLQuantizationType.BF16  # type: ignore[attr-defined]
     ]:
         return tensor_shape

@@ -19,16 +19,13 @@ if [ "$1" == "clean" ]; then
     exit 0
 fi
 
-echo "Installing pre-commit..."
-pip install pre-commit
-
-pre-commit autoupdate --repo https://github.com/pre-commit/pre-commit-hooks
-
 echo "Pre-commit version:"
 pre-commit --version
-
 
 echo "Running pre-commit on all files..."
 pre-commit run --all-files --show-diff-on-failure
 
 echo "Pre-commit setup and check complete."
+
+echo "Running mypy on all files..."
+mypy quark
