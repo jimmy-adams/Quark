@@ -258,7 +258,7 @@ class ModelWriter(ABC):
             raise ImportError(
                 "The `transformers` library is required to run `ModelWriter.get_vocab_base`, but the library was not found in the current environment. Please install Transformers library (`pip install transformers`)."
             )
-        tokenizer = AutoTokenizer.from_pretrained(self.tokenizer_dir)
+        tokenizer = AutoTokenizer.from_pretrained(self.tokenizer_dir)  # type: ignore
         vocab_size = int(self.hparams.get("vocab_size", len(tokenizer.vocab)))
         assert max(tokenizer.vocab.values()) < vocab_size
 

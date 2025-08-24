@@ -78,16 +78,19 @@ set_conda_for_regression() {
     fi
 
     export HOME=${workspace_root_dir}
-    quark_env_name="quark_reg_py${python_version//./}_onnxruntime1201_torch251"
+    quark_env_name="quark_reg_py${python_version//./}_onnxruntime1220_torch271"
     conda create --override-channels -c conda-forge -y -n ${quark_env_name} python=${python_version}
     conda init
     source ~/.bashrc
     conda activate ${quark_env_name}
-    pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
+
+    pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/rocm6.2.4
     pip install -r ${workspace_root_dir}/requirements.txt
     pip install -r ${workspace_root_dir}/test/requirements.txt
     pip install setuptools wheel
-    pip install transformers==4.51.0
+    pip uninstall -y transformers
+    pip install transformers==4.55.0
+
     # torch ver 2.5.1 test onnx cpu need this package
     conda install --override-channels -c conda-forge -y 'libstdcxx-ng>=12.2.0'
 }
@@ -144,7 +147,7 @@ turn_results_to_htmls() {
 verify_envs
 cd ${workspace_root_dir}
 del_torch_in_requirements
-set_conda_for_regression 3.10 ${workspace_root_dir}
+set_conda_for_regression ${python_version} ${workspace_root_dir}
 if [[ -n "${TEST_FROM_SOURCE}" && ("${TEST_FROM_SOURCE}" == "1" || "${TEST_FROM_SOURCE,,}" == "true" || "${TEST_FROM_SOURCE,,}" == "yes") ]]; then
     install_quark_from_current_src "false" ${workspace_root_dir}
 else
