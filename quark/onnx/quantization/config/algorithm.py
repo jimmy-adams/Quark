@@ -7,6 +7,10 @@
 from abc import ABC
 from typing import Any, Dict, List, Optional, Tuple
 
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
+
 
 class AlgoConfig(ABC):
     def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
@@ -83,7 +87,7 @@ class CLEConfig(AlgoConfig):
         self,
         name: str = "cle",
         cle_balance_method: str = "max",
-        cle_steps: int = -1,
+        cle_steps: int = 1,
         cle_weight_threshold: float = 0.5,
         cle_scale_append_bias: bool = True,
         cle_scale_use_threshold: bool = True,
@@ -306,13 +310,31 @@ class AutoMixprecisionConfig(AlgoConfig):
         if "TargetOpType" not in extra_options["AutoMixprecision"]:
             auto_mixprecision_config["AutoMixprecision"]["TargetOpType"] = self.target_op_type
         if "TargetQuantType" not in extra_options["AutoMixprecision"]:
-            auto_mixprecision_config["AutoMixprecision"]["TargetQuantType"] = self.target_quant_type
+            if self.target_quant_type is not None:
+                auto_mixprecision_config["AutoMixprecision"]["TargetQuantType"] = self.target_quant_type.map_onnx_format
+            else:
+                auto_mixprecision_config["AutoMixprecision"]["TargetQuantType"] = self.target_quant_type
         if "ActTargetQuantType" not in extra_options["AutoMixprecision"]:
-            auto_mixprecision_config["AutoMixprecision"]["ActTargetQuantType"] = self.act_target_quant_type
+            if self.act_target_quant_type is not None:
+                auto_mixprecision_config["AutoMixprecision"]["ActTargetQuantType"] = (
+                    self.act_target_quant_type.map_onnx_format
+                )
+            else:
+                auto_mixprecision_config["AutoMixprecision"]["ActTargetQuantType"] = self.act_target_quant_type
         if "WeightTargetQuantType" not in extra_options["AutoMixprecision"]:
-            auto_mixprecision_config["AutoMixprecision"]["WeightTargetQuantType"] = self.weight_target_quant_type
+            if self.weight_target_quant_type is not None:
+                auto_mixprecision_config["AutoMixprecision"]["WeightTargetQuantType"] = (
+                    self.weight_target_quant_type.map_onnx_format
+                )
+            else:
+                auto_mixprecision_config["AutoMixprecision"]["WeightTargetQuantType"] = self.weight_target_quant_type
         if "BiasTargetQuantType" not in extra_options["AutoMixprecision"]:
-            auto_mixprecision_config["AutoMixprecision"]["BiasTargetQuantType"] = self.bias_target_quant_type
+            if self.bias_target_quant_type is not None:
+                auto_mixprecision_config["AutoMixprecision"]["BiasTargetQuantType"] = (
+                    self.bias_target_quant_type.map_onnx_format
+                )
+            else:
+                auto_mixprecision_config["AutoMixprecision"]["BiasTargetQuantType"] = self.bias_target_quant_type
         if "DualQuantNodes" not in extra_options["AutoMixprecision"]:
             auto_mixprecision_config["AutoMixprecision"]["DualQuantNodes"] = self.dual_quant_nodes
         if "OutputIndex" not in extra_options["AutoMixprecision"]:
@@ -723,3 +745,17 @@ class QuarotConfig(AlgoConfig):
 
 def _algo_flag(algorithms: list[AlgoConfig], algo_config: type[AlgoConfig]) -> bool:
     return any(isinstance(algo, algo_config) for algo in algorithms)
+
+
+def _resolove_algo_conflict(algorithms: list[AlgoConfig]) -> list[AlgoConfig]:
+    new_algorithms = set()
+    ada_count = 0
+    for algo in algorithms:
+        if isinstance(algo, AdaRoundConfig) or isinstance(algo, AdaQuantConfig):
+            ada_count += 1
+        if ada_count >= 2:
+            logger.warning(f"Only one of the AdaRound and AdaQuant can be selected. {algo.name} has been removed.")  # type: ignore
+            ada_count -= 1
+            continue
+        new_algorithms.add(algo)
+    return list(new_algorithms)

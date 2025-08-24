@@ -11,7 +11,8 @@ from onnxruntime.quantization.quant_utils import QuantFormat, QuantType
 
 from quark.onnx.calibration import PowerOfTwoMethod
 from quark.onnx.quant_utils import ExtendedQuantFormat, ExtendedQuantType
-from quark.onnx.quantization.config.config import QuantizationConfig
+
+from . import QuantizationConfig
 
 DEFAULT_ADAROUND_PARAMS = {
     "DataSize": 1000,

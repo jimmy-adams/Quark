@@ -93,13 +93,11 @@ While Quark ONNX provides a granular API to handle diverse quantization scenario
 
 .. code-block:: python
 
-    from quark.onnx.quantization.config.config import Config
-    from quark.onnx.quantization.config.custom_config import get_default_config
+    from quark.onnx.quantization.config import QConfig
 
     # Set up quantization with a specified configuration
     # For example, use "A8W8" for Ryzen AI INT8 quantization
-    a8w8_config = get_default_config("A8W8")
-    quantization_config = Config(global_quant_config=a8w8_config )
+    quantization_config = QConfig.get_default_config("A8W8")
 
 .. note::
 

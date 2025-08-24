@@ -2,7 +2,6 @@
 # Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import copy
 import os
 import re
 from argparse import ArgumentParser, Namespace
@@ -14,8 +13,33 @@ import onnx
 from onnxruntime.quantization import CalibrationDataReader
 
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.config import Config
-from quark.onnx.quantization.config.custom_config import get_default_config
+from quark.onnx.quantization.config.algorithm import AdaQuantConfig, AdaRoundConfig, CLEConfig
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import (
+    BFloat16Spec,
+    BFP16Spec,
+    CalibMethod,
+    Int8Spec,
+    Int16Spec,
+    QLayerConfig,
+    XInt8Spec,
+)
+
+activation_spec_dict = {
+    "XINT8": XInt8Spec(),
+    "A8W8": Int8Spec(),
+    "A16W8": Int16Spec(),
+    "BF16": BFloat16Spec(),
+    "BFP16": BFP16Spec(),
+}
+weight_spec_dict = {
+    "XINT8": XInt8Spec(),
+    "A8W8": Int8Spec(),
+    "A16W8": Int8Spec(),
+    "BF16": BFloat16Spec(),
+    "BFP16": BFP16Spec(),
+}
+
 
 DEFAULT_ADAROUND_PARAMS = {
     "DataSize": 1000,
@@ -133,32 +157,86 @@ def parse_args() -> Namespace:
 
 
 def main(args: Namespace) -> None:
-    quant_config = get_default_config(args.config)
-    config_copy = copy.deepcopy(quant_config)
-    config_copy.use_external_data_format = args.save_as_external_data
+    activation_spec = activation_spec_dict[args.config]
+    weight_spec = weight_spec_dict[args.config]
+    algo_confs = [CLEConfig()]
+
+    exclude_info = []
     if args.exclude_nodes:
         exclude_nodes = args.exclude_nodes.split(";")
         exclude_nodes = [node_name.strip() for node_name in exclude_nodes]
-        config_copy.nodes_to_exclude = exclude_nodes
+        exclude_info += exclude_nodes
     if args.exclude_subgraphs:
         exclude_subgraphs = parse_subgraphs_list(args.exclude_subgraphs)
-        config_copy.subgraphs_to_exclude = exclude_subgraphs
-    if args.cle:
-        config_copy.include_cle = True
-    if args.adaround or args.adaquant:
-        config_copy.include_fast_ft = True
-        if args.adaround:
-            config_copy.extra_options["FastFinetune"] = DEFAULT_ADAROUND_PARAMS
-        if args.adaquant:
-            config_copy.extra_options["FastFinetune"] = DEFAULT_ADAQUANT_PARAMS
-        if args.learning_rate:
-            config_copy.extra_options["FastFinetune"]["LearningRate"] = args.learning_rate
-        if args.num_iters:
-            config_copy.extra_options["FastFinetune"]["NumIterations"] = args.num_iters
+        exclude_info += exclude_subgraphs
+
+    if args.config == "XINT8":
+        enable_npucnn = True
+    else:
+        enable_npucnn = False
+        activation_spec.set_calibration_method(CalibMethod.MinMax)
+        weight_spec.set_calibration_method(CalibMethod.MinMax)
+
+    if args.learning_rate:
+        lr = args.learning_rate
+    else:
+        if args.adround:
+            lr = DEFAULT_ADAROUND_PARAMS["LearningRate"]
+        elif args.adaquant:
+            lr = DEFAULT_ADAQUANT_PARAMS["LearningRate"]
+
+    if args.num_iters:
+        num_iter = args.num_iters
+    else:
+        if args.adround:
+            num_iter = DEFAULT_ADAROUND_PARAMS["NumIterations"]
+        elif args.adaquant:
+            num_iter = DEFAULT_ADAQUANT_PARAMS["NumIterations"]
+
+    if args.adaround:
+        adaround_algo = AdaRoundConfig(
+            data_size=DEFAULT_ADAROUND_PARAMS["DataSize"],
+            batch_size=DEFAULT_ADAROUND_PARAMS["BatchSize"],
+            num_iterations=num_iter,
+            learning_rate=lr,
+            early_stop=DEFAULT_ADAROUND_PARAMS["EarlyStop"],
+        )
+        algo_confs.append(adaround_algo)
+
+    if args.adaquant:
+        adaround_algo = AdaQuantConfig(
+            data_size=DEFAULT_ADAQUANT_PARAMS["DataSize"],
+            batch_size=DEFAULT_ADAQUANT_PARAMS["BatchSize"],
+            num_iterations=num_iter,
+            learning_rate=lr,
+            early_stop=DEFAULT_ADAQUANT_PARAMS["EarlyStop"],
+        )
+        algo_confs.append(adaround_algo)
+
+    extra_info = {}
+    if args.config == "A8W8":
+        extra_info = {"EnableNPUCnn": enable_npucnn, "AlignSlice": False, "FoldRelu": True, "AlignConcat": True}
+    if args.config == "A16W8":
+        extra_info = {
+            "EnableNPUCnn": enable_npucnn,
+            "AlignSlice": False,
+            "FoldRelu": True,
+            "AlignConcat": True,
+            "AlignEltwiseQuantType": True,
+        }
+    if args.config == "BF16":
+        extra_info = {"EnableNPUCnn": enable_npucnn, "QuantizeAllOpTypes": True, "ForceQuantizeNoInputCheck": True}
+
+    quant_config = QConfig(
+        global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
+        algo_config=algo_confs,
+        use_external_data_format=args.save_as_external_data,
+        exclude=exclude_info,
+        **extra_info,
+    )
 
     model_input_name = get_model_input_name(args.input_model_path)
     calib_datareader = ImageDataReader(args.calib_data_path, model_input_name)
-    quant_config = Config(global_quant_config=config_copy)
     quantizer = ModelQuantizer(quant_config)
     quantizer.quantize_model(args.input_model_path, args.output_model_path, calib_datareader)
 

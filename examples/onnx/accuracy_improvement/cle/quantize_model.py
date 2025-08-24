@@ -7,13 +7,13 @@ import sys
 
 sys.path.append("..")
 import argparse
-import copy
 
-from onnxruntime.quantization.calibrate import CalibrationMethod
 from utils.onnx_validate import load_loader
 
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx.quantization.config.algorithm import CLEConfig
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import CalibMethod, Int8Spec, QLayerConfig
 
 
 class CalibrationDataReader:
@@ -47,11 +47,22 @@ def main(args: argparse.Namespace) -> None:
         dr = CalibrationDataReader(data_loader)
 
     # Get quantization configuration
-    quant_config = get_default_config(args.config)
-    config_copy = copy.deepcopy(quant_config)
-    config_copy.calibrate_method = CalibrationMethod.MinMax
-    config_copy.include_cle = args.include_cle
-    config = Config(global_quant_config=config_copy)
+    if args.include_cle:
+        algo_config = [CLEConfig(cle_steps=1, cle_total_layer_diff_threshold=2e-7)]
+    else:
+        algo_config = []
+    activation_spec = Int8Spec()
+    weight_spec = Int8Spec()
+    activation_spec.set_symmetric(False)
+    activation_spec.set_calibration_method(CalibMethod.MinMax)
+    weight_spec.set_calibration_method(CalibMethod.MinMax)
+    config = QConfig(
+        global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
+        algo_config=algo_config,
+        AlignSlice=False,
+        FoldRelu=True,
+        AlignConcat=True,
+    )
     print(f"The configuration for quantization is {config}")
 
     # Create an ONNX quantizer
@@ -81,13 +92,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "--workers", help="Number of worker threads used during calib data loading.", type=int, default=1
     )
-    parser.add_argument(
-        "--device",
-        help="The device type of executive provider, it can be set to 'cpu', 'rocm' or 'cuda'",
-        type=str,
-        default="cpu",
-    )
-    parser.add_argument("--config", help="The configuration for quantization", type=str, default="S8S8_AAWS")
 
     args = parser.parse_args()
 

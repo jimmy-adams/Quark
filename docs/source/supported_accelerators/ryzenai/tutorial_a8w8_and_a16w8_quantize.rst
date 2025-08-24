@@ -32,8 +32,8 @@ As the Figure 1 shows, you can refer to codes below:
 
 .. code-block:: python
 
-   from onnxruntime.quantization.calibrate import CalibrationDataReader
-   from quark.onnx.quantization.config import Config, get_default_config
+
+   from quark.onnx.quantization.config import QConfig
    from quark.onnx import ModelQuantizer
 
     # Define model paths
@@ -71,8 +71,7 @@ As the Figure 1 shows, you can refer to codes below:
 
     # Set up quantization with a specified configuration
     # For example, use "A8W8" for Ryzen AI A8W8 quantization
-    quant_config = get_default_config("A8W8") # Replace "A8W8" with "A16W8"
-    quantization_config = Config(global_quant_config=quant_config )
+    quantization_config = QConfig.get_default_config("A8W8")
     quantizer = ModelQuantizer(quantization_config)
 
     # Quantize the ONNX model and save to specified path
@@ -132,30 +131,20 @@ If the accuracy of A8W8/A16W8 quantized model can not meet your target, you can 
 
 .. code:: python
 
-   from quark.onnx import ModelQuantizer, QuantType, QuantFormat, ExtendedQuantFormat, ExtendedQuantType
-   from onnxruntime.quantization.calibrate import CalibrationMethod
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+   from quark.onnx.quantization.config.spec import QLayerConfig, Int8Spec, CalibMethod
+   from quark.onnx.quantization.config.algorithm import CLEConfig, AdaRoundConfig, AdaQuantConfig
 
-   quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
-                                     quant_format=ExtendedQuantFormat.QDQ,
-                                     activation_type=QuantType.QInt8, # Replace with "activation_type=ExtendedQuantType.QInt16," when using A16W8
-                                     weight_type=QuantType.QInt8,
-                                     include_fast_ft=True,
-                                     extra_options={
-                                         'ActivationSymmetric': True,
-                                         'AlignSlice': False,
-                                         'FoldRelu': True,
-                                         'AlignConcat': True,
-                                         'AlignEltwiseQuantType': True,
-                                         'FastFinetune': {
-                                             'NumIterations': 1000,
-                                             'LearningRate': 0.1,
-                                             'OptimAlgorithm': 'adaround',
-                                         }
-                                      }
-                                     )
-
-   config = Config(global_quant_config=quant_config)
+   activation_spec = Int8Spec(calibration_method=CalibMethod.MinMax)  # Replace with Int16Spec when using A16W8
+   weight_spec = Int8Spec(calibration_method=CalibMethod.MinMax)
+   algo_conf = [CLEConfig(), AdaRoundConfig(num_iterations=1000, learning_rate=0.1)]
+   extra_info = {
+    'ActivationSymmetric': True,
+    'AlignSlice': False,
+    'FoldRelu': True,
+    'AlignConcat': True,
+    'AlignEltwiseQuantType': True,
+    }
+    config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, **extra_info)
 
    quantizer = ModelQuantizer(config)
 
@@ -165,30 +154,20 @@ If the accuracy of A8W8/A16W8 quantized model can not meet your target, you can 
 
 .. code:: python
 
-   from quark.onnx import ModelQuantizer, QuantType, ExtendedQuantFormat, ExtendedQuantType
-   from onnxruntime.quantization.calibrate import CalibrationMethod
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+   from quark.onnx.quantization.config.spec import QLayerConfig, Int8Spec, CalibMethod
+   from quark.onnx.quantization.config.algorithm import CLEConfig, AdaRoundConfig, AdaQuantConfig
 
-   quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
-                                     quant_format=ExtendedQuantFormat.QDQ,
-                                     activation_type=QuantType.QInt8, # Replace with "activation_type=ExtendedQuantType.QInt16," when using A16W8
-                                     weight_type=QuantType.QInt8,
-                                     include_fast_ft=True,
-                                     extra_options={
-                                         'ActivationSymmetric': True,
-                                         'AlignSlice': False,
-                                         'FoldRelu': True,
-                                         'AlignConcat': True,
-                                         'AlignEltwiseQuantType': True,
-                                         'FastFinetune': {
-                                             'NumIterations': 1000,
-                                             'LearningRate': 1e-6,
-                                             'OptimAlgorithm': 'adaquant',
-                                         }
-                                      }
-                                     )
-
-   config = Config(global_quant_config=quant_config)
+   activation_spec = Int8Spec(calibration_method=CalibMethod.MinMax) # Replace with Int16Spec when using A16W8
+   weight_spec = Int8Spec(calibration_method=CalibMethod.MinMax)
+   algo_conf = [CLEConfig(), AdaQuantConfig(num_iterations=1000, learning_rate=1e-6)]
+   extra_info = {
+    'ActivationSymmetric': True,
+    'AlignSlice': False,
+    'FoldRelu': True,
+    'AlignConcat': True,
+    'AlignEltwiseQuantType': True,
+    }
+    config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, **extra_info)
 
    quantizer = ModelQuantizer(config)
 

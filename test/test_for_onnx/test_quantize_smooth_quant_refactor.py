@@ -11,8 +11,8 @@ from testing_utils import prepare_model_vit
 
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization import SmoothQuantConfig
-from quark.onnx.quantization.config.config import Config
-from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import Int8Spec, QLayerConfig
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(
@@ -43,16 +43,16 @@ input_tensor = np.array(
 output_tensor = np.array(
     [
         [
-            0.14102472,
-            0.72527003,
-            -0.7118391,
-            -0.78570914,
-            0.26861852,
-            0.42978963,
-            0.11416287,
-            0.8864411,
-            -0.17460203,
-            -0.7454164,
+            0.13442068,
+            0.7074772,
+            -0.6791781,
+            -0.77822495,
+            0.27591613,
+            0.49523407,
+            0.0778225,
+            0.85604745,
+            -0.07074773,
+            -0.72870153,
         ]
     ]
 ).astype(np.float32)
@@ -77,13 +77,11 @@ class DataReader(CalibrationDataReader):
 
 
 def prepare_config():
-    quant_config = Config(global_quant_config=U8S8_AAWS_CONFIG)
-    return quant_config
-
-
-def prepare_algo_config():
     smooth_quant_algo = SmoothQuantConfig(alpha=0.8)
-    return [smooth_quant_algo]
+    quant_config = QConfig(
+        global_config=QLayerConfig(activation=Int8Spec(), weight=Int8Spec()), algo_config=[smooth_quant_algo]
+    )
+    return quant_config
 
 
 def prepare_data():
@@ -96,8 +94,8 @@ def prepare_quantizer(quant_config):
     return quantizer
 
 
-def quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config):
-    quantizer.quantize_model(input_model_path, output_model_path, data_reader, algorithms=algo_config)
+def quantize_static(quantizer, input_model_path, output_model_path, data_reader):
+    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
     print("Quantized the ONNX model and saved it at:", output_model_path)
     return output_model_path
 
@@ -119,9 +117,8 @@ def tensor_quantize_smooth_quant(output_dir):
     input_model_path, output_model_path = prepare_model_vit(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config()
-    algo_config = prepare_algo_config()
     quantizer = prepare_quantizer(quant_config)
-    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
     return output
 

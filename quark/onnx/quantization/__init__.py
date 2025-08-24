@@ -4,8 +4,9 @@
 #
 
 from .config.algorithm import AlgoConfig, SmoothQuantConfig, CLEConfig, BiasCorrectionConfig, GPTQConfig, AutoMixprecisionConfig, AdaRoundConfig, AdaQuantConfig, QuarotConfig, _algo_flag
+from .config.config import QConfig
 
 __all__ = [
     "AlgoConfig", "SmoothQuantConfig", "CLEConfig", "BiasCorrectionConfig", "GPTQConfig", "AutoMixprecisionConfig",
-    "AdaRoundConfig", "AdaQuantConfig", "QuarotConfig", "_algo_flag"
+    "AdaRoundConfig", "AdaQuantConfig", "QuarotConfig", "_algo_flag", "QConfig"
 ]

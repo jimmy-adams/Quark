@@ -2,7 +2,6 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import copy
 import unittest
 from pathlib import Path
 
@@ -14,8 +13,9 @@ from onnxruntime.quantization import CalibrationDataReader
 
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization import CLEConfig
-from quark.onnx.quantization.config.config import Config
-from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.data_type import Int16
+from quark.onnx.quantization.config.spec import QLayerConfig, XInt8Spec
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(
@@ -43,7 +43,7 @@ input_tensor = np.array(
     ]
 ).astype(np.float32)
 
-output_golden = np.array([[-0.46227282]], dtype=np.float32)
+output_golden = np.array([[-0.46404064]], dtype=np.float32)
 
 
 class DataReader(CalibrationDataReader):
@@ -103,15 +103,16 @@ def prepare_model(output_dir):
 
 
 def prepare_config():
-    config_copy = copy.deepcopy(U8S8_AAWS_CONFIG)
-    config_copy.extra_options["ReplaceClip6Relu"] = True
-    quant_config = Config(global_quant_config=config_copy)
-    return quant_config
-
-
-def prepare_algo_config():
     cle_algo = CLEConfig(cle_steps=2)
-    return [cle_algo]
+    quant_config = QConfig(
+        global_config=QLayerConfig(activation=XInt8Spec(), weight=XInt8Spec()),
+        specific_layer_config={Int16: ["/conv1/Conv", "/conv2/Conv"]},
+        layer_type_config={None: ["Gemm"]},
+        algo_config=[cle_algo],
+        SimplifyModel=False,
+        Int32Bias=False,
+    )
+    return quant_config
 
 
 def prepare_data():
@@ -124,8 +125,8 @@ def prepare_quantizer(quant_config):
     return quantizer
 
 
-def quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config):
-    quantizer.quantize_model(input_model_path, output_model_path, data_reader, algorithms=algo_config)
+def quantize_static(quantizer, input_model_path, output_model_path, data_reader):
+    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
     print("Quantized the ONNX model and saved it at:", output_model_path)
     return output_model_path
 
@@ -144,9 +145,8 @@ def tensor_quantize(output_dir):
     input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config()
-    algo_config = prepare_algo_config()
     quantizer = prepare_quantizer(quant_config)
-    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
     return output
 

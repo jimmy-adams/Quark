@@ -2,7 +2,6 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import copy
 import json
 import unittest
 
@@ -16,8 +15,8 @@ from onnxruntime.quantization import CalibrationDataReader
 from quark.onnx import ModelQuantizer
 from quark.onnx.quant_utils import is_ort_version_below
 from quark.onnx.quantization import QuarotConfig
-from quark.onnx.quantization.config.config import Config
-from quark.onnx.quantization.config.custom_config import INT8_TRANSFORMER_DEFAULT_CONFIG
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import Int8Spec, QLayerConfig
 
 input_tensor = np.array(
     [
@@ -193,29 +192,22 @@ def dump_roatation_config(rconfig_path, gen_type="correct"):
 
 
 def prepare_config(gen_type="correct", use_rconfig=True, use_random_had=False):
-    config_copy = copy.deepcopy(INT8_TRANSFORMER_DEFAULT_CONFIG)
+    rconfig_path = "dm_tmp_rconfig.json"
+    dump_roatation_config(rconfig_path, gen_type)
+    if use_rconfig:
+        quarot_algo = [QuarotConfig(r_matrix_dim=mlp_dim, use_random_had=use_random_had, r_config_path=rconfig_path)]
+    else:
+        quarot_algo = [QuarotConfig(r_matrix_dim=mlp_dim, use_random_had=use_random_had)]
+    quant_config = QConfig(
+        global_config=QLayerConfig(activation=Int8Spec(), weight=Int8Spec()),
+        layer_type_config={None: ["LayerNormalization", "Mul", "Add"]},
+        algo_config=quarot_algo,
+        ActivationSymmetric=True,
+        SimplifyModel=False,
+        OptimizeModel=False,
+    )
 
-    config_copy.include_rotation = True  # -----------
-
-    quarot_algo = []
-
-    if config_copy.include_rotation:
-        rconfig_path = "dm_tmp_rconfig.json"
-        dump_roatation_config(rconfig_path, gen_type)
-        if use_rconfig:
-            quarot_algo = [
-                QuarotConfig(r_matrix_dim=mlp_dim, use_random_had=use_random_had, r_config_path=rconfig_path)
-            ]
-        else:
-            quarot_algo = [QuarotConfig(r_matrix_dim=mlp_dim, use_random_had=use_random_had)]
-        config_copy.extra_options["ActivationSymmetric"] = True
-
-    config_copy.extra_options["SimplifyModel"] = False
-    config_copy.optimize_model = False
-
-    quant_config = Config(global_quant_config=config_copy)
-
-    return quant_config, quarot_algo
+    return quant_config
 
 
 def prepare_data():
@@ -228,8 +220,8 @@ def prepare_quantizer(quant_config):
     return quantizer
 
 
-def quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config):
-    quantizer.quantize_model(input_model_path, output_model_path, data_reader, algorithms=algo_config)
+def quantize_static(quantizer, input_model_path, output_model_path, data_reader):
+    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
     print("Quantized the ONNX model and saved it at:", output_model_path)
     return output_model_path
 
@@ -247,9 +239,9 @@ def infer_quantized_model(quantized_model_path):
 def tensor_quantize_rotation(gen_type="correct", use_rconfig=True, use_random_had=False):
     input_model_path, output_model_path = prepare_model(gen_type)
     data_reader = prepare_data()
-    quant_config, algo_config = prepare_config(gen_type, use_rconfig, use_random_had)
+    quant_config = prepare_config(gen_type, use_rconfig, use_random_had)
     quantizer = prepare_quantizer(quant_config)
-    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
     return output
 
@@ -257,9 +249,9 @@ def tensor_quantize_rotation(gen_type="correct", use_rconfig=True, use_random_ha
 def tensor_quantize_rotation_abnormal1():
     input_model_path, output_model_path = prepare_model()
     data_reader = prepare_data()
-    quant_config, algo_config = prepare_config(use_rconfig=False)
+    quant_config = prepare_config(use_rconfig=False)
     quantizer = prepare_quantizer(quant_config)
-    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
     return output
 
@@ -267,9 +259,9 @@ def tensor_quantize_rotation_abnormal1():
 def tensor_quantize_rotation_abnormal2():
     input_model_path, output_model_path = prepare_model()
     data_reader = prepare_data()
-    quant_config, algo_config = prepare_config(use_random_had=True)
+    quant_config = prepare_config(use_random_had=True)
     quantizer = prepare_quantizer(quant_config)
-    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
     return output
 
@@ -277,9 +269,9 @@ def tensor_quantize_rotation_abnormal2():
 def tensor_quantize_rotation_abnormal3():
     input_model_path, output_model_path = prepare_model()
     data_reader = prepare_data()
-    quant_config, algo_config = prepare_config(gen_type="wrong_node_name")
+    quant_config = prepare_config(gen_type="wrong_node_name")
     quantizer = prepare_quantizer(quant_config)
-    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
     return output
 

@@ -3,6 +3,7 @@ AAWS
 acc
 AccTarget
 AccuracyLevel
+activaiton
 ActivationBitWidth
 ActivationScaled
 ActivationSymmetric
@@ -10,9 +11,11 @@ ActOrder
 ActTargetQuantType
 adaquant
 AdaQuant
+AdaQuantConfig
 ADAQUANT
 adaround
 AdaRound
+AdaRoundConfig
 ADAROUND
 AddQDQPairToWeight
 AdjustBiasScale
@@ -26,6 +29,7 @@ AES
 AGGR
 ai
 algo
+AlgoConfig
 AlignConcat
 AlignEltwiseQuantType
 AlignPad
@@ -37,6 +41,7 @@ amd
 apis
 APL
 APL's
+appliable
 args
 arXiv
 asym
@@ -59,6 +64,7 @@ awq
 AWQConfig
 AwqProcessor
 Baalen
+BatchNorm
 BatchNormalization
 BatchSize
 BF
@@ -82,6 +88,7 @@ Brevitas
 bysource
 calib
 CalibDataSize
+CalibMethod
 CalibMovingAverage
 CalibMovingAverageConstant
 CalibOptimizeMem
@@ -96,6 +103,7 @@ CFG
 chatglm
 ChatGLM
 cle
+CLEConfig
 CLEScaleAppendBias
 CLESteps
 CLETotalLayerDiffThreshold
@@ -106,6 +114,7 @@ CohereForAI
 concat
 Concat
 conda
+conf
 configs
 const
 contrib
@@ -116,8 +125,10 @@ ConvertAvgPoolToDPUVersion
 ConvertBNToConv
 ConvertClipToDPUVersion
 ConvertClipToRelu
+ConvertFP
 ConvertHardSigmoidToDPUVersion
 ConvertLeakyReluToDPUVersion
+ConvertNCHWToNHWC
 ConvertOpsetVersion
 ConvertReduceMeanToDPUVersion
 ConvertReduceMeanToGlobalAvgPool
@@ -133,6 +144,7 @@ cpu
 CPUExecutionProvider
 CrossLayerEqualization
 crypto
+CryptoMode
 cuda
 CUDAExecutionProvider
 customizable
@@ -145,12 +157,14 @@ DataSize
 DataType
 DataTypeSpec
 dbrx
+DebugMode
 Deci
 DedicatedQDQPair
 deepseek
 DeepSeek
 densenet
 Deprecations
+depthwise
 dequant
 dequantization
 dequantize
@@ -193,6 +207,7 @@ EvalMetrics
 EvaluateFunction
 ExcludeIndices
 exe
+ExecutionProviders
 ExporterConfig
 ExtendedCalibrationMethod
 ExtendedDequantizeLinear
@@ -201,6 +216,7 @@ ExtendedLSTM
 ExtendedQuantFormat
 ExtendedQuantizeLinear
 ExtendedQuantType
+ExtraOpTypesToQuantize
 facebook
 FakeQuantize
 faq
@@ -252,6 +268,7 @@ html
 HuggingFace
 HW
 hyperparameters
+IgnoreWarnings
 iGPU
 ImageDataReader
 Imagenet
@@ -274,9 +291,11 @@ jupyter
 Kimi
 Kligys
 KV
+kwargs
 layernorm
 LayerNorm
 LayerWiseMethod
+LayerwisePercentile
 LayerWisePercentile
 Leaderboard
 LeakyRelu
@@ -289,10 +308,12 @@ llm
 LLMTemplate
 lm
 LogPeriod
+LogSeverityLevel
 LRAdjust
 LSQ
 LWPMetric
 mae
+matmul
 Matmul
 MatMul
 MatMulConstBOnly
@@ -301,6 +322,7 @@ MatMulNBitsParams
 MaxLoopNum
 maxpool
 md
+mem
 MemOptLevel
 Microexponents
 MicroeXponents
@@ -321,6 +343,7 @@ MixedPrecisionTensor
 Mixtral
 mlp
 Mobilenet
+MobileNet
 ModelExporter
 ModelImporter
 ModelProto
@@ -377,10 +400,13 @@ onnxsim
 OOM
 operatons
 opset
+optim
 OptimAlgorithm
 OptimDevice
+OptimizeModel
 OpType
 OpTypesToExcludeOutputQuantization
+OpTypesToQuantize
 oss
 ort
 ORT
@@ -389,6 +415,7 @@ OutputIndex
 OutputQDQ
 overfitting
 params
+pec
 PerBlockBFPObserver
 PerBlockMXObserver
 PercDamp
@@ -403,12 +430,14 @@ PerTensorSpec
 PlaceholderObserver
 png
 pointwise
+PowerOf
 PowerOfTwoMethod
 PPL
 pred
 preds
 PRelu
 pretrained
+PrintSummary
 proj
 proto
 PSNR
@@ -425,6 +454,7 @@ Pytorch's
 QAT
 QBFloat
 QBFP
+QConfig
 qdq
 QDQ
 QDQOpTypePerChannelSupportToAxis
@@ -435,6 +465,7 @@ QK
 QKV
 QMC
 QMX
+QLayerConfig
 QOperator
 qronos
 Qronos
@@ -442,10 +473,14 @@ qs
 qscheme
 QSchemeType
 QServer
+QTensorConfig
+QTensorConfigs
 quant
 Quant
 QuantConv
+QuantGranularity
 QuantFormat
+quantizaiton
 QuantizationConfig
 QuantizationMode
 quantization's
@@ -506,6 +541,7 @@ ScaleType
 SDXL
 SelectiveUpdate
 SessionOptions
+ShuffleNet
 SimplifyModel
 SimulateDPU
 SmoothAlpha
@@ -547,6 +583,7 @@ TmpDir
 toc
 toctree
 TODO
+ToFP
 toolkits
 TPE
 TQT
@@ -597,6 +634,7 @@ WithClip
 WSL
 xint
 Xint
+XInt
 XINT
 YOLO
 yolov

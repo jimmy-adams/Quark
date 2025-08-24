@@ -24,8 +24,8 @@ As the Figure 1 shows, you can refer to codes below:
 
 .. code-block:: python
 
-   from onnxruntime.quantization.calibrate import CalibrationDataReader
-   from quark.onnx.quantization.config import Config, get_default_config
+
+   from quark.onnx.quantization.config import QConfig
    from quark.onnx import ModelQuantizer
 
     # Define model paths
@@ -63,8 +63,7 @@ As the Figure 1 shows, you can refer to codes below:
 
     # Set up quantization with a specified configuration
     # For example, use "XINT8" for Ryzen AI INT8 quantization
-    quant_config = get_default_config("XINT8")
-    quantization_config = Config(global_quant_config=quant_config )
+    quantization_config = QConfig.get_default_config("XINT8")
     quantizer = ModelQuantizer(quantization_config)
 
     # Quantize the ONNX model and save to specified path
@@ -124,8 +123,7 @@ If the accuracy of xint8 quantized model can not meet your target, you can impro
 
 .. code-block:: python
 
-   quant_config = get_default_config("XINT8_ADAROUND_CONFIG")
-   config = Config(global_quant_config=quant_config)
+   quantization_config = QConfig.get_default_config("XINT8_ADAROUND_CONFIG")
 
    quantizer = ModelQuantizer(config)
 
@@ -135,8 +133,7 @@ If the accuracy of xint8 quantized model can not meet your target, you can impro
 
 .. code-block:: python
 
-   quant_config = get_default_config("XINT8_ADAQUANT_CONFIG")
-   config = Config(global_quant_config=quant_config)
+   quantization_config = QConfig.get_default_config("XINT8_ADAQUANT_CONFIG")
 
    quantizer = ModelQuantizer(config)
 

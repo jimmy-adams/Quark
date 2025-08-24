@@ -542,7 +542,10 @@ def auto_mixprecision(
         return mixing_fn(quantized_model, target_op_type, forward_process, COP_MX_OP_NAME, mx_attrs)
 
     if (l2_target is not None) and (top1_acc_target is not None):
-        raise ValueError("l2_target and top1_acc_target must one of the two!")
+        l2_target = None
+        logger.warning(
+            "l2_target and top1_acc_target must one of the two! Drop l2_target and use only top1_acc_target!"
+        )
 
     if top1_acc_target is not None and evaluate_function is None:
         raise ValueError("Evaluate_function must be given when top1_acc_target is given!")

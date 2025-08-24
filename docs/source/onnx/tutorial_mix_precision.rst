@@ -81,6 +81,10 @@ In fact, you can mix any two other data types equally.
 In this configuration, BFP16 is assigned to activations and BFloat16 to weights. Here the BFP16 quantization is
 executed by custom operator named "BFPQuantizeDequantize", whose default attributes make it work on BFP16 mode.
 
+.. note::
+
+    In this documentation, old APIs such as **Config**, **QuantizationConfig**, etc. will be replaced with the new APIs in the next release.
+
 .. code-block:: python
 
    from quark.onnx import ModelQuantizer, CalibrationMethod, ExtendedQuantFormat, ExtendedQuantType

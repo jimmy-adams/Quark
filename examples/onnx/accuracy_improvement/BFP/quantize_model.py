@@ -8,11 +8,12 @@ import sys
 sys.path.append("..")
 import argparse
 
-import onnxruntime
 from utils.onnx_validate import load_loader
 
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx.quantization.config.algorithm import AdaQuantConfig
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import BFP16Spec, QLayerConfig
 
 
 class CalibrationDataReader:
@@ -42,24 +43,18 @@ def main(args: argparse.Namespace) -> None:
     data_loader = load_loader(args.model_name, calibration_dataset_path, args.batch_size, args.workers)
     dr = CalibrationDataReader(data_loader)
 
-    # Get quantization configuration
-    quant_config = get_default_config(args.config)
-    if quant_config.include_fast_ft:
-        # A larger 'DataSize' brings better accuracy but requires more running time and memory consumption.
-        # On the premise of meeting the accuracy requirements, the data size can be appropriately reduced.
-        quant_config.extra_options["FastFinetune"]["DataSize"] = 100
-        # 'LearningRate' is a parameter that has a significant impact on accuracy. Users need to make some
-        # attempts to determine the best choice.
-        quant_config.extra_options["FastFinetune"]["LearningRate"] = 1e-6
-        # Use GPU to accelerate the fast finetuning process.
+    # # Get quantization configuration
+    if args.use_adaquant:
+        algo_config = [AdaQuantConfig(data_size=100, learning_rate=1e-6)]
         if args.device != "cpu":
-            quant_config.extra_options["FastFinetune"]["OptimDevice"] = "cuda:0"
-            if (
-                "ROCMExecutionProvider" in onnxruntime.get_available_providers()
-                or "CUDAExecutionProvider" in onnxruntime.get_available_providers()
-            ):
-                quant_config.extra_options["FastFinetune"]["InferDevice"] = "cuda:0"
-    config = Config(global_quant_config=quant_config)
+            algo_config = [
+                AdaQuantConfig(data_size=100, learning_rate=1e-6, optim_device="cuda:0", infer_device="cuda:0")
+            ]
+    else:
+        algo_config = []
+    activation_spec = BFP16Spec()
+    weight_spec = BFP16Spec()
+    config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_config)
     print(f"The configuration for quantization is {config}")
 
     # Create an ONNX quantizer
@@ -95,6 +90,7 @@ if __name__ == "__main__":
         default="cpu",
     )
     parser.add_argument("--config", help="The configuration for quantization", type=str, default="BFP16")
+    parser.add_argument("--use_adaquant", action="store_true", help="Optimize the models using ADAQUANT")
 
     args = parser.parse_args()
 

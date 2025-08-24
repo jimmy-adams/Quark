@@ -17,6 +17,108 @@ Release 0.10
 
       -  Support gpt-oss quantization with MXFP4, MXFP6 and MXFP8.
 
+-  **AMD Quark for ONNX**
+
+   -  New Features:
+
+      -  API Refactor (Introduced the new API design with improved consistency and usability)
+
+         -  Supported class-based algorithm usage.
+         -  Aligned data type both for Quark Torch and Quark ONNX.
+         -  Refactored quantization configs.
+
+      -  Auto Search Enhancements
+
+         -  Two-Stage Search: First identifies the best calibration config, then searches for the optimal FastFinetune config based on it. Expands the search space for higher efficiency.
+         -  Advanced-Fastft Search: Supports continuous search spaces, advanced algorithms (e.g., TPE), and parallel execution for faster, smarter searching.
+         -  Joint-Parameter Search: Combines coupled parameters into a unified space to avoid ineffective configurations and improve search quality.
+
+      -  Added optimized weight-scale calculation with the MinMSE method to improve quantization accuracy.
+      -  Accelerated calibration with multi-process support, covering algorithms such as MinMSE, Percentile, Entropy, Distribution, and LayerwisePercentile.
+      -  Added progress bars for Percentile, Entropy, Distribution, and LayerwisePercentile algorithms.
+      -  Supported users to specify a directory for saving cache files.
+
+   -  Enhancements:
+
+      -  Significantly reduced memory usage across various configurations, including calibration and FastFinetune stages, with optimizations for both CPU and GPU memory.
+      -  Improved clarity of error and warning outputs, helping users select better parameters based on memory and disk conditions.
+
+   -  Bug fixes and minor improvements:
+
+      -  Provided actionable hints when OOM or insufficient disk space issues occur in calibration and fast fine-tuning.
+      -  Fixed multi-GPU issues during FastFinetune.
+      -  Fixed a bug related to converting BatchNorm to Conv.
+      -  Fixed a bug in BF16 conversion on models larger than 2GB.
+
+-  **Quark ONNX API Refactor**
+
+   -  Before:
+
+     .. code-block:: python
+
+        from quark.onnx import ModelQuantizer
+        from quark.onnx.quantization.config.config import Config
+        from quark.onnx.quantization.config.custom_config import get_default_config
+
+        input_model_path = "demo.onnx"
+        quantized_model_path = "demo_quantized.onnx"
+        calib_data_path = "calib_data"
+
+        calib_data_reader = ImageDataReader(calib_data_path)
+        a8w8_config = get_default_config("A8W8")
+        quantization_config = Config(global_quant_config=a8w8_config )
+        quantizer = ModelQuantizer(quantization_config)
+        quantizer.quantize_model(input_model_path, quantized_model_path, calib_data_reader)
+
+   -  After:
+
+      -  Basic Usage:
+
+        .. code-block:: python
+
+           from quark.onnx import ModelQuantizer
+           from quark.onnx.quantization.config import QConfig
+
+           input_model_path = "demo.onnx"
+           quantized_model_path = "demo_quantized.onnx"
+           calib_data_path = "calib_data"
+
+           calib_data_reader = ImageDataReader(calib_data_path)
+           quantization_config = QConfig.get_default_config("A8W8")
+           quantizer = ModelQuantizer(quantization_config)
+           quantizer.quantize_model(input_model_path, quantized_model_path, calib_data_reader)
+
+      -  Advanced Usage:
+
+        .. code-block:: python
+
+           from quark.onnx import ModelQuantizer
+           from quark.onnx.quantization.config import QConfig
+           from quark.onnx.quantization.config.spec import QLayerConfig, Int8Spec
+           from quark.onnx.quantization.config.data_type import Int16
+           from quark.onnx.quantization.config.algorithm import CLEConfig, AdaRoundConfig
+
+           input_model_path = "demo.onnx"
+           quantized_model_path = "demo_quantized.onnx"
+           calib_data_path = "calib_data"
+
+           int8_config = QLayerConfig(activation=Int8Spec, weight=Int8Spec)
+           cle_algo = CLEConfig(cle_steps=2)
+           adaround_algo = AdaRoundConfig(learning_rate=0.1, num_iterations=1000)
+
+           calib_data_reader = ImageDataReader(calib_data_path)
+           quantization_config = QConfig(
+               global_config=int8_config,
+               specific_layer_config={Int16: ["/layer.0/Conv_0", "/layer.11/Conv_2"]},
+               layer_type_config={Int16: ["MatMul"] None: ["Gemm"]},
+               exclude=["/layer.2/Conv_1", "^/Conv/.*", (["start_node_1", "start_node_2"], ["end_node_1", "end_node_2"])],
+               algo_config=[cle_algo, adaround_algo],
+               use_external_data_format=False,
+               **kwargs
+           )
+           quantizer = ModelQuantizer(quantization_config)
+           quantizer.quantize_model(input_model_path, quantized_model_path, calib_data_reader)
+
 
 Release 0.9
 -----------

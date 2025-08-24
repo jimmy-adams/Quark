@@ -2,7 +2,6 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import copy
 import unittest
 from pathlib import Path
 
@@ -28,8 +27,8 @@ from quark.onnx.finetuning.create_torch.base_qdq_quantizers import (
 from quark.onnx.finetuning.create_torch.quant_base_ops import QuantizationModule, create_fn_quantizer
 from quark.onnx.quant_utils import COP_BFP_OP_NAME, COP_MX_OP_NAME
 from quark.onnx.quantization import AdaRoundConfig
-from quark.onnx.quantization.config.config import Config
-from quark.onnx.quantization.config.custom_config import U8U8_AAWA_CONFIG
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import QLayerConfig, QuantGranularity, UInt8Spec
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(
@@ -140,18 +139,7 @@ class DataReader(CalibrationDataReader):
         self.index = 0
 
 
-def prepare_config():
-    config_copy = copy.deepcopy(U8U8_AAWA_CONFIG)
-    config_copy.per_channel = True
-    config_copy.include_fast_ft = True
-    config_copy.extra_options = {
-        "WeightSymmetric": True,  # Per-channel supports symmetric weight only
-    }
-    quant_config = Config(global_quant_config=config_copy)
-    return quant_config
-
-
-def prepare_algo_config(MemOptLevel: int = 0):
+def prepare_config(MemOptLevel: int = 0):
     adaround_algo = AdaRoundConfig(
         learning_rate=0.1,
         fixed_seed=1705472343,
@@ -161,7 +149,15 @@ def prepare_algo_config(MemOptLevel: int = 0):
         output_qdq=True,
         mem_opt_level=MemOptLevel,
     )
-    return [adaround_algo]
+    act_spec = UInt8Spec()
+    act_spec.set_symmetric(False)
+    weight_spec = UInt8Spec()
+    weight_spec.set_symmetric(True)
+    weight_spec.set_quant_granularity(QuantGranularity.Channel)
+    quant_config = QConfig(
+        global_config=QLayerConfig(activation=act_spec, weight=weight_spec), algo_config=[adaround_algo]
+    )
+    return quant_config
 
 
 def prepare_data():
@@ -174,8 +170,8 @@ def prepare_quantizer(quant_config):
     return quantizer
 
 
-def quantize_static(quantizer, input_model_path, output_model_path, data_reader, MemOptLevel, algo_config):
-    quantizer.quantize_model(input_model_path, output_model_path, data_reader, algorithms=algo_config)
+def quantize_static(quantizer, input_model_path, output_model_path, data_reader):
+    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
     print("Quantized the ONNX model and saved it at:", output_model_path)
     return output_model_path
 
@@ -196,12 +192,9 @@ def infer_quantized_model(quantized_model_path):
 def tensor_quantize(output_dir, MemOptLevel: int = 0):
     input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
-    quant_config = prepare_config()
-    algo_config = prepare_algo_config(MemOptLevel)
+    quant_config = prepare_config(MemOptLevel)
     quantizer = prepare_quantizer(quant_config)
-    quantized_model_path = quantize_static(
-        quantizer, input_model_path, output_model_path, data_reader, MemOptLevel, algo_config
-    )
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
     return output
 

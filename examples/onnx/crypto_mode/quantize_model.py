@@ -13,7 +13,8 @@ from onnxruntime.quantization.calibrate import CalibrationDataReader
 from PIL import Image
 
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import QLayerConfig, XInt8Spec
 
 
 def _preprocess_images(images_folder: str, height: int, width: int, size_limit=0, batch_size=100):
@@ -99,9 +100,12 @@ def main(args: argparse.Namespace) -> None:
     dr = ImageDataReader(calibration_dataset_path, input_model_path, args.num_calib_data, args.batch_size)
 
     # Get quantization configuration
-    quant_config = get_default_config(args.config)
-    quant_config.crypto_mode = True  # Step1. Enable crypto mode in quantization configuration
-    config = Config(global_quant_config=quant_config)
+    activation_spec = XInt8Spec()
+    weight_spec = XInt8Spec()
+    config = QConfig(
+        global_config=QLayerConfig(activation=activation_spec, weight=weight_spec), CryptoMode=True, EnableNPUCnn=True
+    )
+    print(f"The configuration for quantization is {config}")
 
     # Create an ONNX quantizer
     quantizer = ModelQuantizer(config)

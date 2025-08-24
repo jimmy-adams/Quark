@@ -22,7 +22,9 @@ from super_gradients.training.models.detection_models.pp_yolo_e import PPYoloEPo
 
 from quark.onnx import ModelQuantizer
 from quark.onnx.operators.custom_ops import get_library_path
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx.quantization.config.algorithm import CLEConfig
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import QLayerConfig, XInt8Spec
 
 
 class ImageDataReader:
@@ -233,9 +235,10 @@ def quantize_model(
     dr = ImageDataReader(calibration_data_path, input_model_path, data_size=32, batch_size=1)
 
     # Get quantization configuration
-    quant_config = get_default_config(config_name)
+    activation_spec = XInt8Spec()
+    weight_spec = XInt8Spec()
     if model_name == "yolox_s":
-        quant_config.subgraphs_to_exclude = [
+        subgraphs_to_exclude = [
             (
                 [
                     "/_head/_modules_list.14/Transpose",
@@ -245,11 +248,14 @@ def quantize_model(
                 ["/_head/_modules_list.14/Concat_9"],
             )
         ]
-    if "ADAROUND" in config_name or "ADAQUANT" in config_name:
-        quant_config.extra_options["FastFinetune"]["DataSize"] = 20
-        if use_gpu:
-            quant_config.extra_options["FastFinetune"]["OptimDevice"] = "cuda:0"
-    config = Config(global_quant_config=quant_config)
+    else:
+        subgraphs_to_exclude = []
+    config = QConfig(
+        global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
+        algo_config=[CLEConfig()],
+        EnableNPUCnn=True,
+        exclude=subgraphs_to_exclude,
+    )
     print(f"The configuration for quantization is {config}")
 
     # Create an ONNX quantizer

@@ -22,7 +22,9 @@ from torchvision import transforms
 
 from quark.onnx import ModelQuantizer
 from quark.onnx.operators.custom_ops import get_library_path
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx.quantization.config.algorithm import CLEConfig
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import QLayerConfig, XInt8Spec
 
 
 def export_onnx_model(model_name: str) -> tuple[str, str]:
@@ -158,12 +160,13 @@ def quantize_timm_model(
     dr = CalibrationDataReader(data_loader)
 
     # Get quantization configuration
-    quant_config = get_default_config(config_name)
-    if "ADAROUND" in config_name or "ADAQUANT" in config_name:
-        quant_config.extra_options["FastFinetune"]["DataSize"] = 20
-        if use_gpu:
-            quant_config.extra_options["FastFinetune"]["OptimDevice"] = "cuda:0"
-    config = Config(global_quant_config=quant_config)
+    activation_spec = XInt8Spec()
+    weight_spec = XInt8Spec()
+    config = QConfig(
+        global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
+        algo_config=[CLEConfig()],
+        EnableNPUCnn=True,
+    )
     print(f"The configuration for quantization is {config}")
 
     # Create an ONNX quantizer
@@ -292,7 +295,9 @@ def parse_args() -> Namespace:
     parser.add_argument(
         "--eval_data_path", help="The path of the folder for evaluation", type=str, default="", required=False
     )
-    parser.add_argument("--config", help="The configuration for quantization", type=str, default="A8W8", required=False)
+    parser.add_argument(
+        "--config", help="The configuration for quantization", type=str, default="XINT8", required=False
+    )
     parser.add_argument("--gpu", action="store_true", default=False, help="Whether use onnxruntime-gpu to infer.")
     args = parser.parse_args()
     return args

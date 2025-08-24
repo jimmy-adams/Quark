@@ -152,9 +152,9 @@ Test the accuracy of the quantized model with Mixed_Precision on ImageNet val da
      - 17 MB
    * - Prec@1
      - 76.602 %
-     - 0.486 %
-     - 74.938 %
+     - 2.674 %
+     - 75.212 %
    * - Prec@5
      - 93.440 %
-     - 1.536 %
-     - 92.618 %
+     - 7.894 %
+     - 92.772 %

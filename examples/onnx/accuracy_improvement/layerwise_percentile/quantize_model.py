@@ -7,13 +7,12 @@ import sys
 
 sys.path.append("..")
 import argparse
-import copy
 
-from onnxruntime.quantization.calibrate import CalibrationMethod
 from utils.onnx_validate import load_loader
 
-from quark.onnx import LayerWiseMethod, ModelQuantizer
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx import ModelQuantizer
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import CalibMethod, Int8Spec, QLayerConfig
 
 
 class CalibrationDataReader:
@@ -47,15 +46,23 @@ def main(args: argparse.Namespace) -> None:
         dr = CalibrationDataReader(data_loader)
 
     # Get quantization configuration
-    quant_config = get_default_config(args.config)
-    config_copy = copy.deepcopy(quant_config)
+    activation_spec = Int8Spec()
+    weight_spec = Int8Spec()
+    activation_spec.set_symmetric(False)
     if args.calib_method == "minmax":
-        config_copy.calibrate_method = CalibrationMethod.MinMax
+        activation_spec.set_calibration_method(CalibMethod.MinMax)
     elif args.calib_method == "percentile":
-        config_copy.calibrate_method = CalibrationMethod.Percentile
+        activation_spec.set_calibration_method(CalibMethod.Percentile)
     elif args.calib_method == "layerwise_percentile":
-        config_copy.calibrate_method = LayerWiseMethod.LayerWisePercentile
-    config = Config(global_quant_config=config_copy)
+        activation_spec.set_calibration_method(CalibMethod.LayerwisePercentile)
+
+    weight_spec.set_calibration_method(CalibMethod.MinMax)
+    config = QConfig(
+        global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
+        AlignSlice=False,
+        FoldRelu=True,
+        AlignConcat=True,
+    )
     print(f"The configuration for quantization is {config}")
 
     # Create an ONNX quantizer

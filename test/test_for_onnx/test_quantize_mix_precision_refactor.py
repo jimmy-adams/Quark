@@ -11,8 +11,8 @@ from testing_utils import prepare_model
 
 from quark.onnx import ModelQuantizer
 from quark.onnx.quantization import AutoMixprecisionConfig
-from quark.onnx.quantization.config.config import Config
-from quark.onnx.quantization.config.custom_config import S16S16_MIXED_S8S8_CONFIG
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import Int16Spec, QLayerConfig
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(
@@ -44,10 +44,10 @@ output_tensor = np.array(
     [
         [
             [
-                [0.25254455, 0.06587121, -0.04870082, -0.04870082],
-                [0.14815287, -0.0401909, -0.04870082, -0.04870082],
-                [0.12147603, 0.09333666, 0.297503, -0.04870082],
-                [0.15252613, 0.12260161, -0.04870082, 0.10817704],
+                [0.25203723, 0.06386399, -0.25977442, -0.2655323],
+                [0.14957722, -0.03911011, -0.21179609, -0.09916977],
+                [0.11968233, 0.09372032, 0.29732937, -0.07032879],
+                [0.1534201, 0.12304968, -0.07554691, 0.10896336],
             ]
         ]
     ]
@@ -73,13 +73,19 @@ class DataReader(CalibrationDataReader):
 
 
 def prepare_config():
-    quant_config = Config(global_quant_config=S16S16_MIXED_S8S8_CONFIG)
+    from quark.onnx.quantization.config.data_type import Int8
+
+    auto_mixprecision_algo = AutoMixprecisionConfig(
+        act_target_quant_type=Int8, weight_target_quant_type=Int8, l2_target=10000, output_index=0
+    )
+    quant_config = QConfig(
+        QLayerConfig(activation=Int16Spec(), weight=Int16Spec()),
+        algo_config=[auto_mixprecision_algo],
+        Percentile=99.9999,
+        Int32Bias=False,
+        Int16Bias=False,
+    )
     return quant_config
-
-
-def prepare_algo_config():
-    auto_mixprecision_algo = AutoMixprecisionConfig(l2_target=10000)
-    return [auto_mixprecision_algo]
 
 
 def prepare_data():
@@ -92,8 +98,8 @@ def prepare_quantizer(quant_config):
     return quantizer
 
 
-def quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config):
-    quantizer.quantize_model(input_model_path, output_model_path, data_reader, algorithms=algo_config)
+def quantize_static(quantizer, input_model_path, output_model_path, data_reader):
+    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
     print("Quantized the ONNX model and saved it at:", output_model_path)
     return output_model_path
 
@@ -112,9 +118,8 @@ def tensor_quantize(output_dir):
     input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config()
-    algo_config = prepare_algo_config()
     quantizer = prepare_quantizer(quant_config)
-    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader, algo_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
     return output
 

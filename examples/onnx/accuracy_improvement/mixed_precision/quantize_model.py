@@ -7,18 +7,19 @@ import sys
 
 sys.path.append("..")
 import argparse
-import copy
 from typing import Any, List, Union
 
 import numpy
 import torch
-from onnxruntime.quantization.calibrate import CalibrationMethod
 from timm.data import create_dataset, create_loader, resolve_data_config
 from timm.models import create_model
 from utils.onnx_validate import load_loader
 
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx.quantization.config.algorithm import AutoMixprecisionConfig
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.data_type import Int8
+from quark.onnx.quantization.config.spec import Int8Spec, Int16Spec, QLayerConfig
 
 
 def post_process_top1(output: torch.tensor) -> float:
@@ -106,13 +107,32 @@ def main(args: argparse.Namespace) -> None:
     dr = CalibrationDataReader(data_loader)
 
     # Get quantization configuration
-    quant_config = get_default_config(args.config)
-    config_copy = copy.deepcopy(quant_config)
-    config_copy.calibrate_method = CalibrationMethod.MinMax
     if args.config == "S16S16_MIXED_S8S8":
-        config_copy.extra_options["AutoMixprecision"]["Top1AccTarget"] = 0.02
-        config_copy.extra_options["AutoMixprecision"]["EvaluateFunction"] = top1_acc
-    config = Config(global_quant_config=config_copy)
+        activation_spec = Int16Spec()
+        weight_spec = Int16Spec()
+        algo_config = [
+            AutoMixprecisionConfig(
+                l2_target=None,
+                top1_acc_target=0.02,
+                evaluate_function=top1_acc,
+                act_target_quant_type=Int8,
+                weight_target_quant_type=Int8,
+                output_index=0,
+            )
+        ]
+    else:
+        activation_spec = Int8Spec()
+        weight_spec = Int8Spec()
+        activation_spec.set_symmetric(False)
+        algo_config = []
+
+    config = QConfig(
+        global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
+        algo_config=algo_config,
+        Percentile=99.9999,
+        Int32Bias=False,
+        Int16Bias=False,
+    )
     print(f"The configuration for quantization is {config}")
 
     # Create an ONNX quantizer

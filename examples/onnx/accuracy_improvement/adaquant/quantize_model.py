@@ -7,13 +7,13 @@ import sys
 
 sys.path.append("..")
 import argparse
-import copy
 
-from onnxruntime.quantization.calibrate import CalibrationMethod
 from utils.onnx_validate import load_loader
 
 from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx.quantization.config.algorithm import AdaQuantConfig
+from quark.onnx.quantization.config.config import QConfig
+from quark.onnx.quantization.config.spec import CalibMethod, Int8Spec, QLayerConfig
 
 
 class CalibrationDataReader:
@@ -47,10 +47,22 @@ def main(args: argparse.Namespace) -> None:
         dr = CalibrationDataReader(data_loader)
 
     # Get quantization configuration
-    quant_config = get_default_config(args.config)
-    config_copy = copy.deepcopy(quant_config)
-    config_copy.calibrate_method = CalibrationMethod.MinMax
-    config = Config(global_quant_config=config_copy)
+    if args.use_adaquant:
+        algo_config = [AdaQuantConfig()]
+    else:
+        algo_config = []
+    activation_spec = Int8Spec()
+    weight_spec = Int8Spec()
+    activation_spec.set_symmetric(False)
+    activation_spec.set_calibration_method(CalibMethod.MinMax)
+    weight_spec.set_calibration_method(CalibMethod.MinMax)
+    config = QConfig(
+        global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
+        algo_config=algo_config,
+        AlignSlice=False,
+        FoldRelu=True,
+        AlignConcat=True,
+    )
     print(f"The configuration for quantization is {config}")
 
     # Create an ONNX quantizer
@@ -86,6 +98,7 @@ if __name__ == "__main__":
         default="cpu",
     )
     parser.add_argument("--config", help="The configuration for quantization", type=str, default="S8S8_AAWS_ADAQUANT")
+    parser.add_argument("--use_adaquant", action="store_true", help="Optimize the models using ADAROUND")
 
     args = parser.parse_args()
 
