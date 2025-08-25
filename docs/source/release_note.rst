@@ -92,7 +92,7 @@ Release 0.10
         .. code-block:: python
 
            from quark.onnx import ModelQuantizer
-           from quark.onnx.quantization.config import QConfig
+           from quark.onnx.quantization import QConfig
 
            input_model_path = "demo.onnx"
            quantized_model_path = "demo_quantized.onnx"
@@ -108,7 +108,7 @@ Release 0.10
         .. code-block:: python
 
            from quark.onnx import ModelQuantizer
-           from quark.onnx.quantization.config import QConfig
+           from quark.onnx.quantization import QConfig
            from quark.onnx.quantization.config.spec import QLayerConfig, Int8Spec
            from quark.onnx.quantization.config.data_type import Int16
            from quark.onnx.quantization.config.algorithm import CLEConfig, AdaRoundConfig
