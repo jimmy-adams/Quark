@@ -360,6 +360,7 @@ mx
 MX
 MXAttributes
 MXFixNeuron
+mxfp
 MXFP
 MXINT
 MXQuantizeDequantize

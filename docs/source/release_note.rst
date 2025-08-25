@@ -16,6 +16,15 @@ Release 0.10
       - `Quarot <https://quark.docs.amd.com/latest/pytorch/tutorial_quarot.html>`_ algorithm supports a new configuration parameter ``rotation_size`` to define custom hadamard rotation sizes. Please refer to `QuaRotConfig documentation <https://quark.docs.amd.com/latest/autoapi/quark/torch/quantization/config/config/index.html#quark.torch.quantization.config.config.QuaRotConfig>`_.
       - Support the Qronos post-training quantization algorithm. Please refer to the `arXiv paper <https://arxiv.org/abs/2505.11695>`_ and `Quark documentation <https://quark.docs.amd.com/latest/autoapi/quark/torch/quantization/config/config/index.html#quark.torch.quantization.config.config.QronosConfig>`_.
 
+   -  QuantizationSpec check:
+
+      - Every time user finishes init ``QuantizationSpec`` will automatically perform config check. If any invalid config is supplied, a warning or error message will be given to user for better correction. In this way, find  potential error as early as possible rather than cause a runtime error during quantization process.
+
+   -  LLM Depth-Wise Pruning tool:
+
+      - Depth-wise pruning tool that can decrease the LLM model size. This tool deletes the consecutive decode layers in LLM under a certain supplied pruning ratio.
+      - Based on PPL influence, the consecutive layers that have less influence on PPL will be regarded as having less influence on LLM and can be deleted.
+
    -  Model Support:
 
       - Support OCP MXFP4, MXFP6, MXFP8 quantization of new models: DeepSeek-R1, Llama4-Scout, Llama4-Maverick, gpt-oss-20b, gpt-oss-120b.
@@ -133,6 +142,77 @@ Release 0.10
            )
            quantizer = ModelQuantizer(quantization_config)
            quantizer.quantize_model(input_model_path, quantized_model_path, calib_data_reader)
+
+   -  LLMTemplate for simplified quantization configuration:
+
+      - Introduced :py:class:`.LLMTemplate` class for convenient LLM quantization configuration
+      - Built-in templates for popular LLM architectures (Llama4, Qwen, Mistral, Phi, DeepSeek, GPT-OSS, etc.)
+      - Support for multiple quantization schemes: int4/uint4 (group sizes 32, 64, 128), int8, fp8, mxfp4, mxfp6e2m3, mxfp6e3m2, bfp16, mx6
+      - Advanced features: layer-wise quantization, KV cache quantization, attention quantization
+      - Algorithm support: AWQ, GPTQ, SmoothQuant, AutoSmoothQuant
+      - Custom template and scheme registration capabilities for users to define their own template and quantization schemes
+
+         .. code-block:: python
+
+            from quark.torch import LLMTemplate
+
+            # List available templates
+            templates = LLMTemplate.list_available()
+            print(templates)  # ['llama', 'opt', 'qwen', 'mistral', ...]
+
+            # Get a specific template
+            llama_template = LLMTemplate.get("llama")
+
+            # Create a basic configuration
+            config = llama_template.get_config(scheme="fp8", kv_cache_scheme="fp8")
+
+   -  Deprecations
+
+      -  Export and import APIs are deprecated in favor of new ones:
+
+         -  ``ModelExporter.export_safetensors_model`` is deprecated in favor of ``export_safetensors``:
+
+            In 0.9:
+
+            .. code-block:: python
+
+               from quark.torch import ModelExporter
+               from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+
+               export_config = ExporterConfig(json_export_config=JsonExporterConfig())
+               exporter = ModelExporter(config=export_config, export_dir=export_dir)
+               exporter.export_safetensors_model(model, quant_config)
+
+            In 0.10:
+
+            .. code-block:: python
+
+               from quark.torch import export_safetensors
+               export_safetensors(model, output_dir=export_dir)
+
+         -  ``ModelImporter.import_model_info`` is deprecated in favor of ``import_model_from_safetensors``:
+
+            In 0.9:
+
+            .. code-block:: python
+
+               from quark.torch.export.api import ModelImporter
+
+               model_importer = ModelImporter(
+                  model_info_dir=export_dir,
+                  saved_format="safetensors"
+               )
+               quantized_model = model_importer.import_model_info(original_model)
+
+            In 0.10:
+
+            .. code-block:: python
+
+               from quark.torch import import_model_from_safetensors
+               quantized_model = import_model_from_safetensors(
+                  original_model,
+                  model_dir=export_dir
+               )
 
 
 Release 0.9
