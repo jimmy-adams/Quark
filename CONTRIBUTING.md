@@ -66,7 +66,7 @@ At this point you are all set to start coding. Once you are done, there are a co
 Once you are done, run code linting to properly format the code and perform static analysis on the code. Linting is also executed in the CI when you open a pull request and will prevent the PR from being merged with any unformatted code.
 
 ```bash
-./tools/pre_commit.sh
+./tools/run_linting.sh
 ```
 
 #### Run unit tests
