@@ -74,6 +74,77 @@ Release 0.10
       -  Fixed a bug related to converting BatchNorm to Conv.
       -  Fixed a bug in BF16 conversion on models larger than 2GB.
 
+-  **Quark Torch API Refactor**
+
+   -  LLMTemplate for simplified quantization configuration:
+
+      - Introduced :py:class:`.LLMTemplate` class for convenient LLM quantization configuration
+      - Built-in templates for popular LLM architectures (Llama4, Qwen, Mistral, Phi, DeepSeek, GPT-OSS, etc.)
+      - Support for multiple quantization schemes: int4/uint4 (group sizes 32, 64, 128), int8, fp8, mxfp4, mxfp6e2m3, mxfp6e3m2, bfp16, mx6
+      - Advanced features: layer-wise quantization, KV cache quantization, attention quantization
+      - Algorithm support: AWQ, GPTQ, SmoothQuant, AutoSmoothQuant
+      - Custom template and scheme registration capabilities for users to define their own template and quantization schemes
+
+         .. code-block:: python
+
+            from quark.torch import LLMTemplate
+
+            # List available templates
+            templates = LLMTemplate.list_available()
+            print(templates)  # ['llama', 'opt', 'qwen', 'mistral', ...]
+
+            # Get a specific template
+            llama_template = LLMTemplate.get("llama")
+
+            # Create a basic configuration
+            config = llama_template.get_config(scheme="fp8", kv_cache_scheme="fp8")
+
+   -  Export and import APIs are deprecated in favor of new ones:
+
+      -  ``ModelExporter.export_safetensors_model`` is deprecated in favor of ``export_safetensors``:
+
+         Before:
+
+         .. code-block:: python
+
+            from quark.torch import ModelExporter
+            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+
+            export_config = ExporterConfig(json_export_config=JsonExporterConfig())
+            exporter = ModelExporter(config=export_config, export_dir=export_dir)
+            exporter.export_safetensors_model(model, quant_config)
+
+         After:
+
+         .. code-block:: python
+
+            from quark.torch import export_safetensors
+            export_safetensors(model, output_dir=export_dir)
+
+      -  ``ModelImporter.import_model_info`` is deprecated in favor of ``import_model_from_safetensors``:
+
+         Before:
+
+         .. code-block:: python
+
+            from quark.torch.export.api import ModelImporter
+
+            model_importer = ModelImporter(
+               model_info_dir=export_dir,
+               saved_format="safetensors"
+            )
+            quantized_model = model_importer.import_model_info(original_model)
+
+         After:
+
+         .. code-block:: python
+
+            from quark.torch import import_model_from_safetensors
+            quantized_model = import_model_from_safetensors(
+               original_model,
+               model_dir=export_dir
+            )
+
 -  **Quark ONNX API Refactor**
 
    -  Before:
@@ -192,77 +263,6 @@ Release 0.10
            )
            quantizer = ModelQuantizer(quantization_config)
            quantizer.quantize_model(input_model_path, quantized_model_path, calib_data_reader)
-
-   -  LLMTemplate for simplified quantization configuration:
-
-      - Introduced :py:class:`.LLMTemplate` class for convenient LLM quantization configuration
-      - Built-in templates for popular LLM architectures (Llama4, Qwen, Mistral, Phi, DeepSeek, GPT-OSS, etc.)
-      - Support for multiple quantization schemes: int4/uint4 (group sizes 32, 64, 128), int8, fp8, mxfp4, mxfp6e2m3, mxfp6e3m2, bfp16, mx6
-      - Advanced features: layer-wise quantization, KV cache quantization, attention quantization
-      - Algorithm support: AWQ, GPTQ, SmoothQuant, AutoSmoothQuant
-      - Custom template and scheme registration capabilities for users to define their own template and quantization schemes
-
-         .. code-block:: python
-
-            from quark.torch import LLMTemplate
-
-            # List available templates
-            templates = LLMTemplate.list_available()
-            print(templates)  # ['llama', 'opt', 'qwen', 'mistral', ...]
-
-            # Get a specific template
-            llama_template = LLMTemplate.get("llama")
-
-            # Create a basic configuration
-            config = llama_template.get_config(scheme="fp8", kv_cache_scheme="fp8")
-
-   -  Deprecations
-
-      -  Export and import APIs are deprecated in favor of new ones:
-
-         -  ``ModelExporter.export_safetensors_model`` is deprecated in favor of ``export_safetensors``:
-
-            In 0.9:
-
-            .. code-block:: python
-
-               from quark.torch import ModelExporter
-               from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-
-               export_config = ExporterConfig(json_export_config=JsonExporterConfig())
-               exporter = ModelExporter(config=export_config, export_dir=export_dir)
-               exporter.export_safetensors_model(model, quant_config)
-
-            In 0.10:
-
-            .. code-block:: python
-
-               from quark.torch import export_safetensors
-               export_safetensors(model, output_dir=export_dir)
-
-         -  ``ModelImporter.import_model_info`` is deprecated in favor of ``import_model_from_safetensors``:
-
-            In 0.9:
-
-            .. code-block:: python
-
-               from quark.torch.export.api import ModelImporter
-
-               model_importer = ModelImporter(
-                  model_info_dir=export_dir,
-                  saved_format="safetensors"
-               )
-               quantized_model = model_importer.import_model_info(original_model)
-
-            In 0.10:
-
-            .. code-block:: python
-
-               from quark.torch import import_model_from_safetensors
-               quantized_model = import_model_from_safetensors(
-                  original_model,
-                  model_dir=export_dir
-               )
 
 
 Release 0.9
