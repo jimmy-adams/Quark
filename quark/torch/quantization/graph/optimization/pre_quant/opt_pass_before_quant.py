@@ -673,6 +673,8 @@ class SplitLargeKernelPoolQOPass(OptPassBase):
 
 class ConvertDeleteRedundantSliceQOPass(OptPassBase):
     """
+    func: slice.Tensor(Tensor(a) self, int dim=0, SymInt? start=None, SymInt? end=None, SymInt step=1) -> Tensor(a)
+
     in Torch code:
         assume x with shape: [B, Channel, 100, 100]
         x = x[:, :, 10: 20, 10: 30]
@@ -706,11 +708,17 @@ class ConvertDeleteRedundantSliceQOPass(OptPassBase):
             shape_equal = input_node.meta["val"].shape == slice_node.meta["val"].shape
 
         # check based on param
-        dim, start, end = slice_node.args[1], slice_node.args[2], slice_node.args[3]
+        dim = slice_node.args[1] if len(slice_node.args) >= 2 else slice_node.target._schema.arguments[1].default_value
+        start = (
+            slice_node.args[2] if len(slice_node.args) >= 3 else slice_node.target._schema.arguments[2].default_value
+        )
+        end = slice_node.args[3] if len(slice_node.args) >= 4 else slice_node.target._schema.arguments[3].default_value
         step = slice_node.args[4] if len(slice_node.args) >= 5 else slice_node.target._schema.arguments[4].default_value  # type: ignore [union-attr]
 
         # based on param to check
-        param_larger = True if start == 0 and end == sys.maxsize and step == 1 else False
+        param_larger = (
+            True if ((start == 0 and end == sys.maxsize) or (start is None and end is None)) and step == 1 else False
+        )
         return shape_equal or param_larger
 
     def call(self, m: GraphModule) -> GraphModule:
