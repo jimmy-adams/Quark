@@ -414,15 +414,7 @@ def test_smoke_export_onnx(global_config):
             for multi_gpu in [False]:
                 model = quantize_model(quant_config, multi_gpu=multi_gpu)
 
-                # Disable cache to avoid DynamicCache in ONNX export
-                original_use_cache = getattr(model.config, "use_cache", None)
-                if hasattr(model.config, "use_cache"):
-                    model.config.use_cache = False
-
                 export_onnx(model=model, output_dir=tmpdir, input_args=(input_args.to(model.device),))
-                # Restore original cache setting
-                if original_use_cache is not None:
-                    model.config.use_cache = original_use_cache
 
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620

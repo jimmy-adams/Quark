@@ -289,6 +289,13 @@ class OnnxExporter(BaseExporter):
         """Export model to ONNX format."""
         logger.info("Start exporting quantized onnx model ...")
 
+        # When transformers version in upper than 4.55.0, the use_cache option will cause DynamicCache in ONNX export and failed to export.
+        # So we need to disable the use_cache option to avoid DynamicCache in ONNX export.
+        if hasattr(self.model, "config"):
+            original_use_cache = getattr(self.model.config, "use_cache", None)
+            if hasattr(self.model.config, "use_cache"):
+                self.model.config.use_cache = False
+
         # Enable fake quantization for ONNX export
         for module in self.model.modules():
             if isinstance(module, ScaledFakeQuantize):
@@ -316,6 +323,10 @@ class OnnxExporter(BaseExporter):
             convert_model_to_uint4_int4(str(onnx_path))
         else:
             logger.info(f"Quantized onnx model exported to {onnx_path} successfully.")
+
+        # restore the use_cache option
+        if hasattr(self.model, "config") and hasattr(self.model.config, "use_cache"):
+            self.model.config.use_cache = original_use_cache
 
         logger.info(f"Successfully exported model to ONNX format: {onnx_path}")
 
@@ -881,6 +892,13 @@ class ModelExporter:
         """
         logger.info("Start exporting quantized onnx model ...")
 
+        # When transformers version in upper than 4.55.0, the use_cache option will cause DynamicCache in ONNX export and failed to export.
+        # So we need to disable the use_cache option to avoid DynamicCache in ONNX export.
+        if hasattr(model, "config"):
+            original_use_cache = getattr(model.config, "use_cache", None)
+            if hasattr(model.config, "use_cache"):
+                model.config.use_cache = False
+
         for module in model.modules():
             if isinstance(module, ScaledFakeQuantize):
                 module.disable_observer()
@@ -902,6 +920,10 @@ class ModelExporter:
             convert_model_to_uint4_int4(onnx_path)
         else:
             logger.info(f"Quantized onnx model exported to {onnx_path} successfully.")
+
+        # restore the use_cache option
+        if hasattr(model, "config") and hasattr(model.config, "use_cache"):
+            model.config.use_cache = original_use_cache
 
     def export_gguf_model(self, model: nn.Module, tokenizer_path: Union[str, Path], model_type: str) -> None:
         """

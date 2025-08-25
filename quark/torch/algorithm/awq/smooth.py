@@ -168,11 +168,15 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
 
         for j in range(num_batches):
             layer_input = move_to_device(layer_inputs[j], cur_layer_device)
+            output = layer(layer_input, **self.module_kwargs)
+            if isinstance(output, tuple):
+                layer_output = output[0]
+            elif isinstance(output, torch.Tensor):
+                layer_output = output
+            else:
+                raise ValueError(f"Unexpected output type: {type(output)}")
             layer_output = cast(
-                torch.Tensor,
-                move_to_device(
-                    layer(layer_input, **self.module_kwargs)[0], cur_layer_device if cache_examples_on_gpu else CPU
-                ),
+                torch.Tensor, move_to_device(layer_output, cur_layer_device if cache_examples_on_gpu else CPU)
             )
             layer_outputs.append(layer_output)
 
