@@ -78,21 +78,71 @@ Release 0.10
 
    -  Before:
 
-     .. code-block:: python
+      -  Basic Usage:
 
-        from quark.onnx import ModelQuantizer
-        from quark.onnx.quantization.config.config import Config
-        from quark.onnx.quantization.config.custom_config import get_default_config
+        .. code-block:: python
 
-        input_model_path = "demo.onnx"
-        quantized_model_path = "demo_quantized.onnx"
-        calib_data_path = "calib_data"
+           from quark.onnx import ModelQuantizer
+           from quark.onnx.quantization.config.config import Config
+           from quark.onnx.quantization.config.custom_config import get_default_config
 
-        calib_data_reader = ImageDataReader(calib_data_path)
-        a8w8_config = get_default_config("A8W8")
-        quantization_config = Config(global_quant_config=a8w8_config )
-        quantizer = ModelQuantizer(quantization_config)
-        quantizer.quantize_model(input_model_path, quantized_model_path, calib_data_reader)
+           input_model_path = "demo.onnx"
+           quantized_model_path = "demo_quantized.onnx"
+           calib_data_path = "calib_data"
+           calib_data_reader = ImageDataReader(calib_data_path)
+
+           a8w8_config = get_default_config("A8W8")
+           quantization_config = Config(global_quant_config=a8w8_config )
+           quantizer = ModelQuantizer(quantization_config)
+           quantizer.quantize_model(input_model_path, quantized_model_path, calib_data_reader)
+
+      -  Advanced Usage:
+
+        .. code-block:: python
+
+	   from quark.onnx import ModelQuantizer
+	   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+	   from onnxruntime.quantization.calibrate import CalibrationMethod
+	   from onnxruntime.quantization.quant_utils import QuantFormat, QuantType, ExtendedQuantType
+
+	   input_model_path = "demo.onnx"
+	   quantized_model_path = "demo_quantized.onnx"
+	   calib_data_path = "calib_data"
+	   calib_data_reader = ImageDataReader(calib_data_path)
+
+	   DEFAULT_ADAROUND_PARAMS = {
+	       "DataSize": 1000,
+	       "FixedSeed": 1705472343,
+	       "BatchSize": 2,
+	       "NumIterations": 1000,
+	       "LearningRate": 0.1,
+	       "OptimAlgorithm": "adaround",
+	       "OptimDevice": "cpu",
+	       "InferDevice": "cpu",
+	       "EarlyStop": True,
+	   }
+
+	   quant_config = QuantizationConfig(
+	       calibrate_method=CalibrationMethod.Percentile,
+	       quant_format=QuantFormat.QDQ,
+	       activation_type=QuantType.QInt8,
+	       weight_type=QuantType.QInt8,
+	       nodes_to_exclude=["/layer.2/Conv_1", "^/Conv/.*"],
+	       subgraphs_to_exclude=[(["start_node_1", "start_node_2"], ["end_node_1", "end_node_2"])],
+	       include_cle=True,
+	       include_fast_ft=True,
+	       specific_tensor_precision=True,
+	       use_external_data_format=False,
+	       extra_options={
+		   "MixedPrecisionTensor": {ExtendedQuantType.QInt16: ["/layer.0/Conv_0", "/layer.11/Conv_2"]},
+		   "CLESteps": 2,
+		   "FastFinetune": DEFAULT_ADAROUND_PARAMS
+	       }
+	   )
+
+	   quantization_config = Config(global_quant_config=quant_config)
+	   quantizer = ModelQuantizer(quantization_config)
+	   quantizer.quantize_model(input_model_path, quantized_model_path, calib_data_reader)
 
    -  After:
 
@@ -106,8 +156,8 @@ Release 0.10
            input_model_path = "demo.onnx"
            quantized_model_path = "demo_quantized.onnx"
            calib_data_path = "calib_data"
-
            calib_data_reader = ImageDataReader(calib_data_path)
+
            quantization_config = QConfig.get_default_config("A8W8")
            quantizer = ModelQuantizer(quantization_config)
            quantizer.quantize_model(input_model_path, quantized_model_path, calib_data_reader)
@@ -125,12 +175,12 @@ Release 0.10
            input_model_path = "demo.onnx"
            quantized_model_path = "demo_quantized.onnx"
            calib_data_path = "calib_data"
+           calib_data_reader = ImageDataReader(calib_data_path)
 
            int8_config = QLayerConfig(activation=Int8Spec, weight=Int8Spec)
            cle_algo = CLEConfig(cle_steps=2)
            adaround_algo = AdaRoundConfig(learning_rate=0.1, num_iterations=1000)
 
-           calib_data_reader = ImageDataReader(calib_data_path)
            quantization_config = QConfig(
                global_config=int8_config,
                specific_layer_config={Int16: ["/layer.0/Conv_0", "/layer.11/Conv_2"]},
