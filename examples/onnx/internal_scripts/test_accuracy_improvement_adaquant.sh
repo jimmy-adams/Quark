@@ -28,8 +28,8 @@ python quantize_model.py \
     --model_name mobilenetv2_050.lamb_in1k \
     --input_model_path models/mobilenetv2_050.lamb_in1k.onnx \
     --output_model_path models/mobilenetv2_050.lamb_in1k_adaquant_quantized.onnx \
+    --use_adaquant \
     --calibration_dataset_path $Calibration_DATA_DIR \
-    --config S8S8_AAWS_ADAQUANT \
     > ${log_dir}/adaquant_mobilenetv2_050_quant_S8S8_AAWS_ADAQUANT.log 2>&1
 
 python ../utils/onnx_validate.py \

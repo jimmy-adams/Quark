@@ -29,8 +29,8 @@ python quantize_model.py \
     --model_name mobilenetv2_050.lamb_in1k \
     --input_model_path models/mobilenetv2_050.lamb_in1k.onnx \
     --output_model_path models/mobilenetv2_050.lamb_in1k_adaround_quantized.onnx \
+    --use_adaround \
     --calibration_dataset_path $Calibration_DATA_DIR \
-    --config S8S8_AAWS_ADAROUND \
     > ${log_dir}/adaround_mobilenetv2_050_quant_S8S8_AAWS_ADAROUND.log 2>&1
 
 python ../utils/onnx_validate.py \
