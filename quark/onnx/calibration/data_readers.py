@@ -577,6 +577,6 @@ def get_data_reader(
                 input_data_range=extra_options.get("RandomDataReaderInputDataRange"),
             )
 
-    assert data_reader is not None and "No data reader provided!"
+    assert data_reader is not None, "No data reader provided!"
 
     return data_reader

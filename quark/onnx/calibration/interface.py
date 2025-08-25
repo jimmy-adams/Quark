@@ -13,10 +13,10 @@ import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod, TensorsData
 from onnxruntime.quantization.quant_utils import QuantType
 
-from quark.onnx.quant_utils import create_tmp_dir, get_memory_usage
+from quark.onnx.quant_utils import get_memory_usage
 from quark.shares.utils.log import ScreenLogger, log_errors
 
-from .calibrators import create_calibrator_float_scale, create_calibrator_power_of_two
+from .calibrators import create_calibrators
 from .data_readers import CachedDataReader
 from .methods import LayerWiseMethod, PowerOfTwoMethod
 
@@ -40,51 +40,6 @@ extra_options_keys_mapping = [
 ]
 
 
-def calling_calibrator(
-    model_input: Union[str, Path, onnx.ModelProto],
-    calib_data_reader: CachedDataReader,
-    op_types_to_calibrate: Sequence[str] | None = None,
-    activation_type: QuantType = QuantType.QInt8,
-    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
-    use_external_data_format: bool = False,
-    execution_providers: Union[list[str], None] = ["CPUExecutionProvider"],
-    quantized_tensor_type: dict[Any, Any] = {},
-    calib_extra_options: dict[str, Any] = {},
-) -> TensorsData:
-    with create_tmp_dir("quark_onnx.calib.") as quant_tmp_dir:
-        if isinstance(calibrate_method, PowerOfTwoMethod):
-            calibrator = create_calibrator_power_of_two(
-                model_input,
-                op_types_to_calibrate,
-                augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
-                activation_type=activation_type,
-                calibrate_method=calibrate_method,
-                use_external_data_format=use_external_data_format,
-                execution_providers=execution_providers,
-                quantized_tensor_type=quantized_tensor_type,
-                extra_options=calib_extra_options,
-            )
-        else:
-            calibrator = create_calibrator_float_scale(
-                model_input,
-                op_types_to_calibrate,
-                augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
-                calibrate_method=calibrate_method,
-                use_external_data_format=use_external_data_format,
-                execution_providers=execution_providers,
-                extra_options=calib_extra_options,
-            )
-        logger.info(
-            f"Data collection of {calibrate_method} in progress. Runtime will depend on your model and data size."
-        )
-
-        calibrator.collect_data(calib_data_reader)
-        tensors_range = calibrator.compute_data()
-        del calibrator
-
-        return tensors_range
-
-
 @log_errors
 def run_calibration(
     model_input: Union[str, Path, onnx.ModelProto],
@@ -97,7 +52,20 @@ def run_calibration(
     quantized_tensor_type: dict[Any, Any] = {},
     extra_options: dict[str, Any] = {},
 ) -> TensorsData:
-    """This is an interface function used for calibration"""
+    """
+    This is an interface function used for calibration.
+
+    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
+    :param CalibrationDataReader data_reader: Data reader for model calibration.
+    :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
+    :param QuantType activation_type: The quantization type of activation. Default is QuantType.QInt8.
+    :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use (MinMax, Entropy, Percentile, Distribution, NonOverflow or MinMSE).
+    :param bool use_external_data_format: Whether to use external data format for large models.
+    :param Union[List[str], None] execution_providers: List of execution providers for ONNX Runtime.
+    :param Dict[str, Any] extra_options: Extra options for quantization, which contains additional options for calibrator configuration.
+
+    :return: Data range for each quantizing tensor.
+    """
 
     # Mapping calibration extra options from the generic dict
     calib_extra_options = {
@@ -114,7 +82,7 @@ def run_calibration(
 
     tensors_range: TensorsData | None = None
     try:
-        tensors_range = calling_calibrator(
+        tensors_range = create_calibrators(
             model_input,
             calib_data_reader,
             op_types_to_calibrate,
@@ -132,7 +100,7 @@ def run_calibration(
         if calibrate_method == PowerOfTwoMethod.MinMSE and calib_extra_options.get("optimize_mem", True):
             logger.warning("Will automatically set the 'CalibOptimizeMem' to False and retry.")
             calib_extra_options["optimize_mem"] = False
-            tensors_range = calling_calibrator(
+            tensors_range = create_calibrators(
                 model_input,
                 calib_data_reader,
                 op_types_to_calibrate,
@@ -155,7 +123,7 @@ def run_calibration(
             logger.warning(
                 "Will automatically set the 'calibrate_method' to NonOverflow with minimal resource requirement and retry."
             )
-            tensors_range = calling_calibrator(
+            tensors_range = create_calibrators(
                 model_input,
                 calib_data_reader,
                 op_types_to_calibrate,
@@ -174,7 +142,7 @@ def run_calibration(
             logger.warning(
                 "Will automatically set the 'calibrate_method' to MinMax with minimal resource requirement and retry."
             )
-            tensors_range = calling_calibrator(
+            tensors_range = create_calibrators(
                 model_input,
                 calib_data_reader,
                 op_types_to_calibrate,
@@ -193,7 +161,7 @@ def run_calibration(
 
         if isinstance(execution_providers, list) and "CPUExecutionProvider" not in execution_providers:
             logger.warning("Will automatically set the executiion provider to CPU and retry.")
-            tensors_range = calling_calibrator(
+            tensors_range = create_calibrators(
                 model_input,
                 calib_data_reader,
                 op_types_to_calibrate,
@@ -233,6 +201,10 @@ def fake_calibration(model_input: Union[str, Path, onnx.ModelProto]) -> TensorsD
     """A calibration function that produces fake tensor range of [0,1],
     intended for scenarios that don't need actual calibration, such as
     block FP quantization, to accelerate the entire process.
+
+    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
+
+    :return: Data range for each quantizing tensor.
     """
 
     def _get_fake_tensor_range(model: onnx.ModelProto) -> dict[str, tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]]:

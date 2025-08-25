@@ -1,6 +1,6 @@
 ONNX model calibration
 ======================
 
-.. automodule:: quark.onnx.calibrate
+.. automodule:: quark.onnx.calibration.interface
    :members:
    :member-order: bysource

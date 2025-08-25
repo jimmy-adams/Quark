@@ -25,7 +25,7 @@ from onnxruntime.quantization.calibrate import MinMaxCalibrater as OrtMinMaxCali
 from onnxruntime.quantization.quant_utils import QuantType
 from tqdm import tqdm
 
-from quark.onnx.quant_utils import ExtendedQuantType
+from quark.onnx.quant_utils import ExtendedQuantType, create_tmp_dir
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .collectors import OverridedHistogramCollector, PowOfTwoCollector
@@ -35,7 +35,10 @@ logger = ScreenLogger(__name__)
 
 
 def GenerateAnEmptyOnnxModel(model_path: str) -> None:
-    """Generate a empty onnx model in a temporary directory and return the path."""
+    """
+    This function is used to generate an empty onnx model based on
+    the provided path for the initialization of calibrators.
+    """
     graph = onnx.helper.make_graph(name="EmptyGraph", inputs=[], outputs=[], nodes=[])
     model = onnx.helper.make_model(graph, producer_name="empty-model")
     onnx.save(model, model_path)
@@ -166,8 +169,8 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
 
 class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
     """
-    This class is used to override ORT official Calibrater to prevent saving
-    the augmented model to disk if the model size is less than 2GB
+    This class is used to override ORT official Calibrater to optimize memory usage,
+    it also has a processing bar when collecting data.
 
     :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
     :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
@@ -691,6 +694,9 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
 
 class LayerWisePercentileCalibrater(PercentileCalibrater):
     """
+    This class extends the PercentileCalibrater to support layerwise calibration,
+    which typically improves accuracy.
+
     :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
     :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
     :param str augmented_model_path: save augmented model to this path.
@@ -917,7 +923,7 @@ def create_calibrator_float_scale(
     :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
     :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
     :param str augmented_model_path: Path to save the augmented ONNX model.
-    :param Union[CalibrationMethod, LayerWisePercentileCalibrater] calibrate_method: Calibration method to use (MinMax, Entropy, Percentile, or Distribution).
+    :param Union[CalibrationMethod, LayerWiseMethod] calibrate_method: Calibration method to use (MinMax, Entropy, Percentile, or Distribution).
     :param bool use_external_data_format: Whether to use external data format for large models.
     :param Union[List[str], None] execution_providers: List of execution providers for ONNX Runtime.
     :param Dict[str, Any] extra_options: Additional options for calibrator configuration.
@@ -1020,3 +1026,63 @@ def create_calibrator_float_scale(
         return calibrator
 
     raise ValueError(f"Unsupported calibration method {calibrate_method}")
+
+
+def create_calibrators(
+    model_input: Union[str, Path, onnx.ModelProto],
+    calib_data_reader: CalibrationDataReader,
+    op_types_to_calibrate: Sequence[str] | None = None,
+    activation_type: QuantType = QuantType.QInt8,
+    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
+    use_external_data_format: bool = False,
+    execution_providers: Union[list[str], None] = ["CPUExecutionProvider"],
+    quantized_tensor_type: dict[Any, Any] = {},
+    calib_extra_options: dict[str, Any] = {},
+) -> TensorsData:
+    """
+    The interface function for creating various calibrators.
+
+    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
+    :param CalibrationDataReader data_reader: Data reader for model calibration.
+    :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
+    :param QuantType activation_type: The quantization type of activation. Default is QuantType.QInt8.
+    :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use (MinMax, Entropy, Percentile, Distribution, NonOverflow or MinMSE).
+    :param bool use_external_data_format: Whether to use external data format for large models.
+    :param Union[List[str], None] execution_providers: List of execution providers for ONNX Runtime.
+    :param Dict[str, Any] calib_extra_options: Additional options for calibrator configuration.
+
+    :return: Data range for each quantizing tensor.
+    """
+
+    with create_tmp_dir("quark_onnx.calib.") as quant_tmp_dir:
+        if isinstance(calibrate_method, PowerOfTwoMethod):
+            calibrator = create_calibrator_power_of_two(
+                model_input,
+                op_types_to_calibrate,
+                augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
+                activation_type=activation_type,
+                calibrate_method=calibrate_method,
+                use_external_data_format=use_external_data_format,
+                execution_providers=execution_providers,
+                quantized_tensor_type=quantized_tensor_type,
+                extra_options=calib_extra_options,
+            )
+        else:
+            calibrator = create_calibrator_float_scale(
+                model_input,
+                op_types_to_calibrate,
+                augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
+                calibrate_method=calibrate_method,
+                use_external_data_format=use_external_data_format,
+                execution_providers=execution_providers,
+                extra_options=calib_extra_options,
+            )
+        logger.info(
+            f"Data collection of {calibrate_method} in progress. Runtime will depend on your model and data size."
+        )
+
+        calibrator.collect_data(calib_data_reader)
+        tensors_range = calibrator.compute_data()
+        del calibrator
+
+        return tensors_range

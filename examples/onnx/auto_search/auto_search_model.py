@@ -13,16 +13,18 @@ import onnxruntime as ort
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 
-from quark.onnx import auto_search
-from quark.onnx.calibrate import LayerWisePercentileCalibrater
-from quark.onnx.quant_utils import ExtendedQuantFormat, ExtendedQuantType, PowerOfTwoMethod
+from quark.onnx import ExtendedQuantFormat, ExtendedQuantType, LayerWiseMethod, PowerOfTwoMethod, auto_search
 from quark.onnx.quantization.config import Config, get_default_config
 
 
 class AutoSearchConfig_Default:
     # for s8s8 & s16s8 aaws/asws
     search_space: dict[str, any] = {
-        "calibrate_method": [CalibrationMethod.MinMax, CalibrationMethod.Percentile, LayerWisePercentileCalibrater],
+        "calibrate_method": [
+            CalibrationMethod.MinMax,
+            CalibrationMethod.Percentile,
+            LayerWiseMethod.LayerWisePercentile,
+        ],
         "activation_type": [
             QuantType.QInt8,
             QuantType.QInt16,
@@ -41,7 +43,11 @@ class AutoSearchConfig_Default:
     }
 
     search_space_advanced: dict[str, any] = {
-        "calibrate_method": [CalibrationMethod.MinMax, CalibrationMethod.Percentile, LayerWisePercentileCalibrater],
+        "calibrate_method": [
+            CalibrationMethod.MinMax,
+            CalibrationMethod.Percentile,
+            LayerWiseMethod.LayerWisePercentile,
+        ],
         "activation_type": [
             QuantType.QInt8,
             QuantType.QInt16,
@@ -74,7 +80,11 @@ class AutoSearchConfig_Default:
     }
 
     search_space_advanced2: dict[str, any] = {
-        "calibrate_method": [CalibrationMethod.MinMax, CalibrationMethod.Percentile, LayerWisePercentileCalibrater],
+        "calibrate_method": [
+            CalibrationMethod.MinMax,
+            CalibrationMethod.Percentile,
+            LayerWiseMethod.LayerWisePercentile,
+        ],
         "activation_type": [
             QuantType.QInt8,
             QuantType.QInt16,
