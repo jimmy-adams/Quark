@@ -8,8 +8,10 @@ from typing import Any, Union
 
 import torch.nn as nn
 
+from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.algo_configs import get_algo_config
 from quark.torch.quantization.config.config import (
+    AutoSmoothQuantConfig,
     AWQConfig,
     BFP16Spec,
     Config,
@@ -26,7 +28,7 @@ from quark.torch.quantization.config.config import (
     Uint4PerGroupSpec,
 )
 
-__all__ = ["LLMTemplate"]
+logger = ScreenLogger(__name__)
 
 
 class QuantizationScheme:
@@ -221,11 +223,12 @@ class LLMTemplate:
 
     :param str model_type: Type of the LLM model.
     :param List[str] kv_layers_name: List of k_proj and v_proj layer name patterns to match. Default is ``None``.
-    :param str q_layer_name: q_proj layer name pattern to match. Default is ``None``.
+    :param Union[str, List[str]] q_layer_name: q_proj layer name pattern to match. Default is ``None``.
     :param List[str] exclude_layers_name: List of layer name patterns to exclude from quantization. Default is ``[]``.
     :param AWQConfig awq_config: Configuration for AWQ algorithm. Default is ``None``.
     :param GPTQConfig gptq_config: Configuration for GPTQ algorithm. Default is ``None``.
     :param SmoothQuantConfig smoothquant_config: Configuration for SmoothQuant algorithm. Default is ``None``.
+    :param AutoSmoothQuantConfig autosmoothquant_config: Configuration for AutoSmoothQuant algorithm. Default is ``None``.
 
     Note:
         - The quantization schemes supported by the template are:
@@ -246,6 +249,7 @@ class LLMTemplate:
             - awq
             - gptq
             - smoothquant
+            - autosmoothquant
         - The KV cache schemes supported by the template are:
             - fp8
         - The attention schemes supported by the template are:
@@ -275,7 +279,7 @@ class LLMTemplate:
     _templates: dict[str, LLMTemplate] = {}
     _SCHEME_COLLECTION = QuantizationSchemeCollection()
     _SUPPORTED_SCHEMES = _SCHEME_COLLECTION.get_supported_schemes()
-    _SUPPORTED_ALGORITHMS = ["awq", "gptq", "smoothquant"]
+    _SUPPORTED_ALGORITHMS = ["awq", "gptq", "smoothquant", "autosmoothquant"]
     _SUPPORTED_KV_CACHE_SCHEMES = ["fp8"]
     _SUPPORTED_ATTENTION_SCHEMES = ["fp8"]
 
@@ -283,11 +287,12 @@ class LLMTemplate:
         self,
         model_type: str,
         kv_layers_name: list[str] | None = None,
-        q_layer_name: str | None = None,
+        q_layer_name: str | list[str] | None = None,
         exclude_layers_name: list[str] = [],
         awq_config: AWQConfig | None = None,
         gptq_config: GPTQConfig | None = None,
         smoothquant_config: SmoothQuantConfig | None = None,
+        autosmoothquant_config: AutoSmoothQuantConfig | None = None,
     ):
         self.model_type = model_type
         self.kv_layers_name = kv_layers_name
@@ -298,6 +303,7 @@ class LLMTemplate:
         self.awq_config = awq_config
         self.gptq_config = gptq_config
         self.smoothquant_config = smoothquant_config
+        self.autosmoothquant_config = autosmoothquant_config
 
     @classmethod
     def list_available(cls: type[LLMTemplate]) -> list[str]:
@@ -354,26 +360,29 @@ class LLMTemplate:
         **Available model types:**
             - llama
             - mllama
+            - llama4
             - opt
-            - qwen2moe
+            - qwen2_moe
             - qwen2
             - qwen
-            - qwq
             - chatglm
             - phi3
             - phi
             - mistral
             - mixtral
             - gptj
-            - grok
+            - Grok1ModelForCausalLM
             - cohere
             - dbrx
-            - deepseekv2v3
+            - deepseek_v2
+            - deepseek_v3
             - deepseek
             - olmo
             - gemma2
+            - gemma3_text
+            - gemma3
             - instella
-            - gptoss
+            - gpt_oss
 
         **Note:** To get the most up-to-date list of available model types, use :py:meth:`~LLMTemplate.list_available()`.
 
@@ -535,20 +544,46 @@ class LLMTemplate:
                 if self.awq_config:
                     config.algo_config.append(self.awq_config)
                 else:
+                    logger.warning(
+                        f"No AWQ config provided for {self.model_type}, "
+                        "falling back to default AWQ config. If you need customized AWQ quantization for this model, "
+                        "please provide the AWQ config, and pass it to LLMTemplate constructor."
+                    )
                     # Fallback to default AWQ config
                     config.algo_config.append(AWQConfig())
             elif algo.lower() == "gptq":
                 if self.gptq_config:
                     config.algo_config.append(self.gptq_config)
                 else:
+                    logger.warning(
+                        f"No GPTQ config provided for {self.model_type}, "
+                        "falling back to default GPTQ config. If you need customized GPTQ quantization for this model, "
+                        "please provide the GPTQ config, and pass it to LLMTemplate constructor."
+                    )
                     # Fallback to default GPTQ config
                     config.algo_config.append(GPTQConfig())
             elif algo.lower() == "smoothquant":
                 if self.smoothquant_config:
                     config.algo_config.append(self.smoothquant_config)
                 else:
+                    logger.warning(
+                        f"No SmoothQuant config provided for {self.model_type}, "
+                        "falling back to default SmoothQuant config. If you need customized SmoothQuant quantization for this model, "
+                        "please provide the SmoothQuant config, and pass it to LLMTemplate constructor."
+                    )
                     # Fallback to default SmoothQuant config
                     config.algo_config.append(SmoothQuantConfig())
+            elif algo.lower() == "autosmoothquant":
+                if self.autosmoothquant_config:
+                    config.algo_config.append(self.autosmoothquant_config)
+                else:
+                    logger.warning(
+                        f"No AutoSmoothQuant config provided for {self.model_type}, "
+                        "falling back to default AutoSmoothQuant config. If you need customized AutoSmoothQuant quantization for this model, "
+                        "please provide the AutoSmoothQuant config, and pass it to LLMTemplate constructor."
+                    )
+                    # Fallback to default AutoSmoothQuant config
+                    config.algo_config.append(AutoSmoothQuantConfig())
             else:
                 raise ValueError(f"Unsupported algorithm: {algo}")
         return config
@@ -583,6 +618,16 @@ class LLMTemplate:
         if attention_scheme == "fp8":
             spec = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
             config.softmax_quant_spec = spec
+
+            if self.q_layer_name is not None:
+                if isinstance(self.q_layer_name, str):
+                    self.q_layer_name = [self.q_layer_name]
+                for q_layer_name in self.q_layer_name:
+                    config.layer_quant_config[q_layer_name] = QuantizationConfig(
+                        weight=config.global_quant_config.weight,
+                        input_tensors=config.global_quant_config.input_tensors,
+                        output_tensors=spec,
+                    )
         else:
             raise ValueError(f"Unsupported attention quantization scheme: {attention_scheme}")
         return config
@@ -613,14 +658,31 @@ DEFAULT_TEMPLATES = {
         "awq_config": "llama",
         "gptq_config": "llama",
         "smoothquant_config": "llama",
+        "autosmoothquant_config": "llama",
     },
     "mllama": {
-        "kv_layers_name": ["*self_attn.k_proj", "*self_attn.v_proj"],
+        "kv_layers_name": ["*language_model.*k_proj", "*language_model.*v_proj"],
         "q_layer_name": "*self_attn.q_proj",
         "exclude_layers_name": ["*lm_head", "*patch_embedding", "multi_modal_projector"],
         "awq_config": "mllama",
         "gptq_config": "mllama",
         "smoothquant_config": "mllama",
+        "autosmoothquant_config": "mllama",
+    },
+    "llama4": {
+        "kv_layers_name": ["*language_model.*.k_proj", "*language_model.*.v_proj"],
+        "q_layer_name": "*language_model.*.q_proj",
+        "exclude_layers_name": [
+            "multi_modal_projector*",
+            "*feed_forward.router*",
+            "*feed_forward.router*",
+            "vision_model*",
+            "*lm_head",
+        ],
+        "awq_config": "llama3",
+        "gptq_config": "llama3",
+        "smoothquant_config": "llama3",
+        "autosmoothquant_config": "llama3",
     },
     "opt": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -629,14 +691,16 @@ DEFAULT_TEMPLATES = {
         "awq_config": "opt",
         "gptq_config": "opt",
         "smoothquant_config": "opt",
+        "autosmoothquant_config": "opt",
     },
-    "qwen2moe": {
+    "qwen2_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*.gate", "*.shared_expert_gate"],
         "awq_config": "opt",
         "gptq_config": "opt",
         "smoothquant_config": "opt",
+        "autosmoothquant_config": "opt",
     },
     "qwen2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -645,6 +709,7 @@ DEFAULT_TEMPLATES = {
         "awq_config": "opt",
         "gptq_config": "opt",
         "smoothquant_config": "opt",
+        "autosmoothquant_config": "opt",
     },
     "qwen": {
         "kv_layers_name": ["*c_attn"],
@@ -653,14 +718,7 @@ DEFAULT_TEMPLATES = {
         "awq_config": "qwen",
         "gptq_config": "qwen",
         "smoothquant_config": "qwen",
-    },
-    "qwq": {
-        "kv_layers_name": ["*k_proj", "*v_proj"],
-        "q_layer_name": "*q_proj",
-        "exclude_layers_name": ["lm_head"],
-        "awq_config": "qwq",
-        "gptq_config": "qwq",
-        "smoothquant_config": "qwq",
+        "autosmoothquant_config": "qwen",
     },
     "chatglm": {
         "kv_layers_name": ["*query_key_value"],
@@ -669,6 +727,7 @@ DEFAULT_TEMPLATES = {
         "awq_config": "chatglm",
         "gptq_config": "chatglm",
         "smoothquant_config": "chatglm",
+        "autosmoothquant_config": "chatglm",
     },
     "phi3": {
         "kv_layers_name": ["*qkv_proj"],
@@ -677,6 +736,7 @@ DEFAULT_TEMPLATES = {
         "awq_config": "phi3",
         "gptq_config": "phi3",
         "smoothquant_config": "phi3",
+        "autosmoothquant_config": "phi3",
     },
     "phi": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -685,6 +745,7 @@ DEFAULT_TEMPLATES = {
         "awq_config": "phi",
         "gptq_config": "phi",
         "smoothquant_config": "phi",
+        "autosmoothquant_config": "phi",
     },
     "mistral": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -693,6 +754,7 @@ DEFAULT_TEMPLATES = {
         "awq_config": "mistral",
         "gptq_config": "mistral",
         "smoothquant_config": "mistral",
+        "autosmoothquant_config": "mistral",
     },
     "mixtral": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -701,6 +763,7 @@ DEFAULT_TEMPLATES = {
         "awq_config": "mixtral",
         "gptq_config": "mixtral",
         "smoothquant_config": "mixtral",
+        "autosmoothquant_config": "mixtral",
     },
     "gptj": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -709,14 +772,16 @@ DEFAULT_TEMPLATES = {
         "awq_config": "gptj",
         "gptq_config": "gptj",
         "smoothquant_config": "gptj",
+        "autosmoothquant_config": "gptj",
     },
-    "grok": {
+    "Grok1ModelForCausalLM": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*.gate"],
-        "awq_config": "grok",
-        "gptq_config": "grok",
-        "smoothquant_config": "grok",
+        "awq_config": "Grok1ModelForCausalLM",
+        "gptq_config": "Grok1ModelForCausalLM",
+        "smoothquant_config": "Grok1ModelForCausalLM",
+        "autosmoothquant_config": "Grok1ModelForCausalLM",
     },
     "cohere": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -725,6 +790,7 @@ DEFAULT_TEMPLATES = {
         "awq_config": "cohere",
         "gptq_config": "cohere",
         "smoothquant_config": "cohere",
+        "autosmoothquant_config": "cohere",
     },
     "dbrx": {
         "kv_layers_name": ["*Wqkv"],
@@ -733,14 +799,25 @@ DEFAULT_TEMPLATES = {
         "awq_config": "dbrx",
         "gptq_config": "dbrx",
         "smoothquant_config": "dbrx",
+        "autosmoothquant_config": "dbrx",
     },
-    "deepseekv2v3": {
+    "deepseek_v2": {
         "kv_layers_name": ["*kv_b_proj"],
-        "q_layer_name": "*q_a_proj",
-        "exclude_layers_name": ["lm_head", "*.gate"],
-        "awq_config": "deepseekv2v3",
-        "gptq_config": "deepseekv2v3",
-        "smoothquant_config": "deepseekv2v3",
+        "q_layer_name": ["*q_a_proj", "*q_b_proj"],
+        "exclude_layers_name": ["lm_head", "*self_attn*", "*mlp.gate"],
+        "awq_config": "deepseek_v2",
+        "gptq_config": "deepseek_v2",
+        "smoothquant_config": "deepseek_v2",
+        "autosmoothquant_config": "deepseek_v2",
+    },
+    "deepseek_v3": {
+        "kv_layers_name": ["*kv_b_proj"],
+        "q_layer_name": ["*q_a_proj", "*q_b_proj"],
+        "exclude_layers_name": ["lm_head", "*self_attn*", "*mlp.gate"],
+        "awq_config": "deepseek_v3",
+        "gptq_config": "deepseek_v3",
+        "smoothquant_config": "deepseek_v3",
+        "autosmoothquant_config": "deepseek_v3",
     },
     "deepseek": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -749,6 +826,7 @@ DEFAULT_TEMPLATES = {
         "awq_config": "deepseek",
         "gptq_config": "deepseek",
         "smoothquant_config": "deepseek",
+        "autosmoothquant_config": "deepseek",
     },
     "olmo": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -757,6 +835,7 @@ DEFAULT_TEMPLATES = {
         "awq_config": "olmo",
         "gptq_config": "olmo",
         "smoothquant_config": "olmo",
+        "autosmoothquant_config": "olmo",
     },
     "gemma2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -765,6 +844,25 @@ DEFAULT_TEMPLATES = {
         "awq_config": "gemma2",
         "gptq_config": "gemma2",
         "smoothquant_config": "gemma2",
+        "autosmoothquant_config": "gemma2",
+    },
+    "gemma3_text": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["*lm_head"],
+        "awq_config": "gemm3_text",
+        "gptq_config": "gemm3_text",
+        "smoothquant_config": "gemm3_text",
+        "autosmoothquant_config": "gemm3_text",
+    },
+    "gemma3": {
+        "kv_layers_name": ["*language_model.*k_proj", "*language_model.*v_proj"],
+        "q_layer_name": "*language_model.*q_proj",
+        "exclude_layers_name": ["*vision_tower*", "*multi_modal_projector*", "*lm_head"],
+        "awq_config": "gemma3",
+        "gptq_config": "gemma3",
+        "smoothquant_config": "gemma3",
+        "autosmoothquant_config": "gemma3",
     },
     "instella": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -773,14 +871,16 @@ DEFAULT_TEMPLATES = {
         "awq_config": "instella",
         "gptq_config": "instella",
         "smoothquant_config": "instella",
+        "autosmoothquant_config": "instella",
     },
-    "gptoss": {
+    "gpt_oss": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "gptoss",
-        "gptq_config": "gptoss",
-        "smoothquant_config": "gptoss",
+        "awq_config": "gpt_oss",
+        "gptq_config": "gpt_oss",
+        "smoothquant_config": "gpt_oss",
+        "autosmoothquant_config": "gpt_oss",
     },
 }
 
@@ -794,7 +894,8 @@ def _create_template_from_config(model_type: str, config: dict[str, Any]) -> LLM
         exclude_layers_name=config["exclude_layers_name"],
         awq_config=get_algo_config("awq", config["awq_config"]),  # type: ignore
         gptq_config=get_algo_config("gptq", config["gptq_config"]),  # type: ignore
-        smoothquant_config=get_algo_config("smoothquant", config["smoothquant_config"]),
+        smoothquant_config=get_algo_config("smoothquant", config["smoothquant_config"]),  # type: ignore
+        autosmoothquant_config=get_algo_config("autosmoothquant", config["autosmoothquant_config"]),
     )  # type: ignore
 
 

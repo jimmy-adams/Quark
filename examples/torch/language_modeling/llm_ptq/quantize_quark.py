@@ -139,7 +139,10 @@ def main(args: argparse.Namespace) -> None:
         # For backward compatibility, we need to map the quant_scheme to the template_scheme
         template_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, args.group_size)
 
-        template = LLMTemplate.get(model_type)
+        model_config_type = (
+            model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
+        )
+        template = LLMTemplate.get(model_config_type)
         quant_config = template.get_config(
             scheme=template_scheme,
             algorithm=args.quant_algo,

@@ -57,6 +57,7 @@ AutoModelForCausalLM
 automodule
 AutoSearch
 AutoSearchConfig
+autosmoothquant
 AutoSmoothQuant
 AutoTokenizer
 AveragePool

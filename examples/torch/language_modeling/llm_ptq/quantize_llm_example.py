@@ -50,7 +50,10 @@ def main(args: argparse.Namespace):
 
     # Get the template and create quantization config
     print("\n[INFO]: Creating quantization configuration ...")
-    template = LLMTemplate.get(model_type)
+    model_config_type = (
+        model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
+    )
+    template = LLMTemplate.get(model_config_type)
 
     quant_config = template.get_config(
         scheme=args.scheme,
@@ -150,7 +153,9 @@ if __name__ == "__main__":
         ],
         help="Quantization scheme",
     )
-    parser.add_argument("--algorithm", choices=["awq", "gptq", "smoothquant"], help="Quantization algorithm")
+    parser.add_argument(
+        "--algorithm", choices=["awq", "gptq", "smoothquant", "autosmoothquant"], help="Quantization algorithm"
+    )
     parser.add_argument("--kv_cache_scheme", choices=["fp8"], help="KV cache quantization scheme")
     parser.add_argument("--attention_scheme", choices=["fp8"], help="Attention quantization scheme")
 

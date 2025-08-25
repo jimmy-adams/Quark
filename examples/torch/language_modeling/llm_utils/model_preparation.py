@@ -225,7 +225,7 @@ def get_model(
             trust_remote_code=True,
             attn_implementation=attn_implementation,
         )
-    elif config.model_type == "gptoss":
+    elif config.model_type == "gpt_oss":
         quantization_config = Mxfp4Config(dequantize=True)
         model = AutoModelForCausalLM.from_pretrained(
             ckpt_path,
@@ -243,7 +243,7 @@ def get_model(
                 device_map=device,
                 torch_dtype=model_dtype,
                 max_memory=max_memory,
-                trust_remote_code=True,
+                trust_remote_code=False if config.model_type == "deepseek_v3" else True,
                 attn_implementation=attn_implementation,
             )
         except Exception as e:

@@ -8,6 +8,7 @@ import torch.nn as nn
 
 from quark.torch import LLMTemplate
 from quark.torch.quantization.config.config import (
+    AutoSmoothQuantConfig,
     AWQConfig,
     Config,
     GPTQConfig,
@@ -282,7 +283,7 @@ def test_unsupported_scheme():
     """Test unsupported quantization scheme raises error"""
     template = LLMTemplate.get("llama")
     with pytest.raises(ValueError, match="Unsupported quantization scheme: int8_wo"):
-        template.get_config("int8_wo")  # int8_wo is in _SUPPORTED_SCHEMES but not implemented
+        template.get_config("int8_wo")
 
     with pytest.raises(ValueError, match="Unsupported quantization scheme: invalid_scheme"):
         template.get_config("invalid_scheme")
@@ -316,6 +317,15 @@ def test_smoothquant_algorithm():
     assert len(config.algo_config) > 0
     assert isinstance(config.algo_config[0], SmoothQuantConfig)
     assert config.algo_config[0].name == "smooth"
+
+
+def test_autosmoothquant_algorithm():
+    """Test AutoSmoothQuant algorithm with custom configs"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("int4_wo_32", algorithm="autosmoothquant")
+    assert isinstance(config, Config)
+    assert len(config.algo_config) > 0
+    assert isinstance(config.algo_config[0], AutoSmoothQuantConfig)
 
 
 def test_unsupported_algorithm():
@@ -471,10 +481,10 @@ def test_builtin_templates_exist():
     expected_models = [
         "llama",
         "mllama",
+        "llama4",
         "opt",
-        "qwen2moe",
+        "qwen2_moe",
         "qwen2",
-        "qwq",
         "qwen",
         "chatglm",
         "phi3",
@@ -482,15 +492,18 @@ def test_builtin_templates_exist():
         "mistral",
         "mixtral",
         "gptj",
-        "grok",
+        "Grok1ModelForCausalLM",
         "cohere",
         "dbrx",
-        "deepseekv2v3",
+        "deepseek_v2",
+        "deepseek_v3",
         "deepseek",
         "olmo",
         "gemma2",
+        "gemma3_text",
+        "gemma3",
         "instella",
-        "gptoss",
+        "gpt_oss",
     ]
 
     available_models = LLMTemplate.list_available()
@@ -502,7 +515,7 @@ def test_builtin_templates_exist():
 
 def test_builtin_templates_create_valid_configs():
     """Test that built-in templates can create valid configurations"""
-    test_models = ["llama", "opt", "qwen"]
+    test_models = ["llama", "opt", "qwen", "mllama", "gemma2"]
 
     for model_type in test_models:
         template = LLMTemplate.get(model_type)
@@ -516,6 +529,7 @@ def test_template_with_algorithm_configs():
     custom_awq = AWQConfig(name="awq", scaling_layers=[], model_decoder_layers="test.layers")
     custom_gptq = GPTQConfig(name="gptq", block_size=256, inside_layer_modules=["test_module"])
     custom_smoothquant = SmoothQuantConfig(name="smooth", alpha=0.8, scaling_layers=[])
+    custom_autosmoothquant = AutoSmoothQuantConfig(name="autosmoothquant", scaling_layers=[], compute_scale_loss="MSE")
 
     template = LLMTemplate(
         model_type="test_custom_algos",
@@ -525,6 +539,7 @@ def test_template_with_algorithm_configs():
         awq_config=custom_awq,
         gptq_config=custom_gptq,
         smoothquant_config=custom_smoothquant,
+        autosmoothquant_config=custom_autosmoothquant,
     )
 
     # Test AWQ custom config
@@ -538,6 +553,10 @@ def test_template_with_algorithm_configs():
     # Test SQ custom config
     config = template.get_config("int4_wo_128", algorithm="smoothquant")
     assert config.algo_config[0] is custom_smoothquant
+
+    # Test AutoSmoothQuant custom config
+    config = template.get_config("int4_wo_128", algorithm="autosmoothquant")
+    assert config.algo_config[0] is custom_autosmoothquant
 
 
 def test_multiple_layers_kv_cache():

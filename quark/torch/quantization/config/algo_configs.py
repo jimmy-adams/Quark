@@ -4,7 +4,7 @@
 #
 from typing import Union
 
-from quark.torch.quantization.config.config import AWQConfig, GPTQConfig, SmoothQuantConfig
+from quark.torch.quantization.config.config import AutoSmoothQuantConfig, AWQConfig, GPTQConfig, SmoothQuantConfig
 
 # AWQ configs, these are the default configs for each model, can be updated by user
 AWQ_MAP = {
@@ -91,7 +91,7 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
-    "qwen2moe": AWQConfig(
+    "qwen2_moe": AWQConfig(
         scaling_layers=[
             {
                 "prev_op": "input_layernorm",
@@ -168,7 +168,7 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
-    "grok": AWQConfig(
+    "Grok1ModelForCausalLM": AWQConfig(
         scaling_layers=[
             {
                 "prev_op": "pre_attn_norm",
@@ -244,6 +244,68 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
+    "deepseek_v2": AWQConfig(
+        scaling_layers=[
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "deepseek_v3": AWQConfig(
+        scaling_layers=[
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "gemma3": AWQConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {
+                "prev_op": "pre_feedforward_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.language_model.layers",
+    ),
+    "gemma3_text": AWQConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {
+                "prev_op": "pre_feedforward_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
 }
 
 # GPTQ configs, these are the default configs for each model, can be updated by user
@@ -298,8 +360,6 @@ GPTQ_MAP = {
             "mlp.down_proj",
         ],
         model_decoder_layers="model.layers",
-        block_size=128,
-        damp_percent=0.01,
     ),
     "deepseek": GPTQConfig(
         inside_layer_modules=[
@@ -353,6 +413,50 @@ GPTQ_MAP = {
             "mlp.dense_4h_to_h",
         ],
         model_decoder_layers="transformer.encoder.layers",
+    ),
+    "llama4": GPTQConfig(
+        inside_layer_modules=[
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.o_proj",
+            "up_proj",
+            "gate_proj",
+            "down_proj",
+        ],
+        model_decoder_layers="language_model.model.layers",
+        block_size=128,
+        damp_percent=0.01,
+    ),
+    "deepseek_v2": GPTQConfig(
+        inside_layer_modules=[
+            "mlp.up_proj",
+            "mlp.gate_proj",
+            "mlp.down_proj",
+            "mlp.experts.*.up_proj",
+            "mlp.experts.*.gate_proj",
+            "mlp.experts.*.down_proj",
+            "mlp.shared_experts.gate_proj",
+            "mlp.shared_experts.up_proj",
+            "mlp.shared_experts.down_proj",
+        ],
+        model_decoder_layers="model.layers",
+        desc_act=True,
+    ),
+    "deepseek_v3": GPTQConfig(
+        inside_layer_modules=[
+            "mlp.up_proj",
+            "mlp.gate_proj",
+            "mlp.down_proj",
+            "mlp.experts.*.up_proj",
+            "mlp.experts.*.gate_proj",
+            "mlp.experts.*.down_proj",
+            "mlp.shared_experts.gate_proj",
+            "mlp.shared_experts.up_proj",
+            "mlp.shared_experts.down_proj",
+        ],
+        model_decoder_layers="model.layers",
+        desc_act=True,
     ),
 }
 
@@ -511,10 +615,121 @@ SQ_MAP = {
         ],
         model_decoder_layers="transformer.encoder.layers",
     ),
+    "deepseek_v2": SmoothQuantConfig(
+        alpha=0.8,
+        scale_clamp_min=1e-3,
+        scaling_layers=[
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+            {"prev_op": "up_proj", "layers": ["down_proj"], "inp": "down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "deepseek_v3": SmoothQuantConfig(
+        alpha=0.8,
+        scale_clamp_min=1e-3,
+        scaling_layers=[
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+            {"prev_op": "up_proj", "layers": ["down_proj"], "inp": "down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
+}
+
+# AutoSmoothQuant configs, these are the default configs for each model
+AUTOSMOOTHQUANT_MAP = {
+    "llama": AutoSmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+        compute_scale_loss="MAE",
+    ),
+    "llama4": AutoSmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {"prev_op": "up_proj", "layers": ["down_proj"], "inp": "down_proj"},
+        ],
+        model_decoder_layers="language_model.model.layers",
+        compute_scale_loss="MAE",
+    ),
+    "mixtral": AutoSmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+        ],
+        model_decoder_layers="model.layers",
+        compute_scale_loss="MAE",
+    ),
+    "deepseek_v2": AutoSmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+            {"prev_op": "up_proj", "layers": ["down_proj"], "inp": "down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+        compute_scale_loss="MAE",
+    ),
+    "deepseek_v3": AutoSmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+            {"prev_op": "up_proj", "layers": ["down_proj"], "inp": "down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+        compute_scale_loss="MAE",
+    ),
 }
 
 
-def get_algo_config(algo_type: str, model_type: str) -> Union[AWQConfig, GPTQConfig, SmoothQuantConfig, None]:
+def get_algo_config(
+    algo_type: str, model_type: str
+) -> Union[AWQConfig, GPTQConfig, SmoothQuantConfig, AutoSmoothQuantConfig, None]:
     algo_type = algo_type.lower()
 
     if algo_type == "awq":
@@ -532,5 +747,12 @@ def get_algo_config(algo_type: str, model_type: str) -> Union[AWQConfig, GPTQCon
             return None
         return SQ_MAP[model_type]
 
+    elif algo_type == "autosmoothquant":
+        if model_type not in AUTOSMOOTHQUANT_MAP:
+            return None
+        return AUTOSMOOTHQUANT_MAP[model_type]
+
     else:
-        raise ValueError(f"Unsupported algorithm type: {algo_type}. Supported types: awq, gptq, smoothquant")
+        raise ValueError(
+            f"Unsupported algorithm type: {algo_type}. Supported types: awq, gptq, smoothquant, autosmoothquant"
+        )

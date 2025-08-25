@@ -5,8 +5,8 @@
 
 import pytest
 
-from quark.torch.quantization.config.algo_configs import AWQ_MAP, GPTQ_MAP, SQ_MAP, get_algo_config
-from quark.torch.quantization.config.config import AWQConfig, GPTQConfig, SmoothQuantConfig
+from quark.torch.quantization.config.algo_configs import AUTOSMOOTHQUANT_MAP, AWQ_MAP, GPTQ_MAP, SQ_MAP, get_algo_config
+from quark.torch.quantization.config.config import AutoSmoothQuantConfig, AWQConfig, GPTQConfig, SmoothQuantConfig
 
 
 def test_awq_map_basic():
@@ -54,6 +54,22 @@ def test_sq_map_basic():
         assert hasattr(config, "scaling_layers")
 
 
+def test_autosmoothquant_map_basic():
+    """Test basic AUTOSMOOTHQUANT_MAP functionality"""
+    # Test some known models exist
+    assert "llama" in AUTOSMOOTHQUANT_MAP
+    assert "mixtral" in AUTOSMOOTHQUANT_MAP
+    assert "deepseek_v2" in AUTOSMOOTHQUANT_MAP
+
+    # Test configurations are AutoSmoothQuantConfig instances
+    for model_type, config in list(AUTOSMOOTHQUANT_MAP.items())[:3]:  # Test first 3 models
+        assert isinstance(config, AutoSmoothQuantConfig)
+        assert config.name == "autosmoothquant"
+        assert hasattr(config, "scaling_layers")
+        assert hasattr(config, "model_decoder_layers")
+        assert hasattr(config, "compute_scale_loss")
+
+
 def test_get_algo_config_existing():
     """Test getting algorithm configs for existing models"""
     # Test AWQ
@@ -69,9 +85,35 @@ def test_get_algo_config_existing():
     assert gptq_config.name == "gptq"
 
     # Test SmoothQuant
-    sq_config2 = get_algo_config("smoothquant", "llama")
-    assert sq_config2 is not None
-    assert isinstance(sq_config2, SmoothQuantConfig)
+    sq_config = get_algo_config("smoothquant", "llama")
+    assert sq_config is not None
+    assert isinstance(sq_config, SmoothQuantConfig)
+    assert sq_config.name == "smooth"
+
+    # Test AutoSmoothQuant
+    autosq_config = get_algo_config("autosmoothquant", "llama")
+    assert autosq_config is not None
+    assert isinstance(autosq_config, AutoSmoothQuantConfig)
+    assert autosq_config.name == "autosmoothquant"
+
+
+def test_get_algo_config_unsupported_model():
+    """Test getting algorithm configs for unsupported models returns None"""
+    # Test AWQ with unsupported model
+    awq_config = get_algo_config("awq", "unsupported_model")
+    assert awq_config is None
+
+    # Test GPTQ with unsupported model
+    gptq_config = get_algo_config("gptq", "unsupported_model")
+    assert gptq_config is None
+
+    # Test SmoothQuant with unsupported model
+    sq_config = get_algo_config("smoothquant", "unsupported_model")
+    assert sq_config is None
+
+    # Test AutoSmoothQuant with unsupported model
+    autosq_config = get_algo_config("autosmoothquant", "unsupported_model")
+    assert autosq_config is None
 
 
 def test_get_algo_config_invalid_type():
@@ -104,13 +146,20 @@ def test_config_structure_validation():
     assert isinstance(sq_config.scale_clamp_min, float)
     assert sq_config.scale_clamp_min > 0
 
+    # Test AutoSmoothQuant config structure
+    autosq_config = AUTOSMOOTHQUANT_MAP["llama"]
+    assert isinstance(autosq_config.scaling_layers, list)
+    assert isinstance(autosq_config.model_decoder_layers, str)
+    assert isinstance(autosq_config.compute_scale_loss, str)
+    assert autosq_config.compute_scale_loss == "MAE"
+
 
 def test_error_message():
     """Test that error messages contain expected specific text"""
     with pytest.raises(ValueError) as exc_info:
         get_algo_config("invalid", "llama")
     assert "Unsupported algorithm type: invalid" in str(exc_info.value)
-    assert "Supported types: awq, gptq, smoothquant" in str(exc_info.value)
+    assert "Supported types: awq, gptq, smoothquant, autosmoothquant" in str(exc_info.value)
 
 
 def test_config_consistency_across_maps():
@@ -134,3 +183,12 @@ def test_config_consistency_across_maps():
         assert hasattr(config, "model_decoder_layers"), f"SQ {model_type} missing model_decoder_layers"
         assert hasattr(config, "alpha"), f"SQ {model_type} missing alpha"
         assert hasattr(config, "scale_clamp_min"), f"SQ {model_type} missing scale_clamp_min"
+
+    # Test that all AutoSmoothQuant configs have required properties
+    for model_type, config in AUTOSMOOTHQUANT_MAP.items():
+        assert hasattr(config, "scaling_layers"), f"AutoSQ {model_type} missing scaling_layers"
+        assert hasattr(config, "model_decoder_layers"), f"AutoSQ {model_type} missing model_decoder_layers"
+        assert hasattr(config, "compute_scale_loss"), f"AutoSQ {model_type} missing compute_scale_loss"
+        assert isinstance(config.scaling_layers, list), f"AutoSQ {model_type} scaling_layers not list"
+        assert isinstance(config.model_decoder_layers, str), f"AutoSQ {model_type} model_decoder_layers not str"
+        assert isinstance(config.compute_scale_loss, str), f"AutoSQ {model_type} compute_scale_loss not str"
