@@ -8,6 +8,31 @@ from typing import Dict
 
 import torch
 
+from quark.shares.data_type import (
+    BaseBFloat16,
+    BaseBFP16,
+    BaseDataType,
+    BaseFloat16,
+    BaseFP4,
+    BaseFP6_E2M3,
+    BaseFP6_E3M2,
+    BaseFP8_E4M3,
+    BaseFP8_E5M2,
+    BaseInt2,
+    BaseInt3,
+    BaseInt4,
+    BaseInt8,
+    BaseInt16,
+    BaseInt32,
+    BaseMX,
+    BaseMX6,
+    BaseMX9,
+    BaseUInt4,
+    BaseUInt8,
+    BaseUInt16,
+    BaseUInt32,
+)
+
 
 class QSchemeType(Enum):
     """
@@ -36,6 +61,157 @@ class ZeroPointType(Enum):
     float32 = "float32"
 
 
+class Int4(BaseInt4):
+    """Signed 4-bit integer quantization data type."""
+
+    torch_packed_dtype = torch.int32
+
+
+class UInt4(BaseUInt4):
+    """Unsigned 4-bit integer quantization data type."""
+
+    torch_packed_dtype = torch.int32
+
+
+class Int8(BaseInt8):
+    """Signed 8-bit integer quantization data type."""
+
+    torch_packed_dtype = torch.int8
+
+
+class UInt8(BaseUInt8):
+    """Unsigned 8-bit integer quantization data type."""
+
+    torch_packed_dtype = torch.uint8
+
+
+class Int16(BaseInt16):
+    """Signed 16-bit integer quantization data type."""
+
+    torch_packed_dtype = torch.int16
+
+
+class UInt16(BaseUInt16):
+    """Unsigned 16-bit integer quantization data type."""
+
+    torch_packed_dtype = torch.int16
+
+
+class Int32(BaseInt32):
+    """Signed 32-bit integer quantization data type."""
+
+    torch_packed_dtype = torch.int32
+
+
+class UInt32(BaseUInt32):
+    """Unsigned 32-bit integer quantization data type."""
+
+    torch_packed_dtype = torch.uint32
+
+
+class Float16(BaseFloat16):
+    """16-bit floating point quantization data type."""
+
+    torch_packed_dtype = torch.float16
+
+
+class BFloat16(BaseBFloat16):
+    """16-bit Brain Floating Point quantization data type."""
+
+    torch_packed_dtype = torch.bfloat16
+
+
+class BFP16(BaseBFP16):
+    """Block Floating Point data type."""
+
+    pass
+
+
+class MX(BaseMX):
+    """Microscaling data type."""
+
+    pass
+
+
+class Int2(BaseInt2):
+    """Signed 2-bit integer quantization data type."""
+
+    torch_packed_dtype = torch.int32
+
+
+class Int3(BaseInt3):
+    """Signed 3-bit integer quantization data type."""
+
+    torch_packed_dtype = torch.uint8
+
+
+class FP8_E5M2(BaseFP8_E5M2):
+    """8-bit floating point with E5M2 format."""
+
+    torch_packed_dtype = torch.float8_e5m2
+
+
+class FP8_E4M3(BaseFP8_E4M3):
+    """8-bit floating point with E4M3 format."""
+
+    torch_packed_dtype = torch.float8_e4m3fn
+
+
+class FP6_E3M2(BaseFP6_E3M2):
+    """6-bit floating point with E3M2 format."""
+
+    torch_packed_dtype = torch.uint8
+
+
+class FP6_E2M3(BaseFP6_E2M3):
+    """6-bit floating point with E2M3 format."""
+
+    torch_packed_dtype = torch.uint8
+
+
+class FP4(BaseFP4):
+    """4-bit floating point quantization data type."""
+
+    torch_packed_dtype = torch.uint8
+
+
+class MX6(BaseMX6):
+    """6-bit microscaling data type."""
+
+    pass
+
+
+class MX9(BaseMX9):
+    """9-bit microscaling data type."""
+
+    pass
+
+
+SUPPORT_DATA_TYPE = [
+    Int8,
+    UInt8,
+    UInt16,
+    Int16,
+    Int32,
+    UInt32,
+    Int4,
+    UInt4,
+    Int3,
+    Int2,
+    BFloat16,
+    Float16,
+    FP8_E5M2,
+    FP8_E4M3,
+    FP6_E3M2,
+    FP6_E2M3,
+    FP4,
+    MX,
+    MX6,
+    MX9,
+    BFP16,
+]
+
+
 class Dtype(Enum):
     """
     The data types used for quantization of tensors.
@@ -61,26 +237,26 @@ class Dtype(Enum):
 
     """
 
-    int8 = "int8"
-    uint8 = "uint8"
-    uint16 = "uint16"
-    int16 = "int16"
-    int32 = "int32"
-    int4 = "int4"
-    uint4 = "uint4"
-    int3 = "int3"
-    int2 = "int2"
-    bfloat16 = "bfloat16"
-    float16 = "float16"
-    fp8_e5m2 = "fp8_e5m2"
-    fp8_e4m3 = "fp8_e4m3"
-    fp6_e3m2 = "fp6_e3m2"
-    fp6_e2m3 = "fp6_e2m3"
-    fp4 = "fp4"
-    mx = "mx"
-    mx6 = "mx6"
-    mx9 = "mx9"
-    bfp16 = "bfp16"
+    int8 = Int8.__name__.lower()
+    uint8 = UInt8.__name__.lower()
+    uint16 = UInt16.__name__.lower()
+    int16 = Int16.__name__.lower()
+    int32 = Int32.__name__.lower()
+    int4 = Int4.__name__.lower()
+    uint4 = UInt4.__name__.lower()
+    int3 = Int3.__name__.lower()
+    int2 = Int2.__name__.lower()
+    bfloat16 = BFloat16.__name__.lower()
+    float16 = Float16.__name__.lower()
+    fp8_e5m2 = FP8_E5M2.__name__.lower()
+    fp8_e4m3 = FP8_E4M3.__name__.lower()
+    fp6_e3m2 = FP6_E3M2.__name__.lower()
+    fp6_e2m3 = FP6_E2M3.__name__.lower()
+    fp4 = FP4.__name__.lower()
+    mx = MX.__name__.lower()
+    mx6 = MX6.__name__.lower()
+    mx9 = MX9.__name__.lower()
+    bfp16 = BFP16.__name__.lower()
 
     @staticmethod
     def from_torch_dtype(torch_dtype: torch.dtype) -> "Dtype":
@@ -100,7 +276,10 @@ class Dtype(Enum):
 
     def to_bitwidth(self) -> int:  # pragma: no cover
         try:
-            return DTYPE_TO_BITWIDTH[self.value]
+            for k in SUPPORT_DATA_TYPE:
+                if self.value == k.__name__.lower():
+                    return k.bitwidth
+            raise ValueError(f"Unknown bitwidth for dtype: {self.value}")
         except KeyError:
             raise ValueError(f"Unknown bitwidth for dtype: {self.value}")
 
@@ -109,53 +288,17 @@ class Dtype(Enum):
             raise NotImplementedError(
                 f"Serialization of {self.value} models is not yet supported in Quark. Please open an issue."
             )
-        try:
-            return DTYPE_TO_PACKED_DTYPE[self.value]
-        except KeyError:
-            raise ValueError(f"Unknown Dtype: {self.value}")
 
+        for k in SUPPORT_DATA_TYPE:
+            try:
+                if self.value == k.__name__.lower():
+                    if hasattr(k, "torch_packed_dtype"):
+                        return k.torch_packed_dtype
+                    else:
+                        f"Unknown Dtype: {self.value}, missing attribute torch_packed_dtype in '{k}'"
+            except KeyError:
+                raise ValueError(f"Unknown Dtype: {self.value}")
 
-DTYPE_TO_BITWIDTH: dict[str, int] = {
-    "int2": 2,
-    "int3": 3,
-    "int4": 4,
-    "uint4": 4,
-    "fp4": 4,
-    "fp6_e3m2": 6,
-    "fp6_e2m3": 6,
-    "mx6": 6,
-    "int8": 8,
-    "uint8": 8,
-    "fp8_e4m3": 8,
-    "fp8_e5m2": 8,
-    "mx": 8,
-    "mx9": 9,
-    "int16": 16,
-    "uint16": 16,
-    "bfloat16": 16,
-    "float16": 16,
-    "bfp16": 16,
-    "int32": 32,
-}
-
-DTYPE_TO_PACKED_DTYPE: dict[str, torch.dtype] = {
-    "int8": torch.int8,
-    "uint8": torch.uint8,
-    "int3": torch.uint8,
-    "fp4": torch.uint8,
-    "fp6_e3m2": torch.uint8,
-    "fp6_e2m3": torch.uint8,
-    "int16": torch.int16,
-    "uint16": torch.int16,
-    "int32": torch.int32,
-    "int4": torch.int32,
-    "uint4": torch.int32,
-    "int2": torch.int32,
-    "bfloat16": torch.bfloat16,
-    "float16": torch.float16,
-    "fp8_e4m3": torch.float8_e4m3fn,
-    "fp8_e5m2": torch.float8_e5m2,
-}
 
 TORCH_TO_DTYPE_MAP: dict[torch.dtype, Dtype] = {
     torch.int32: Dtype.int32,

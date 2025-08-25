@@ -112,6 +112,12 @@ class BaseInt2(BaseDataType):
     max_value = 1
 
 
+class BaseMX(BaseDataType):
+    """Microscaling data type."""
+
+    pass
+
+
 class BaseInt3(BaseDataType):
     """Signed 3-bit integer quantization data type."""
 
@@ -170,3 +176,6 @@ class BaseMX9(BaseDataType):
     """9-bit microscaling data type."""
 
     bitwidth = 9
+
+
+# TODO: Add Quark ONNX MX data type classes.
