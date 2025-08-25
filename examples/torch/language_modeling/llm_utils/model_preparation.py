@@ -20,7 +20,7 @@ from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 
 from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
 
-if is_transformers_version_higher_or_equal("4.55"):
+if is_transformers_version_higher_or_equal("4.55.1"):
     from transformers import Mxfp4Config
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
 
