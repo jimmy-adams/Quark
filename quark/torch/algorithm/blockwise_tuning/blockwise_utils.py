@@ -34,8 +34,22 @@ def block_batch_forward(
             additional_layer_inputs[k] = v
     if "past_key_value" in additional_layer_inputs:
         additional_layer_inputs["past_key_value"] = None
-    output = layer(input, **additional_layer_inputs)[0]
-    return cast(torch.Tensor, output)
+    output = layer(input, **additional_layer_inputs)
+
+    # Transformers used to return a `tuple[torch.Tensor, ...]` for some models in the decoder layers, but moved to return simply `torch.Tensor` in https://github.com/huggingface/transformers/pull/39120.
+    # Here, we support both cases.
+    if isinstance(output, tuple):
+        if not isinstance(output[0], torch.Tensor):
+            raise ValueError(
+                f"Expected the layer output[0] in block_batch_forward to be a torch.Tensor, but got output type tuple, output[0] type {type(output[0])}. Please open an issue."
+            )
+        output = output[0]
+    elif not isinstance(output, torch.Tensor):
+        raise ValueError(
+            f"Expected the layer output in block_batch_forward to be a torch.Tensor, but got: {type(output)}. Please open an issue."
+        )
+
+    return output
 
 
 @torch.no_grad()
@@ -50,11 +64,14 @@ def block_forward(
 ) -> list[torch.Tensor]:
     if get_device(layer) != torch.device("meta"):
         layer = move_to_device(layer, device)
+
+    assert not isinstance(layer_inputs, torch.Tensor)
     for j in range(num_batches):
         layer_input = move_to_device(layer_inputs[j], device)
         layer_output = block_batch_forward(layer, module_kwargs, layer_input, device)
         layer_output = move_to_device(layer_output, device if cache_examples_on_gpu else torch.device("cpu"))
 
+        assert isinstance(layer_output, torch.Tensor)
         fp_layer_outputs.append(layer_output)
 
     return fp_layer_outputs

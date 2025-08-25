@@ -496,8 +496,10 @@ class QronosProcessor(BaseAlgoProcessor):
                 # Process one sample at a time to ensure the quantized input from each sample's
                 # quantized forward pass is available for the corresponding G calculation
                 for batch_idx in range(num_batches):
-                    batch_input = layer_inputs[batch_idx].unsqueeze(0)
-                    orig_batch_input = orig_layer_inputs[batch_idx].unsqueeze(0)  # [1, seq_length, dim]
+                    # block_forward expectes List[torch.Tensor] as input.
+                    # tensor shape: [1, seq_length, dim]
+                    batch_input = [layer_inputs[batch_idx]]
+                    orig_batch_input = [orig_layer_inputs[batch_idx]]
 
                     # define hook to collect H = \tilde{X} @ \tilde{X}^T
                     def add_batch_hook_quantized(

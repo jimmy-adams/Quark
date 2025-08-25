@@ -15,6 +15,7 @@ from quark.torch.quantization.config.config import (
     QuantizationConfig,
     Uint4PerGroupSpec,
 )
+from quark.torch.utils import getattr_recursive, setattr_recursive
 
 logger = ScreenLogger(__name__)
 
@@ -33,14 +34,36 @@ def get_dataloader(device=torch_device):
 @skip_if_no_gpu
 @pytest.mark.parametrize("dtype", ["uint4", "mxfp4"])
 @pytest.mark.parametrize("qscheme", ["per_group", "per_channel"])
-def test_qronos_basic_correctness(dtype: str, qscheme: str):
-    model_id = "facebook/opt-125m"
+@pytest.mark.parametrize("model_id", ["facebook/opt-125m", "HuggingFaceTB/SmolLM-135M"])
+def test_qronos_basic_correctness(dtype: str, qscheme: str, model_id: str):
     n_layers = 2
+
+    if "llama" in model_id or "SmolLM" in model_id:
+        model_decoder_layers = "model.layers"
+        inside_layer_modules = [
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.o_proj",
+            "mlp.up_proj",
+            "mlp.gate_proj",
+            "mlp.down_proj",
+        ]
+    else:
+        model_decoder_layers = "model.decoder.layers"
+        inside_layer_modules = [
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.out_proj",
+            "fc1",
+            "fc2",
+        ]
 
     if dtype == "uint4":
         if qscheme == "per_group":
             qspec = Uint4PerGroupSpec(
-                scale_type="float", ch_axis=1, is_dynamic=False, group_size=128
+                scale_type="float", ch_axis=1, is_dynamic=False, group_size=32
             ).to_quantization_spec()
         elif qscheme == "per_channel":
             qspec = Uint4PerChannelSpec(
@@ -55,15 +78,7 @@ def test_qronos_basic_correctness(dtype: str, qscheme: str):
     global_quant_config = QuantizationConfig(weight=qspec)
 
     qronos_config = QronosConfig(
-        model_decoder_layers="model.decoder.layers",
-        inside_layer_modules=[
-            "self_attn.k_proj",
-            "self_attn.v_proj",
-            "self_attn.q_proj",
-            "self_attn.out_proj",
-            "fc1",
-            "fc2",
-        ],
+        model_decoder_layers=model_decoder_layers, inside_layer_modules=inside_layer_modules, block_size=32
     )
 
     config = Config(global_quant_config=global_quant_config, algo_config=[qronos_config])
@@ -73,7 +88,8 @@ def test_qronos_basic_correctness(dtype: str, qscheme: str):
     model = model.eval()
 
     # make the model smaller (2 layers instead of 16) just to speed up test.
-    model.model.decoder.layers = model.model.decoder.layers[:n_layers]
+    decoder_layers = getattr_recursive(model, model_decoder_layers)
+    setattr_recursive(model, model_decoder_layers, decoder_layers[:n_layers])
     model.config.num_hidden_layers = n_layers
 
     logits_original = model(calib_dataloader.dataset).logits
