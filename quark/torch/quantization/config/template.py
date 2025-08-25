@@ -4,17 +4,20 @@
 #
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Type, Union
+from typing import Any, Union
 
 import torch.nn as nn
 
 from quark.torch.quantization.config.algo_configs import get_algo_config
 from quark.torch.quantization.config.config import (
     AWQConfig,
+    BFP16Spec,
     Config,
     FP8E4M3PerTensorSpec,
     GPTQConfig,
     Int4PerGroupSpec,
+    Int8PerTensorSpec,
+    MX6Spec,
     OCP_MXFP4Spec,
     OCP_MXFP6E2M3Spec,
     OCP_MXFP6E3M2Spec,
@@ -65,6 +68,20 @@ class Uint4WeightOnlyScheme(QuantizationScheme):
         return QuantizationConfig(weight=weight_spec)
 
 
+class Int8Scheme(QuantizationScheme):
+    """Scheme for INT8 weight and activation input quantization."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QuantizationConfig:
+        spec = Int8PerTensorSpec(
+            observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
+        ).to_quantization_spec()
+        return QuantizationConfig(weight=spec, input_tensors=spec)
+
+
 class FP8Scheme(QuantizationScheme):
     """Scheme for FP8 quantization (e4m3 format)."""
 
@@ -87,8 +104,9 @@ class MXFP4Scheme(QuantizationScheme):
 
     @property
     def config(self) -> QuantizationConfig:
-        spec = OCP_MXFP4Spec(is_dynamic=True).to_quantization_spec()
-        return QuantizationConfig(weight=spec, input_tensors=spec)
+        spec = OCP_MXFP4Spec(is_dynamic=False).to_quantization_spec()
+        spec_dynamic = OCP_MXFP4Spec(is_dynamic=True).to_quantization_spec()
+        return QuantizationConfig(weight=spec, input_tensors=spec_dynamic)
 
 
 class MXFP6E3M2Scheme(QuantizationScheme):
@@ -99,8 +117,9 @@ class MXFP6E3M2Scheme(QuantizationScheme):
 
     @property
     def config(self) -> QuantizationConfig:
-        spec = OCP_MXFP6E3M2Spec(is_dynamic=True).to_quantization_spec()
-        return QuantizationConfig(weight=spec, input_tensors=spec)
+        spec = OCP_MXFP6E3M2Spec(is_dynamic=False).to_quantization_spec()
+        spec_dynamic = OCP_MXFP6E3M2Spec(is_dynamic=True).to_quantization_spec()
+        return QuantizationConfig(weight=spec, input_tensors=spec_dynamic)
 
 
 class MXFP6E2M3Scheme(QuantizationScheme):
@@ -111,7 +130,32 @@ class MXFP6E2M3Scheme(QuantizationScheme):
 
     @property
     def config(self) -> QuantizationConfig:
-        spec = OCP_MXFP6E2M3Spec(is_dynamic=True).to_quantization_spec()
+        spec = OCP_MXFP6E2M3Spec(is_dynamic=False).to_quantization_spec()
+        spec_dynamic = OCP_MXFP6E2M3Spec(is_dynamic=True).to_quantization_spec()
+        return QuantizationConfig(weight=spec, input_tensors=spec_dynamic)
+
+
+class MX6Scheme(QuantizationScheme):
+    """Scheme for MX6 quantization."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QuantizationConfig:
+        spec = MX6Spec(ch_axis=-1, block_size=32).to_quantization_spec()
+        return QuantizationConfig(weight=spec, input_tensors=spec)
+
+
+class BFP16Scheme(QuantizationScheme):
+    """Scheme for BFP16 quantization."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QuantizationConfig:
+        spec = BFP16Spec(ch_axis=-1).to_quantization_spec()
         return QuantizationConfig(weight=spec, input_tensors=spec)
 
 
@@ -134,11 +178,22 @@ class QuantizationSchemeCollection:
         self._schemes["uint4_wo_64"] = Uint4WeightOnlyScheme(group_size=64)
         self._schemes["uint4_wo_128"] = Uint4WeightOnlyScheme(group_size=128)
 
-        # Other quantization schemes
+        # INT8 scheme
+        self._schemes["int8"] = Int8Scheme()
+
+        # FP8 quantization schemes
         self._schemes["fp8"] = FP8Scheme()
+
+        # OCP MXFP quantization schemes
         self._schemes["mxfp4"] = MXFP4Scheme()
         self._schemes["mxfp6_e3m2"] = MXFP6E3M2Scheme()
         self._schemes["mxfp6_e2m3"] = MXFP6E2M3Scheme()
+
+        # MX6 quantization schemes
+        self._schemes["mx6"] = MX6Scheme()
+
+        # BFP16 quantization schemes
+        self._schemes["bfp16"] = BFP16Scheme()
 
     def register_scheme(self, scheme_name: str, scheme: QuantizationScheme) -> None:
         """Register a quantization scheme."""
@@ -167,7 +222,7 @@ class LLMTemplate:
     :param str model_type: Type of the LLM model.
     :param List[str] kv_layers_name: List of k_proj and v_proj layer name patterns to match. Default is ``None``.
     :param str q_layer_name: q_proj layer name pattern to match. Default is ``None``.
-    :param List[str] exclude_layers_name: List of layer name patterns to exclude from quantization. Default is ``None``.
+    :param List[str] exclude_layers_name: List of layer name patterns to exclude from quantization. Default is ``[]``.
     :param AWQConfig awq_config: Configuration for AWQ algorithm. Default is ``None``.
     :param GPTQConfig gptq_config: Configuration for GPTQ algorithm. Default is ``None``.
     :param SmoothQuantConfig smoothquant_config: Configuration for SmoothQuant algorithm. Default is ``None``.
@@ -181,9 +236,12 @@ class LLMTemplate:
             - uint4_wo_32
             - uint4_wo_64
             - uint4_wo_128
+            - int8
             - mxfp4
             - mxfp6_e3m2
             - mxfp6_e2m3
+            - mx6
+            - bfp16
         - The quantization algorithms supported by the template are:
             - awq
             - gptq
@@ -226,7 +284,7 @@ class LLMTemplate:
         model_type: str,
         kv_layers_name: list[str] | None = None,
         q_layer_name: str | None = None,
-        exclude_layers_name: list[str] | None = None,
+        exclude_layers_name: list[str] = [],
         awq_config: AWQConfig | None = None,
         gptq_config: GPTQConfig | None = None,
         smoothquant_config: SmoothQuantConfig | None = None,
@@ -291,6 +349,7 @@ class LLMTemplate:
         Get a template by model type.
 
         :param str model_type: Type of the model. It is obtained from the original LLM HuggingFace model's ``config.json`` file, and corresponds to the value of ``model_type`` field in the ``config.json``.
+        If there is no ``model_type`` field in the ``config.json``, the first entry of ``architecture`` field will be used as the ``model_type``.
 
         **Available model types:**
             - llama
@@ -314,6 +373,7 @@ class LLMTemplate:
             - olmo
             - gemma2
             - instella
+            - gptoss
 
         **Note:** To get the most up-to-date list of available model types, use :py:meth:`~LLMTemplate.list_available()`.
 
@@ -352,15 +412,15 @@ class LLMTemplate:
 
         .. code-block:: python
 
-            # Register a new quantization scheme ``int8`` to the template
+            # Register a new quantization scheme ``int8_wo (int8 weight-only)`` to the template
             from quark.torch import LLMTemplate
             from quark.torch.quantization.config.config import Int8PerTensorSpec, QuantizationConfig
 
             quant_spec = Int8PerTensorSpec(observer_method="min_max", symmetric=True, scale_type="float",
                                            round_method="half_even", is_dynamic=False).to_quantization_spec()
-            global_config = QuantizationConfig(weight=quant_spec, input_tensors=quant_spec)
+            global_config = QuantizationConfig(weight=quant_spec)
 
-            LLMTemplate.register_scheme("int8", config=global_config)
+            LLMTemplate.register_scheme("int8_wo", config=global_config)
         """
         cls._SCHEME_COLLECTION.register_scheme(scheme_name, QuantizationScheme(config))
         cls._SUPPORTED_SCHEMES = cls._SCHEME_COLLECTION.get_supported_schemes()
@@ -388,6 +448,7 @@ class LLMTemplate:
         scheme: str,
         algorithm: Union[str, list[str]] | None = None,
         kv_cache_scheme: str | None = None,
+        min_kv_scale: float = 0.0,
         attention_scheme: str | None = None,
         layer_config: dict[str, str] | None = None,
         layer_type_config: dict[type[nn.Module], str] | None = None,
@@ -399,6 +460,7 @@ class LLMTemplate:
         :param str scheme: Name of the quantization scheme.
         :param Optional[Union[str, List[str]]] algorithm: Name or list of names of quantization algorithms to apply.
         :param Optional[str] kv_cache_scheme: Name of the KV cache quantization scheme.
+        :param float min_kv_scale: Minimum value of KV Cache scale.
         :param Optional[str] attention_scheme: Name of the attention quantization scheme.
         :param Optional[Dict[str, str]] layer_config: Dictionary of layer name patterns and quantization scheme names.
         :param Optional[Dict[Type[nn.Module], str]] layer_type_config: Dictionary of layer types and quantization scheme names.
@@ -434,7 +496,7 @@ class LLMTemplate:
         global_config = self._create_global_config(scheme)
 
         # Create config object
-        config = Config(global_quant_config=global_config)
+        config = Config(global_quant_config=global_config, min_kv_scale=min_kv_scale, exclude=self.exclude_layers_name)
 
         # Apply algorithm if specified
         if algorithm:
@@ -455,7 +517,7 @@ class LLMTemplate:
             config = self._set_layer_type_config(config, layer_type_config)
 
         # Apply exclude layers configuration
-        if exclude_layers:
+        if exclude_layers is not None:
             config = self._set_exclude_layers_config(config, exclude_layers)
 
         return config

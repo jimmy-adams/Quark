@@ -109,6 +109,9 @@ def test_supported_schemes():
         "mxfp4",
         "mxfp6_e3m2",
         "mxfp6_e2m3",
+        "mx6",
+        "bfp16",
+        "int8",
     ]
     assert sorted(LLMTemplate._SUPPORTED_SCHEMES) == sorted(expected_schemes)
 
@@ -124,6 +127,9 @@ def test_supported_schemes():
         "mxfp4",
         "mxfp6_e3m2",
         "mxfp6_e2m3",
+        "mx6",
+        "bfp16",
+        "int8",
     ]
     for scheme in working_schemes:
         config = template.get_config(scheme)
@@ -239,11 +245,44 @@ def test_mxfp6_e2m3_scheme():
     assert config.global_quant_config.weight.dtype == Dtype.fp6_e2m3
 
 
+def test_int8_scheme():
+    """Test INT8 quantization scheme"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("int8")
+    assert isinstance(config, Config)
+    assert config.global_quant_config.weight is not None
+    assert config.global_quant_config.input_tensors is not None
+    assert config.global_quant_config.weight.dtype == Dtype.int8
+    assert config.global_quant_config.input_tensors.dtype == Dtype.int8
+
+
+def test_mx6_scheme():
+    """Test MX6 quantization scheme"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("mx6")
+    assert isinstance(config, Config)
+    assert config.global_quant_config.weight is not None
+    assert config.global_quant_config.input_tensors is not None
+    assert config.global_quant_config.weight.dtype == Dtype.mx6
+    assert config.global_quant_config.input_tensors.dtype == Dtype.mx6
+
+
+def test_bfp16_scheme():
+    """Test BFP16 quantization scheme"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("bfp16")
+    assert isinstance(config, Config)
+    assert config.global_quant_config.weight is not None
+    assert config.global_quant_config.input_tensors is not None
+    assert config.global_quant_config.weight.dtype == Dtype.bfp16
+    assert config.global_quant_config.input_tensors.dtype == Dtype.bfp16
+
+
 def test_unsupported_scheme():
     """Test unsupported quantization scheme raises error"""
     template = LLMTemplate.get("llama")
-    with pytest.raises(ValueError, match="Unsupported quantization scheme: int8"):
-        template.get_config("int8")  # int8 is in _SUPPORTED_SCHEMES but not implemented
+    with pytest.raises(ValueError, match="Unsupported quantization scheme: int8_wo"):
+        template.get_config("int8_wo")  # int8_wo is in _SUPPORTED_SCHEMES but not implemented
 
     with pytest.raises(ValueError, match="Unsupported quantization scheme: invalid_scheme"):
         template.get_config("invalid_scheme")
@@ -301,6 +340,14 @@ def test_unsupported_kv_cache_scheme():
     template = LLMTemplate.get("llama")
     with pytest.raises(ValueError, match="Unsupported KV cache scheme: invalid_kv"):
         template.get_config("fp8", kv_cache_scheme="invalid_kv")
+
+
+def test_min_kv_scale():
+    """Test min_kv_scale"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("fp8", kv_cache_scheme="fp8", min_kv_scale=1.0)
+    assert isinstance(config, Config)
+    assert config.min_kv_scale == 1.0
 
 
 def test_fp8_attention_scheme():
@@ -365,6 +412,7 @@ def test_full_feature_combination():
         scheme="fp8",
         algorithm="awq",
         kv_cache_scheme="fp8",
+        min_kv_scale=1.0,
         attention_scheme="fp8",
         layer_config=per_layer_config,
         layer_type_config=layer_type_config,
@@ -382,6 +430,7 @@ def test_full_feature_combination():
     assert nn.Linear in config.layer_type_quant_config
     assert config.layer_type_quant_config[nn.Linear].weight.group_size == 64
     assert "*.mlp.gate_proj" in config.exclude
+    assert config.min_kv_scale == 1.0
 
 
 def test_with_llm_template_all_params():
@@ -397,6 +446,7 @@ def test_with_llm_template_all_params():
         scheme="fp8",
         algorithm="awq",
         kv_cache_scheme="fp8",
+        min_kv_scale=1.0,
         attention_scheme="fp8",
         layer_config=per_layer_config,
         layer_type_config=layer_type_config,
@@ -413,6 +463,7 @@ def test_with_llm_template_all_params():
     assert nn.Linear in config.layer_type_quant_config
     assert config.layer_type_quant_config[nn.Linear].weight.group_size == 128
     assert "*.mlp.gate_proj" in config.exclude
+    assert config.min_kv_scale == 1.0
 
 
 def test_builtin_templates_exist():
@@ -423,6 +474,7 @@ def test_builtin_templates_exist():
         "opt",
         "qwen2moe",
         "qwen2",
+        "qwq",
         "qwen",
         "chatglm",
         "phi3",
@@ -438,12 +490,14 @@ def test_builtin_templates_exist():
         "olmo",
         "gemma2",
         "instella",
+        "gptoss",
     ]
 
     available_models = LLMTemplate.list_available()
 
-    for model_type in expected_models:
-        assert model_type in available_models, f"Model {model_type} should be available"
+    assert set(expected_models) == set(available_models), (
+        "expected_models and available_models should contain the same model types"
+    )
 
 
 def test_builtin_templates_create_valid_configs():
@@ -519,14 +573,14 @@ def test_register_scheme():
     quant_spec = Int8PerTensorSpec(
         observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
     ).to_quantization_spec()
-    template.register_scheme("int8", QuantizationConfig(weight=quant_spec, input_tensors=quant_spec))
-    assert "int8" in template._SUPPORTED_SCHEMES
-    assert template.get_config("int8") is not None
+    template.register_scheme("int8_wo", QuantizationConfig(weight=quant_spec))
+    assert "int8_wo" in template._SUPPORTED_SCHEMES
+    assert template.get_config("int8_wo") is not None
     # Clean up
-    template.unregister_scheme("int8")
-    assert "int8" not in template._SUPPORTED_SCHEMES
-    with pytest.raises(ValueError, match="Unsupported quantization scheme: int8"):
-        template.get_config("int8")
+    template.unregister_scheme("int8_wo")
+    assert "int8_wo" not in template._SUPPORTED_SCHEMES
+    with pytest.raises(ValueError, match="Unsupported quantization scheme: int8_wo"):
+        template.get_config("int8_wo")
 
 
 if __name__ == "__main__":

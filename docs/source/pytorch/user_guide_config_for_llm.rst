@@ -38,6 +38,10 @@ The following table shows the quantization schemes supported by :py:class:`.LLMT
 |                 | - Per-group quantization        | - ZenDNN               |
 |                 | - Group size 32                 |                        |
 +-----------------+---------------------------------+------------------------+
+| int8            | - INT8 quantization             | - RyzenAI              |
+|                 | - Per-tensor quantization       | - ZenDNN               |
+|                 | - Static quantization           |                        |
++-----------------+---------------------------------+------------------------+
 | fp8             | - FP8 E4M3 format               | - AMD MI300 GPU        |
 |                 | - Per-tensor quantization       | - AMD MI350 GPU        |
 |                 | - Static quantization           | - AMD MI355 GPU        |
@@ -57,7 +61,16 @@ The following table shows the quantization schemes supported by :py:class:`.LLMT
 |                 | - Group size 32                 |                        |
 |                 | - Dynamic quantization          |                        |
 +-----------------+---------------------------------+------------------------+
-
+| mx6             | - MX6 format                    | TBD                    |
+|                 | - Per-group quantization        |                        |
+|                 | - Group size 32                 |                        |
+|                 | - Dynamic quantization          |                        |
++-----------------+---------------------------------+------------------------+
+| bfp16           | - BFP16 format                  | TBD                    |
+|                 | - Per-group quantization        |                        |
+|                 | - Group size 8                  |                        |
+|                 | - Dynamic quantization          |                        |
++-----------------+---------------------------------+------------------------+
 
 The :py:class:`.LLMTemplate` class offers several methods to create and customize quantization configurations:
 
@@ -86,6 +99,10 @@ AMD Quark includes built-in templates for popular LLM architectures. You can get
    is obtained from the original LLM HuggingFace model's ``config.json`` file, and corresponds to the value of
    ``model_type`` field in the ``config.json``. For example, for the model ``facebook/opt-125m``, the ``model_type``
    is ``opt``. See `config.json <https://huggingface.co/facebook/opt-125m/blob/main/config.json#L18>`__.
+   If ``model_type`` field is not found in the ``config.json``, the field ``architecture`` is used as the ``model_type``.
+   For example, for the model ``hpcai-tech/grok-1``, there is no ``model_type`` field in the ``config.json``.
+   The first entry of ``architecture`` field is used as the ``model_type``, which is ``Grok1ModelForCausalLM``.
+   See `config.json <https://huggingface.co/hpcai-tech/grok-1/blob/main/config.json#L3>`__.
 
 2. Creating Configurations with Advanced Options
 ------------------------------------------------
@@ -104,6 +121,7 @@ The template system supports various quantization options including algorithms, 
         scheme="int4_wo_128",          # Global quantization scheme
         algorithm="awq",               # Quantization algorithm
         kv_cache_scheme="fp8",         # KV cache quantization
+        min_kv_scale=1.0,              # Minimum value of KV Cache scale
         attention_scheme="fp8",        # Attention quantization
         layer_config={                 # Layer-specific configurations
             "*.mlp.gate_proj": "mxfp4",
@@ -119,6 +137,7 @@ The template system supports various quantization options including algorithms, 
 Notes:
 
 - KV cache quantization is only supported for fp8 now.
+- The minimum value of KV Cache scale is 1.0.
 - Attention quantization is only supported for fp8 now.
 - Algorithm is supported for awq, gptq and smoothquant.
 - Layer-wise and layer-type-wise are supported all the quantization schemes.
@@ -172,13 +191,13 @@ You can register custom quantization schemes for use with templates:
     ).to_quantization_spec()
 
     # Create and register custom scheme
-    global_config = QuantizationConfig(weight=quant_spec, input_tensors=quant_spec)
-    LLMTemplate.register_scheme("custom_int8", config=global_config)
+    global_config = QuantizationConfig(weight=quant_spec)
+    LLMTemplate.register_scheme("custom_int8_wo", config=global_config)
 
     # Get a specific template
     llama_template = LLMTemplate.get("llama")
 
     # Use custom scheme
-    config = llama_template.get_config(scheme="custom_int8")
+    config = llama_template.get_config(scheme="custom_int8_wo")
 
 The template-based configuration system provides a streamlined way to set up quantization for LLMs while maintaining flexibility for customization. It handles common patterns and configurations automatically while allowing for specific adjustments when needed.

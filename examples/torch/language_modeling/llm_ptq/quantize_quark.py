@@ -10,13 +10,10 @@ import warnings
 from pathlib import Path
 
 import torch
-from configuration_preparation import get_config, get_export_config
-from customized_configuration import SUPPORTED_QUANT_SCHEME
 from transformers import AutoProcessor
 
 from quark.torch import (
-    ModelExporter,
-    ModelImporter,
+    LLMTemplate,
     ModelQuantizer,
     export_gguf,
     export_onnx,
@@ -33,6 +30,30 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from llm_eval.evaluation import eval_model
 from llm_utils.data_preparation import get_calib_dataloader
 from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer, prepare_for_moe_quant
+
+SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
+    "w_int4_per_group_sym": "int4_wo",
+    "w_uint4_per_group_asym": "uint4_wo",
+    "w_int8_a_int8_per_tensor_sym": "int8",
+    "w_fp8_a_fp8": "fp8",
+    "w_mxfp4_a_mxfp4": "mxfp4",
+    "w_mxfp6_e3m2_a_mxfp6_e3m2": "mxfp6_e3m2",
+    "w_mxfp6_e2m3_a_mxfp6_e2m3": "mxfp6_e2m3",
+    "w_bfp16_a_bfp16": "bfp16",
+    "w_mx6_a_mx6": "mx6",
+}
+
+
+def map_quant_scheme_to_template_scheme(quant_scheme: str, group_size: int) -> str:
+    # Map quant_scheme to template_scheme
+    if quant_scheme not in SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES:
+        raise ValueError(f"Unsupported quant_scheme: {quant_scheme}")
+    if quant_scheme in ["w_int4_per_group_sym", "w_uint4_per_group_asym"]:
+        if group_size in [32, 64, 128]:
+            return f"{SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES[quant_scheme]}_{group_size}"
+        else:
+            raise ValueError(f"Unsupported group_size: {group_size} for quant_scheme: {quant_scheme}")
+    return SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES[quant_scheme]
 
 
 def main(args: argparse.Namespace) -> None:
@@ -73,21 +94,13 @@ def main(args: argparse.Namespace) -> None:
         model = load_params(model, json_path=args.json_path, safetensors_path=args.safetensors_path)
         args.skip_quantization = True
     elif args.model_reload:
-        print(f"\nRestore quantized model from {args.import_file_format} file ...")
-
-        if args.import_file_format in ["safetensors", "hf_format"]:
-            model = import_model_from_safetensors(
-                model, model_dir=args.import_model_dir, multi_device=args.multi_device
+        if args.import_file_format == "quark_format":
+            raise ValueError(
+                "Importing from `quark_format` will be deprecated in next release. Please use `hf_format` instead."
             )
-        else:
-            # TODO: This will be removed/deprecated for post Quark 1.0 release
-            importer = ModelImporter(
-                model_info_dir=args.import_model_dir,
-                saved_format=args.import_file_format,
-                multi_device=args.multi_device,
-            )
-            model = importer.import_model_info(model)
 
+        print("\nRestore quantized model from hf_format safetensors file ...")
+        model = import_model_from_safetensors(model, model_dir=args.import_model_dir, multi_device=args.multi_device)
         args.skip_quantization = True
 
     if args.use_tp:
@@ -121,8 +134,20 @@ def main(args: argparse.Namespace) -> None:
 
     # 4. Quantization
     if not args.skip_quantization:
-        # 4-1. Set quantization configuration
-        quant_config = get_config(args, model_type)
+        # 4-1. Set quantization configuration using LLMTemplate
+
+        # For backward compatibility, we need to map the quant_scheme to the template_scheme
+        template_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, args.group_size)
+
+        template = LLMTemplate.get(model_type)
+        quant_config = template.get_config(
+            scheme=template_scheme,
+            algorithm=args.quant_algo,
+            kv_cache_scheme=args.kv_cache_dtype,
+            min_kv_scale=args.min_kv_scale,
+            attention_scheme=args.attention_dtype,
+        )
+
         # 4-2. In-place replacement of model modules with quantized versions.
         quantizer = ModelQuantizer(quant_config, args.multi_device)
         model = quantizer.quantize_model(model, calib_dataloader)
@@ -138,18 +163,7 @@ def main(args: argparse.Namespace) -> None:
         if args.custom_mode != "quark" and args.export_weight_format == "fake_quantized":
             raise ValueError("Exporting with 'fake_quantized' only supports custom_mode=quark")
 
-        # Export option 1: quark format: native json-pth format
-        if "quark_format" in args.model_export:
-            if args.custom_mode != "quark":
-                raise ValueError("To export the quark_format format, you must use 'args.custom_mode=quark'")
-            print("\n[INFO]: Exporting quark native json and pth...")
-            with torch.no_grad():
-                quant_config = get_config(args, model_type)
-                export_config = get_export_config(args, model_type)
-                export_config.json_export_config.weight_format = args.export_weight_format
-                exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
-                exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
-        # Export option 2: hugging-face safetensors format
+        # Export option 1: hugging-face safetensors format
         if "hf_format" in args.model_export:
             print("\n[INFO]: Exporting hugging face format safetensors...")
             with torch.no_grad():
@@ -162,7 +176,7 @@ def main(args: argparse.Namespace) -> None:
                 )
                 if not multimodal:
                     tokenizer.save_pretrained(args.output_dir)
-        # Export option 3: onnx
+        # Export option 2: onnx
         if "onnx" in args.model_export:
             print("\n[INFO]: Exporting onnx graph...")
             with torch.inference_mode():
@@ -186,6 +200,11 @@ def main(args: argparse.Namespace) -> None:
             print("\n[INFO]: Exporting gguf model...")
             with torch.inference_mode():
                 export_gguf(model, output_dir=args.output_dir, model_type=model_type, tokenizer_path=args.model_dir)
+
+        if "quark_format" in args.model_export:
+            raise ValueError(
+                "Exporting to `quark_format` will be deprecated in next release. Please use `hf_format` instead."
+            )
 
     # 7. (Optional) Torch compile
     if args.torch_compile:
@@ -263,54 +282,24 @@ if __name__ == "__main__":
     parser.add_argument("--skip_quantization", action="store_true")
     parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
     parser.add_argument(
-        "--group_size_per_layer",
-        action="append",
-        nargs=2,
-        metavar=("PATTERN", "GROUP_SIZE"),
-        help="Set a specific group size for layers matching the given pattern. This argument can be repeated for multiple patterns. "
-        "Usage: `--group_size_per_layer lm_head 32`.",
-    )
-    parser.add_argument(
         "--quant_scheme",
         help="Supported quant_scheme in the script. If there is no suitable quantization strategy among the options, users can customize the quantization configuration according to their own needs.",
         default=None,
-        choices=SUPPORTED_QUANT_SCHEME,
+        choices=SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES.keys(),
     )
     parser.add_argument(
-        "--kv_cache_dtype",
-        "--kv_cache_quant_scheme",
-        help="KV Cache dtype.",
-        default=None,
-        choices=[
-            "fp8",
-            "fp8_dynamic",
-            "int8_per_tensor_static",
-            "int8_per_tensor_dynamic",
-            "int8_per_token",
-            "mxfp8",
-            "fp6e2m3_per_group",
-            "mxfp6_e2m3",
-            "fp6e3m2_per_group",
-            "mxfp6_e3m2",
-            "fp4_per_group",
-            "mxfp4",
-            None,
-        ],
+        "--kv_cache_dtype", "--kv_cache_quant_scheme", help="KV Cache dtype.", default=None, choices=["fp8", None]
     )
     parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
+    parser.add_argument(
+        "--attention_dtype", help="The dtype of attention quantization.", type=str, default=None, choices=["fp8"]
+    )
     parser.add_argument(
         "--quant_algo",
         default=None,
         type=lambda s: s.split(","),
         metavar="alg1,alg2",
-        help="Comma-separated list of algorithms. Options include awq, gptq, smoothquant, autosmoothquant, rotation, quarot.",
-    )
-    parser.add_argument(
-        "--quant_algo_config_file",
-        default=None,
-        type=lambda s: s.split(","),
-        metavar="file1,file2",
-        help="The JSON file path for the corresponding quant_alg.",
+        help="Comma-separated list of algorithms. Options include awq, gptq, smoothquant.",
     )
     parser.add_argument(
         "--exclude_layers",
@@ -318,22 +307,6 @@ if __name__ == "__main__":
         nargs="*",  # Allows to pass a list of strings
         default=None,  # Default is None to allow model-specific layer exclusion
         help='List of layers to exclude from quantization. Default depends on model type. Usage: `--exclude_layers "*down_proj*" "*31.fc*" "*k_proj"`. To avoid excluding layers at all, simply use `--exclude_layers` without any argument.',
-    )
-    parser.add_argument("--scale_format", help="Scale format", default="e4m3", choices=["e4m3", "float32"])
-    parser.add_argument(
-        "--scale_calculation_mode", help="Scale calculation mode", default="even", choices=["even", "floor", "ceil"]
-    )
-
-    # Argument for custom quantization
-    parser.add_argument(
-        "--attention_dtype", help="The dtype of attention quantization.", type=str, default=None, choices=["fp8"]
-    )
-    parser.add_argument(
-        "--moe_experts_second_step_config",
-        help="The second step quantization config for MoE experts weights.",
-        type=str,
-        default=None,
-        choices=["w_int4_per_channel_sym"],
     )
 
     # Argument for reloading
@@ -370,12 +343,6 @@ if __name__ == "__main__":
         "--pack_method", type=str, help="Pack method for awq_export", default="reorder", choices=["order", "reorder"]
     )
     parser.add_argument("--output_dir", default="exported_model")
-
-    parser.add_argument(
-        "--weight_matrix_merge",
-        help="Whether to merge weight matrix when dump llm-specific quantized model",
-        action="store_true",
-    )
     parser.add_argument(
         "--export_weight_format",
         type=str,

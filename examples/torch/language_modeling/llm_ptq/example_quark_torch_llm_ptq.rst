@@ -226,8 +226,6 @@ Recipe 1: Evaluation of Llama Float16 Model without Quantization
 Recipe 2: FP8 (OCP fp8_e4m3) Quantization & Json_SafeTensors_Export with KV Cache
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-If you want to export the autofp8 format for use in downstream libraries such as vLLM, please add '--custom_mode fp8'.
-
 .. code-block:: bash
 
    python3 quantize_quark.py --model_dir [llama checkpoint folder] \
@@ -239,8 +237,6 @@ If you want to export the autofp8 format for use in downstream libraries such as
 
 Recipe 3: INT Weight-Only Quantization & Json_SafeTensors_Export with AWQ
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-If you want to export the autoawq format, please add '--custom_mode awq'.
 
 .. code-block:: bash
 
@@ -278,42 +274,22 @@ Recipe 5: Quantization & GGUF_Export with AWQ (W_uint4 A_float16 per_group asymm
                              --group_size 32 \
                              --model_export gguf
 
-Recipe 6: MX Quantization
+Recipe 6: OCP MX Quantization
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Quark now supports the datatype microscaling, abbreviated as MX. Use the following command to quantize the model to datatype MX:
+Quark now supports the datatype OCP MXINT8, MXFP8E4M3, MXFP8E5M2, MXFP4, MXFP6E3M2, MXFP6E2M3. Take ``w_mxfp4_a_mxfp4`` scheme as an example to quantize the model to datatype OCP MX:
 
 .. code-block:: bash
 
    python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                              --output_dir output_dir \
-                             --quant_scheme w_mxfp8 \
-                             --num_calib_data 32 \
-                             --group_size 32
-
-The command above is weight-only quantization. If you want activations to be quantized as well, use the command below:
-
-.. code-block:: bash
-
-   python3 quantize_quark.py --model_dir [llama checkpoint folder] \
-                             --output_dir output_dir \
-                             --quant_scheme w_mxfp8_a_mxfp8 \
-                             --num_calib_data 32 \
-                             --group_size 32
+                             --quant_scheme w_mxfp4_a_mxfp4 \
+                             --num_calib_data 32
 
 Recipe 7: BFP16 Quantization
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Quark now supports the datatype BFP16 (Block Floating Point 16 bits). Use the following command to quantize the model to datatype BFP16:
-
-.. code-block:: bash
-
-   python3 quantize_quark.py --model_dir [llama checkpoint folder] \
-                             --output_dir output_dir \
-                             --quant_scheme w_bfp16 \
-                             --num_calib_data 16
-
-The command above is weight-only quantization. If you want activations to be quantized as well, use the command below:
 
 .. code-block:: bash
 
@@ -331,54 +307,10 @@ Quark now supports the datatype MX6. Use the following command to quantize the m
 
    python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                              --output_dir output_dir \
-                             --quant_scheme w_mx6 \
-                             --num_calib_data 16
-
-The command above is weight-only quantization. If you want activations to be quantized as well, use the command below:
-
-.. code-block:: bash
-
-   python3 quantize_quark.py --model_dir [llama checkpoint folder] \
-                             --output_dir output_dir \
                              --quant_scheme w_mx6_a_mx6 \
                              --num_calib_data 16
 
-Recipe 9: Two-Stage Quantization: 1st Stage FP4 Per-Group & 2nd Stage FP8 Per-Tensor for Scale of 1st Stage
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Quark now supports the two-stage quantization scheme. The first stage is FP4 Per-Group and the second stage is FP8 Per-Tensor quantization for scale of 1st Stage.
-
-  .. code-block:: bash
-
-    python3 quantize_quark.py --model_dir [llama checkpoint folder] \
-                              --output_dir output_dir \
-                              --quant_scheme w_fp4_scale_fp8 \
-                              --num_calib_data 16
-
-The command above is weight-only quantization. If you want activations to be quantized as well, use the command below:
-
-.. code-block:: bash
-
-   python3 quantize_quark.py --model_dir [llama checkpoint folder] \
-                             --output_dir output_dir \
-                             --quant_scheme w_fp4_a_fp4_scale_fp8 \
-                             --num_calib_data 16
-
-Recipe 10: MOE Model Experts Weights Second Step Quantization
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-For MOE structure model, Quark supports second step quantization for weights in the expert layers. Use the following command to quantize the model:
-
-.. code-block:: bash
-
-   python3 quantize_quark.py --model_dir [moe structure model checkpoint folder] \
-                             --output_dir output_dir \
-                             --quant_scheme w_fp8_a_fp8 \
-                             --kv_cache_dtype fp8 \
-                             --moe_experts_second_step_config w_int4_per_channel_sym \
-                             --num_calib_data 16
-
-Recipe 11: Import Quantized Model & Evaluation
+Recipe 9: Import Quantized Model & Evaluation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The quantized model can be imported and evaluated:
@@ -392,7 +324,7 @@ The quantized model can be imported and evaluated:
 
 .. note::
 
-   Exporting quantized MX6 model is not supported yet.
+   Exporting quantized BFP16 and MX6 models is not supported yet.
 
 Tutorial: Running a Model Not on the Supported List
 ---------------------------------------------------
