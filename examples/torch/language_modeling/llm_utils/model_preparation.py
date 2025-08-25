@@ -22,7 +22,8 @@ from quark.shares.utils.import_utils import is_transformers_version_higher_or_eq
 
 if is_transformers_version_higher_or_equal("4.55"):
     from transformers import Mxfp4Config
-    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssForCausalLM
+    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
+
 import psutil
 import torch
 import torch.nn as nn
@@ -175,7 +176,7 @@ def prepare_for_moe_quant(model: nn.Module):
                 print(f"Module {name} has been replaced")
             elif isinstance(module, Llama4TextMoe):
                 replace_llama4_experts_with_sequential(module, model.config.text_config)
-    elif isinstance(model, GptOssForCausalLM):
+    elif model.config.model_type == "gpt_oss":
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, GptOssExperts):
                 replace_gptoss_experts_with_linear(module)

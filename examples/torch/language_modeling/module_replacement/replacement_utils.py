@@ -9,7 +9,11 @@ import torch
 from accelerate import init_empty_weights
 from accelerate.hooks import AlignDevicesHook, add_hook_to_module
 from accelerate.utils import PrefixedDataset
-from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
+
+from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
+
+if is_transformers_version_higher_or_equal("4.55"):
+    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
 from transformers.models.llama4.modeling_llama4 import Llama4TextConfig, Llama4TextExperts, Llama4TextMoe
 from transformers.quantizers.base import SequentialLlama4TextExperts
 
