@@ -14,7 +14,7 @@ Error of "ValueError:Message onnx.ModelProto exceeds maximum protobuf size of 2G
 
 **Solution**:
 
-This error is caused by the input model size exceeding 2GB. Set ``optimize_model=False`` and ``use_external_data_format=True``.
+This error is caused by the input model size exceeding 2GB. Set ``use_external_data_format=True`` and ``OptimizeModel=False`` in kwargs.
 
 **Issue 2**:
 
@@ -22,7 +22,7 @@ Error of NCHW or NHWC of "index: 1 Got: 244 Expected: 3 index: 2 Got: 3 Expected
 
 **Solution**:
 
-This error is caused by the calibration data is NCHW and the shape of model input is NHWC. Set ``convert_nchw_to_nhwc=True``. For more detailed information, see :doc:`Tools <tools>`.
+This error is caused by the calibration data is NCHW and the shape of model input is NHWC. Set ``ConvertNchwToNhwc=True`` in kwargs. For more detailed information, see :doc:`Tools <tools>`.
 
 Quantization Issues
 ~~~~~~~~~~~~~~~~~~~

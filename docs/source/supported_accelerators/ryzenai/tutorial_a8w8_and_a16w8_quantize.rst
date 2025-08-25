@@ -33,7 +33,7 @@ As the Figure 1 shows, you can refer to codes below:
 .. code-block:: python
 
 
-   from quark.onnx.quantization.config import QConfig
+   from quark.onnx.quantization import QConfig
    from quark.onnx import ModelQuantizer
 
     # Define model paths
@@ -138,16 +138,14 @@ If the accuracy of A8W8/A16W8 quantized model can not meet your target, you can 
    weight_spec = Int8Spec(calibration_method=CalibMethod.MinMax)
    algo_conf = [CLEConfig(), AdaRoundConfig(num_iterations=1000, learning_rate=0.1)]
    extra_info = {
-    'ActivationSymmetric': True,
-    'AlignSlice': False,
-    'FoldRelu': True,
-    'AlignConcat': True,
-    'AlignEltwiseQuantType': True,
-    }
-    config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, **extra_info)
-
+       'ActivationSymmetric': True,
+       'AlignSlice': False,
+       'FoldRelu': True,
+       'AlignConcat': True,
+       'AlignEltwiseQuantType': True,
+   }
+   config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, **extra_info)
    quantizer = ModelQuantizer(config)
-
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
 - **ADAQUANT**
@@ -161,16 +159,14 @@ If the accuracy of A8W8/A16W8 quantized model can not meet your target, you can 
    weight_spec = Int8Spec(calibration_method=CalibMethod.MinMax)
    algo_conf = [CLEConfig(), AdaQuantConfig(num_iterations=1000, learning_rate=1e-6)]
    extra_info = {
-    'ActivationSymmetric': True,
-    'AlignSlice': False,
-    'FoldRelu': True,
-    'AlignConcat': True,
-    'AlignEltwiseQuantType': True,
-    }
-    config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, **extra_info)
-
+       'ActivationSymmetric': True,
+       'AlignSlice': False,
+       'FoldRelu': True,
+       'AlignConcat': True,
+       'AlignEltwiseQuantType': True,
+   }
+   config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, **extra_info)
    quantizer = ModelQuantizer(config)
-
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
 

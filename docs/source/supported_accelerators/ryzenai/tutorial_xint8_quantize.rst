@@ -123,20 +123,22 @@ If the accuracy of xint8 quantized model can not meet your target, you can impro
 
 .. code-block:: python
 
+   from quark.onnx.quantization import QConfig
+   from quark.onnx import ModelQuantizer
+
    quantization_config = QConfig.get_default_config("XINT8_ADAROUND_CONFIG")
-
    quantizer = ModelQuantizer(config)
-
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
 - **ADAQUANT**
 
 .. code-block:: python
 
+   from quark.onnx.quantization import QConfig
+   from quark.onnx import ModelQuantizer
+
    quantization_config = QConfig.get_default_config("XINT8_ADAQUANT_CONFIG")
-
    quantizer = ModelQuantizer(config)
-
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
 

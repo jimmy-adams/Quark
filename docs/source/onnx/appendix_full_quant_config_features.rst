@@ -37,17 +37,17 @@ Quantization Configuration
 
     quant_config = QConfig(
        global_config = QLayerConfig(activation=Int8Spec(), weight=Int8Spec()),
-       specific_layer_config: Dict[DataType, List[str]] = {},
-       layer_type_config: Dict[Optional[DataType], List[str]] = {},
-       exclude: List[Union[str, tuple]] = [],
-       algo_config: List[AlgoConfig] = [],
+       specific_layer_config: dict[DataType, list[str]] | None = None,
+       layer_type_config: dict[DataType | None, list[str]] | None = None,
+       exclude: list[Union[str, list[tuple[list[str]]]]] | None = None,
+       algo_config: list[AlgoConfig] | None = None,
        use_external_data_format: bool = False,
        **kwargs: Any = None
     )
 
 *  **global_config**: (QLayerConfig) The global quantization configuration applied to all layers unless overridden. Defaults to QLayerConfig(activaiton=Int8Spec(), weight=Int8Spec()) .
 
-   -  activation/weight (QTensorConfig): The Tensor-level quantization configuration of activation or weight. The options are Int8Spec, UInt8Spec, XInt8Spec, Int16Spec, UInt16Spec, Int32Spec, UInt32Spec, BFloat16Spec, BFP16Spec, Int4Spec, UInt4pec. It includes attributes whether symmetric quantization is used, the type of scaling strategy, the calibration method applied, and the level of quantization granularity.
+   -  activation/weight (QTensorConfig): The Tensor-level quantization configuration of activation or weight. The options are Int8Spec, UInt8Spec, XInt8Spec, Int16Spec, UInt16Spec, Int32Spec, UInt32Spec, BFloat16Spec, BFP16Spec, Int4Spec, UInt4Spec. It includes attributes whether symmetric quantization is used, the type of scaling strategy, the calibration method applied, and the level of quantization granularity.
 
       - symmetric (bool): Whether use symmetric quantization for QTensorConfigs like Int8Spec. For signed data types such as Int8Spec, the default value is True, while for unsigned data types such as UInt8Spec, the default value is False.
 
@@ -57,13 +57,13 @@ Quantization Configuration
 
       - quant_granularity (QuantGranularity): The quantization granularity of QTensorConfigs like Int8Spec. The options are QuantGranularity.Tensor, QuantGranularity.Channel and QuantGranularity.Group.
 
-*  **specific_layer_config**: (Dictionary or None) Dictionary mapping specific layer names to their quantizaiton data type like {Int16: ["/conv1/Conv", "/conv2/Conv"], BFloat16: ["/matmul1/MatMul", "/matmul2/MatMul"]}. Defaults to {}.
+*  **specific_layer_config**: (Dictionary or None) Dictionary mapping specific layer names to their quantizaiton data type like {Int16: ["/conv1/Conv", "/conv2/Conv"], BFloat16: ["/matmul1/MatMul", "/matmul2/MatMul"]}. Defaults to None.
 
-*  **layer_type_config**: (Dictionary or None) Dictionary mapping all nodes to the given operation type to their quantizaiton data type like {Int16: ["Conv", "ConvTranspose"], BFloat16: ["MatMul", "Gemm"]}. Defaults to {}.
+*  **layer_type_config**: (Dictionary or None) Dictionary mapping all nodes to the given operation type to their quantizaiton data type like {Int16: ["Conv", "ConvTranspose"], None: ["MatMul", "Gemm"]}. Data type is None means excluding all nodes of these operation types. Defaults to None.
 
-*  **exclude**: (List or None) Excludes the nodes specified, nodes matched by regular expressions, and the specified subgraphs from quantization like ["/conv1/Conv", "^/layer0/.*", (["Conv1"], ["Conv2"]), (["Relu9", "MatMul10"])]. "/conv1/Conv" is the name of a node; "^/layer0/.*" is a regular expression pattern; (["Conv1"], ["Conv2"]), (["Relu9", "MatMul10"]) is a subgraph that starts with "Conv1" and "Conv2" and ends with "Relu9" and "MatMul10". Defaults to [].
+*  **exclude**: (List or None) Excludes the nodes specified, nodes matched by regular expressions, and the specified subgraphs from quantization like ["/conv1/Conv", "^/layer0/.*", (["Conv1"], ["Conv2"]), (["Relu9", "MatMul10"])]. "/conv1/Conv" is the name of a node; "^/layer0/.*" is a regular expression pattern; (["Conv1"], ["Conv2"]), (["Relu9", "MatMul10"]) is a subgraph that starts with "Conv1" and "Conv2" and ends with "Relu9" and "MatMul10". Defaults to None.
 
-*  **algo_config**: (List) Each element in this list is an instance of an algorithm class like [CLEConfig(cle_steps=2), AdaRoundConfig(learning_rate=0.1, num_iterations=100)]. Defaults to [].
+*  **algo_config**: (List) Each element in this list is an instance of an algorithm class like [CLEConfig(cle_steps=2), AdaRoundConfig(learning_rate=0.1, num_iterations=100)]. Defaults to None.
 
 *  **use_external_data_format**: (Boolean) This option is used for large size (>2GB) model. The model proto and data will be stored in separate files. The default is False.
 

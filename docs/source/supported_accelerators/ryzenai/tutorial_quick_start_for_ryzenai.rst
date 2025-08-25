@@ -112,7 +112,7 @@ The code below shows how to quantize a float model with **A8W8**. For more detai
 
 .. code-block:: python
 
-    from quark.onnx.quantization.config import QConfig
+    from quark.onnx.quantization import QConfig
     from quark.onnx import ModelQuantizer
 
     # Set up quantization with a specified configuration

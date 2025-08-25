@@ -33,7 +33,7 @@ class Config:
 
 
 # TODO: Move QConfig into quark/shares
-@dataclass(eq=True)
+@dataclass(eq=True, init=False)
 class QConfig:
     """
     A class that defines quantization configuration at multiple levels (global, specific layers, specific operation types),
@@ -41,39 +41,39 @@ class QConfig:
 
     :param QLayerConfig global_config: Global quantization configuration applied to all layers unless overridden.
     :param Dict[DataType, List[str]] specific_layer_config: Dictionary mapping specific layer names to their quantization
-        configuration. Overrides ``global_config`` for those layers. Default is ``{}``.
+        configuration. Overrides ``global_config`` for those layers. Default is ``None``.
     :param Dict[Optional[DataType], List[str]] layer_type_config: Dictionary mapping layer types (e.g., Conv, Gemm) to
-        quantization configurations. Overrides ``global_config`` for those operation types. Default is ``{}``.
-    :param List[Union[str, List[Tuple[List[str]]]]] exclude: List of nodes or subgraphs excluded from quantization. Default is ``[]``.
+        quantization configurations. Overrides ``global_config`` for those operation types. Default is ``None``.
+    :param List[Union[str, List[Tuple[List[str]]]]] exclude: List of nodes or subgraphs excluded from quantization. Default is ``None``.
     :param List[AlgoConfig] algo_config: Algorithm configuration(s), such as CLE, SmoothQuant,
-        or AdaRound. Can be a list of algorithm configurations. Default is ``[]``.
+        or AdaRound. Can be a list of algorithm configurations. Default is ``None``.
     :param bool use_external_data_format: Whether to use ONNX external data format when saving the quantized model.
         Default is ``False``.
         advanced customization and extension.
     """
 
     global_config: QLayerConfig = QLayerConfig(activation=Int8Spec(), weight=Int8Spec())
-    specific_layer_config: dict[DataType, list[str]] = field(default_factory=dict)
-    layer_type_config: dict[DataType | None, list[str]] = field(default_factory=dict)
-    exclude: list[Union[str, list[tuple[list[str]]]]] = field(default_factory=list)
-    algo_config: list[AlgoConfig] = field(default_factory=list)
-    use_external_data_format: bool = False
+    specific_layer_config: dict[DataType, list[str]] | None
+    layer_type_config: dict[DataType | None, list[str]] | None
+    exclude: list[Union[str, list[tuple[list[str]]]]] | None
+    algo_config: list[AlgoConfig] | None
+    use_external_data_format: bool
 
     def __init__(
         self,
         global_config: QLayerConfig,
-        specific_layer_config: dict[DataType, list[str]] = {},
-        layer_type_config: dict[DataType | None, list[str]] = {},
-        exclude: list[Union[str, list[tuple[list[str]]]]] = [],
-        algo_config: list[AlgoConfig] = [],
+        specific_layer_config: dict[DataType, list[str]] | None = None,
+        layer_type_config: dict[DataType | None, list[str]] | None = None,
+        exclude: list[Union[str, list[tuple[list[str]]]]] | None = None,
+        algo_config: list[AlgoConfig] | None = None,
         use_external_data_format: bool = False,
         **kwargs: dict[str, Any],
     ):
         self.global_config = global_config
-        self.specific_layer_config = specific_layer_config
-        self.layer_type_config = layer_type_config
-        self.exclude = exclude
-        self.algo_config = algo_config  # type: ignore
+        self.specific_layer_config = specific_layer_config or {}
+        self.layer_type_config = layer_type_config or {}
+        self.exclude = exclude or []
+        self.algo_config = algo_config or []  # type: ignore
         self.use_external_data_format = use_external_data_format
         self.extra_options = kwargs
 
