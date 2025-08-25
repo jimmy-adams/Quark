@@ -34,7 +34,7 @@ jobs:
     - name: Set python
       uses: actions/setup-python@v4
       with:
-        python-version: '3.10'
+        python-version: '3.12'
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
     - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_cuda_gpus
@@ -71,7 +71,7 @@ jobs:
         -e IMAGE_DATA_DIR=${IMAGE_DATA_DIR} \
         -e DEVICE=gpu \
         -e TEST_FROM_SOURCE=${{ inputs.is_test_from_source }} \
-        rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.10 ${GITHUB_WORKSPACE} ${{ inputs.branch }} rocm-6.2"
+        rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.12 ${GITHUB_WORKSPACE} ${{ inputs.branch }} rocm-6.2"
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
@@ -130,7 +130,7 @@ jobs:
         -e IMAGE_DATA_DIR=${IMAGE_DATA_DIR} \
         -e DEVICE=cpu \
         -e TEST_FROM_SOURCE=${{ inputs.is_test_from_source }} \
-        rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.10 ${GITHUB_WORKSPACE} ${{ inputs.branch }} rocm-6.2"
+        rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.12 ${GITHUB_WORKSPACE} ${{ inputs.branch }} rocm-6.2"
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload

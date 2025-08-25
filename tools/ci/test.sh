@@ -85,6 +85,7 @@ set_conda_for_regression() {
     conda activate ${quark_env_name}
 
     pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/rocm6.2.4
+    pip install onnxruntime==1.22.0
     pip install -r ${workspace_root_dir}/requirements.txt
     pip install -r ${workspace_root_dir}/test/requirements.txt
     pip install setuptools wheel
