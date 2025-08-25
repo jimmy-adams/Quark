@@ -261,6 +261,7 @@ gpu
 granularities
 GroupSize
 Hadamard
+hadamard
 HistCenter
 hpcai
 HQQ
@@ -427,6 +428,8 @@ PerGroupSpec
 PerTensorMinMaxObserver
 PerTensorSpec
 PlaceholderObserver
+phi3
+phi4
 png
 pointwise
 PowerOf

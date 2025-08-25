@@ -8,14 +8,29 @@ Release 0.10
 
    -  New Features
 
-      - Support PyTorch 2.7.1
+      - Support PyTorch 2.7.1 and 2.8.0.
       - Support for int3 quantization and exporting of models.
+      - Support the AWQ algorithm with Gemma3 and Phi4.
       - Support Qronos advanced quantization algorithm.
-      - Support MXFP4 quantization of new models: DeepSeek-R1, Llama4-Scout, Llama4-Maverick, gpt-oss-20b, gpt-oss-120b
+      - Applying the `GPTQ algorithm <https://quark.docs.amd.com/latest/pytorch/quark_torch_best_practices.html#apply-quantization-algorithms>`_ runs x3-x4 faster compared to AMD Quark 0.9, using `CUDA/HIP Graph <https://docs.pytorch.org/docs/stable/notes/cuda.html#cuda-graph-semantics>`_ by default. If requirement, CUDA Graph for GPTQ can be disabled using the environment variable ``QUARK_GRAPH_DEBUG=0``.
+      - `Quarot <https://quark.docs.amd.com/latest/pytorch/tutorial_quarot.html>`_ algorithm supports a new configuration parameter ``rotation_size`` to define custom hadamard rotation sizes. Please refer to `QuaRotConfig documentation <https://quark.docs.amd.com/latest/autoapi/quark/torch/quantization/config/config/index.html#quark.torch.quantization.config.config.QuaRotConfig>`_.
+      - Support the Qronos post-training quantization algorithm. Please refer to the `arXiv paper <https://arxiv.org/abs/2505.11695>`_ and `Quark documentation <https://quark.docs.amd.com/latest/autoapi/quark/torch/quantization/config/config/index.html#quark.torch.quantization.config.config.QronosConfig>`_.
 
    -  Model Support:
 
-      -  Support gpt-oss quantization with MXFP4, MXFP6 and MXFP8.
+      - Support OCP MXFP4, MXFP6, MXFP8 quantization of new models: DeepSeek-R1, Llama4-Scout, Llama4-Maverick, gpt-oss-20b, gpt-oss-120b.
+
+   -  Deprecations and breaking changes
+
+      - OCP MXFP6 weight packing layout is modified to fit the expected layout by `CDNA4 <https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/instruction-set-architectures/amd-instinct-cdna4-instruction-set-architecture.pdf>`_ ``mfma_scale`` instruction.
+
+      - In the ``examples/language_modeling/llm_ptq/quantize_quark.py`` example, the quantization scheme `"w_mxfp4_a_mxfp6"` is removed and replaced by `"w_mxfp4_a_mxfp6_e2m3"` and `"w_mxfp4_a_mxfp6_e3m2"`.
+
+   - Important bug fixes
+
+      - A bug in `Quarot <https://quark.docs.amd.com/latest/pytorch/tutorial_quarot.html>`_ and `Rotation <https://quark.docs.amd.com/latest/pytorch/tutorial_rotation.html>`_ algorithms where fused rotations were wrongly applied twice on input embeddings / LM head weights is fixed.
+
+      - Reduce the slowness of the reloading of large quantized models as DeepSeek-R1 using Transformers + Quark.
 
 -  **AMD Quark for ONNX**
 
@@ -133,7 +148,7 @@ Release 0.9
 
    -  Quantized models can be reloaded with no memory overhead
 
-         -  The method ``ModelImporter.import_model_info`` used to reload a quantized model checkpoint now supports using a non-quantized backbone placed on  ``torch.device("meta")`` (`reference <https://docs.pytorch.org/docs/stable/meta.html>`_) device, avoiding the memory overhead of instantiating the non-quantized model on device. More details are available `here <https://quark.docs.amd.com/latest/pytorch/export/quark_export_hf.html#loading-quantized-models-saved-in-hugging-face-format-safetensors-format>_`.
+         -  The method ``ModelImporter.import_model_info`` used to reload a quantized model checkpoint now supports using a non-quantized backbone placed on  ``torch.device("meta")`` (`reference <https://docs.pytorch.org/docs/stable/meta.html>`_) device, avoiding the memory overhead of instantiating the non-quantized model on device. More details are available `here <https://quark.docs.amd.com/latest/pytorch/export/quark_export_hf.html#loading-quantized-models-saved-in-hugging-face-format-safetensors-format>`_.
 
            .. code-block:: python
 
@@ -157,7 +172,7 @@ Release 0.9
 
    -  Deprecations and breaking changes
 
-      -  Some quantization schemes in AMD Quark LLM PTQ example are deprecated (`reference <https://quark.docs.amd.com/latest/pytorch/example_quark_torch_llm_ptq.html>_`):
+      -  Some quantization schemes in AMD Quark LLM PTQ example are deprecated (`reference <https://quark.docs.amd.com/latest/pytorch/example_quark_torch_llm_ptq.html>`_):
 
          -  ``w_mx_fp4_a_mx_fp4_sym`` is deprecated in favor of: ``w_mxfp4_a_mxfp4``,
          -  ``w_mx_fp6_e3m2_sym`` in favor of ``w_mxfp6_e3m2``,
