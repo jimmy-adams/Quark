@@ -28,7 +28,6 @@ def replacement(
     output_1 = ryzenai_onnx_utils.matcher.get_dtype(cast_1.output[0], extractor)
 
     multiple_successors = ryzenai_onnx_utils.matcher.has_multiple_successors(cast_0.output[0], extractor.graph)
-
     if input_0 == output_1 and output_0 == input_1:
         if not multiple_successors:
             return [], [], None

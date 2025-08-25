@@ -47,6 +47,7 @@ add_library(
   SHARED
   custom_ops.cpp
   execution_provider_fake.cpp
+  "string.cpp"
   ${OBJ_LIBS}
 )
 set(target_libs ${target})
@@ -59,6 +60,7 @@ if(ONNX_UTILS_USE_RYZENAI_EP)
     execution_provider.cpp
     execution_provider_kernels.cpp
     execution_provider_cpugate.cpp
+    "string.cpp"
     ${OBJ_LIBS}
   )
   list(APPEND target_libs ${ep_target})
@@ -85,7 +87,7 @@ foreach(target_lib ${target_libs})
   # dependencies into the custom op DLL. To avoid linking against it at runtime,
   # include those files as souces for the custom op library as well
   if(ONNX_UTILS_ENABLE_PROJECT_SHARED_MEMORY)
-    target_sources(${target_lib} PRIVATE "string.cpp" "custom_allocator.cpp")
+    target_sources(${target_lib} PRIVATE "custom_allocator.cpp")
   endif()
   install(TARGETS ${target_lib} EXPORT RyzenAiOnnxUtilsConfig)
 endforeach()

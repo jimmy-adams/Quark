@@ -9,6 +9,7 @@
 
 #include "../gpu/gpu_utils.h"
 #include "onnxruntime_cxx_api.h"
+#include "ort.hpp"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 
 namespace ryzenai::onnx_utils {
@@ -33,24 +34,16 @@ class HybridKernel {
   template <typename R>
   R getAttribute(const char* name,
                  std::optional<R> default_value = std::nullopt) const {
-    try {
-      return kernel_info_.GetAttribute<R>(name);
-    } catch (const Ort::Exception&) {
-      if (default_value) return default_value.value();
-      throw;
-    }
+    return ryzenai::onnx_utils::getAttribute<R>(kernel_info_, name,
+                                                default_value);
   }
 
   template <typename R>
   std::vector<R> getAttributes(
     const char* name,
     std::optional<std::vector<R>> default_value = std::nullopt) const {
-    try {
-      return kernel_info_.GetAttributes<R>(name);
-    } catch (const Ort::Exception&) {
-      if (default_value) return default_value.value();
-      throw;
-    }
+    return ryzenai::onnx_utils::getAttributes<R>(kernel_info_, name,
+                                                 default_value);
   }
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU

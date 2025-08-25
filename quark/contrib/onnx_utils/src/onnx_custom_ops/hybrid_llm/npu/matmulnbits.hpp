@@ -37,6 +37,13 @@ class DMLOps;
 #define NPU_MATMULNBITS_PROFILE_EN
 #endif
 
+struct MatMulNBitsAttributes {
+  int64_t n = 0;
+  int64_t k = 0;
+  int64_t bits = 0;
+  int64_t block_size = 0;
+};
+
 struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
                               public NpuOp {
   AMDMatMulNBitsKernel(

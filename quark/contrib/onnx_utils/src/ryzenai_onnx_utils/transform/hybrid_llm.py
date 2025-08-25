@@ -138,3 +138,139 @@ def preprocess_matmulnbits_packed_weights(
     )
 
     return packed_weight_tensor
+
+
+def _extract_qmoe_arrays(
+    node: onnx.NodeProto, start_index: int, bits: int, extractor: onnx.utils.Extractor
+) -> tuple[npt.NDArray[Any], npt.NDArray[Any], npt.NDArray[Any], npt.NDArray[Any], int, int, int, int, bool, str]:
+    weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[start_index], extractor)
+    scales = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[start_index + 1], extractor)
+    bias = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[start_index + 2], extractor)
+
+    (num_experts, n, k_packed) = weight.shape
+
+    assert bits in (2, 4, 8), f"unexpected value for bits = {bits}"
+
+    k = (8 // bits) * k_packed
+
+    block_size = -1
+    scales_need_reformat = False
+
+    if scales.ndim == 2:
+        _num_experts, _n = scales.shape
+        # assert num_experts == _num_experts and n == _n, f"{num_experts}, {_num_experts} vs {n}, {_n}"
+        assert num_experts == _num_experts, f"{num_experts}, {_num_experts}"
+        scales_need_reformat = True
+        block_size = 32
+        assert k % block_size == 0, "Invalid default block size when trying to reformat for kernel"
+    else:
+        assert scales.ndim == 3, f"Expect for QMoE {node.name} scale to have dim == 3, {scales.ndim}"
+        _num_experts, _n, scale_k = scales.ndim
+        assert k % scale_k == 0, f"Expect for QMoE {node.name} scale K dim {scale_k} to be divisor of {k}"
+        block_size = k // scale_k
+
+    if scales_need_reformat:
+        # need to change from [num_experts, n] to [num_experts, n, k/block_size]
+        # by repeating innermost dim
+        scales = np.repeat(scales[:, :, np.newaxis], k // block_size, axis=2)
+
+    # spec does not have zero-point for QMoE currently
+    # insert our own one
+    zp_k_packed = (k // block_size) // (8 // bits)
+    zero_point = np.zeros((num_experts, n, zp_k_packed))
+
+    # TODO: update
+    asymmetric_quant = True
+
+    try:
+        is_bfp16 = onnx.helper.get_node_attr_value(node, "is_bfp16").decode("utf-8")
+    except ValueError:
+        mladf_version = "v1"
+    else:
+        if is_bfp16 == "weights":
+            mladf_version = "v2"
+        elif not is_bfp16:
+            mladf_version = "v1"
+        else:
+            raise ValueError(f"Unsupported is_bfp16: {is_bfp16}")
+
+    return (weight, scales, zero_point, bias, k, n, num_experts, block_size, asymmetric_quant, mladf_version)
+
+
+def preprocess_qmoe_packed_weights(
+    node: onnx.NodeProto, extractor: onnx.utils.Extractor, bits: int, block_size_orig: int
+) -> tuple[list[onnx.TensorProto], list[int]]:
+    lora = False
+
+    packed_weight_tensors = []
+    packed_expert_sizes = []
+    meta_info = []
+
+    start_index = 2
+
+    # process FC1, FC2 and optionally FC3
+    for i in range(3):
+        try:
+            (weight, scales, zero_point, bias, k, n, num_experts, block_size, asymmetric_quant, mladf_version) = (
+                _extract_qmoe_arrays(node, start_index + 3 * i, bits, extractor)
+            )
+        except KeyError:
+            num_experts = 0
+
+        if num_experts == 0:
+            assert i == 2, "only expect FC3 to be empty"
+            continue
+
+        meta_info.append((k, n, block_size, num_experts))
+        # print(f"processing layer for {i}")
+        # print(f"weight = {weight.shape}")
+        # print(f"scales = {scales.shape}")
+        # print(f"zero_point = {zero_point.shape}")
+        # print(f"bias = {bias.shape}")
+        # print(f"k = {k}, n = {n}, num_experts = {num_experts}, block_size = {block_size}, asymmetric_quant = {asymmetric_quant}, mladf_version = {mladf_version}")
+
+        packed_weights = []
+
+        for expert_idx in range(num_experts):
+            bias_enable = bool(np.any(bias[expert_idx]))
+
+            try:
+                packed_weight: npt.NDArray[Any] = matmulnbits.matmulnbits_pack_const_float32(
+                    weight[expert_idx].astype(np.uint8),
+                    bias[expert_idx].astype(np.float32),
+                    scales[expert_idx].astype(np.float32),
+                    zero_point[expert_idx].astype(np.uint8),
+                    k,
+                    n,
+                    block_size,
+                    bias_enable,
+                    asymmetric_quant,
+                    mladf_version,
+                    lora,
+                )
+
+                packed_weights.append(packed_weight)
+            except RuntimeError:
+                print(f"{node.name} failed to generate NPU prepacked weights for expert {expert_idx}")
+                raise
+
+        flat_packed_weight = np.concatenate(packed_weights)
+        packed_expert_size = np.prod(packed_weights[0].shape)
+        assert packed_expert_size % 4 == 0, f"Expect 4-byte alignment for packed expert size = {packed_expert_size}"
+
+        # NOTE: this controls our granularity for pulling out weights based on initializer name
+        packed_suffix = ".packed.qexperts"
+        packed_weight_name = node.input[start_index + 3 * i] + packed_suffix
+
+        packed_weight_tensor = onnx.helper.make_tensor(
+            packed_weight_name,
+            onnx.TensorProto.INT8,
+            flat_packed_weight.shape,
+            flat_packed_weight.tobytes(),
+            True,
+        )
+
+        packed_weight_tensors.append(packed_weight_tensor)
+        packed_expert_sizes.append(packed_expert_size)
+
+    return packed_weight_tensors, packed_expert_sizes, meta_info

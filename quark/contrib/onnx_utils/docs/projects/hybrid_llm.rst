@@ -380,6 +380,9 @@ For any optional arguments, the default values are shown.
             # optional - used to explicitly control whether AIE RoPE is used.
             # By default, AIE RoPE is used if the model supports it
             "hybrid_dbg_use_aie_rope" = ""
+            # optional - used to explicitly control whether AIE GQA is used.
+            # By default, AIE GQA is used
+            "hybrid_dbg_use_aie_gqa" = ""
             # optional - controls where the token phase executes. Defaults to
             # GPU if it's present.
             "hybrid_opt_token_backend" = "gpu",

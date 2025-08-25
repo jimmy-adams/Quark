@@ -56,7 +56,7 @@ void conditionalTry(F&& f, bool condition, const std::string& label) {
   }
 }
 
-void loadBin(void* bin_data, const std::string& fname, unsigned int size,
+void loadBin(void* bin_data, const std::string& fname, size_t size,
              uint64_t offset);
 
 struct OrtTensor {

@@ -14,7 +14,11 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     cast = subgraph[0]
-    to_type = onnx.helper.get_node_attr_value(cast, "to")
+    to_type = None
+    if cast.op_type == "SDCastBf2Bfp" or cast.op_type == "SDCastBfp2Bfp":
+        to_type = onnx.helper.get_node_attr_value(cast, "out_dtypes")
+    else:
+        to_type = onnx.helper.get_node_attr_value(cast, "to")
 
     # if the cast has already been pruned, it will have no nodes that take its
     # output as input
@@ -31,7 +35,12 @@ def replacement(
             continue
         if sibling.name == cast.name:
             continue
-        if onnx.helper.get_node_attr_value(sibling, "to") != to_type:
+        sibling_to_type = None
+        if sibling.op_type == "SDCastBf2Bfp" or sibling.op_type == "SDCastBfp2Bfp":
+            sibling_to_type = onnx.helper.get_node_attr_value(sibling, "out_dtypes")
+        else:
+            sibling_to_type = onnx.helper.get_node_attr_value(sibling, "to")
+        if sibling_to_type != to_type:
             continue
         # all nodes that have the same input as the output of this sibling cast
         sibling_dsts = ryzenai_onnx_utils.matcher.find_nodes_by_input(sibling.output[0], extractor.graph)
@@ -43,5 +52,10 @@ def replacement(
     return subgraph, [], None
 
 
-PATTERN = [SubPass("CastAvx", ["CastAvx(?, ?)"]), SubPass("Cast", ["Cast(?, ?)"])]
+PATTERN = [
+    SubPass("CastAvx", ["CastAvx(?, ?)"]),
+    SubPass("Cast", ["Cast(?, ?)"]),
+    SubPass("SDCastBf2Bfp", ["SDCastBf2Bfp(?, ?)"]),
+    SubPass("SDCastBfp2Bfp", ["SDCastBfp2Bfp(?, ?)"]),
+]
 REPLACEMENT = replacement

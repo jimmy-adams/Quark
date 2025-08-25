@@ -15,7 +15,13 @@ list(
 set(LINK_LIBS "")
 
 add_subdirectory(operators)
-list(APPEND LINK_LIBS onnx_custom_ops_hybrid_llm_operators)
+add_subdirectory(ort)
+list(
+  APPEND
+  LINK_LIBS
+  onnx_custom_ops_hybrid_llm_operators
+  onnx_custom_ops_hybrid_llm_ort
+)
 
 add_library(${target} OBJECT main.cpp external_data.cpp)
 target_compile_options(

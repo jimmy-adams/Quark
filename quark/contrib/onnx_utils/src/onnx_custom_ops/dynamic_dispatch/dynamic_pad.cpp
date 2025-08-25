@@ -9,6 +9,7 @@
 
 #include "dynamic_dispatch.hpp"
 #include "onnx.hpp"
+#include "ryzenai/onnx_utils/string.hpp"
 
 #ifdef _PROFILE_DYNPAD_
 #define _T(func)                                                          \
@@ -61,11 +62,6 @@ TypedPtr OnnxTypeToTypedPtr(T ptr, ONNXTensorElementDataType dtype) {
 }
 
 namespace ryzenai::onnx_utils {
-
-static bool ends_with(const std::string& str, const std::string& suffix) {
-  if (suffix.size() > str.size()) return false;
-  return std::equal(suffix.rbegin(), suffix.rend(), str.rbegin());
-}
 
 /**
  * @brief Convert offset of a tensor to indexes
@@ -253,7 +249,7 @@ void DynamicPadKernel::read_attributes(const Ort::ConstKernelInfo& info_ptr) {
   std::filesystem::path path;
   for (const auto& entry : std::filesystem::directory_iterator(dd_cache_dir_)) {
     // this will just get the first one it finds
-    if (ends_with(entry.path().string(), "_meta.json")) {
+    if (endsWith(entry.path().string(), "_meta.json")) {
       path = entry.path();
       break;
     }

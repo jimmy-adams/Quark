@@ -1188,21 +1188,6 @@ static void gelu_cpu(std::uint16_t* in_ptr, std::uint16_t* out_ptr, int M,
   }
 }
 
-template <typename T>
-static void writeToFile(std::string filename, const T* data, size_t size) {
-  std::ofstream file(filename, std::ios::binary);
-
-  if (!file) {
-    throw std::ios_base::failure("Failed to open file");
-  }
-  file.write((char*)(data), size * sizeof(T));
-
-  if (!file) {
-    throw std::ios_base::failure("Failed to write data to file");
-  }
-  file.close();
-}
-
 void AMDSSGMLPKernel::sln_ort_cpu_2(OrtKernelContext* context, float* in_data,
                                     size_t B, size_t M, size_t K,
                                     float* out_data) {
@@ -1802,7 +1787,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
       /*if (DEBUG_SSGMLP_CUSTOM_OP && (run_instances__ == 0)) {
         gate_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
         writeToFile<uint16_t>("gelu_npu.txt", gate_outputs[0].map<uint16_t*>(),
-      gp_M * gp_n);
+      gp_M * gp_n, true);
       }*/
     } else {
       // std::cout << "running silu on cpu M = " << gp_M << ", K = " << gp_n <<

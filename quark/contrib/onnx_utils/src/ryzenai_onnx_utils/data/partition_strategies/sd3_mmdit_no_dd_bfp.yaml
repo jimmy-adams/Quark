@@ -20,6 +20,8 @@ passes:
 # conv
     - sd3.pad_conv_ic
     - sd15.conv_to_sd_conv2d
+# slice_gemm
+    - sd3.slice_matmul_add_to_sd_slice_gemm
 # slice
     - sd3.slice_to_sd_slice
 # layernorm
@@ -38,6 +40,7 @@ passes:
     - sd15.concat_to_sd_concat
 # mul_add
     - sd3.mul_add_to_sd_mul_add
+    - sd3.mul_add_bfp
 # mul
     - sd15.mul_to_sd_mul
 # add
@@ -56,8 +59,8 @@ passes:
 # set preemption and fastpm attr for sd nodes
     - sd15.set_preemption_fastpm_attr_for_sd_nodes
 # below are the passes to simplify the graph
+    - remove_parallel_casts
     - simplify_casts
     - remove_reshapes
-    - remove_parallel_casts
     - remove_dangling_nodes
     - remove_unused_inputs

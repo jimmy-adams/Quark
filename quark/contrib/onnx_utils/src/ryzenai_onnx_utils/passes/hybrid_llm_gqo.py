@@ -70,12 +70,8 @@ def replacement(
     matmul = subgraph[2]
 
     # assuming GQA has empty key and value inputs
-    assert len(gqa.input) == 9
-    assert len(matmul.input) == 6
-
-    bias = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(matmul.input[5], extractor)
-    # current GQA custom op requires no bias
-    assert not bias.any()
+    assert 9 <= len(gqa.input) <= 12, f"Got {len(gqa.input)} expected 9-12 inputs for GQA"
+    assert len(matmul.input) == 6, f"Got {len(matmul.input)} expected 6 inputs for following matmul"
 
     before_cast_inputs = [
         gqa.input[0],
@@ -83,6 +79,8 @@ def replacement(
         *gqa.input[3:],
         # matmul initializer
         *matmul.input[1:4],
+        # skip empty group tensor index
+        matmul.input[5],
     ]
 
     before_cast_outputs = [
@@ -119,6 +117,7 @@ def replacement(
     kv_num_heads = onnx.helper.get_node_attr_value(new_node, "kv_num_heads")
     num_heads = onnx.helper.get_node_attr_value(new_node, "num_heads")
     assert head_size == qkv_input_dim / (num_heads + 2 * kv_num_heads)
+
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "head_size", head_size)
 
     new_nodes.append(new_node)

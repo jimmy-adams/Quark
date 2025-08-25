@@ -44,6 +44,10 @@ def is_embedding(initializer_name: str, op_type: str) -> bool:
     return op_type == "LUT" and initializer_name.endswith("embed_tokens.weight")
 
 
+def is_qmoe_weight(initializer_name: str, op_type: str) -> bool:
+    return op_type == "QMoE" and initializer_name.endswith(".packed.qexperts")
+
+
 def is_npu_offloaded(initializer_name: str, enable_jit: bool) -> bool:
     return is_npu_weight(initializer_name) and enable_jit
 
@@ -123,6 +127,63 @@ def save_weights(
     return offset
 
 
+def save_qmoe(
+    header: external_data.Header,
+    offload_qmoe: bool,
+    extractor: onnx.utils.Extractor,
+    weights_file: Path,
+    offset: int,
+) -> int:
+    if not offload_qmoe:
+        return offset
+
+    nodes = node_gen(extractor.graph)
+    inputs_to_clear = set()
+
+    # when mmap'ing a file there is an alignment constraint from OS
+    # this is to help with that so we dont have to mmap unneeded regions
+    VIRTUAL_ADDR_ALIGNMENT = 1 << 16
+
+    for node in nodes:
+        # only consider LUT operators
+        if node.op_type != "QMoE":
+            continue
+
+        input_index = 0
+        for input_name in node.input:
+            if ryzenai_onnx_utils.matcher.is_initializer(input_name, extractor) and is_qmoe_weight(
+                input_name, node.op_type
+            ):
+                tensor_data = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(
+                    input_name, extractor, False
+                ).tobytes()
+
+                curr_offset = os.path.getsize(weights_file) if os.path.exists(weights_file) else 0
+                assert offset == curr_offset, f"Mismatch in offset {offset} and file size {curr_offset}"
+
+                pad_size = (VIRTUAL_ADDR_ALIGNMENT - (offset % VIRTUAL_ADDR_ALIGNMENT)) % VIRTUAL_ADDR_ALIGNMENT
+
+                header.operators[node.name].data[input_index].offset = pad_size + offset
+
+                pad = bytes(pad_size)
+                dtype = header.operators[node.name].data[input_index].data_type
+
+                with open(weights_file, "ab") as f:
+                    f.write(pad)
+                    f.write(tensor_data)
+
+                input_index += 1
+                offset += pad_size + len(tensor_data)
+
+                inputs_to_clear.add((input_name, dtype))
+
+    # need to remove from onnx.data, otherwise ORT will load this
+    for input_name, dtype in inputs_to_clear:
+        extractor.wmap[input_name] = onnx.helper.make_tensor(input_name, dtype, [0], [])
+
+    return offset
+
+
 def save_embedding(
     header: external_data.Header,
     offload_embedding: bool,
@@ -176,6 +237,7 @@ def save_jit_weights(
     jit_gpu: bool,
     jit_npu: bool,
     offload_embedding: bool,
+    offload_qmoe: bool,
 ) -> None:
     enable_jit_any = jit_gpu or jit_npu
 
@@ -185,7 +247,7 @@ def save_jit_weights(
     header_file_name = f"{output_model_path.stem}.pb.bin"
     weights_file_name = f"{output_model_path.stem}.bin"
 
-    if enable_jit_any or offload_embedding:
+    if enable_jit_any or offload_embedding or offload_qmoe:
         header.external_data.filename = weights_file_name
         header.external_data.gpu = jit_gpu
         header.external_data.npu = jit_npu
@@ -230,6 +292,9 @@ def save_jit_weights(
                         continue
                 elif is_embedding(input_name, node.op_type):
                     if not offload_embedding:
+                        continue
+                elif is_qmoe_weight(input_name, node.op_type):
+                    if not offload_qmoe:
                         continue
                 else:
                     continue
@@ -279,6 +344,16 @@ def save_jit_weights(
         layers,
     )
 
+    offset_w_qmoe = save_qmoe(
+        header,
+        offload_qmoe,
+        extractor,
+        weights_file,
+        offset,
+    )
+
+    header.external_data.qmoe = offset_w_qmoe != offset
+
     # For now have embeddings at very end
     # During runtime embeddings will either be mmap'd or loaded entirely into memory
     offset_w_embedding = save_embedding(
@@ -286,10 +361,10 @@ def save_jit_weights(
         offload_embedding,
         extractor,
         weights_file,
-        offset,
+        offset_w_qmoe,
     )
 
-    header.external_data.embedding = offset_w_embedding != offset
+    header.external_data.embedding = offset_w_embedding != offset_w_qmoe
 
     header_bytes = header.SerializeToString()
     with open(output_model_path.parent / header_file_name, "wb") as f:
@@ -306,8 +381,9 @@ def extract_jit_weights(
     npu_jit = params.get_bool_attr("npu_jit", False)
     gpu_jit = params.get_bool_attr("gpu_jit", False)
     offload_embedding = params.get_bool_attr("offload_embedding", False)
+    offload_qmoe = params.get_bool_attr("offload_qmoe", False)
 
-    save_jit_weights(extractor, params.output_path, gpu_jit, npu_jit, offload_embedding)
+    save_jit_weights(extractor, params.output_path, gpu_jit, npu_jit, offload_embedding, offload_qmoe)
 
 
 PATTERN: PatternType = []

@@ -79,6 +79,7 @@ struct GQO : HybridOperator<GQOKernel, kGQO> {
   std::unordered_set<std::string> GetSessionConfigKeys() const {
     return {
       "hybrid_dbg_use_aie_rope",
+      "hybrid_dbg_use_aie_gqa",
       "hybrid_opt_execution_mode",
     };
   }

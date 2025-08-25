@@ -9,6 +9,7 @@
 #include "hybrid_llm/external_data.hpp"
 #include "onnxruntime_cxx_api.h"
 #include "operator.hpp"
+#include "ort.hpp"
 #include "ryzenai/corelib.h"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 
@@ -30,23 +31,13 @@ struct CoreLibKernelBase {
 
   template <typename R>
   R GetAttribute(const char* name, std::optional<R> def = std::nullopt) const {
-    try {
-      return kinfo_.GetAttribute<R>(name);
-    } catch (...) {
-      if (def) return def.value();
-      throw;
-    }
+    return ryzenai::onnx_utils::getAttribute<R>(kinfo_, name, def);
   }
 
   template <typename R>
   std::vector<R> GetAttributes(
     const char* name, std::optional<std::vector<R>> def = std::nullopt) const {
-    try {
-      return kinfo_.GetAttributes<R>(name);
-    } catch (...) {
-      if (def) return def.value();
-      throw;
-    }
+    return ryzenai::onnx_utils::getAttributes<R>(kinfo_, name, def);
   }
 
   struct ExternalData {

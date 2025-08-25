@@ -19,7 +19,7 @@ void LoraCompute(const char* lora_name) {
 
 namespace ryzenai::onnx_utils {
 
-void loadBin(void* bindata, const std::string& fname, unsigned int size,
+void loadBin(void* bindata, const std::string& fname, size_t size,
              uint64_t offset) {
 #if defined(_WIN32)
   HANDLE f_handle = CreateFile(fname.c_str(), GENERIC_READ | GENERIC_WRITE,

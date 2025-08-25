@@ -9,22 +9,9 @@
 
 #include <cassert>
 
+#include "onnxruntime_cxx_api.h"
+
 namespace ryzenai::onnx_utils {
-
-template <typename T>
-void writeToFile(std::string filename, const T* data, size_t size) {
-  std::ofstream file(filename, std::ios::binary);
-
-  if (!file) {
-    throw std::ios_base::failure("Failed to open file");
-  }
-  file.write((char*)(data), size * sizeof(T));
-
-  if (!file) {
-    throw std::ios_base::failure("Failed to write data to file");
-  }
-  file.close();
-}
 
 float bfloat_to_float_2(uint16_t x) {
   float i = 0;
@@ -33,21 +20,6 @@ float bfloat_to_float_2(uint16_t x) {
   // copy uint16_t to float (msb)
   std::memcpy(tmp + 2, src, sizeof(uint16_t));
   return i;
-}
-
-uint16_t float_to_bfloat16_2(float x) {
-  uint32_t i;
-  uint8_t* src = (uint8_t*)&x;
-  uint8_t* tmp = (uint8_t*)&i;
-  // copy float to uint32_t
-  std::memcpy(tmp, src, sizeof(float));
-  // round to nearest even
-  uint32_t lsb = (i >> 16) & 0x1;
-  uint32_t bias = 0x7fff + lsb;
-  i += bias;
-  // extract upper half of input
-  uint16_t y = uint16_t(i >> 16);
-  return y;
 }
 
 float bfloat16_to_float_single(uint16_t v) {
@@ -72,6 +44,12 @@ uint16_t float_to_bfloat16(float x) {
   // extract upper half of input
   uint16_t y = uint16_t(i >> 16);
   return y;
+}
+
+uint16_t float_to_bfloat16_2(float f) {
+  uint32_t val = *reinterpret_cast<uint32_t*>(&f);
+
+  return val >> 16;
 }
 
 void float_to_bfloat16_avx512_unrolled(const float* v, uint16_t* out,
@@ -272,6 +250,26 @@ void vec_bf16_to_float(float* dest, const uint16_t* src, size_t size) {
   assert(dest != nullptr);
   assert(size > 0);
   bfloat16_to_float_avx512_unrolled(src, dest, size);
+}
+
+void vec_float32_to_fp16(uint16_t* dest, const float* src, size_t size) {
+  assert(src != nullptr);
+  assert(dest != nullptr);
+  assert(size > 0);
+  auto* dst_fp16 = reinterpret_cast<Ort::Float16_t*>(dest);
+  for (int i = 0; i < size; i++) {
+    dst_fp16[i] = Ort::Float16_t{src[i]};
+  }
+}
+
+void vec_fp16_to_float(float* dest, const uint16_t* src, size_t size) {
+  assert(src != nullptr);
+  assert(dest != nullptr);
+  assert(size > 0);
+  auto* src_fp16 = reinterpret_cast<const Ort::Float16_t*>(src);
+  for (int i = 0; i < size; i++) {
+    dest[i] = static_cast<float>(src_fp16[i]);
+  }
 }
 
 }  // namespace ryzenai::onnx_utils

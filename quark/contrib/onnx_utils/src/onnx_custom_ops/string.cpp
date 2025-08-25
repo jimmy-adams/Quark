@@ -63,4 +63,9 @@ std::wstring toWideString(std::string_view str) {
 }
 #endif  // #ifdef _WIN32
 
+bool endsWith(const std::string& str, const std::string& suffix) {
+  if (suffix.size() > str.size()) return false;
+  return std::equal(suffix.rbegin(), suffix.rend(), str.rbegin());
+}
+
 }  // namespace ryzenai::onnx_utils
