@@ -122,13 +122,13 @@ Linux
 """""
 .. note::
 
-   The commands below assume **ROCm 6.2.4**, but for a different ROCm version or further options, consult the `PyTorch <https://pytorch.org/get-started/locally/>`__ install guide.
+   The commands below assume **ROCm 6.4**, but for a different ROCm version or further options, consult the `PyTorch <https://pytorch.org/get-started/locally/>`__ install guide.
 
-To install **PyTorch with ROCm** 6.2.4 GPU support, in a Python environment using ``pip``:
+To install **PyTorch with ROCm** 6.4 GPU support, in a Python environment using ``pip``:
 
 .. code-block:: bash
 
-   pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/rocm6.2.4
+   pip install torch torchvision --index-url https://download.pytorch.org/whl/rocm6.4
 
 To install **PyTorch with CUDA** 12.6 GPU support:
 
