@@ -27,6 +27,7 @@ Prepare model
 To download the YOLOv8 model from Ultralytics, run the following commands:
 
 .. code-block:: python
+
    # We use yolov8n for this demo. Feel free to change to other YOLO models
    model = YOLO("yolov8n.pt")
    model.export(format="onnx")
