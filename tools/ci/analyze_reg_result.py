@@ -580,7 +580,7 @@ def search_gguf_state(log_file):
     if log_file.is_file():
         with open(log_file) as f:
             ctx = f.read()
-        match = re.search(r"GGUF quantized model exported to [^ ]+ successfully.", ctx)
+        match = re.search(r"Successfully exported model to GGUF format: [^\n]+", ctx)
         if match:
             return True
         else:
