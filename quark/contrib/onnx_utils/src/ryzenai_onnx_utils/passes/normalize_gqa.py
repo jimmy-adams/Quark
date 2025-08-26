@@ -61,9 +61,7 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.copy_attributes(gqa, new_node)
 
-    new_initializers = []
-
-    return [new_node], new_initializers, None
+    return [new_node], [], None
 
 
 REPLACEMENT = replacement

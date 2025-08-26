@@ -71,9 +71,7 @@ def replacement(
 
     new_nodes.append(new_node)
 
-    new_initializers = []
-
-    return new_nodes, new_initializers, new_tvis
+    return new_nodes, [], new_tvis
 
 
 REPLACEMENT = replacement

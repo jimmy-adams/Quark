@@ -34,9 +34,9 @@ def replacement(
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
 
-    new_initializers = []
-    packed_weight_tensors = []
-    packed_expert_sizes = []
+    new_initializers: list[onnx.TensorProto] = []
+    packed_weight_tensors: list[onnx.TensorProto] = []
+    packed_expert_sizes: list[int] = []
 
     try:
         packed_weight_tensors, packed_expert_sizes, meta_info = (

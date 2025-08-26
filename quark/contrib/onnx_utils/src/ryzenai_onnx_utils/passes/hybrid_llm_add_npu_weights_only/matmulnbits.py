@@ -32,7 +32,7 @@ def replacement(
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
 
-    new_initializers = []
+    new_initializers: list[onnx.TensorProto] = []
     packed_weight_tensor = None
     try:
         packed_weight_tensor = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(

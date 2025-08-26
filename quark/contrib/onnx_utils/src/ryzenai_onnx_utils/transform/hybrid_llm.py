@@ -104,7 +104,7 @@ def preprocess_matmulnbits_packed_weights(
     block_size: int,
     bias_offset: int | None,
     lora: bool = False,
-) -> onnx.TensorProto:
+) -> tuple[onnx.TensorProto, str]:
     (weight, scales, zero_point, bias, asymmetric_quant, mladf_version) = _extract_arrays(
         node, start_index, extractor, n, bias_offset
     )
@@ -165,7 +165,8 @@ def _extract_qmoe_arrays(
         assert k % block_size == 0, "Invalid default block size when trying to reformat for kernel"
     else:
         assert scales.ndim == 3, f"Expect for QMoE {node.name} scale to have dim == 3, {scales.ndim}"
-        _num_experts, _n, scale_k = scales.ndim
+        scale_k: int
+        _num_experts, _n, scale_k = scales.shape
         assert k % scale_k == 0, f"Expect for QMoE {node.name} scale K dim {scale_k} to be divisor of {k}"
         block_size = k // scale_k
 
@@ -199,12 +200,12 @@ def _extract_qmoe_arrays(
 
 def preprocess_qmoe_packed_weights(
     node: onnx.NodeProto, extractor: onnx.utils.Extractor, bits: int, block_size_orig: int
-) -> tuple[list[onnx.TensorProto], list[int]]:
+) -> tuple[list[onnx.TensorProto], list[int], list[tuple[int, int, int, int]]]:
     lora = False
 
     packed_weight_tensors = []
-    packed_expert_sizes = []
-    meta_info = []
+    packed_expert_sizes: list[int] = []
+    meta_info: list[tuple[int, int, int, int]] = []
 
     start_index = 2
 
@@ -255,7 +256,7 @@ def preprocess_qmoe_packed_weights(
                 raise
 
         flat_packed_weight = np.concatenate(packed_weights)
-        packed_expert_size = np.prod(packed_weights[0].shape)
+        packed_expert_size = int(np.prod(packed_weights[0].shape))
         assert packed_expert_size % 4 == 0, f"Expect 4-byte alignment for packed expert size = {packed_expert_size}"
 
         # NOTE: this controls our granularity for pulling out weights based on initializer name

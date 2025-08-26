@@ -97,7 +97,13 @@ else()
         )
 
         if(WIN32)
-          set(CLANG_PLUS_PLUS "" CACHE FILEPATH "Disable clang tests on Windows" FORCE)
+          set(
+            CLANG_PLUS_PLUS
+            ""
+            CACHE FILEPATH
+            "Disable clang tests on Windows"
+            FORCE
+          )
         endif()
 
         FetchContent_Declare(
