@@ -95,6 +95,19 @@ declare -A export_pairs=( \
     ["Meta_Llama_2_7b+W_UInt4_Per_Group_Asym_with_AWQ"]="gguf"
 )
 
+declare -a schemes
+schemes=(
+    "w_int4_per_group_sym"
+    "w_uint4_per_group_asym"
+    "w_int8_a_int8_per_tensor_sym"
+    "w_fp8_a_fp8"
+    "w_mxfp4_a_mxfp4"
+    "w_mxfp6_e3m2_a_mxfp6_e3m2"
+    "w_mxfp6_e2m3_a_mxfp6_e2m3"
+    "w_bfp16_a_bfp16"
+    "w_mx6_a_mx6"
+)
+
 if [ ! -d "$log_dir" ]; then
     mkdir -p "$log_dir"
 fi
@@ -171,6 +184,18 @@ do
             SECONDS=0
             log_file="${log_dir}/${model_name}_${cfg}_export_hf.log"
             cmd="python3 internal_scripts/quantize_quark.py ${OPT_BASIC} ${OPT_EX} --output_dir export_hf_format >> ${log_file} 2>&1"
+            # Adapting the new quantize_quark.py
+            quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+            in_array=false
+            for scheme in "${schemes[@]}"; do
+                if [ "$scheme" = "$quant_scheme_param" ]; then
+                    in_array=true
+                    break
+                fi
+            done
+            if [ "$in_array" = true ]; then
+                cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+            fi
             echo ${cmd} |tee -a ${log_file}
             eval ${cmd}
             date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -179,6 +204,17 @@ do
             if [[ $cfg != "W_UInt4_A_Bfloat16_Per_Group_Asym" ]];then
                 SECONDS=0
                 cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format hf_format --import_model_dir export_hf_format >> ${log_file} 2>&1"
+                # Adapting the new quantize_quark.py
+                in_array=false
+                for scheme in "${schemes[@]}"; do
+                    if [ "$scheme" = "$quant_scheme_param" ]; then
+                        in_array=true
+                        break
+                    fi
+                done
+                if [ "$in_array" = true ]; then
+                    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+                fi
                 echo ${cmd} |tee -a ${log_file}
                 eval ${cmd}
                 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -191,10 +227,34 @@ do
                 SECONDS=0
                 log_file="${log_dir}/${model_name}_${cfg}_export_quarkfake.log"
                 cmd="python3 internal_scripts/quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_F} --output_dir export_q_format_fake >> ${log_file} 2>&1"
+                # Adapting the new quantize_quark.py
+                quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+                in_array=false
+                for scheme in "${schemes[@]}"; do
+                    if [ "$scheme" = "$quant_scheme_param" ]; then
+                        in_array=true
+                        break
+                    fi
+                done
+                if [ "$in_array" = true ]; then
+                    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+                fi
+
                 echo ${cmd} |tee -a ${log_file}
                 eval ${cmd}
                 # import quark_format with fake_quantized export_weight_format
                 cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_fake >> ${log_file} 2>&1"
+                # Adapting the new quantize_quark.py
+                in_array=false
+                for scheme in "${schemes[@]}"; do
+                    if [ "$scheme" = "$quant_scheme_param" ]; then
+                        in_array=true
+                        break
+                    fi
+                done
+                if [ "$in_array" = true ]; then
+                    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+                fi
                 echo ${cmd} |tee -a ${log_file}
                 eval ${cmd}
                 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -205,6 +265,18 @@ do
             SECONDS=0
             log_file="${log_dir}/${model_name}_${cfg}_export_quarkreal.log"
             cmd="python3 internal_scripts/quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_R} --output_dir export_q_format_real >> ${log_file} 2>&1"
+            # Adapting the new quantize_quark.py
+            quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+            in_array=false
+            for scheme in "${schemes[@]}"; do
+                if [ "$scheme" = "$quant_scheme_param" ]; then
+                    in_array=true
+                    break
+                fi
+            done
+            if [ "$in_array" = true ]; then
+                cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+            fi
             echo ${cmd} |tee -a ${log_file}
             eval ${cmd}
             date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -213,6 +285,17 @@ do
             if [[ $cfg != "W_UInt4_A_Bfloat16_Per_Group_Asym" ]];then
                 SECONDS=0
                 cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_real >> ${log_file} 2>&1"
+                # Adapting the new quantize_quark.py
+                in_array=false
+                for scheme in "${schemes[@]}"; do
+                    if [ "$scheme" = "$quant_scheme_param" ]; then
+                        in_array=true
+                        break
+                    fi
+                done
+                if [ "$in_array" = true ]; then
+                    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+                fi
                 echo ${cmd} |tee -a ${log_file}
                 eval ${cmd}
                 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -223,6 +306,18 @@ do
             SECONDS=0
             log_file="${log_dir}/${model_name}_${cfg}.log"
             cmd="python3 internal_scripts/quantize_quark.py ${OPT_BASIC} ${OPT_EX} --output_dir outputdir >> ${log_file} 2>&1"
+            # Adapting the new quantize_quark.py
+            quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+            in_array=false
+            for scheme in "${schemes[@]}"; do
+                if [ "$scheme" = "$quant_scheme_param" ]; then
+                    in_array=true
+                    break
+                fi
+            done
+            if [ "$in_array" = true ]; then
+                cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+            fi
             echo ${cmd} |tee -a ${log_file}
             eval ${cmd}
             date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -339,10 +434,33 @@ for cfg in ${NEW_OPT_CFGS[@]};do
         SECONDS=0
         log_file="${log_dir}/${model_name}_${cfg}_export_hf.log"
         cmd="python3 internal_scripts/quantize_quark.py ${OPT_BASIC} ${OPT_EX} --output_dir export_hf_format >> ${log_file} 2>&1"
+        # Adapting the new quantize_quark.py
+        quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+        in_array=false
+        for scheme in "${schemes[@]}"; do
+            if [ "$scheme" = "$quant_scheme_param" ]; then
+                in_array=true
+                break
+            fi
+        done
+        if [ "$in_array" = true ]; then
+            cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+        fi
         echo ${cmd} |tee -a ${log_file}
         eval ${cmd}
         # import hf_format
         cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format hf_format --import_model_dir export_hf_format >> ${log_file} 2>&1"
+        # Adapting the new quantize_quark.py
+        in_array=false
+        for scheme in "${schemes[@]}"; do
+            if [ "$scheme" = "$quant_scheme_param" ]; then
+                in_array=true
+                break
+            fi
+        done
+        if [ "$in_array" = true ]; then
+            cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+        fi
         echo ${cmd} |tee -a ${log_file}
         eval ${cmd}
         date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -352,10 +470,33 @@ for cfg in ${NEW_OPT_CFGS[@]};do
         SECONDS=0
         log_file="${log_dir}/${model_name}_${cfg}_export_quarkreal.log"
         cmd="python3 internal_scripts/quantize_quark.py ${OPT_BASIC} ${OPT_EX_Q_R} --output_dir export_q_format_real >> ${log_file} 2>&1"
+        # Adapting the new quantize_quark.py
+        quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+        in_array=false
+        for scheme in "${schemes[@]}"; do
+            if [ "$scheme" = "$quant_scheme_param" ]; then
+                in_array=true
+                break
+            fi
+        done
+        if [ "$in_array" = true ]; then
+            cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+        fi
         echo ${cmd} |tee -a ${log_file}
         eval ${cmd}
         # import quark_format with real_quantized export_weight_format
         cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format quark_format --import_model_dir export_q_format_real >> ${log_file} 2>&1"
+        # Adapting the new quantize_quark.py
+        in_array=false
+        for scheme in "${schemes[@]}"; do
+            if [ "$scheme" = "$quant_scheme_param" ]; then
+                in_array=true
+                break
+            fi
+        done
+        if [ "$in_array" = true ]; then
+            cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+        fi
         echo ${cmd} |tee -a ${log_file}
         eval ${cmd}
         date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -366,6 +507,18 @@ for cfg in ${NEW_OPT_CFGS[@]};do
         SECONDS=0
         log_file="${log_dir}/${model_name}_${cfg}.log"
         cmd="python3 internal_scripts/quantize_quark.py ${OPT_BASIC} ${OPT_EX} --output_dir outputdir >> ${log_file} 2>&1"
+        # Adapting the new quantize_quark.py
+        quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+        in_array=false
+        for scheme in "${schemes[@]}"; do
+            if [ "$scheme" = "$quant_scheme_param" ]; then
+                in_array=true
+                break
+            fi
+        done
+        if [ "$in_array" = true ]; then
+            cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+        fi
         echo ${cmd} |tee -a ${log_file}
         eval ${cmd}
         date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -380,6 +533,18 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 SECONDS=0
 log_file=${log_dir}/${model_name}_W_UInt4_Per_Group_Asym_with_AWQ.log
 cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 >> ${log_file} 2>&1"
+# Adapting the new quantize_quark.py
+quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+in_array=false
+for scheme in "${schemes[@]}"; do
+    if [ "$scheme" = "$quant_scheme_param" ]; then
+        in_array=true
+        break
+    fi
+done
+if [ "$in_array" = true ]; then
+    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+fi
 echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -388,6 +553,19 @@ TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 SECONDS=0
 log_file=${log_dir}/${model_name}_w_uint4_per_channel_asym_with_AWQ.log
 cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size -1 >> ${log_file} 2>&1"
+# Adapting the new quantize_quark.py
+quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+in_array=false
+for scheme in "${schemes[@]}"; do
+    if [ "$scheme" = "$quant_scheme_param" ]; then
+        in_array=true
+        break
+    fi
+done
+if [ "$in_array" = true ]; then
+    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+fi
+
 echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -400,6 +578,19 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 SECONDS=0
 log_file=${log_dir}/${model_name}_W_UInt4_Per_Group_Asym_with_AWQ.log
 cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 >> ${log_file} 2>&1"
+# Adapting the new quantize_quark.py
+quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+in_array=false
+for scheme in "${schemes[@]}"; do
+    if [ "$scheme" = "$quant_scheme_param" ]; then
+        in_array=true
+        break
+    fi
+done
+if [ "$in_array" = true ]; then
+    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+fi
+
 echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -408,6 +599,18 @@ TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 SECONDS=0
 log_file=${log_dir}/${model_name}_w_uint4_per_channel_asym_with_AWQ.log
 cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size -1 >> ${log_file} 2>&1"
+# Adapting the new quantize_quark.py
+quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+in_array=false
+for scheme in "${schemes[@]}"; do
+    if [ "$scheme" = "$quant_scheme_param" ]; then
+        in_array=true
+        break
+    fi
+done
+if [ "$in_array" = true ]; then
+    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+fi
 echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -421,6 +624,19 @@ for model_name in ${rotation_model_names[@]};do
   log_file=${log_dir}/${model_name}_w_int8_a_int8_per_tensor_sym_with_rotation.log
   cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --quant_algo rotation --seq_len 512 >> ${log_file}
 2>&1"
+  # Adapting the new quantize_quark.py
+  quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+  in_array=false
+  for scheme in "${schemes[@]}"; do
+      if [ "$scheme" = "$quant_scheme_param" ]; then
+          in_array=true
+          break
+      fi
+  done
+  if [ "$in_array" = true ]; then
+      cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+  fi
+
   echo ${cmd} |tee -a ${log_file}
   eval ${cmd}
   date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -433,6 +649,19 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 SECONDS=0
 log_file=${log_dir}/${model_name}_w_int4_per_group_sym_with_AWQ.log
 cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --output_dir ${model_name}-W_Int4-Per_Group-AWQ-BFloat16 --quant_algo_config_file models/qwen2/qwen2_7b_awq_config.json >> ${log_file} 2>&1"
+# Adapting the new quantize_quark.py
+quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+in_array=false
+for scheme in "${schemes[@]}"; do
+    if [ "$scheme" = "$quant_scheme_param" ]; then
+        in_array=true
+        break
+    fi
+done
+if [ "$in_array" = true ]; then
+    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+fi
+
 echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -444,6 +673,19 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 SECONDS=0
 log_file=${log_dir}/${model_name}_W_FP8_A_FP8_KV_Cache_FP8.log
 cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --output_dir Llama-3.2-1B-Instruct-FP8-KV --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 --multi_gpu --custom_mode fp8 >> ${log_file} 2>&1"
+# Adapting the new quantize_quark.py
+quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+in_array=false
+for scheme in "${schemes[@]}"; do
+    if [ "$scheme" = "$quant_scheme_param" ]; then
+        in_array=true
+        break
+    fi
+done
+if [ "$in_array" = true ]; then
+    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+fi
+
 echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -455,6 +697,19 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 SECONDS=0
 log_file=${log_dir}/${model_name}_W_FP8_A_FP8_KV_Cache_FP8.log
 cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --output_dir Llama-3.2-3B-Instruct-FP8-KV --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 --multi_gpu --custom_mode fp8 >> ${log_file} 2>&1"
+# Adapting the new quantize_quark.py
+quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
+in_array=false
+for scheme in "${schemes[@]}"; do
+    if [ "$scheme" = "$quant_scheme_param" ]; then
+        in_array=true
+        break
+    fi
+done
+if [ "$in_array" = true ]; then
+    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
+fi
+
 echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
