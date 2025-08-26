@@ -327,28 +327,28 @@ def get_multi_export_ppl(log_dir, model, config, df):
             if None in (hf_e_ppl, hf_i_ppl):
                 print(f"{hflogfile} Not found 2 expected PPL.")
 
-    rqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkreal.log")
-    if rqlogfile.is_file():
-        with open(rqlogfile) as rqf:
-            rqlog = rqf.read()
-        rq_e_ppl, rq_i_ppl = search_ppls(rqlog)
-        if config == "W_UInt4_A_Bfloat16_Per_Group_Asym":
-            ppl_list.append(rq_e_ppl)
-            if rq_e_ppl is None:
-                print(f"{rqlogfile} Not found 1 expected PPL.")
-        else:
-            ppl_list.extend((rq_e_ppl, rq_i_ppl))
-            if None in (rq_e_ppl, rq_i_ppl):
-                print(f"{rqlogfile} Not found 2 expected PPL.")
+    # rqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkreal.log")
+    # if rqlogfile.is_file():
+    #     with open(rqlogfile) as rqf:
+    #         rqlog = rqf.read()
+    #     rq_e_ppl, rq_i_ppl = search_ppls(rqlog)
+    #     if config == "W_UInt4_A_Bfloat16_Per_Group_Asym":
+    #         ppl_list.append(rq_e_ppl)
+    #         if rq_e_ppl is None:
+    #             print(f"{rqlogfile} Not found 1 expected PPL.")
+    #     else:
+    #         ppl_list.extend((rq_e_ppl, rq_i_ppl))
+    #         if None in (rq_e_ppl, rq_i_ppl):
+    #             print(f"{rqlogfile} Not found 2 expected PPL.")
 
-    fqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkfake.log")
-    if fqlogfile.is_file():
-        with open(fqlogfile) as fqf:
-            fqlog = fqf.read()
-        fq_e_ppl, fq_i_ppl = search_ppls(fqlog)
-        ppl_list.extend((fq_e_ppl, fq_i_ppl))
-        if None in (fq_e_ppl, fq_i_ppl):
-            print(f"{fqlogfile} Not found 2 expected PPL.")
+    # fqlogfile = Path(f"{log_dir}/{model}_{config}_export_quarkfake.log")
+    # if fqlogfile.is_file():
+    #     with open(fqlogfile) as fqf:
+    #         fqlog = fqf.read()
+    #     fq_e_ppl, fq_i_ppl = search_ppls(fqlog)
+    #     ppl_list.extend((fq_e_ppl, fq_i_ppl))
+    #     if None in (fq_e_ppl, fq_i_ppl):
+    #         print(f"{fqlogfile} Not found 2 expected PPL.")
 
     df.at[model, config] = ppl_list
 
@@ -591,7 +591,7 @@ def search_gguf_state(log_file):
 
 
 def get_export_state_from_log(log_dir, output):
-    ret_cols = ["model", "config", "export onnx", "export quarksafetensors", "export gguf"]
+    ret_cols = ["model", "config", "export onnx", "export hf format", "export gguf"]
     result_df = pd.DataFrame(columns=ret_cols)
     err_overview_df = pd.DataFrame(columns=ret_cols)
     # validate export onnx result
@@ -627,22 +627,22 @@ def get_export_state_from_log(log_dir, output):
         # init with default '--'
         result = dict.fromkeys(ret_cols, "--")
 
-        if (md, cfg) in export_only_quark_fake:
-            tgts = [
-                Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
-                Path(f"{log_dir}/{md}_{cfg}_export_quarkfake.log"),
-                Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log"),
-            ]
-        else:
-            tgts = [Path(f"{log_dir}/{md}_{cfg}_export_hf.log"), Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")]
+        # if (md, cfg) in export_only_quark_fake:
+        tgts = [
+            Path(f"{log_dir}/{md}_{cfg}_export_hf.log"),
+            # Path(f"{log_dir}/{md}_{cfg}_export_quarkfake.log"),
+            # Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log"),
+        ]
+        # else:
+        #     tgts = [Path(f"{log_dir}/{md}_{cfg}_export_hf.log"), Path(f"{log_dir}/{md}_{cfg}_export_quarkreal.log")]
         results = list(map(lambda f: search_qsafetensors_state(f), tgts))
         if False in results:
-            result.update({"model": md, "config": cfg, "export quarksafetensors": False})
+            result.update({"model": md, "config": cfg, "export hf format": False})
             result_df.loc[len(result_df)] = result
             q_safetensors_err_count += 1
             err_overview_df.loc[len(err_overview_df)] = result
         else:
-            result.update({"model": md, "config": cfg, "export quarksafetensors": True})
+            result.update({"model": md, "config": cfg, "export hf format": True})
             result_df.loc[len(result_df)] = result
 
     # validate export gguf result
@@ -722,7 +722,7 @@ def get_overview_result(
         "Case Type": [
             "LLM Quant",
             "Export ONNX",
-            "Export Quark safetensors",
+            "Export HF",
             "Export GGUF",
             "PTQ&QAT",
             "clip_score&fid",
