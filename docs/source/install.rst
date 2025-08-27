@@ -8,19 +8,17 @@ If this is your first time setting up Quark, and want to try it out, this sectio
 that will run on a laptop without a GPU.
 When you are comfortable with the basic concepts you can come back to the following sections on this page for more advanced set up options.
 
-The suggested installation of AMD Quark is in a Python environment such as `Miniforge <https://github.com/conda-forge/miniforge>`_, but you can also use [Miniconda](https://www.anaconda.com/docs/getting-started/miniconda/install) or [Anaconda](https://www.anaconda.com/docs/getting-started/anaconda/install).
-You can then create an environment for Quark and its dependencies with:
+The suggested installation of AMD Quark is in a Python environment such as `Miniforge <https://github.com/conda-forge/miniforge>`_, but you can also use `Miniconda <https://www.anaconda.com/docs/getting-started/miniconda/install>`_, or `Anaconda <https://www.anaconda.com/docs/getting-started/anaconda/install>`_.
+For example, you can perform a typical interactive user installation of Miniconda, and then create and activate an environment for Quark and its dependencies with:
 
 .. code-block:: bash
 
-   wget -O Miniforge3.sh "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
-   bash Miniforge3.sh -b -p "${HOME}/conda"
-   rm Miniforge3.sh
-   source "${HOME}/conda/etc/profile.d/conda.sh"
+   wget "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
+   bash Miniforge3-$(uname)-$(uname -m).sh
    conda create -y -n AMD_Quark python=3.12
    conda activate AMD_Quark
 
-You may then use ``pip`` to install Quark from PyPI, and all dependencies.
+You may then use ``pip`` to install Quark into your Python environment from PyPI, and all dependencies.
 
 .. note::
 
