@@ -3,6 +3,7 @@ import random
 from collections import defaultdict, deque
 
 import onnx
+from onnx import ModelProto, NodeProto
 
 import ryzenai_onnx_utils
 
@@ -59,23 +60,25 @@ class TopologicalPathPlanner:
         Stores the onnx.NodeProto objects from the optimized topological sort.
     """
 
-    def __init__(self, extractor, optimize_method, PDI_mapping=None) -> None:
-        self.model = extractor.model
-        self.optimize_method = optimize_method
+    def __init__(
+        self, extractor: onnx.utils.Extractor, optimize_method: str, PDI_mapping: dict[str, list[str]] | None = None
+    ) -> None:
+        self.model: ModelProto = extractor.model
+        self.optimize_method: str = optimize_method
 
-        self.adjacency_list = defaultdict(list)  # node: output node
-        self.adjacency_list_trans = defaultdict(list)  # node: input node
-        self.node_mapping = {}
-        self.indegree = {}
+        self.adjacency_list: defaultdict[str, list[str]] = defaultdict(list)  # node: output node
+        self.adjacency_list_trans: defaultdict[str, list[str]] = defaultdict(list)  # node: input node
+        self.node_mapping: dict[str, str] = {}
+        self.indegree: dict[str, int] = {}
 
-        self.PDI_mapping = defaultdict(list) if PDI_mapping is None else PDI_mapping
-        self.PDI_order = []
+        self.PDI_mapping: dict[str, list[str]] = defaultdict(list) if PDI_mapping is None else PDI_mapping
+        self.PDI_order: list[str] = []
 
-        self.aggregation_list = []
-        self.aggregation_node = defaultdict(list)  # node: input node
+        self.aggregation_list: list[str] = []
+        self.aggregation_node: defaultdict[str, list[str]] = defaultdict(list)  # node: input node
 
-        self.topological_sort_result = []
-        self.topological_sort_graph = []
+        self.topological_sort_result: list[str] = []
+        self.topological_sort_graph: list[NodeProto] = []
 
     def check_node_name(self) -> None:
         """
@@ -87,7 +90,7 @@ class TopologicalPathPlanner:
         """
         graph = self.model.graph
         name_list = [node.name for node in graph.node]
-        type_idx_map = {}
+        type_idx_map: dict[str, int] = {}
 
         # 1. Checks that each node has a name.
         for node in graph.node:
@@ -118,7 +121,7 @@ class TopologicalPathPlanner:
     def record_aggregation_node(self) -> None:
         graph = self.model.graph
 
-        node_outputs = defaultdict(list)
+        node_outputs: defaultdict[str, list[str]] = defaultdict(list)
         for node in graph.node:
             for output in node.output:  # output edge
                 node_outputs[output].append(node.name)
@@ -147,7 +150,7 @@ class TopologicalPathPlanner:
     def extract_graph(self) -> None:
         graph = self.model.graph
 
-        node_inputs = defaultdict(list)
+        node_inputs: defaultdict[str, list[str]] = defaultdict(list)
         for node in graph.node:
             for input in node.input:  # input edge
                 node_inputs[input].append(node.name)
@@ -176,27 +179,28 @@ class TopologicalPathPlanner:
         for node, input_node in self.aggregation_node.items():
             self.aggregation_node[node] = sorted(input_node)
 
-    def subgraph_outdegree_test(self, queue):
+    def subgraph_outdegree_test(self, queue: list[str]) -> dict[str, int]:
         outdegree_change = {}
         for candidate in queue:
             outdegree_change[candidate] = len(self.adjacency_list[candidate])
         return outdegree_change
 
-    def reorder_queue(self, queue, last_elem):
+    def reorder_queue(self, queue: deque[str], last_elem: str | None) -> deque[str]:
         if self.optimize_method == "Aggregation_first":
-            candidate_times = {}
+            candidate_times: dict[str, int] = {}
             for candidate in queue:
                 outputs = self.adjacency_list[candidate]
                 output_indegree_before = [self.indegree[output] for output in outputs]
                 output_indegree_after = [self.indegree[output] - 1 for output in outputs]
                 times = output_indegree_after.count(0) - output_indegree_before.count(0)
                 candidate_times[candidate] = times
-            sorted_queue = sorted(queue, key=lambda x: candidate_times[x], reverse=True)
+
+            sorted_queue: deque[str] = deque(sorted(queue, key=lambda x: candidate_times[x], reverse=True))
 
             current_aggregation = self.aggregation_list[0] if len(self.aggregation_list) else "NULL"
 
             # epsilon indicates how many layers will be searched before the current aggregation
-            current_aggregation_inputs_checked = []
+            current_aggregation_inputs_checked: list[str] = []
             if current_aggregation in self.aggregation_node:
                 current_aggregation_inputs = self.aggregation_node[current_aggregation]
                 for input in current_aggregation_inputs:
@@ -230,14 +234,14 @@ class TopologicalPathPlanner:
                 if len(current_aggregation_inputs_checked):
                     for input in current_aggregation_inputs_checked:
                         sorted_queue.remove(input)
-                    sorted_queue = current_aggregation_inputs_checked + sorted_queue
+                    sorted_queue = deque(list(current_aggregation_inputs_checked) + list(sorted_queue))
                 if current_aggregation in sorted_queue:
                     sorted_queue.remove(current_aggregation)
                     sorted_queue.insert(len(current_aggregation_inputs_checked), current_aggregation)
             elif last_elem:  # follow last node
                 first_list = []
-                first_elems = {}
-                for last_elem_output in self.adjacency_list[last_elem[0]]:
+                first_elems: dict[str, int] = {}
+                for last_elem_output in self.adjacency_list[last_elem]:
                     # 1. is current_aggregation; 2. produce new 0 indegree node
                     if last_elem_output in sorted_queue and (current_aggregation or candidate_times[last_elem_output]):
                         first_list.append(last_elem_output)
@@ -246,12 +250,12 @@ class TopologicalPathPlanner:
                     sorted_first_list = sorted(first_list, key=lambda x: first_elems[x], reverse=True)
                     for first_elem in first_list:
                         sorted_queue.remove(first_elem)
-                    sorted_queue = deque(sorted_first_list) + deque(sorted_queue)
+                    sorted_queue = deque(list(sorted_first_list) + list(sorted_queue))
 
             return sorted_queue
 
         elif self.optimize_method == "PDI_first":
-            element_to_group = {}
+            element_to_group: dict[str, list[str]] = {}
             for group, elems in self.PDI_mapping.items():
                 for elem in elems:
                     if elem not in element_to_group:
@@ -259,13 +263,14 @@ class TopologicalPathPlanner:
                     else:
                         element_to_group[elem].append(group)
 
-            grouped_elements = {group: [] for group in self.PDI_mapping}
+            grouped_elements: dict[str, list[str]] = {group: [] for group in self.PDI_mapping}
             grouped_elements["NULL"] = []
             for element in queue:
                 if self.node_mapping[element] in element_to_group:
                     groups = element_to_group.get(self.node_mapping[element])
-                    for group in groups:
-                        grouped_elements[group].append(element)
+                    if groups is not None:
+                        for group in groups:
+                            grouped_elements[group].append(element)
                 else:
                     grouped_elements["NULL"].append(element)
 
@@ -273,7 +278,7 @@ class TopologicalPathPlanner:
 
             last_elem_group = self.PDI_order[-1] if len(self.PDI_order) else None
 
-            result = deque()
+            result: deque[str] = deque()
 
             if "NULL" in grouped_elements:
                 result.extend(grouped_elements["NULL"])
@@ -281,7 +286,7 @@ class TopologicalPathPlanner:
             if last_elem_group:
                 result.extend(grouped_elements[last_elem_group])
 
-            single_pdi = []
+            single_pdi: list[str] = []
             for group, elems in self.PDI_mapping.items():
                 if len(elems) == 1:
                     single_pdi.append(group)
@@ -301,7 +306,7 @@ class TopologicalPathPlanner:
 
             # clear repeat element
             idx = 0
-            seen = set()
+            seen: set[str] = set()
             while idx < len(result):
                 item = result[idx]
                 if item in seen:
@@ -309,11 +314,13 @@ class TopologicalPathPlanner:
                 else:
                     seen.add(item)
                     idx += 1
+
             return result
+
         else:
             raise ValueError(f"Unexpected optimization method: {self.optimize_method}")
 
-    def choose_order(self, queue):
+    def choose_order(self, queue: deque[str]) -> deque[str]:
         if self.optimize_method == "Ascending":
             return deque(sorted(queue))
         elif self.optimize_method == "Descending":
@@ -334,7 +341,7 @@ class TopologicalPathPlanner:
         else:
             raise ValueError(f"Unexpected optimization method: {self.optimize_method}")
 
-    def topological_sort(self):
+    def topological_sort(self) -> None:
         self.check_node_name()
 
         self.record_aggregation_node()
@@ -347,7 +354,7 @@ class TopologicalPathPlanner:
 
         self.fix_record_order()
 
-        zero_indegree_nodes = deque()
+        zero_indegree_nodes: deque[str] = deque()
 
         for node in self.node_mapping:
             if self.indegree[node] == 0:
@@ -401,7 +408,7 @@ class TopologicalPathPlanner:
                 )
 
     def clear_pdi_order(self) -> None:
-        cleared_pdi_list = []
+        cleared_pdi_list: list[str] = []
         for pdi in self.PDI_order:
             if pdi == "NULL":
                 continue
@@ -410,7 +417,7 @@ class TopologicalPathPlanner:
         print(len(cleared_pdi_list) - 1, cleared_pdi_list)
 
     def generate_topological_sort_graph(self) -> None:
-        name_node_mapping = {}
+        name_node_mapping: dict[str, NodeProto] = {}
         for node in self.model.graph.node:
             name_node_mapping[node.name] = node
         for node in self.topological_sort_result:
@@ -419,8 +426,10 @@ class TopologicalPathPlanner:
 
 
 def optimize_toposort(
-    extractor: onnx.utils.Extractor, optimize_method: str, PDI_mapping: dict[str, list[str]] | None = None
-) -> list[onnx.NodeProto]:
+    extractor: onnx.utils.Extractor,
+    optimize_method: str,
+    PDI_mapping: dict[str, list[str]] | None = None,
+) -> list[NodeProto]:
     path_plan = TopologicalPathPlanner(extractor, optimize_method, PDI_mapping)
     path_plan.topological_sort()
     return path_plan.topological_sort_graph

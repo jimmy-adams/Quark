@@ -118,6 +118,5 @@ module = [
   "ryzenai_onnx_utils.passes.sd15.*",
   "ryzenai_onnx_utils.passes.sd3_5.*",
   "ryzenai_onnx_utils.passes.sd3.*",
-  "ryzenai_onnx_utils.transform.topo_sort",
 ]
 ignore_errors = true
