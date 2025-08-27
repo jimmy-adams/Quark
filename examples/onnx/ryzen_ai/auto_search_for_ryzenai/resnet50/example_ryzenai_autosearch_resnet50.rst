@@ -1,7 +1,7 @@
 Auto-Search for Ryzen AI Resnet50 ONNX Model Quantization
 =========================================================
 
-This topic outlines best practice for Post-Training Quantization (PTQ) in Quark ONNX. It provides guidance on fine-tuning your quantization strategy to meet target quantization accuracy.
+This topic outlines best practices for Post-Training Quantization (PTQ) in Quark ONNX. It provides guidance on fine-tuning your quantization strategy to meet target quantization accuracy.
 
 .. figure:: ../_static/best_practice_in_quark_onnx.png
    :align: center
@@ -18,10 +18,10 @@ Install the necessary python packages:
 
    python -m pip install -r requirements.txt
 
-Prepare model
+Prepare Model
 -------------
 
-Download the ONNX float model from the `onnx/models <https://github.com/onnx/models>`__ repo directly:
+Download the ONNX floating-point model from the `onnx/models <https://github.com/onnx/models>`__ repo directly:
 
 .. code-block:: bash
 
@@ -31,7 +31,7 @@ Download the ONNX float model from the `onnx/models <https://github.com/onnx/mod
 Prepare Calibration Data
 ------------------------
 
-You can provide a folder containing PNG or JPG files as calibration data folder. For example, you can download images from https://github.com/microsoft/onnxruntime-inference-examples/tree/main/quantization/image_classification/cpu/test_images as a quick start. Specifically, you can provide the preprocessing code at line 63 in quantize_quark.py
+You can provide a folder containing PNG or JPG files as a calibration data folder. For example, you can download images from https://github.com/microsoft/onnxruntime-inference-examples/tree/main/quantization/image_classification/cpu/test_images as a quick start. Specifically, you can provide the preprocessing code at line 63 in ``quantize_quark.py``:
 
 .. code-block:: bash
 
@@ -39,11 +39,11 @@ You can provide a folder containing PNG or JPG files as calibration data folder.
     wget -O calib_data/daisy.jpg https://github.com/microsoft/onnxruntime-inference-examples/blob/main/quantization/image_classification/cpu/test_images/daisy.jpg?raw=true
 
 
-Auto search for AMD Ryzen AI quantization
+Auto-search for AMD Ryzen AI Quantization
 -----------------------------------------
 
 - **build search space**
-   Search space is a set of parameters to define the searching item. In the search space, we will list out all the possible combination of the config. An example is like below:
+   A *search space* comprises a set of parameters that define the search. In the search space, we will list out all the possible combinations of configuration. For example:
 
 .. code-block:: python
 
@@ -67,7 +67,7 @@ Auto search for AMD Ryzen AI quantization
             }
    }
 
-When needing build more than one search space, you can build many space according to your preference and concatenate all of them:
+When needing to build more than one search space, you can build many spaces according to your preference, and concatenate all of them:
 
 .. code-block:: python
 
@@ -77,10 +77,10 @@ When needing build more than one search space, you can build many space accordin
 
 - **evaluator**
 
-   Evaluator is a custom function which use the onnx model as input and output the metric. Based on this metric and the metric drop tolerance, auto search decide wether to stop the searching process. If set None, auto search will call the build-in evalutor.
+   The *evaluator* is a custom function which uses an ONNX model as input, and outputs a metric. Based on this metric and the metric drop tolerance, the auto-search decides wether to stop the searching process. If set ``None``, the auto-search will call the built-in evaluator.
 
 There are two ways to define evaluator function:
-- defined in auto_search_config as a static method:
+- defined in ``auto_search_config`` as a static method:
 
 .. code-block:: python
 
@@ -100,7 +100,7 @@ There are two ways to define evaluator function:
 
         search_evaluator = custom_evaluator
 
-- instance a auto_search_config and assign the evaluator function:
+- instanciate an ``auto_search_config`` and assign the evaluator function:
 
 .. code-block:: python
 
@@ -117,11 +117,11 @@ There are two ways to define evaluator function:
 
 - **metric**
 
-   If evalutor is not None, metric is defined in the evaluator. If evalutor is None, we can support the metrics such as "L2", "L1", "cos", "psnr" and "ssim". Default is "L2".
+   If evaluator is not ``None``, the metric is defined in the evaluator. If evaluator is ``None``, then we can support the metrics such as ``"L2"``, ``"L1"``, ``"cos"``, ``"psnr"`` and ``"ssim"``. The default is ``"L2"``.
 
 - **target setting**
 
-  Target setting is the acceptable drop of metric. For example, we can set the search metric is "L2". And the target is the L2 distance between float model and quantized model is within 0.1.
+  *Target setting* is the acceptable drop of the metric. For example, we can set the search metric to ``"L2"``. And the target is the *L2* distance between floating-point model and the quantized model being within 0.1.
 
 .. code-block:: python
 
@@ -130,11 +130,11 @@ There are two ways to define evaluator function:
 
 - **stop condition**
 
-  When target meets, the search process will stop and save the searched result.
+  When the target is met, the search process will stop and save the searched result.
 
 - **execution**
 
-  Auto search execution command:
+  Auto-search execution command:
 
 .. code-block:: bash
 
