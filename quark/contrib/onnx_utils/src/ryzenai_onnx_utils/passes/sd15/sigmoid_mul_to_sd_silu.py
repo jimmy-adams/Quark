@@ -47,7 +47,7 @@ class SDSiluPass(WhiteboxBasePass):
                 (2, 32, 32, 960),  # count 1
                 (2, 64, 64, 960),  # count 1
                 (2, 64, 64, 640),  # count 2
-                # sd2.1 unet
+                # sd2.1-v unet
                 (2, 48, 48, 320),
                 (2, 96, 96, 320),
                 (2, 48, 48, 640),

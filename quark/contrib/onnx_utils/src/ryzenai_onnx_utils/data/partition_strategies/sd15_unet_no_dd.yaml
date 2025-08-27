@@ -40,7 +40,9 @@ passes:
     - sd15.concat_to_sd_concat
 # mul
     - sd15.mul_to_sd_mul
-# wait pass
+# whitebox_checker
+    - sd3.whitebox_checker
+# weights shuffle
     - sd15.sdconv
     - sd15.sdgemm
     - sd15.sdmatmul

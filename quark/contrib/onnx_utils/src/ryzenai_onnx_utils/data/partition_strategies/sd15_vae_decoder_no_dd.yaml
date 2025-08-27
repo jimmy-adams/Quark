@@ -36,8 +36,7 @@ passes:
     - sd15.mha_to_sd_mha
 # set preemption and fastpm attr for sd nodes
     - sd15.set_preemption_fastpm_attr_for_sd_nodes
-# generate unsupported shape txn
-    # - wait pass
+# weights shuffle
     - sd15.sdconv
     - sd15.sdmatmul
     - sd15.sdgemm

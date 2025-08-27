@@ -38,24 +38,6 @@ class SDMHAPass(WhiteboxBasePass):
         supported_shapes = {
             "sd15": {
                 "v1.0": [
-                    # sd turbo
-                    (4096, 320, 4096, 320, 4096, 320, 5),  # count 5
-                    (4096, 320, 77, 320, 77, 320, 5),  # count 5
-                    (1024, 640, 1024, 640, 1024, 640, 10),  # count 5
-                    (1024, 640, 77, 640, 77, 640, 10),  # count 5
-                    (256, 1280, 256, 1280, 256, 1280, 20),  # count 5
-                    (256, 1280, 77, 1280, 77, 1280, 20),  # count 5
-                    (64, 1280, 64, 1280, 64, 1280, 20),  # count 1
-                    (64, 1280, 77, 1280, 77, 1280, 20),  # count 1
-                    # sd 2.1
-                    (9216, 320, 9216, 320, 9216, 320, 5),  # count 5
-                    (9216, 320, 77, 320, 77, 320, 5),  # count 5
-                    (2304, 640, 2304, 640, 2304, 640, 10),  # count 5
-                    (2304, 640, 77, 640, 77, 640, 10),  # count 5
-                    (576, 1280, 576, 1280, 576, 1280, 20),  # count 5
-                    (576, 1280, 77, 1280, 77, 1280, 20),  # count 5
-                    (144, 1280, 144, 1280, 144, 1280, 20),  # count 1
-                    (144, 1280, 77, 1280, 77, 1280, 20),  # count 1
                     # vae_decoder
                     (4096, 512, 4096, 512, 4096, 512, 1),  # count 1
                     # vae_decoder
@@ -68,12 +50,32 @@ class SDMHAPass(WhiteboxBasePass):
                     (256, 1280, 77, 1280, 77, 1280, 8),  # count 5
                     (64, 1280, 64, 1280, 64, 1280, 8),  # count 1
                     (64, 1280, 77, 1280, 77, 1280, 8),  # count 1
+                    # sd2.1-base, sd-turbo
+                    (4096, 320, 77, 320, 77, 320, 5),  # count 5
+                    (1024, 640, 77, 640, 77, 640, 10),  # count 5
+                    (256, 1280, 77, 1280, 77, 1280, 20),  # count 5
+                    (64, 1280, 77, 1280, 77, 1280, 20),  # count 1
+                    (64, 1280, 64, 1280, 64, 1280, 20),  # count 1
+                    # sd2.1-v
+                    (9216, 320, 77, 320, 77, 320, 5),  # count 5
+                    (2304, 640, 77, 640, 77, 640, 10),  # count 5
+                    (576, 1280, 77, 1280, 77, 1280, 20),  # count 5
+                    (144, 1280, 77, 1280, 77, 1280, 20),  # count 1
+                    (144, 1280, 144, 1280, 144, 1280, 20),  # count 1
                 ],
                 "v2": [
                     # sd15
                     (4096, 320, 4096, 320, 4096, 320, 8),  # count 5
                     (1024, 640, 1024, 640, 1024, 640, 8),  # count 5
                     (256, 1280, 256, 1280, 256, 1280, 8),  # count 5
+                    # sd2.1-base, sd-turbo
+                    (4096, 320, 4096, 320, 4096, 320, 5),  # count 5
+                    (1024, 640, 1024, 640, 1024, 640, 10),  # count 5
+                    (256, 1280, 256, 1280, 256, 1280, 20),  # count 5
+                    # sd2.1-v
+                    (9216, 320, 9216, 320, 9216, 320, 5),  # count 5
+                    (2304, 640, 2304, 640, 2304, 640, 10),  # count 5
+                    (576, 1280, 576, 1280, 576, 1280, 20),  # count 5
                 ],
             },
             "sd3": {
@@ -185,16 +187,6 @@ def make_sd_mha_node(
         mha_q_input_shape = [batch, num_heads, mq, nq // num_heads]
         mha_k_input_shape = [batch, num_heads, mk, nk // num_heads]
         mha_v_input_shape = [batch, num_heads, mv, nv // num_heads]
-
-    shape_lists = {
-        "input_shape": [mha_q_input_shape, mha_k_input_shape, mha_v_input_shape],
-        "output_shape": [mha_output_shape],
-        "num_heads": num_heads,
-        "op_version": op_version,
-    }
-
-    if op_namespace == "sd15" and not SDMHAPass.is_supported_shape(op_namespace, shape_lists):
-        return None, None, None
 
     mha_inputs = [mha_node.input[0], mha_node.input[1], mha_node.input[2]]
     mha_shapes = [mha_q_input_shape, mha_k_input_shape, mha_v_input_shape]

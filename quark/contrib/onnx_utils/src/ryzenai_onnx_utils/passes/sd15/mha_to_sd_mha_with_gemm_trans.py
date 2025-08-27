@@ -10,6 +10,7 @@ from ryzenai_onnx_utils.matcher import (
     add_attribute,
     copy_attributes,
     find_nodes_by_input,
+    get_attribute,
     get_dtype,
     get_shape,
     get_shapes,
@@ -36,26 +37,41 @@ class SDGemmTransPass(WhiteboxBasePass):
     def is_supported_shape(op_namespace: str, check_shapes: dict[str, Any]) -> bool:
         supported_shape = {
             "sd15": {
-                ((2, 4096, 320), (320, 320)),
-                ((2, 1024, 640), (640, 640)),
-                ((2, 256, 1280), (1280, 1280)),
-                ((2, 64, 1280), (1280, 1280)),
-                ((2, 77, 768), (768, 320)),
-                ((2, 77, 768), (768, 640)),
-                ((2, 77, 768), (768, 1280)),
+                ((2, 4096, 320), (320, 320), (8)),
+                ((2, 1024, 640), (640, 640), (8)),
+                ((2, 256, 1280), (1280, 1280), (8)),
+                ((2, 64, 1280), (1280, 1280), (8)),
+                ((2, 77, 768), (768, 320), (8)),
+                ((2, 77, 768), (768, 640), (8)),
+                ((2, 77, 768), (768, 1280), (8)),
+                # sd2.1-base, sd-turbo
+                ((2, 4096, 320), (320, 320), (5)),
+                ((2, 77, 1024), (1024, 320), (5)),
+                ((2, 1024, 640), (640, 640), (10)),
+                ((2, 77, 1024), (1024, 640), (10)),
+                ((2, 256, 1280), (1280, 1280), (20)),
+                ((2, 77, 1024), (1024, 1280), (20)),
+                ((2, 64, 1280), (1280, 1280), (20)),
+                # sd2.1-v
+                ((2, 9216, 320), (320, 320), (5)),
+                ((2, 2304, 640), (640, 640), (10)),
+                ((2, 576, 1280), (1280, 1280), (20)),
+                ((2, 144, 1280), (1280, 1280), (20)),
             },
             "sd3": {
                 # mmdit seq-160
-                ((2, 4096, 1536), (1536, 1536)),  # 1024
-                ((2, 1024, 1536), (1536, 1536)),  # 512
+                ((2, 4096, 1536), (1536, 1536), (24)),  # 1024
+                ((2, 1024, 1536), (1536, 1536), (24)),  # 512
             },
         }
         input_shape = tuple(check_shapes["input_shape"][0])
         weights_shape = tuple(check_shapes["input_shape"][1])
+        num_heads: int = check_shapes["num_heads"]
 
         return (
             input_shape,
             weights_shape,
+            num_heads,
         ) in supported_shape[op_namespace]
 
     @staticmethod
@@ -70,6 +86,7 @@ class SDGemmTransPass(WhiteboxBasePass):
             "output_shape": [
                 list(ryzenai_onnx_utils.matcher.get_shape(node.output[0], extractor)),
             ],
+            "num_heads": get_attribute(node, "head_num"),
         }
         return shape_lists
 
@@ -88,12 +105,6 @@ def make_gemm_trans_node(
 
     input_shape, weights_shape = get_shapes(gemm_node.input, extractor)[:2]
     output_shape = get_shape(gemm_node.output[0], extractor)
-    shape_lists = {
-        "input_shape": [input_shape, weights_shape],
-        "output_shape": [output_shape],
-    }
-    if op_namespace == "sd15" and not SDGemmTransPass.is_supported_shape(op_namespace, shape_lists):
-        return None, None
 
     new_inputs = gemm_node.input
     op_type = "SDGemm"

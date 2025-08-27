@@ -128,11 +128,7 @@ class WhiteboxChecker:
             exist_num_heads: list[int] = [elem["attrs"][0]["num_heads"]["value"][0] for elem in op_infos]
             if num_heads not in exist_num_heads:
                 return False
-        shape_pairs: tuple[list, list] = (op_info["inputs"], op_info["outputs"])
-        exist_shape_pairs: list[tuple[list, list]] = [
-            (op_infos[i]["inputs"], op_infos[i]["outputs"]) for i in range(len(op_infos))
-        ]
-        return shape_pairs in exist_shape_pairs
+        return op_info in op_infos
 
     @staticmethod
     def generate_ops_config(op_infos_dict: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
@@ -153,13 +149,14 @@ class WhiteboxChecker:
         raise TypeError(f"Object of type {o.__class__.__name__} is not JSON serializable")
 
     @staticmethod
-    def save_op_info_to_json(path: str, op_infos: list[dict[str, Any]]) -> None:
+    def save_op_info_to_json(path: str, xclbin: str, model_type: str, op_infos: list[dict[str, Any]]) -> None:
         data: dict[str, Any] = {
-            "xclbin": "",
+            "xclbin": xclbin,
             "overlay_json": "",
             "overlay": "2x4x4",
             "comment": "S: Sign",
             "backend_target": "DD",
+            "model_type": model_type,
             "op_types": op_infos,
         }
         with open(path, "w") as f:
@@ -204,6 +201,8 @@ class WhiteboxChecker:
             op_type: str = node.op_type
             if op_type == "SDGemm" and has_attribute(node, "trans_head"):
                 op_type = "SDGemmTrans"
+            if op_type == "SDFlatMHA":
+                op_type = "SDMHA"
             if op_type not in PASS_REGISTRY:
                 if op_type not in missing_op_types:
                     print(f"[WhiteboxChecker] No Pass registered for: {op_type}")
@@ -226,6 +225,8 @@ class WhiteboxChecker:
             op_infos: list[dict[str, Any]] = self.generate_ops_config(op_infos_dict)
             self.save_op_info_to_json(
                 self.params.abs_dd_files_path / self.params.attributes["op_config"],
+                self.params.attributes["xclbins"],
+                self.params.attributes["model_type"],
                 op_infos,
             )
 
