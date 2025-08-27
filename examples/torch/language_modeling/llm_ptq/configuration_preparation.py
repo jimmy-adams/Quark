@@ -82,6 +82,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     exclude_layers = args.exclude_layers
     quant_algo = args.quant_algo
     quant_algo_config_file = args.quant_algo_config_file
+    is_parallel = not args.disable_parallel and args.multi_gpu
     group_size_per_layer = args.group_size_per_layer
     scale_format = args.scale_format
     scale_calculation_mode = args.scale_calculation_mode
@@ -226,7 +227,6 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     else:
         EXCLUDE_LAYERS = exclude_layers
 
-    # Set up `algo_config`
     algo_configs = []
     if quant_algo is not None:
         for i in range(len(quant_algo)):
@@ -236,7 +236,9 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
                 if quant_algo_config_file is not None and quant_algo_config_file[i] != ""
                 else None
             )
-            algo_config = load_algo_config(algo, quant_scheme, algo_config_file, model_type)
+            algo_config = load_algo_config(algo, quant_scheme, algo_config_file, model_type, is_parallel)
+            if algo_config.name == "quarot":
+                algo_config.kv_cache_quant = kv_cache_dtype is not None
             algo_configs.append(algo_config)
 
     quant_config = Config(
@@ -253,7 +255,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     return quant_config
 
 
-def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type):
+def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type, is_parallel):
     if quant_algo == "rotation":
         default_algo_config_file = "models/" + model_type + "/rotation_config.json"
     elif quant_algo == "quarot":
@@ -291,6 +293,7 @@ def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, mode
             algo_config = AutoSmoothQuantConfig()
         else:
             raise ValueError("Missing quantization algorithm configuration")
+    algo_config.is_parallel = is_parallel
     return algo_config
 
 

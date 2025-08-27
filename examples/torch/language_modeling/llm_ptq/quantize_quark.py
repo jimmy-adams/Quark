@@ -245,6 +245,11 @@ if __name__ == "__main__":
         required=True,
     )
     parser.add_argument("--device", help="Device for running the quantizer", default="cuda", choices=["cuda", "cpu"])
+    parser.add_argument(
+        "--disable_parallel",
+        action="store_true",
+        help="By default, parallel quantization is enabled with `--multi_gpu`; otherwise it is disabled. Currently, only AWQ is supported. Setting this flag disables parallel quantization. ",
+    )
     parser.add_argument("--multi_gpu", action="store_true")
     parser.add_argument(
         "--model_attn_implementation",

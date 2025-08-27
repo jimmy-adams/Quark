@@ -8,13 +8,14 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import functools
 import inspect
 import math
 import os
-from collections import defaultdict
+from collections import defaultdict, deque
 from contextlib import contextmanager
-from typing import Any, Callable, Dict, Generator, List, Optional, Tuple, cast
+from typing import Any, Callable, Deque, Dict, Generator, List, Optional, Tuple, cast
 
 import torch
 import torch.nn as nn
@@ -65,8 +66,23 @@ class AwqProcessor(BaseAlgoProcessor):
         self.modules, self.module_kwargs, self.inps = self.init_quant()
         self.global_scales_list: list[torch.Tensor] = []
         self.num_attention_heads, self.num_key_value_heads = get_num_attn_heads_from_model(model)
+        self.is_parallel = quant_algo_config.is_parallel
 
     def apply(self) -> None:
+        if self.is_parallel:
+            self.apply_parallel()
+        else:
+            self.apply_default()
+
+        # recover model attention config
+        self.model.config._attn_implementation = self.recover_attn_implementation
+
+        if os.environ.get("QUARK_SAVE_ACTIVATION_SCALES", "None") == "true":
+            filename = os.environ.get("QUARK_ACTIVATION_SCALES_FILENAME", "activation_scales_awq.pt")
+            torch.save(self.global_scales_list, filename)
+            logger.info(f"AWQ Activation Scales Successfully Saved to {filename}")
+
+    def apply_default(self) -> None:
         # prevent OOM.
         # The forward of awq requires extra memory, and the simultaneous input of n batches, as opposed to batch by batch,
         # allows for multiple speedups at the expense of device transfer time (which is small enough compared to batch by batch),
@@ -127,13 +143,92 @@ class AwqProcessor(BaseAlgoProcessor):
             self.modules[i] = self.modules[i].to("cpu")
             clear_memory()
 
-        # recover model attention config
-        self.model.config._attn_implementation = self.recover_attn_implementation
+    def apply_parallel(self) -> None:
+        assert self.is_parallel
+        self.layerwise_input_feat, self.layerwise_inputs = self._get_layerwise_inputs()
+        self._apply_multithreaded()
 
+    def _apply_multithreaded(self) -> None:
+        if len(self.device_map) <= 1:
+            raise ValueError("Device map needed per module, model may be on single device")
+
+        modules_queues: dict[torch.device, deque[int]] = defaultdict(deque)
+
+        # Enqueue each layer for processing on its device's queue
+        for i in range(len(self.modules)):
+            device = self.device_map[f"{self.model_decoder_layers}.{i}"]
+            modules_queues[device].append(i)
+
+        # Define 1 worker per device to process layers in the device's queue
+        def worker(device: torch.device, progress: tqdm) -> None:
+            queue = modules_queues[device]
+            while queue:
+                layer_idx = queue.popleft()
+                self.process_layer(layer_idx)
+                progress.update()
+
+        # Run all device workers concurrently
+        with tqdm(total=len(self.modules), desc="AWQ") as progress:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(modules_queues)) as executor:
+                _ = [executor.submit(worker, device, progress) for device in modules_queues.keys()]
+
+    def process_layer(self, i: int) -> None:
+        # Move module and inputs to correct device
+        common_device = next(self.modules[i].parameters()).device
+        if common_device is None or str(common_device) == "cpu":
+            common_device = self.device_map[f"{self.model_decoder_layers}.{i}"]
+            self.modules[i] = self.modules[i].to(common_device)
+
+        # [STEP 1]: Get layer, extract linear modules, extract input features
+        if self.is_parallel:
+            # Use pre-computed input features for multi-threading
+            input_feat = self.layerwise_input_feat[i]
+            module_input = self.layerwise_inputs[i]
+        else:
+            module_input = self.inps
+            named_linears = get_named_quant_linears(self.modules[i])
+            moe_input_layers = get_moe_layers(self.modules[i])
+            named_input_layers = {**named_linears, **moe_input_layers}
+            input_feat = self._get_input_feat(self.modules[i], named_input_layers)
+
+        # [STEP 2]: Compute and apply scale list
+        module_config: list[dict[str, Any]] = get_layers_for_scaling(
+            self.modules[i], input_feat, self.module_kwargs, self.scaling_layers
+        )
+        scales_list = []
+        for layer in module_config:
+            scales = self._search_best_scale(
+                self.modules[i], module_input, **layer
+            )  # scales: (pre_layer, layer, best_scales, best_ratio)
+            if scales is not None:
+                if QUARK_ALGO_DEBUG:
+                    logger.info(
+                        f"AWQ for layer {i}: {scales[1]}, best_ratio={scales[3]}, scales_max={scales[2].max().item()}, scales_min={scales[2].min().item()}"
+                    )
+                scales_list.append(scales[:-1])
+
+        apply_scale(
+            self.modules[i],
+            scales_list,
+            input_feat_dict=input_feat,
+            device=common_device,
+            num_attention_heads=self.num_attention_heads,
+            num_key_value_heads=self.num_key_value_heads,
+        )
+        scales_list = append_str_prefix(scales_list, get_op_name(self.model, self.modules[i]) + ".")
         if os.environ.get("QUARK_SAVE_ACTIVATION_SCALES", "None") == "true":
-            filename = os.environ.get("QUARK_ACTIVATION_SCALES_FILENAME", "activation_scales_awq.pt")
-            torch.save(self.global_scales_list, filename)
-            logger.info(f"AWQ Activation Scales Successfully Saved to {filename}")
+            self.global_scales_list.extend(scales_list)
+
+        # [STEP 3]: Compute and apply clipping list
+        named_linears = get_named_quant_linears(self.modules[i])
+        clip_list = self._search_best_clip(named_linears, input_feat)
+        apply_clip(self.modules[i], clip_list, common_device)
+        clip_list = append_str_prefix(clip_list, get_op_name(self.model, self.modules[i]) + ".")
+
+        # [STEP 4]: Quantize weights
+        self._apply_quant(named_linears)
+        self.modules[i] = self.modules[i].to("cpu")
+        clear_memory()
 
     @torch.no_grad()
     def _search_best_scale(
@@ -405,6 +500,24 @@ class AwqProcessor(BaseAlgoProcessor):
 
         return best_max_val.squeeze(1)
 
+    def _get_layerwise_inputs(self) -> tuple[list[dict[str, torch.Tensor]], list[list[Any]]]:
+        named_inputs_by_layer: list[dict[str, torch.Tensor]] = []
+        whole_inputs_by_layer: list[list[Any]] = [self.inps]
+
+        for i in tqdm(range(len(self.modules)), desc="Getting input features"):
+            # Get input features for module
+            named_linears = get_named_quant_linears(self.modules[i])
+            moe_input_layers = get_moe_layers(self.modules[i])
+            named_input_layers = {**named_linears, **moe_input_layers}
+            named_inputs_by_layer.append(self._get_input_feat(self.modules[i], named_input_layers))
+            whole_inputs_by_layer.append(self.inps)
+
+            # Move layer back to CPU
+            self.modules[i] = self.modules[i].to("cpu")
+
+        clear_memory()
+        return named_inputs_by_layer, whole_inputs_by_layer
+
     def _get_input_feat(self, layer: nn.Module, named_linears: dict[str, nn.Linear]) -> dict[str, torch.Tensor]:
         # firstly, get input features of all linear layers
         def cache_input_hook(
@@ -468,8 +581,9 @@ class AwqProcessor(BaseAlgoProcessor):
             w_q = linear_layer._weight_quantizer(w)
 
         linear_layer._weight_quantizer.observer.reset_state()
+
         if not self.using_accelerate:
-            linear_layer._weight_quantizer.observer.to(self.device)
+            linear_layer._weight_quantizer.observer.to(w.device)
         for module in linear_layer.modules():
             if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
                 module.disable_observer()

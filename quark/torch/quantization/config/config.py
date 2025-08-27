@@ -2247,6 +2247,7 @@ class AWQConfig(AlgoConfig):
     :param str name: The name of the quantization configuration. Default is ``"awq"``.
     :param List[Dict[str, Any]] scaling_layers: Configuration details for scaling layers within the model, specifying custom scaling parameters per layer. Default is ``None``.
     :param str model_decoder_layers: Specifies the layers involved in model decoding that may require different quantization parameters. Default is ``None``.
+    :param bool is_parallel: Specifies whether to use the multi_gpu parallelized implementation of AWQ. Default is ``False``.
 
     The parameter ``scaling_layers`` can be left to an empty list (default), in which case they will be automatically detected.
 
@@ -2280,6 +2281,7 @@ class AWQConfig(AlgoConfig):
     name: str = "awq"
     scaling_layers: list[dict[str, Any]] = field(default_factory=list)
     model_decoder_layers: str = field(default_factory=str)
+    is_parallel: bool = False
 
 
 @dataclass
