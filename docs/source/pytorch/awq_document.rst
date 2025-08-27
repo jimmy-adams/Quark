@@ -1,15 +1,6 @@
 Introduction to AWQ Algorithm
 =============================
 
-Contents
---------
-
-- `AWQ Overview <#awq-overview>`_
-- `Quark AWQ Workflow <#quark-awq-workflow>`_
-- `Quark AWQ Config <#quark-awq-config>`_
-- `AWQ Code Call Example <#awq-code-call-example>`_
-
-----
 
 .. _awq-overview:
 
