@@ -550,28 +550,6 @@ eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
-SECONDS=0
-log_file=${log_dir}/${model_name}_w_uint4_per_channel_asym_with_AWQ.log
-cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size -1 >> ${log_file} 2>&1"
-# Adapting the new quantize_quark.py
-quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
-in_array=false
-for scheme in "${schemes[@]}"; do
-    if [ "$scheme" = "$quant_scheme_param" ]; then
-        in_array=true
-        break
-    fi
-done
-if [ "$in_array" = true ]; then
-    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
-fi
-
-echo ${cmd} |tee -a ${log_file}
-eval ${cmd}
-date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
-TOTAL_TIME=$((TOTAL_TIME+SECONDS))
-
-
 model_name='grok'
 MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 
@@ -596,26 +574,6 @@ eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
-SECONDS=0
-log_file=${log_dir}/${model_name}_w_uint4_per_channel_asym_with_AWQ.log
-cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size -1 >> ${log_file} 2>&1"
-# Adapting the new quantize_quark.py
-quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
-in_array=false
-for scheme in "${schemes[@]}"; do
-    if [ "$scheme" = "$quant_scheme_param" ]; then
-        in_array=true
-        break
-    fi
-done
-if [ "$in_array" = true ]; then
-    cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
-fi
-echo ${cmd} |tee -a ${log_file}
-eval ${cmd}
-date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
-TOTAL_TIME=$((TOTAL_TIME+SECONDS))
-
 # w_int8_a_int8_per_tensor_sym with rotation
 rotation_model_names=('Meta_Llama_3.1_8B' 'Meta_Llama_2_7b' 'Meta_Llama_3_8B')
 for model_name in ${rotation_model_names[@]};do
@@ -624,19 +582,6 @@ for model_name in ${rotation_model_names[@]};do
   log_file=${log_dir}/${model_name}_w_int8_a_int8_per_tensor_sym_with_rotation.log
   cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --output_dir output_dir --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --quant_algo rotation --seq_len 512 >> ${log_file}
 2>&1"
-  # Adapting the new quantize_quark.py
-  quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
-  in_array=false
-  for scheme in "${schemes[@]}"; do
-      if [ "$scheme" = "$quant_scheme_param" ]; then
-          in_array=true
-          break
-      fi
-  done
-  if [ "$in_array" = true ]; then
-      cmd=$(echo "$cmd" | sed 's/internal_scripts\///g')
-  fi
-
   echo ${cmd} |tee -a ${log_file}
   eval ${cmd}
   date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
@@ -648,7 +593,7 @@ MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
 
 SECONDS=0
 log_file=${log_dir}/${model_name}_w_int4_per_group_sym_with_AWQ.log
-cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --output_dir ${model_name}-W_Int4-Per_Group-AWQ-BFloat16 --quant_algo_config_file models/qwen2/qwen2_7b_awq_config.json >> ${log_file} 2>&1"
+cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --output_dir ${model_name}-W_Int4-Per_Group-AWQ-BFloat16 >> ${log_file} 2>&1"
 # Adapting the new quantize_quark.py
 quant_scheme_param=$(echo "$cmd" | grep -oP '(?<=--quant_scheme\s)\w+' | tr '[:upper:]' '[:lower:]')
 in_array=false
