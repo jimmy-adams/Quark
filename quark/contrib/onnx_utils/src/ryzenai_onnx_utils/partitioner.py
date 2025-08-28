@@ -150,6 +150,14 @@ def get_parser() -> argparse.ArgumentParser:
         default="onnx.data",
         help="File extension for external data file",
     )
+    parser.add_argument(
+        "--external-data-threshold",
+        # in ORT 1.23, internal tensors seem to not use our custom allocator so
+        # forcing everything to be external is the workaround
+        default=0,
+        type=int,
+        help="Size threshold for moving things to ONNX external data.",
+    )
     subparsers = parser.add_subparsers(dest="subparser")
 
     configure_parser(subparsers)
@@ -462,7 +470,12 @@ def partition(
 
 
 def _run_manual_passes(
-    input_path: Path, output_path: Path, save_as_external: bool, location: str, passes: Sequence[str | dict[str, Any]]
+    input_path: Path,
+    output_path: Path,
+    save_as_external: bool,
+    location: str,
+    passes: Sequence[str | dict[str, Any]],
+    size_threshold,
 ) -> None:
     if not passes:
         return
@@ -477,7 +490,7 @@ def _run_manual_passes(
     model, total_replaced_num = partition(extractor, passes, params, True)
     if total_replaced_num > 0:
         ryzenai_onnx_utils.matcher.save_external_data_with_extractor(
-            model, extractor, location, output_path.parent, save_as_external
+            model, extractor, location, output_path.parent, save_as_external, size_threshold=size_threshold
         )
         ryzenai_onnx_utils.matcher.save_model_without_external_data(model, output_path)
 
@@ -668,6 +681,7 @@ def partition_main(args: argparse.Namespace) -> None:
                     external_data_name,
                     output_model_path.parent,
                     save_as_external,
+                    size_threshold=args.external_data_threshold,
                 )
 
                 ryzenai_onnx_utils.matcher.save_model_without_external_data(model, curr_output_model)
@@ -696,6 +710,7 @@ def partition_main(args: argparse.Namespace) -> None:
             external_data_name,
             output_model_path.parent,
             save_as_external,
+            size_threshold=args.external_data_threshold,
         )
 
         ryzenai_onnx_utils.matcher.save_model_without_external_data(extractor.model, output_model_path)

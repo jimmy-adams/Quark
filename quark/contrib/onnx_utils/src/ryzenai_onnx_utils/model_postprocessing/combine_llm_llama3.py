@@ -1,5 +1,6 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+import argparse
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +9,9 @@ import onnx
 import ryzenai_onnx_utils.matcher
 
 
-def postprocess_three(input_model_path: list[Path], output_model_path: Path, external_data_extension: str) -> None:
+def postprocess_three(
+    input_model_path: list[Path], output_model_path: Path, external_data_extension: str, size_threshold: int
+) -> None:
     """
     Post-process three models. This assumes the first model will be the
     reference (used for input/outputs), second will be used for prefill
@@ -77,25 +80,23 @@ def postprocess_three(input_model_path: list[Path], output_model_path: Path, ext
     extractor = ryzenai_onnx_utils.matcher.get_extractor(model)
     (output_model_path.parent / new_external_file_name).unlink(True)
     ryzenai_onnx_utils.matcher.save_external_data_with_extractor(
-        extractor.model,
-        extractor,
-        new_external_file_name,
-        output_model_path.parent,
-        True,
-        True,
+        extractor.model, extractor, new_external_file_name, output_model_path.parent, True, True, size_threshold
     )
     ryzenai_onnx_utils.matcher.save_model_without_external_data(extractor.model, output_model_path)
 
 
-def postprocess(input_model_path: list[Path], output_model_path: Path, options: dict[str, Any]) -> None:
+def postprocess(
+    args: argparse.Namespace, input_model_path: list[Path], output_model_path: Path, options: dict[str, Any]
+) -> None:
     if len(input_model_path) == 2:
         # assume TPS fusion (so eager prefill) and use that as the reference model
         postprocess_three(
             [input_model_path[0], *input_model_path],
             output_model_path,
             options["external_data_extension"],
+            args.size_threshold,
         )
     elif len(input_model_path) == 3:
-        postprocess_three(input_model_path, output_model_path, options["external_data_extension"])
+        postprocess_three(input_model_path, output_model_path, options["external_data_extension"], args.size_threshold)
     else:
         raise ValueError(f"Unexpected number of input graphs passed: {len(input_model_path)}")

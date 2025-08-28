@@ -631,10 +631,9 @@ def save_external_data_with_extractor(
     output_path: Path,
     save_as_external: bool,
     alias_shared_tensors: bool = False,
+    size_threshold: int = 1024,
 ) -> None:
     (output_path / external_data_name).unlink(True)
-    # default minimum size threshold for moving tensor to external
-    size_threshold = 1024
     offset = 0
     tensor_addresses: dict[str, tuple[int, int, npt.DTypeLike]] = {}
 

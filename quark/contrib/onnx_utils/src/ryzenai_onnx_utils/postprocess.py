@@ -55,4 +55,4 @@ def main(args: argparse.Namespace) -> None:
     runtime_attributes = parse_runtime_attributes(args.attributes)
     runtime_attributes["external_data_extension"] = args.external_data_extension
 
-    module.postprocess(args.input_path, args.output_path, runtime_attributes)
+    module.postprocess(args, args.input_path, args.output_path, runtime_attributes)
