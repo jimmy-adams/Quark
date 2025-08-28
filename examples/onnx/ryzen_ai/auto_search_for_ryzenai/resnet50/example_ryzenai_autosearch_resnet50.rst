@@ -42,8 +42,9 @@ You can provide a folder containing PNG or JPG files as a calibration data folde
 Auto-search for AMD Ryzen AI Quantization
 -----------------------------------------
 
-- **build search space**
-   A *search space* comprises a set of parameters that define the search. In the search space, we will list out all the possible combinations of configuration. For example:
+**build search space**
+
+A *search space* comprises a set of parameters that define the search. In the search space, we will list out all the possible combinations of configuration. For example:
 
 .. code-block:: python
 
@@ -75,12 +76,13 @@ When needing to build more than one search space, you can build many spaces acco
    space2 = auto_search_ins.build_all_configs(auto_search_config.search_space)
    auto_search_ins.all_configs = space1 + space2
 
-- **evaluator**
+**evaluator**
 
-   The *evaluator* is a custom function which uses an ONNX model as input, and outputs a metric. Based on this metric and the metric drop tolerance, the auto-search decides wether to stop the searching process. If set ``None``, the auto-search will call the built-in evaluator.
+The *evaluator* is a custom function which uses an ONNX model as input, and outputs a metric. Based on this metric and the metric drop tolerance, the auto-search decides wether to stop the searching process. If set ``None``, the auto-search will call the built-in evaluator.
 
 There are two ways to define evaluator function:
-- defined in ``auto_search_config`` as a static method:
+
+1. Define the function in your ``auto_search_config`` class as a static method:
 
 .. code-block:: python
 
@@ -100,7 +102,7 @@ There are two ways to define evaluator function:
 
         search_evaluator = custom_evaluator
 
-- instanciate an ``auto_search_config`` and assign the evaluator function:
+2. Or, alternatively, by instanciating an ``auto_search_config`` object, and assigning the evaluator function to it:
 
 .. code-block:: python
 
@@ -115,26 +117,26 @@ There are two ways to define evaluator function:
    auto_search_conig = AutoSearchConfig_Default()
    auto_search_config.search_evaluator = custom_evaluator
 
-- **metric**
+**metric**
 
-   If evaluator is not ``None``, the metric is defined in the evaluator. If evaluator is ``None``, then we can support the metrics such as ``"L2"``, ``"L1"``, ``"cos"``, ``"psnr"`` and ``"ssim"``. The default is ``"L2"``.
+If evaluator is not ``None``, the metric is defined in the evaluator. If evaluator is ``None``, then we can support the metrics such as ``"L2"``, ``"L1"``, ``"cos"``, ``"psnr"`` and ``"ssim"``. The default is ``"L2"``.
 
-- **target setting**
+**target setting**
 
-  *Target setting* is the acceptable drop of the metric. For example, we can set the search metric to ``"L2"``. And the target is the *L2* distance between floating-point model and the quantized model being within 0.1.
+*Target setting* is the acceptable drop of the metric. For example, we can set the search metric to ``"L2"``. And the target is the *L2* distance between floating-point model and the quantized model being within 0.1.
 
 .. code-block:: python
 
    search_metric: str = "L2"
    search_metric_tolerance: float = 0.1
 
-- **stop condition**
+**stop condition**
 
-  When the target is met, the search process will stop and save the searched result.
+When the target is met, the search process will stop and save the searched result.
 
-- **execution**
+**execution**
 
-  Auto-search execution command:
+Auto-search execution command:
 
 .. code-block:: bash
 
