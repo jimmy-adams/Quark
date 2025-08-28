@@ -108,6 +108,21 @@ schemes=(
     "w_mx6_a_mx6"
 )
 
+declare -a models_for_new_config=(
+    "Facebook_Opt_125m"
+    "Qwen_Qwen1.5-0.5B"
+    "Meta_Llama_2_7b"
+    "chatglm3-6b"
+)
+
+declare -a new_configs=(
+    "w_mxfp4_a_mxfp4"
+    "w_mxfp6_e3m2_a_mxfp6_e3m2"
+    "w_mxfp6_e2m3_a_mxfp6_e2m3"
+    "w_bfp16_a_bfp16"
+    "w_mx6_a_mx6"
+)
+
 if [ ! -d "$log_dir" ]; then
     mkdir -p "$log_dir"
 fi
@@ -659,5 +674,39 @@ echo ${cmd} |tee -a ${log_file}
 eval ${cmd}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+for model_name in "${models_for_new_config[@]}"; do
+    for config in "${new_configs[@]}"; do
+        MODEL_DIR=${MODEL_DATAPATH[$model_name]}
+        case "$config" in
+            "w_mxfp4_a_mxfp4"|"w_mxfp6_e3m2_a_mxfp6_e3m2"|"w_mxfp6_e2m3_a_mxfp6_e2m3")
+                log_file="${log_dir}/${model_name}_${config}_export_hf.log"
+                cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir export_hf_format --quant_scheme $config --num_calib_data 32 --model_export hf_format >> ${log_file} 2>&1"
+                SECONDS=0
+                echo ${cmd} |tee -a ${log_file}
+                eval ${cmd}
+                date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+                TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+                # import hf_format
+                SECONDS=0
+                cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format hf_format --import_model_dir export_hf_format >> ${log_file} 2>&1"
+                echo ${cmd} |tee -a ${log_file}
+                eval ${cmd}
+                date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+                TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+                if [[ -d ./export_hf_format ]];then rm -r ./export_hf_format ;fi
+                ;;
+            "w_bfp16_a_bfp16"|"w_mx6_a_mx6")
+                log_file="${log_dir}/${model_name}_${config}.log"
+                cmd="python3 quantize_quark.py --model_dir $MODEL_DIR --output_dir outputdir --quant_scheme $config --num_calib_data 16 >> ${log_file} 2>&1"
+                SECONDS=0
+                echo ${cmd} |tee -a ${log_file}
+                eval ${cmd}
+                date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+                TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+                ;;
+        esac
+    done
+done
 
 echo "${TOTAL_TIME}" |tee -a ${log_dir}/llm_total_time.log
