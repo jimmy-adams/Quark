@@ -45,9 +45,13 @@ def main(args: argparse.Namespace) -> None:
     # 1. Define original model
     print("\n[INFO]: Loading model ...")
     set_seed(args.seed)
-    model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu)
+    model, model_dtype = get_model(
+        args.model_dir, args.data_type, args.device, args.multi_gpu, trust_remote_code=args.trust_remote_code
+    )
     model_type = get_model_type(model)
-    tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
+    tokenizer = get_tokenizer(
+        args.model_dir, max_seq_len=args.seq_len, model_type=model_type, trust_remote_code=args.trust_remote_code
+    )
 
     from quark.shares.utils.log import ScreenLogger
 
@@ -190,6 +194,12 @@ if __name__ == "__main__":
         default=None,
     )
     parser.add_argument("--seed", type=int, help="random seed.", default=42)
+    parser.add_argument(
+        "--trust_remote_code",
+        action="store_true",
+        default=True,
+        help="Whether to trust remote code when loading a model.",
+    )
 
     args = parser.parse_args()
 

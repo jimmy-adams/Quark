@@ -111,6 +111,12 @@ if __name__ == "__main__":
     )
 
     parser.add_argument("--seed", type=int, help="random seed.", default=42)
+    parser.add_argument(
+        "--trust_remote_code",
+        action="store_true",
+        default=True,
+        help="Whether to trust remote code when loading a model.",
+    )
 
     args = parser.parse_args()
 

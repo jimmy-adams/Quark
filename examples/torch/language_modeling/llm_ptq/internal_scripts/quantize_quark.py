@@ -52,12 +52,20 @@ def main(args: argparse.Namespace) -> None:
         device = args.device
 
     model, model_dtype = get_model(
-        args.model_dir, args.data_type, device, args.multi_gpu, args.multi_device, args.model_attn_implementation
+        args.model_dir,
+        args.data_type,
+        device,
+        args.multi_gpu,
+        args.multi_device,
+        args.model_attn_implementation,
+        trust_remote_code=args.trust_remote_code,
     )
     prepare_for_moe_quant(model)
 
     model_type = get_model_type(model)
-    tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
+    tokenizer = get_tokenizer(
+        args.model_dir, max_seq_len=args.seq_len, model_type=model_type, trust_remote_code=args.trust_remote_code
+    )
     multimodal = True if model_type in ["mllama", "llama4", "gemma3_mllm"] else False
     if multimodal:
         processor = AutoProcessor.from_pretrained(args.model_dir)
@@ -457,6 +465,12 @@ if __name__ == "__main__":
     parser.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
     parser.add_argument(
         "--use_tp", action="store_true", help="Enable tensor parallelism exclusively for model evaluation."
+    )
+    parser.add_argument(
+        "--trust_remote_code",
+        action="store_true",
+        default=True,
+        help="Whether to trust remote code when loading a model.",
     )
 
     args = parser.parse_args()

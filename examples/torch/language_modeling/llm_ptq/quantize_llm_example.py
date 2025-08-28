@@ -33,13 +33,21 @@ def main(args: argparse.Namespace):
 
     print("\n[INFO]: Loading model ...")
     model, _ = get_model(
-        args.model, args.data_type, args.device, args.multi_gpu, args.multi_device, args.model_attn_implementation
+        args.model,
+        args.data_type,
+        args.device,
+        args.multi_gpu,
+        args.multi_device,
+        args.model_attn_implementation,
+        trust_remote_code=args.trust_remote_code,
     )
 
     model_type = get_model_type(model)
 
     print("\n[INFO]: Loading tokenizer ...")
-    tokenizer = get_tokenizer(args.model, max_seq_len=args.seq_len, model_type=model_type)
+    tokenizer = get_tokenizer(
+        args.model, max_seq_len=args.seq_len, model_type=model_type, trust_remote_code=args.trust_remote_code
+    )
     multimodal = True if model_type in ["mllama"] else False
     processor = None
     if multimodal:
@@ -158,6 +166,12 @@ if __name__ == "__main__":
     )
     parser.add_argument("--kv_cache_scheme", choices=["fp8"], help="KV cache quantization scheme")
     parser.add_argument("--attention_scheme", choices=["fp8"], help="Attention quantization scheme")
+    parser.add_argument(
+        "--trust_remote_code",
+        action="store_true",
+        default=True,
+        help="Whether to trust remote code when loading a model.",
+    )
 
     args = parser.parse_args()
 

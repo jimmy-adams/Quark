@@ -51,8 +51,9 @@ def prepare_model(
     device: str,
     multi_gpu: bool,
     ppl: bool,
+    trust_remote_code: bool,
 ) -> tuple[nn.Module, AutoTokenizer, tokenization_utils_base.BatchEncoding]:
-    model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu)
+    model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu, trust_remote_code=trust_remote_code)
     model_type = get_model_type(model)
 
     if import_file_format == "onnx_format":
@@ -62,7 +63,7 @@ def prepare_model(
         else:
             # for rouge, meteor, lm_eval_harness, onnx models loaded via optimum ORT
             session = InferenceSession(import_model_dir, providers=["CPUExecutionProvider"])
-            config = AutoConfig.from_pretrained(model_dir, trust_remote_code=True)
+            config = AutoConfig.from_pretrained(model_dir, trust_remote_code=trust_remote_code)
             model_obj = ORTModelForCausalLM(session, config, use_cache=True, use_io_binding=False)
     else:
         if model_reload:
@@ -76,7 +77,9 @@ def prepare_model(
         model_obj = model
 
     testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
-    tokenizer = get_tokenizer(model_dir, max_seq_len=seq_len, model_type=model_type)
+    tokenizer = get_tokenizer(
+        model_dir, max_seq_len=seq_len, model_type=model_type, trust_remote_code=trust_remote_code
+    )
 
     if args.num_eval_data != -1:
         testenc = tokenizer("\n\n".join(testdata["text"][: args.num_eval_data]), return_tensors="pt")
@@ -309,6 +312,13 @@ def setup_parser_with_modelopt_args():
         default="default",
         choices=["default", "psu_prompt", "psu_prompt_eos_stop"],
     )
+    parser.add_argument(
+        "--trust_remote_code",
+        action="store_true",
+        default=True,
+        help="Whether to trust remote code when loading a model.",
+    )
+
     return parser
 
 
@@ -348,6 +358,7 @@ if __name__ == "__main__":
                 args.device,
                 args.multi_gpu,
                 args.ppl,
+                args.trust_remote_code,
             )
 
             if args.ppl or args.use_ppl_eval_for_kv_cache:
