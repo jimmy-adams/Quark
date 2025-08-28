@@ -566,7 +566,7 @@ def get_global_config(
         global_quant_config.weight.set_group_size(group_size)
     elif quant_scheme == "w_mxfp4_a_mxfp8":
         global_quant_config = QuantizationConfig(
-            input_tensors=OCP_MXFP4_SPEC(scale_calculation_mode, True),
+            input_tensors=OCP_MXFP8_E4M3_SPEC(scale_calculation_mode, True),
             weight=OCP_MXFP4_SPEC(scale_calculation_mode, False),
         )
     elif quant_scheme == "w_mxfp4":
