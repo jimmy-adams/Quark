@@ -109,6 +109,7 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
 
   Ort::Op cpu_cast_fp16_to_bf16_op_{nullptr};
   Ort::Op cpu_cast_bf16_to_fp16_op_{nullptr};
+  Ort::Op cpu_cast_fp32_to_fp16_op_{nullptr};
 
   inline static const char* op_type_ = "SLRN";
 

@@ -177,6 +177,24 @@ AMDSLRNKernel::AMDSLRNKernel(
     });
   }
 
+  // Create fp32 to fp16 cast
+  {
+    auto from = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
+    auto to = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
+    constexpr size_t type_constraint_count = 1;
+    std::array<const char*, type_constraint_count> type_constraint_names = {
+      "T1"};
+    std::array<ONNXTensorElementDataType, type_constraint_count>
+      type_constraint_values = {from};
+    std::vector<Ort::OpAttr> attrs2;
+    attrs2.reserve(1);
+    attrs2.emplace_back("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
+    cpu_cast_fp32_to_fp16_op_ =
+      Ort::Op::Create(info, "Cast", "", 21, type_constraint_names.data(),
+                      type_constraint_values.data(), type_constraint_count,
+                      attrs2.data(), attrs2.size(), 1, 1);
+  }
+
   const char* add_type_constraint_names[2] = {"T"};
   ONNXTensorElementDataType add_type_constraint_values[1] = {
     ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT};
@@ -362,6 +380,7 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
 
   auto output_tensor = ctx.GetOutput(0, input_shape);  // Output activation
   auto slrn_out_data_token = output_tensor.GetTensorMutableData<uint16_t>();
+  auto slrn_cnt = output_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
 
   Ort::MemoryInfo memory_info =
     Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
@@ -374,12 +393,13 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
   }
 
   uint16_t* in_data_ptr = nullptr;
+  uint16_t* wts_data_ptr = nullptr;
 
   bool need_op0_copy = true;
 
+  auto rms_norm_ip0 = rms_norm_->get_inputs()[0];
+  uint16_t* rms_norm_input_0_map = rms_norm_ip0.map<uint16_t*>();
   if (input_cast[0]) {
-    auto rms_norm_ip0 = rms_norm_->get_inputs()[0];
-    uint16_t* rms_norm_input_0_map = rms_norm_ip0.map<uint16_t*>();
     RecordDuration(Metric::Casting, [&]() {
       Ort::Value input_bf16 = Ort::Value::CreateTensor<Ort::BFloat16_t>(
         memory_info, (Ort::BFloat16_t*)rms_norm_input_0_map, input_elem_cnt,
@@ -400,15 +420,13 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
     in_data_ptr = (uint16_t*)input_data;
   }
 
-  // const auto npu_kernel_size = getNPUKernelGranularity(prompt_size);
-  // get_buffer_size(npu_kernel_size);
-  // inter_buffer_update();
-
   std::vector<size_t> a_shape = {M, K};
   std::vector<size_t> w_shape = {K};
   std::string dtype = "bfloat16";
-  if ((std::find(supported_lengths.begin(), supported_lengths.end(), M) !=
-       supported_lengths.end())) {
+  RyzenMM::BufferRef input_a, wts_a, output_1;
+
+  if ((M > 1) || (std::find(supported_lengths.begin(), supported_lengths.end(),
+                            M) != supported_lengths.end())) {
     // auto output = ctx.GetOutput(0, input_shape);  // Output activation
     std::vector<xrt::bo> rms_norm_inputs_ = rms_norm_->get_inputs();
     std::vector<xrt::bo> rms_norm_outputs_ = rms_norm_->get_outputs();
@@ -486,25 +504,51 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
     // MY_LOG(2) << "- AMD SLRN Token phase ...\n";
 
     size_t num_elements = B * M * K;
-#ifdef _WIN32
-    float* input_a = (float*)_aligned_malloc(num_elements * sizeof(float), 64);
-    float* wts_a = (float*)_aligned_malloc(num_elements * sizeof(float), 64);
-    float* output_1 = (float*)_aligned_malloc(num_elements * sizeof(float), 64);
-#else
-    float* input_a = (float*)aligned_alloc(64, num_elements * sizeof(float));
-    float* output_1 = (float*)aligned_alloc(64, num_elements * sizeof(float));
-#endif
 
-    // std::generate(input_tensor_values.begin(), input_tensor_values.end(),
-    // std::rand);
-    // vec_bf16_to_float(input_a, in_data, num_elements); // M x K
-    // vec_bf16_to_float(input_b, skip_data,num_elements);
+    auto rms_norm_wt_inputs = rms_norm_->get_inputs()[1];
 
-    bfloat16_to_float_avx512_unrolled(input_data, input_a,
-                                      num_elements);  // M x K
+    uint16_t* rms_wt_map = rms_norm_wt_inputs.map<uint16_t*>();
+    MemCpy((void*)rms_wt_map, wts_.Data(), num_el * sizeof(uint16_t));
+    RecordDuration(Metric::XRTBOSync, [&]() {
+      rms_norm_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+    });
 
-    bfloat16_to_float_avx512_unrolled(wts_data, wts_a,
-                                      num_elements);  // M x K
+    if (input_cast[1]) {
+      // Create NPU skip tensor
+      auto wts_count = wts_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
+
+      RecordDuration(Metric::Casting, [&]() {
+        Ort::Value wts_bf16 = Ort::Value::CreateTensor<Ort::BFloat16_t>(
+          memory_info, (Ort::BFloat16_t*)rms_wt_map, wts_count,
+          wts_shape.data(), wts_shape.size());
+
+        // Cast from fp16 to bf16
+        const OrtValue* fp16_wts[1] = {wts_tensor};
+        OrtValue* bf16_wts[1] = {wts_bf16};
+        cpu_cast_fp16_to_bf16_op_.Invoke(context, fp16_wts, 1, bf16_wts, 1);
+      });
+      wts_data_ptr = rms_wt_map;
+      RecordDuration(Metric::XRTBOSync, [&]() {
+        rms_norm_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      });
+
+    } else {
+      wts_data_ptr = (uint16_t*)rms_wt_map;
+    }
+
+    if (!input_a)
+      input_a = allocator_.AllocateBuffer(num_elements * sizeof(float));
+    if (!wts_a) wts_a = allocator_.AllocateBuffer(num_elements * sizeof(float));
+    if (!output_1)
+      output_1 = allocator_.AllocateBuffer(num_elements * sizeof(float));
+
+    RecordDuration(Metric::Casting, [&]() {
+      bfloat16_to_float_avx512_unrolled((uint16_t*)in_data_ptr,
+                                        input_a.Data<float>(),
+                                        num_elements);  // M x K
+      bfloat16_to_float_avx512_unrolled((uint16_t*)wts_data_ptr,
+                                        wts_a.Data<float>(), num_elements);
+    });
 
     std::vector<int64_t> input_shape = {
       (int64_t)B, (int64_t)M,
@@ -515,35 +559,39 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
       Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
 
     // Create input tensor
-    Ort::Value input_tensor_a =
-      Ort::Value::CreateTensor<float>(memory_info, input_a, num_elements,
-                                      input_shape.data(), input_shape.size());
+    Ort::Value input_tensor_a = Ort::Value::CreateTensor<float>(
+      memory_info, input_a.Data<float>(), num_elements, input_shape.data(),
+      input_shape.size());
 
     Ort::Value wts_tensor_a = Ort::Value::CreateTensor<float>(
-      memory_info, wts_a, num_elements, wts_shape.data(), wts_shape.size());
+      memory_info, wts_a.Data<float>(), num_elements, wts_shape.data(),
+      wts_shape.size());
 
-    Ort::Value output_tensor_1 =
-      Ort::Value::CreateTensor<float>(memory_info, output_1, num_elements,
-                                      input_shape.data(), input_shape.size());
+    Ort::Value output_tensor_1 = Ort::Value::CreateTensor<float>(
+      memory_info, output_1.Data<float>(), num_elements, input_shape.data(),
+      input_shape.size());
 
     const OrtValue* inputs[2] = {input_tensor_a, wts_tensor_a};
 
     OrtValue* outputs[1] = {output_tensor_1};
     op_k.Invoke(context, inputs, 2, outputs, 1);
 
-    float_to_bfloat16_avx512_unrolled(output_1, slrn_out_data_token,
-                                      M * K);  // M x K
-    // if (!output_cast_indices_.empty()) {
-#ifdef _WIN32
-    _aligned_free(input_a);
-    _aligned_free(output_1);
-#else
-    free(input_a);
-    free(output_1);
-#endif
+    RecordDuration(Metric::Casting, [&]() {
+      if (!output_cast_indices_.empty()) {
+        Ort::Value output_fp32 = Ort::Value::CreateTensor<float>(
+          memory_info, output_1.Data<float>(), slrn_cnt, input_shape.data(),
+          input_shape.size());
+        const OrtValue* fp32_tensor[1] = {output_fp32};
+        OrtValue* fp16_output[1] = {output_tensor};
+        cpu_cast_fp32_to_fp16_op_.Invoke(context, fp32_tensor, 1, fp16_output,
+                                         1);
+      } else
+        float_to_bfloat16_2_avx512_unrolled_2(output_1.Data<float>(),
+                                              slrn_out_data_token,
+                                              M * K);  // M x K
+    });
   }
-
-  // MY_LOG(2) << "- AMD SLRN compute done ...\n";
+  //  MY_LOG(2) << "- AMD SLRN compute done ...\n";
 
 }  // end of compute
 
