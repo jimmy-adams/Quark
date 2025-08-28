@@ -354,8 +354,9 @@ class LLMTemplate:
         """
         Get a template by model type.
 
-        :param str model_type: Type of the model. It is obtained from the original LLM HuggingFace model's ``config.json`` file, and corresponds to the value of ``model_type`` field in the ``config.json``. \
-            If there is no ``model_type`` field in the ``config.json``, the first entry of ``architecture`` field will be used as the ``model_type``.
+        :param str model_type: Type of the model. It is obtained from the original LLM HuggingFace model's ``model.config.model_type`` attribute.
+        When the model_type field is not defined, the ``model.config.architecture[0]`` is assigned as the model_type..
+
 
         **Available model types:**
             - llama
@@ -371,7 +372,7 @@ class LLMTemplate:
             - mistral
             - mixtral
             - gptj
-            - Grok1ModelForCausalLM
+            - grok-1
             - cohere
             - dbrx
             - deepseek_v2
@@ -774,14 +775,14 @@ DEFAULT_TEMPLATES = {
         "smoothquant_config": "gptj",
         "autosmoothquant_config": "gptj",
     },
-    "Grok1ModelForCausalLM": {
+    "grok-1": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*.gate"],
-        "awq_config": "Grok1ModelForCausalLM",
-        "gptq_config": "Grok1ModelForCausalLM",
-        "smoothquant_config": "Grok1ModelForCausalLM",
-        "autosmoothquant_config": "Grok1ModelForCausalLM",
+        "awq_config": "grok-1",
+        "gptq_config": "grok-1",
+        "smoothquant_config": "grok-1",
+        "autosmoothquant_config": "grok-1",
     },
     "cohere": {
         "kv_layers_name": ["*k_proj", "*v_proj"],

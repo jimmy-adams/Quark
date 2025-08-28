@@ -492,7 +492,7 @@ def test_builtin_templates_exist():
         "mistral",
         "mixtral",
         "gptj",
-        "Grok1ModelForCausalLM",
+        "grok-1",
         "cohere",
         "dbrx",
         "deepseek_v2",

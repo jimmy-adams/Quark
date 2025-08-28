@@ -168,7 +168,7 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
-    "Grok1ModelForCausalLM": AWQConfig(
+    "grok-1": AWQConfig(
         scaling_layers=[
             {
                 "prev_op": "pre_attn_norm",

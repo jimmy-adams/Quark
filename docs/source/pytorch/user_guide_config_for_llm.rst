@@ -96,13 +96,9 @@ AMD Quark includes built-in templates for popular LLM architectures. You can get
 .. note::
 
    In the function :py:func:`~quark.torch.quantization.config.template.LLMTemplate.get`, the parameter ``model_type``
-   is obtained from the original LLM HuggingFace model's ``config.json`` file, and corresponds to the value of
-   ``model_type`` field in the ``config.json``. For example, for the model ``facebook/opt-125m``, the ``model_type``
+   is obtained from the ``model.config.model_type`` attribute. For example, for the model ``facebook/opt-125m``, the ``model_type``
    is ``opt``. See `config.json <https://huggingface.co/facebook/opt-125m/blob/main/config.json#L18>`__.
-   If ``model_type`` field is not found in the ``config.json``, the field ``architecture`` is used as the ``model_type``.
-   For example, for the model ``hpcai-tech/grok-1``, there is no ``model_type`` field in the ``config.json``.
-   The first entry of ``architecture`` field is used as the ``model_type``, which is ``Grok1ModelForCausalLM``.
-   See `config.json <https://huggingface.co/hpcai-tech/grok-1/blob/main/config.json#L3>`__.
+   When the model_type field is not defined, the ``model.config.architecture[0]`` is assigned as the model_type.
 
 2. Creating Configurations with Advanced Options
 ------------------------------------------------
