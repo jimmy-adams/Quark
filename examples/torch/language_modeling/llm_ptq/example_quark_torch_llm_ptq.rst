@@ -363,45 +363,77 @@ For a new model that is not listed in Quark, you need to modify some relevant fi
                                                     trust_remote_code=True,
                                                     use_fast=use_fast)
 
-3. [Optional] For some layers you don't want to quantize, add them to `MODEL_NAME_EXCLUDE_LAYERS_MAP` in `configuration_preparation.py`.
+3. Create a new LLM template for your model.
 
-   If you are quantizing an MoE model, the gate layers do not need to be quantized, or there are other layers that you do not want to quantize. You can add `model_type` and excluding layer name to `MODEL_NAME_EXCLUDE_LAYERS_MAP`.
-
-   .. code-block:: python
-
-      MODEL_NAME_EXCLUDE_LAYERS_MAP = {
-          "llama": ["lm_head"],
-          "opt": ["lm_head"],
-          ...
-          "cohere": ["lm_head"],  # <---- Add code HERE
-      }
-
-4. [Optional] If quantizing `kv_cache`, add the names of kv layers to `MODEL_NAME_KV_LAYERS_MAP` in `configuration_preparation.py`.
-
-   When quantizing `kv_cache`, add `model_type` and kv layers name to `MODEL_NAME_KV_LAYERS_MAP`.
+   For new models not supported by the built-in templates, you need to create a custom template using :py:class:`.LLMTemplate`.
 
    .. code-block:: python
 
-      MODEL_NAME_KV_LAYERS_MAP = {
-          "llama": ["*k_proj", "*v_proj"],
-          "opt": ["*k_proj", "*v_proj"],
-          ...
-          "cohere": ["*k_proj", "*v_proj"],  # <---- Add code HERE
-      }
+      from quark.torch import LLMTemplate
 
-5. [Optional] If using GPTQ, SmoothQuant, and AWQ, add `awq_config.json` and `gptq_config.json` for the model.
+      # Create a new template for your model
+      new_template = LLMTemplate(
+          model_type="cohere",
+          kv_layers_name=["*k_proj", "*v_proj"],  # KV projection layer patterns
+          q_layer_name="*q_proj",                 # Q projection layer pattern
+          exclude_layers_name=["lm_head"]         # Layers to exclude from quantization
+      )
 
-   Quark relies on `awq_config.json` and `gptq_config.json` to execute GPTQ, SmoothQuant, and AWQ.
+      # Register the template if you want to use the template in other places
+      LLMTemplate.register_template(new_template)
 
-   Create a model directory named after the `model_type` under `Quark/examples/torch/language_modeling/models` and create `awq_config.json` and `gptq_config.json` in this directory.
+   Now you can use the template for quantization configuration:
+
+   .. code-block:: python
+
+      # Create quantization configuration
+      quant_config = new_template.get_config(
+          scheme="fp8",
+          kv_cache_scheme="fp8"
+      )
+
+5. [Optional] If using AWQ, GPTQ, SmoothQuant for the new model, create the algorithm config json file for the model
 
    For GPTQ:
 
-   The config file should be named `gptq_config.json`. You should collate all linear layers in decoder layers and put them in the `inside_layer_modules` list and put the decoder layers name in the `model_decoder_layers` list.
+   In the config json file, you should collate all linear layers in decoder layers and put them in the `inside_layer_modules` list and put the decoder layers name in the `model_decoder_layers` list.
 
-   For SmoothQuant and AWQ:
+   For AWQ:
 
-   SmoothQuant and AWQ use the same file named `awq_config.json`. In general, for each decoder layer, you need to process four parts (`linear_qkv`, `linear_o`, `linear_mlp_fc1`, `linear_mlp_fc2`). You can refer to existing configurations for guidance.
+   You could refer to the :doc:`AWQ documentation <../pytorch/awq_document>` for guidance on writing the configuration file.
+
+   For SmoothQuant:
+
+   You could refer to the :doc:`SmoothQuant documentation <../pytorch/smoothquant>` for guidance on writing the configuration file.
+
+   After creating the config json file, you can pass the config json file to template of the model:
+
+   .. code-block:: python
+
+      from quark.torch import LLMTemplate
+      from quark.torch.quantization.config.config import load_quant_algo_config_from_file
+
+      # Load the config json file
+      awq_config = load_quant_algo_config_from_file("awq_config.json")
+
+      # Create a new template for your model
+      new_template = LLMTemplate(
+          model_type="cohere",
+          exclude_layers_name=["lm_head"]         # Layers to exclude from quantization
+          awq_config=awq_config
+      )
+
+      # Register the template if you want to use the template in other places
+      LLMTemplate.register_template(new_template)
+
+   Now you can use the template for AWQ quantization:
+
+   .. code-block:: python
+
+      quant_config = new_template.get_config(
+          scheme="int4_wo_128",
+          quant_algo="awq"
+      )
 
 Tutorial: Generating AWQ Configuration Automatically (Experimental)
 -------------------------------------------------------------------

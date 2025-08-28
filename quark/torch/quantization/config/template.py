@@ -354,8 +354,8 @@ class LLMTemplate:
         """
         Get a template by model type.
 
-        :param str model_type: Type of the model. It is obtained from the original LLM HuggingFace model's ``config.json`` file, and corresponds to the value of ``model_type`` field in the ``config.json``.
-        If there is no ``model_type`` field in the ``config.json``, the first entry of ``architecture`` field will be used as the ``model_type``.
+        :param str model_type: Type of the model. It is obtained from the original LLM HuggingFace model's ``config.json`` file, and corresponds to the value of ``model_type`` field in the ``config.json``. \
+            If there is no ``model_type`` field in the ``config.json``, the first entry of ``architecture`` field will be used as the ``model_type``.
 
         **Available model types:**
             - llama
