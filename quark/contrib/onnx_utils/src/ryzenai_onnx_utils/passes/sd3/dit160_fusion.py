@@ -64,7 +64,7 @@ def get_dit160_fusion_wsize(
             2703360,
             2703360,
             10813440,
-            10813440,
+            10764288,
             2703360,
             6144,
             2703360,
@@ -227,6 +227,7 @@ def weights_shuffle_dit160fusion(
             np.array([B, M, K], dtype=np.int32),
             True,
             nonlinear,
+            "bfp16",
             True,
             preemption,
         )
@@ -254,7 +255,6 @@ def replacement(
 ):
     if not is_dit160_fusion_supported(extractor, subgraph, params):
         return subgraph, [], None
-
     dit160_fusion_domain = params.get_domain("SD160Fusion")
     preemption = params.get_bool_attr("preemption", False)
     new_nodes = []
@@ -436,7 +436,6 @@ def replacement(
         sub_size.extend([weights.shape])
         dit160_fusion_w = np.concatenate((dit160_fusion_w, weights))
         total_size.extend(dit160_fusion_w.shape)
-
     dit160_fusion_wf = dit160_fusion_w.flatten()
     # print("reference: ", wts_len)
     # print("segmengts:", sub_size)
@@ -458,7 +457,7 @@ def replacement(
 
     # print(add0_bf2bfp_output)
     dit160_fusion = onnx.helper.make_node(
-        "SDDit160Fusion",
+        "SDFusionTb160BFP16",
         inputs=[
             matmul0_bf2bfp_output,
             pre_cast0_output,
@@ -467,7 +466,7 @@ def replacement(
         ],
         outputs=dit160fusion_out,
         domain=dit160_fusion_domain,
-        name=add3.output[0] + f"_SDDit160Fusion_fusedop_{pass_id}",
+        name=add3.output[0] + f"_SDFusionTb160BFP16_fusedop_{pass_id}",
     )
     matmul1_input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul1.input[0], extractor)
     add_attribute(dit160_fusion, "input_shape", matmul0_input_shape)
@@ -476,7 +475,7 @@ def replacement(
     add_attribute(dit160_fusion, "output_shape", add3_output_shape)
     if len(add2_fanout) > 1:
         add_attribute(dit160_fusion, "output_shape1", add2_output_shape)
-    add_attribute(dit160_fusion, "in_dtypes", ["bfloat16", "bfp16ebs8"])
+    add_attribute(dit160_fusion, "in_dtypes", ["bfp16ebs8", "bfp16ebs8"])
     add_attribute(dit160_fusion, "out_dtypes", ["bfp16ebs8"])
     kvs = dit160_fusion_attrs(extractor, subgraph)
     for i in range(len(kvs)):
