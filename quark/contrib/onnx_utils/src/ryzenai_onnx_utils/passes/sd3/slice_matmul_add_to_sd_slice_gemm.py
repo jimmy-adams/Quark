@@ -11,6 +11,10 @@ from ryzenai_onnx_utils.matcher import (
     add_attribute,
     get_attribute,
 )
+from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
+    WhiteboxBasePass,
+    register_whitebox_pass,
+)
 from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype,
     add_cast_dtype_to_bfloat16,
@@ -20,37 +24,43 @@ from ryzenai_onnx_utils.typing import PassOutputArgs
 from ..sd15.matmul_add_to_sd_gemm import get_matmul_params, is_gemm_supported_pattern
 
 
-def is_supported_shape(op_namespace: str, check_shapes: dict[str, Any]) -> bool:
-    supported_shape = {
-        "sd3": {
-            # 512 mmdit
-            ((2, 1184, 1536), (2, 160, 1536), (1536, 1536)),
-            ((2, 1184, 1536), (2, 1024, 1536), (1536, 1536)),
-            ((2, 4256, 1536), (2, 160, 1536), (1536, 1536)),
-            ((2, 4256, 1536), (2, 4096, 1536), (1536, 1536)),
+@register_whitebox_pass("SDSliceGemm")
+class SDSliceGemmPass(WhiteboxBasePass):
+    whitebox_flow_op_type: str = "SliceGemm"
+    force_whitelist: bool = True
+
+    @staticmethod
+    def is_supported_shape(op_namespace: str, check_shapes: dict[str, Any]) -> bool:
+        supported_shape = {
+            "sd3": {
+                # 512 mmdit
+                ((2, 1184, 1536), (2, 160, 1536), (1536, 1536)),
+                ((2, 1184, 1536), (2, 1024, 1536), (1536, 1536)),
+                ((2, 4256, 1536), (2, 160, 1536), (1536, 1536)),
+                ((2, 4256, 1536), (2, 4096, 1536), (1536, 1536)),
+            }
         }
-    }
-    slice_input_shape = tuple(check_shapes["input_shape"][0])
-    matmul_input1_shape = tuple(check_shapes["input_shape"][1])
-    matmul_input2_shape = tuple(check_shapes["input_shape"][2])
-    return (slice_input_shape, matmul_input1_shape, matmul_input2_shape) in supported_shape[op_namespace]
+        slice_input_shape = tuple(check_shapes["input_shape"][0])
+        matmul_input1_shape = tuple(check_shapes["input_shape"][1])
+        matmul_input2_shape = tuple(check_shapes["input_shape"][2])
+        return (slice_input_shape, matmul_input1_shape, matmul_input2_shape) in supported_shape[op_namespace]
 
-
-def get_input_output_shapes(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> dict[str, Any]:
-    shape_lists = {
-        "input_shape": [
-            get_attribute(node, "slice_shape"),
-            get_attribute(node, "input_shape"),
-            get_attribute(node, "weight_shape"),
-        ],
-        "output_shape": [
-            get_attribute(node, "output_shape"),
-        ],
-    }
-    if len(node.input) == 3:
-        bias_shape = [get_attribute(node, "output_shape")[-1]]
-        shape_lists["input_shape"].append(bias_shape)
-    return shape_lists
+    @staticmethod
+    def get_input_output_shapes(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> dict[str, Any]:
+        shape_lists = {
+            "input_shape": [
+                get_attribute(node, "slice_shape"),
+                get_attribute(node, "input_shape"),
+                get_attribute(node, "weight_shape"),
+            ],
+            "output_shape": [
+                get_attribute(node, "output_shape"),
+            ],
+        }
+        if len(node.input) == 3:
+            bias_shape = [get_attribute(node, "output_shape")[-1]]
+            shape_lists["input_shape"].append(bias_shape)
+        return shape_lists
 
 
 def replacement(
@@ -60,8 +70,6 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     domain = params.get_domain("SDGemm")
-    if "dynamic_shape_list" in params.attributes and params.attributes["dynamic_shape_list"]:
-        return subgraph, [], None
     preemption = params.get_bool_attr("preemption", False)
     if preemption:
         return subgraph, [], None

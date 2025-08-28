@@ -29,7 +29,7 @@ def replacement(
     if gemm.op_type == "SDSliceGemm":
         slice_shape = onnx.helper.get_node_attr_value(gemm, "slice_shape")
         input_shape = onnx.helper.get_node_attr_value(gemm, "input_shape")
-        activation_shape = np.concatenate([slice_shape, input_shape], dtype=np.int32)
+        activation_shape = slice_shape + input_shape
     weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(gemm.input[1], extractor)
     bias = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(gemm.input[2], extractor)
     op_type = gemm.op_type
