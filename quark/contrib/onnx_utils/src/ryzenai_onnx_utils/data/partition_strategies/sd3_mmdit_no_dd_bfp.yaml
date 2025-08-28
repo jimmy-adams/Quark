@@ -40,7 +40,7 @@ passes:
     - sd15.concat_to_sd_concat
 # mul_add
     - sd3.mul_add_to_sd_mul_add
-    - sd3.mul_add_bfp
+    # - sd3.mul_add_bfp
 # mul
     - sd15.mul_to_sd_mul
 # add
