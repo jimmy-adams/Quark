@@ -403,7 +403,7 @@ def partition(
         elif callable(current_pass.PATTERN):
             # PATTERN(extractor, str, ReplaceParam) -> list[list[str]]
             # and REPLACEMENT(extractor, str, list[onnx.NodeProto], ReplaceParam)
-            patterns = current_pass.PATTERN(extractor, pass_index, params)
+            patterns = current_pass.PATTERN(extractor, pass_index, pass_params)
             assert isinstance(patterns, list)
             if patterns:
                 assert all(

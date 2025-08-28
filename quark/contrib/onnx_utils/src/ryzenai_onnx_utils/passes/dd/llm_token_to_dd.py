@@ -17,6 +17,7 @@ def generate_pattern(
     pass_id: str,
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> list[list[str]]:
+    fuse_qk_mha = params.get_bool_attr("fuse_qk_mha", True)
     hints_key = {"MladfMatMul", "FlatMLP", "FlatRMSAdd", "FLATMHA"}
     hints = ryzenai_onnx_utils.partitioner.make_hints(extractor, params, hints_key)
     engine = pg.PartitionGraph(extractor, hints, hints_key)
@@ -31,11 +32,14 @@ def generate_pattern(
     matmul_0 = ryzenai_onnx_utils.pattern.Pattern(patterns[0][1])
     matmul_0.inputs[0] = "b0"
     patterns[0][1] = str(matmul_0)
-
     matmul_1 = ryzenai_onnx_utils.pattern.Pattern(patterns[0][2])
     matmul_1.inputs[0] = "b0"
     patterns[0][2] = str(matmul_1)
-
+    # extra k matmul if qk not fused
+    if not fuse_qk_mha:
+        matmul_2 = ryzenai_onnx_utils.pattern.Pattern(patterns[0][4])
+        matmul_2.inputs[0] = "b0"
+        patterns[0][4] = str(matmul_2)
     return patterns
 
 

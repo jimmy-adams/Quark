@@ -161,6 +161,7 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
+    fuse_qk_mha = params.get_bool_attr("fuse_qk_mha", True)
     domain = params.get_domain("FLATMHA")
     q_matmul = subgraph[0]
     k_matmul = subgraph[1]
@@ -174,57 +175,57 @@ def replacement(
     assert len(q_matmul.input) == 6, len(q_matmul.input)
     assert q_matmul.input[0] == k_matmul.input[0] == v_matmul.input[0]
 
-    qk_weights_tensor, weights_tvi = concatenate_initializers(q_matmul, k_matmul, 1, extractor)
-    qk_scales_tensor, scales_tvi = concatenate_initializers(q_matmul, k_matmul, 2, extractor)
-    qk_zp_tensor, zp_tvi = concatenate_initializers(q_matmul, k_matmul, 3, extractor)
-
-    qk_bias_tensor, bias_tvi = concatenate_initializers(q_matmul, k_matmul, 5, extractor)
-
-    new_tvis = [weights_tvi, scales_tvi, zp_tvi, bias_tvi]
-    qk_inputs = [
-        q_matmul.input[0],
-        qk_weights_tensor.name,
-        qk_scales_tensor.name,
-        qk_zp_tensor.name,
-        "",  # assuming g_idx is not used
-        qk_bias_tensor.name,
-    ]
-    new_initializers = [
-        qk_weights_tensor,
-        qk_scales_tensor,
-        qk_zp_tensor,
-        qk_bias_tensor,
-    ]
-
-    qk_output_name = q_matmul.output[0].replace("q_proj", "qk_proj")
-
-    qk_matmul = onnx.helper.make_node(
-        "MatMulNBits",
-        inputs=qk_inputs,
-        outputs=[qk_output_name],
-        domain=q_matmul.domain,
-        name=f"MatMulNBits_{pass_id}",
-    )
-
-    with contextlib.suppress(ValueError):
-        qk_matmul.attribute.append(get_qk_attribute((q_matmul, k_matmul), "accuracy_level", True))
-    qk_matmul.attribute.append(get_qk_attribute((q_matmul, k_matmul), "bits", True))
-    qk_matmul.attribute.append(get_qk_attribute((q_matmul, k_matmul), "block_size", True))
-    qk_matmul.attribute.append(get_qk_attribute((q_matmul, k_matmul), "K", True))
-    qk_matmul.attribute.append(get_qk_attribute((q_matmul, k_matmul), "N", False))
-
-    new_nodes = [qk_matmul]
-
+    new_nodes = []
+    new_tvis = []
+    new_initializers = []
     output_shape = list(ryzenai_onnx_utils.matcher.get_shape(q_matmul.output[0], extractor))
-    output_shape[-1] = onnx.helper.get_node_attr_value(qk_matmul, "N")
-    output_dtype = ryzenai_onnx_utils.matcher.get_dtype(q_matmul.output[0], extractor)
-    output_tvi = onnx.helper.make_tensor_value_info(
-        qk_output_name,
-        output_dtype,
-        output_shape,
-    )
-    new_tvis.append(output_tvi)
+    if fuse_qk_mha:
+        qk_weights_tensor, weights_tvi = concatenate_initializers(q_matmul, k_matmul, 1, extractor)
+        qk_scales_tensor, scales_tvi = concatenate_initializers(q_matmul, k_matmul, 2, extractor)
+        qk_zp_tensor, zp_tvi = concatenate_initializers(q_matmul, k_matmul, 3, extractor)
 
+        qk_bias_tensor, bias_tvi = concatenate_initializers(q_matmul, k_matmul, 5, extractor)
+        new_tvis.extend([weights_tvi, scales_tvi, zp_tvi, bias_tvi])
+        qk_inputs = [
+            q_matmul.input[0],
+            qk_weights_tensor.name,
+            qk_scales_tensor.name,
+            qk_zp_tensor.name,
+            "",  # assuming g_idx is not used
+            qk_bias_tensor.name,
+        ]
+        new_initializers.extend([qk_weights_tensor, qk_scales_tensor, qk_zp_tensor, qk_bias_tensor])
+
+        qk_output_name = q_matmul.output[0].replace("q_proj", "qk_proj")
+
+        qk_matmul = onnx.helper.make_node(
+            "MatMulNBits",
+            inputs=qk_inputs,
+            outputs=[qk_output_name],
+            domain=q_matmul.domain,
+            name=f"MatMulNBits_{pass_id}",
+        )
+
+        with contextlib.suppress(ValueError):
+            qk_matmul.attribute.append(get_qk_attribute((q_matmul, k_matmul), "accuracy_level", True))
+        qk_matmul.attribute.append(get_qk_attribute((q_matmul, k_matmul), "bits", True))
+        qk_matmul.attribute.append(get_qk_attribute((q_matmul, k_matmul), "block_size", True))
+        qk_matmul.attribute.append(get_qk_attribute((q_matmul, k_matmul), "K", True))
+        qk_matmul.attribute.append(get_qk_attribute((q_matmul, k_matmul), "N", False))
+
+        new_nodes.append(qk_matmul)
+
+        output_shape[-1] = onnx.helper.get_node_attr_value(qk_matmul, "N")
+        output_dtype = ryzenai_onnx_utils.matcher.get_dtype(q_matmul.output[0], extractor)
+        output_tvi = onnx.helper.make_tensor_value_info(
+            qk_output_name,
+            output_dtype,
+            output_shape,
+        )
+        new_tvis.append(output_tvi)
+    else:
+        new_nodes.append(q_matmul)
+        new_nodes.append(k_matmul)
     new_nodes.append(v_matmul)
 
     v_matmul_shape = ryzenai_onnx_utils.matcher.get_shape(v_matmul.output[0], extractor)
@@ -279,11 +280,27 @@ def replacement(
     )
     new_nodes.append(pad)
 
-    pre_cast_qk, pre_cast_qk_tvi = add_cast_dtype_to_bfloat16_auto(
-        qk_output_name, pass_id, domain, extractor, output_shape, output_dtype
-    )
-    new_nodes.extend(pre_cast_qk)
-    new_tvis.extend(pre_cast_qk_tvi)
+    if fuse_qk_mha:
+        pre_cast_qk, pre_cast_qk_tvi = add_cast_dtype_to_bfloat16_auto(
+            qk_output_name, pass_id, domain, extractor, output_shape, output_dtype
+        )
+        new_nodes.extend(pre_cast_qk)
+        new_tvis.extend(pre_cast_qk_tvi)
+    else:
+        output_shape = list(ryzenai_onnx_utils.matcher.get_shape(q_matmul.output[0], extractor))
+        output_dtype = ryzenai_onnx_utils.matcher.get_dtype(q_matmul.output[0], extractor)
+        pre_cast_q, pre_cast_q_tvi = add_cast_dtype_to_bfloat16_auto(
+            q_matmul.output[0], pass_id, domain, extractor, output_shape, output_dtype
+        )
+        new_nodes.extend(pre_cast_q)
+        new_tvis.extend(pre_cast_q_tvi)
+        output_shape = list(ryzenai_onnx_utils.matcher.get_shape(k_matmul.output[0], extractor))
+        output_dtype = ryzenai_onnx_utils.matcher.get_dtype(k_matmul.output[0], extractor)
+        pre_cast_k, pre_cast_k_tvi = add_cast_dtype_to_bfloat16_auto(
+            k_matmul.output[0], pass_id, domain, extractor, output_shape, output_dtype
+        )
+        new_nodes.extend(pre_cast_k)
+        new_tvis.extend(pre_cast_k_tvi)
 
     if ryzenai_onnx_utils.matcher.get_dtype(gqa.input[3], extractor) != onnx.TensorProto.BFLOAT16:
         pre_cast_past_k, pre_cast_past_k_tvi = add_cast_dtype_to_bfloat16_auto(gqa.input[3], pass_id, domain, extractor)
@@ -313,15 +330,18 @@ def replacement(
         new_nodes.extend(attn_mask_nodes)
         new_tvis.extend(attn_mask_tvis)
 
-    new_inputs = [
-        pre_cast_qk[0].output[0],
-        # past key and value
-        *kv_inputs,
-        # attn mask - this should be discovered by tracing back gqa.input[5] to the model input
-        "attention_mask_const_uint",
-        # sin cos cache
-        "sin_cos_cache_token",
-    ]
+    new_inputs = [pre_cast_qk[0].output[0]] if fuse_qk_mha else [pre_cast_q[0].output[0], pre_cast_k[0].output[0]]
+
+    new_inputs.extend(
+        [
+            # past key and value
+            *kv_inputs,
+            # attn mask - this should be discovered by tracing back gqa.input[5] to the model input
+            "attention_mask_const_uint",
+            # sin cos cache
+            "sin_cos_cache_token",
+        ]
+    )
 
     post_cast_output, post_cast_output_tvi = add_cast_bfloat16_to_dtype_auto(gqa.output[0], pass_id, domain, extractor)
     new_nodes.extend(post_cast_output)
@@ -359,6 +379,8 @@ def replacement(
         "input_shape",
         [kv_num_heads, num_heads, seq_len, total_seq_len, head_size],
     )
+    if not fuse_qk_mha:
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "split_qk", 1)
     new_nodes.append(new_node)
 
     return new_nodes, new_initializers, new_tvis
