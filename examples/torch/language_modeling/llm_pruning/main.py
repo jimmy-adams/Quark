@@ -194,12 +194,20 @@ if __name__ == "__main__":
         default=None,
     )
     parser.add_argument("--seed", type=int, help="random seed.", default=42)
-    parser.add_argument(
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
         "--trust_remote_code",
         action="store_true",
-        default=True,
-        help="Whether to trust remote code when loading a model.",
+        dest="trust_remote_code",
+        help="Enable execution of custom model code from the Hub (use only with repositories you fully trust).",
     )
+    group.add_argument(
+        "--no_trust_remote_code",
+        action="store_false",
+        dest="trust_remote_code",
+        help="Disable execution of custom model code from the Hub (safer, recommended if unsure).",
+    )
+    parser.set_defaults(trust_remote_code=True)
 
     args = parser.parse_args()
 

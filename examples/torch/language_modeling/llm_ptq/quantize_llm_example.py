@@ -166,12 +166,20 @@ if __name__ == "__main__":
     )
     parser.add_argument("--kv_cache_scheme", choices=["fp8"], help="KV cache quantization scheme")
     parser.add_argument("--attention_scheme", choices=["fp8"], help="Attention quantization scheme")
-    parser.add_argument(
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
         "--trust_remote_code",
         action="store_true",
-        default=True,
-        help="Whether to trust remote code when loading a model.",
+        dest="trust_remote_code",
+        help="Enable execution of custom model code from the Hub (use only with repositories you fully trust).",
     )
+    group.add_argument(
+        "--no_trust_remote_code",
+        action="store_false",
+        dest="trust_remote_code",
+        help="Disable execution of custom model code from the Hub (safer, recommended if unsure).",
+    )
+    parser.set_defaults(trust_remote_code=True)
 
     args = parser.parse_args()
 
