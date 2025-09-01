@@ -306,6 +306,19 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
+    "llama4": AWQConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {"prev_op": "up_proj", "layers": ["down_proj"], "inp": "down_proj"},
+        ],
+        model_decoder_layers="language_model.model.layers",
+    ),
 }
 
 # GPTQ configs, these are the default configs for each model, can be updated by user
@@ -642,6 +655,35 @@ SQ_MAP = {
             },
             {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
             {"prev_op": "up_proj", "layers": ["down_proj"], "inp": "down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "llama4": SmoothQuantConfig(
+        alpha=0.8,
+        scale_clamp_min=1e-3,
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {"prev_op": "up_proj", "layers": ["down_proj"], "inp": "down_proj"},
+        ],
+        model_decoder_layers="language_model.model.layers",
+    ),
+    "mixtral": SmoothQuantConfig(
+        alpha=0.8,
+        scale_clamp_min=1e-3,
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
         ],
         model_decoder_layers="model.layers",
     ),
