@@ -14,9 +14,8 @@ import torch.nn as nn
 from onnx import TensorProto, helper
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.onnx import ModelQuantizer
+from quark.onnx import Config, ModelQuantizer
 from quark.onnx.quant_utils import convert_fp16_scale_to_fp32
-from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.shares.utils.testing_utils import use_temporary_directory
 

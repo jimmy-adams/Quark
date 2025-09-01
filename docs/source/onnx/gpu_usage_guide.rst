@@ -19,8 +19,7 @@ In the quantization workflow, calibration adjusts the model's weights and activa
 
 .. code-block:: python
 
-    from quark.onnx.quantization.config.config import QConfig
-    from quark.onnx.quantization.config.spec import QLayerConfig, XInt8Spec
+    from quark.onnx import QConfig, QLayerConfig, XInt8Spec
 
     config = QConfig(global_config=QLayerConfig(activation=XInt8Spec(), weight=XInt8Spec()),
                     ExecutionProviders=['ROCMExecutionProvider'])
@@ -39,9 +38,7 @@ Here is an example configuration for the `adaround` optimization algorithm:
 
 .. code-block:: python
 
-    from quark.onnx.quantization.config.config import QConfig
-    from quark.onnx.quantization.config.spec import QLayerConfig, XInt8Spec
-    from quark.onnx.quantization.config.algorithm import AdaRoundConfig
+    from quark.onnx import QConfig, QLayerConfig, XInt8Spec, AdaRoundConfig
 
     algo_confs = [AdaRoundConfig(optim_device="cuda:0", # Use GPU 0 in PyTorch training
                             infer_device="cuda:0",  # Use GPU 0 for ONNX inference

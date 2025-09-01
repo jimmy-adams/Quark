@@ -12,7 +12,7 @@ import onnxruntime as ort
 import torch
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.onnx import ModelQuantizer
+from quark.onnx import Config, ModelQuantizer
 from quark.onnx.finetuning.create_torch.base_fn_quantizers import BFPQuantizer, MXQuantizer
 from quark.onnx.finetuning.create_torch.base_qdq_quantizers import (
     FPQuantizer,
@@ -27,7 +27,6 @@ from quark.onnx.finetuning.create_torch.base_qdq_quantizers import (
 )
 from quark.onnx.finetuning.create_torch.quant_base_ops import QuantizationModule, create_fn_quantizer
 from quark.onnx.quant_utils import COP_BFP_OP_NAME, COP_MX_OP_NAME
-from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import U8U8_AAWA_CONFIG
 from quark.shares.utils.testing_utils import use_temporary_directory
 

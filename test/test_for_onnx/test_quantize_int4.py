@@ -12,12 +12,10 @@ import onnxruntime
 import torch
 import torch.nn as nn
 from onnxruntime.quantization import CalibrationDataReader
-from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat, QuantType
 
-from quark.onnx import ModelQuantizer, PowerOfTwoMethod
+from quark.onnx import CalibrationMethod, Config, ModelQuantizer, PowerOfTwoMethod, QuantizationConfig
 from quark.onnx.quant_utils import is_ort_version_below
-from quark.onnx.quantization.config.config import Config, QuantizationConfig
 from quark.onnx.quantization.config.custom_config import DEFAULT_ADAROUND_PARAMS
 from quark.shares.utils.testing_utils import use_temporary_directory
 

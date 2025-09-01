@@ -7,7 +7,7 @@ The ``Config`` should be like:
 
 .. code-block:: python
 
-   from quark.onnx.quantization import QConfig
+   from quark.onnx import QConfig
    quant_config = QConfig.get_default_config("xxx")
 
 We define some default global configurations, including ``XINT8`` and ``A8W8``, which can be used like this:
@@ -68,11 +68,7 @@ Besides the default configurations in AMD Quark for ONNX, you can also customize
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer
-   from quark.onnx.quantization import QConfig
-   from quark.onnx.quantization.config.spec import QLayerConfig, Int8Spec
-   from quark.onnx.quantization.config.data_type import Int16
-   from quark.onnx.quantization.config.algorithm import CLEConfig, AdaRoundConfig
+   from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, Int8Spec, Int16, CLEConfig, AdaRoundConfig
 
    input_model_path = "demo.onnx"
    quantized_model_path = "demo_quantized.onnx"

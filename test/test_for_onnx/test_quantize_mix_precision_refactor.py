@@ -9,10 +9,7 @@ import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
 from testing_utils import prepare_model
 
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization import AutoMixprecisionConfig
-from quark.onnx.quantization.config.config import QConfig
-from quark.onnx.quantization.config.spec import Int16Spec, QLayerConfig
+from quark.onnx import AutoMixprecisionConfig, Int8, Int16Spec, ModelQuantizer, QConfig, QLayerConfig
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(
@@ -73,8 +70,6 @@ class DataReader(CalibrationDataReader):
 
 
 def prepare_config():
-    from quark.onnx.quantization.config.data_type import Int8
-
     auto_mixprecision_algo = AutoMixprecisionConfig(
         act_target_quant_type=Int8, weight_target_quant_type=Int8, l2_target=10000, output_index=0
     )

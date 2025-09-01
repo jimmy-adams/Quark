@@ -9,8 +9,8 @@ from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 
 from quark.experimental.cli import base_cli
-from quark.onnx import auto_search
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx import Config, auto_search
+from quark.onnx.quantization.config import get_default_config
 
 from .helper_utils import NpyDataReader
 

@@ -12,8 +12,8 @@ import onnxruntime as ort
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 
-from quark.onnx import ExtendedQuantFormat, ExtendedQuantType, PowerOfTwoMethod, auto_search
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx import Config, ExtendedQuantFormat, ExtendedQuantType, PowerOfTwoMethod, auto_search
+from quark.onnx.quantization.config import get_default_config
 
 
 class AutoSearchConfig_Default:

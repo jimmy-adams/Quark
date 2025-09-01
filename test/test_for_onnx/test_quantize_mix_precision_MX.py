@@ -11,8 +11,7 @@ import onnxruntime
 import torch
 from onnxruntime.quantization import CalibrationDataReader, CalibrationMethod
 
-from quark.onnx import ExtendedQuantFormat, ExtendedQuantType, ModelQuantizer
-from quark.onnx.quantization.config.config import Config, QuantizationConfig
+from quark.onnx import Config, ExtendedQuantFormat, ExtendedQuantType, ModelQuantizer, QuantizationConfig
 from quark.onnx.quantization.config.custom_config import BF16_MIXED_MXINT8_CONFIG, BF16_MXINT8_CONFIG
 from quark.shares.utils.testing_utils import use_temporary_directory
 

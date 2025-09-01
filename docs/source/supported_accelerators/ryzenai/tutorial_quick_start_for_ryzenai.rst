@@ -112,8 +112,7 @@ The code below shows how to quantize a float model with **A8W8**. For more detai
 
 .. code-block:: python
 
-    from quark.onnx.quantization import QConfig
-    from quark.onnx import ModelQuantizer
+    from quark.onnx import ModelQuantizer, QConfig
 
     # Set up quantization with a specified configuration
     # For example, use "A8W8" for Ryzen AI INT8 quantization
@@ -145,8 +144,7 @@ Let's try replacing the above corresponding two lines with the following a few l
 
 .. code-block:: python
 
-    from quark.onnx.quantization.config.spec import QLayerConfig, Int8Spec
-    from quark.onnx.quantization.config.algorithm import AdaRoundConfig
+    from quark.onnx import QLayerConfig, Int8Spec, AdaRoundConfig
 
     adaround_algo = AdaRoundConfig(learning_rate=0.1, num_iterations=1000)
     quantization_config = QConfig(QLayerConfig(activation=Int8Spec(), weight=Int8Spec()), algo_config=[adaround_algo])

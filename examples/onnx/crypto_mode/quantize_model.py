@@ -12,9 +12,7 @@ import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 from PIL import Image
 
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.config import QConfig
-from quark.onnx.quantization.config.spec import QLayerConfig, XInt8Spec
+from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, XInt8Spec
 
 
 def _preprocess_images(images_folder: str, height: int, width: int, size_limit=0, batch_size=100):

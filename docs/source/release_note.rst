@@ -1,6 +1,27 @@
 Release Notes
 ==============
 
+Release 0.11
+------------
+
+-  **Quark ONNX API Refactor**
+
+   -  Before Refactor:
+
+     .. code-block:: python
+
+        from quark.onnx import ModelQuantizer
+        from quark.onnx.quantization import QConfig
+        from quark.onnx.quantization.config.spec import QLayerConfig, Int8Spec
+        from quark.onnx.quantization.config.data_type import Int16
+        from quark.onnx.quantization.config.algorithm import CLEConfig, AdaRoundConfig
+
+   -  After Refactor:
+
+     .. code-block:: python
+
+        from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, Int8Spec, Int16, CLEConfig, AdaRoundConfig
+
 Release 0.10
 ------------
 

@@ -19,9 +19,8 @@ from argparse import ArgumentParser, Namespace
 import onnx
 from onnx import onnx_pb as onnx_proto
 
+from quark.onnx import Config, ModelQuantizer
 from quark.onnx.quant_utils import convert_to_bf16
-from quark.onnx.quantization.api import ModelQuantizer
-from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import BF16_CONFIG
 
 

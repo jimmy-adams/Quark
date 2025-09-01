@@ -8,9 +8,7 @@ It's very simple to quantize a model using the ONNX quantizer of Quark, only a f
 
 .. code:: python
 
-    from quark.onnx import ModelQuantizer
-    from quark.onnx.quantization import QConfig
-    from quark.onnx.quantization.config.spec import QLayerConfig, Int8Spec
+    from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, Int8Spec
 
     config = QConfig(global_config=QLayerConfig(activation=Int8Spec(), weight=Int8Spec()))
     quantizer = ModelQuantizer(config)
@@ -32,8 +30,7 @@ Quantization Configuration
 
 .. code:: python
 
-    from quark.onnx.quantization.spec import QLayerConfig, Int8Spec
-    from quark.onnx.quantization import QConfig
+    from quark.onnx import QLayerConfig, Int8Spec, QConfig
 
     quant_config = QConfig(
        global_config = QLayerConfig(activation=Int8Spec(), weight=Int8Spec()),

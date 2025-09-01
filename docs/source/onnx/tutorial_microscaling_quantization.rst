@@ -45,9 +45,7 @@ Here is a simple example of how to enable MX quantization with MXINT8 in AMD Qua
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer, ExtendedQuantType, ExtendedQuantFormat
-   from onnxruntime.quantization.calibrate import CalibrationMethod
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+   from quark.onnx import ModelQuantizer, ExtendedQuantType, ExtendedQuantFormat, Config, QuantizationConfig, CalibrationMethod
 
    quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                      quant_format=ExtendedQuantFormat.QDQ,
@@ -100,9 +98,7 @@ Here is a simple example code which is fast finetuning a MXINT8 model:
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer, ExtendedQuantFormat, ExtendedQuantType
-   from onnxruntime.quantization.calibrate import CalibrationMethod
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+   from quark.onnx import ModelQuantizer, ExtendedQuantFormat, ExtendedQuantType, Config, QuantizationConfig, CalibrationMethod
 
    quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                      quant_format=ExtendedQuantFormat.QDQ,

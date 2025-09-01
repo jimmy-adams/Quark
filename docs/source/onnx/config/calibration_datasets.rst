@@ -102,8 +102,7 @@ Example Code:
 .. code-block:: python
 
    import onnxruntime
-   from quark.onnx import ModelQuantizer
-   from quark.onnx.quantization.config.config import QConfig
+   from quark.onnx import ModelQuantizer, QConfig
 
    input_model_path = "path/to/your/resnet50.onnx"
    output_model_path = "path/to/your/resnet50_quantized.onnx"
@@ -125,10 +124,7 @@ Example Code:
 .. code-block:: python
 
    import onnxruntime
-   from quark.onnx import ModelQuantizer
-   from quark.onnx.quantization.config.config import QConfig
-   from quark.onnx.quantization.config.spec import QLayerConfig, XInt8Spec
-   from quark.onnx.quantization.config.algorithm import CLEConfig
+   from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, XInt8Spec, CLEConfig
 
    input_model_path = "path/to/your/resnet50.onnx"
    output_model_path = "path/to/your/resnet50_quantized.onnx"

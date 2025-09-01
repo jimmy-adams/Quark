@@ -12,9 +12,8 @@ import torch
 import torch.nn as nn
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.onnx import ModelQuantizer
+from quark.onnx import Config, ModelQuantizer
 from quark.onnx.operators.custom_ops import get_library_path
-from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import BF16_CONFIG
 from quark.shares.utils.testing_utils import use_temporary_directory
 

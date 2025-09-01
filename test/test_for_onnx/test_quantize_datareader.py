@@ -12,9 +12,8 @@ import onnxruntime
 import torch
 from testing_utils import SimpleConvModel
 
-from quark.onnx import ModelQuantizer
+from quark.onnx import Config, ModelQuantizer
 from quark.onnx.calibration import RandomDataReader
-from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
 from quark.shares.utils.testing_utils import delete_directory_content, use_temporary_directory
 

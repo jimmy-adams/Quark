@@ -22,9 +22,7 @@ On the basis of normal working mode, working in crypto mode only requires simple
 
 .. code:: python
 
-    from quark.onnx import ModelQuantizer
-    from quark.onnx.quantization import QConfig
-    from quark.onnx.quantization.config.spec import QLayerConfig, XInt8Spec
+    from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, XInt8Spec
 
     # Need a data reader ...
     dr = DataReader()

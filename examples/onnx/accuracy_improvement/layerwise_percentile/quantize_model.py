@@ -10,9 +10,7 @@ import argparse
 
 from utils.onnx_validate import load_loader
 
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.config import QConfig
-from quark.onnx.quantization.config.spec import CalibMethod, Int8Spec, QLayerConfig
+from quark.onnx import CalibMethod, Int8Spec, ModelQuantizer, QConfig, QLayerConfig
 
 
 class CalibrationDataReader:

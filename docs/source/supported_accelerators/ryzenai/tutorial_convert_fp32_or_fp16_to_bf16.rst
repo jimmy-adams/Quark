@@ -97,9 +97,7 @@ If the accuracy of bfloat16 model can not meet your target, you can improve bflo
 
 .. code:: python
 
-   from quark.onnx import ModelQuantizer, ExtendedQuantType, ExtendedQuantFormat
-   from quark.onnx.quantization.config.spec import QLayerConfig, BFloat16Spec, CalibMethod
-   from quark.onnx.quantization.config.algorithm import CLEConfig, AdaQuantConfig
+   from quark.onnx import ModelQuantizer, ExtendedQuantType, ExtendedQuantFormat, QLayerConfig, BFloat16Spec, CalibMethod, CLEConfig, AdaQuantConfig
 
    activation_spec = BFloat16Spec(calibration_method=CalibMethod.MinMax)
    weight_spec = BFloat16Spec(calibration_method=CalibMethod.MinMax)

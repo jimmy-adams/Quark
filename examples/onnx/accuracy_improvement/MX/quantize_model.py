@@ -11,8 +11,8 @@ import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 from PIL import Image
 
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx import Config, ModelQuantizer
+from quark.onnx.quantization.config import get_default_config
 
 
 def _preprocess_images(images_folder: str, height: int, width: int, size_limit=0, batch_size=100):

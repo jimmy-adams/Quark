@@ -16,9 +16,16 @@ from onnx import helper
 from onnx.onnx_ml_pb2 import TensorProto
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.onnx import CalibrationMethod, ExtendedQuantFormat, ExtendedQuantType, ModelQuantizer, get_library_path
+from quark.onnx import (
+    CalibrationMethod,
+    Config,
+    ExtendedQuantFormat,
+    ExtendedQuantType,
+    ModelQuantizer,
+    QuantizationConfig,
+    get_library_path,
+)
 from quark.onnx.quant_utils import COP_DOMAIN, COP_MX_OP_NAME
-from quark.onnx.quantization.config.config import Config, QuantizationConfig
 from quark.shares.utils.testing_utils import use_temporary_directory
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx
 from quark.torch.quantization.config.type import Dtype

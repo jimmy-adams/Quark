@@ -33,8 +33,7 @@ As the Figure 1 shows, you can refer to codes below:
 .. code-block:: python
 
 
-   from quark.onnx.quantization import QConfig
-   from quark.onnx import ModelQuantizer
+   from quark.onnx import ModelQuantizer, QConfig
 
     # Define model paths
     # Path to the float model to be quantized
@@ -131,8 +130,7 @@ If the accuracy of A8W8/A16W8 quantized model can not meet your target, you can 
 
 .. code:: python
 
-   from quark.onnx.quantization.config.spec import QLayerConfig, Int8Spec, CalibMethod
-   from quark.onnx.quantization.config.algorithm import CLEConfig, AdaRoundConfig, AdaQuantConfig
+   from quark.onnx import QLayerConfig, Int8Spec, CalibMethod, CLEConfig, AdaRoundConfig, AdaQuantConfig
 
    activation_spec = Int8Spec(calibration_method=CalibMethod.MinMax)  # Replace with Int16Spec when using A16W8
    weight_spec = Int8Spec(calibration_method=CalibMethod.MinMax)
@@ -152,8 +150,7 @@ If the accuracy of A8W8/A16W8 quantized model can not meet your target, you can 
 
 .. code:: python
 
-   from quark.onnx.quantization.config.spec import QLayerConfig, Int8Spec, CalibMethod
-   from quark.onnx.quantization.config.algorithm import CLEConfig, AdaRoundConfig, AdaQuantConfig
+   from quark.onnx import QLayerConfig, Int8Spec, CalibMethod, CLEConfig, AdaRoundConfig, AdaQuantConfig
 
    activation_spec = Int8Spec(calibration_method=CalibMethod.MinMax) # Replace with Int16Spec when using A16W8
    weight_spec = Int8Spec(calibration_method=CalibMethod.MinMax)

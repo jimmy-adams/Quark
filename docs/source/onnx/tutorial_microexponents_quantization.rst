@@ -44,9 +44,7 @@ MX9 in AMD Quark for ONNX.
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer, ExtendedQuantType, ExtendedQuantFormat
-   from onnxruntime.quantization.calibrate import CalibrationMethod
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+   from quark.onnx import ModelQuantizer, ExtendedQuantType, ExtendedQuantFormat, Config, QuantizationConfig, CalibrationMethod
 
    quant_config = QuantizationConfig(calibrate_method=CalibrationMethod.MinMax,
                                      quant_format=ExtendedQuantFormat.QDQ,
@@ -98,9 +96,7 @@ If you want to further improve the effectiveness of MX9 quantization after apply
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer, ExtendedQuantFormat, ExtendedQuantType
-   from onnxruntime.quantization.calibrate import CalibrationMethod
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+   from quark.onnx import ModelQuantizer, ExtendedQuantFormat, ExtendedQuantType, Config, QuantizationConfig, CalibrationMethod
 
    quant_config = QuantizationConfig(
        calibrate_method=CalibrationMethod.MinMax,

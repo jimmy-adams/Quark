@@ -10,8 +10,15 @@ import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader, CalibrationMethod
 from testing_utils import prepare_model
 
-from quark.onnx import ExtendedQuantFormat, ExtendedQuantType, ModelQuantizer, VitisQuantFormat, VitisQuantType
-from quark.onnx.quantization.config.config import Config, QuantizationConfig
+from quark.onnx import (
+    Config,
+    ExtendedQuantFormat,
+    ExtendedQuantType,
+    ModelQuantizer,
+    QuantizationConfig,
+    VitisQuantFormat,
+    VitisQuantType,
+)
 from quark.onnx.quantization.config.custom_config import BF16_BFP16_CONFIG, BF16_MIXED_BFP16_CONFIG
 from quark.shares.utils.testing_utils import use_temporary_directory
 

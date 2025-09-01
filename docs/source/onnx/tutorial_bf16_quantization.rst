@@ -20,8 +20,7 @@ Here is a simple example of how to enable BF16 quantization.
 
 .. code:: python
 
-   from quark.onnx.quantization.config.config import QConfig
-   from quark.onnx.quantization.config.spec import QLayerConfig, BFloat16Spec, CalibMethod
+   from quark.onnx import QConfig, QLayerConfig, BFloat16Spec, CalibMethod
 
    activation_spec = BFloat16Spec()
    weight_spec = BFloat16Spec()
@@ -83,7 +82,7 @@ There is no explicit rounding in BF16 quantization, so only AdaQuant can be used
 
 .. code:: python
 
-    from quark.onnx.quantization.config.algorithm import AdaQuantConfig
+    from quark.onnx import AdaQuantConfig
 
     activation_spec = BFloat16Spec()
     weight_spec = BFloat16Spec()

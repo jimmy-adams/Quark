@@ -9,8 +9,8 @@ from typing import Dict, List
 
 import onnx
 
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config import Config, get_default_config
+from quark.onnx import Config, ModelQuantizer
+from quark.onnx.quantization.config import get_default_config
 
 
 def get_kv_cache_input_name(input_model_path: str) -> list[str]:

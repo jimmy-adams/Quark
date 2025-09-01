@@ -15,11 +15,7 @@ from timm.data import create_dataset, create_loader, resolve_data_config
 from timm.models import create_model
 from utils.onnx_validate import load_loader
 
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.algorithm import AutoMixprecisionConfig
-from quark.onnx.quantization.config.config import QConfig
-from quark.onnx.quantization.config.data_type import Int8
-from quark.onnx.quantization.config.spec import Int8Spec, Int16Spec, QLayerConfig
+from quark.onnx import AutoMixprecisionConfig, Int8, Int8Spec, Int16Spec, ModelQuantizer, QConfig, QLayerConfig
 
 
 def post_process_top1(output: torch.tensor) -> float:

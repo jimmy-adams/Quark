@@ -22,9 +22,8 @@ import onnx
 from onnx import onnx_pb as onnx_proto
 from onnx.onnx_ml_pb2 import ModelProto, NodeProto
 
+from quark.onnx import Config, ModelQuantizer
 from quark.onnx.quant_utils import convert_to_bf16, create_tmp_dir
-from quark.onnx.quantization.api import ModelQuantizer
-from quark.onnx.quantization.config.config import Config
 from quark.onnx.quantization.config.custom_config import BF16_CONFIG
 
 from . import float16

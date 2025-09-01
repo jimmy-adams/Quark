@@ -25,8 +25,7 @@ As the Figure 1 shows, you can refer to codes below:
 .. code-block:: python
 
 
-   from quark.onnx.quantization.config import QConfig
-   from quark.onnx import ModelQuantizer
+   from quark.onnx import ModelQuantizer, QConfig
 
     # Define model paths
     # Path to the float model to be quantized
@@ -123,8 +122,7 @@ If the accuracy of xint8 quantized model can not meet your target, you can impro
 
 .. code-block:: python
 
-   from quark.onnx.quantization import QConfig
-   from quark.onnx import ModelQuantizer
+   from quark.onnx import ModelQuantizer, QConfig
 
    quantization_config = QConfig.get_default_config("XINT8_ADAROUND_CONFIG")
    quantizer = ModelQuantizer(config)
@@ -134,8 +132,7 @@ If the accuracy of xint8 quantized model can not meet your target, you can impro
 
 .. code-block:: python
 
-   from quark.onnx.quantization import QConfig
-   from quark.onnx import ModelQuantizer
+   from quark.onnx import ModelQuantizer, QConfig
 
    quantization_config = QConfig.get_default_config("XINT8_ADAQUANT_CONFIG")
    quantizer = ModelQuantizer(config)

@@ -10,10 +10,7 @@ import argparse
 
 from utils.onnx_validate import load_loader
 
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.algorithm import AdaQuantConfig
-from quark.onnx.quantization.config.config import QConfig
-from quark.onnx.quantization.config.spec import BFP16Spec, QLayerConfig
+from quark.onnx import AdaQuantConfig, BFP16Spec, ModelQuantizer, QConfig, QLayerConfig
 
 
 class CalibrationDataReader:

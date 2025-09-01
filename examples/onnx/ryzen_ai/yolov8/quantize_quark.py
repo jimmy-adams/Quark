@@ -12,15 +12,17 @@ import numpy as np
 import onnx
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.algorithm import AdaQuantConfig, AdaRoundConfig, CLEConfig
-from quark.onnx.quantization.config.config import QConfig
-from quark.onnx.quantization.config.spec import (
+from quark.onnx import (
+    AdaQuantConfig,
+    AdaRoundConfig,
     BFloat16Spec,
     BFP16Spec,
     CalibMethod,
+    CLEConfig,
     Int8Spec,
     Int16Spec,
+    ModelQuantizer,
+    QConfig,
     QLayerConfig,
     XInt8Spec,
 )

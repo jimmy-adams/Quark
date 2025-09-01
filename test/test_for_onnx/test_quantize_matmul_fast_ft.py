@@ -11,8 +11,7 @@ import torch
 import torch.nn as nn
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.onnx import ModelQuantizer
-from quark.onnx.quantization.config.config import Config
+from quark.onnx import Config, ModelQuantizer
 from quark.onnx.quantization.config.custom_config import XINT8_ADAROUND_CONFIG, XINT8_WEIGHTSONLY_ADAROUND_CONFIG
 from quark.shares.utils.testing_utils import use_temporary_directory
 

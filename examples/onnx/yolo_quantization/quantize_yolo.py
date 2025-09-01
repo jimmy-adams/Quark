@@ -20,11 +20,8 @@ from super_gradients.training.metrics import DetectionMetrics, DetectionMetrics_
 from super_gradients.training.models import YoloXPostPredictionCallback
 from super_gradients.training.models.detection_models.pp_yolo_e import PPYoloEPostPredictionCallback
 
-from quark.onnx import ModelQuantizer
+from quark.onnx import CLEConfig, ModelQuantizer, QConfig, QLayerConfig, XInt8Spec
 from quark.onnx.operators.custom_ops import get_library_path
-from quark.onnx.quantization.config.algorithm import CLEConfig
-from quark.onnx.quantization.config.config import QConfig
-from quark.onnx.quantization.config.spec import QLayerConfig, XInt8Spec
 
 
 class ImageDataReader:

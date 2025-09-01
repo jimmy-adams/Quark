@@ -7,10 +7,7 @@ Here is a simple example showing how to apply the QuaRot algorithm on an A8W8 (A
 
 .. code-block:: python
 
-    from quark.onnx import ModelQuantizer
-    from quark.onnx.quantization.config import QConfig
-    from quark.onnx.quantization.config.spec import QLayerConfig, UInt8Spec, Int8Spec
-    from quark.onnx.quantization.config.algorithm import QuarotConfig
+    from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, UInt8Spec, Int8Spec, QuarotConfig
 
     quant_config = QLayerConfig(activation=UInt8Spec(), weight=Int8Spec())
 

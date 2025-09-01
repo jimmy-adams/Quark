@@ -87,8 +87,7 @@ executed by custom operator named "BFPQuantizeDequantize", whose default attribu
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer, CalibrationMethod, ExtendedQuantFormat, ExtendedQuantType
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+   from quark.onnx import ModelQuantizer, CalibrationMethod, ExtendedQuantFormat, ExtendedQuantType, Config, QuantizationConfig
 
    # Build the configuration
    quant_config = QuantizationConfig(
@@ -242,8 +241,7 @@ how to use the L2 Norm metric to achieve automatic mixed precision:
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer, CalibrationMethod, QuantType, ExtendedQuantFormat, ExtendedQuantType
-   from quark.onnx.quantization.config.config import Config, QuantizationConfig
+   from quark.onnx import ModelQuantizer, CalibrationMethod, QuantType, ExtendedQuantFormat, ExtendedQuantType, Config, QuantizationConfig
 
    # Build the configuration
    quant_config = QuantizationConfig(
