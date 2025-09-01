@@ -223,7 +223,7 @@ jobs:
           exit 1
         fi
         echo "Uploading ${ARTIFACTORY_DIR}/${base_name} and ${ARTIFACTORY_DIR}/${zip_file}"
-        jf rt upload  --flat --recursive=false '*.zip' ${ARTIFACTORY_DIR}/
+        jf rt upload  --flat --recursive=false 'quark-local-copy/*.zip' ${ARTIFACTORY_DIR}/
         jf rt upload  --flat --recursive=false 'quark-local-copy/output_whl/*whl' ${ARTIFACTORY_DIR}/
   publish_docs:  # doc is compiled here because readthedocs.com doe not have access to source-code to use autoapi
     if: ${{ needs.parse_workflow_inputs.outputs.must_upload_wheel_only == 'false' && ! startsWith(needs.parse_workflow_inputs.outputs.must_use_branch_name, 'customer/') && ( startsWith(needs.parse_workflow_inputs.outputs.must_use_branch_name, 'release/') || github.ref_type == 'tag' )}}
