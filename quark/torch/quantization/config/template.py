@@ -506,7 +506,12 @@ class LLMTemplate:
         global_config = self._create_global_config(scheme)
 
         # Create config object
-        config = Config(global_quant_config=global_config, min_kv_scale=min_kv_scale, exclude=self.exclude_layers_name)
+        config = Config(
+            global_quant_config=global_config,
+            min_kv_scale=min_kv_scale,
+            exclude=self.exclude_layers_name,
+            kv_cache_group=self.kv_layers_name,
+        )
 
         # Apply algorithm if specified
         if algorithm:
