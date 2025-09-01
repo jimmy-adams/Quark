@@ -238,20 +238,6 @@ class TopologicalPathPlanner:
                 if current_aggregation in sorted_queue:
                     sorted_queue.remove(current_aggregation)
                     sorted_queue.insert(len(current_aggregation_inputs_checked), current_aggregation)
-            elif last_elem:  # follow last node
-                first_list = []
-                first_elems: dict[str, int] = {}
-                for last_elem_output in self.adjacency_list[last_elem]:
-                    # 1. is current_aggregation; 2. produce new 0 indegree node
-                    if last_elem_output in sorted_queue and (current_aggregation or candidate_times[last_elem_output]):
-                        first_list.append(last_elem_output)
-                        first_elems[last_elem_output] = candidate_times[last_elem_output]
-                if len(first_list):
-                    sorted_first_list = sorted(first_list, key=lambda x: first_elems[x], reverse=True)
-                    for first_elem in first_list:
-                        sorted_queue.remove(first_elem)
-                    sorted_queue = deque(list(sorted_first_list) + list(sorted_queue))
-
             return sorted_queue
 
         elif self.optimize_method == "PDI_first":
