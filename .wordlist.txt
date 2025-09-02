@@ -495,6 +495,7 @@ QuantizeFP
 QuantizeFP16
 QuantizeLinear
 quantizer
+quantizers
 Quantizers
 quantizes
 QuantLinear

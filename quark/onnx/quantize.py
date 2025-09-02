@@ -84,34 +84,14 @@ from .quant_utils import (
     skip_node_with_inf_tensor,
     update_tmp_dir,
 )
+from .quantizers import (
+    create_dynamic_quantizer,
+    create_matmul_nbits_quantizer,
+    create_static_quantizer,
+)
 from .quarot import rotation_transforms
 from .registry import NPUCnnRegistry, NPUTransformerRegistry, QDQRegistry, QLinearOpsRegistry
 from .smooth_quant import smooth_transforms
-
-if is_ort_version_below("1.18.0"):
-    from .cpu_quantizer import VitisQDQCPUQuantizer
-    from .onnx_quantizer import ONNXQuantizer, VitisONNXQuantizer
-    from .qdq_quantizer import (
-        QDQNPUTransformerQuantizer,
-        VitisBFPQuantizer,
-        VitisExtendedQuantizer,
-        VitisQDQNPUCNNQuantizer,
-        VitisQDQQuantizer,
-    )
-else:
-    from .quantizers.bfp_quantizer import VitisBFPQuantizer
-    from .quantizers.cpu_quantizer import VitisQDQCPUQuantizer  # type: ignore
-    from .quantizers.extended_quantizer import VitisExtendedQuantizer
-    from .quantizers.npu_cnn_quantizer import VitisQDQNPUCNNQuantizer
-    from .quantizers.npu_transformer_quantizer import QDQNPUTransformerQuantizer
-    from .quantizers.onnx_quantizer import ONNXQuantizer, VitisONNXQuantizer
-    from .quantizers.qdq_quantizer import VitisQDQQuantizer
-from .quantizers.matmul_nbits_quantizer import (
-    DefaultWeightOnlyQuantConfig,
-    GPTQWeightOnlyQuantConfig,
-    HQQWeightOnlyQuantConfig,
-    MatMulNBitsQuantizer,
-)
 
 logger = ScreenLogger(__name__)
 
@@ -397,8 +377,6 @@ def quantize_static(
         float_model = cache_onnx_model_and_infer_shapes(
             model_simp, cache_path, use_external_data_format, encrypt_algo, secret_key
         )
-
-    mode = QuantizationMode.QLinearOps
 
     quantize_fp16 = extra_options.get("QuantizeFP16", False)
     use_fp32_scale = extra_options.get("UseFP32Scale", quantize_fp16)
@@ -827,58 +805,7 @@ def quantize_static(
     )
 
     if extra_options.get("UseMatMulNBits", False):
-        matmul_nbits_quantize_dict = extra_options.get("MatMulNBitsParams", {})
-        assert isinstance(matmul_nbits_quantize_dict, dict), (
-            "The parameter 'MatMulNBitsParams' in extra_options must be a dict."
-        )
-        if "GroupSize" in matmul_nbits_quantize_dict:
-            matmul_nbits_group_size = matmul_nbits_quantize_dict["GroupSize"]
-        else:
-            matmul_nbits_group_size = 128
-        if "Symmetric" in matmul_nbits_quantize_dict:
-            matmul_nbits_symmetric = matmul_nbits_quantize_dict["Symmetric"]
-        else:
-            matmul_nbits_symmetric = True
-        if "Bits" in matmul_nbits_quantize_dict:
-            matmul_nbits_bits = matmul_nbits_quantize_dict["Bits"]
-        else:
-            matmul_nbits_bits = 4
-        if "AccuracyLevel" in matmul_nbits_quantize_dict:
-            matmul_nbits_accuracy_level = matmul_nbits_quantize_dict["AccuracyLevel"]
-        else:
-            matmul_nbits_accuracy_level = 0
-
-        algo_config: Union[DefaultWeightOnlyQuantConfig, GPTQWeightOnlyQuantConfig, HQQWeightOnlyQuantConfig, None] = (
-            None
-        )
-        if extra_options.get("MatMulNBitsParams", {}).get("Algorithm", "DEFAULT") == "GPTQ":
-            algo_config = GPTQWeightOnlyQuantConfig(
-                calibration_data_reader=cached_data_reader,
-                percdamp=extra_options.get("GPTQParams", {}).get("PercDamp", 0.01),
-                block_size=extra_options.get("GPTQParams", {}).get("BlockSize", 128),
-                actorder=extra_options.get("GPTQParams", {}).get("ActOrder", False),
-                mse=extra_options.get("GPTQParams", {}).get("MSE", False),
-                perchannel=extra_options.get("GPTQParams", {}).get("PerChannel", False),
-            )
-        elif extra_options.get("MatMulNBitsParams", {}).get("Algorithm", "DEFAULT") == "HQQ":
-            algo_config = HQQWeightOnlyQuantConfig(block_size=matmul_nbits_group_size, bits=matmul_nbits_bits)
-        else:
-            algo_config = DefaultWeightOnlyQuantConfig(
-                block_size=matmul_nbits_group_size,
-                is_symmetric=matmul_nbits_symmetric,
-                bits=matmul_nbits_bits,
-                accuracy_level=matmul_nbits_accuracy_level,
-            )
-
-        quantizer = MatMulNBitsQuantizer(
-            float_model,
-            matmul_nbits_group_size,
-            matmul_nbits_symmetric,
-            matmul_nbits_bits,
-            accuracy_level=matmul_nbits_accuracy_level,
-            algo_config=algo_config,
-            extra_options=extra_options,
-        )
+        quantizer = create_matmul_nbits_quantizer(float_model, cached_data_reader, extra_options)
         quantizer.quantize_model()
         quant_model = quantizer.model.model
         float_model = topo_model.model
@@ -927,164 +854,23 @@ def quantize_static(
         calibrate_method = Int16Method.MinMax
 
     if not extra_options.get("UseMatMulNBits", False):
-        # BFP and MX quantization don't need calibration, so they are not sensitive to calibration method
-        if weight_type == activation_type and weight_type in [ExtendedQuantType.QBFP, ExtendedQuantType.QMX]:
-            quantizer = VitisBFPQuantizer(
-                float_model,
-                per_channel,
-                reduce_range,
-                mode,
-                True,
-                weight_type,
-                activation_type,
-                tensors_range,
-                nodes_to_quantize,
-                nodes_to_exclude,
-                op_types_to_quantize,
-                calibrate_method,
-                quantized_tensor_type,
-                extra_options,
-            )
-        elif (calibrate_method in CalibrationMethod) or (calibrate_method in LayerWiseMethod):
-            if quant_format is QuantFormat.QOperator:
-                quantizer = ONNXQuantizer(
-                    float_model,
-                    per_channel,
-                    reduce_range,
-                    mode,
-                    True,  # static
-                    weight_type,
-                    activation_type,
-                    tensors_range,
-                    nodes_to_quantize,
-                    nodes_to_exclude,
-                    op_types_to_quantize,
-                    extra_options,
-                )
-            elif quant_format is QuantFormat.QDQ:
-                if not enable_npu_transformer:
-                    quantizer = VitisQDQCPUQuantizer(
-                        float_model,
-                        per_channel,
-                        reduce_range,
-                        mode,
-                        True,  # static
-                        weight_type,
-                        activation_type,
-                        tensors_range,
-                        nodes_to_quantize,
-                        nodes_to_exclude,
-                        op_types_to_quantize,
-                        calibrate_method,
-                        quantized_tensor_type,
-                        extra_options,
-                    )
-                else:
-                    quantizer = QDQNPUTransformerQuantizer(
-                        float_model,
-                        per_channel,
-                        reduce_range,
-                        mode,
-                        True,  # static
-                        weight_type,
-                        activation_type,
-                        tensors_range,
-                        nodes_to_quantize,
-                        nodes_to_exclude,
-                        op_types_to_quantize,
-                        extra_options,
-                    )
-            elif quant_format is ExtendedQuantFormat.QDQ:
-                quantizer = VitisExtendedQuantizer(
-                    float_model,
-                    per_channel,
-                    reduce_range,
-                    mode,
-                    True,
-                    weight_type,
-                    activation_type,
-                    tensors_range,
-                    nodes_to_quantize,
-                    nodes_to_exclude,
-                    op_types_to_quantize,
-                    calibrate_method,
-                    quantized_tensor_type,
-                    extra_options,
-                )
-            else:
-                raise ValueError("No corresponding quantizer for this set of arguments.")
-        elif calibrate_method in PowerOfTwoMethod or calibrate_method in Int16Method:
-            if quant_format is QuantFormat.QOperator:
-                quantizer = VitisONNXQuantizer(
-                    float_model,
-                    per_channel,
-                    reduce_range,
-                    mode,
-                    True,
-                    weight_type,
-                    activation_type,
-                    tensors_range,
-                    nodes_to_quantize,
-                    nodes_to_exclude,
-                    op_types_to_quantize,
-                    calibrate_method,
-                    quantized_tensor_type,
-                    extra_options,
-                )
-            elif quant_format is QuantFormat.QDQ:
-                if not enable_npu_cnn:
-                    quantizer = VitisQDQQuantizer(
-                        float_model,
-                        per_channel,
-                        reduce_range,
-                        mode,
-                        True,
-                        weight_type,
-                        activation_type,
-                        tensors_range,
-                        nodes_to_quantize,
-                        nodes_to_exclude,
-                        op_types_to_quantize,
-                        calibrate_method,
-                        quantized_tensor_type,
-                        extra_options,
-                    )
-                else:
-                    quantizer = VitisQDQNPUCNNQuantizer(
-                        float_model,
-                        per_channel,
-                        reduce_range,
-                        mode,
-                        True,
-                        weight_type,
-                        activation_type,
-                        tensors_range,
-                        nodes_to_quantize,
-                        nodes_to_exclude,
-                        op_types_to_quantize,
-                        calibrate_method,
-                        quantized_tensor_type,
-                        extra_options,
-                    )
-            elif quant_format is ExtendedQuantFormat.QDQ:
-                quantizer = VitisExtendedQuantizer(
-                    float_model,
-                    per_channel,
-                    reduce_range,
-                    mode,
-                    True,
-                    weight_type,
-                    activation_type,
-                    tensors_range,
-                    nodes_to_quantize,
-                    nodes_to_exclude,
-                    op_types_to_quantize,
-                    calibrate_method,
-                    quantized_tensor_type,
-                    extra_options,
-                )
-            else:
-                raise ValueError("No corresponding quantizer for this set of arguments.")
+        quantizer = create_static_quantizer(
+            float_model,
+            tensors_range,
+            per_channel,
+            reduce_range,
+            weight_type,
+            activation_type,
+            enable_npu_cnn,
+            enable_npu_transformer,
+            quant_format,
+            calibrate_method,
+            nodes_to_quantize,
+            nodes_to_exclude,
+            op_types_to_quantize,
+            quantized_tensor_type,
+            extra_options,
+        )
         quantizer.quantize_model()
 
         if extra_options.get("RemoveQDQMulAdd", False):
@@ -1299,8 +1085,6 @@ def quantize_dynamic(
     nodes_to_quantize = nodes_to_quantize or []
     op_types_to_quantize = op_types_to_quantize or []
 
-    mode = QuantizationMode.IntegerOps
-
     float_model: onnx.ModelProto = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
     quant_model: onnx.ModelProto = onnx.ModelProto()  # the quantized model
 
@@ -1354,21 +1138,17 @@ def quantize_dynamic(
     if "MatMulConstBOnly" not in extra_options:
         extra_options["MatMulConstBOnly"] = True
 
-    quantizer = ONNXQuantizer(
+    quantizer = create_dynamic_quantizer(
         float_model,
         per_channel,
         reduce_range,
-        mode,
-        False,  # static
         weight_type,
-        QuantType.QUInt8,  # dynamic activation only supports uint8
-        None,
+        QuantType.QUInt8,
         nodes_to_quantize,
         nodes_to_exclude,
         op_types_to_quantize,
         extra_options,
     )
-
     quantizer.quantize_model()
     quant_model = quantizer.model.model
 

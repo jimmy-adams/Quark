@@ -53,12 +53,12 @@ from ..quant_utils import (
 from ..refine import align_quantize_info
 from ..registry import CreateNPUCnnQDQQuantizer
 from ..simulate_dpu import simulate_transforms
-from .qdq_quantizer import VitisQDQQuantizer
+from .qdq_quantizer import BaseExtendedQDQQuantizer
 
 logger = ScreenLogger(__name__)
 
 
-class VitisExtendedQuantizer(VitisQDQQuantizer):
+class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
     def __init__(
         self,
         model: ModelProto,
@@ -77,7 +77,7 @@ class VitisExtendedQuantizer(VitisQDQQuantizer):
         extra_options: dict[str, Any] | None = None,
     ):
         self.calibrate_method = calibrate_method
-        VitisQDQQuantizer.__init__(
+        BaseExtendedQDQQuantizer.__init__(
             self,
             model,
             per_channel,

@@ -29,7 +29,7 @@ from .qdq_quantizer import QDQQuantizer
 logger = ScreenLogger(__name__)
 
 
-class QDQNPUTransformerQuantizer(QDQQuantizer):
+class TransformerQDQQuantizer(QDQQuantizer):
     def __init__(
         self,
         model: ModelProto,

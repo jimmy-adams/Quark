@@ -38,12 +38,12 @@ from ..quant_utils import (
     remove_nodes,
 )
 from ..registry import CreateQDQQuantizer
-from .qdq_quantizer import VitisQDQQuantizer
+from .qdq_quantizer import BaseExtendedQDQQuantizer
 
 logger = ScreenLogger(__name__)
 
 
-class VitisBFPQuantizer(VitisQDQQuantizer):
+class BFPQDQQuantizer(BaseExtendedQDQQuantizer):
     def __init__(
         self,
         model: ModelProto,
@@ -61,7 +61,8 @@ class VitisBFPQuantizer(VitisQDQQuantizer):
         quantized_tensor_type: dict[Any, Any] = {},
         extra_options: dict[str, Any] | None = None,
     ):
-        super().__init__(
+        BaseExtendedQDQQuantizer.__init__(
+            self,
             model,
             per_channel,
             reduce_range,

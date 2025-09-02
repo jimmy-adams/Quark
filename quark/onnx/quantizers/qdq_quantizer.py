@@ -72,6 +72,24 @@ logger = ScreenLogger(__name__)
 
 
 class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
+    """
+    This class inerites from the official onnxruntime QDQQuantizer and makes quantization
+    pipelines more flexible while retaining full compatibility with the base class.
+
+    :param onnx.ModelProto model: ONNX model to calibrate.
+    :param bool per_channel: Quantize weights per channel.
+    :param bool reduce_range: Quantize weights with 7-bits. It may improve the accuracy for some models running on non-VNNI machine, especially for per-channel mode.
+    :param QuantizationMode mode: Quantization mode, the default is QuantizationMode.QLinearOps.
+    :param bool static: The flag of static quantization.
+    :param QuantType weight_type: The quantization type of weight.
+    :param QuantType activation_type: The quantization type of activation.
+    :param TensorsData tensors_range: Data range for all quantizing tensors.
+    :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
+    :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
+    :param list[str] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
+    :param Optional[dict[str, Any]] extra_options: Extra options for the quantizer.
+    """
+
     def __init__(
         self,
         model: ModelProto,
@@ -433,7 +451,28 @@ class QDQQuantizer(OrtQDQQuantizer):  # type: ignore
         return q_weight_name, zp_name, scale_name
 
 
-class VitisQDQQuantizer(OrtQDQQuantizer):  # type: ignore
+class BaseExtendedQDQQuantizer(OrtQDQQuantizer):  # type: ignore
+    """
+    This class inerites from the official onnxruntime QDQQuantizer and expand the QDQ quantization
+    to support for power-of-2 scale and other advanced features. Several classes inherit it to
+    support more quantization types.
+
+    :param onnx.ModelProto model: ONNX model to calibrate.
+    :param bool per_channel: Quantize weights per channel.
+    :param bool reduce_range: Quantize weights with 7-bits. It may improve the accuracy for some models running on non-VNNI machine, especially for per-channel mode.
+    :param QuantizationMode mode: Quantization mode, the default is QuantizationMode.QLinearOps.
+    :param bool static: The flag of static quantization.
+    :param QuantType weight_type: The quantization type of weight.
+    :param QuantType activation_type: The quantization type of activation.
+    :param TensorsData tensors_range: Data range for all quantizing tensors.
+    :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
+    :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
+    :param list[str] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
+    :param CalibrationMethod calibrate_method: Calibration method to use.
+    :param dict[Any, QuantType] quantized_tensor_type: Specify the quantization data type for a specific tensor. It's used for tensor-wise mixed precision quantization.
+    :param Optional[dict[str, Any]] extra_options: Extra options for the quantizer.
+    """
+
     def __init__(
         self,
         model: ModelProto,

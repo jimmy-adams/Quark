@@ -40,12 +40,12 @@ from ..quant_utils import (
 from ..refine import adjust_quantize_info
 from ..registry import CreateNPUCnnQDQQuantizer
 from ..simulate_dpu import simulate_transforms
-from .qdq_quantizer import VitisQDQQuantizer
+from .qdq_quantizer import BaseExtendedQDQQuantizer
 
 logger = ScreenLogger(__name__)
 
 
-class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
+class XINT8QDQQuantizer(BaseExtendedQDQQuantizer):
     @log_errors
     def __init__(
         self,
@@ -67,7 +67,7 @@ class VitisQDQNPUCNNQuantizer(VitisQDQQuantizer):
         self.calibrate_method = calibrate_method
         self.model = ONNXModel(model)
         self.nodes_to_exclude = nodes_to_exclude
-        VitisQDQQuantizer.__init__(
+        BaseExtendedQDQQuantizer.__init__(
             self,
             model,
             False,

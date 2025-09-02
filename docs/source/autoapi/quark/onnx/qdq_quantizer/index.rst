@@ -1,6 +1,6 @@
 QDQ quantizer
 =============
 
-.. automodule:: quark.onnx.qdq_quantizer
+.. automodule:: quark.onnx.quantizers.qdq_quantizer
    :members:
    :member-order: bysource

@@ -1,0 +1,366 @@
+#
+# Modifications copyright(c) 2025 Advanced Micro Devices,Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+# -------------------------------------------------------------------------
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License. See License.txt in the project root for
+# license information.
+# --------------------------------------------------------------------------
+from typing import Any, Dict, List, Optional, Union
+
+import onnx
+from onnxruntime.quantization.calibrate import (
+    CalibrationDataReader,
+    CalibrationMethod,
+    TensorsData,
+)
+from onnxruntime.quantization.quant_utils import (
+    QuantFormat,
+    QuantizationMode,
+    QuantType,
+)
+
+from quark.onnx.calibration import Int16Method, LayerWiseMethod, PowerOfTwoMethod
+from quark.onnx.quant_utils import ExtendedQuantFormat, ExtendedQuantType
+from quark.shares.utils.log import ScreenLogger, log_errors
+
+from .bfp_quantizer import BFPQDQQuantizer
+from .extended_quantizer import ExtendedQDQQuantizer
+from .matmul_nbits_quantizer import (
+    DefaultWeightOnlyQuantConfig,
+    GPTQWeightOnlyQuantConfig,
+    HQQWeightOnlyQuantConfig,
+    MatMulNBitsQuantizer,
+)
+from .npu_cnn_quantizer import XINT8QDQQuantizer
+from .npu_transformer_quantizer import TransformerQDQQuantizer
+from .onnx_quantizer import ExtendedONNXQuantizer, ONNXQuantizer
+from .qdq_quantizer import BaseExtendedQDQQuantizer
+
+logger = ScreenLogger(__name__)
+
+
+@log_errors
+def create_matmul_nbits_quantizer(
+    float_model: onnx.ModelProto,
+    data_reader: CalibrationDataReader,
+    extra_options: dict[str, Any] = {},
+) -> Any:
+    """
+    This is an interface function used for static quantization with matmul nbits.
+
+    :param onnx.ModelProto float_model: ONNX model to calibrate.
+    :param CalibrationDataReader data_reader: Data reader for model quantization.
+    :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
+
+    :return: The quantizer instance.
+    """
+    matmul_nbits_quantize_dict = extra_options.get("MatMulNBitsParams", {})
+    assert isinstance(matmul_nbits_quantize_dict, dict), (
+        "The parameter 'MatMulNBitsParams' in extra_options must be a dict."
+    )
+
+    if "GroupSize" in matmul_nbits_quantize_dict:
+        matmul_nbits_group_size = matmul_nbits_quantize_dict["GroupSize"]
+    else:
+        matmul_nbits_group_size = 128
+
+    if "Symmetric" in matmul_nbits_quantize_dict:
+        matmul_nbits_symmetric = matmul_nbits_quantize_dict["Symmetric"]
+    else:
+        matmul_nbits_symmetric = True
+
+    if "Bits" in matmul_nbits_quantize_dict:
+        matmul_nbits_bits = matmul_nbits_quantize_dict["Bits"]
+    else:
+        matmul_nbits_bits = 4
+
+    if "AccuracyLevel" in matmul_nbits_quantize_dict:
+        matmul_nbits_accuracy_level = matmul_nbits_quantize_dict["AccuracyLevel"]
+    else:
+        matmul_nbits_accuracy_level = 0
+
+    algo_config: Union[DefaultWeightOnlyQuantConfig, GPTQWeightOnlyQuantConfig, HQQWeightOnlyQuantConfig, None] = None
+
+    if extra_options.get("MatMulNBitsParams", {}).get("Algorithm", "DEFAULT") == "GPTQ":
+        algo_config = GPTQWeightOnlyQuantConfig(
+            calibration_data_reader=data_reader,
+            percdamp=extra_options.get("GPTQParams", {}).get("PercDamp", 0.01),
+            block_size=extra_options.get("GPTQParams", {}).get("BlockSize", 128),
+            actorder=extra_options.get("GPTQParams", {}).get("ActOrder", False),
+            mse=extra_options.get("GPTQParams", {}).get("MSE", False),
+            perchannel=extra_options.get("GPTQParams", {}).get("PerChannel", False),
+        )
+    elif extra_options.get("MatMulNBitsParams", {}).get("Algorithm", "DEFAULT") == "HQQ":
+        algo_config = HQQWeightOnlyQuantConfig(
+            block_size=matmul_nbits_group_size,
+            bits=matmul_nbits_bits,
+        )
+    else:
+        algo_config = DefaultWeightOnlyQuantConfig(
+            block_size=matmul_nbits_group_size,
+            is_symmetric=matmul_nbits_symmetric,
+            bits=matmul_nbits_bits,
+            accuracy_level=matmul_nbits_accuracy_level,
+        )
+
+    return MatMulNBitsQuantizer(
+        float_model,
+        matmul_nbits_group_size,
+        matmul_nbits_symmetric,
+        matmul_nbits_bits,
+        accuracy_level=matmul_nbits_accuracy_level,
+        algo_config=algo_config,
+        extra_options=extra_options,
+    )
+
+
+@log_errors
+def create_static_quantizer(
+    float_model: onnx.ModelProto,
+    tensors_range: TensorsData,
+    per_channel: bool = False,
+    reduce_range: bool = False,
+    weight_type: QuantType = QuantType.QInt8,
+    activation_type: QuantType = QuantType.QInt8,
+    enable_npu_cnn: bool = False,
+    enable_npu_transformer: bool = False,
+    quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ,
+    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
+    nodes_to_quantize: list[str] = [],
+    nodes_to_exclude: list[str] = [],
+    op_types_to_quantize: list[str] | None = None,
+    quantized_tensor_type: dict[str, Any] = {},
+    extra_options: dict[str, Any] = {},
+) -> Any:
+    """
+    This is an interface function used for static quantization with matmul nbits.
+
+    :param onnx.ModelProto float_model: ONNX model to calibrate.
+    :param TensorsData tensors_range: Data range for all quantizing tensors.
+    :param bool per_channel: Quantize weights per channel.
+    :param bool reduce_range: Quantize weights with 7-bits. It may improve the accuracy for some models running on non-VNNI machine, especially for per-channel mode.
+    :param QuantType weight_type: The quantization type of weight. Default is QuantType.QInt8.
+    :param QuantType activation_type: The quantization type of activation. Default is QuantType.QInt8.
+    :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use.
+    :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
+    :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
+    :param Optional[Sequence[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
+    :param Dict[str, Any] quantized_tensor_type: Assign quantization types to specific tensors. It's used to mixed precision quantization.
+    :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
+
+    :return: The quantizer instance.
+    """
+
+    mode = QuantizationMode.QLinearOps
+    static = True
+
+    if weight_type == activation_type and weight_type in [ExtendedQuantType.QBFP, ExtendedQuantType.QMX]:
+        return BFPQDQQuantizer(
+            float_model,
+            per_channel,
+            reduce_range,
+            mode,
+            static,
+            weight_type,
+            activation_type,
+            tensors_range,
+            nodes_to_quantize,
+            nodes_to_exclude,
+            op_types_to_quantize,
+            calibrate_method,
+            quantized_tensor_type,
+            extra_options,
+        )
+    elif (calibrate_method in CalibrationMethod) or (calibrate_method in LayerWiseMethod):
+        if quant_format is QuantFormat.QOperator:
+            return ONNXQuantizer(
+                float_model,
+                per_channel,
+                reduce_range,
+                mode,
+                static,
+                weight_type,
+                activation_type,
+                tensors_range,
+                nodes_to_quantize,
+                nodes_to_exclude,
+                op_types_to_quantize,
+                extra_options,
+            )
+        elif quant_format is QuantFormat.QDQ:
+            if enable_npu_transformer:
+                return TransformerQDQQuantizer(
+                    float_model,
+                    per_channel,
+                    reduce_range,
+                    mode,
+                    static,
+                    weight_type,
+                    activation_type,
+                    tensors_range,
+                    nodes_to_quantize,
+                    nodes_to_exclude,
+                    op_types_to_quantize,
+                    extra_options,
+                )
+            else:
+                return BaseExtendedQDQQuantizer(
+                    float_model,
+                    per_channel,
+                    reduce_range,
+                    mode,
+                    static,
+                    weight_type,
+                    activation_type,
+                    tensors_range,
+                    nodes_to_quantize,
+                    nodes_to_exclude,
+                    op_types_to_quantize,
+                    calibrate_method,
+                    quantized_tensor_type,
+                    extra_options,
+                )
+        elif quant_format is ExtendedQuantFormat.QDQ:
+            return ExtendedQDQQuantizer(
+                float_model,
+                per_channel,
+                reduce_range,
+                mode,
+                static,
+                weight_type,
+                activation_type,
+                tensors_range,
+                nodes_to_quantize,
+                nodes_to_exclude,
+                op_types_to_quantize,
+                calibrate_method,
+                quantized_tensor_type,
+                extra_options,
+            )
+        else:
+            raise ValueError("No corresponding quantizer for this set of arguments.")
+    elif calibrate_method in PowerOfTwoMethod or calibrate_method in Int16Method:
+        if quant_format is QuantFormat.QOperator:
+            return ExtendedONNXQuantizer(
+                float_model,
+                per_channel,
+                reduce_range,
+                mode,
+                static,
+                weight_type,
+                activation_type,
+                tensors_range,
+                nodes_to_quantize,
+                nodes_to_exclude,
+                op_types_to_quantize,
+                calibrate_method,
+                quantized_tensor_type,
+                extra_options,
+            )
+        elif quant_format is QuantFormat.QDQ:
+            if enable_npu_cnn:
+                return XINT8QDQQuantizer(
+                    float_model,
+                    per_channel,
+                    reduce_range,
+                    mode,
+                    static,
+                    weight_type,
+                    activation_type,
+                    tensors_range,
+                    nodes_to_quantize,
+                    nodes_to_exclude,
+                    op_types_to_quantize,
+                    calibrate_method,
+                    quantized_tensor_type,
+                    extra_options,
+                )
+            else:
+                return BaseExtendedQDQQuantizer(
+                    float_model,
+                    per_channel,
+                    reduce_range,
+                    mode,
+                    static,
+                    weight_type,
+                    activation_type,
+                    tensors_range,
+                    nodes_to_quantize,
+                    nodes_to_exclude,
+                    op_types_to_quantize,
+                    calibrate_method,
+                    quantized_tensor_type,
+                    extra_options,
+                )
+        elif quant_format is ExtendedQuantFormat.QDQ:
+            return ExtendedQDQQuantizer(
+                float_model,
+                per_channel,
+                reduce_range,
+                mode,
+                static,
+                weight_type,
+                activation_type,
+                tensors_range,
+                nodes_to_quantize,
+                nodes_to_exclude,
+                op_types_to_quantize,
+                calibrate_method,
+                quantized_tensor_type,
+                extra_options,
+            )
+        else:
+            raise ValueError("No corresponding quantizer for this set of arguments.")
+
+
+@log_errors
+def create_dynamic_quantizer(
+    float_model: onnx.ModelProto,
+    per_channel: bool = False,
+    reduce_range: bool = False,
+    weight_type: QuantType = QuantType.QInt8,
+    activation_type: QuantType = QuantType.QUInt8,
+    nodes_to_quantize: list[str] = [],
+    nodes_to_exclude: list[str] = [],
+    op_types_to_quantize: list[str] | None = None,
+    extra_options: dict[str, Any] = {},
+) -> Any:
+    """
+    This is an interface function used for static quantization with matmul nbits.
+
+    :param onnx.ModelProto float_model: ONNX model to calibrate.
+    :param bool per_channel: Quantize weights per channel.
+    :param bool reduce_range: Quantize weights with 7-bits. It may improve the accuracy for some models running on non-VNNI machine, especially for per-channel mode.
+    :param QuantType weight_type: The quantization type of weight. Default is QuantType.QInt8.
+    :param QuantType activation_type: The quantization type of activation. Default is QuantType.QUInt8.
+    :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use.
+    :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
+    :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
+    :param Optional[Sequence[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
+    :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
+
+    :return: The quantizer instance.
+    """
+
+    mode = QuantizationMode.IntegerOps
+    static = False
+
+    if activation_type is not QuantType.QUInt8:
+        logger.warning("The activation type of dynamic quantization only supports QUInt8.")
+
+    return ONNXQuantizer(
+        float_model,
+        per_channel,
+        reduce_range,
+        mode,
+        static,
+        weight_type,
+        QuantType.QUInt8,
+        None,
+        nodes_to_quantize,
+        nodes_to_exclude,
+        op_types_to_quantize,
+        extra_options,
+    )
