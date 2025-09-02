@@ -40,12 +40,14 @@ class LMEvalModelWrapper(HFLM):
         import_model_dir: str | None = "",
         model_reload: bool | None = False,
         dtype: Union[str, torch.dtype] | None = "auto",
+        trust_remote_code: bool | None = False,
         **kwargs,
     ) -> None:
         self.import_file_format = import_file_format
         self.import_model_dir = import_model_dir
         self.model_reload = model_reload
         self.pretrained = pretrained
+        self.trust_remote_code = trust_remote_code
 
         super().__init__(pretrained=pretrained, dtype=dtype, **kwargs)
 
@@ -80,7 +82,7 @@ class LMEvalModelWrapper(HFLM):
         )
 
         self._model = self.AUTO_MODEL_CLASS.from_pretrained(
-            self.pretrained, torch_dtype="auto", trust_remote_code=True, **model_kwargs
+            self.pretrained, torch_dtype="auto", trust_remote_code=self.trust_remote_code, **model_kwargs
         )
         if dtype != "auto":
             self._model = self._model.to(get_dtype(dtype))
@@ -100,7 +102,7 @@ class LMEvalModelWrapper(HFLM):
 
         if self.import_file_format == "onnx_format":
             self.session = InferenceSession(self.import_model_dir + "/model.onnx", providers=["CPUExecutionProvider"])
-            self.config_ = AutoConfig.from_pretrained(self.pretrained, trust_remote_code=True)
+            self.config_ = AutoConfig.from_pretrained(self.pretrained, trust_remote_code=self.trust_remote_code)
             # also parse the genai config file
             with open(self.import_model_dir + "/genai_config.json") as f:
                 self.genai_config = json.load(f)

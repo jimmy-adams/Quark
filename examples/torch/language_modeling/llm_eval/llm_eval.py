@@ -312,21 +312,6 @@ def setup_parser_with_modelopt_args():
         default="default",
         choices=["default", "psu_prompt", "psu_prompt_eos_stop"],
     )
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument(
-        "--trust_remote_code",
-        action="store_true",
-        dest="trust_remote_code",
-        help="Enable execution of custom model code from the Hub (use only with repositories you fully trust).",
-    )
-    group.add_argument(
-        "--no_trust_remote_code",
-        action="store_false",
-        dest="trust_remote_code",
-        help="Disable execution of custom model code from the Hub (safer, recommended if unsure).",
-    )
-    parser.set_defaults(trust_remote_code=True)
-
     return parser
 
 
@@ -413,6 +398,7 @@ if __name__ == "__main__":
                         "import_model_dir": args.import_model_dir,
                         "device": args.device,
                         "parallelize": args.multi_gpu,
+                        "trust_remote_code": args.trust_remote_code,
                     }
                 )
                 model_obj = custom_lm_eval_harness.LMEvalModelWrapper(**model_args)
