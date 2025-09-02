@@ -16,7 +16,7 @@ from onnxruntime.quantization.quant_utils import QuantType
 from quark.onnx.quant_utils import get_memory_usage
 from quark.shares.utils.log import ScreenLogger, log_errors
 
-from .calibrators import create_calibrators
+from .calibrators import calibrate_model
 from .data_readers import CachedDataReader
 from .methods import LayerWiseMethod, PowerOfTwoMethod
 
@@ -82,7 +82,7 @@ def run_calibration(
 
     tensors_range: TensorsData | None = None
     try:
-        tensors_range = create_calibrators(
+        tensors_range = calibrate_model(
             model_input,
             calib_data_reader,
             op_types_to_calibrate,
@@ -100,7 +100,8 @@ def run_calibration(
         if calibrate_method == PowerOfTwoMethod.MinMSE and calib_extra_options.get("optimize_mem", True):
             logger.warning("Will automatically set the 'CalibOptimizeMem' to False and retry.")
             calib_extra_options["optimize_mem"] = False
-            tensors_range = create_calibrators(
+            calib_data_reader.reset_iter()
+            tensors_range = calibrate_model(
                 model_input,
                 calib_data_reader,
                 op_types_to_calibrate,
@@ -123,7 +124,8 @@ def run_calibration(
             logger.warning(
                 "Will automatically set the 'calibrate_method' to NonOverflow with minimal resource requirement and retry."
             )
-            tensors_range = create_calibrators(
+            calib_data_reader.reset_iter()
+            tensors_range = calibrate_model(
                 model_input,
                 calib_data_reader,
                 op_types_to_calibrate,
@@ -137,12 +139,14 @@ def run_calibration(
         elif calibrate_method in (
             CalibrationMethod.Percentile,
             CalibrationMethod.Entropy,
+            CalibrationMethod.Distribution,
             LayerWiseMethod.LayerWisePercentile,
         ):
             logger.warning(
                 "Will automatically set the 'calibrate_method' to MinMax with minimal resource requirement and retry."
             )
-            tensors_range = create_calibrators(
+            calib_data_reader.reset_iter()
+            tensors_range = calibrate_model(
                 model_input,
                 calib_data_reader,
                 op_types_to_calibrate,
@@ -161,7 +165,8 @@ def run_calibration(
 
         if isinstance(execution_providers, list) and "CPUExecutionProvider" not in execution_providers:
             logger.warning("Will automatically set the executiion provider to CPU and retry.")
-            tensors_range = create_calibrators(
+            calib_data_reader.reset_iter()
+            tensors_range = calibrate_model(
                 model_input,
                 calib_data_reader,
                 op_types_to_calibrate,

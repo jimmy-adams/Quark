@@ -1028,7 +1028,7 @@ def create_calibrator_float_scale(
     raise ValueError(f"Unsupported calibration method {calibrate_method}")
 
 
-def create_calibrators(
+def calibrate_model(
     model_input: Union[str, Path, onnx.ModelProto],
     calib_data_reader: CalibrationDataReader,
     op_types_to_calibrate: Sequence[str] | None = None,
@@ -1040,7 +1040,7 @@ def create_calibrators(
     calib_extra_options: dict[str, Any] = {},
 ) -> TensorsData:
     """
-    The interface function for creating various calibrators.
+    Calling the calibrator to calibrate activation tensors.
 
     :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
     :param CalibrationDataReader data_reader: Data reader for model calibration.
