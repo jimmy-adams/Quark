@@ -150,10 +150,8 @@ void SSMlpKernel::Compute(OrtKernelContext* context) {
       // always does data conversion of float16 ->bfloat16
       // NOTE: eventually do fallback by setting to !gpu_path && !npu_path
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
-      if constexpr (cpu_path) {
-        // cpu_op_.Invoke(context, inputs.data(), input_num, outputs.data(),
-        // output_num);
-      }
+      cpu_op_.Invoke(context, inputs.data(), input_num, outputs.data(),
+                     output_num);
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
       break;
     }

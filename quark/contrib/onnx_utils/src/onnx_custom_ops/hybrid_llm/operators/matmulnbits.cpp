@@ -47,6 +47,7 @@ MatMulNBitsKernel::MatMulNBitsKernel(
   n_ = getAttribute<int64_t>("N");
 
   const auto input_count = kernel_info.GetInputCount();
+  const auto output_count = kernel_info.GetOutputCount();
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
   const std::string domain = "com.microsoft";
@@ -56,9 +57,10 @@ MatMulNBitsKernel::MatMulNBitsKernel(
   std::array<const char*, type_constraint_count> type_constraint_names = {
     "T1", "T2", "T3", "T4"};
   std::array<ONNXTensorElementDataType, type_constraint_count>
-    type_constraint_values = {
-      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8,
-      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32};
+    type_constraint_values = {ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16,
+                              ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8,
+                              ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8,
+                              ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32};
 
   constexpr size_t attr_count = 5;
   std::vector<Ort::OpAttr> attrs;
@@ -157,15 +159,10 @@ void MatMulNBitsKernel::Compute(OrtKernelContext* context) {
     zero_points = ctx.GetInput(3);  // zero points - uint8/int32/fp16/fp32
   }
 
-  Ort::ConstValue g_idx;
-  if (gpu_input_num > 4) {
-    g_idx = ctx.GetInput(4);  // group index tensor - int32
-  }
-
   Ort::ConstValue bias;
-  if (gpu_input_num > 5) {
+  if (gpu_input_num > 4) {
     // bias to add to result, should match activation (fp16/32)
-    bias = ctx.GetInput(5);
+    bias = ctx.GetInput(4);
   }
   // this will be [batch_size, sequence_length, K (op attribute)]
   dimensions.at(2) = n_;
@@ -176,11 +173,12 @@ void MatMulNBitsKernel::Compute(OrtKernelContext* context) {
   if (gpu_input_num > 3) {
     inputs.push_back(zero_points);
   }
+
+  // g_idx input has to be set to nullptr. For more details refer documentation
+  // https://github.com/microsoft/onnxruntime/blob/main/docs/ContribOperators.md#commicrosoftmatmulnbits
+  inputs.push_back(nullptr);
+
   if (gpu_input_num > 4) {
-    // if(g_idx.GetTensorTypeAndShapeInfo().GetShape()[0] != 0)
-    inputs.push_back(g_idx);
-  }
-  if (gpu_input_num > 5) {
     inputs.push_back(bias);
   }
   OrtValue* outputs[1] = {output_0};
@@ -189,16 +187,13 @@ void MatMulNBitsKernel::Compute(OrtKernelContext* context) {
   // assumes input is float16, and current NPU implementation
   // always does data conversion of float16 ->bfloat16
   // NOTE: eventually do fallback by setting to !gpu_path && !npu_path
-  constexpr bool cpu_path = false;
 
   auto backend = getBackend(ctx);
 
   switch (backend) {
     case Backend::Cpu: {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
-      if constexpr (cpu_path) {
-        cpu_op_.Invoke(context, inputs.data(), input_num, outputs, output_num);
-      }
+      cpu_op_.Invoke(context, inputs.data(), input_num, outputs, output_num);
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
       break;
     }

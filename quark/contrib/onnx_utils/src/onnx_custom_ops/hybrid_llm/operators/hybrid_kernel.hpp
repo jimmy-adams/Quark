@@ -83,7 +83,11 @@ class HybridKernel {
 
   bool with_custom_allocator_ = false;
 
-  // by default, use prefill on NPU and token on GPU, if available
+#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
+  Backend prefill_backend_ = Backend::Cpu;
+  Backend token_backend_ = Backend::Cpu;
+#else
+// by default, use prefill on NPU and token on GPU, if available
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
   Backend prefill_backend_ = Backend::Npu;
 #else
@@ -94,6 +98,8 @@ class HybridKernel {
 #else
   Backend token_backend_ = Backend::Npu;
 #endif
+#endif
+
   bool disable_npu_ops_ = false;
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU

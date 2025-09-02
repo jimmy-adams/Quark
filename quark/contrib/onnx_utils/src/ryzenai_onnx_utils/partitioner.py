@@ -208,6 +208,9 @@ def replace(
     matcher = ryzenai_onnx_utils.matcher.Matcher(pattern, onnx_matcher_quiet)
 
     max_to_replace = None
+    # Setting max_to_replace value applies to every pass, including cast passes which can cause inconsistency, filter using pass_name to narrow down the scope
+    # Eg: if pass_name == "hybrid_llm_matmulnbits" or pass_name == "hybrid_llm_add_npu_weights":
+    #    max_to_replace = 17
 
     # Use a specific policy to build new subgraphs and replace matching subgraphs.
     replaced_num = matcher.replace(extractor, replacement, pass_id, params, max_to_replace)

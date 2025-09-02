@@ -24,7 +24,7 @@ CastKernel::CastKernel(
   std::cout << "CPU Path: CastKernel custom op\n";
   to_attr_ = kernel_info.GetAttribute<int64_t>("to");
   try {
-    saturate_attr_ = kernelInfo.GetAttribute<int64_t>("saturate");
+    saturate_attr_ = kernel_info.GetAttribute<int64_t>("saturate");
   } catch (const Ort::Exception&) {
     saturate_attr_ = 1;
   }
