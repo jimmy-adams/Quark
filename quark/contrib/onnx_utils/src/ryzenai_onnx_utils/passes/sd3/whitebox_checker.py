@@ -101,6 +101,9 @@ class WhiteboxChecker:
         self.extractor: onnx.utils.Extractor = extractor
         self.params: ryzenai_onnx_utils.ReplaceParams = params
         self.op_namespace: str = params.attributes["op_namespaces"]
+        self.whitebox_checker_level = (
+            int(params.attributes["whitebox_checker_level"]) if "whitebox_checker_level" in params.attributes else 1
+        )
 
     @staticmethod
     def prepare_op_info(node: onnx.NodeProto, op_type: str, inputs: list[list], outputs: list) -> dict[str, Any]:
@@ -166,7 +169,9 @@ class WhiteboxChecker:
         check_fn: Callable[[str, dict[str, Any]], bool] = pass_cls.is_supported_shape
         shape_lists: dict[str, Any] = pass_cls.get_input_output_shapes(node, self.extractor)
         check_shapes: list[dict[str, Any]] = get_check_shapes(shape_lists, self.params.attributes)
+        # The `force_whitelist` is enabled only when wts shuffle alignment is required in dynamic mode.
         force_whitelist: bool = getattr(pass_cls, "force_whitelist", False)
+        force_whitelist &= "dynamic_shape_list" in self.params.attributes
         whitebox_op_type: str = pass_cls.whitebox_flow_op_type
 
         op_infos: list[dict[str, Any]] = []
@@ -174,7 +179,9 @@ class WhiteboxChecker:
             input_shape: list[list[int]] = shape["input_shape"]
             output_shape: list[int] = shape["output_shape"][0]
             passed: bool = check_fn(self.op_namespace, shape)
-            if not passed or (force_whitelist and self.op_namespace == "sd3"):
+            if (self.whitebox_checker_level == 1 and (not passed or force_whitelist)) or (
+                self.whitebox_checker_level == 2
+            ):
                 if not passed:
                     print(
                         f"[WhiteboxChecker] Shape check failed for node '{node.name}' "
@@ -192,6 +199,8 @@ class WhiteboxChecker:
         return op_infos
 
     def run(self, hints_key: str) -> None:
+        if not self.whitebox_checker_level:
+            return  # Whitebox Checker is disabled; skip processing
         op_infos_dict: dict[str, list[dict[str, Any]]] = {}
         missing_op_types: set[str] = set()
         for node in self.extractor.model.graph.node:
