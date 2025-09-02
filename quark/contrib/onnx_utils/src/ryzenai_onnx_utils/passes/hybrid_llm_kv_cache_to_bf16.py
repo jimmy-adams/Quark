@@ -20,7 +20,7 @@ def convert_kv_cache(
         return
 
     supported_nodes = {
-        "GQO": {"inputs": [1, 2], "outputs": [0, 1]},
+        "GQO": {"inputs": [3, 4], "outputs": [0, 1]},
         "GroupQueryAttention": {"inputs": [3, 4], "outputs": [1, 2]},
     }
     for node in extractor.graph.node:

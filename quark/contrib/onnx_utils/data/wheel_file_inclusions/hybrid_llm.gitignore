@@ -17,6 +17,7 @@ src/ryzenai_onnx_utils
 !src/ryzenai_onnx_utils/passes/hybrid_llm_*
 !src/ryzenai_onnx_utils/passes/initializers_to_bfloat16/*
 !src/ryzenai_onnx_utils/passes/initializers_to_float16/*
+!src/ryzenai_onnx_utils/passes/normalize_gqa.py
 !src/ryzenai_onnx_utils/passes/normalize_matmulnbits.py
 !src/ryzenai_onnx_utils/passes/remove_dangling_nodes.py
 !src/ryzenai_onnx_utils/passes/remove_parallel_casts.py

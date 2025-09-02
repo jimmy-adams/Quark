@@ -17,6 +17,7 @@ attributes:
 # hybrid_llm.gitignore file
 passes:
     - fastgelu_to_gelu
+    - normalize_gqa
     - normalize_matmulnbits
     - hybrid_llm_prune_logits
     # - hybrid_llm_embedding

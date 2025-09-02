@@ -14,6 +14,7 @@
 
 namespace ryzenai::onnx_utils {
 struct OnnxTensorInfo {
+  int index;
   std::string name;
   std::vector<int64_t> shape;
   hstring dataType;

@@ -99,7 +99,7 @@ bool GQOKernel::RebuildSharedKVCache(const Ort::KernelContext& ctx) {
   if (!shared_k_cache_) return true;
 
   size_t kvCacheSize =
-    ctx.GetInput(1).GetTensorTypeAndShapeInfo().GetElementCount() *
+    ctx.GetInput(3).GetTensorTypeAndShapeInfo().GetElementCount() *
     sizeof(Ort::Float16_t);
   if (mapped_output_tensors_[0].second >= kvCacheSize) {
     return false;
@@ -169,8 +169,8 @@ void GQOKernel::Compute(OrtKernelContext* context) {
 
   if (!withCustomAllocator()) {
     if (RebuildSharedKVCache(ctx)) {
-      auto past_k = ctx.GetInput(1);
-      auto past_v = ctx.GetInput(2);
+      auto past_k = ctx.GetInput(3);
+      auto past_v = ctx.GetInput(4);
       auto elems_k = past_k.GetTensorTypeAndShapeInfo().GetElementCount();
       size_t kvCacheSize = elems_k * sizeof(Ort::Float16_t);
       CreateSharedKVCache(kvCacheSize);
@@ -221,9 +221,9 @@ void GQOKernel::Compute(OrtKernelContext* context) {
       dml_instance->DynamicLoadWeightsForJit();
 
       tensor_inputs[1].shape =
-        ctx.GetInput(1).GetTensorTypeAndShapeInfo().GetShape();  // past key
+        ctx.GetInput(3).GetTensorTypeAndShapeInfo().GetShape();  // past key
       tensor_inputs[2].shape =
-        ctx.GetInput(1).GetTensorTypeAndShapeInfo().GetShape();  // past value
+        ctx.GetInput(4).GetTensorTypeAndShapeInfo().GetShape();  // past value
 
       // Equate output shape with past key vlaue to match the diemnsions
       // TO DO : check if there's a better way to equate the shape
@@ -241,7 +241,7 @@ void GQOKernel::Compute(OrtKernelContext* context) {
 
       for (size_t i = 0; i < tensor_inputs.size(); i++) {
         if (!tensor_inputs[i].isExternalBufferConstant) {
-          Ort::ConstValue val = ctx.GetInput(i);
+          Ort::ConstValue val = ctx.GetInput(tensor_inputs[i].index);
           // this the case of input activations as Constant Tensor's pointer
           // should be already there during c'tor's call
           if (!withCustomAllocator()) {

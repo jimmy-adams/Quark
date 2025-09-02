@@ -104,7 +104,7 @@ def preprocess_matmulnbits_packed_weights(
     block_size: int,
     bias_offset: int | None,
     lora: bool = False,
-) -> tuple[onnx.TensorProto, str]:
+) -> onnx.TensorProto:
     (weight, scales, zero_point, bias, asymmetric_quant, mladf_version) = _extract_arrays(
         node, start_index, extractor, n, bias_offset
     )

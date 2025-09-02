@@ -22,12 +22,6 @@ def replacement(
     gqa = subgraph[0]
     input_num = len(gqa.input)
 
-    # assume when we get to this pass rotary has been absorbed if present
-    # otherwise model has empty sin/cos cache
-    assert 9 <= input_num <= NUM_INPUTS_GQA, (
-        f"GroupQueryAttention {gqa.name} has {input_num} inputs, expect 9-{NUM_INPUTS_GQA}"
-    )
-
     # inputs for GroupQueryAttention
     # Query: can be packed QKV
     # Key: optional, if query is not packed

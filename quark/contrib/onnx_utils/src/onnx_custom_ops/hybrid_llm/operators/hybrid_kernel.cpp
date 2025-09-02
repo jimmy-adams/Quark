@@ -87,13 +87,23 @@ void HybridKernel::createGpu(
     dml_instance_->SetFirstAndLastNodeForJit(node_name_);
 
     uint32_t idx = 0;
-    for (size_t i = 0; i < gpu_input_num; i++) {
+    size_t found_inputs = 0;
+    int i = -1;
+    while (found_inputs < gpu_input_num) {
+      i++;
       OnnxTensorInfo tensorInfo;
+      tensorInfo.name = kernel_info_.GetInputName(i);
+      if (tensorInfo.name.empty()) {
+        continue;
+      }
+
+      found_inputs++;
+
+      tensorInfo.index = i;
       auto type = kernel_info_.GetInputTypeInfo(i)
                     .GetTensorTypeAndShapeInfo()
                     .GetElementType();
       tensorInfo.dataType = ElementFormat(type);
-      tensorInfo.name = kernel_info_.GetInputName(i);
 
       int isConstant = 0;
       Ort::ConstValue val = kernel_info_.GetTensorConstantInput(i, &isConstant);
@@ -156,6 +166,7 @@ void HybridKernel::createGpu(
                  "of outputs");
         continue;
       }
+      tensorInfo.index = i;
       auto shape = kernel_info_.GetOutputTypeInfo(i)
                      .GetTensorTypeAndShapeInfo()
                      .GetShape();
@@ -231,11 +242,12 @@ bool HybridKernel::computeGpu(const Ort::KernelContext& ctx) {
 
   bool reBindD3DResc = false;
   for (size_t i = 0; i < tensor_inputs_.size(); i++) {
-    auto shape = ctx.GetInput(i).GetTensorTypeAndShapeInfo().GetShape();
+    auto index = tensor_inputs_[i].index;
+    auto shape = ctx.GetInput(index).GetTensorTypeAndShapeInfo().GetShape();
     if (!shape.empty() && shape[0] == 0) continue;
 #ifdef DEBUG
     auto type = ElementFormat(
-      ctx.GetInput(i).GetTensorTypeAndShapeInfo().GetElementType());
+      ctx.GetInput(index).GetTensorTypeAndShapeInfo().GetElementType());
 
     // This info should be already present during the c'tor's call
     assert(tensor_inputs_[i].dataType == type);
@@ -243,7 +255,7 @@ bool HybridKernel::computeGpu(const Ort::KernelContext& ctx) {
     assert(tensor_inputs_[i].shape == shape);
 #endif
 
-    Ort::ConstValue val = ctx.GetInput(i);
+    Ort::ConstValue val = ctx.GetInput(index);
     auto newMappedD3dResc = const_cast<void*>(val.GetTensorRawData());
 
     if (false == tensor_inputs_[i].isExternalBufferConstant) {

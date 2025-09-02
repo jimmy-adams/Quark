@@ -1,6 +1,7 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
 import os
+import re
 from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 
@@ -14,6 +15,11 @@ from ryzenai_onnx_utils.typing import PatternType
 
 
 def get_layer_id(node: onnx.NodeProto) -> int | None:
+    # this matches on something like layers.0 being present in the name
+    regex_pattern = r".*layers.(\d+)"
+    matched = re.match(regex_pattern, node.name)
+    if matched:
+        return int(matched.group(1))
     # Note: this relies on hybrid passes renaming node to follow this convention
     #       typically {op_type}_{pass_id}_{layer_id}
     #       e.g. MatMulNBits_5_0

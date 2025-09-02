@@ -94,9 +94,11 @@ def postprocess(
             [input_model_path[0], *input_model_path],
             output_model_path,
             options["external_data_extension"],
-            args.size_threshold,
+            args.external_data_threshold,
         )
     elif len(input_model_path) == 3:
-        postprocess_three(input_model_path, output_model_path, options["external_data_extension"], args.size_threshold)
+        postprocess_three(
+            input_model_path, output_model_path, options["external_data_extension"], args.external_data_threshold
+        )
     else:
         raise ValueError(f"Unexpected number of input graphs passed: {len(input_model_path)}")

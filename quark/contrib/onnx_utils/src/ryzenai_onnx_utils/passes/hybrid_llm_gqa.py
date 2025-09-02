@@ -21,13 +21,11 @@ def replacement(
 
     new_nodes = [v_matmul]
 
-    new_inputs = [
-        q_rotary.input[0],  # q_matmul
-        k_rotary.input[0],  # k_matmul
-        v_matmul.output[0],  # v_matmul
-        *gqa.input[3:7],
-        *q_rotary.input[2:4],
-    ]
+    new_inputs = list(gqa.input)
+    new_inputs[0] = q_rotary.input[0]  # q_matmul
+    new_inputs[1] = k_rotary.input[0]  # k_matmul
+    new_inputs[7] = q_rotary.input[2]  # cos
+    new_inputs[8] = q_rotary.input[3]  # sin
 
     new_gqa = onnx.helper.make_node(
         "GroupQueryAttention",

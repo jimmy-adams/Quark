@@ -18,6 +18,7 @@ attributes:
 passes:
     - fastgelu_to_gelu
     # - initializers_to_bfloat16
+    - normalize_gqa
     - normalize_matmulnbits
     - hybrid_llm_ssmlp
     - hybrid_llm_gqa

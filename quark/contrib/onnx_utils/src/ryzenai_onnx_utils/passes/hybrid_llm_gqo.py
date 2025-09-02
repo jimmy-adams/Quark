@@ -24,6 +24,21 @@ def add_casts(
     pre_cast[0].name += ".hybrid_llm_0"
     new_nodes.extend(pre_cast)
     new_tvis.extend(pre_tvi)
+    new_inputs = [pre_cast[0].output[0]]
+    if before_cast_inputs[1] != "":
+        pre_cast1, pre_tvi1 = cast.add_cast_dtype_to_bfloat16_auto(before_cast_inputs[1], pass_id, domain, extractor)
+        # this is used to match and remove casts in hybrid_llm_add_cast_attributes
+        # pre_cast1[0].name += ".hybrid_llm_1"
+        new_nodes.extend(pre_cast1)
+        new_tvis.extend(pre_tvi1)
+        pre_cast2, pre_tvi2 = cast.add_cast_dtype_to_bfloat16_auto(before_cast_inputs[2], pass_id, domain, extractor)
+        # this is used to match and remove casts in hybrid_llm_add_cast_attributes
+        # pre_cast2[0].name += ".hybrid_llm_2"
+        new_nodes.extend(pre_cast2)
+        new_tvis.extend(pre_tvi2)
+        new_inputs.extend([pre_cast1[0].output[0], pre_cast2[0].output[0]])
+    else:
+        new_inputs.extend([*before_cast_inputs[1:3]])
 
     if cast_kv_cache:
         post_cast_0, post_tvi_0 = cast.add_cast_bfloat16_to_dtype_auto(
@@ -43,7 +58,7 @@ def add_casts(
     new_nodes.extend(post_cast_2)
     new_tvis.extend(post_tvi_2)
 
-    new_inputs = [pre_cast[0].output[0], *before_cast_inputs[1:]]
+    new_inputs.extend([*before_cast_inputs[3:]])
 
     if cast_kv_cache:
         new_outputs = [
@@ -66,16 +81,29 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     domain = params.get_domain("GQO")
-    gqa = subgraph[1]
-    matmul = subgraph[2]
+    gqa = subgraph[-2]
+    matmul = subgraph[-1]
 
-    # assuming GQA has empty key and value inputs
-    assert 9 <= len(gqa.input) <= 12, f"Got {len(gqa.input)} expected 9-12 inputs for GQA"
+    assert len(gqa.input) == 12, f"Got {len(gqa.input)} expected 12 inputs for GQA"
     assert len(matmul.input) == 6, f"Got {len(matmul.input)} expected 6 inputs for following matmul"
+
+    separate_qkv = gqa.input[1] != "" and gqa.input[2] != ""
+    if separate_qkv and len(subgraph) == 3:
+        # only use the last pattern if using separate q, k, v inputs
+        return subgraph, [], []
+
+    if separate_qkv:
+        key_name = gqa.input[1]
+        value_name = gqa.input[2]
+    else:
+        # use placeholders assuming concatenated qkv input
+        key_name = ""
+        value_name = ""
 
     before_cast_inputs = [
         gqa.input[0],
-        # skipping empty key and value inputs
+        key_name,
+        value_name,
         *gqa.input[3:],
         # matmul initializer
         *matmul.input[1:4],
@@ -111,12 +139,13 @@ def replacement(
         attr.name = f"o_proj_{attr.name}"
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, new_node)
 
-    head_size = ryzenai_onnx_utils.matcher.get_shape(new_node.input[1], extractor)[-1]
-    qkv_input_tvi = [x for x in new_tvis if x.name == new_node.input[0]][0]
-    qkv_input_dim = ryzenai_onnx_utils.matcher.get_shape(qkv_input_tvi)[-1]
-    kv_num_heads = onnx.helper.get_node_attr_value(new_node, "kv_num_heads")
-    num_heads = onnx.helper.get_node_attr_value(new_node, "num_heads")
-    assert head_size == qkv_input_dim / (num_heads + 2 * kv_num_heads)
+    head_size = ryzenai_onnx_utils.matcher.get_shape(new_node.input[3], extractor)[-1]
+    if not separate_qkv:
+        qkv_input_tvi = [x for x in new_tvis if x.name == new_node.input[0]][0]
+        qkv_input_dim = ryzenai_onnx_utils.matcher.get_shape(qkv_input_tvi)[-1]
+        kv_num_heads = onnx.helper.get_node_attr_value(new_node, "kv_num_heads")
+        num_heads = onnx.helper.get_node_attr_value(new_node, "num_heads")
+        assert head_size == qkv_input_dim / (num_heads + 2 * kv_num_heads)
 
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "head_size", head_size)
 
@@ -125,7 +154,8 @@ def replacement(
     if subgraph[0].op_type == "MatMulNBits":
         # rename here in case base model already had qkv matmul fused
         subgraph[0].name = f"MatMulNBits_{pass_id}"
-    new_nodes.append(subgraph[0])
+    if not separate_qkv:
+        new_nodes.append(subgraph[0])
 
     return new_nodes, [], new_tvis
 
@@ -144,6 +174,13 @@ PATTERN = [
         [
             "Concat([?,?,?], [a1])",
             "GroupQueryAttention([a1,?,?,?,?,?,?,?,?], [a0,?,?])",
+            "MatMulNBits([a0,?,?,?,?,?], [?])",
+        ],
+    ),
+    SubPass(
+        "GQO_unsplit_QKV",
+        [
+            "GroupQueryAttention([?,?,?,?,?,?,?,?,?], [a0,?,?])",
             "MatMulNBits([a0,?,?,?,?,?], [?])",
         ],
     ),

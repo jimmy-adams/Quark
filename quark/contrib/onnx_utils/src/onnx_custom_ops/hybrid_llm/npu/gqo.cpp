@@ -56,6 +56,13 @@ std::string shape2str(const std::vector<int64_t>& v) {
   return ss.str();
 }
 
+constexpr auto kPastKeyIdx = 3;
+constexpr auto kCosIdx = 7;
+constexpr auto kSinIdx = 8;
+constexpr auto kMmWtsIdx = 12;
+constexpr auto kMmScaleIdx = 13;
+constexpr auto kMmZpIdx = 14;
+
 }  // namespace
 
 namespace ryzenai::onnx_utils {
@@ -457,15 +464,15 @@ void AMDGQOKernel::initializeMatMulNBits(const std::vector<int8_t>& b,
 void AMDGQOKernel::parseUnpackedWeights(const Ort::ConstKernelInfo& info) {
   // Get weights
   auto is_constant = 0;
-  auto weights_tensor = info.GetTensorConstantInput(7, &is_constant);
+  auto weights_tensor = info.GetTensorConstantInput(kMmWtsIdx, &is_constant);
 
   // Get scales
   is_constant = 0;
-  auto scales_tensor = info.GetTensorConstantInput(8, &is_constant);
+  auto scales_tensor = info.GetTensorConstantInput(kMmScaleIdx, &is_constant);
 
   // Get zero-points
   is_constant = 0;
-  auto zeros_tensor = info.GetTensorConstantInput(9, &is_constant);
+  auto zeros_tensor = info.GetTensorConstantInput(kMmZpIdx, &is_constant);
   bool is_asymmetric = is_constant;
 
   auto k = matmulnbits_attrs_.k;
@@ -573,6 +580,7 @@ AMDGQOKernel::AMDGQOKernel(
 #endif
   // Get constant info for the node
   Ort::ConstKernelInfo info{k_info};
+  auto num_inputs = info.GetInputCount();
 
   auto header = initializeNpuOp(op_type_, session_configs);
 
@@ -585,8 +593,10 @@ AMDGQOKernel::AMDGQOKernel(
   auto softcap = getAttribute<float>(info, "softcap", 0.0f);
   int64_t rotary_embedding_dim =
     getAttribute<int64_t>(info, "rotary_embedding_dim", 0);
-  auto default_head_size =
-    info.GetInputTypeInfo(1).GetTensorTypeAndShapeInfo().GetShape().back();
+  auto default_head_size = info.GetInputTypeInfo(kPastKeyIdx)
+                             .GetTensorTypeAndShapeInfo()
+                             .GetShape()
+                             .back();
   head_size_ = getAttribute<int64_t>(info, "head_size", default_head_size);
   input_cast_indices_ = getAttributes<int64_t>(info, "hybrid_llm_cast_input",
                                                std::vector<int64_t>({0}));
@@ -1762,18 +1772,21 @@ void AMDGQOKernel::Compute(OrtKernelContext* context,
   }
 
   Ort::KernelContext ctx(context);
+  auto num_inputs = ctx.GetInputCount();
+  auto num_outputs = ctx.GetOutputCount();
 
   // Prepare input/output tensors
   // Extracting the input and output information
   auto packed_qkv = ctx.GetInput(0);
   auto key = ctx.GetInput(1);
   auto value = ctx.GetInput(2);
-  auto past_k = ctx.GetInput(1);
-  auto past_v = ctx.GetInput(2);
-  auto seqlens_k = ctx.GetInput(3);
-  // auto total_seqlen = ctx.GetInput(4);
-  auto cos_cache_fp16 = ctx.GetInput(5);
-  auto sin_cache_fp16 = ctx.GetInput(6);
+  bool is_packed_qkv = key == nullptr;
+  auto past_k = ctx.GetInput(kPastKeyIdx);
+  auto past_v = ctx.GetInput(4);
+  auto seqlens_k = ctx.GetInput(5);
+  auto total_seqlen = ctx.GetInput(6);
+  auto cos_cache_fp16 = ctx.GetInput(kCosIdx);
+  auto sin_cache_fp16 = ctx.GetInput(kSinIdx);
   const uint16_t* mm_inp = nullptr;
   RyzenMM::BufferRef output_ptr1;
 
@@ -1869,7 +1882,6 @@ void AMDGQOKernel::Compute(OrtKernelContext* context,
     v_data_ptr = (Ort::BFloat16_t*)v_data_buffer.Data();
   }
 
-  bool is_packed_qkv = true;
   if (is_packed_qkv) {
     auto in_buffer_info = get_tensor_size("bmm2_out");
     q_data_ptr = (Ort::BFloat16_t*)((int8_t*)get_fm() + in_buffer_info.first);
@@ -1896,13 +1908,13 @@ void AMDGQOKernel::Compute(OrtKernelContext* context,
   } else {
     auto k_data_type = key.GetTensorTypeAndShapeInfo().GetElementType();
     auto v_data_type = value.GetTensorTypeAndShapeInfo().GetElementType();
-    v_data_ptr =
+    auto v_data =
       const_cast<Ort::BFloat16_t*>(value.GetTensorData<Ort::BFloat16_t>());
     q_data_ptr = const_cast<Ort::BFloat16_t*>(qkv_data);
     k_data_ptr = const_cast<uint16_t*>(key.GetTensorData<uint16_t>());
     if (is_prefill && use_aie_gqo_ && seq_len <= maxSeqLength()) {
       RecordDuration(Metric::Transpose, [&]() {
-        ort_transpose_.execute(v_data_ptr, v_data_ptr,
+        ort_transpose_.execute(v_data_ptr, v_data,
                                {batch_size, seq_len, kv_num_heads_, head_size},
                                context);
       });
@@ -2044,11 +2056,6 @@ bool AMDGQOKernel::executeMatMulNBits(OrtKernelContext* context,
                                       bool is_prefill, int64_t seq_len,
                                       const uint16_t* mm_inp) {
   Ort::KernelContext ctx{context};
-  // MatmulNbits inputs
-  auto input_w = ctx.GetInput(7);
-  auto input_s = ctx.GetInput(8);
-  auto dimension_w = input_w.GetTensorTypeAndShapeInfo().GetShape();
-  auto dimension_s = input_s.GetTensorTypeAndShapeInfo().GetShape();
 
   std::vector<int64_t> out_shape;
   for (unsigned i = 0; i < (qkv_shape.size() - 1); i++)
@@ -2103,9 +2110,9 @@ bool AMDGQOKernel::setUseAieRope(
   const Ort::ConstKernelInfo& info, int64_t& rotary_embedding_dim,
   const std::unordered_map<std::string, std::string>& session_configs) {
   int is_cos_const = 0;
-  const_cos_ = info.GetTensorConstantInput(5, &is_cos_const);
+  const_cos_ = info.GetTensorConstantInput(kCosIdx, &is_cos_const);
   int is_sin_const = 0;
-  const_sin_ = info.GetTensorConstantInput(6, &is_sin_const);
+  const_sin_ = info.GetTensorConstantInput(kSinIdx, &is_sin_const);
   /// check if cos/sin cache is const tensor
   auto is_const_cache = true;
   if (is_cos_const == 0 || is_sin_const == 0) {

@@ -76,6 +76,35 @@ struct GQO : HybridOperator<GQOKernel, kGQO> {
   explicit GQO(const Ort::ConstSessionOptions& session_options)
     : HybridOperator(session_options, GetSessionConfigKeys()) {}
 
+  OrtCustomOpInputOutputCharacteristic GetInputCharacteristic(
+    size_t index) const noexcept override {
+    switch (index) {
+      case 0:   // query
+      case 3:   // past key
+      case 4:   // past value
+      case 5:   // total_seq_len
+      case 6:   // seq_len_k
+      case 7:   // cos_cache
+      case 8:   // sin_cache
+      case 12:  // matmul weights
+      case 13:  // matmul scales
+      case 14:  // matmul zeros
+      case 15:  // matmul bias
+        return OrtCustomOpInputOutputCharacteristic::INPUT_OUTPUT_REQUIRED;
+      case 1:   // key
+      case 2:   // value
+      case 9:   // position_ids
+      case 10:  // attention_bias
+      case 11:  // head_sink
+      case 16:  // matmul packed
+        return OrtCustomOpInputOutputCharacteristic::INPUT_OUTPUT_OPTIONAL;
+      default:
+        throw std::out_of_range("GQO operator has up to 14 inputs.");
+    }
+  }
+
+  virtual size_t GetInputTypeCount() const noexcept { return 17; }
+
   std::unordered_set<std::string> GetSessionConfigKeys() const {
     return {
       "hybrid_dbg_use_aie_rope",
